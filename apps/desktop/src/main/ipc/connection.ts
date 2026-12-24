@@ -17,6 +17,7 @@ export function installConnection(
   window: BrowserWindow,
   url: string,
   connect: (port: MessagePortMain) => void,
+  connected: () => void,
   selectCodexExecutable: (executable: string) => Promise<boolean>,
   selectProjectFolder: (folder: string) => Promise<boolean>,
   selectImportPng: (file: string) => Promise<boolean>,
@@ -48,7 +49,13 @@ export function installConnection(
       sendPort();
     }
   };
+  const acknowledge = (event: Electron.IpcMainEvent) => {
+    if (isTrustedSender(event)) {
+      connected();
+    }
+  };
   ipcMain.on("core:connect", request);
+  ipcMain.on("core:connected", acknowledge);
   ipcMain.handle("codex:choose-executable", async (event) => {
     if (!isTrustedSender(event)) {
       return false;
@@ -149,6 +156,7 @@ export function installConnection(
   });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
+    ipcMain.removeListener("core:connected", acknowledge);
     ipcMain.removeHandler("codex:choose-executable");
     ipcMain.removeHandler("project:choose-folder");
     ipcMain.removeHandler("project:show-folder");

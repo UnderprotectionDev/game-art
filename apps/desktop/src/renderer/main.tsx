@@ -824,11 +824,11 @@ function OpenWorkspace({
 function ProjectWorkspace({
   orpc,
   version,
-  reconnecting,
+  coreStatus,
 }: {
   orpc: CoreQueryUtils;
   version?: { appVersion: string; coreVersion: string };
-  reconnecting: boolean;
+  coreStatus?: "reconnecting" | "failed";
 }) {
   const queries = useQueryClient();
   const { data: projectId } = useQuery(
@@ -895,7 +895,7 @@ function ProjectWorkspace({
       chooseFolder={chooseProjectFolder}
       codexStatus={codexStatus}
       version={version}
-      reconnecting={reconnecting}
+      coreStatus={coreStatus}
       renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
           state={connection}
@@ -956,6 +956,7 @@ function CoreConnectionNotice({
       <DialogContent
         className="core-connection"
         data-reconnecting={reconnecting}
+        data-failed={failed}
         showCloseButton={false}
         overlayClassName="bg-transparent"
         finalFocus={false}
@@ -1018,13 +1019,15 @@ function App() {
   >("connecting");
   useEffect(() => {
     let generation = 0;
-    const unsubscribe = subscribeToCore((orpc) => {
+    const unsubscribe = subscribeToCore((event) => {
       generation += 1;
       const active = generation;
-      setConnection("connecting");
-      if (!orpc) {
+      if (typeof event === "string") {
+        setConnection(event === "failed" ? "failed" : "connecting");
         return;
       }
+      setConnection("connecting");
+      const orpc = event;
       const checkConnection = async () => {
         try {
           const [version] = await Promise.all([
@@ -1041,6 +1044,7 @@ function App() {
           if (active === generation) {
             setReady({ orpc, version });
             setConnection("ready");
+            window.postMessage("core:connected", "*");
           }
         } catch {
           if (active === generation) {
@@ -1056,7 +1060,10 @@ function App() {
     };
   }, []);
 
+  const failed = connection === "failed";
   const connecting = connection !== "ready";
+  const reconnecting = connection === "connecting" && ready !== undefined;
+  const coreStatus = failed ? "failed" : "reconnecting";
   return (
     <DraftBoundary.Provider value={drafts}>
       <main className="app-root">
@@ -1068,15 +1075,12 @@ function App() {
                 .queryKey.join("/")}
               orpc={ready.orpc}
               version={ready.version}
-              reconnecting={connecting}
+              coreStatus={connecting ? coreStatus : undefined}
             />
           </div>
         )}
         {connecting && (
-          <CoreConnectionNotice
-            reconnecting={ready !== undefined}
-            failed={connection === "failed"}
-          />
+          <CoreConnectionNotice reconnecting={reconnecting} failed={failed} />
         )}
         <QuitConfirmation />
       </main>

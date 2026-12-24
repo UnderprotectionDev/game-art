@@ -1124,7 +1124,7 @@ body:has(.core-connection) .workbench-content {
         .composer-workspace[data-view="jobs"]
         .jobs-inspector
     )
-    .core-connection[data-reconnecting="true"] {
+    .core-connection:is([data-reconnecting="true"], [data-failed="true"]) {
     top: 68px;
     right: 364px;
     left: 288px;
@@ -1140,7 +1140,7 @@ body:has(.core-connection) .workbench-content {
         .composer-workspace[data-view="jobs"]
         .jobs-inspector
     )
-    .core-connection[data-reconnecting="true"]
+    .core-connection:is([data-reconnecting="true"], [data-failed="true"])
     > [data-slot="alert"] {
     padding: revert-layer;
     background: revert-layer;
@@ -1162,7 +1162,7 @@ body:has(.core-connection) .workbench-content {
         .composer-workspace[data-view="jobs"]
         .jobs-inspector
     )
-    .core-connection[data-reconnecting="true"]
+    .core-connection:is([data-reconnecting="true"], [data-failed="true"])
     > button {
     position: fixed;
     right: 20px;

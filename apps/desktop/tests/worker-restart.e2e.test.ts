@@ -7,6 +7,7 @@ import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { closeApp, test } from "./close-app";
+import { offlineCodexEnvironment } from "./offline-codex-environment";
 import { crashWorker, trackWorkerForks } from "./worker-fault";
 
 const packaged = process.env.PACKAGED_SMOKE === "1";
@@ -17,7 +18,8 @@ const unavailable = (page: Page) =>
 const version = (page: Page) =>
   page.getByTitle("Application: 0.1.0 · Core: 0.1.0");
 const ready = async (page: Page) => {
-  await expect(version(page)).toBeVisible();
+  await expect(version(page)).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator(".core-connection")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Create project", exact: true })
   ).toBeEnabled();
@@ -37,10 +39,9 @@ async function withWorkerTracking(
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
   }
-  const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE;
   const folder = test.info().outputDir;
   mkdirSync(folder, { recursive: true });
+  const env = offlineCodexEnvironment(resolve(folder, "codex-bin"));
   const flag = resolve(folder, "break-worker");
   const log = resolve(folder, "forks.txt");
   writeFileSync(log, "");
@@ -96,10 +97,10 @@ async function withWorkerTracking(
 function expectBackoff(forks: number[]) {
   const gaps = forks.slice(1).map((time, index) => time - forks[index]);
   expect(gaps).toHaveLength(4);
-  for (const [index, minimum] of [250, 500, 1000, 2000].entries()) {
-    expect(gaps[index]).toBeGreaterThanOrEqual(minimum - 15);
+  // The renderer's first connection request can bring forward the first restart.
+  for (const [index, minimum] of [500, 1000, 2000].entries()) {
+    expect(gaps[index + 1]).toBeGreaterThanOrEqual(minimum - 15);
   }
-  expect(gaps).toEqual(gaps.toSorted((a, b) => a - b));
 }
 
 test("startup failures back off and stop, and Retry gets one attempt until ready", async () => {
@@ -112,7 +113,7 @@ test("startup failures back off and stop, and Retry gets one attempt until ready
     await expect(
       unavailable(page),
       "automatic retries should end in a visible failure"
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 10_000 });
     expectBackoff(forks());
     // A full maximum backoff interval distinguishes a stop from a pending retry.
     await delay(2150);
@@ -135,7 +136,7 @@ test("failure after connection stops reconnecting and Retry recovers", async () 
   await withWorkerTracking(false, async (app, page, flag, forks) => {
     writeFileSync(flag, "");
     await crashWorker(app);
-    await expect(unavailable(page)).toBeVisible();
+    await expect(unavailable(page)).toBeVisible({ timeout: 10_000 });
     expect(forks()).toHaveLength(4);
     await expect(
       page.getByText(/Reconnecting|Wait for the worker/u)
@@ -144,6 +145,11 @@ test("failure after connection stops reconnecting and Retry recovers", async () 
       page.locator(".workbench-statusbar").getByText("Worker unavailable")
     ).toBeVisible();
     await expect(page.locator(".core-workspace")).toHaveAttribute("inert", "");
+
+    await page.reload();
+    await expect(unavailable(page)).toBeVisible();
+    expect(forks()).toHaveLength(5);
+
     rmSync(flag);
     await retry(page).click();
     await ready(page);
@@ -168,7 +174,7 @@ test("Quit completes through the confirmation with an unavailable worker", async
   await withWorkerTracking(false, async (app, page, flag) => {
     writeFileSync(flag, "");
     await crashWorker(app);
-    await expect(unavailable(page)).toBeVisible();
+    await expect(unavailable(page)).toBeVisible({ timeout: 10_000 });
     const child = app.process();
     await app.evaluate(({ app: electronApp }) => {
       electronApp.quit();

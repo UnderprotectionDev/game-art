@@ -20,15 +20,20 @@ import { app, MessageChannelMain, utilityProcess } from "electron";
 
 import { installCodexLoginBrowser } from "../ipc/codex-login";
 
+const restartDelays = [250, 500, 1000, 2000];
+
 export const createCoreWorker = () => {
-  let stopping = false;
+  let phase: "running" | "waiting" | "failed" | "stopping" = "running";
+  let failures = 0;
   let restart: (() => void) | undefined;
   let disconnect: (() => void) | undefined;
+  let notifyUnavailable: (() => void) | undefined;
   let restartTimer: ReturnType<typeof setTimeout> | undefined;
   let worker: UtilityProcess;
   let selectedExecutable: string | undefined;
   let pendingPort: Electron.MessagePortMain | undefined;
   const start = () => {
+    phase = "running";
     const binary = app.isPackaged
       ? path.join(process.resourcesPath, "native")
       : path.dirname(
@@ -58,14 +63,27 @@ export const createCoreWorker = () => {
       }
     });
     child.once("exit", (code) => {
-      if (!stopping) {
-        console.warn("Core worker exited", { code });
-        disconnect?.();
-        restartTimer = setTimeout(() => {
-          start();
-          restart?.();
-        }, 250);
+      if (phase === "stopping") {
+        return;
       }
+      const delay = restartDelays[failures];
+      failures += 1;
+      const gaveUp = delay === undefined;
+      console.warn("Core worker exited", { code, attempt: failures, gaveUp });
+      if (gaveUp) {
+        phase = "failed";
+        pendingPort?.close();
+        pendingPort = undefined;
+        notifyUnavailable?.();
+        return;
+      }
+      phase = "waiting";
+      disconnect?.();
+      restartTimer = setTimeout(() => {
+        restartTimer = undefined;
+        start();
+        restart?.();
+      }, delay);
     });
     worker = child;
   };
@@ -117,6 +135,14 @@ export const createCoreWorker = () => {
     },
     onDisconnect(listener: () => void) {
       disconnect = listener;
+    },
+    onUnavailable(listener: () => void) {
+      notifyUnavailable = listener;
+    },
+    connected() {
+      if (phase === "running") {
+        failures = 0;
+      }
     },
     async selectCodexExecutable(executable: string): Promise<boolean> {
       selectedExecutable = executable;
@@ -188,6 +214,15 @@ export const createCoreWorker = () => {
       return await select({ type: "export:select", file });
     },
     connect(port: Electron.MessagePortMain) {
+      if (phase === "stopping") {
+        port.close();
+        return;
+      }
+      if (phase === "waiting" || phase === "failed") {
+        clearTimeout(restartTimer);
+        restartTimer = undefined;
+        start();
+      }
       if (worker.pid === undefined) {
         pendingPort?.close();
         pendingPort = port;
@@ -199,9 +234,10 @@ export const createCoreWorker = () => {
       restart = listener;
     },
     async stop(): Promise<WorkerShutdownResult> {
-      stopping = true;
+      phase = "stopping";
       clearTimeout(restartTimer);
       pendingPort?.close();
+      pendingPort = undefined;
       const unconfirmed = { Err: "WORKER_SHUTDOWN_UNCONFIRMED" } as const;
       if (worker.pid === undefined) {
         return unconfirmed;

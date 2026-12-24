@@ -105,6 +105,9 @@ const start = async () => {
     (port) => {
       worker.connect(port);
     },
+    () => {
+      worker.connected();
+    },
     async (executable) => await worker.selectCodexExecutable(executable),
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
@@ -113,10 +116,16 @@ const start = async () => {
     createExportDestinationChooser(window, worker),
     async (input) => await worker.getExportReceipt(input)
   );
-  worker.onDisconnect(() => {
+  const sendCoreStatus = (status: "core:disconnected" | "core:failed") => {
     if (!window.isDestroyed() && window.webContents.getURL() === url) {
-      window.webContents.send("core:disconnected");
+      window.webContents.send(status);
     }
+  };
+  worker.onDisconnect(() => {
+    sendCoreStatus("core:disconnected");
+  });
+  worker.onUnavailable(() => {
+    sendCoreStatus("core:failed");
   });
   worker.onRestart(reconnect);
   installQuitConfirmation(window, url, worker);

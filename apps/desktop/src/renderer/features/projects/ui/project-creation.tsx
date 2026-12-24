@@ -78,7 +78,7 @@ interface Props {
     close: () => void
   ) => ReactNode;
   version?: { appVersion: string; coreVersion: string };
-  reconnecting?: boolean;
+  coreStatus?: "reconnecting" | "failed";
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   renderWorkspace?: (
     project: Project,
@@ -662,7 +662,7 @@ function StatusBar({
   version,
   blocked,
   closing,
-  reconnecting,
+  coreStatus,
 }: {
   project: Project | null;
   status: string;
@@ -672,11 +672,18 @@ function StatusBar({
   version?: Props["version"];
   blocked: boolean;
   closing: boolean;
-  reconnecting: boolean;
+  coreStatus?: Props["coreStatus"];
 }) {
   let projectTone = project && !closing ? "success" : "";
-  if (blocked || reconnecting) {
-    projectTone = reconnecting ? "data" : "warning";
+  let projectStatus = status;
+  if (coreStatus === "reconnecting") {
+    projectTone = "data";
+    projectStatus = "Reconnecting";
+  } else if (coreStatus === "failed") {
+    projectTone = "warning";
+    projectStatus = "Worker unavailable";
+  } else if (blocked) {
+    projectTone = "warning";
   }
 
   return (
@@ -684,7 +691,7 @@ function StatusBar({
       <output
         className="workbench-status-item"
         title={
-          project && !reconnecting
+          project && coreStatus === undefined
             ? `${project.generationRecords.length} saved ${project.generationRecords.length === 1 ? "result" : "results"} recovered. This app holds write ownership of this project folder.`
             : undefined
         }
@@ -692,7 +699,9 @@ function StatusBar({
         <span className={`status-dot ${projectTone}`} />
         <span>Project</span>{" "}
         <strong>
-          {project && status.endsWith(" · Writable") ? "Writable" : status}
+          {project && projectStatus.endsWith(" · Writable")
+            ? "Writable"
+            : projectStatus}
         </strong>
       </output>
       <div className="workbench-status-item" title={codex.detail}>
@@ -859,7 +868,7 @@ export function ProjectCreation({
   version,
   renderWorkspace,
   jobs,
-  reconnecting = false,
+  coreStatus,
 }: Props) {
   const current = useQuery(
     projects.current.queryOptions({ retry: false, networkMode: "always" })
@@ -993,8 +1002,8 @@ export function ProjectCreation({
       )}
       <StatusBar
         project={project}
-        status={reconnecting ? "Reconnecting" : status}
-        reconnecting={reconnecting}
+        status={status}
+        coreStatus={coreStatus}
         codex={codex}
         connection={
           renderConnection === undefined ? undefined : toggleConnection

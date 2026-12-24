@@ -210,7 +210,13 @@ impl IntegerScaleOperation {
             settings.to_record(),
             target,
         )
-        .map_err(|_| IntegerScaleError::WriteFailed)?;
+        .map_err(|_| {
+            if token.is_cancelled() {
+                IntegerScaleError::ProjectRequired
+            } else {
+                IntegerScaleError::WriteFailed
+            }
+        })?;
         Ok(IntegerScaleResult {
             candidate,
             settings,

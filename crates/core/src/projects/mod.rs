@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    time::Duration,
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -166,6 +167,8 @@ pub(crate) struct OwnedProject {
     pub(crate) export_receipts: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
+    // Signal drain only after the ownership lock has been released.
+    _lease: ProjectLease,
 }
 
 impl OwnedProject {
@@ -199,6 +202,45 @@ impl OwnedProject {
 #[derive(Default)]
 pub struct Projects {
     active: Option<Arc<OwnedProject>>,
+    live: ClosedProjectsWaiter,
+}
+
+#[derive(Default)]
+struct LiveProjects {
+    count: Mutex<usize>,
+    released: Condvar,
+}
+
+#[derive(Clone, Default)]
+pub struct ClosedProjectsWaiter(Arc<LiveProjects>);
+
+impl ClosedProjectsWaiter {
+    fn track(&self) -> ProjectLease {
+        *self.0.count.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        ProjectLease(self.0.clone())
+    }
+
+    pub fn wait(&self, timeout: Duration) -> bool {
+        let count = self.0.count.lock().unwrap_or_else(PoisonError::into_inner);
+        let (count, _) = self
+            .0
+            .released
+            .wait_timeout_while(count, timeout, |count| *count != 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        *count == 0
+    }
+}
+
+struct ProjectLease(Arc<LiveProjects>);
+
+impl Drop for ProjectLease {
+    fn drop(&mut self) {
+        let mut count = self.0.count.lock().unwrap_or_else(PoisonError::into_inner);
+        *count -= 1;
+        if *count == 0 {
+            self.0.released.notify_all();
+        }
+    }
 }
 
 struct ProjectOwnership(File);
@@ -350,6 +392,10 @@ impl Projects {
         self.active.clone()
     }
 
+    pub fn closed_projects_waiter(&self) -> ClosedProjectsWaiter {
+        self.live.clone()
+    }
+
     pub fn close(&mut self) {
         if let Some(owned) = self.active.take() {
             owned.cancel();
@@ -406,6 +452,7 @@ impl Projects {
             export_receipts: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
+            _lease: self.live.track(),
         }));
         project
     }

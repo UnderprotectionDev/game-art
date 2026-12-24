@@ -436,7 +436,9 @@ process.parentPort.on("message", (event) => {
     const [reply] = event.ports;
     void (async () => {
       try {
-        reply?.postMessage(await core.closeProject(), []);
+        const result = await core.closeProject();
+        await core.waitForClosedProjects().catch(() => null);
+        reply?.postMessage(result, []);
       } catch {
         reply?.postMessage({ Err: "WORKER_SHUTDOWN_UNCONFIRMED" }, []);
       } finally {

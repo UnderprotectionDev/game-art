@@ -1,7 +1,7 @@
 use super::{Recovery, leftovers, read_bounded, sync_directory};
 use crate::{
     library::normalize_tags,
-    projects::{DamagedRecordKind, ProjectError},
+    projects::{DamagedRecordKind, OwnedProject, ProjectError},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -81,13 +81,12 @@ pub(super) fn tag_record_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 pub(crate) fn save_asset_tags(
-    folder: &Path,
+    project: &OwnedProject,
     asset_id: Uuid,
     tags: &[String],
-    commit: impl FnOnce(&dyn Fn() -> io::Result<()>) -> Result<(), ProjectError>,
 ) -> Result<(), ProjectError> {
     let write_error = |_| ProjectError::WriteFailed;
-    let directory = directory(folder, true)
+    let directory = directory(&project.project.folder, true)
         .map_err(write_error)?
         .ok_or(ProjectError::WriteFailed)?;
     let target = directory.join(format!("{asset_id}.json"));
@@ -95,7 +94,7 @@ pub(crate) fn save_asset_tags(
     read_record(&target, asset_id).map_err(write_error)?;
     let bytes = tag_bytes(asset_id, tags).map_err(write_error)?;
     let staging = stage_tags(&directory, &bytes).map_err(write_error)?;
-    let result = commit(&|| fs::rename(&staging, &target));
+    let result = project.commit_publication(|| fs::rename(&staging, &target).map_err(write_error));
     if result.is_err() {
         let _ = fs::remove_file(staging);
     }
@@ -136,8 +135,12 @@ pub(crate) struct FirstApprovalTags {
 }
 
 impl FirstApprovalTags {
-    pub(crate) fn publish(folder: &Path, asset_id: Uuid, tags: &[String]) -> io::Result<Self> {
-        let directory = directory(folder, true)?.ok_or(io::ErrorKind::NotFound)?;
+    pub(crate) fn publish(
+        project: &OwnedProject,
+        asset_id: Uuid,
+        tags: &[String],
+    ) -> io::Result<Self> {
+        let directory = directory(&project.project.folder, true)?.ok_or(io::ErrorKind::NotFound)?;
         let pending = Self {
             marker: directory.join(format!("{asset_id}.first-approval")),
             target: directory.join(format!("{asset_id}.json")),
@@ -159,10 +162,13 @@ impl FirstApprovalTags {
                 return Err(error);
             }
         };
-        if let Err(error) = fs::rename(&staging, &pending.target) {
+        let published = project.commit_publication(|| {
+            fs::rename(&staging, &pending.target).map_err(|_| ProjectError::WriteFailed)
+        });
+        if let Err(error) = published {
             let _ = fs::remove_file(&staging);
             pending.finish(true);
-            return Err(error);
+            return Err(io::Error::other(error));
         }
         if let Err(error) = sync_directory(&directory) {
             pending.finish(false);

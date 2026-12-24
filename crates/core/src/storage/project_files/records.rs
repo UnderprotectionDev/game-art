@@ -1321,7 +1321,7 @@ pub(crate) fn inspect_import_png(
 }
 
 pub(crate) fn import_png(
-    folder: &Path,
+    project: &OwnedProject,
     path: &Path,
     expected_hash: Option<&str>,
     art_type: Option<ArtType>,
@@ -1334,11 +1334,11 @@ pub(crate) fn import_png(
     inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
     let result_id = Uuid::new_v4();
     publish_result(
-        folder,
+        &project.project.folder,
         result_id,
         result_id,
         &bytes,
-        Publication::Keep,
+        Publication::WhileOpen(project),
         ResultSource::Original,
         |candidate| {
             Ok(GenerationRecord {
@@ -1368,7 +1368,9 @@ pub(crate) fn import_png(
         },
     )
     .map_err(|error| {
-        if error == ProjectError::RecordInvalid {
+        if project.cancellation.is_cancelled() {
+            ImportError::ProjectRequired
+        } else if error == ProjectError::RecordInvalid {
             ImportError::InvalidPng
         } else {
             ImportError::CopyFailed
@@ -1424,7 +1426,7 @@ pub(crate) fn publish_palette_remap(
 }
 
 pub(crate) fn publish_grid_result(
-    folder: &Path,
+    project: &OwnedProject,
     input: &ResultMetadata,
     source: &GridSource,
     bytes: &[u8],
@@ -1434,6 +1436,7 @@ pub(crate) fn publish_grid_result(
     if input.source_id != source.source_id {
         return Err(ProjectError::RecordInvalid);
     }
+    let folder = &project.project.folder;
     let record = RecordLookup::disk(folder).get(input.result_id)?;
     let (original, _) = grid_source_for_record(folder, &record)?;
     publish_derived_result(
@@ -1443,7 +1446,7 @@ pub(crate) fn publish_grid_result(
         bytes,
         local,
         Some(target),
-        Publication::Keep,
+        Publication::WhileOpen(project),
     )
 }
 
@@ -1607,27 +1610,25 @@ pub(crate) struct StoredBackground {
 }
 
 pub(crate) fn publish_background_result(
-    folder: &Path,
+    project: &OwnedProject,
     input: ApplyBackgroundInput,
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<StoredBackground, ProjectError> {
-    publish_background(folder, input, None, bytes, preserved, alpha, cancellation)
+    publish_background(project, input, None, bytes, preserved, alpha)
 }
 
 pub(crate) fn publish_threshold_result(
-    folder: &Path,
+    project: &OwnedProject,
     input: AlphaThresholdInput,
     recipe: BackgroundRecipe,
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<StoredBackground, ProjectError> {
     publish_background(
-        folder,
+        project,
         ApplyBackgroundInput {
             project_id: input.project_id,
             result_id: input.result_id,
@@ -1638,19 +1639,19 @@ pub(crate) fn publish_threshold_result(
         bytes,
         preserved,
         alpha,
-        cancellation,
     )
 }
 
 fn publish_background(
-    folder: &Path,
+    project: &OwnedProject,
     input: ApplyBackgroundInput,
     threshold: Option<u8>,
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
-    cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<StoredBackground, ProjectError> {
+    let folder = &project.project.folder;
+    let cancellation = &project.cancellation;
     let records = RecordLookup::disk(folder);
     let parent = records.get(input.result_id)?;
     let preparation = PreparationLineage::Background {
@@ -1682,7 +1683,7 @@ fn publish_background(
         id,
         id,
         bytes,
-        Publication::Keep,
+        Publication::WhileOpen(project),
         ResultSource::Background(parent.source_id, preserved),
         |candidate| {
             if candidate.sha256 != png_hash(bytes)
@@ -3053,9 +3054,7 @@ impl Reference {
 enum Publication<'a> {
     /// AI attempts report a write failure and are reconciled by attempt ID.
     Fail,
-    /// Imports have no journal; a retry would publish a second Candidate.
-    Keep,
-    /// A local editing operation commits only while its Project session is open.
+    /// A local result commits only while its Project session is open.
     WhileOpen(&'a OwnedProject),
 }
 
@@ -3471,7 +3470,7 @@ fn publish_result(
             || fs::rename(&staging, &final_directory).map_err(|_| ProjectError::WriteFailed);
         match publication {
             Publication::WhileOpen(project) => project.commit_publication(rename)?,
-            Publication::Fail | Publication::Keep => rename()?,
+            Publication::Fail => rename()?,
         }
         // Rename is the visibility/commit point: both validated files are now
         // published together. A later sync error leaves durability uncertain.
@@ -3479,7 +3478,7 @@ fn publish_result(
             Publication::Fail => asset_directory
                 .sync_all()
                 .map_err(|_| ProjectError::WriteFailed)?,
-            Publication::Keep | Publication::WhileOpen(_) => {
+            Publication::WhileOpen(_) => {
                 for (directory, parent) in [
                     (&asset_directory, "assets"),
                     (&project_directory, "project"),
@@ -4108,7 +4107,7 @@ pub(crate) fn existing_approval(
 /// The publishing rename exposes the immutable PNG and its record with
 /// both identities at once. No Asset or Revision exists before this point.
 pub(crate) fn publish_approved_revision(
-    folder: &Path,
+    project: &OwnedProject,
     content: ApprovalContent,
     asset_id: Uuid,
     revision_id: Uuid,
@@ -4125,11 +4124,11 @@ pub(crate) fn publish_approved_revision(
     let candidate_result_id = record.result_id;
     let result_id = Uuid::new_v4();
     let revision = publish_result(
-        folder,
+        &project.project.folder,
         result_id,
         result_id,
         &bytes,
-        Publication::Keep,
+        Publication::WhileOpen(project),
         ResultSource::Revision(record.source_id),
         |result| {
             if result.sha256 != expected_hash {

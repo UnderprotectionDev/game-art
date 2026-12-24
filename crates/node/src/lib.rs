@@ -7,7 +7,7 @@ pub fn core_version() -> String {
 
 use gameartcraft_core::generation::providers::codex::{Connection, Diagnosis};
 use napi::{Env, Error, Result, Task, bindgen_prelude::AsyncTask};
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 pub struct DiagnoseCodex {
     executable: Option<PathBuf>,
@@ -255,6 +255,29 @@ impl Task for CloseProject {
 #[napi]
 pub fn close_project() -> AsyncTask<CloseProject> {
     AsyncTask::new(CloseProject)
+}
+
+pub struct WaitForClosedProjects;
+
+impl Task for WaitForClosedProjects {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<bool> {
+        // Leave time to reply within Main's 20 s limit after the 18 s Job drain.
+        const LOCAL_DRAIN_TIMEOUT: Duration = Duration::from_millis(1500);
+        let waiter = with_projects(|projects| projects.closed_projects_waiter())?;
+        Ok(waiter.wait(LOCAL_DRAIN_TIMEOUT))
+    }
+
+    fn resolve(&mut self, _env: Env, drained: bool) -> Result<bool> {
+        Ok(drained)
+    }
+}
+
+#[napi]
+pub fn wait_for_closed_projects() -> AsyncTask<WaitForClosedProjects> {
+    AsyncTask::new(WaitForClosedProjects)
 }
 
 use gameartcraft_core::jobs::{
@@ -697,9 +720,15 @@ impl Task for ImportPng {
     type Output = std::result::Result<Candidate, ImportError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            assets::import_confirmed_png(projects, self.input, &self.path, &self.expected_hash)
-        })
+        let operation = with_projects(|projects| {
+            assets::prepare_import(
+                projects,
+                self.input,
+                std::mem::take(&mut self.path),
+                Some(std::mem::take(&mut self.expected_hash)),
+            )
+        })?;
+        Ok(operation.and_then(assets::ImportOperation::run))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -731,7 +760,9 @@ impl Task for InspectImportPng {
     type JsValue = NativeInspectedPng;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| assets::inspect_import_png(projects, self.input, &self.path))
+        let operation =
+            with_projects(|projects| assets::prepare_import_inspection(projects, self.input))?;
+        Ok(operation.and_then(|operation| operation.run(&self.path)))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -778,7 +809,11 @@ impl Task for ImportedSourcePreview {
     type Output = Option<Vec<u8>>;
     type JsValue = Option<napi::bindgen_prelude::Buffer>;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| assets::imported_source_preview(projects, self.0).ok())
+        let operation =
+            with_projects(|projects| assets::prepare_imported_source_preview(projects, self.0))?;
+        Ok(operation
+            .and_then(assets::ImportedSourcePreviewOperation::run)
+            .ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         Ok(output.map(napi::bindgen_prelude::Buffer::from))

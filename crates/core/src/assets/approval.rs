@@ -386,16 +386,23 @@ impl ApprovalOperation {
             )
         };
         drop(records);
+        let write_error = || {
+            if self.project.cancellation.is_cancelled() {
+                ApprovalError::ProjectRequired
+            } else {
+                ApprovalError::WriteFailed
+            }
+        };
         let first_tags = if tags.is_empty() {
             None
         } else {
             Some(
-                project_files::FirstApprovalTags::publish(folder, asset_id, &tags)
-                    .map_err(|_| ApprovalError::WriteFailed)?,
+                project_files::FirstApprovalTags::publish(&self.project, asset_id, &tags)
+                    .map_err(|_| write_error())?,
             )
         };
         let approval = project_files::publish_approved_revision(
-            folder,
+            &self.project,
             content.with_asset_name(asset_name),
             asset_id,
             Uuid::new_v4(),
@@ -403,7 +410,7 @@ impl ApprovalOperation {
         if let Some(tags) = first_tags {
             tags.finish(approval.is_ok());
         }
-        let approval = approval.map_err(|_| ApprovalError::WriteFailed)?;
+        let approval = approval.map_err(|_| write_error())?;
         self.project
             .known_approvals
             .remember(&approval)

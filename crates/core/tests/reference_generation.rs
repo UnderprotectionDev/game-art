@@ -32,6 +32,9 @@ impl GenerationProvider for Provider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         if self.1 {
             let reference = request.reference.as_ref().expect("resolved Revision");
             let bytes = fs::read(self.0.join("reference.png")).unwrap();
@@ -627,8 +630,11 @@ impl GenerationProvider for FailedStyleProvider {
     fn generate(
         &self,
         request: &AttemptRequest,
-        _: &mut dyn FnMut(ProviderEvent) -> bool,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         let prompt = request.provider_prompt();
         assert!(prompt.contains("Warm outlines; strong silhouettes"));
         assert!(prompt.contains("Ember 16"));

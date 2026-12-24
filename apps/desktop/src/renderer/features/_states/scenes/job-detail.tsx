@@ -54,11 +54,11 @@ const [
     done(1),
     slot(2, "running", [attempt({ terminal: "failed" }), attempt()], false),
   ]),
-  job("Snow owl familiar, perched, front view", [
-    done(1, "potion"),
-    waiting(2),
-    waiting(3),
-  ]),
+  job(
+    "Snow owl familiar, perched, front view",
+    [done(1, "potion"), waiting(2), waiting(3)],
+    { paused: true }
+  ),
   job("Health potion icon, red glass", [done(1, "potion"), failed(2)]),
   job("Iron shield icon, round", [failed(1, "toolUnavailable")]),
   job("Bat enemy, flap cycle frame", [done(1), failed(2, "timeout")]),
@@ -146,9 +146,8 @@ function Detail({
   const [slotId, setSlotId] = useState(target.slots[slotIndex]?.id);
   const current =
     target.slots.find((entry) => entry.id === slotId) ?? target.slots[0];
-  const waitingCount = rail.reduce(
-    (total, entry) => total + entry.counts.waiting.length,
-    0
+  const waitingEntries = rail.filter(
+    (entry) => entry.counts.waiting.length > 0 && (paused || entry.job.paused)
   );
   return (
     <div className="jobs-workspace" data-layout="detail">
@@ -168,8 +167,11 @@ function Detail({
         slot={current}
         usage={usage}
         waiting={{
-          count: waitingCount,
-          job: rail.find((entry) => entry.counts.waiting.length > 0)?.job,
+          count: waitingEntries.reduce(
+            (total, entry) => total + entry.counts.waiting.length,
+            0
+          ),
+          job: waitingEntries[0]?.job,
         }}
         reviewAttempt={staticAction}
         selectSlot={setSlotId}
@@ -266,6 +268,10 @@ export const jobDetailScene: Scene = {
       target: pausedLimit,
       slotIndex: 1,
       usage: { state: "awaitingContinuation" },
+    }),
+    state("Usage limit", "unsent", "Not sent, AI available", {
+      target: pausedLimit,
+      slotIndex: 1,
     }),
     state("No PNG", "failed", "Image tool failed", {
       target: failedExplicit,

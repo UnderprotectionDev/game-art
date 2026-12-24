@@ -15,7 +15,7 @@ export function thumbState(job: GenerationJob, slot: Slot, paused: boolean) {
       return job.cancelRequested ? "stopping" : "running";
     }
     case "waiting": {
-      return paused ? "paused" : "waiting";
+      return paused || job.paused ? "paused" : "waiting";
     }
     case "unknown": {
       return "unknown";

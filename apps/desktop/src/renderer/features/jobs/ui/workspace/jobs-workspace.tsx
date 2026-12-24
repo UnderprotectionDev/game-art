@@ -116,7 +116,9 @@ function reviewableSlot(
   );
 }
 
-function waitingSummary(entries: RailEntry[]) {
+function waitingSummary(all: RailEntry[], usage: UsageLimit | undefined) {
+  const entries =
+    usage?.state === "available" ? all.filter(({ job }) => job.paused) : all;
   const waitingJob = entries.find(({ counts }) => counts.waiting.length > 0);
   return {
     count: entries.reduce(
@@ -327,7 +329,7 @@ export function JobsWorkspace({
     counts: jobCounts(job, ctx.approved),
   }));
   const entry = entries.find(({ job }) => job.id === state.jobId);
-  const waiting = waitingSummary(entries);
+  const waiting = waitingSummary(entries, usage);
   const openJob = (jobId: string, slotId: string | null = null) => {
     navigate(() => ({
       jobId,
@@ -366,11 +368,12 @@ export function JobsWorkspace({
       <div className="jobs-workspace" data-layout="overview">
         {rail}
         <div className="jobs-overview-column">
-          {usage !== undefined && usage.state !== "available" && (
-            <div className="jobs-overview-banner">
-              <UsageBanner ctx={ctx} status={usage} waiting={waiting} />
-            </div>
-          )}
+          {usage !== undefined &&
+            (usage.state !== "available" || waiting.count > 0) && (
+              <div className="jobs-overview-banner">
+                <UsageBanner ctx={ctx} status={usage} waiting={waiting} />
+              </div>
+            )}
           <ListingStatus state={listingState} />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview

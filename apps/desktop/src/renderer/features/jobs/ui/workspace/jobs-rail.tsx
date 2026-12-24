@@ -38,9 +38,10 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   const stopping = entries.filter(
     ({ job }) => job.cancelRequested && job.canCancel
   ).length;
-  const running = entries.filter(
+  const active = entries.filter(
     ({ job }) => job.canCancel && !job.cancelRequested
-  ).length;
+  );
+  const running = paused ? 0 : active.filter(({ job }) => !job.paused).length;
   const decisions = entries.filter(
     ({ counts }) => counts.failed.length + counts.unknown.length > 0
   ).length;
@@ -48,10 +49,10 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   if (stopping > 0) {
     parts.push(`${stopping} cancelling`);
   }
-  if (paused && running > 0) {
-    parts.push("paused");
-  } else if (running > 0) {
+  if (running > 0) {
     parts.push(`${running} running`);
+  } else if (active.length > 0) {
+    parts.push("paused");
   }
   if (decisions > 0) {
     parts.push(`${decisions} need${decisions === 1 ? "s" : ""} you`);

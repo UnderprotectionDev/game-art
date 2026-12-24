@@ -238,6 +238,7 @@ pub struct GenerationJobView {
     pub succeeded_count: usize,
     pub can_cancel: bool,
     pub cancel_requested: bool,
+    pub paused: bool,
     pub persistence_failure: Option<PersistenceFailure>,
 }
 
@@ -331,6 +332,7 @@ impl GenerationJob {
                 )
             }),
             cancel_requested: false,
+            paused: false,
             persistence_failure: None,
             slots: self
                 .slots
@@ -550,8 +552,10 @@ pub trait GenerationProvider: Send + Sync + 'static {
         }
     }
 
+    /// Request and receive approval through `BeforeSubmission` before sending
+    /// a generation request. Returning without approval means nothing was sent.
     /// Return the terminal outcome separately from image completion. The
-    /// Image-completion callback returns true only after the artifact has been
+    /// image-completion callback returns true only after the artifact has been
     /// durably verified; quota observations return true only when submissions
     /// remain permitted by the core gate.
     fn generate(
@@ -827,10 +831,13 @@ impl Jobs {
     /// existing journal projection; the renderer must not infer queue state.
     pub fn view(&self, job: &GenerationJob) -> GenerationJobView {
         let mut view = job.view();
-        if let Some(entry) = self.active.entries.lock().unwrap().get(&job.id) {
+        let active = if let Some(entry) = self.active.entries.lock().unwrap().get(&job.id) {
             view.can_cancel = true;
             view.cancel_requested = entry.cancellation.is_cancelled();
-        }
+            true
+        } else {
+            false
+        };
         let failure = self
             .active
             .failures
@@ -853,6 +860,11 @@ impl Jobs {
             for slot in &mut view.slots {
                 slot.retry_eligible = false;
             }
+        } else if !active {
+            view.paused = view
+                .slots
+                .iter()
+                .any(|slot| slot.status == SlotStatus::Waiting);
         }
         view
     }
@@ -899,11 +911,7 @@ impl Jobs {
         let mut recovered = project.recovered_jobs.lock().unwrap();
         if !*recovered {
             self.journal.forget(&project.project);
-            recovery::reconcile(
-                &self.journal,
-                &project.project,
-                self.gate.status() == Ok(UsageLimitStatus::Available),
-            )?;
+            recovery::reconcile(&self.journal, &project.project)?;
             let rows = self.journal.list(&project.project)?;
             let mut failures = self.active.failures.lock().unwrap();
             for job in rows.jobs {
@@ -1429,7 +1437,6 @@ impl Jobs {
             let mut artifact_root = None;
             let mut binary_version = String::new();
             let mut persistence_failed = None;
-            let mut submission_blocked = false;
             let mut submitted = false;
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
             if cancellation.is_cancelled() {
@@ -1440,9 +1447,9 @@ impl Jobs {
             let account = provider.rate_limit_account();
             let terminal = provider.generate(&request, &mut |event| {
                 if matches!(event, ProviderEvent::BeforeSubmission) {
-                    submission_blocked = journal.has_unsaved() || gate.ensure_allowed(Some(provider)).is_err();
-                    submitted |= !submission_blocked;
-                    return !submission_blocked;
+                    let allowed = !journal.has_unsaved() && gate.ensure_allowed(Some(provider)).is_ok();
+                    submitted |= allowed;
+                    return allowed;
                 }
                 if let ProviderEvent::RateLimits(reading) = event {
                     if gate.observe(account.as_ref(), reading, provider.rate_limit_scope()).is_err() {
@@ -1529,20 +1536,22 @@ impl Jobs {
                 }
                 verified
             });
-            if submission_blocked {
+            if !submitted {
+                if let Some(error) = persistence_failed {
+                    return Err(error);
+                }
                 job.slots[index].attempts.pop();
-                return journal.save(project, job);
+                if cancellation.is_cancelled() || !provider.accepts_submissions() {
+                    recovery::cancel_waiting(job);
+                }
+                journal.save(project, job)?;
+                tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?terminal, "Generation Attempt ended before submission");
+                return Ok(());
             }
             if terminal == TerminalOutcome::UsageLimit
                 && let Err(error) = gate.terminal_limit(account.as_ref())
             {
-                if !submitted {
-                    return Err(error);
-                }
                 tracing::warn!(job_id = %job.id, %slot_id, %attempt_id, %error, "Generation Attempt usage limit could not be saved");
-            }
-            if !submitted && let Some(error) = persistence_failed {
-                return Err(error);
             }
             let attempt = job.slots[index].attempts.last_mut().unwrap();
             attempt.terminal = Some(terminal);
@@ -1556,11 +1565,7 @@ impl Jobs {
                 project_files::finish_candidate(&project.folder, candidate, attempt_id, terminal)
                     .map_err(|_| JobError::ArtifactUnavailable)?;
             }
-            let saved = if submitted {
-                journal.save_or_keep(project, job, (slot_id, attempt_id))
-            } else {
-                journal.save(project, job)
-            };
+            let saved = journal.save_or_keep(project, job, (slot_id, attempt_id));
             if let Some(error) = persistence_failed {
                 return Err(error);
             }

@@ -27,8 +27,11 @@ impl GenerationProvider for Provider {
     fn generate(
         &self,
         _: &AttemptRequest,
-        _: &mut dyn FnMut(ProviderEvent) -> bool,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         self.0.fetch_add(1, Ordering::SeqCst);
         TerminalOutcome::Failed
     }
@@ -139,6 +142,9 @@ impl GenerationProvider for ImageProvider {
         _: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         observe(ProviderEvent::Bound {
             thread_id: "thread".into(),
             turn_id: "turn".into(),
@@ -489,6 +495,9 @@ impl GenerationProvider for FourOutcomes {
         _: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         let index = self.submissions.fetch_add(1, Ordering::SeqCst);
         if index == 3 {
             return TerminalOutcome::Unknown;
@@ -636,8 +645,11 @@ mod ownership {
         fn generate(
             &self,
             request: &AttemptRequest,
-            _: &mut dyn FnMut(ProviderEvent) -> bool,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             let mut file = fs::OpenOptions::new()
                 .append(true)
                 .create(true)
@@ -886,6 +898,9 @@ impl GenerationProvider for RetryProvider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         let mut submissions = self.submissions.lock().unwrap();
         submissions.push(request.slot_id);
         if submissions.len() == 4 {
@@ -924,8 +939,11 @@ impl GenerationProvider for FailThenWait {
     fn generate(
         &self,
         _: &AttemptRequest,
-        _: &mut dyn FnMut(ProviderEvent) -> bool,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         if self.count.fetch_add(1, Ordering::SeqCst) == 1 {
             self.entered.send(()).unwrap();
             self.resume.lock().unwrap().recv().unwrap();
@@ -1194,6 +1212,7 @@ fn terminal_persistence_failure(journal_failure: bool) {
     assert_eq!(failure.slot_id, Some(slot.id));
     assert_eq!(failure.attempt_id, Some(attempt.id));
     assert!(view.can_cancel);
+    assert!(!view.paused);
     assert!(!view.slots[0].retry_eligible);
     assert_eq!(
         jobs.cancel(&projects, project.id, job.id),
@@ -1243,6 +1262,9 @@ fn distinct_text_jobs_preserve_pixel_art_and_hd_intent_for_every_candidate() {
             request: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             self.requests.lock().unwrap().push((
                 request.attempt_id,
                 request.provider_prompt(),
@@ -1447,6 +1469,9 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
             _: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             let index = self.submissions.fetch_add(1, Ordering::SeqCst);
             let thread_id = format!("thread-{index}");
             let turn_id = format!("turn-{index}");

@@ -54,10 +54,16 @@ function useJournal(jobs: JobsQueryUtils, projectId: string) {
       refresh();
     }
   }, [available, readFailed]);
+  const unavailable = journal.data?.state === "unavailable";
+  // A closed journal can't confirm a usage limit it reported earlier, and a
+  // failed read can't confirm that AI is still available.
+  const unconfirmed =
+    unavailable || (usage.isError && usage.data?.state === "available");
   return {
     status: journal.data,
-    unavailable: journal.data?.state === "unavailable",
-    usage,
+    unavailable,
+    usage: unconfirmed ? undefined : usage.data,
+    usageError: usage.isError,
     listing,
   };
 }
@@ -104,12 +110,8 @@ export function JobQueue({
   const availability = generationAvailability(diagnosis, online, codexEnabled);
   const canGenerate = allowsGeneration(diagnosis, online, codexEnabled);
   const journal = useJournal(jobs, projectId);
-  const { listing } = journal;
-  const usageError = journal.usage.isError;
-  // A closed journal can't confirm a usage limit it reported earlier.
-  const usage = journal.unavailable ? undefined : journal.usage.data;
-  const generationAllowed =
-    canGenerate && usage?.state === "available" && !usageError;
+  const { listing, usage, usageError } = journal;
+  const generationAllowed = canGenerate && usage?.state === "available";
   let listingState: ListingState = "loading";
   if (listing.isError && !journal.unavailable) {
     listingState = "failed";

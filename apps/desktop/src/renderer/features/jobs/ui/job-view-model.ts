@@ -235,7 +235,7 @@ export function jobStatus(
       : { label: `${counts.running.length} drawing`, tone: "data" };
   }
   if (counts.waiting.length > 0) {
-    return paused
+    return paused || job.paused
       ? { label: `${counts.waiting.length} waiting`, tone: "warning" }
       : { label: `${counts.waiting.length} queued`, tone: "data" };
   }

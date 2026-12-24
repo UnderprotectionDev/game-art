@@ -72,6 +72,9 @@ impl GenerationProvider for FixtureProvider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         self.calls.fetch_add(1, Ordering::SeqCst);
         let turn_id = request.attempt_id.to_string();
         let thread_id = format!("thread-{turn_id}");

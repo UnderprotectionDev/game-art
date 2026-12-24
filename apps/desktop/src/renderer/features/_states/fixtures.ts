@@ -194,6 +194,7 @@ export function job(
       .length,
     canCancel: active,
     cancelRequested: false,
+    paused: false,
     persistenceFailure: null,
     ...rest,
   };

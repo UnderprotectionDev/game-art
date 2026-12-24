@@ -10,14 +10,10 @@ pub(super) fn cancel_waiting(job: &mut GenerationJob) {
     }
 }
 
-pub(super) fn reconcile(
-    journal: &JobJournal,
-    project: &Project,
-    cancel_unsubmitted: bool,
-) -> Result<(), JobError> {
+pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<(), JobError> {
     for mut job in journal.list(project)?.jobs {
         let before = job.clone();
-        reconcile_job(&mut job, project, cancel_unsubmitted, true)?;
+        reconcile_job(&mut job, project, false, true)?;
         if before != job {
             journal.save(project, &job)?;
         }

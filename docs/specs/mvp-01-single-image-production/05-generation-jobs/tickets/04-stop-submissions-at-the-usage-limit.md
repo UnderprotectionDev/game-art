@@ -8,7 +8,7 @@
 
 **Status:** completed
 
-- [x] Plan limiti dolunca biten adaylar korunur, otomatik deneme durur ve varsa sıfırlanma zamanı gösterilir.
+- [x] Plan limiti dolunca biten adaylar korunur, yeni gönderim yapılmaz ve varsa sıfırlanma zamanı gösterilir.
 - [x] Sahte sağlayıcı limit döndürdüğünde yeni istek gönderilmez.
 - [x] account/rateLimits/read ve account/rateLimits/updated sahte sağlayıcıda reset zamanı olan/olmayan cevaplarla sınanır. İkincisinde yalnız limit mesajı, uydurma zaman yok; blok sırasında sıfır gönderim, doğrulanmış açılma sonrası kullanıcı onayıyla devam.
 
@@ -32,5 +32,7 @@ Son entegrasyon doğrulaması: [05.03 doğrulama kaydı](03-handle-cancellation-
 
 - Mevcut Rust quota okuma/bildirim adaptörü ekranda gerçek pencere yüzdelerini ve yalnız bildirilen reset zamanlarını taşır. Tanıda pozitif kota dolumu job gate'ini durdurur; genel tanı okuması blok açmaz. Unknown ile 0% ayrı. Jobs, Generate ve AI Connection ortak 05.4 notice kullanır.
 - Rust ve paketlenmiş Electron testleri tanıdan gelen dolu kota, scope'lu Recheck, yeniden açılan kota, açık Continue, ve kendiliğinden yeni Job oluşmamasını doğruladı. Gerçek hesap kotası harcanmadı.
+
+**Güncel durum (24 Aralık 2026, #163 ve #164):** İş günlüğü v4 sürümündedir. Kota durumu artık cihaza değil ChatGPT hesabına aittir. Başka hesaba geçildiğinde önceki hesabın durumu saklanır ve o hesaba dönülünce geri gelir. Hiç gönderilmemiş slotlar kota açıkken de açık Continue ile sürdürülür. MVP 1’de otomatik yeniden deneme yoktur.
 
 [Phase Specification](../spec.md)

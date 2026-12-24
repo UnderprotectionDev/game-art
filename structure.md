@@ -200,6 +200,11 @@
 │       ├── Cargo.toml
 │       └── package.json
 ├── docs/
+│   ├── design/
+│   │   ├── assets/
+│   │   ├── pages/
+│   │   ├── research/
+│   │   └── README.md
 │   ├── prd/
 │   │   ├── mvp-01-single-image-production.md
 │   │   ├── mvp-02-godot-game-assets.md
@@ -211,8 +216,13 @@
 │   │   ├── out-of-scope.md
 │   │   └── vision.md
 │   ├── references/
+│   │   ├── landing/
+│   │   ├── landing-review/
 │   │   ├── ai-access-validation.md
+│   │   ├── bootstrap-validation.md
 │   │   ├── feature-catalog.md
+│   │   ├── landing-components.md
+│   │   ├── landing-inspiration.md
 │   │   ├── README.md
 │   │   └── research.md
 │   ├── specs/
@@ -263,10 +273,15 @@
 │       ├── tsconfig.json
 │       └── vitest.config.ts
 ├── patches/
-│   └── node-gyp@12.4.0.patch
+│   ├── @electron-asar@3.4.1.patch
+│   ├── node-gyp@12.4.0.patch
+│   ├── rimraf@2.6.3.patch
+│   └── rimraf@3.0.2.patch
 ├── scripts/
+│   ├── check-macos.sh
 │   ├── check-report.ts
 │   ├── check-report.test.ts
+│   ├── ci-pass.test.ts
 │   ├── desktop-affected.ts
 │   ├── desktop-affected.test.ts
 │   └── packaging-dependencies.test.ts

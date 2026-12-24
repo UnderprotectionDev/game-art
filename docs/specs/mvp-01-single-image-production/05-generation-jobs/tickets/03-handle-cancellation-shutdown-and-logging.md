@@ -41,4 +41,6 @@
 
 Paketli Electron senaryosu aynı cihaz günlüğündeki dört tamamlanmış Candidate'dan birinin Source PNG'si çıkarıldıktan sonra projeyi tekrar açtı. Jobs PNG hatası gösterdi, üç sağlam Candidate görünür kaldı ve sağlam Revision'ın PNG teslimi fixture ile byte düzeyinde eşleşti. Mevcut kayıtlar değişmedi ve dört sahte sağlayıcı isteğine yenisi eklenmedi. [Kullanıcı yolu](../../../../../.claude/skills/verify-gameartcraft/journeys/generation.verify.ts).
 
+**Güncel durum (24 Aralık 2026, #163):** Proje açılışı hiç gönderilmemiş Waiting slotları iptal etmez. Jobs bunlar için tek bir Continue gösterir. Cancel ve Close Project hâlâ iptal eder. [Gönderilmemiş slotlar](../../../../tech-stack.md#gonderilmemis-slotlar)
+
 [Phase Specification](../spec.md)

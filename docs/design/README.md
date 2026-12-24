@@ -2,7 +2,7 @@
 
 Bu harita GameArtCraft’ın masaüstü çalışma akışlarını, ortak Paper bileşenlerini, artboard checklist’lerini ve bunların bağlı olduğu ticket’ları gösterir. Aşağıdaki ortak çalışma düzeni ve 00–10 numaralı sayfalar, MVP 1’de ilk şeffaf PNG’ye giden kullanıcı yolunu tanımlar. Sonraki MVP’ler aynı düzeni kendi haritalarında sürdürür.
 
-Paper’da kurgusal proje verileri kullanılır. Açık tasarım seçimleri ilgili artboard üzerinde değerlendirilir. Yerel MVP geliştirmesi için kayıtlı GO geçerlidir. Her aşamanın ürün başlangıcı ve kabul kanıtları PRD ile ticket’larda izlenir. [Kullanım izni](../references/ai-access-validation.md#kullanım-izni) · [MVP 2 geçiş kararı](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md#mvp-2-geçiş-kararı--19-aralık-2026)
+Paper’da kurgusal proje verileri kullanılır. Açık tasarım seçimleri ilgili artboard üzerinde değerlendirilir. Yerel MVP geliştirmesi için kayıtlı GO geçerlidir. Dağıtım kapalıdır. Her aşamanın ürün başlangıcı ve kabul kanıtları PRD ile ticket’larda izlenir. [Kullanım izni](../references/ai-access-validation.md#kullanım-izni) · [MVP 2 geçiş kararı](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md#mvp-2-geçiş-kararı--19-aralık-2026)
 
 | MVP | Tasarım haritası | Paper sayfaları | Klasör |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ Paper’da kurgusal proje verileri kullanılır. Açık tasarım seçimleri ilgi
 ## Kaynak ve karar sınırı
 
 - Bağlayıcı davranış: [PRD 1](../prd/mvp-01-single-image-production.md), [MVP spec/ticket'ları](../specs/mvp-01-single-image-production), [ürün kararları](../prd/decisions.md), [GLOSSARY](../../GLOSSARY.md) ve [teknoloji yığını](../tech-stack.md).
-- [Açık kararlar](../prd/open-decisions.md): grid güven ölçütü (12.03), arka plan ayırma ve eşik öncesi kaynak (14.03), Retina 1:1 doğrulaması, Codex sözleşmesi (03.01) ve kullanıcı deneyimi kararları. Paper bu deneylerin sonucunu icat etmez.
+- [Açık kararlar](../prd/open-decisions.md): gerçek sağlayıcı örnekleriyle arka plan ayırma ve eşik kabulü (14.03), Retina 1:1 doğrulaması, Codex sözleşmesi (03.01) ve kullanıcı deneyimi kararları. Paper bu deneylerin sonucunu icat etmez. Grid güven ölçütü artık açık karar değildir: [12.03 kararı](../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md) uygulamada kullanılıyor. Gerçek sağlayıcıyla bütünleşik grid kabulü açıktır.
 - Bu dokümanlarda **öneri** çizim başlangıcıdır; navigasyon, yerleşim, kontrol tipi, renk, tipografi, metin ve henüz açık kullanıcı etkileşimleri Paper'da birlikte tasarlanır. Mevcut kesinleşmiş ürün kısıtları bağlayıcıdır; yeni veya değişen davranış önce Paper'da değerlendirilir, kullanıcıyla anlaşılır ve sonrasında ilgili PRD/spec/ticket'lara işlenir. Çizime başlamak için önceden bir karar turu gerekmez.
 - UI dili henüz ürün kararı değil. Artboard adları ve örnek kontrol etiketleri İngilizce; açıklamalar Türkçe. Domain anlamları GLOSSARY'ye uyar; UI dili Paper'da kararlaştırılır.
 
@@ -25,10 +25,10 @@ Bunlar **ön hazırlıkta kapatılacak karar listesi değil**, ilgili ekranı ç
 | Paper konusu | Çizimde incelenecek davranış ve mevcut sınır | İlgili yüzey |
 | --- | --- | --- |
 | Yerel düzenlemede Candidate kimliği ve kalıcılık | 14.01 ve 15.01 yeni aday sonucu ister; 14.02 aynı adayın eşik öncesi kaynağıyla yeniden değerlendirme, 16.01 açık düzenleme üzerinde Undo ister. Paper’da kullanıcı düzenleme, Apply/otomatik kayıt, Undo ve kapanış akışını görerek karar verir: her ara adım için ayrı kalıcı Candidate mı, açık düzenleme oturumu mu, kayıt ne zaman yapılır? Mevcut kalıcı Candidate ile hesaplanan önizleme ayrıdır; onay yalnız kesinleşen geçerli aday sonucuna bağlanır. | [06.1](pages/mvp-01-single-image-production/06-image-editor.md#061--ortak-görsel-inceleme), [07.4](pages/mvp-01-single-image-production/07-approval.md#074--approval-states), [10.3](pages/mvp-01-single-image-production/10-shared-dialogs-and-states.md#103--confirmation-ve-kapanış) |
-| Aday sayısı sınırı | 4 aday kabul örneğidir. Paper’da sayı kontrolü, varsayılan ve izinli aralık kullanım akışıyla değerlendirilir; seçim ürüne işlenir. Sağlayıcı kotası ve core uygunluğu ayrı teknik kısıtlardır. | [04.1](pages/mvp-01-single-image-production/04-generation-composer.md#041--generate-composer) |
+| Aday sayısı sınırı | 4 aday kabul örneğidir. Uygulama 1–4 aday kabul eder, ancak bu aralık ürün kararı olarak kaydedilmedi. Paper’da sayı kontrolü, varsayılan ve izinli aralık kullanım akışıyla değerlendirilir; seçim ürüne işlenir. Sağlayıcı kotası ve core uygunluğu ayrı teknik kısıtlardır. | [04.1](pages/mvp-01-single-image-production/04-generation-composer.md#041--generate-composer) |
 | Profil referansı + açık referans | MVP tek referans yolunu kullanır. İkisi birlikte seçildiğinde görünür referans seçimi/önceliği Paper’da tasarlanır; iki görseli sessizce gönderme. Kullanıcı gönderilecek kesin referansı görür. | [03.2](pages/mvp-01-single-image-production/03-art-direction.md#032--style-profile), [04.1](pages/mvp-01-single-image-production/04-generation-composer.md#041--generate-composer) |
 
-Grid belirsizliğinin kullanıcıya sunumu (05.3/06.2) ve arka plan temizleme/eşik etkileşimi (06.4) de Paper’da çizilir. 12.03 ve 14.03 gerçek örneklerle yöntem ve güven ölçütlerini belirlemeye devam eder; sonuçları önceden varsayılmaz.
+Grid belirsizliğinin kullanıcıya sunumu (05.3/06.2) ve arka plan temizleme/eşik etkileşimi (06.4) de Paper’da çizilir. Grid belirsizliği 12.03’ün karara bağlanan güven ölçütüne göre işaretlenir. 14.03’ün gerçek sağlayıcı kanıtı açıktır ve sonucu önceden varsayılmaz.
 
 ## Ortak çalışma yüzeyleri
 

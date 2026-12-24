@@ -355,7 +355,7 @@ Bu dosya bir seçenek havuzudur; seçilen özellikler [MVP 1–5 PRD’lerinde](
 - [ ] **EXP-009 — Mevcut AI hesabı.** Kullanıcının mevcut yerel Codex oturumu veya başka sağlayıcı hesabıyla bağlantı kurma.
   - **Yaklaşım / sınır:** Bağlantı kurulumu bu madde; bağlantı sağlık testi JOB-008, ajan/medya ayrımı JOB-016. Yerel Codex oturumu teknik örnektir, izin veya GPT Image yetenek garantisi değildir.
   - **Referans:** Codex Asset Forge, Spritewright, OhMyGame (beta).
-  - **PRD notu:** Kendi ChatGPT hesabı ve yerel Codex App-server teknik olarak doğrulandı; üretim izni belirsiz, kullanım izni henüz doğrulanmadı.
+  - **PRD notu:** Kendi ChatGPT hesabı ve yerel Codex App-server teknik olarak doğrulandı. Yerel MVP geliştirmesi 05.12.2026’da onaylandı. Dağıtım kapalı, çünkü dağıtılacak ürünün abonelikle kullanım izni doğrulanmadı. [Kullanım izni](ai-access-validation.md#kullanım-izni)
 
 ## 7. Dışa aktarım ve entegrasyonlar
 

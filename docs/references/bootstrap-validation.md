@@ -4,6 +4,8 @@
 
 Bu teslim başlangıç altyapısıdır, MVP ürün geliştirmesi veya yayın onayı değildir. [Kullanım izni](ai-access-validation.md#kullanım-izni) No-Go kapısı korunur.
 
+**Güncel durum (24 Aralık 2026):** Yukarıdaki kapı 3 Aralık’taki durumdur. Yerel MVP geliştirmesi 05.12.2026’da onaylandı. Dağıtım hâlâ kapalı.
+
 ## Kurulan ve hazırlanan teknolojiler
 
 | Sahip | Gerçek kurulum |

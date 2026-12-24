@@ -82,6 +82,8 @@ Aşağıdaki bağlantılar deney fazı değil, ürünün doğrudan uygulanacak s
 
 **05.12.2026 — Yerel MVP geliştirmesi onaylandı (GO).** Ürün sahibinin güncel kararıdır ve önceki yerel geliştirme engelinin yerini alır.
 
+**Dağıtım kapalı.** Yerel geliştirme onayı dağıtımı kapsamaz. Dağıtılacak ürünün abonelikteki görsel aracını kullanma izni doğrulanmadı. Aşağıdaki değerlendirme bu konuda geçerliliğini korur.
+
 ## Tarihsel kullanım koşulları değerlendirmesi
 
 **02.12.2026 tarihli değerlendirme: BELİRSİZ / NO-GO.** Kişisel spike teknik olarak çalıştı; yeni üçüncü taraf ürününün abonelikteki yerleşik görsel aracı sürekli kullanma izni doğrulanmadı. [OpenAI kullanım koşulları](https://openai.com/policies/terms-of-use/), [Service Terms](https://openai.com/policies/service-terms/), [App-server auth](https://learn.chatgpt.com/docs/app-server#auth-endpoints) ve [SIWC sınırlamaları](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ayrı değerlendirildi. Mevcut yerel/açık kaynak uygulamaların geçiş bilgisi yeni ürün izni değildir; ticari/barındırılan app-server auth yolu izinli değil, SIWC önizlemesinde image generation desteklenmiyor. O tarihteki ürün kararı izin netleşmeden ürün bağlantısını, dağıtımı ve MVP geliştirmesini engelliyordu. Sağlayıcıdan bağımsız [başlangıç kurulumu](../tech-stack.md#başlangıç-kurulum-envanteri) o kapının dışında kalmıştı; bu hazırlık kullanım izni veya MVP kabulü sayılmaz. Tarihli değerlendirme hukuki görüş değildir.

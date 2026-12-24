@@ -5,7 +5,10 @@ pub fn core_version() -> String {
     gameartcraft_core::version().to_owned()
 }
 
-use gameartcraft_core::generation::providers::codex::{Connection, Diagnosis};
+use gameartcraft_core::{
+    ActionId,
+    generation::providers::codex::{Connection, Diagnosis},
+};
 use napi::{Env, Error, Result, Task, bindgen_prelude::AsyncTask};
 use std::{path::PathBuf, time::Duration};
 
@@ -711,10 +714,20 @@ pub fn inspect_project_folder(folder: String) -> AsyncTask<InspectProjectFolder>
     AsyncTask::new(InspectProjectFolder(PathBuf::from(folder)))
 }
 
+fn parse_action_id(action_id: Option<String>) -> Result<ActionId> {
+    match action_id {
+        Some(id) => id
+            .parse()
+            .map_err(|_| Error::from_reason("Invalid action ID")),
+        None => Ok(ActionId::new()),
+    }
+}
+
 pub struct ImportPng {
     input: assets::ConfirmImportInput,
     path: PathBuf,
     expected_hash: String,
+    action_id: ActionId,
 }
 impl Task for ImportPng {
     type Output = std::result::Result<Candidate, ImportError>;
@@ -728,7 +741,7 @@ impl Task for ImportPng {
                 Some(std::mem::take(&mut self.expected_hash)),
             )
         })?;
-        Ok(operation.and_then(assets::ImportOperation::run))
+        Ok(operation.and_then(|op| op.run(self.action_id)))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -740,6 +753,7 @@ pub fn import_png(
     input: String,
     path: String,
     expected_hash: String,
+    action_id: Option<String>,
 ) -> Result<AsyncTask<ImportPng>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid PNG import input"))?;
@@ -747,6 +761,7 @@ pub fn import_png(
         input,
         path: PathBuf::from(path),
         expected_hash,
+        action_id: parse_action_id(action_id)?,
     }))
 }
 
@@ -991,12 +1006,12 @@ use gameartcraft_core::styles::{
     self, ListPalettesInput, Palette, PaletteError, PaletteList, SavePaletteInput,
 };
 
-pub struct SavePalette(SavePaletteInput);
+pub struct SavePalette(SavePaletteInput, ActionId);
 impl Task for SavePalette {
     type Output = std::result::Result<Palette, PaletteError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| styles::save_palette(projects, self.0.clone()))
+        with_projects(|projects| styles::save_palette_with_action(projects, self.0.clone(), self.1))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1004,10 +1019,13 @@ impl Task for SavePalette {
     }
 }
 #[napi]
-pub fn save_palette(input: String) -> Result<AsyncTask<SavePalette>> {
+pub fn save_palette(input: String, action_id: Option<String>) -> Result<AsyncTask<SavePalette>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid palette input"))?;
-    Ok(AsyncTask::new(SavePalette(input)))
+    Ok(AsyncTask::new(SavePalette(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListPalettes(ListPalettesInput);
@@ -1075,14 +1093,14 @@ use gameartcraft_core::editing::{
     self, ApplyPaletteLockInput, PaletteLockError, PaletteLockResult,
 };
 
-pub struct ApplyPaletteLock(ApplyPaletteLockInput);
+pub struct ApplyPaletteLock(ApplyPaletteLockInput, ActionId);
 impl Task for ApplyPaletteLock {
     type Output = std::result::Result<PaletteLockResult, PaletteLockError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_palette_lock(projects, self.0))?
-                .and_then(editing::PaletteLockOperation::run),
+                .and_then(|operation| operation.run(self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -1091,10 +1109,16 @@ impl Task for ApplyPaletteLock {
     }
 }
 #[napi]
-pub fn apply_palette_lock(input: String) -> Result<AsyncTask<ApplyPaletteLock>> {
+pub fn apply_palette_lock(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyPaletteLock>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid palette lock input"))?;
-    Ok(AsyncTask::new(ApplyPaletteLock(input)))
+    Ok(AsyncTask::new(ApplyPaletteLock(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 pub struct ListPaletteLockResults(ProjectAssetsInput);
 impl Task for ListPaletteLockResults {
@@ -1206,14 +1230,15 @@ pub fn preview_pixel_grid(input: String) -> Result<AsyncTask<PreviewPixelGrid>> 
     Ok(AsyncTask::new(PreviewPixelGrid(input)))
 }
 
-pub struct ApplyPixelGrid(SavePixelGridInput);
+pub struct ApplyPixelGrid(SavePixelGridInput, ActionId);
 impl Task for ApplyPixelGrid {
     type Output = std::result::Result<PixelGridResult, PixelGridError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
-            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0.grid))?
-                .and_then(|operation| operation.run_checked(self.0.expected_palette.as_ref())),
+            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0.grid))?.and_then(
+                |operation| operation.run_checked(self.0.expected_palette.as_ref(), self.1),
+            ),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -1222,10 +1247,16 @@ impl Task for ApplyPixelGrid {
     }
 }
 #[napi]
-pub fn apply_pixel_grid(input: String) -> Result<AsyncTask<ApplyPixelGrid>> {
+pub fn apply_pixel_grid(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyPixelGrid>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid grid correction input"))?;
-    Ok(AsyncTask::new(ApplyPixelGrid(input)))
+    Ok(AsyncTask::new(ApplyPixelGrid(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListPixelGridResults(ProjectAssetsInput);
@@ -1287,14 +1318,14 @@ pub fn pixel_grid_preview(input: String) -> Result<AsyncTask<PixelGridPreview>> 
 
 use gameartcraft_core::editing::{ApplyHdResizeInput, HdResizeError, HdResizeResult};
 
-pub struct ApplyHdResize(ApplyHdResizeInput);
+pub struct ApplyHdResize(ApplyHdResizeInput, ActionId);
 impl Task for ApplyHdResize {
     type Output = std::result::Result<HdResizeResult, HdResizeError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_hd_resize(projects, self.0))?
-                .and_then(editing::HdResizeOperation::run),
+                .and_then(|operation| operation.run(self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -1302,10 +1333,16 @@ impl Task for ApplyHdResize {
     }
 }
 #[napi]
-pub fn apply_hd_resize(input: String) -> Result<AsyncTask<ApplyHdResize>> {
+pub fn apply_hd_resize(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyHdResize>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid HD resize input"))?;
-    Ok(AsyncTask::new(ApplyHdResize(input)))
+    Ok(AsyncTask::new(ApplyHdResize(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct NativeHdResizePreview(ImportedSourceInput);
@@ -1332,14 +1369,14 @@ pub fn hd_resize_preview(input: String) -> Result<AsyncTask<NativeHdResizePrevie
 
 use gameartcraft_core::editing::{ApplyIntegerScaleInput, IntegerScaleError, IntegerScaleResult};
 
-pub struct ApplyIntegerScale(ApplyIntegerScaleInput);
+pub struct ApplyIntegerScale(ApplyIntegerScaleInput, ActionId);
 impl Task for ApplyIntegerScale {
     type Output = std::result::Result<IntegerScaleResult, IntegerScaleError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_integer_scale(projects, self.0))?
-                .and_then(editing::IntegerScaleOperation::run),
+                .and_then(|operation| operation.run(self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -1348,10 +1385,16 @@ impl Task for ApplyIntegerScale {
     }
 }
 #[napi]
-pub fn apply_integer_scale(input: String) -> Result<AsyncTask<ApplyIntegerScale>> {
+pub fn apply_integer_scale(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyIntegerScale>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid integer scale input"))?;
-    Ok(AsyncTask::new(ApplyIntegerScale(input)))
+    Ok(AsyncTask::new(ApplyIntegerScale(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListIntegerScaleResults(ImportedSourceInput);
@@ -1715,14 +1758,14 @@ pub fn inspect_background(input: String) -> Result<AsyncTask<InspectBackground>>
     Ok(AsyncTask::new(InspectBackground(input)))
 }
 
-pub struct ApplyBackground(ApplyBackgroundInput);
+pub struct ApplyBackground(ApplyBackgroundInput, ActionId);
 impl Task for ApplyBackground {
     type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_background_operation(projects, self.0))?
-                .and_then(editing::BackgroundOperation::run),
+                .and_then(|operation| operation.run(self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -1731,10 +1774,16 @@ impl Task for ApplyBackground {
     }
 }
 #[napi]
-pub fn apply_background(input: String) -> Result<AsyncTask<ApplyBackground>> {
+pub fn apply_background(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyBackground>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid background input"))?;
-    Ok(AsyncTask::new(ApplyBackground(input)))
+    Ok(AsyncTask::new(ApplyBackground(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListBackgroundResults(ProjectAssetsInput);
@@ -1857,7 +1906,7 @@ pub fn preview_alpha_threshold(input: String) -> Result<AsyncTask<PreviewAlphaTh
     Ok(AsyncTask::new(PreviewAlphaThreshold(input)))
 }
 
-pub struct ApplyAlphaThreshold(AlphaThresholdInput);
+pub struct ApplyAlphaThreshold(AlphaThresholdInput, ActionId);
 impl Task for ApplyAlphaThreshold {
     type Output = std::result::Result<BackgroundResult, BackgroundCandidateError>;
     type JsValue = String;
@@ -1865,7 +1914,7 @@ impl Task for ApplyAlphaThreshold {
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_alpha_threshold(projects, self.0))?
-                .and_then(editing::AlphaThresholdOperation::run),
+                .and_then(|operation| operation.run(self.1)),
         )
     }
 
@@ -1876,10 +1925,16 @@ impl Task for ApplyAlphaThreshold {
 }
 
 #[napi]
-pub fn apply_alpha_threshold(input: String) -> Result<AsyncTask<ApplyAlphaThreshold>> {
+pub fn apply_alpha_threshold(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyAlphaThreshold>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid alpha threshold input"))?;
-    Ok(AsyncTask::new(ApplyAlphaThreshold(input)))
+    Ok(AsyncTask::new(ApplyAlphaThreshold(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 use gameartcraft_core::editing::{
@@ -1928,7 +1983,7 @@ pub fn preview_color_variant(input: String) -> Result<AsyncTask<PreviewColorVari
     Ok(AsyncTask::new(PreviewColorVariant(input)))
 }
 
-pub struct ApplyColorVariant(SaveColorVariantInput);
+pub struct ApplyColorVariant(SaveColorVariantInput, ActionId);
 impl Task for ApplyColorVariant {
     type Output = std::result::Result<gameartcraft_core::assets::Candidate, ColorVariantError>;
     type JsValue = String;
@@ -1936,7 +1991,7 @@ impl Task for ApplyColorVariant {
         Ok(with_projects(|projects| {
             editing::prepare_color_variant(projects, self.0.input.clone())
         })?
-        .and_then(|op| op.run(&self.0.expected_sha256)))
+        .and_then(|op| op.run(&self.0.expected_sha256, self.1)))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1944,10 +1999,16 @@ impl Task for ApplyColorVariant {
     }
 }
 #[napi]
-pub fn apply_color_variant(input: String) -> Result<AsyncTask<ApplyColorVariant>> {
+pub fn apply_color_variant(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyColorVariant>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid color variant apply input"))?;
-    Ok(AsyncTask::new(ApplyColorVariant(input)))
+    Ok(AsyncTask::new(ApplyColorVariant(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListColorVariants(ImportedSourceInput);
@@ -2042,14 +2103,14 @@ pub fn preview_palette_remap(input: String) -> Result<AsyncTask<PreviewPaletteRe
     Ok(AsyncTask::new(PreviewPaletteRemap(input)))
 }
 
-pub struct ApplyPaletteRemap(ApplyPaletteRemapInput);
+pub struct ApplyPaletteRemap(ApplyPaletteRemapInput, ActionId);
 impl Task for ApplyPaletteRemap {
     type Output = std::result::Result<PaletteRemapResult, PaletteRemapError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_palette_remap(projects, self.0.remap))?
-                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+                .and_then(|operation| operation.apply(&self.0.expected_sha256, self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -2058,10 +2119,16 @@ impl Task for ApplyPaletteRemap {
     }
 }
 #[napi]
-pub fn apply_palette_remap(input: String) -> Result<AsyncTask<ApplyPaletteRemap>> {
+pub fn apply_palette_remap(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApplyPaletteRemap>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid palette remap input"))?;
-    Ok(AsyncTask::new(ApplyPaletteRemap(input)))
+    Ok(AsyncTask::new(ApplyPaletteRemap(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListPaletteRemapResults(ProjectAssetsInput);
@@ -2161,14 +2228,14 @@ pub fn undo_cleanup(input: String) -> Result<AsyncTask<PreviewCleanup>> {
     Ok(AsyncTask::new(PreviewCleanup { input, undo: true }))
 }
 
-pub struct ApplyCleanup(SaveCleanupInput);
+pub struct ApplyCleanup(SaveCleanupInput, ActionId);
 impl Task for ApplyCleanup {
     type Output = std::result::Result<gameartcraft_core::assets::Candidate, CleanupError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| editing::prepare_cleanup(projects, self.0.input.clone()))?
-                .and_then(|operation| operation.apply(&self.0.expected_sha256)),
+                .and_then(|operation| operation.apply(&self.0.expected_sha256, self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -2177,10 +2244,13 @@ impl Task for ApplyCleanup {
     }
 }
 #[napi]
-pub fn apply_cleanup(input: String) -> Result<AsyncTask<ApplyCleanup>> {
+pub fn apply_cleanup(input: String, action_id: Option<String>) -> Result<AsyncTask<ApplyCleanup>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid cleanup save input"))?;
-    Ok(AsyncTask::new(ApplyCleanup(input)))
+    Ok(AsyncTask::new(ApplyCleanup(
+        input,
+        parse_action_id(action_id)?,
+    )))
 }
 
 pub struct ListCleanupResults(ImportedSourceInput);

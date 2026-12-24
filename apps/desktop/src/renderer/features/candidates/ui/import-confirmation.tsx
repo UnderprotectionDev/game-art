@@ -355,7 +355,7 @@ function ImportOutcome({
   const source = draft.inspection;
   const retryable =
     error instanceof ORPCError &&
-    error.code === "COPY_FAILED" &&
+    (error.code === "COPY_FAILED" || error.code === "ACTION_CONFLICT") &&
     source !== undefined &&
     settings !== undefined;
   if (failure !== null && failure !== undefined) {

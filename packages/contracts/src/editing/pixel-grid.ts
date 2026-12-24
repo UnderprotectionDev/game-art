@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
@@ -34,6 +35,7 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   guideRevisionId: z.uuid().optional(),
 });
 export const savePixelGridInputSchema = z.strictObject({
+  actionId: optionalActionId,
   grid: applyPixelGridInputSchema,
   expectedPalette: paletteSchema.nullable(),
 });
@@ -109,6 +111,7 @@ const gridPreviewSchema = gridPreviewMetadataSchema
   .refine(previewIdentityMatches);
 
 export const pixelGridErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
   "INVALID_GRID",
@@ -121,6 +124,7 @@ export const pixelGridErrorSchema = z.enum([
   "WRITE_FAILED",
 ]);
 export const pixelGridErrors = {
+  ACTION_CONFLICT: actionConflict,
   GUIDE_UNAVAILABLE: {
     message:
       "Choose an approved pixel-art Revision with a supported logical size.",

@@ -15,20 +15,27 @@ const png = resolve(
 
 for (const operation of ["import", "palette lock", "save palette"] as const) {
   test(`retries ${operation} after the worker's reply is lost`, async () => {
+    const desktop = resolve(import.meta.dirname, "..");
     const executablePath: unknown = createRequire(import.meta.url)("electron");
     if (typeof executablePath !== "string") {
       throw new TypeError("Electron binary path is unavailable");
     }
     const project = test.info().outputPath("project");
     mkdirSync(project, { recursive: true });
-    const app = await electron.launch({
-      executablePath,
-      args: [
-        resolve(import.meta.dirname, ".."),
-        `--user-data-dir=${test.info().outputPath("user-data")}`,
-      ],
-      env: offlineCodexEnvironment(test.info().outputPath("codex-bin")),
-    });
+    const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+    const env = offlineCodexEnvironment(test.info().outputPath("codex-bin"));
+    const app = await electron.launch(
+      process.env.PACKAGED_SMOKE === "1"
+        ? {
+            executablePath: resolve(
+              desktop,
+              "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+            ),
+            args: [userDataArg],
+            env,
+          }
+        : { executablePath, args: [desktop, userDataArg], env }
+    );
     try {
       const page = await app.firstWindow();
       page.setDefaultTimeout(5000);
@@ -98,7 +105,10 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
       });
       const browseLibrary = async () => {
         if (await editor.isVisible()) {
-          await editor.getByTitle(/^Back to /u).click();
+          await editor
+            .getByRole("navigation", { name: "Editor location" })
+            .getByTitle("Back to Library")
+            .click();
         }
         await library.click();
       };

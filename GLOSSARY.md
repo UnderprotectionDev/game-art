@@ -54,6 +54,9 @@ _Avoid_: Generation Job
 AI üretiminden alınan veya kullanıcıdan içe aktarılan özgün görsel; kendisinden türetilen sonuçların düzenlemeleriyle değişmez.
 _Avoid_: Candidate, Asset
 
+**Action ID** (İşlem kimliği):
+Yanıtı kaybolan PNG içe alma, yerel düzenleme veya Palette oluşturma isteğini yayımlanmış sonucuyla eşleştiren UUID.
+
 **Candidate** (Aday):
 Bir üretimden, içe aktarımdan veya düzenlemeden elde edilen, kullanıcı onayını bekleyen görsel sonuç. Özgün kaynak ve yerel düzeltmeleriyle hazırlanmış onay önizlemesi birbirinden ayırt edilir.
 _Avoid_: Approved Asset, Revision

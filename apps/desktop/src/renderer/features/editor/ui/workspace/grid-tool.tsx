@@ -18,8 +18,8 @@ import { ORPCError } from "@orpc/client";
 import {
   keepPreviousData,
   skipToken,
-  useMutation,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
@@ -33,7 +33,7 @@ import {
   numericValue,
 } from "../../../image-viewer/store/grid-settings";
 import type { GridSettings } from "../../../image-viewer/store/grid-settings";
-import { useAddStep, useEditorCurrent } from "./editor-current";
+import { useEditorSave, useEditorCurrent } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import type { GridStart } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
@@ -184,16 +184,24 @@ function gridRequest(
   return valid ? parsed.data : undefined;
 }
 
-function useGridPreview(request: ApplyPixelGridInput | undefined) {
+interface GridPreviewInput {
+  request: ApplyPixelGridInput;
+  palette: Palette | null;
+}
+
+function useGridPreview(input: GridPreviewInput | undefined) {
   const {
     editing: { previewPixelGrid },
   } = useEditorEnv();
+  const request = input?.request;
+  const options = previewPixelGrid.queryOptions({
+    input: request ?? skipToken,
+    retry: false,
+    networkMode: "always",
+  });
   return useQuery({
-    ...previewPixelGrid.queryOptions({
-      input: request ?? skipToken,
-      retry: false,
-      networkMode: "always",
-    }),
+    ...options,
+    queryKey: [...options.queryKey, input?.palette],
     // Native decoding cannot be aborted. Keep its fetch status until it settles.
     queryFn:
       request === undefined
@@ -212,10 +220,12 @@ function FramingCard({
   fit: Fit;
   title: string;
   detail: string;
-  request: ApplyPixelGridInput | undefined;
+  request: GridPreviewInput | undefined;
 }) {
   const preview = useGridPreview(
-    request === undefined ? undefined : { ...request, fit }
+    request === undefined
+      ? undefined
+      : { ...request, request: { ...request.request, fit } }
   );
   return (
     <Toggle value={fit} className="editor-framing-card" aria-label={title}>
@@ -412,29 +422,23 @@ function startOf(
   return applied?.grid ?? gridStart(inspection, start);
 }
 
-/** The Candidate the current settings were saved as, if any: the save made
- * in this mount, else the grid step the tool remounted after. */
+/** The last Grid step is saved only while its settings and pixels still match. */
 function savedGridId({
-  saved,
   applied,
   request,
-  settled,
+  targetSha256,
   pending,
 }: {
-  saved: { candidate: { resultId: string } } | undefined;
-  applied: { grid?: GridStart; result: { resultId: string } } | undefined;
+  applied: ReturnType<typeof useAppliedGrid>;
   request: ApplyPixelGridInput | undefined;
-  settled: ApplyPixelGridInput | undefined;
+  targetSha256: string | undefined;
   pending: boolean;
 }) {
-  if (!pending && saved !== undefined) {
-    return saved.candidate.resultId;
-  }
   const same =
     !pending &&
     applied?.grid !== undefined &&
+    applied.result.sha256 === targetSha256 &&
     request !== undefined &&
-    request === settled &&
     JSON.stringify(gridStartOf(request)) === JSON.stringify(applied.grid);
   return same ? applied.result.resultId : undefined;
 }
@@ -553,7 +557,7 @@ function FramingSection({
   onTarget,
 }: {
   fit: Fit;
-  request: ApplyPixelGridInput | undefined;
+  request: GridPreviewInput | undefined;
   onTarget: (patch: Partial<TargetDraft>) => void;
 }) {
   return (
@@ -690,13 +694,15 @@ function useGridPalette(paletteId: string) {
     })
   );
   const entries = query.data?.palettes ?? [];
+  const selected = entries.find(({ id }) => id === paletteId) ?? null;
   return {
+    selected,
     entries,
     pending: query.isPending,
     readFailed: query.isError,
     valid:
       paletteId === "" ||
-      (query.isSuccess && entries.some(({ id }) => id === paletteId)),
+      (query.isSuccess && !query.isFetching && selected !== null),
   };
 }
 
@@ -993,7 +999,7 @@ function GridEditor({
 }) {
   const env = useEditorEnv();
   const result = useGridBase();
-  const addStep = useAddStep();
+  const queries = useQueryClient();
   const applied = useAppliedGrid();
   const start = startOf(applied, inspection, env.gridStart);
   const grid = useCreateStore(startingGrid(inspection, env.target, start));
@@ -1007,22 +1013,33 @@ function GridEditor({
     () => gridRequest(projectId, resultId, inspection, settings, draft),
     [projectId, resultId, inspection, settings, draft]
   );
-  const settled = useSettledPreviewInput(
-    request,
-    env.editing.previewPixelGrid.key({ type: "query" })
+  const previewInput = useMemo(
+    () =>
+      request === undefined
+        ? undefined
+        : { request, palette: palette.selected },
+    [request, palette.selected]
   );
+  const previewKey = env.editing.previewPixelGrid.key({ type: "query" });
+  const settled = useSettledPreviewInput(previewInput, previewKey);
   const preview = useGridPreview(settled);
-  const apply = useMutation(
+  const apply = useEditorSave(
     env.editing.applyPixelGrid.mutationOptions({
       networkMode: "always",
-      onSuccess: (saved, variables) => {
-        addStep({
-          tool: "grid",
-          label: `grid ${dims(saved.candidate)}`,
-          result: saved.candidate,
-          grid: gridStartOf(variables),
-        });
+      onError: (error) => {
+        if (error instanceof ORPCError && error.code === "STALE_PREVIEW") {
+          void queries.invalidateQueries({
+            queryKey: env.styles.listPalettes.key({ type: "query" }),
+          });
+          void queries.invalidateQueries({ queryKey: previewKey });
+        }
       },
+    }),
+    (saved, variables) => ({
+      tool: "grid",
+      label: `grid ${dims(saved.candidate)}`,
+      result: saved.candidate,
+      grid: gridStartOf(variables.grid),
     })
   );
   const input = inspection.preparationInput ?? inspection.source;
@@ -1055,21 +1072,20 @@ function GridEditor({
   );
   const { data } = preview;
   const crop = data?.settings.silhouetteCropped === true;
-  const previewError = request === settled ? preview.error : null;
-  const pending = request !== settled || preview.isFetching;
+  const previewError = previewInput === settled ? preview.error : null;
+  const pending = previewInput !== settled || preview.isFetching;
   const canApply = [
     palette.valid,
     request !== undefined,
     preview.isSuccess,
     !preview.isPlaceholderData,
     !pending,
-    !apply.isPending,
+    !apply.saving,
   ].every(Boolean);
   const savedId = savedGridId({
-    saved: apply.data,
     applied,
     request,
-    settled,
+    targetSha256: data?.targetSha256,
     pending,
   });
   return (
@@ -1111,7 +1127,7 @@ function GridEditor({
           <TargetSection
             draft={draft}
             targetValid={targetValid}
-            disabled={apply.isPending}
+            disabled={apply.saving}
             onTarget={setTarget}
           />
           {framing && (
@@ -1129,7 +1145,7 @@ function GridEditor({
                 ["auto", "Auto"],
                 ["area", "Area sampling"],
               ]}
-              disabled={apply.isPending}
+              disabled={apply.saving}
               onChange={(sampling) => {
                 setTarget({ sampling });
               }}
@@ -1149,7 +1165,7 @@ function GridEditor({
               />
               <GridGuideSection
                 value={draft.guideRevisionId}
-                disabled={apply.isPending}
+                disabled={apply.saving}
                 onChange={(guideRevisionId) => {
                   setTarget({ guideRevisionId });
                 }}
@@ -1162,7 +1178,7 @@ function GridEditor({
             palettes={palette.entries}
             pending={palette.pending}
             readFailed={palette.readFailed}
-            disabled={apply.isPending}
+            disabled={apply.saving}
             onChange={(paletteId) => {
               setTarget({ paletteId });
             }}
@@ -1185,7 +1201,7 @@ function GridEditor({
           <InspectorActions>
             <ActionButton
               variant="secondary"
-              disabled={apply.isPending}
+              disabled={apply.saving}
               onClick={() => {
                 apply.reset();
                 grid.setState(() =>
@@ -1199,8 +1215,11 @@ function GridEditor({
             <ActionButton
               disabled={!canApply}
               onClick={() => {
-                if (request !== undefined && canApply) {
-                  apply.mutate(request);
+                if (request !== undefined && data !== undefined && canApply) {
+                  apply.mutate({
+                    grid: request,
+                    expectedPalette: data.settings.palette,
+                  });
                 }
               }}
             >

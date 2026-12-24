@@ -386,7 +386,7 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
 #[test]
 fn roundtrips_shared_pixel_grid_contract() {
     use gameartcraft_core::editing::{
-        GridInspection, GridPreviewMetadata, PixelGridError, PixelGridResult,
+        GridInspection, GridPreviewMetadata, PixelGridError, PixelGridResult, SavePixelGridInput,
     };
     use serde_json::json;
     let fixture: serde_json::Value = serde_json::from_str(include_str!(
@@ -395,6 +395,11 @@ fn roundtrips_shared_pixel_grid_contract() {
     .unwrap();
     let input: ApplyPixelGridInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
+    let save: SavePixelGridInput = serde_json::from_value(fixture["saveInput"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(save).unwrap(), fixture["saveInput"]);
+    assert!(
+        serde_json::from_value::<SavePixelGridInput>(json!({"grid": fixture["input"]})).is_err()
+    );
     let inspection: GridInspection = serde_json::from_value(fixture["inspection"].clone()).unwrap();
     assert_eq!(
         serde_json::to_value(Ok::<_, PixelGridError>(inspection)).unwrap(),
@@ -1956,4 +1961,96 @@ fn phase_only_manual_grid_keeps_the_source_aspect_ratio() {
             );
         }
     }
+}
+
+#[test]
+fn grid_save_rejects_a_changed_palette_before_publishing() {
+    use gameartcraft_core::{
+        editing::SavePixelGridInput,
+        styles::{self, SavePaletteInput},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    fs::write(&external, include_bytes!("fixtures/pixel-grid-soft.png")).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Grid palette").unwrap().id;
+    let source =
+        assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+    let save_palette = |editing_id, color: &str| {
+        styles::save_palette(
+            &projects,
+            SavePaletteInput {
+                project_id,
+                editing_id,
+                name: "Grid ink".into(),
+                colors: vec![color.into()],
+            },
+        )
+        .unwrap()
+    };
+    let palette = save_palette(None, "#FF0000");
+    let grid = ApplyPixelGridInput {
+        project_id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        palette_id: Some(palette.id),
+        alpha_threshold: None,
+        sampling: None,
+        guide_revision_id: None,
+    };
+    let preview = editing::preview_pixel_grid(&projects, grid).unwrap();
+    assert_eq!(preview.metadata.settings.palette, Some(palette.clone()));
+    let changed = save_palette(Some(palette.id), "#0000FF");
+    assert_eq!(palette.id, changed.id);
+    let asset_dirs = || {
+        fs::read_dir(folder.join("assets"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>()
+    };
+    let before = asset_dirs();
+    let source_record = fs::read(folder.join(&source.record_path)).unwrap();
+    assert!(matches!(
+        editing::save_pixel_grid(
+            &projects,
+            SavePixelGridInput {
+                grid,
+                expected_palette: preview.metadata.settings.palette,
+            }
+        ),
+        Err(PixelGridError::StalePreview)
+    ));
+    assert_eq!(asset_dirs(), before);
+    assert_eq!(
+        fs::read(folder.join(&source.record_path)).unwrap(),
+        source_record
+    );
+
+    let refreshed = editing::preview_pixel_grid(&projects, grid).unwrap();
+    assert_eq!(refreshed.metadata.settings.palette, Some(changed));
+    assert_ne!(
+        refreshed.metadata.target_sha256,
+        preview.metadata.target_sha256
+    );
+    let saved = editing::save_pixel_grid(
+        &projects,
+        SavePixelGridInput {
+            grid,
+            expected_palette: refreshed.metadata.settings.palette,
+        },
+    )
+    .unwrap();
+    assert_eq!(saved.candidate.sha256, refreshed.metadata.target_sha256);
+    assert_eq!(
+        fs::read(folder.join(saved.candidate.image_path)).unwrap(),
+        refreshed.target_png
+    );
 }

@@ -6,6 +6,8 @@ Spec [10-pixel-grid-scaling](../../../../docs/specs/mvp-01-single-image-producti
 
 - Correct an imported pixel-art Source to a 32 × 32 grid.
 - Scale the corrected Candidate to 64 × 64 with identical 2 × 2 pixel blocks.
+- Editing the selected Palette refreshes Grid. Apply saves the colors shown on the canvas.
+- While a local save is in progress, other tools and approval wait for the saved Candidate.
 
 ## How to get to it (user POV)
 
@@ -14,6 +16,8 @@ In **Image editor**, choose **Grid**, select **32** under **Target size**, and c
 ## Driving it with Playwright (verify-gameartcraft)
 
 Wait for **grid 32×32 · saved** and **2× scale · saved** in **Lineage**. Decode each saved `assets/<id>/result.png`, compare the 2 × 2 blocks, and verify the previous PNG and sidecar bytes after scaling. **Jobs** stays empty.
+
+The [save-lock Electron tests](../../../../apps/desktop/tests/editor-save-lock.e2e.test.ts) hold a Grid save, attempt Scale and check that approval is disabled. After release, Scale saves from the Grid Candidate. The tests also edit a Palette while Grid is open and compare the refreshed canvas to the saved PNG.
 
 ## Gotchas
 

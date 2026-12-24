@@ -128,7 +128,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
     throw new TypeError("Electron binary path is unavailable");
   }
   const app = await electron.launch(
-    process.env.GAC_VERIFY_PACKAGED === "1"
+    process.env.GAC_VERIFY_PACKAGED === "1" ||
+      process.env.PACKAGED_SMOKE === "1"
       ? { env, args: [userData], executablePath: packagedBinary }
       : { env, args: [desktop, userData], executablePath: electronPath }
   );

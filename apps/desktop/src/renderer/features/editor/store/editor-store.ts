@@ -82,6 +82,18 @@ export function initialEditorState(
   };
 }
 
+export function adoptEditorStep(
+  state: EditorState,
+  inputResultId: string,
+  baseResultId: string,
+  step: EditorStep
+): EditorState {
+  const current = state.steps.at(-1)?.result.resultId ?? inputResultId;
+  return current === baseResultId
+    ? { ...state, steps: [...state.steps, step] }
+    : state;
+}
+
 export function markDraft(
   state: EditorState,
   tool: EditorTool,

@@ -1,12 +1,7 @@
 import type { ApplyBackgroundInput, Candidate } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
-import {
-  skipToken,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { useCallback, useId, useMemo } from "react";
@@ -18,7 +13,7 @@ import { drawPixelOutline } from "../../canvas/pixel-outline";
 import { selectTool } from "../../store/editor-store";
 import { backgroundErrorMessage } from "./background-errors";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
@@ -537,6 +532,7 @@ function usePieceOverlay(png: string | undefined) {
 
 function CutoutActions({
   applying,
+  saving,
   ready,
   fetching,
   reviewBorder,
@@ -549,6 +545,7 @@ function CutoutActions({
   onApply,
 }: {
   applying: boolean;
+  saving: boolean;
   ready: boolean;
   fetching: boolean;
   reviewBorder: boolean;
@@ -562,7 +559,7 @@ function CutoutActions({
 }) {
   return (
     <InspectorActions>
-      <ActionButton variant="secondary" disabled={applying} onClick={onReset}>
+      <ActionButton variant="secondary" disabled={saving} onClick={onReset}>
         Reset
       </ActionButton>
       {reviewBorder && (
@@ -607,7 +604,6 @@ function DraftView({
   opacity: string;
 }) {
   const { editing, projectId, store } = useEditorEnv();
-  const addStep = useAddStep();
   const queries = useQueryClient();
   const form = useForm({
     defaultValues: {
@@ -635,19 +631,19 @@ function DraftView({
       gcTime: 0,
     })
   );
-  const apply = useMutation(
+  const apply = useEditorSave(
     editing.applyBackground.mutationOptions({
       networkMode: "always",
       retry: false,
-      onSuccess: (saved) => {
-        addStep({ tool: "cutout", label: "Cutout", result: saved.candidate });
-        void queries.invalidateQueries({
-          queryKey: editing.listBackgroundResults.queryOptions({
-            input: { projectId },
-          }).queryKey,
-        });
-      },
-    })
+    }),
+    (saved) => ({ tool: "cutout", label: "Cutout", result: saved.candidate }),
+    () => {
+      void queries.invalidateQueries({
+        queryKey: editing.listBackgroundResults.queryOptions({
+          input: { projectId },
+        }).queryKey,
+      });
+    }
   );
   const { reset } = apply;
   const pickSample = useCallback(
@@ -666,7 +662,7 @@ function DraftView({
     operation !== null &&
     preview.isSuccess &&
     !preview.isFetching &&
-    !apply.isPending &&
+    !apply.saving &&
     !ambiguous &&
     separatePieces === undefined;
   const error = apply.error ?? preview.error;
@@ -676,7 +672,7 @@ function DraftView({
       input={input}
       shown={input}
       opacity={opacity}
-      onPick={apply.isPending ? undefined : pickSample}
+      onPick={apply.saving ? undefined : pickSample}
       afterCaption={["Current", "not applied", dims(input)]}
       preview={ambiguous ? undefined : preview.data}
       attachOverlay={overlay}
@@ -692,12 +688,12 @@ function DraftView({
         <InspectorPanel title="Remove background" badge="local · chroma-key">
           <SampleSection
             draft={draft}
-            disabled={apply.isPending}
+            disabled={apply.saving}
             onChange={pickSample}
           />
           <ToleranceSection
             draft={draft}
-            disabled={apply.isPending}
+            disabled={apply.saving}
             onChange={(value) => {
               form.setFieldValue("removePieces", false);
               form.setFieldValue("tolerance", value);
@@ -719,6 +715,7 @@ function DraftView({
           </InspectorSection>
           <CutoutActions
             applying={apply.isPending}
+            saving={apply.saving}
             ready={ready}
             fetching={preview.isFetching}
             reviewBorder={ambiguous}

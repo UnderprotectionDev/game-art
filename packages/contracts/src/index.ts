@@ -165,6 +165,7 @@ export type {
 
 export {
   applyPixelGridInputSchema,
+  savePixelGridInputSchema,
   gridPreviewMetadataResultSchema,
   gridPreviewResultSchema,
   pixelGridErrorSchema,
@@ -178,6 +179,7 @@ export {
 } from "./editing/pixel-grid";
 export type {
   ApplyPixelGridInput,
+  SavePixelGridInput,
   GridPreview,
   GridPreviewResult,
   PixelGrid,

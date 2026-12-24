@@ -80,6 +80,7 @@ import type {
   PaletteRemapInput,
   ApplyPaletteRemapInput,
   ApplyPixelGridInput,
+  SavePixelGridInput,
   ApplyHdResizeInput,
   ApplyIntegerScaleInput,
   SavePaletteInput,
@@ -568,7 +569,7 @@ export const loadCore = (directory: string, appData: string) => {
         },
       });
     },
-    async applyPixelGrid(input: ApplyPixelGridInput) {
+    async applyPixelGrid(input: SavePixelGridInput) {
       return pixelGridResultSchema.parse(
         decode(await applyPixelGrid(JSON.stringify(input)))
       );

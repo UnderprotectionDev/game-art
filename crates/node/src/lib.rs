@@ -1103,6 +1103,7 @@ pub fn palette_lock_preview(input: String) -> Result<AsyncTask<PaletteLockPrevie
 
 use gameartcraft_core::editing::{
     ApplyPixelGridInput, GridInspection, GridPreview, PixelGridError, PixelGridResult,
+    SavePixelGridInput,
 };
 
 pub struct InspectPixelGrid(ImportedSourceInput);
@@ -1170,14 +1171,14 @@ pub fn preview_pixel_grid(input: String) -> Result<AsyncTask<PreviewPixelGrid>> 
     Ok(AsyncTask::new(PreviewPixelGrid(input)))
 }
 
-pub struct ApplyPixelGrid(ApplyPixelGridInput);
+pub struct ApplyPixelGrid(SavePixelGridInput);
 impl Task for ApplyPixelGrid {
     type Output = std::result::Result<PixelGridResult, PixelGridError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
-            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0))?
-                .and_then(editing::PixelGridOperation::run),
+            with_projects(|projects| editing::prepare_pixel_grid(projects, self.0.grid))?
+                .and_then(|operation| operation.run_checked(self.0.expected_palette.as_ref())),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {

@@ -32,7 +32,7 @@ import { connectCleanupStroke } from "../../canvas/cleanup-stroke";
 import type { StageFrame } from "../../canvas/stage-canvas";
 import { useLeaveRequest, useReportDraft } from "./draft-guard";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
@@ -431,7 +431,6 @@ interface Identity {
 
 function useEraserMutations(draft: Store<Draft>) {
   const { editing, store, onBack } = useEditorEnv();
-  const addStep = useAddStep();
   const undo = useMutation(
     editing.undoCleanup.mutationOptions({
       networkMode: "always",
@@ -450,26 +449,19 @@ function useEraserMutations(draft: Store<Draft>) {
       },
     })
   );
-  const apply = useMutation(
-    editing.applyCleanup.mutationOptions({
-      networkMode: "always",
-      gcTime: 0,
-      onSuccess: (saved) => {
-        const count = draft.get().strokes.length;
-        const leaving = store.get().leaveRequested === true;
-        if (leaving) {
-          store.setState((state) => ({ ...state, leaveRequested: false }));
-        }
-        addStep({
-          tool: "eraser",
-          label: `${plural(count, "stroke")} erased`,
-          result: saved,
-        });
-        if (leaving) {
-          onBack();
-        }
-      },
-    })
+  const apply = useEditorSave(
+    editing.applyCleanup.mutationOptions({ networkMode: "always", gcTime: 0 }),
+    (saved, variables) => ({
+      tool: "eraser",
+      label: `${plural(variables.input.strokes.length, "stroke")} erased`,
+      result: saved,
+    }),
+    () => {
+      if (store.get().leaveRequested === true) {
+        store.setState((state) => ({ ...state, leaveRequested: false }));
+        onBack();
+      }
+    }
   );
   return { undo, apply };
 }
@@ -868,6 +860,7 @@ function LeaveEraserDraft({
   erased,
   locked,
   saving,
+  applying,
   failed,
   canSave,
   onSave,
@@ -877,6 +870,7 @@ function LeaveEraserDraft({
   erased?: number;
   locked: boolean;
   saving: boolean;
+  applying: boolean;
   failed: boolean;
   canSave: boolean;
   onSave: () => void;
@@ -934,10 +928,10 @@ function LeaveEraserDraft({
             className="min-w-0 px-2"
             variant="default"
             disabled={!canSave}
-            aria-busy={saving}
+            aria-busy={applying}
             onClick={onSave}
           >
-            {saving ? "Saving…" : "Save as new Candidate"}
+            {applying ? "Saving…" : "Save as new Candidate"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -995,7 +989,7 @@ export function EraserTool() {
   );
   const pending = strokes.length - verifiedCount(preview);
   const failed = previewState === "failed";
-  const locked = undo.isPending || apply.isPending;
+  const locked = undo.isPending || apply.saving;
   const busy = locked || dragging || pending > 0;
   const canSave = canSavePreview(current, state, apply.data?.sha256, busy);
   const error = verification.error ?? undo.error ?? apply.error;
@@ -1080,7 +1074,8 @@ export function EraserTool() {
         strokes={strokes.length}
         erased={erased?.total}
         locked={locked || dragging}
-        saving={apply.isPending}
+        saving={apply.saving}
+        applying={apply.isPending}
         failed={apply.isError}
         canSave={canSave}
         onSave={handleSave}

@@ -18,7 +18,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ColorPicker,
   ColorPickerArea,
@@ -36,7 +36,7 @@ import type { StraightPixels } from "../../canvas/pick-color";
 import { colorMatches } from "../../canvas/pixel-stats";
 import { useLeaveRequest, useReportDraft } from "./draft-guard";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
@@ -549,25 +549,27 @@ function useVariantTool() {
     : result;
   const previousPng = useResultImage(previousResult);
 
-  const addStep = useAddStep();
   const cache = useQueryClient();
   const session = useId();
-  const apply = useMutation(
+  const apply = useEditorSave(
     editing.applyColorVariant.mutationOptions({
       retry: false,
       networkMode: "always",
-      onSuccess: async (candidate) => {
-        form.reset(initialDraft(candidate));
-        addStep({ tool: "variant", label: "Color variant", result: candidate });
-        if (env.store.get().leaveRequested === true) {
-          env.store.setState((s) => ({ ...s, leaveRequested: false }));
-          env.onBack();
-        }
-        await cache.invalidateQueries({
-          queryKey: editing.listColorVariants.key(),
-        });
-      },
-    })
+    }),
+    (candidate) => ({
+      tool: "variant",
+      label: "Color variant",
+      result: candidate,
+    }),
+    () => {
+      if (env.store.get().leaveRequested === true) {
+        env.store.setState((state) => ({ ...state, leaveRequested: false }));
+        env.onBack();
+      }
+      void cache.invalidateQueries({
+        queryKey: editing.listColorVariants.key(),
+      });
+    }
   );
   const form = useVariantForm(result, async (metadata) => {
     await apply.mutateAsync(metadata).catch(() => null);
@@ -671,11 +673,11 @@ function useVariantTool() {
     issues,
     maskError,
     variant: ready ? preview.data : undefined,
-    pending: apply.isPending,
+    pending: apply.saving,
     count: state.mappings.length,
     resultLabel: shortId("C", result.resultId),
     handleSave: () => {
-      if (ready && !apply.isPending) {
+      if (ready && !apply.saving) {
         void form.handleSubmit({ input, expectedSha256: preview.data.sha256 });
       }
     },
@@ -799,7 +801,7 @@ function afterPane(c: VariantController): StagePane {
 }
 
 function variantStatus(c: VariantController): StageStatus {
-  if (c.pending) {
+  if (c.apply.isPending) {
     return {
       tone: "muted",
       title: "Saving color variant…",
@@ -840,7 +842,7 @@ function variantStatus(c: VariantController): StageStatus {
         : "Every match · input stays unchanged",
     undo: {
       label: "Remove last mapping",
-      disabled: false,
+      disabled: c.pending,
       onClick: () => {
         c.apply.reset();
         void c.form.removeFieldValue("mappings", c.count - 1);
@@ -1062,7 +1064,7 @@ function DraftActions({ c }: { c: VariantController }) {
         disabled={c.variant === undefined || c.pending}
         onClick={c.handleSave}
       >
-        {c.pending ? "Saving…" : "Save as variant Candidate"}
+        {c.apply.isPending ? "Saving…" : "Save as variant Candidate"}
       </Button>
     </>
   );
@@ -1147,10 +1149,10 @@ function LeaveVariantDraft({ c }: { c: VariantController }) {
             className="min-w-0 px-2"
             variant="default"
             disabled={c.variant === undefined || c.pending}
-            aria-busy={c.pending}
+            aria-busy={c.apply.isPending}
             onClick={c.handleSave}
           >
-            {c.pending ? "Saving…" : "Save as variant Candidate"}
+            {c.apply.isPending ? "Saving…" : "Save as variant Candidate"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

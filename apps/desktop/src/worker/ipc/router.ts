@@ -27,6 +27,7 @@ import type {
   PaletteRemapListResult,
   PaletteRemapPreviewResult,
   ApplyPixelGridInput,
+  SavePixelGridInput,
   ApplyHdResizeInput,
   ApplyHdResizeResult,
   ApplyIntegerScaleInput,
@@ -201,7 +202,7 @@ export function createRouter(
       input: ApplyPixelGridInput
     ) => Promise<GridPreviewResult>;
     applyPixelGrid: (
-      input: ApplyPixelGridInput
+      input: SavePixelGridInput
     ) => Promise<ApplyPixelGridResult>;
     listPixelGridResults: (
       input: ProjectAssetsInput

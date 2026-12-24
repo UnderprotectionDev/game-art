@@ -5,7 +5,7 @@ import {
   paletteRemapErrorSchema,
   savePaletteResultSchema,
 } from "@gameartcraft/contracts";
-import type { Candidate, LibraryRecord } from "@gameartcraft/contracts";
+import type { LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
@@ -13,7 +13,7 @@ import {
 } from "@gameartcraft/ui/components/native-select";
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback, useId } from "react";
 import type { ReactNode } from "react";
@@ -27,7 +27,7 @@ import {
 } from "../../canvas/pixel-stats";
 import type { PixelStats } from "../../canvas/pixel-stats";
 import {
-  useAddStep,
+  useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
@@ -283,7 +283,6 @@ function usePaletteTool() {
   const env = useEditorEnv();
   const { editing, styles, assets, projectId } = env;
   const { result } = useEditorCurrent();
-  const addStep = useAddStep();
   const cache = useQueryClient();
   const draft = useCreateStore<PaletteDraft>({
     paletteId: null,
@@ -335,8 +334,7 @@ function usePaletteTool() {
     // A palette edited under the same id must preview its new colors.
     queryKey: [...remapOptions.queryKey, palette?.colors],
   });
-  const saved = (candidate: Candidate, label: string) => {
-    addStep({ tool: "palette", label, result: candidate });
+  const resetDraft = () => {
     draft.setState((previous) => ({
       ...previous,
       lock: false,
@@ -344,29 +342,39 @@ function usePaletteTool() {
       showPixels: false,
     }));
   };
-  const applyLock = useMutation(
+  const applyLock = useEditorSave(
     editing.applyPaletteLock.mutationOptions({
       retry: false,
       networkMode: "always",
-      onSuccess: async (data) => {
-        saved(data.candidate, `Palette Lock · ${data.palette?.name ?? "off"}`);
-        await cache.invalidateQueries({
-          queryKey: editing.listPaletteLockResults.key(),
-        });
-      },
-    })
+    }),
+    (data) => ({
+      tool: "palette",
+      label: `Palette Lock · ${data.palette?.name ?? "off"}`,
+      result: data.candidate,
+    }),
+    () => {
+      resetDraft();
+      void cache.invalidateQueries({
+        queryKey: editing.listPaletteLockResults.key(),
+      });
+    }
   );
-  const applyRemap = useMutation(
+  const applyRemap = useEditorSave(
     editing.applyPaletteRemap.mutationOptions({
       retry: false,
       networkMode: "always",
-      onSuccess: async (data) => {
-        saved(data.candidate, `Remap · ${data.palette.name}`);
-        await cache.invalidateQueries({
-          queryKey: editing.listPaletteRemapResults.key(),
-        });
-      },
-    })
+    }),
+    (data) => ({
+      tool: "palette",
+      label: `Remap · ${data.palette.name}`,
+      result: data.candidate,
+    }),
+    () => {
+      resetDraft();
+      void cache.invalidateQueries({
+        queryKey: editing.listPaletteRemapResults.key(),
+      });
+    }
   );
   const stale =
     applyRemap.error instanceof ORPCError &&
@@ -411,7 +419,7 @@ function usePaletteTool() {
     stale,
     applyLock,
     applyRemap,
-    pending: applyLock.isPending || applyRemap.isPending,
+    pending: applyLock.saving,
     resultLabel: shortId("C", result.resultId),
     paletteName: palette?.name ?? "No palette",
     set: (patch: Partial<PaletteDraft>) => {
@@ -598,8 +606,8 @@ function remapOutside(c: PaletteController) {
 }
 
 function paletteStatus(c: PaletteController): StageStatus {
-  const { applyLock, pending, remapping, preview, remap, paletteName } = c;
-  if (pending) {
+  const { applyLock, applyRemap, remapping, preview, remap, paletteName } = c;
+  if (applyLock.isPending || applyRemap.isPending) {
     return {
       tone: "muted",
       title: applyLock.isPending ? "Saving Palette Lock…" : "Saving remap…",

@@ -1,7 +1,13 @@
 import type { Candidate } from "@gameartcraft/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { UseQueryResult } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type { UseMutationOptions, UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
+import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -10,8 +16,10 @@ import {
 } from "../../canvas/pick-color";
 import { alphaStats, pixelStats } from "../../canvas/pixel-stats";
 import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
+import { adoptEditorStep } from "../../store/editor-store";
 import type { EditorStep } from "../../store/editor-store";
-import { useEditorEnv } from "./editor-env";
+import { useEditorEnv, useOptionalEditorEnv } from "./editor-env";
+import type { EditorEnv } from "./editor-env";
 
 /** The newest saved result of this editor: the input until a tool applies. */
 export function useEditorCurrent() {
@@ -21,10 +29,77 @@ export function useEditorCurrent() {
   return { result, steps, edited: steps.length > 0 };
 }
 
-export function useAddStep() {
-  const { store } = useEditorEnv();
-  return (step: EditorStep) => {
-    store.setState((state) => ({ ...state, steps: [...state.steps, step] }));
+function editorSaveFilter(editorId: string) {
+  return { mutationKey: ["editor-save", editorId], exact: true };
+}
+
+function baseResultId(env: EditorEnv) {
+  return env.store.get().steps.at(-1)?.result.resultId ?? env.input.resultId;
+}
+
+export function useEditorSaving() {
+  const { editorId } = useEditorEnv();
+  return useIsMutating(editorSaveFilter(editorId)) > 0;
+}
+
+export function useEditorSave<Data, Failure, Variables>(
+  options: Omit<
+    UseMutationOptions<Data, Failure, Variables>,
+    "onMutate" | "onSuccess"
+  >,
+  toStep: (
+    data: Data,
+    variables: Variables
+  ) => EditorStep | Promise<EditorStep>,
+  afterAdoption?: (data: Data) => void
+) {
+  const env = useOptionalEditorEnv();
+  const standaloneId = useId();
+  const client = useQueryClient();
+  const filter = editorSaveFilter(env?.editorId ?? standaloneId);
+  const saving = useIsMutating(filter) > 0;
+  const base = env === null ? undefined : baseResultId(env);
+  const mutation = useMutation({
+    ...options,
+    mutationKey: filter.mutationKey,
+    onMutate: () => base,
+    onSuccess: async (data, variables, startedFrom) => {
+      if (env === null) {
+        afterAdoption?.(data);
+        return;
+      }
+      const step = await toStep(data, variables);
+      if (startedFrom === undefined || !env.isOpen()) {
+        return;
+      }
+      const state = env.store.get();
+      const next = adoptEditorStep(
+        state,
+        env.input.resultId,
+        startedFrom,
+        step
+      );
+      if (next !== state) {
+        env.store.setState(() => next);
+        afterAdoption?.(data);
+      }
+    },
+  });
+  // React's observers update asynchronously. Check the cache before starting,
+  // and reject callbacks from an old render whose preview used an earlier base.
+  const canStart = () =>
+    client.isMutating(filter) === 0 &&
+    (env === null || (env.isOpen() && baseResultId(env) === base));
+  return {
+    ...mutation,
+    saving,
+    mutate: (variables: Variables) => {
+      if (canStart()) {
+        mutation.mutate(variables);
+      }
+    },
+    mutateAsync: async (variables: Variables) =>
+      canStart() ? await mutation.mutateAsync(variables) : undefined,
   };
 }
 

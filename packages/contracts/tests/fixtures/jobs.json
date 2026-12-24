@@ -66,6 +66,7 @@
     "succeededCount": 0,
     "canCancel": true,
     "cancelRequested": false,
+    "paused": false,
     "persistenceFailure": null
   },
   "invalidEditInputs": [
@@ -197,6 +198,7 @@
     "succeededCount": 0,
     "canCancel": true,
     "cancelRequested": false,
+    "paused": false,
     "persistenceFailure": null
   },
   "errors": [
@@ -372,6 +374,7 @@
     "succeededCount": 0,
     "canCancel": false,
     "cancelRequested": false,
+    "paused": false,
     "persistenceFailure": null,
     "artDirection": {
       "profile": {

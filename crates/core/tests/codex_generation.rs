@@ -84,12 +84,12 @@ read -r line
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
     let mut projects = Projects::default();
-    projects.create(&folder, "Project").unwrap();
+    let project = projects.create(&folder, "Project").unwrap();
     let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
     jobs.start(
         &projects,
         StartJob {
-            project_id: projects.current().unwrap().id,
+            project_id: project.id,
             request_id: Uuid::new_v4(),
             prompt: "Knight".into(),
             candidate_count: 1,
@@ -103,16 +103,16 @@ read -r line
         connection.provider().unwrap(),
     )
     .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let jobs = jobs.list(&projects).unwrap();
-        let slot = &jobs[0].slots[0];
-        if slot.status() == SlotStatus::Failed {
-            assert!(slot.attempts[0].candidate.is_none());
-            break;
-        }
-        assert!(Instant::now() < deadline);
-        thread::sleep(Duration::from_millis(10));
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(10)));
+    let saved = jobs.list(&projects).unwrap();
+    let slot = &saved[0].slots[0];
+    let expected_turn = environments == "[]" && mcp_status == "disabled";
+    if expected_turn {
+        assert_eq!(slot.status(), SlotStatus::Failed);
+        assert!(slot.attempts[0].candidate.is_none());
+    } else {
+        assert_eq!(slot.status(), SlotStatus::Waiting);
+        assert!(slot.attempts.is_empty());
     }
     let initialize: Value =
         serde_json::from_slice(&fs::read(executable.with_extension("initialize")).unwrap())
@@ -148,7 +148,6 @@ read -r line
     } else {
         assert!(!scope_check.exists());
     }
-    let expected_turn = environments == "[]" && mcp_status == "disabled";
     assert_eq!(executable.with_extension("turn").exists(), expected_turn);
     let observed = connection.current().unwrap();
     assert_eq!(observed.diagnostic_id, first.diagnostic_id);

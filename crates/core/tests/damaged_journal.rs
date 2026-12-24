@@ -39,6 +39,9 @@ impl GenerationProvider for Artist {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         let (thread_id, turn_id, tool_id) = ("thread", "turn", "image");
         observe(ProviderEvent::Bound {
             thread_id: thread_id.into(),

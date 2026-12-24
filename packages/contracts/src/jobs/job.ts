@@ -161,6 +161,8 @@ export const jobSchema = z.strictObject({
   succeededCount: z.number().int().nonnegative(),
   canCancel: z.boolean(),
   cancelRequested: z.boolean(),
+  /** Unsent slots wait and no queued work will send them. */
+  paused: z.boolean(),
   persistenceFailure: z
     .strictObject({
       error: z.enum(["JOURNAL_UNAVAILABLE", "ARTIFACT_UNAVAILABLE"]),

@@ -296,6 +296,7 @@ export const loadCore = (directory: string, appData: string) => {
       "currentProjectIdentity",
       "openProject",
       "closeProject",
+      "waitForClosedProjects",
     ])
   ) {
     throw new Error("Invalid core addon");
@@ -393,6 +394,7 @@ export const loadCore = (directory: string, appData: string) => {
     currentProjectIdentity,
     openProject,
     closeProject,
+    waitForClosedProjects,
   } = addon;
   const version = (): string => {
     const result: unknown = coreVersion();
@@ -879,6 +881,9 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async closeProject() {
       return projectCloseResultSchema.parse(decode(await closeProject()));
+    },
+    async waitForClosedProjects() {
+      await waitForClosedProjects();
     },
     async currentProjectIdentity() {
       return projectIdentitySchema

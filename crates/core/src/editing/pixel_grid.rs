@@ -529,14 +529,20 @@ impl PixelGridOperation {
         } = preview.metadata;
         ensure_open(&self.source.project.cancellation)?;
         let candidate = project_files::publish_grid_result(
-            &self.source.project.project.folder,
+            &self.source.project,
             &input_candidate,
             &source,
             &preview.target_png,
             settings.to_record(&preview.algorithm_version),
             settings.target_size,
         )
-        .map_err(|_| PixelGridError::WriteFailed)?;
+        .map_err(|_| {
+            if self.source.project.cancellation.is_cancelled() {
+                PixelGridError::ProjectRequired
+            } else {
+                PixelGridError::WriteFailed
+            }
+        })?;
         Ok(PixelGridResult {
             candidate,
             settings,

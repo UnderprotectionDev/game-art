@@ -1,10 +1,13 @@
 use crate::{
     generation::ArtType,
-    projects::{Project, Projects},
+    projects::{OwnedProject, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -55,10 +58,10 @@ pub enum ImportError {
     ArtifactUnavailable,
 }
 
-fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, ImportError> {
+fn active(projects: &Projects, project_id: Uuid) -> Result<Arc<OwnedProject>, ImportError> {
     projects
-        .current()
-        .filter(|project| project.id == project_id)
+        .lease()
+        .filter(|project| project.project.id == project_id)
         .ok_or(ImportError::ProjectRequired)
 }
 
@@ -79,7 +82,16 @@ pub fn import_png(
     input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<Candidate, ImportError> {
-    import_png_with_hash(projects, input, path, None, None)
+    prepare_import(
+        projects,
+        ConfirmImportInput {
+            project_id: input.project_id,
+            art_type: None,
+        },
+        path.to_path_buf(),
+        None,
+    )?
+    .run()
 }
 
 #[derive(Debug, Serialize)]
@@ -102,9 +114,25 @@ pub fn inspect_import_png(
     input: ProjectAssetsInput,
     path: &Path,
 ) -> Result<ImportInspection, ImportError> {
+    prepare_import_inspection(projects, input)?.run(path)
+}
+
+pub struct ImportInspectionOperation(Uuid);
+
+pub fn prepare_import_inspection(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<ImportInspectionOperation, ImportError> {
     active(projects, input.project_id)
-        .and_then(|_| project_files::inspect_import_png(path))
+        .map(|project| ImportInspectionOperation(project.project.id))
         .inspect_err(|&error| log_failure(input.project_id, None, "inspect", error))
+}
+
+impl ImportInspectionOperation {
+    pub fn run(self, path: &Path) -> Result<ImportInspection, ImportError> {
+        project_files::inspect_import_png(path)
+            .inspect_err(|&error| log_failure(self.0, None, "inspect", error))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -121,25 +149,55 @@ pub fn import_confirmed_png(
     path: &Path,
     expected_hash: &str,
 ) -> Result<Candidate, ImportError> {
-    let project = ProjectAssetsInput {
-        project_id: input.project_id,
-    };
-    import_png_with_hash(projects, project, path, Some(expected_hash), input.art_type)
+    prepare_import(
+        projects,
+        input,
+        path.to_path_buf(),
+        Some(expected_hash.to_owned()),
+    )?
+    .run()
 }
 
-fn import_png_with_hash(
-    projects: &Projects,
-    input: ProjectAssetsInput,
-    path: &Path,
-    expected_hash: Option<&str>,
+pub struct ImportOperation {
+    project: Arc<OwnedProject>,
+    path: PathBuf,
+    expected_hash: Option<String>,
     art_type: Option<ArtType>,
-) -> Result<Candidate, ImportError> {
+}
+
+pub fn prepare_import(
+    projects: &Projects,
+    input: ConfirmImportInput,
+    path: PathBuf,
+    expected_hash: Option<String>,
+) -> Result<ImportOperation, ImportError> {
     let project = active(projects, input.project_id)
         .inspect_err(|&error| log_failure(input.project_id, None, "import", error))?;
-    let candidate = project_files::import_png(&project.folder, path, expected_hash, art_type)
-        .inspect_err(|&error| log_failure(project.id, None, "import", error))?;
-    tracing::info!(project_id = %project.id, result_id = %candidate.result_id, source_id = %candidate.source_id, "PNG imported");
-    Ok(candidate)
+    Ok(ImportOperation {
+        project,
+        path,
+        expected_hash,
+        art_type: input.art_type,
+    })
+}
+
+impl ImportOperation {
+    pub fn run(self) -> Result<Candidate, ImportError> {
+        let project_id = self.project.project.id;
+        let candidate = if self.project.cancellation.is_cancelled() {
+            Err(ImportError::ProjectRequired)
+        } else {
+            project_files::import_png(
+                &self.project,
+                &self.path,
+                self.expected_hash.as_deref(),
+                self.art_type,
+            )
+        }
+        .inspect_err(|&error| log_failure(project_id, None, "import", error))?;
+        tracing::info!(%project_id, result_id = %candidate.result_id, source_id = %candidate.source_id, "PNG imported");
+        Ok(candidate)
+    }
 }
 
 /// Imports are derived from portable project records, not the AI job journal.
@@ -149,7 +207,7 @@ pub fn list_imports(
 ) -> Result<Vec<Candidate>, ImportError> {
     active(projects, input.project_id)
         .and_then(|project| {
-            project_files::list_imports(&project.folder)
+            project_files::list_imports(&project.project.folder)
                 .map_err(|_| ImportError::ArtifactUnavailable)
         })
         .inspect_err(|&error| log_failure(input.project_id, None, "list", error))
@@ -159,14 +217,35 @@ pub fn imported_source_preview(
     projects: &Projects,
     input: ImportedSourceInput,
 ) -> Result<Vec<u8>, ImportError> {
+    prepare_imported_source_preview(projects, input)?.run()
+}
+
+pub struct ImportedSourcePreviewOperation {
+    project: Arc<OwnedProject>,
+    result_id: Uuid,
+}
+
+pub fn prepare_imported_source_preview(
+    projects: &Projects,
+    input: ImportedSourceInput,
+) -> Result<ImportedSourcePreviewOperation, ImportError> {
     active(projects, input.project_id)
-        .and_then(|project| {
-            project_files::imported_source_preview(&project.folder, input.result_id)
-                .map_err(|_| ImportError::ArtifactUnavailable)
+        .map(|project| ImportedSourcePreviewOperation {
+            project,
+            result_id: input.result_id,
         })
         .inspect_err(|&error| {
             log_failure(input.project_id, Some(input.result_id), "preview", error)
         })
+}
+
+impl ImportedSourcePreviewOperation {
+    pub fn run(self) -> Result<Vec<u8>, ImportError> {
+        let project = &self.project.project;
+        project_files::imported_source_preview(&project.folder, self.result_id)
+            .map_err(|_| ImportError::ArtifactUnavailable)
+            .inspect_err(|&error| log_failure(project.id, Some(self.result_id), "preview", error))
+    }
 }
 
 mod approval;

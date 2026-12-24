@@ -1,5 +1,8 @@
 use super::read_bounded;
-use crate::{library::normalize_tags, projects::ProjectError};
+use crate::{
+    library::normalize_tags,
+    projects::{OwnedProject, ProjectError},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -78,13 +81,12 @@ pub(super) fn tag_record_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 pub(crate) fn save_asset_tags(
-    folder: &Path,
+    project: &OwnedProject,
     asset_id: Uuid,
     tags: &[String],
-    commit: impl FnOnce(&dyn Fn() -> io::Result<()>) -> Result<(), ProjectError>,
 ) -> Result<(), ProjectError> {
     let write_error = |_| ProjectError::WriteFailed;
-    let directory = directory(folder, true)
+    let directory = directory(&project.project.folder, true)
         .map_err(write_error)?
         .ok_or(ProjectError::WriteFailed)?;
     let target = directory.join(format!("{asset_id}.json"));
@@ -108,9 +110,9 @@ pub(crate) fn save_asset_tags(
         .map_err(write_error)?;
     let written = file.write_all(&bytes).and_then(|()| file.sync_all());
     drop(file);
-    let result = written
-        .map_err(write_error)
-        .and_then(|()| commit(&|| fs::rename(&staging, &target)));
+    let result = written.map_err(write_error).and_then(|()| {
+        project.commit_publication(|| fs::rename(&staging, &target).map_err(write_error))
+    });
     if result.is_err() {
         let _ = fs::remove_file(staging);
     }

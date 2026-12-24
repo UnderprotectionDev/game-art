@@ -158,7 +158,6 @@ impl OpenGallery {
             .lock()
             .map_err(|_| GalleryError::RecordInvalid)?;
         self.ensure_open()?;
-        let folder = &owned.project.folder;
         let known = owned
             .known_approvals
             .lock()
@@ -176,10 +175,7 @@ impl OpenGallery {
         }) {
             return Err(GalleryError::AssetRequired);
         }
-        project_files::save_asset_tags(folder, asset_id, &tags, |replace| {
-            owned.commit_publication(|| replace().map_err(|_| ProjectError::WriteFailed))
-        })
-        .map_err(|error| {
+        project_files::save_asset_tags(owned, asset_id, &tags).map_err(|error| {
             if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
                 GalleryError::ProjectRequired
             } else {

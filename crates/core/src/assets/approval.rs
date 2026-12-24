@@ -386,25 +386,28 @@ impl ApprovalOperation {
             )
         };
         drop(records);
-        // Tags first: the Asset must never be visible without them. A crash in
-        // between leaves a tag file that no Revision references.
+        let write_error = |_: ProjectError| {
+            if self.project.cancellation.is_cancelled() {
+                ApprovalError::ProjectRequired
+            } else {
+                ApprovalError::WriteFailed
+            }
+        };
+        // Publish tags before the first Revision can make the Asset visible.
         if !tags.is_empty() {
-            project_files::save_asset_tags(folder, asset_id, &tags, |replace| {
-                replace().map_err(|_| ProjectError::WriteFailed)
-            })
-            .map_err(|_| ApprovalError::WriteFailed)?;
+            project_files::save_asset_tags(&self.project, asset_id, &tags).map_err(write_error)?;
         }
         let approval = project_files::publish_approved_revision(
-            folder,
+            &self.project,
             content.with_asset_name(asset_name),
             asset_id,
             Uuid::new_v4(),
         )
-        .map_err(|_| {
+        .map_err(|error| {
             if !tags.is_empty() {
                 project_files::discard_asset_tags(folder, asset_id);
             }
-            ApprovalError::WriteFailed
+            write_error(error)
         })?;
         self.project
             .known_approvals

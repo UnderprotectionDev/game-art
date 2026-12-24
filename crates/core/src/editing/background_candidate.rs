@@ -410,15 +410,20 @@ impl BackgroundOperation {
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
         project_files::publish_background_result(
-            &self.read.project.project.folder,
+            &self.read.project,
             self.input,
             &bytes,
             &preserved,
             inspect_background(&result),
-            &self.read.project.cancellation,
         )
         .map(BackgroundResult::from)
-        .map_err(|_| Error::WriteFailed)
+        .map_err(|_| {
+            if self.read.project.cancellation.is_cancelled() {
+                Error::ProjectRequired
+            } else {
+                Error::WriteFailed
+            }
+        })
     }
 }
 
@@ -595,15 +600,20 @@ impl AlphaThresholdOperation {
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
         project_files::publish_threshold_result(
-            &self.read.project.project.folder,
+            &self.read.project,
             self.input,
             recipe,
             &bytes,
             &preserved,
             inspect_background(&result),
-            &self.read.project.cancellation,
         )
         .map(BackgroundResult::from)
-        .map_err(|_| Error::WriteFailed)
+        .map_err(|_| {
+            if self.read.project.cancellation.is_cancelled() {
+                Error::ProjectRequired
+            } else {
+                Error::WriteFailed
+            }
+        })
     }
 }

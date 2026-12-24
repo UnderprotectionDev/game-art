@@ -48,11 +48,11 @@ function LabDemoPage() {
             Reference frames
           </h2>
           <div className="grid gap-3 md:grid-cols-3">
-            {entry.refs.map((src) => (
+            {entry.refs.map(({ file, src }) => (
               <img
-                alt={`Reference frame ${src.split("/").at(-1) ?? ""}`}
+                alt={`Reference frame ${file.split("/").at(-1) ?? ""}`}
                 className="w-full rounded border border-neutral-800"
-                key={src}
+                key={file}
                 loading="lazy"
                 src={src}
               />

@@ -9,7 +9,7 @@ interface LabEntry {
   kind: LabKind;
   /** Where the code comes from (registry, CLI command, demo URL or "own"). */
   source: string;
-  /** Reference frames under /lab-refs for paid recreations. */
+  /** Reference frames under ./refs for paid recreations. */
   refs?: string[];
   /** One line on what the demo shows. */
   note?: string;
@@ -38,10 +38,10 @@ const entries: LabEntry[] = [
     source:
       "own (GSAP), behaviour from Tailark Quartz expandable-features; structure after uselayouts vertical-tabs",
     refs: [
-      "/lab-refs/auto-advance-tabs/01-start.webp",
-      "/lab-refs/auto-advance-tabs/02-mid.webp",
-      "/lab-refs/auto-advance-tabs/03-end.webp",
-      "/lab-refs/auto-advance-tabs/sequence.webp",
+      "auto-advance-tabs/01-start.webp",
+      "auto-advance-tabs/02-mid.webp",
+      "auto-advance-tabs/03-end.webp",
+      "auto-advance-tabs/sequence.webp",
     ],
     note: "Linear progress fill, then a 0.5 s cubic-bezier(0.4,0,0.2,1) 2fr/1fr column swap. Hovering the active item pauses it; clicking another item switches at once and restarts the fill. Arrow keys move between tabs.",
   },
@@ -50,14 +50,14 @@ const entries: LabEntry[] = [
     kind: "paid",
     note: "Image resolves from coarse blocks to sharp in 30 discrete steps (~1.65 s) with a step counter; dither variant uses an ordered Bayer pattern.",
     refs: [
-      "/lab-refs/block-resolve/kokonut-imagegen-01-start.webp",
-      "/lab-refs/block-resolve/kokonut-imagegen-02-mid.webp",
-      "/lab-refs/block-resolve/kokonut-imagegen-03-end.webp",
-      "/lab-refs/block-resolve/kokonut-imagegen-sequence.webp",
-      "/lab-refs/block-resolve/kokonut-dither-01-start.webp",
-      "/lab-refs/block-resolve/kokonut-dither-02-mid.webp",
-      "/lab-refs/block-resolve/kokonut-dither-03-end.webp",
-      "/lab-refs/block-resolve/kokonut-dither-sequence.webp",
+      "block-resolve/kokonut-imagegen-01-start.webp",
+      "block-resolve/kokonut-imagegen-02-mid.webp",
+      "block-resolve/kokonut-imagegen-03-end.webp",
+      "block-resolve/kokonut-imagegen-sequence.webp",
+      "block-resolve/kokonut-dither-01-start.webp",
+      "block-resolve/kokonut-dither-02-mid.webp",
+      "block-resolve/kokonut-dither-03-end.webp",
+      "block-resolve/kokonut-dither-sequence.webp",
     ],
     source:
       "own (GSAP + Canvas 2D), from Kokonut Image Generation Card + Dither Reveal Hero references",
@@ -147,14 +147,14 @@ const entries: LabEntry[] = [
     kind: "paid",
     note: "One node fans out into lanes that start 150 ms apart, finish at different times, one errors and retries, then results join (~5 s, Agent Flow time scale).",
     refs: [
-      "/lab-refs/job-lanes/fleet-01-start.webp",
-      "/lab-refs/job-lanes/fleet-02-mid.webp",
-      "/lab-refs/job-lanes/fleet-03-end.webp",
-      "/lab-refs/job-lanes/fleet-sequence.webp",
-      "/lab-refs/job-lanes/kokonut-agentflow-01-start.webp",
-      "/lab-refs/job-lanes/kokonut-agentflow-02-mid.webp",
-      "/lab-refs/job-lanes/kokonut-agentflow-03-end.webp",
-      "/lab-refs/job-lanes/kokonut-agentflow-sequence.webp",
+      "job-lanes/fleet-01-start.webp",
+      "job-lanes/fleet-02-mid.webp",
+      "job-lanes/fleet-03-end.webp",
+      "job-lanes/fleet-sequence.webp",
+      "job-lanes/kokonut-agentflow-01-start.webp",
+      "job-lanes/kokonut-agentflow-02-mid.webp",
+      "job-lanes/kokonut-agentflow-03-end.webp",
+      "job-lanes/kokonut-agentflow-sequence.webp",
     ],
     source: "own (GSAP), from Fleet template + Kokonut Agent Flow references",
     title: "JobLanes",
@@ -199,10 +199,10 @@ const entries: LabEntry[] = [
     kind: "paid",
     note: "Pixel-notched corners (8×8, two 4 px steps), two-layer edge on outline, 150 ms cubic-bezier(0.4,0,0.2,1) hover, no press motion.",
     refs: [
-      "/lab-refs/notched-button/01-start.webp",
-      "/lab-refs/notched-button/02-mid.webp",
-      "/lab-refs/notched-button/03-end.webp",
-      "/lab-refs/notched-button/sequence.webp",
+      "notched-button/01-start.webp",
+      "notched-button/02-mid.webp",
+      "notched-button/03-end.webp",
+      "notched-button/sequence.webp",
     ],
     source: "own (Tailwind + clip-path), from 8-bit template reference",
     title: "NotchedButton",
@@ -214,10 +214,10 @@ const entries: LabEntry[] = [
     source:
       "own (GSAP + Canvas 2D), behaviour from Aceternity Disintegrating Gallery",
     refs: [
-      "/lab-refs/pixel-disintegrate/01-start.webp",
-      "/lab-refs/pixel-disintegrate/02-mid.webp",
-      "/lab-refs/pixel-disintegrate/03-end.webp",
-      "/lab-refs/pixel-disintegrate/sequence.webp",
+      "pixel-disintegrate/01-start.webp",
+      "pixel-disintegrate/02-mid.webp",
+      "pixel-disintegrate/03-end.webp",
+      "pixel-disintegrate/sequence.webp",
     ],
     note: "Tiles near the chosen edge break off and fall, then reassemble with a ~0.4 s ease-out. Hover the left sprite, or toggle the right one.",
   },
@@ -234,10 +234,10 @@ const entries: LabEntry[] = [
     kind: "paid",
     note: "Cell-based fire on Canvas 2D (reference is WebGL2): ~9.5 px cells, continuous time, ~23 visual updates/s, pauses off-screen.",
     refs: [
-      "/lab-refs/pixel-fire/01-start.webp",
-      "/lab-refs/pixel-fire/02-mid.webp",
-      "/lab-refs/pixel-fire/03-end.webp",
-      "/lab-refs/pixel-fire/sequence.webp",
+      "pixel-fire/01-start.webp",
+      "pixel-fire/02-mid.webp",
+      "pixel-fire/03-end.webp",
+      "pixel-fire/sequence.webp",
     ],
     source: "own (Canvas 2D), from 8-bit template reference",
     title: "PixelFire",
@@ -292,10 +292,10 @@ const entries: LabEntry[] = [
     kind: "paid",
     source: "own (GSAP ScrollTrigger), behaviour from Imageworks template",
     refs: [
-      "/lab-refs/scroll-multiply/01-start.webp",
-      "/lab-refs/scroll-multiply/02-mid.webp",
-      "/lab-refs/scroll-multiply/03-end.webp",
-      "/lab-refs/scroll-multiply/sequence.webp",
+      "scroll-multiply/01-start.webp",
+      "scroll-multiply/02-mid.webp",
+      "scroll-multiply/03-end.webp",
+      "scroll-multiply/sequence.webp",
     ],
     note: "Scroll down: one card fades in, multiplies into a 4×3 grid (ease-out), holds, then card 6 grows while the rest fade. Pinned for 3.2 viewports, scrubbed.",
   },
@@ -355,10 +355,10 @@ const entries: LabEntry[] = [
     kind: "paid",
     source: "own (GSAP + Canvas 2D), behaviour from Kokonut Collection Feature",
     refs: [
-      "/lab-refs/swatch-fill/01-start.webp",
-      "/lab-refs/swatch-fill/02-mid.webp",
-      "/lab-refs/swatch-fill/03-end.webp",
-      "/lab-refs/swatch-fill/sequence.webp",
+      "swatch-fill/01-start.webp",
+      "swatch-fill/02-mid.webp",
+      "swatch-fill/03-end.webp",
+      "swatch-fill/sequence.webp",
     ],
     note: "Fill lerps in 200 ms cubic-bezier(0,0,0.2,1); shadow and outline layers stay fixed; the ring slides in ~100 ms; the caption swaps instantly.",
   },
@@ -381,6 +381,11 @@ const entries: LabEntry[] = [
 const ORDER: LabKind[] = ["free", "substitute", "gsap", "paid", "own"];
 
 const demos = import.meta.glob<{ default: ComponentType }>("./demos/*.lab.tsx");
+const frames = import.meta.glob<string>("./refs/**/*.webp", {
+  eager: true,
+  import: "default",
+  query: "?url",
+});
 
 export const labEntries = entries
   .map((entry) => {
@@ -388,7 +393,14 @@ export const labEntries = entries
     if (load === undefined) {
       throw new Error(`Missing Lab demo for ${entry.slug}`);
     }
-    return { ...entry, Demo: lazy(load) };
+    const refs = entry.refs?.map((file) => {
+      const src = frames[`./refs/${file}`];
+      if (src === undefined) {
+        throw new Error(`Missing Lab reference frame ${file}`);
+      }
+      return { file, src };
+    });
+    return { ...entry, refs, Demo: lazy(load) };
   })
   .toSorted(
     (a, b) =>

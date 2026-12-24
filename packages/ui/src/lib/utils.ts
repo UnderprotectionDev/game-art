@@ -1,55 +1,6 @@
-import { createCn } from "cn/config";
+import { createCn } from "cn/engine";
 
-/*
- * Class merging that knows the Paper design-system scales declared in
- * src/styles/globals.css. Without these, names such as `text-label` (font
- * size) and `text-workbench-text` (colour) or `shadow-raised` and
- * `shadow-well` would not be recognised as conflicting utilities.
- */
-export const cn = createCn({
-  extend: {
-    theme: {
-      text: [
-        "caption",
-        "label",
-        "data",
-        "action-compact",
-        "body",
-        "action",
-        "subhead",
-        "heading-compact",
-        "heading",
-        "metric",
-        "doc-title",
-        "doc-section",
-        "doc-heading",
-        "doc-card",
-        "doc-body",
-      ],
-      leading: ["body", "doc-body"],
-      tracking: ["label"],
-      radius: ["tag", "control", "button", "card", "overlay"],
-      shadow: [
-        "raised",
-        "raised-sm",
-        "button-action",
-        "button-danger",
-        "button-hover",
-        "raised-hover",
-        "raised-pressed",
-        "raised-action",
-        "raised-action-pressed",
-        "raised-danger",
-        "raised-danger-pressed",
-        "raised-selection",
-        "raised-nav",
-        "active-nav-row",
-        "well",
-        "recessed",
-        "menu",
-        "floating",
-        "panel",
-      ],
-    },
-  },
-});
+import tables from "./cn-tables.gen";
+
+/** Merges classes; the scales it knows are in `cn-config.ts`. */
+export const cn = createCn(tables);

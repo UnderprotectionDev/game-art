@@ -13,6 +13,7 @@
   "scripts": {
     "storybook": "storybook dev -p 6006",
     "build": "storybook build",
+    "cn:build": "cn build --full --no-css --config src/lib/cn-config.ts --out src/lib/cn-tables.gen.ts",
     "typecheck": "tsc --noEmit",
     "test:storybook": "vitest run -c vitest.config.ts"
   },

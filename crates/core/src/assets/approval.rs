@@ -4,7 +4,7 @@ use crate::{
     generation::{ArtType, RevisionReference},
     jobs::Preparation,
     library::normalize_tags,
-    projects::{OwnedProject, ProjectError, Projects},
+    projects::{OwnedProject, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -386,26 +386,24 @@ impl ApprovalOperation {
             )
         };
         drop(records);
-        // Tags first: the Asset must never be visible without them. A crash in
-        // between leaves a tag file that no Revision references.
-        if !tags.is_empty() {
-            project_files::save_asset_tags(folder, asset_id, &tags, |replace| {
-                replace().map_err(|_| ProjectError::WriteFailed)
-            })
-            .map_err(|_| ApprovalError::WriteFailed)?;
-        }
+        let first_tags = if tags.is_empty() {
+            None
+        } else {
+            Some(
+                project_files::FirstApprovalTags::publish(folder, asset_id, &tags)
+                    .map_err(|_| ApprovalError::WriteFailed)?,
+            )
+        };
         let approval = project_files::publish_approved_revision(
             folder,
             content.with_asset_name(asset_name),
             asset_id,
             Uuid::new_v4(),
-        )
-        .map_err(|_| {
-            if !tags.is_empty() {
-                project_files::discard_asset_tags(folder, asset_id);
-            }
-            ApprovalError::WriteFailed
-        })?;
+        );
+        if let Some(tags) = first_tags {
+            tags.finish(approval.is_ok());
+        }
+        let approval = approval.map_err(|_| ApprovalError::WriteFailed)?;
         self.project
             .known_approvals
             .remember(&approval)

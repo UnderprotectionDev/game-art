@@ -1,13 +1,16 @@
+use super::staging::{remove_opened, same_open_file, temp_path};
 use super::write_png::{PngExportError, external_destination, external_folder};
 use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
     projects::{OwnedProject, Projects},
-    storage::project_files::{self, ExportReceiptScan, ExportReceipts, PublicationIdentity},
+    storage::project_files::{
+        self, ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
@@ -149,7 +152,7 @@ impl ExportHistory {
             if self.project.cancellation.is_cancelled() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            let (_, view) = recover_receipts(&self.project)?;
+            let (_, view) = recover_receipts(&self.project, None)?;
             Ok(read(view))
         };
         let result = run().map_err(|error| {
@@ -324,6 +327,7 @@ impl ExportHistory {
 /// Resolve interrupted recording under the Project's single export receipt lock.
 pub(super) fn recover_receipts(
     project: &OwnedProject,
+    active: Option<Uuid>,
 ) -> io::Result<(ExportReceipts, ExportReceiptScan)> {
     let store = ExportReceipts::new(&project.project.folder, project.project.id);
     let mut view = store.scan()?;
@@ -343,6 +347,9 @@ pub(super) fn recover_receipts(
     for intent in std::mem::take(&mut view.intents) {
         let record = &intent.record;
         let id = record.receipt.export_id;
+        if let Err(error) = clean_intent_temp(project, &record.receipt, record.identity) {
+            tracing::warn!(kind = ?error.kind(), "PNG export intent staging cleanup failed");
+        }
         let existing = committed.get(&id).map(|&index| &view.receipts[index]);
         if unreadable_ids.contains(&id) || existing.is_some_and(|existing| existing != record) {
             view.unreadable.push(intent.file);
@@ -379,9 +386,107 @@ pub(super) fn recover_receipts(
             view.intents.push(intent);
         }
     }
+    if let Err(error) =
+        store.recover_staging(active, |id, trace| clean_trace_temp(project, id, trace))
+    {
+        tracing::warn!(kind = ?error.kind(), "PNG export staging recovery unavailable");
+    }
     view.sort_receipts();
     view.unreadable.sort_unstable();
     Ok((store, view))
+}
+
+fn reachable_parent(project: &OwnedProject, folder: &Path) -> io::Result<bool> {
+    if !folder.is_absolute() || folder.starts_with(&project.project.folder) {
+        return Ok(false);
+    }
+    match fs::symlink_metadata(folder) {
+        Ok(metadata) if metadata.is_dir() => Ok(folder.canonicalize()? == folder),
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn clean_intent_temp(
+    project: &OwnedProject,
+    receipt: &WrittenPng,
+    identity: Option<PublicationIdentity>,
+) -> io::Result<()> {
+    let (Some(parent), Some(identity)) = (receipt.path.parent(), identity) else {
+        return Ok(());
+    };
+    if !reachable_parent(project, parent)? {
+        return Ok(());
+    }
+    let path = temp_path(parent, receipt.export_id);
+    let Some(metadata) = temp_metadata(&path)? else {
+        return Ok(());
+    };
+    if metadata.is_file()
+        && PublicationIdentity::of(&metadata)
+            .is_some_and(|found| identity.matches_after_remount(found))
+        && let Some(file) = open_locked_temp(&path, &metadata)?
+    {
+        remove_opened(&path, &file)?;
+    }
+    Ok(())
+}
+
+fn clean_trace_temp(project: &OwnedProject, id: Uuid, trace: &ExportStaging) -> io::Result<bool> {
+    let parent = &trace.destination_folder;
+    if !reachable_parent(project, parent)? {
+        return Ok(false);
+    }
+    let path = temp_path(parent, id);
+    let Some(metadata) = temp_metadata(&path)? else {
+        return Ok(true);
+    };
+    if !metadata.is_file() {
+        return Ok(false);
+    }
+    let Some(file) = open_locked_temp(&path, &metadata)? else {
+        return Ok(false);
+    };
+    let png =
+        project_files::staged_export_source(&project.project.folder, &trace.revision_image_path)?;
+    if read_prefix(&file, &png)? {
+        remove_opened(&path, &file)?;
+    } else if !same_open_file(&fs::symlink_metadata(&path)?, &metadata) {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+fn read_prefix(mut file: &File, mut png: &[u8]) -> io::Result<bool> {
+    let mut buffer = [0; 8192];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            return Ok(true);
+        }
+        let Some(rest) = png.strip_prefix(&buffer[..read]) else {
+            return Ok(false);
+        };
+        png = rest;
+    }
+}
+
+fn temp_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn open_locked_temp(path: &Path, metadata: &fs::Metadata) -> io::Result<Option<File>> {
+    let file = File::open(path)?;
+    match file.try_lock() {
+        Ok(()) if same_open_file(metadata, &file.metadata()?) => Ok(Some(file)),
+        Ok(()) | Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 fn sync_parent(path: &Path) -> io::Result<()> {

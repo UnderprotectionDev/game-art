@@ -59,27 +59,38 @@ function formatResetTime(reset: Date) {
     : formatDateTime(reset);
 }
 
-/** The project-wide usage limit; recheck and continuation stay explicit. */
+/** The project-wide usage limit, or the slots left unsent once AI is available.
+ * Recheck and continuation stay explicit. */
 export function UsageBanner({
   ctx,
   status,
   waiting,
 }: {
   ctx: JobsContext;
-  status: Exclude<UsageLimit, { state: "available" }>;
+  status: UsageLimit;
   waiting: { count: number; job?: GenerationJob };
 }) {
   const { recheck, resume } = useUsageLimitActions(ctx.jobs, ctx.projectId);
   const pending = recheck.isPending || resume.isPending;
   const error = errorMessage(resume.error ?? recheck.error) ?? undefined;
-  if (status.state === "awaitingContinuation") {
+  if (status.state !== "blocked") {
+    const unsent = status.state === "available";
+    const slots = waiting.count === 1 ? "slot" : "slots";
     const where = waiting.job ? ` in ${shortJobId(waiting.job)}` : "";
     return (
       <Banner
-        tone="success"
-        icon="✓"
-        title="AI usage limit cleared"
-        description={`${waiting.count} unsent ${waiting.count === 1 ? "slot" : "slots"}${where}. No requests sent yet.`}
+        tone={unsent ? "warning" : "success"}
+        icon={unsent ? "!" : "✓"}
+        title={
+          unsent
+            ? `${waiting.count} ${slots} ${waiting.count === 1 ? "was" : "were"} not sent`
+            : "AI usage limit cleared"
+        }
+        description={
+          unsent
+            ? `Waiting${where}. No AI request was used.${ctx.connected ? "" : " Recheck the AI Connection first."}`
+            : `${waiting.count} unsent ${slots}${where}. No requests sent yet.`
+        }
         error={error}
       >
         <Button

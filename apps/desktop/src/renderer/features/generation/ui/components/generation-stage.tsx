@@ -118,6 +118,10 @@ function CandidateStrip({
           const number = String(slot.ordinal).padStart(2, "0");
           const candidate = slotCandidate(slot);
           const attempt = slot.attempts.at(-1);
+          const label =
+            job.paused && slot.status === "waiting"
+              ? "not sent"
+              : slotLabels[slot.status];
           return (
             <li key={slot.id} data-status={slot.status}>
               {candidate ? (
@@ -140,7 +144,7 @@ function CandidateStrip({
                 </Button>
               ) : (
                 <div className="composer-slot">
-                  <span>{slotLabels[slot.status]}</span>
+                  <span>{label}</span>
                   {slot.retryEligible && attempt && (
                     <RetrySlotAction
                       compact
@@ -157,7 +161,7 @@ function CandidateStrip({
                   )}
                 </div>
               )}
-              <span title={slotLabels[slot.status]}>
+              <span title={label}>
                 {number}
                 {candidate && slot.status !== "succeeded" && (
                   <small>{slotLabels[slot.status]}</small>
@@ -285,9 +289,14 @@ function EditStage({
   );
 }
 
+function unsentLabel(job: GenerationJob) {
+  const count = job.slots.filter((slot) => slot.status === "waiting").length;
+  return `${count} ${count === 1 ? "slot" : "slots"} not sent`;
+}
+
 function stageStatus(job: GenerationJob, failed: number) {
   if (job.verifiedCount === 0 && job.canCancel) {
-    return "Waiting for first candidate";
+    return job.paused ? unsentLabel(job) : "Waiting for first candidate";
   }
   return `${job.verifiedCount} of ${job.slots.length} ready${failed ? ` · ${failed} failed` : ""}`;
 }
@@ -344,6 +353,15 @@ function JobStageHeader({
 
 function WaitingStage({ job, target }: { job: GenerationJob; target: string }) {
   const { settings } = job.request;
+  let title = "No candidate is available for this job.";
+  let text = "Open Jobs to inspect the attempts.";
+  if (job.paused) {
+    title = `${unsentLabel(job)}.`;
+    text = "Open Jobs and choose Continue to send.";
+  } else if (job.canCancel) {
+    title = "The first candidate opens here when it’s ready.";
+    text = "You can leave this screen while the job runs.";
+  }
   return (
     <>
       <div className="composer-image-canvas">
@@ -355,16 +373,8 @@ function WaitingStage({ job, target }: { job: GenerationJob; target: string }) {
               : "any background"}
           </span>
         </div>
-        <strong>
-          {job.canCancel
-            ? "The first candidate opens here when it’s ready."
-            : "No candidate is available for this job."}
-        </strong>
-        <p>
-          {job.canCancel
-            ? "You can leave this screen while the job runs."
-            : "Open Jobs to inspect the attempts."}
-        </p>
+        <strong>{title}</strong>
+        <p>{text}</p>
       </div>
       <div className="composer-stage-meta">
         <span>

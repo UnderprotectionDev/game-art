@@ -128,7 +128,7 @@ function renderJobs(
   options?: Pick<
     Parameters<typeof JobQueue>[0],
     "reviewRequest" | "generationRecords" | "renderCandidateApproval"
-  >
+  > & { view?: "generate" }
 ) {
   const client: Pick<ContractRouterClient<typeof contract>, "jobs"> = {
     jobs: {
@@ -190,10 +190,159 @@ function factValues(list: HTMLElement) {
     .map((item) => item.querySelector("strong")?.textContent ?? "");
 }
 
+function unsentJob(paused = true) {
+  return jobSchema.parse({
+    ...examples.job,
+    slots: [1, 2, 3].map((ordinal) => ({
+      id: crypto.randomUUID(),
+      ordinal,
+      status: "waiting",
+      retryEligible: false,
+      attempts: [],
+    })),
+    verifiedCount: 0,
+    paused,
+  });
+}
+
+const continueName = "Continue · send 3 requests";
+
 describe("Job Queue", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("continues every unsent slot of a paused job with one click", async () => {
+    let job = unsentJob();
+    const resume = vi.fn<JobsClient["continueAfterLimit"]>(async () => {
+      job = unsentJob(false);
+      return await Promise.resolve({ state: "available" });
+    });
+    renderJobs(
+      {
+        list: async () => await Promise.resolve([job]),
+        continueAfterLimit: resume,
+      },
+      undefined,
+      verifiedDiagnosis
+    );
+    await screen.findByText("3 slots were not sent");
+    expect(
+      screen.getByText("Waiting in J-2222. No AI request was used.")
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: continueName }));
+    await screen.findByText("3 queued");
+    expect(screen.queryByText("3 slots were not sent")).toBeNull();
+    expect(resume).toHaveBeenCalledOnce();
+    expect(resume.mock.calls[0]?.[0]).toStrictEqual({
+      projectId: "77777777-7777-4777-8777-777777777777",
+    });
+  });
+
+  it("describes a paused job as waiting, not queued", async () => {
+    renderJobs(
+      { list: async () => await Promise.resolve([unsentJob()]) },
+      undefined,
+      verifiedDiagnosis
+    );
+    await screen.findByText("3 waiting");
+    await openJob();
+    expect(screen.getByText("3 slots were not sent")).toBeDefined();
+    expect(screen.getByRole("button", { name: continueName })).toBeDefined();
+    expect(
+      screen.getByText(
+        "Not sent. Choose Continue to send it. No AI request used so far."
+      )
+    ).toBeDefined();
+    expect(screen.getAllByText("Waiting · not sent")).toHaveLength(3);
+    expect(screen.queryByText(/queued/iu)).toBeNull();
+  });
+
+  it("says a paused job was not sent on the Generate stage", async () => {
+    renderJobs(
+      { list: async () => await Promise.resolve([unsentJob()]) },
+      undefined,
+      verifiedDiagnosis,
+      emptyEditing,
+      { view: "generate" }
+    );
+    await screen.findByText("Open Jobs and choose Continue to send.");
+    expect(screen.getByText("3 slots not sent")).toBeDefined();
+    expect(screen.getAllByText("not sent")).toHaveLength(3);
+    expect(screen.queryByText("Waiting for first candidate")).toBeNull();
+  });
+
+  it("offers no Continue for slots that are still queued", async () => {
+    renderJobs(
+      { list: async () => await Promise.resolve([unsentJob(false)]) },
+      undefined,
+      verifiedDiagnosis
+    );
+    await screen.findByText("3 queued");
+    expect(screen.queryByRole("region", { name: "Job notice" })).toBeNull();
+    await openJob();
+    expect(screen.queryByRole("region", { name: "Job notice" })).toBeNull();
+  });
+
+  it("asks for a connection recheck before unsent slots can continue", async () => {
+    renderJobs({ list: async () => await Promise.resolve([unsentJob()]) });
+    await screen.findByText(
+      "Waiting in J-2222. No AI request was used. Recheck the AI Connection first."
+    );
+    expect(screen.getByRole("button", { name: continueName })).toHaveProperty(
+      "disabled",
+      true
+    );
+  });
+
+  it("shows only the usage limit while it blocks unsent slots", async () => {
+    renderJobs(
+      {
+        list: async () => await Promise.resolve([unsentJob()]),
+        usageLimit: async () =>
+          await Promise.resolve({ state: "blocked", resetsAt: null }),
+      },
+      undefined,
+      verifiedDiagnosis
+    );
+    await screen.findByText("AI usage limit reached");
+    await openJob();
+    expect(screen.getByRole("button", { name: "Recheck" })).toBeDefined();
+    expect(screen.queryByText(/were not sent/u)).toBeNull();
+    expect(screen.queryByRole("button", { name: continueName })).toBeNull();
+  });
+
+  it("reports a failed Continue and hides it once usage can't be read", async () => {
+    let readable = true;
+    renderJobs(
+      {
+        list: async () => await Promise.resolve([unsentJob()]),
+        usageLimit: async () => {
+          if (!readable) {
+            throw new Error("unreadable");
+          }
+          return await Promise.resolve({ state: "available" });
+        },
+        continueAfterLimit: vi
+          .fn<JobsClient["continueAfterLimit"]>()
+          .mockRejectedValue(new Error("refused")),
+      },
+      undefined,
+      verifiedDiagnosis
+    );
+    const button = await screen.findByRole("button", { name: continueName });
+    fireEvent.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Could not verify usage limit status.");
+    await waitFor(() => {
+      expect(button).toHaveProperty("disabled", false);
+    });
+    readable = false;
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(screen.queryByText("3 slots were not sent")).toBeNull();
+    });
   });
 
   it("keeps saved jobs available while reporting that AI requests require a connection", async () => {

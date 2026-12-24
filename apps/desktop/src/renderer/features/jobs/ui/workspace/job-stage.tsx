@@ -210,6 +210,12 @@ interface StateMessage {
   text: string;
 }
 
+function unsentText(limited: boolean) {
+  return limited
+    ? "Not sent while the usage limit is active. No AI request used so far."
+    : "Not sent. Choose Continue to send it. No AI request used so far.";
+}
+
 function stateMessage(
   job: GenerationJob,
   slot: Slot,
@@ -254,7 +260,7 @@ function stateMessage(
       return {
         icon: "⏸",
         title: `${name} is waiting`,
-        text: "Not sent while the usage limit is active. No AI request used so far.",
+        text: unsentText(paused),
       };
     }
     case "cancelled": {
@@ -522,7 +528,7 @@ export function SlotTray({
                   <TrayTitle slot={slot} />
                   <TrayStatus
                     slot={slot}
-                    paused={ctx.paused}
+                    paused={ctx.paused || job.paused}
                     stopping={job.cancelRequested}
                     approval={approval}
                   />

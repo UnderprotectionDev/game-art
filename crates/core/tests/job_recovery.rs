@@ -33,6 +33,9 @@ impl GenerationProvider for Provider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         self.submissions.fetch_add(1, Ordering::SeqCst);
         observe(ProviderEvent::Bound {
             thread_id: "thread".into(),
@@ -142,6 +145,9 @@ mod crash {
                 loop {
                     thread::park();
                 }
+            }
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
             }
             let mut requests = fs::OpenOptions::new()
                 .create(true)
@@ -776,8 +782,11 @@ impl GenerationProvider for FailedProvider {
     fn generate(
         &self,
         _: &AttemptRequest,
-        _: &mut dyn FnMut(ProviderEvent) -> bool,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         TerminalOutcome::Failed
     }
 }
@@ -819,6 +828,9 @@ fn provider_interruption_can_be_retried_from_an_older_journal_record() {
             request: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             assert!(!request.cancellation.is_cancelled());
             observe(ProviderEvent::Bound {
                 thread_id: "thread".into(),
@@ -902,6 +914,9 @@ fn user_cancellation_stays_cancelled_when_the_interrupt_times_out() {
             request: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             self.started.send(()).unwrap();
             let deadline = Instant::now() + Duration::from_secs(5);
             while !request.cancellation.is_cancelled() {
@@ -1038,6 +1053,9 @@ fn fake_clock_timeout_preserves_only_verified_candidate_without_replay() {
             _: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             self.requests.fetch_add(1, Ordering::SeqCst);
             observe(ProviderEvent::Bound {
                 thread_id: "thread".into(),
@@ -1155,8 +1173,11 @@ fn paused_waiting_slots_cancel_and_cannot_resurrect_after_explicit_quota_resume(
         fn generate(
             &self,
             _: &AttemptRequest,
-            _: &mut dyn FnMut(ProviderEvent) -> bool,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             self.submissions.fetch_add(1, Ordering::SeqCst);
             TerminalOutcome::Failed
         }
@@ -1246,8 +1267,11 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
         fn generate(
             &self,
             _: &AttemptRequest,
-            _: &mut dyn FnMut(ProviderEvent) -> bool,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             self.submissions.fetch_add(1, Ordering::SeqCst);
             TerminalOutcome::Failed
         }
@@ -1309,6 +1333,9 @@ fn normal_timeout_interruption_is_not_a_user_cancel_or_a_false_terminal_result()
             _: &AttemptRequest,
             observe: &mut dyn FnMut(ProviderEvent) -> bool,
         ) -> TerminalOutcome {
+            if !observe(ProviderEvent::BeforeSubmission) {
+                return TerminalOutcome::UsageLimit;
+            }
             observe(ProviderEvent::CleanupStarted(CleanupReason::Timeout));
             TerminalOutcome::Interrupted
         }

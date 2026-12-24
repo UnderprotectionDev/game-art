@@ -456,3 +456,151 @@ fn a_receipt_refused_after_publication_does_not_claim_that_nothing_was_written()
     assert_eq!(result, Err(PngExportError::ReceiptUncertain));
     assert!(written);
 }
+
+fn export_trace(session: &Session, export_id: Uuid, destination: &Path) -> PathBuf {
+    let revision = session
+        .projects
+        .current_snapshot()
+        .unwrap()
+        .unwrap()
+        .generation_records
+        .into_iter()
+        .find(|entry| entry.approved_revision.is_some())
+        .unwrap();
+    let path = session.record(format!("{export_id}.staging"));
+    let bytes = format!(
+        "{{\"schemaVersion\":1,\"projectId\":{},\"exportId\":{},\"destinationFolder\":{},\"revisionImagePath\":{}}}",
+        serde_json::json!(session.history.project_id),
+        serde_json::json!(export_id),
+        serde_json::json!(destination),
+        serde_json::json!(revision.image_path),
+    );
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn staged_png(destination: &Path, id: Uuid) -> PathBuf {
+    destination.join(format!(".gac-export-{id}.tmp"))
+}
+
+#[test]
+fn recovers_pre_intent_exports_when_the_destination_returns() {
+    let mut session = Session::new();
+    let kept = session.export("kept.png");
+    let destination = session.root.path().canonicalize().unwrap().join("external");
+    fs::create_dir(&destination).unwrap();
+    let hidden = destination.with_file_name("unmounted");
+    let mut traces = Vec::new();
+    for bytes in [&[][..], &PNG[..22], PNG, b"my file"] {
+        let id = Uuid::new_v4();
+        let trace = export_trace(&session, id, &destination);
+        let temp = staged_png(&destination, id);
+        fs::write(&temp, bytes).unwrap();
+        traces.push((trace, temp, bytes));
+    }
+    let untraced = staged_png(&destination, Uuid::new_v4());
+    fs::write(&untraced, PNG).unwrap();
+    let torn = session.record(format!("{}.staging", Uuid::new_v4()));
+    fs::write(&torn, b"{\"schemaVersion\":1,\"project").unwrap();
+    let unrelated = session.record(format!("{}.staging", Uuid::new_v4()));
+    fs::write(&unrelated, b"{\"user\":1}").unwrap();
+    let missing_temp = export_trace(&session, Uuid::new_v4(), &destination);
+    fs::rename(&destination, &hidden).unwrap();
+
+    session.reopen();
+    assert_eq!(session.listed(), [kept.export_id]);
+    assert!(traces.iter().all(|(trace, _, _)| trace.is_file()));
+    assert!(!torn.exists());
+    fs::rename(hidden, &destination).unwrap();
+    assert_eq!(session.listed(), [kept.export_id]);
+    for (trace, temp, bytes) in traces {
+        assert!(!trace.exists());
+        if bytes == b"my file" {
+            assert_eq!(fs::read(temp).unwrap(), bytes);
+        } else {
+            assert!(!temp.exists());
+        }
+    }
+    assert_eq!(fs::read(untraced).unwrap(), PNG);
+    assert_eq!(fs::read(unrelated).unwrap(), b"{\"user\":1}");
+    assert!(!missing_temp.exists());
+}
+
+#[test]
+fn resolves_intents_and_removes_only_the_recorded_temp_identity() {
+    let session = Session::new();
+    for (name, modern, published, matching) in [
+        ("legacy", false, true, true),
+        ("modern", true, false, true),
+        ("unrelated", false, true, false),
+    ] {
+        let delivery = session.export(&format!("{name}.png"));
+        let id = delivery.export_id;
+        let destination = delivery.path.parent().unwrap();
+        let temp = staged_png(destination, id);
+        if matching {
+            fs::hard_link(&delivery.path, &temp).unwrap();
+        } else {
+            fs::write(&temp, PNG).unwrap();
+        }
+        let intent = session.record(if modern {
+            format!("{id}.deferred")
+        } else {
+            "pending.json".into()
+        });
+        fs::rename(session.receipt(id), &intent).unwrap();
+        let trace = modern.then(|| export_trace(&session, id, destination));
+        if !published {
+            fs::remove_file(&delivery.path).unwrap();
+        }
+
+        assert_eq!(session.listed().contains(&id), published);
+        assert!(!intent.exists());
+        if let Some(trace) = trace {
+            assert!(!trace.exists());
+        }
+        if matching {
+            assert!(!temp.exists());
+        } else {
+            assert_eq!(fs::read(temp).unwrap(), PNG);
+        }
+    }
+}
+
+#[test]
+fn a_project_copy_leaves_a_locked_export_temp_alone() {
+    let session = Session::new();
+    session.export("kept.png");
+    let id = Uuid::new_v4();
+    let destination = session.root.path().canonicalize().unwrap();
+    let trace = export_trace(&session, id, &destination);
+    let temp = staged_png(&destination, id);
+    let file = fs::File::create_new(&temp).unwrap();
+    file.try_lock().unwrap();
+
+    let copy = destination.join("copy");
+    fn copy_directory(source: &Path, target: &Path) {
+        fs::create_dir(target).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let path = target.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_directory(&entry.path(), &path);
+            } else {
+                fs::copy(entry.path(), path).unwrap();
+            }
+        }
+    }
+    copy_directory(&session.folder, &copy);
+    let mut projects = Projects::default();
+    projects.open(&copy).unwrap();
+    let copy_trace = copy.join("png-exports").join(trace.file_name().unwrap());
+
+    exports::list_exports(&projects, session.history).unwrap();
+    assert!(copy_trace.is_file());
+    assert_eq!(fs::read(&temp).unwrap(), b"");
+    drop(file);
+    exports::list_exports(&projects, session.history).unwrap();
+    assert!(!copy_trace.exists());
+    assert!(!temp.exists());
+}

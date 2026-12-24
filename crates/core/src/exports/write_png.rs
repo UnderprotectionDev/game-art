@@ -1,4 +1,4 @@
-use super::ExportDimensions;
+use super::{ExportDimensions, staging::StagedPng};
 use crate::{
     editing::{HdResizeRecipe, inspect_background, verify_membership},
     generation::RevisionReference,
@@ -196,16 +196,30 @@ impl PngExport {
             .parent()
             .ok_or(PngExportError::InvalidDestination)?;
         let export_id = Uuid::new_v4();
-        let staged_path = parent.join(format!(".gac-export-{export_id}.tmp"));
-        let mut file = File::create_new(&staged_path).map_err(write_error)?;
-        let staging = StagedPng(staged_path);
-        file.write_all(&content.bytes)
-            .and_then(|_| file.sync_all())
+        let mut staging = {
+            let _gate = self
+                .project
+                .export_receipts
+                .lock()
+                .map_err(|_| PngExportError::ReceiptUnavailable)?;
+            ensure_open(token)?;
+            let store = project_files::ExportReceipts::new(
+                &self.project.project.folder,
+                self.project.project.id,
+            );
+            let trace = store
+                .stage_trace(export_id, parent, &content.image_path)
+                .map_err(receipt_error)?;
+            StagedPng::begin(parent, export_id, trace)?
+        };
+        staging
+            .file
+            .write_all(&content.bytes)
+            .and_then(|_| staging.file.sync_all())
             .map_err(write_error)?;
-        let metadata = file.metadata().map_err(write_error)?;
-        drop(file);
+        let metadata = staging.file.metadata().map_err(write_error)?;
 
-        let bytes = project_files::read_bounded(&staging.0, project_files::MAX_PNG_BYTES)
+        let bytes = project_files::read_bounded(&staging.path, project_files::MAX_PNG_BYTES)
             .map_err(|error| permission_or(error, PngExportError::ValidationFailed))?;
         let (actual_size, validation) = validate_png(&bytes, &content, token)?;
         let _gate = self
@@ -214,8 +228,8 @@ impl PngExport {
             .lock()
             .map_err(|_| PngExportError::ReceiptUnavailable)?;
         ensure_open(token)?;
-        let (records, view) =
-            super::history::recover_receipts(&self.project).map_err(receipt_error)?;
+        let (records, view) = super::history::recover_receipts(&self.project, Some(export_id))
+            .map_err(receipt_error)?;
         // Replacing this file would destroy the evidence for the waiting receipt.
         if view
             .intents
@@ -247,7 +261,7 @@ impl PngExport {
             .project
             .commit_publication(|| {
                 Ok(publish_destination(
-                    &staging.0,
+                    &staging.path,
                     &metadata,
                     destination,
                     &self.project.project.folder,
@@ -278,14 +292,6 @@ impl PngExport {
     }
 }
 
-struct StagedPng(PathBuf);
-
-impl Drop for StagedPng {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
 fn ensure_open(token: &CancellationToken) -> Result<(), PngExportError> {
     if token.is_cancelled() {
         return Err(PngExportError::ProjectRequired);
@@ -302,7 +308,7 @@ fn receipt_error(error: io::Error) -> PngExportError {
     }
 }
 
-fn write_error(error: io::Error) -> PngExportError {
+pub(super) fn write_error(error: io::Error) -> PngExportError {
     permission_or(error, PngExportError::WriteFailed)
 }
 

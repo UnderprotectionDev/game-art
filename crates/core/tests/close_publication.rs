@@ -222,7 +222,9 @@ impl Fixture {
     }
 
     fn verify_reopened(&mut self, result_id: Option<Uuid>) -> Project {
+        // Open removes interrupted files, so inspect what the save left first.
         assert_no_staging(&self.folder);
+        let saved_tags = entries(&self.folder.join("asset-tags"));
         let project = self.projects.open(&self.folder).unwrap();
         assert!(
             project.damaged_records.is_empty(),
@@ -243,7 +245,7 @@ impl Fixture {
             .filter_map(|entry| entry.approved_revision.as_ref())
             .map(|revision| format!("{}.json", revision.asset_id))
             .collect();
-        for tags in entries(&self.folder.join("asset-tags")) {
+        for tags in saved_tags {
             assert!(
                 asset_ids.contains(tags.file_name().unwrap().to_str().unwrap()),
                 "orphaned tags {tags:?}"
@@ -263,9 +265,10 @@ fn entries(folder: &Path) -> BTreeSet<PathBuf> {
 
 fn assert_no_staging(folder: &Path) {
     for path in entries(folder) {
-        assert_ne!(
-            path.extension().and_then(|extension| extension.to_str()),
-            Some("tmp"),
+        assert!(
+            !path
+                .extension()
+                .is_some_and(|extension| extension == "tmp" || extension == "first-approval"),
             "{path:?}"
         );
         if path.is_dir() {

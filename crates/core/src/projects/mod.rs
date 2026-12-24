@@ -419,6 +419,7 @@ impl Projects {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
         let recovery = project_files::recover(&folder)?;
+        project_files::clean_leftovers(&folder, &recovery);
         let project = self.own(manifest, folder, recovery, ownership);
         tracing::info!(project_id = %project.id, damaged_records = project.damaged_records.len(), "Project opened");
         Ok(project)
@@ -469,6 +470,7 @@ impl Projects {
             name: name.to_owned(),
         };
         let recovery = project_files::create(&folder, &manifest)?;
+        project_files::clean_leftovers(&folder, &recovery);
         let project = self.own(manifest, folder, recovery, ownership);
         tracing::info!(project_id = %id, "Project created");
         Ok(project)

@@ -58,6 +58,9 @@ export function JobBanners({
   if (job.cancelRequested && job.canCancel) {
     return <CancellingBanner job={job} counts={counts} />;
   }
+  if (usage !== undefined && waiting.count > 0) {
+    return <UsageBanner ctx={ctx} status={usage} waiting={waiting} />;
+  }
   if (counts.unknown.length > 0 && !job.canCancel) {
     return <UnknownBanner counts={counts} />;
   }
@@ -117,7 +120,9 @@ function headerCounts(counts: JobCounts, job: GenerationJob, paused: boolean) {
     parts.push(`${counts.running.length} running`);
   }
   if (counts.waiting.length > 0 && !job.cancelRequested) {
-    parts.push(`${counts.waiting.length} ${paused ? "waiting" : "queued"}`);
+    parts.push(
+      `${counts.waiting.length} ${paused || job.paused ? "waiting" : "queued"}`
+    );
   }
   return parts;
 }
@@ -171,7 +176,11 @@ function inspectorContext(
   if (counts.waiting.length > 0 && usage?.state === "blocked") {
     return "limit";
   }
-  if (counts.waiting.length > 0 && usage?.state === "awaitingContinuation") {
+  if (
+    counts.waiting.length > 0 &&
+    (usage?.state === "awaitingContinuation" ||
+      (usage?.state === "available" && job.paused))
+  ) {
     return "continue";
   }
   if (counts.unknown.length > 0 && !job.canCancel) {
@@ -271,7 +280,7 @@ function ContextSection({
                   ctx={ctx}
                   job={job}
                   slot={slot}
-                  title={`${slotName(slot)} · ${slot.status === "unknown" ? "outcome unknown" : trayStatus(slot, ctx.paused).label.toLowerCase()}`}
+                  title={`${slotName(slot)} · ${slot.status === "unknown" ? "outcome unknown" : trayStatus(slot, ctx.paused || job.paused).label.toLowerCase()}`}
                   text={
                     slot.status === "unknown"
                       ? "Couldn't tell if the AI finished"

@@ -41,6 +41,9 @@ impl GenerationProvider for EditProvider {
         request: &AttemptRequest,
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
+        if !observe(ProviderEvent::BeforeSubmission) {
+            return TerminalOutcome::UsageLimit;
+        }
         let reference = request
             .reference
             .as_ref()

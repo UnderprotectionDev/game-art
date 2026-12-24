@@ -277,7 +277,8 @@ fn reopening_joins_the_png_to_its_attempt_when_the_journal_stayed_locked() {
     assert_eq!(reopened.slots[0].status, SlotStatus::Succeeded);
     assert!(!reopened.slots[0].retry_eligible);
     assert_eq!(reopened.slots[0].attempts, locked.slots[0].attempts);
-    assert_eq!(reopened.slots[1].status, SlotStatus::Cancelled);
+    assert_eq!(reopened.slots[1].status, SlotStatus::Waiting);
+    assert!(reopened.paused);
     assert!(reopened.slots[1].attempts.is_empty());
     assert!(reopened.persistence_failure.is_none());
     assert_eq!(desk.submissions(), 1);

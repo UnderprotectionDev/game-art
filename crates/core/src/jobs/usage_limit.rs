@@ -357,12 +357,17 @@ impl UsageLimitGate {
 
     pub(super) fn continue_after_limit(&self) -> Result<UsageLimitStatus, JobError> {
         self.journal.update_usage_limit(None, false, |state| {
-            if !state.recovery.is_empty() || state.status != UsageLimitStatus::AwaitingContinuation
-            {
+            if !state.recovery.is_empty() {
                 return Err(JobError::UsageLimitReached);
             }
-            state.status = UsageLimitStatus::Available;
-            Ok(true)
+            match state.status {
+                UsageLimitStatus::Available => Ok(false),
+                UsageLimitStatus::AwaitingContinuation => {
+                    state.status = UsageLimitStatus::Available;
+                    Ok(true)
+                }
+                UsageLimitStatus::Blocked { .. } => Err(JobError::UsageLimitReached),
+            }
         })
     }
 }

@@ -18,6 +18,9 @@ pub use palette_remap::*;
 mod pixel_grid;
 pub use pixel_grid::*;
 
+mod png_display;
+pub use png_display::png_display_bytes;
+
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Project, Projects},

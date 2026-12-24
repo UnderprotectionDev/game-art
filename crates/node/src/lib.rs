@@ -485,6 +485,10 @@ pub fn inspect_quit_impact() -> AsyncTask<InspectQuitImpact> {
     AsyncTask::new(InspectQuitImpact)
 }
 
+fn display_png(bytes: Vec<u8>) -> napi::bindgen_prelude::Buffer {
+    gameartcraft_core::editing::png_display_bytes(bytes).into()
+}
+
 #[napi(object)]
 pub struct NativeJobPreview {
     pub error: Option<String>,
@@ -496,7 +500,7 @@ impl NativeJobPreview {
         match result {
             Ok(bytes) => Ok(Self {
                 error: None,
-                png: Some(bytes.into()),
+                png: Some(display_png(bytes)),
             }),
             Err(error) => Ok(Self {
                 error: Some(
@@ -770,7 +774,7 @@ impl Task for InspectImportPng {
             .map_err(|_| Error::from_reason("Import inspection encoding failed"))?;
         Ok(NativeInspectedPng {
             result,
-            png: output.ok().map(|file| file.preview.into()),
+            png: output.ok().map(|file| display_png(file.preview)),
         })
     }
 }
@@ -816,7 +820,7 @@ impl Task for ImportedSourcePreview {
             .ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -948,7 +952,7 @@ impl Task for GalleryPreview {
             .map_err(|_| Error::from_reason("Library preview encoding failed"))?;
         Ok(NativeInspectedPng {
             result,
-            png: output.ok().map(Into::into),
+            png: output.ok().map(display_png),
         })
     }
 }
@@ -1126,7 +1130,7 @@ impl Task for PaletteLockPreview {
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -1186,8 +1190,8 @@ impl Task for PreviewPixelGrid {
         let (metadata, input_png, target_png) = match output {
             Ok(preview) => (
                 Ok(preview.metadata),
-                Some(preview.input_png.into()),
-                Some(preview.target_png.into()),
+                Some(display_png(preview.input_png)),
+                Some(display_png(preview.target_png)),
             ),
             Err(error) => (Err(error), None, None),
         };
@@ -1269,7 +1273,7 @@ impl Task for PixelGridPreview {
         }
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -1320,7 +1324,7 @@ impl Task for NativeHdResizePreview {
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -1388,7 +1392,7 @@ impl Task for IntegerScalePreview {
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -1450,7 +1454,7 @@ impl Task for InspectExportPng {
             .map_err(|_| Error::from_reason("Export inspection encoding failed"))?;
         let (png, matches_written_png) = output
             .ok()
-            .map(|(file, matches)| (Some(file.png.into()), matches))
+            .map(|(file, matches)| (Some(display_png(file.png)), matches))
             .unwrap_or_default();
         Ok(NativeInspectedExportPng {
             result,
@@ -1771,7 +1775,7 @@ impl Task for BackgroundPreview {
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -1796,8 +1800,8 @@ fn encode_background_preview(
     let (metadata, png, separate_pieces_png) = match output {
         Ok(preview) => (
             Ok(preview.metadata),
-            Some(preview.png.into()),
-            preview.separate_pieces_png.map(Into::into),
+            Some(display_png(preview.png)),
+            preview.separate_pieces_png.map(display_png),
         ),
         Err(error) => (Err(error), None, None),
     };
@@ -1908,8 +1912,8 @@ impl Task for PreviewColorVariant {
         let (metadata, png, matches_png) = match output {
             Ok(preview) => (
                 Ok(preview.metadata),
-                Some(preview.png.into()),
-                Some(preview.matches_png.into()),
+                Some(display_png(preview.png)),
+                Some(display_png(preview.matches_png)),
             ),
             Err(error) => (Err(error), None, None),
         };
@@ -1984,7 +1988,7 @@ impl Task for SavedColorVariantPreview {
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -2022,8 +2026,8 @@ impl Task for PreviewPaletteRemap {
         let (metadata, before_png, after_png) = match output {
             Ok(preview) => (
                 Ok(serde_json::json!({"sha256": preview.sha256, "changed": preview.changed})),
-                Some(preview.before_png.into()),
-                Some(preview.after_png.into()),
+                Some(display_png(preview.before_png)),
+                Some(display_png(preview.after_png)),
             ),
             Err(error) => (Err(error), None, None),
         };
@@ -2098,7 +2102,7 @@ impl Task for ReadPaletteRemapPreview {
         .ok())
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.map(napi::bindgen_prelude::Buffer::from))
+        Ok(output.map(display_png))
     }
 }
 #[napi]
@@ -2138,7 +2142,7 @@ impl Task for PreviewCleanup {
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         let (metadata, png) = match output {
-            Ok(preview) => (Ok(preview.metadata), Some(preview.png.into())),
+            Ok(preview) => (Ok(preview.metadata), Some(display_png(preview.png))),
             Err(error) => (Err(error), None),
         };
         Ok(NativeCleanupPreview {

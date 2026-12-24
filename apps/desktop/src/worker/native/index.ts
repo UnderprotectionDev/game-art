@@ -73,7 +73,9 @@ import type {
   ColorVariantInput,
   SaveColorVariantInput,
   ApplyBackgroundInput,
+  ApplyBackgroundWriteInput,
   AlphaThresholdInput,
+  AlphaThresholdWriteInput,
   StartJob,
   ApprovalInput,
   ApplyPaletteLockInput,
@@ -446,8 +448,9 @@ export const loadCore = (directory: string, appData: string) => {
       return cleanupPreview(await undoCleanup(JSON.stringify(input)));
     },
     async applyCleanup(input: SaveCleanupInput) {
+      const { actionId, ...payload } = input;
       return cleanupResultSchema.parse(
-        decode(await applyCleanup(JSON.stringify(input)))
+        decode(await applyCleanup(JSON.stringify(payload), actionId))
       );
     },
     async listCleanupResults(input: ImportedSourceInput) {
@@ -460,9 +463,10 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await inspectBackground(JSON.stringify(input)))
       );
     },
-    async applyBackground(input: ApplyBackgroundInput) {
+    async applyBackground(input: ApplyBackgroundWriteInput) {
+      const { actionId, ...payload } = input;
       return backgroundResultSchema.parse(
-        decode(await applyBackground(JSON.stringify(input)))
+        decode(await applyBackground(JSON.stringify(payload), actionId))
       );
     },
     async previewBackgroundCutout(input: ApplyBackgroundInput) {
@@ -514,8 +518,9 @@ export const loadCore = (directory: string, appData: string) => {
       });
     },
     async applyColorVariant(input: SaveColorVariantInput) {
+      const { actionId, ...payload } = input;
       return colorVariantResultSchema.parse(
-        decode(await applyColorVariant(JSON.stringify(input)))
+        decode(await applyColorVariant(JSON.stringify(payload), actionId))
       );
     },
     async listColorVariants(input: ImportedSourceInput) {
@@ -531,9 +536,10 @@ export const loadCore = (directory: string, appData: string) => {
         await previewAlphaThreshold(JSON.stringify(input))
       );
     },
-    async applyAlphaThreshold(input: AlphaThresholdInput) {
+    async applyAlphaThreshold(input: AlphaThresholdWriteInput) {
+      const { actionId, ...payload } = input;
       return backgroundResultSchema.parse(
-        decode(await applyAlphaThreshold(JSON.stringify(input)))
+        decode(await applyAlphaThreshold(JSON.stringify(payload), actionId))
       );
     },
     async listBackgroundResults(input: ProjectAssetsInput) {
@@ -572,8 +578,9 @@ export const loadCore = (directory: string, appData: string) => {
       });
     },
     async applyPixelGrid(input: SavePixelGridInput) {
+      const { actionId, ...payload } = input;
       return pixelGridResultSchema.parse(
-        decode(await applyPixelGrid(JSON.stringify(input)))
+        decode(await applyPixelGrid(JSON.stringify(payload), actionId))
       );
     },
     async listPixelGridResults(input: ProjectAssetsInput) {
@@ -582,16 +589,18 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async applyHdResize(input: ApplyHdResizeInput) {
+      const { actionId, ...payload } = input;
       return hdResizeResultSchema.parse(
-        decode(await applyHdResize(JSON.stringify(input)))
+        decode(await applyHdResize(JSON.stringify(payload), actionId))
       );
     },
     async hdResizePreview(input: ImportedSourceInput) {
       return pngDataUrl(await hdResizePreview(JSON.stringify(input)));
     },
     async applyIntegerScale(input: ApplyIntegerScaleInput) {
+      const { actionId, ...payload } = input;
       return integerScaleResultSchema.parse(
-        decode(await applyIntegerScale(JSON.stringify(input)))
+        decode(await applyIntegerScale(JSON.stringify(payload), actionId))
       );
     },
     async listIntegerScaleResults(input: ImportedSourceInput) {
@@ -625,8 +634,9 @@ export const loadCore = (directory: string, appData: string) => {
       });
     },
     async applyPaletteRemap(input: ApplyPaletteRemapInput) {
+      const { actionId, ...payload } = input;
       return paletteRemapResultSchema.parse(
-        decode(await applyPaletteRemap(JSON.stringify(input)))
+        decode(await applyPaletteRemap(JSON.stringify(payload), actionId))
       );
     },
     async listPaletteRemapResults(input: ProjectAssetsInput) {
@@ -638,8 +648,9 @@ export const loadCore = (directory: string, appData: string) => {
       return pngDataUrl(await paletteRemapPreview(JSON.stringify(input)));
     },
     async applyPaletteLock(input: ApplyPaletteLockInput) {
+      const { actionId, ...payload } = input;
       return paletteLockResultSchema.parse(
-        decode(await applyPaletteLock(JSON.stringify(input)))
+        decode(await applyPaletteLock(JSON.stringify(payload), actionId))
       );
     },
     async listPaletteLockResults(input: ProjectAssetsInput) {
@@ -661,8 +672,9 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async savePalette(input: SavePaletteInput) {
+      const { actionId, ...payload } = input;
       return savePaletteResultSchema.parse(
-        decode(await savePalette(JSON.stringify(input)))
+        decode(await savePalette(JSON.stringify(payload), actionId))
       );
     },
     async listPalettes(input: ListPalettesInput) {
@@ -768,12 +780,15 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async importPng(
-      input: Omit<ConfirmImportInput, "selectionId">,
+      input: Omit<ConfirmImportInput, "selectionId" | "actionId">,
       file: string,
-      expectedHash: string
+      expectedHash: string,
+      actionId: string | undefined
     ) {
       return importResultSchema.parse(
-        decode(await importPng(JSON.stringify(input), file, expectedHash))
+        decode(
+          await importPng(JSON.stringify(input), file, expectedHash, actionId)
+        )
       );
     },
     async listImports(input: ProjectAssetsInput) {

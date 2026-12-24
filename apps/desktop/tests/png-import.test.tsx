@@ -189,7 +189,7 @@ describe("Import PNG", () => {
     expect(screen.getByText(file)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
     await screen.findByRole("heading", { name: "fern.png imported" });
-    expect(importPng.mock.calls[0]?.[0]).toStrictEqual({
+    expect(importPng.mock.calls[0]?.[0]).toMatchObject({
       projectId: examples.input.projectId,
       selectionId: "b26c4617-d157-4654-9754-f74fbb82062c",
     });
@@ -293,7 +293,7 @@ describe("Import PNG", () => {
     expect(importPng).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Import and edit" }));
     await screen.findByRole("heading", { name: "fern.png imported" });
-    expect(importPng.mock.lastCall?.[0]).toStrictEqual({
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({
       projectId: examples.input.projectId,
       selectionId: "083988b4-63d7-4f3a-ad31-9cce8e8a29e0",
     });

@@ -293,7 +293,10 @@ fn expensive_work_is_bounded_and_closed_project_lease_cancels_before_publication
         contender.open(&folder),
         Err(gameartcraft_core::projects::ProjectError::OwnershipBlocked)
     );
-    assert_eq!(op.run(), Err(PaletteLockError::ProjectRequired));
+    assert_eq!(
+        op.run(gameartcraft_core::ActionId::new()),
+        Err(PaletteLockError::ProjectRequired)
+    );
     contender.open(&folder).unwrap();
     assert!(
         editing::list_palette_lock_results(&contender, scope)

@@ -1,6 +1,7 @@
 //! Open cleanup drafts are replayed from the immutable selected result.
 //! Undo drops exactly one complete stroke, not individual pointer samples.
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, PreparationFacts},
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -131,6 +132,10 @@ pub struct CleanupPreview {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum CleanupError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved input is unavailable or requires target-size preparation")]
@@ -330,7 +335,7 @@ pub fn apply_cleanup(
     projects: &Projects,
     input: SaveCleanupInput,
 ) -> Result<Candidate, CleanupError> {
-    prepare_cleanup(projects, input.input)?.apply(&input.expected_sha256)
+    prepare_cleanup(projects, input.input)?.apply(&input.expected_sha256, ActionId::new())
 }
 
 impl CleanupOperation {
@@ -435,7 +440,11 @@ impl CleanupOperation {
         self.compute(true).map(|(_, preview)| preview).inspect_err(|error| tracing::warn!(project_id = %self.input.project_id, result_id = %self.input.result_id, ?error, "Cleanup undo failed"))
     }
 
-    pub fn apply(self, expected_sha256: &str) -> Result<Candidate, CleanupError> {
+    pub fn apply(
+        self,
+        expected_sha256: &str,
+        action_id: ActionId,
+    ) -> Result<Candidate, CleanupError> {
         let result = (|| {
             if self.input.strokes.is_empty() {
                 return Err(CleanupError::InvalidStroke);
@@ -454,9 +463,12 @@ impl CleanupOperation {
                 &input,
                 &preview.png,
                 recipe.to_record(),
+                action_id,
             );
-            saved.map_err(|_| {
-                if self.project.cancellation.is_cancelled() {
+            saved.map_err(|error| {
+                if error == project_files::PublishError::ActionConflict {
+                    CleanupError::ActionConflict
+                } else if self.project.cancellation.is_cancelled() {
                     CleanupError::ProjectRequired
                 } else {
                     CleanupError::WriteFailed

@@ -1,4 +1,5 @@
 use crate::{
+    ActionId,
     projects::{OwnedProject, Project, Projects},
     storage::project_files,
 };
@@ -55,6 +56,10 @@ pub struct ListPalettesInput {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PaletteError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("Enter a palette name")]
@@ -106,7 +111,11 @@ impl ProjectStyles {
         })
     }
 
-    pub fn save_palette(&self, input: SavePaletteInput) -> Result<Palette, PaletteError> {
+    pub fn save_palette(
+        &self,
+        input: SavePaletteInput,
+        action_id: ActionId,
+    ) -> Result<Palette, PaletteError> {
         let result = (|| {
             let owned = self
                 .active(input.project_id)
@@ -123,7 +132,7 @@ impl ProjectStyles {
             let id = match input.editing_id {
                 Some(id) if palette_for_project(project, id)?.is_some() => id,
                 Some(_) => return Err(PaletteError::RecordNotFound),
-                None => Uuid::new_v4(),
+                None => action_id.get(),
             };
             let palette = Palette {
                 id,
@@ -142,7 +151,7 @@ impl ProjectStyles {
                     },
                 )?;
             }
-            project_files::save_palette(owned, &palette, input.editing_id.is_some())?;
+            let palette = project_files::save_palette(owned, &palette, input.editing_id.is_some())?;
             tracing::info!(project_id = %project.id, palette_id = %palette.id, "Palette saved");
             Ok(palette)
         })();
@@ -169,7 +178,15 @@ impl ProjectStyles {
 }
 
 pub fn save_palette(projects: &Projects, input: SavePaletteInput) -> Result<Palette, PaletteError> {
-    prepare_styles(projects).save_palette(input)
+    save_palette_with_action(projects, input, ActionId::new())
+}
+
+pub fn save_palette_with_action(
+    projects: &Projects,
+    input: SavePaletteInput,
+    action_id: ActionId,
+) -> Result<Palette, PaletteError> {
+    prepare_styles(projects).save_palette(input, action_id)
 }
 
 pub fn list_palettes(

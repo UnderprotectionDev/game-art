@@ -1,4 +1,5 @@
 use crate::{
+    ActionId,
     generation::ArtType,
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -42,6 +43,10 @@ pub struct ImportedSourceInput {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ImportError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("Choose a PNG first")]
@@ -91,7 +96,7 @@ pub fn import_png(
         path.to_path_buf(),
         None,
     )?
-    .run()
+    .run(ActionId::new())
 }
 
 #[derive(Debug, Serialize)]
@@ -155,7 +160,7 @@ pub fn import_confirmed_png(
         path.to_path_buf(),
         Some(expected_hash.to_owned()),
     )?
-    .run()
+    .run(ActionId::new())
 }
 
 pub struct ImportOperation {
@@ -182,7 +187,7 @@ pub fn prepare_import(
 }
 
 impl ImportOperation {
-    pub fn run(self) -> Result<Candidate, ImportError> {
+    pub fn run(self, action_id: ActionId) -> Result<Candidate, ImportError> {
         let project_id = self.project.project.id;
         let candidate = if self.project.cancellation.is_cancelled() {
             Err(ImportError::ProjectRequired)
@@ -192,6 +197,7 @@ impl ImportOperation {
                 &self.path,
                 self.expected_hash.as_deref(),
                 self.art_type,
+                action_id,
             )
         }
         .inspect_err(|&error| log_failure(project_id, None, "import", error))?;

@@ -384,7 +384,9 @@ export {
 } from "./editing/background";
 export type {
   ApplyBackgroundInput,
+  ApplyBackgroundWriteInput,
   AlphaThresholdInput,
+  AlphaThresholdWriteInput,
   BackgroundCutoutPreviewResult,
   BackgroundImagePreviewResult,
   BackgroundInspectionResult,

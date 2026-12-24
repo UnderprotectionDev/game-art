@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
@@ -9,6 +10,7 @@ import {
 import { paletteSchema } from "../styles/palette";
 
 export const applyPaletteLockInputSchema = importedSourceInputSchema.extend({
+  actionId: optionalActionId,
   paletteId: z.uuid().nullable(),
 });
 const resultSchema = z.strictObject({
@@ -17,6 +19,7 @@ const resultSchema = z.strictObject({
   palette: paletteSchema.nullable(),
 });
 export const paletteLockErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "PALETTE_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
@@ -24,6 +27,7 @@ export const paletteLockErrorSchema = z.enum([
   "PROCESSING_LIMIT",
 ]);
 export const paletteLockErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   PALETTE_UNAVAILABLE: {
     message:

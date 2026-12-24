@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { resultMetadataSchema } from "../assets/candidate";
 import {
   importedSourceInputSchema,
@@ -56,6 +57,7 @@ const result = z.strictObject({
   requiresGridPreparation: z.boolean().optional(),
 });
 export const backgroundErrors = {
+  ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message: "The saved Candidate or preserved PNG is unavailable.",
@@ -81,6 +83,7 @@ export const backgroundErrors = {
   },
 };
 export const backgroundErrorSchema = z.enum([
+  "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
   "AMBIGUOUS_BACKGROUND",
@@ -138,11 +141,23 @@ export const backgroundCutoutPreviewResultSchema = z.union([
 export type BackgroundCutoutPreviewResult = z.infer<
   typeof backgroundCutoutPreviewResultSchema
 >;
+const alphaThresholdWriteInputSchema = alphaThresholdInputSchema.extend({
+  actionId: optionalActionId,
+});
+export type AlphaThresholdWriteInput = z.infer<
+  typeof alphaThresholdWriteInputSchema
+>;
 export type AlphaThresholdInput = z.infer<typeof alphaThresholdInputSchema>;
 export type BackgroundImagePreviewResult = z.infer<
   typeof backgroundImagePreviewResultSchema
 >;
 
+const applyBackgroundWriteInputSchema = applyBackgroundInputSchema.extend({
+  actionId: optionalActionId,
+});
+export type ApplyBackgroundWriteInput = z.infer<
+  typeof applyBackgroundWriteInputSchema
+>;
 export type ApplyBackgroundInput = z.infer<typeof applyBackgroundInputSchema>;
 export type BackgroundInspectionResult = z.infer<
   typeof backgroundInspectionResultSchema
@@ -158,7 +173,7 @@ export const backgroundContract = {
     .output(inspection),
   applyBackground: oc
     .errors(backgroundErrors)
-    .input(applyBackgroundInputSchema)
+    .input(applyBackgroundWriteInputSchema)
     .output(result),
   previewBackgroundCutout: oc
     .errors(backgroundErrors)
@@ -170,7 +185,7 @@ export const backgroundContract = {
     .output(imagePreview),
   applyAlphaThreshold: oc
     .errors(backgroundErrors)
-    .input(alphaThresholdInputSchema)
+    .input(alphaThresholdWriteInputSchema)
     .output(result),
   listBackgroundResults: oc
     .errors(backgroundErrors)

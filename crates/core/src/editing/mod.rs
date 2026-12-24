@@ -19,6 +19,7 @@ mod pixel_grid;
 pub use pixel_grid::*;
 
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
     projects::{OwnedProject, Projects},
     storage::project_files,
@@ -55,6 +56,10 @@ pub struct PaletteLockResult {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PaletteLockError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The saved palette is unavailable")]
@@ -103,12 +108,12 @@ pub fn apply_palette_lock(
     projects: &Projects,
     input: ApplyPaletteLockInput,
 ) -> Result<PaletteLockResult, PaletteLockError> {
-    prepare_palette_lock(projects, input)?.run()
+    prepare_palette_lock(projects, input)?.run(ActionId::new())
 }
 
 impl PaletteLockOperation {
-    pub fn run(self) -> Result<PaletteLockResult, PaletteLockError> {
-        let result = self.apply();
+    pub fn run(self, action_id: ActionId) -> Result<PaletteLockResult, PaletteLockError> {
+        let result = self.apply(action_id);
         let input = self.input;
         match &result {
             Ok(result) => {
@@ -121,7 +126,7 @@ impl PaletteLockOperation {
         result
     }
 
-    fn apply(&self) -> Result<PaletteLockResult, PaletteLockError> {
+    fn apply(&self, action_id: ActionId) -> Result<PaletteLockResult, PaletteLockError> {
         let cancellation = &self.project.cancellation;
         ensure_open(cancellation)?;
         let folder = &self.project.project.folder;
@@ -151,15 +156,22 @@ impl PaletteLockOperation {
             input_result_id: source.result_id,
             palette,
         };
-        let candidate =
-            project_files::publish_local_result(&self.project, &source, &bytes, recipe.to_record())
-                .map_err(|_| {
-                    if cancellation.is_cancelled() {
-                        PaletteLockError::ProjectRequired
-                    } else {
-                        PaletteLockError::WriteFailed
-                    }
-                })?;
+        let candidate = project_files::publish_local_result(
+            &self.project,
+            &source,
+            &bytes,
+            recipe.to_record(),
+            action_id,
+        )
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                PaletteLockError::ActionConflict
+            } else if cancellation.is_cancelled() {
+                PaletteLockError::ProjectRequired
+            } else {
+                PaletteLockError::WriteFailed
+            }
+        })?;
         Ok(PaletteLockResult {
             candidate,
             input_result_id: recipe.input_result_id,

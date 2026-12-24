@@ -1,6 +1,7 @@
 //! Aspect-preserving local delivery from the selected Candidate's pixels.
 use super::{check_palette_budget, constrain_colors, encode_verified_png};
 use crate::{
+    ActionId,
     assets::{Candidate, ImportedSourceInput},
     generation::{ArtType, TargetSize},
     jobs::Preparation,
@@ -44,6 +45,10 @@ pub struct ApplyHdResizeInput {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum HdResizeError {
+    #[error(
+        "This action was already saved with different settings. Try again to save a new result."
+    )]
+    ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
     #[error("The HD Candidate is unavailable")]
@@ -161,7 +166,7 @@ pub fn apply_hd_resize(
     projects: &Projects,
     input: ApplyHdResizeInput,
 ) -> Result<HdResizeResult, HdResizeError> {
-    prepare_hd_resize(projects, input)?.run()
+    prepare_hd_resize(projects, input)?.run(ActionId::new())
 }
 
 pub struct HdResizePreview {
@@ -195,8 +200,8 @@ impl HdResizePreview {
 }
 
 impl HdResizeOperation {
-    pub fn run(self) -> Result<HdResizeResult, HdResizeError> {
-        let result = self.apply();
+    pub fn run(self, action_id: ActionId) -> Result<HdResizeResult, HdResizeError> {
+        let result = self.apply(action_id);
         let input = self.input;
         match &result {
             Ok(result) => {
@@ -209,7 +214,7 @@ impl HdResizeOperation {
         result
     }
 
-    fn apply(&self) -> Result<HdResizeResult, HdResizeError> {
+    fn apply(&self, action_id: ActionId) -> Result<HdResizeResult, HdResizeError> {
         let token = &self.project.cancellation;
         ensure_open(token)?;
         let input = project_files::hd_resize_input(&self.project, self.input.result_id)
@@ -268,9 +273,20 @@ impl HdResizeOperation {
             encode_verified_png(&output).map_err(|_| HdResizeError::WriteFailed)?
         };
         ensure_open(token)?;
-        let candidate =
-            project_files::publish_hd_resize(&self.project, &input.source, &bytes, settings)
-                .map_err(|_| on_open_failure(token, HdResizeError::WriteFailed))?;
+        let candidate = project_files::publish_hd_resize(
+            &self.project,
+            &input.source,
+            &bytes,
+            settings,
+            action_id,
+        )
+        .map_err(|error| {
+            if error == project_files::PublishError::ActionConflict {
+                HdResizeError::ActionConflict
+            } else {
+                on_open_failure(token, HdResizeError::WriteFailed)
+            }
+        })?;
         Ok(HdResizeResult {
             candidate,
             settings,

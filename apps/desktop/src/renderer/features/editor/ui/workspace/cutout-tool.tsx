@@ -1,15 +1,15 @@
 import type { ApplyBackgroundInput, Candidate } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
-import { useForm } from "@tanstack/react-form";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback, useId, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { pickColorInteraction } from "../../canvas/pick-color";
 import { drawPixelOutline } from "../../canvas/pixel-outline";
+import { matchesOpaqueBorder } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
 import { backgroundErrorMessage } from "./background-errors";
 import {
@@ -31,6 +31,7 @@ import {
   Notice,
   WellField,
 } from "./inspector-kit";
+import { useToolSettings } from "./tool-settings";
 
 const RESULT_UNAVAILABLE = "Background result unavailable.";
 const PREVIEW_UNAVAILABLE = "Cutout preview unavailable.";
@@ -119,10 +120,12 @@ function imagePane(
 function SampleSection({
   draft,
   disabled,
+  colorReset,
   onChange,
 }: {
   draft: CutoutDraft;
   disabled: boolean;
+  colorReset: boolean;
   onChange: (value: string) => void;
 }) {
   const id = useId();
@@ -166,6 +169,12 @@ function SampleSection({
           ? "Enter a six-digit hex color."
           : "Click the background in Before to sample it."}
       </Hint>
+      {colorReset && (
+        <Hint tone="warning">
+          Background color reset because the previous color no longer matches
+          the border.
+        </Hint>
+      )}
     </InspectorSection>
   );
 }
@@ -594,6 +603,68 @@ function CutoutActions({
   );
 }
 
+function useCutoutDraft(input: Candidate, sample: Rgb, reset: () => void) {
+  const [kept, setKept] = useToolSettings("cutout");
+  const pieces = useCreateStore(false);
+  const removePieces = useSelector(pieces);
+  const tolerance = kept?.tolerance ?? "0";
+  const before = useResultImage(input);
+  const colorToCheck =
+    kept?.resultId === input.resultId ? undefined : kept?.color;
+  const stats = usePixelStats(
+    colorToCheck === undefined ? undefined : before.data
+  );
+  const rgb = colorToCheck === undefined ? null : parseColor(colorToCheck);
+  const colorReset =
+    stats.data !== undefined &&
+    (rgb === null ||
+      !matchesOpaqueBorder(
+        stats.data.pixels,
+        rgb,
+        parseTolerance(tolerance) ?? 0
+      ));
+  const chosenColor = colorReset ? undefined : kept?.color;
+  const draft = {
+    color: chosenColor ?? hexColor(sample),
+    tolerance,
+    removePieces,
+  };
+  const pickSample = useCallback(
+    (color: string) => {
+      pieces.setState(() => false);
+      setKept({ color, tolerance: kept?.tolerance, resultId: input.resultId });
+      reset();
+    },
+    [pieces, setKept, kept?.tolerance, input.resultId, reset]
+  );
+  return {
+    draft,
+    colorReset,
+    pickSample,
+    changeTolerance: (value: string) => {
+      pieces.setState(() => false);
+      setKept({
+        color: chosenColor,
+        tolerance: value,
+        resultId: input.resultId,
+      });
+      reset();
+    },
+    resetDraft: () => {
+      setKept(undefined);
+      pieces.setState(() => false);
+      reset();
+    },
+    includePieces: () => {
+      if (colorReset) {
+        setKept({ tolerance: kept?.tolerance, resultId: input.resultId });
+      }
+      pieces.setState(() => true);
+      reset();
+    },
+  };
+}
+
 function DraftView({
   input,
   sample,
@@ -605,14 +676,28 @@ function DraftView({
 }) {
   const { editing, projectId, store } = useEditorEnv();
   const queries = useQueryClient();
-  const form = useForm({
-    defaultValues: {
-      color: hexColor(sample),
-      tolerance: "0",
-      removePieces: false,
-    },
-  });
-  const draft = useSelector(form.store, (state) => state.values);
+  const apply = useEditorSave(
+    editing.applyBackground.mutationOptions({
+      networkMode: "always",
+      retry: false,
+    }),
+    (saved) => ({ tool: "cutout", label: "Cutout", result: saved.candidate }),
+    () => {
+      void queries.invalidateQueries({
+        queryKey: editing.listBackgroundResults.queryOptions({
+          input: { projectId },
+        }).queryKey,
+      });
+    }
+  );
+  const {
+    draft,
+    colorReset,
+    pickSample,
+    changeTolerance,
+    resetDraft,
+    includePieces,
+  } = useCutoutDraft(input, sample, apply.reset);
   const method = methodInput(draft);
   const operation =
     method === null
@@ -630,29 +715,6 @@ function DraftView({
       networkMode: "always",
       gcTime: 0,
     })
-  );
-  const apply = useEditorSave(
-    editing.applyBackground.mutationOptions({
-      networkMode: "always",
-      retry: false,
-    }),
-    (saved) => ({ tool: "cutout", label: "Cutout", result: saved.candidate }),
-    () => {
-      void queries.invalidateQueries({
-        queryKey: editing.listBackgroundResults.queryOptions({
-          input: { projectId },
-        }).queryKey,
-      });
-    }
-  );
-  const { reset } = apply;
-  const pickSample = useCallback(
-    (color: string) => {
-      form.setFieldValue("removePieces", false);
-      form.setFieldValue("color", color);
-      reset();
-    },
-    [form, reset]
   );
   const ambiguous = isAmbiguous(preview.error) || isAmbiguous(apply.error);
   const separatePieces = preview.data?.separatePieces;
@@ -689,16 +751,13 @@ function DraftView({
           <SampleSection
             draft={draft}
             disabled={apply.saving}
+            colorReset={colorReset}
             onChange={pickSample}
           />
           <ToleranceSection
             draft={draft}
             disabled={apply.saving}
-            onChange={(value) => {
-              form.setFieldValue("removePieces", false);
-              form.setFieldValue("tolerance", value);
-              reset();
-            }}
+            onChange={changeTolerance}
           />
           <InspectorSection label="RESULT">
             <ResultNotice
@@ -721,17 +780,11 @@ function DraftView({
             reviewBorder={ambiguous}
             pieceCount={pieceCount}
             canRemovePieces={overlay !== undefined}
-            onReset={() => {
-              form.reset();
-              reset();
-            }}
+            onReset={resetDraft}
             onOpenEraser={() => {
               store.setState((state) => selectTool(state, "eraser"));
             }}
-            onRemovePieces={() => {
-              form.setFieldValue("removePieces", true);
-              reset();
-            }}
+            onRemovePieces={includePieces}
             onRetry={
               retryingPreview
                 ? () => {

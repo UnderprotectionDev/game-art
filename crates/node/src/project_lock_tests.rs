@@ -44,6 +44,7 @@ fn import(project_id: &str, path: &Path) -> Candidate {
         input: input!(selection),
         path: path.to_owned(),
         expected_hash: hash,
+        action_id: ActionId::new(),
     }
     .compute())
 }
@@ -143,9 +144,12 @@ fn project_queries_jobs_and_close_answer_during_slow_file_work() {
     let small = root.path().join("small.png");
     write_png(&small, 8);
     copy_records(&folder, &import(&project_id, &small));
-    let palette = ok(SavePalette(input!(serde_json::json!({
-        "projectId": project_id, "name": "Warm", "colors": ["#ff0000"],
-    })))
+    let palette = ok(SavePalette(
+        input!(serde_json::json!({
+            "projectId": project_id, "name": "Warm", "colors": ["#ff0000"],
+        })),
+        ActionId::new(),
+    )
     .compute());
     copy_palettes(&folder, &palette);
 
@@ -230,6 +234,7 @@ fn project_queries_jobs_and_close_answer_during_slow_file_work() {
             input: input!(scope),
             path: large,
             expected_hash: inspected.sha256,
+            action_id: ActionId::new(),
         }
         .compute()
         .unwrap()

@@ -1,13 +1,16 @@
+import { randomFillSync } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
   readdirSync,
   readFileSync,
   renameSync,
+  writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import { activate, launchApp, test } from "../harness";
 
@@ -116,6 +119,57 @@ test("offline PNG import preserves the original and reopens the project copy aft
     expect(readFileSync(record)).toEqual(recordBytes);
     s.note(
       "After moving the external PNG and reopening offline, the same Candidate opened for editing. The moved file, internal Source and import sidecar retained their bytes."
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test("Close answers while a large PNG is imported and nothing is saved afterwards", async () => {
+  const s = await launchApp();
+  try {
+    const { page, projectFolder } = s;
+    const external = resolve(s.root, "large.png");
+    const png = new PNG({ width: 5000, height: 5000 });
+    // Noise does not compress, so the file stays close to 100 MB.
+    randomFillSync(png.data);
+    writeFileSync(external, PNG.sync.write(png, { deflateLevel: 1 }));
+
+    await s.pickPath(projectFolder);
+    await page
+      .getByRole("button", { name: "Create project", exact: true })
+      .click();
+    await page.getByRole("textbox", { name: "Project name" }).fill("Large");
+    await activate(page.getByRole("button", { name: "Choose folder" }));
+    await activate(page.getByRole("button", { name: "Create Project" }));
+    await s.pickPath(external);
+    await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    await expect(
+      page.getByRole("img", { name: "Selected PNG preview" })
+    ).toBeVisible({ timeout: 30_000 });
+    await s.capture("large-png-preview");
+
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    const closing = performance.now();
+    await activate(page.getByRole("button", { name: "Project switcher" }));
+    await activate(page.getByRole("menuitem", { name: "Close Project" }));
+    await expect(
+      page.getByRole("heading", { name: "Game Art Craft" })
+    ).toBeVisible();
+    const closed = Math.round(performance.now() - closing);
+    const assets = resolve(projectFolder, "assets");
+    const saved = () => (existsSync(assets) ? readdirSync(assets) : []);
+    const atClose = saved();
+    await s.capture("closed-during-large-import");
+    await expect
+      .poll(() =>
+        readdirSync(projectFolder).filter((name) => name.endsWith(".tmp"))
+      )
+      .toEqual([]);
+    await page.waitForTimeout(2000);
+    expect(saved()).toEqual(atClose);
+    s.note(
+      `Close finished ${closed} ms after the import started. Results at Close and two seconds later: ${atClose.length}.`
     );
   } finally {
     await s.close();

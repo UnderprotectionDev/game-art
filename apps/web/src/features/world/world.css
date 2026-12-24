@@ -721,13 +721,48 @@
 }
 
 /* 6 Tiles */
-.road > canvas {
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--color-pixel-edge);
-  border-radius: var(--radius-card);
-  cursor: crosshair;
-  touch-action: none;
+.walk[data-brush] {
+  cursor: none;
+}
+.ground {
+  & [data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    height: auto;
+  }
+  & [data-slot="toggle-group-item"] {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    height: auto;
+    padding: 6px 4px 7px;
+  }
+  /* A picture of each terrain, at the art's own size. */
+  & [data-slot="toggle-group-item"] > i {
+    width: 56px;
+    height: 34px;
+    border-radius: var(--radius-tag);
+    background: url(/art/world/land-icons.webp);
+    image-rendering: pixelated;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(2) > i {
+    background-position-x: -56px;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(3) > i {
+    background-position-x: -112px;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(4) > i {
+    background-position-x: -168px;
+  }
+  & output {
+    margin-left: auto;
+    align-self: center;
+    color: var(--color-workbench-muted-text);
+    font-size: var(--text-data);
+    font-variant-numeric: tabular-nums;
+  }
 }
 .options {
   display: flex;
@@ -989,6 +1024,29 @@
   font-family: var(--font-sans);
   font-style: normal;
   font-size: var(--text-label);
+}
+/* The sky is the show here, so the panel keeps to its corner. */
+#export .panel {
+  gap: 8px;
+
+  & .panel-note {
+    padding: 9px 13px;
+    font-size: var(--text-data);
+    line-height: 20px;
+  }
+  & .surface {
+    gap: 10px;
+    padding: 10px;
+  }
+  & .files {
+    min-height: 0;
+    padding: 8px 12px;
+    line-height: 24px;
+  }
+  /* Two or three files: the panel keeps its height. */
+  & .files ul {
+    min-height: 72px;
+  }
 }
 .receipt.is-stale {
   color: var(--color-workbench-warning);
@@ -1448,6 +1506,7 @@
 /* The last scene and the ground below it */
 .ending {
   --px: 3px;
+  --zoom: 3;
   position: relative;
   z-index: 5;
   pointer-events: none;
@@ -1509,26 +1568,87 @@
     cursor: grabbing;
   }
 }
+/* One drawing of the scene, as large as the screen. */
+.sheet {
+  position: absolute;
+  z-index: var(--n);
+  inset: 0;
+  overflow: clip;
+  border-radius: 0;
+  transition:
+    transform 0.8s cubic-bezier(0.3, 1.2, 0.4, 1),
+    border-radius 0.3s,
+    background-color 0.3s;
+  transition-delay: calc(var(--n) * 45ms);
+
+  & > b {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 8px 34px 14px;
+    background: var(--ink);
+    color: #ffe9b0;
+    font-size: 58px;
+    font-weight: 600;
+    line-height: 1.1;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+}
+/* The scene as an artist has it: five drawings, one behind the other. */
+.stage-deep[data-apart="true"] {
+  background:
+    url(/art/world/lair/dusk-stars.webp) 50% 0 / calc(240 * 3px) repeat,
+    #14122e;
+
+  & .sheet {
+    border-radius: 24px;
+    outline: 6px solid #8f7bd8;
+    outline-offset: -6px;
+    background: rgb(120 104 190 / 0.16);
+    transform: perspective(2600px)
+      translate3d(calc((var(--n) - 1.5) * 13.6vw), -4vh, 0) rotateY(38deg)
+      scale(0.44);
+
+    &:hover {
+      outline-color: #ffd45e;
+      transform: perspective(2600px)
+        translate3d(calc((var(--n) - 1.5) * 13.6vw), -8vh, 0) rotateY(24deg)
+        scale(0.48);
+      transition-delay: 0s;
+    }
+    & > b {
+      opacity: 1;
+    }
+  }
+  & :is(.weather, .courier) {
+    visibility: hidden;
+  }
+}
 .depth {
   --go: 0;
   --lift: 0;
   position: absolute;
   inset: auto -20% 0;
-  background: repeat-x 50% 100%;
-  background-size: calc(720 * var(--px)) auto;
   image-rendering: pixelated;
   transform: translate3d(
     calc(var(--drift) * var(--go) * -1px),
     calc(var(--rise) * var(--lift) * 1px),
     0
   );
-  transition:
-    opacity 0.2s steps(4),
-    translate 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
-
-  &[data-hidden="true"] {
+}
+:is(.depth, .turf) > .paint {
+  position: absolute;
+  inset: 0;
+  background: repeat-x 50% 100% / calc(720 * var(--px)) auto;
+}
+/* A new light comes up over the old one, in steps like the art. */
+.paint + .paint {
+  animation: light 0.8s steps(9) both;
+}
+@keyframes light {
+  from {
     opacity: 0;
-    translate: 0 40px;
   }
 }
 .depth-sky {
@@ -1536,45 +1656,47 @@
   /* From the title bar down, so the moon is whole. */
   inset: var(--bar) -20% auto;
   height: max(100%, calc(360 * var(--px)));
-  background-image: url(/art/world/sky-night.webp);
-  background-size: auto 100%;
 
-  &[data-sky="Dawn"] {
-    background-image: url(/art/world/sky-dawn.webp);
+  & > .paint {
+    background-size: auto 100%;
   }
 }
 .depth-far {
   --go: 40;
   --lift: 90;
-  bottom: calc((110 - var(--sink)) * var(--px));
+  bottom: calc(66 * var(--px));
   height: calc(190 * var(--px));
-  background-image: url(/art/world/far.webp);
 }
 .depth-academy {
   --go: 90;
   --lift: 190;
-  bottom: calc((40 - var(--sink)) * var(--px));
+  bottom: calc(-4 * var(--px));
   height: calc(230 * var(--px));
-  background-image: url(/art/world/academy.webp);
 }
 .depth-forest {
   --go: 170;
   --lift: 300;
-  bottom: calc((40 - var(--sink)) * var(--px));
+  bottom: calc(-4 * var(--px));
   height: calc(130 * var(--px));
-  background-image: url(/art/world/forest.webp);
 }
 .depth-near {
   --go: 300;
   --lift: 420;
-  bottom: calc(var(--sink) * -1 * var(--px));
+  bottom: calc(-44 * var(--px));
   height: calc(110 * var(--px));
-  background-image: url(/art/world/near.webp);
 }
-/* A low sun warms everything in front of it. */
-.stage-deep:has([data-sky="Dawn"])
-  :is(.depth-far, .depth-academy, .depth-forest) {
-  filter: sepia(0.35) hue-rotate(-28deg) saturate(1.25) brightness(1.08);
+/* The ground stands clear of the controls on the lower edge. */
+.sheet:nth-child(n + 2) > .depth {
+  margin-bottom: calc(10 * var(--px));
+}
+.weather {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 .wordmark {
   position: absolute;
@@ -1607,68 +1729,106 @@
     transform: translate(120vw, 60px);
   }
 }
+/* As wide as the screen inside its wider layer, at the same pixel size. */
 .ridge {
+  --sheet: 560;
   position: absolute;
-  bottom: calc(72 * var(--px));
-  left: 42%;
-  width: 34%;
-  height: 0;
+  inset: 0 calc(100% / 7);
 
   & > span {
     position: absolute;
-    bottom: 0;
+    bottom: calc(71 * var(--px));
     translate: -50% 0;
+    width: calc(var(--w) * var(--px));
+    height: calc(var(--h) * var(--px));
+  }
+  & > span > .paint {
+    position: absolute;
+    inset: 0;
+    background: calc(var(--x) * var(--px) * -1)
+      calc(var(--y) * var(--px) * -1) / calc(var(--sheet) * var(--px)) auto;
+  }
+  & .paint[data-frames="4"] {
+    animation: pose 0.68s steps(4) infinite;
+  }
+  & .paint + .paint[data-frames="4"] {
+    animation:
+      light 0.8s steps(9) both,
+      pose 0.68s steps(4) infinite;
   }
   & canvas {
-    zoom: 2;
+    zoom: var(--zoom);
   }
-  & .ridge-wizard {
-    left: -12%;
-
-    & canvas {
-      zoom: 3;
-    }
+  & > .ridge-wizard {
+    /* His cell leaves room below the boots. */
+    bottom: calc(65 * var(--px));
+    left: 42%;
+    width: auto;
+    height: auto;
+  }
+}
+.turf {
+  position: absolute;
+  inset: 0 -20%;
+  clip-path: inset(calc(37 * var(--px)) 0 calc(64 * var(--px)));
+}
+@keyframes pose {
+  to {
+    background-position-x: calc((var(--x) + 4 * var(--w)) * var(--px) * -1);
   }
 }
 .layers {
   position: absolute;
-  bottom: 14px;
+  z-index: 6;
+  bottom: 8px;
   left: 50%;
   translate: -50% 0;
   display: flex;
   align-items: center;
-  gap: 6px 18px;
+  gap: 8px 18px;
   width: max-content;
   max-width: calc(100% - 2 * var(--edge));
-  padding: 8px 14px;
+  padding: 6px 12px 6px 6px;
   cursor: auto;
 
-  & > p {
-    max-width: 30ch;
+  & [data-slot="toggle-group"] {
+    height: auto;
+    gap: 6px;
+  }
+  & [data-slot="toggle-group-item"] {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    height: auto;
+    padding: 5px 6px 6px;
+  }
+  /* A picture of each light, at the art's own size. */
+  & [data-slot="toggle-group-item"] > i {
+    width: 56px;
+    height: 34px;
+    border-radius: var(--radius-tag);
+    background: url(/art/world/valley/moods.webp);
+    image-rendering: pixelated;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(2) > i {
+    background-position-x: -56px;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(3) > i {
+    background-position-x: -112px;
+  }
+  & [data-slot="toggle-group-item"]:nth-child(4) > i {
+    background-position-x: -168px;
+  }
+  & > div:last-child {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    min-width: 13.5rem;
+  }
+  & p {
     color: var(--color-workbench-muted-text);
     font-size: var(--text-label);
     line-height: 18px;
-  }
-  & ul {
-    display: flex;
-    gap: 2px;
-  }
-  & li button {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 9px 6px;
-    border-radius: var(--radius-control);
-    font-size: var(--text-data);
-    line-height: 22px;
-    cursor: pointer;
-
-    &:hover {
-      background: var(--color-workbench-panel-hover);
-    }
-    &[aria-pressed="false"] {
-      color: var(--color-workbench-muted-text);
-    }
   }
 }
 /* Narrower where the scene beside it needs the room. */
@@ -1680,6 +1840,16 @@
   #hud :is(h2, .panel) {
     width: min(30vw, 440px);
   }
+  #tiles .panel {
+    width: clamp(420px, 32vw, 500px);
+  }
+  #export .panel {
+    width: clamp(340px, 25vw, 420px);
+  }
+  /* The east view of the wizard stands right beside it. */
+  #turns .panel {
+    width: clamp(380px, 30vw, 520px);
+  }
   #export h2 {
     font-size: clamp(2.5rem, 4.7vw, 6rem);
   }
@@ -1690,7 +1860,7 @@
   .beat[data-side="right"] :is(h2, .panel-note) {
     padding-right: 156px;
   }
-  :is(#effects, #batch) .panel .panel-note {
+  :is(#tiles, #effects, #batch) .panel .panel-note {
     padding-right: 16px;
   }
   .beat[data-side="right"] h2 {
@@ -1731,7 +1901,7 @@
   .beat[data-side="right"] :is(h2, .panel-note) {
     padding-right: 96px;
   }
-  :is(#effects, #batch) .panel .panel-note {
+  :is(#tiles, #effects, #batch) .panel .panel-note {
     padding-right: 96px;
   }
   .beat[data-side="right"] h2 {
@@ -1870,29 +2040,41 @@
 @media (min-width: 1921px), (min-height: 1081px) {
   .ending {
     --px: 4px;
+    --zoom: 4;
   }
 }
 @media (max-width: 900px) {
   .ending {
     --px: 2px;
+    --zoom: 2;
   }
   .stage-deep {
     height: 100svh;
   }
-  .ridge {
-    left: 60%;
-    width: 38%;
-  }
+  /* The controls lie along the lower edge, and the valley stands on them. */
   .layers {
-    gap: 6px 10px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    translate: none;
+    flex-direction: column;
+    gap: 8px;
+    width: auto;
+    max-width: none;
+    padding: 8px 12px 14px;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
 
-    & > p {
-      font-size: var(--text-caption);
-      line-height: 15px;
-    }
-    & ul {
+    & p {
       display: none;
     }
+  }
+  .sheet:nth-child(n + 2) > .depth {
+    margin-bottom: 116px;
+  }
+  /* Taller than wide: the drawings hang above each other. */
+  .stage-deep[data-apart="true"] .sheet:is(*, :hover) {
+    transform: translate3d(0, calc((1.1 - var(--n)) * 8.6svh), 0) rotateX(54deg)
+      rotateZ(-14deg) scale(0.6);
   }
   .jobs {
     grid-template-columns: minmax(0, 1fr);
@@ -1926,12 +2108,15 @@
 }
 @media (max-width: 480px) {
   .ridge {
-    left: 34%;
-    width: 60%;
-
-    & canvas,
-    & .ridge-wizard canvas {
-      zoom: 1.5;
+    & > [data-prop] {
+      display: none;
+    }
+    & > [data-prop="shop"] {
+      display: block;
+      left: 36% !important;
+    }
+    & > .ridge-wizard {
+      left: 82%;
     }
   }
   .parts {

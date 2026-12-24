@@ -200,17 +200,43 @@ impl ImportOperation {
     }
 }
 
+pub struct ImportList {
+    project: Arc<OwnedProject>,
+}
+
+pub fn prepare_import_list(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<ImportList, ImportError> {
+    let project = active(projects, input.project_id)
+        .inspect_err(|&error| log_failure(input.project_id, None, "list", error))?;
+    Ok(ImportList { project })
+}
+
 /// Imports are derived from portable project records, not the AI job journal.
 pub fn list_imports(
     projects: &Projects,
     input: ProjectAssetsInput,
 ) -> Result<Vec<Candidate>, ImportError> {
-    active(projects, input.project_id)
-        .and_then(|project| {
-            project_files::list_imports(&project.project.folder)
-                .map_err(|_| ImportError::ArtifactUnavailable)
-        })
-        .inspect_err(|&error| log_failure(input.project_id, None, "list", error))
+    prepare_import_list(projects, input)?.run()
+}
+
+impl ImportList {
+    pub fn run(self) -> Result<Vec<Candidate>, ImportError> {
+        let project = &self.project.project;
+        let cancellation = &self.project.cancellation;
+        let result = if cancellation.is_cancelled() {
+            Err(ImportError::ProjectRequired)
+        } else {
+            let result = project_files::list_imports(&project.folder);
+            if cancellation.is_cancelled() {
+                Err(ImportError::ProjectRequired)
+            } else {
+                result.map_err(|_| ImportError::ArtifactUnavailable)
+            }
+        };
+        result.inspect_err(|&error| log_failure(project.id, None, "list", error))
+    }
 }
 
 pub fn imported_source_preview(

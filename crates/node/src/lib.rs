@@ -121,6 +121,8 @@ use gameartcraft_core::projects::{
 };
 use std::sync::Mutex;
 
+/// Only session changes may do file work here. Everything else leases the
+/// Project and runs after this returns, so slow files never delay Jobs or Close.
 fn with_projects<T>(operation: impl FnOnce(&mut Projects) -> T) -> Result<T> {
     static PROJECTS: OnceLock<Mutex<Projects>> = OnceLock::new();
     let mut projects = PROJECTS
@@ -281,8 +283,8 @@ pub fn wait_for_closed_projects() -> AsyncTask<WaitForClosedProjects> {
 }
 
 use gameartcraft_core::jobs::{
-    GenerationJobView, JobError, Jobs, JournalSetAside, JournalStatus, ProjectJournal, QuitImpact,
-    RetrySlot, StartJob, UsageLimitStatus,
+    GenerationJobView, JobError, Jobs, JournalSetAside, JournalStatus, ProjectJobs, ProjectJournal,
+    QuitImpact, RetrySlot, StartJob, UsageLimitStatus,
 };
 
 static JOURNAL_PATH: OnceLock<PathBuf> = OnceLock::new();
@@ -345,11 +347,15 @@ impl Task for StartGenerationJob {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            let jobs = jobs()?;
-            jobs.start_with_provider(projects, self.input.clone(), || connection().provider())
-                .map(|job| jobs.view(&job))
-        })
+        let jobs = match jobs() {
+            Ok(jobs) => jobs,
+            Err(error) => return Ok(Err(error)),
+        };
+        let project =
+            with_projects(|projects| jobs.prepare_project_jobs(projects, self.input.project_id))?;
+        Ok(project
+            .and_then(|project| project.start(self.input.clone(), || connection().provider()))
+            .map(|job| jobs.view(&job)))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output).map_err(|_| Error::from_reason("Job result encoding failed"))
@@ -371,11 +377,15 @@ impl Task for RetryGenerationSlot {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            let jobs = jobs()?;
-            jobs.retry_with_provider(projects, self.input, || connection().provider())
-                .map(|job| jobs.view(&job))
-        })
+        let jobs = match jobs() {
+            Ok(jobs) => jobs,
+            Err(error) => return Ok(Err(error)),
+        };
+        let project =
+            with_projects(|projects| jobs.prepare_project_jobs(projects, self.input.project_id))?;
+        Ok(project
+            .and_then(|project| project.retry(self.input, || connection().provider()))
+            .map(|job| jobs.view(&job)))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -405,9 +415,9 @@ impl Task for ListGenerationJobs {
             Ok(jobs) => jobs,
             Err(error) => return Ok(Err(error)),
         };
-        let listing = with_projects(|projects| jobs.prepare_list_project(projects, project_id))?;
+        let listing = with_projects(|projects| jobs.prepare_project_jobs(projects, project_id))?;
         Ok(listing
-            .and_then(|listing| listing.run())
+            .and_then(|project| project.list())
             .map(|list| list.iter().map(|job| jobs.view(job)).collect()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -477,7 +487,8 @@ impl Task for InspectQuitImpact {
 
     fn compute(&mut self) -> Result<Self::Output> {
         let jobs = jobs().map_err(|_| Error::from_reason("Job journal unavailable"))?;
-        with_projects(|projects| jobs.quit_impact(projects))
+        let project = with_projects(|projects| jobs.lease_current_jobs(projects))?;
+        Ok(ProjectJobs::quit_impact(project))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -632,10 +643,18 @@ impl Task for GenerationUsageLimit {
             UsageLimitOperation::Recheck => {
                 jobs().and_then(|jobs| jobs.recheck_usage_limit(connection().provider()?.as_ref()))
             }
-            UsageLimitOperation::Continue(project_id) => with_projects(|projects| {
-                let project_id = project_id.parse().map_err(|_| JobError::InvalidRequest)?;
-                jobs()?.continue_after_limit(projects, project_id, connection().provider()?)
-            })?,
+            UsageLimitOperation::Continue(project_id) => {
+                let Ok(project_id) = project_id.parse() else {
+                    return Ok(Err(JobError::InvalidRequest));
+                };
+                let jobs = match jobs() {
+                    Ok(jobs) => jobs,
+                    Err(error) => return Ok(Err(error)),
+                };
+                let project =
+                    with_projects(|projects| jobs.prepare_project_jobs(projects, project_id))?;
+                project.and_then(|project| project.continue_after_limit(connection().provider()?))
+            }
         })
     }
 
@@ -669,16 +688,17 @@ impl Task for CancelGenerationJob {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| {
-            let project_id = self
-                .project_id
-                .parse()
-                .map_err(|_| JobError::InvalidRequest)?;
-            let job_id = self.job_id.parse().map_err(|_| JobError::InvalidRequest)?;
-            let jobs = jobs()?;
-            jobs.cancel(projects, project_id, job_id)
-                .map(|job| jobs.view(&job))
-        })
+        let (Ok(project_id), Ok(job_id)) = (self.project_id.parse(), self.job_id.parse()) else {
+            return Ok(Err(JobError::InvalidRequest));
+        };
+        let jobs = match jobs() {
+            Ok(jobs) => jobs,
+            Err(error) => return Ok(Err(error)),
+        };
+        let project = with_projects(|projects| jobs.prepare_project_jobs(projects, project_id))?;
+        Ok(project
+            .and_then(|project| project.cancel(job_id))
+            .map(|job| jobs.view(&job)))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -796,7 +816,8 @@ impl Task for ListImports {
     type Output = std::result::Result<Vec<Candidate>, ImportError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| assets::list_imports(projects, self.0))
+        let list = with_projects(|projects| assets::prepare_import_list(projects, self.0))?;
+        Ok(list.and_then(|list| list.run()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1002,7 +1023,8 @@ impl Task for SavePalette {
     type Output = std::result::Result<Palette, PaletteError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| styles::save_palette(projects, self.0.clone()))
+        let styles = with_projects(|projects| styles::prepare_styles(projects))?;
+        Ok(styles.save_palette(self.0.clone()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1021,7 +1043,8 @@ impl Task for ListPalettes {
     type Output = std::result::Result<PaletteList, PaletteError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| styles::list_palettes(projects, self.0))
+        let styles = with_projects(|projects| styles::prepare_styles(projects))?;
+        Ok(styles.list_palettes(self.0))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1044,7 +1067,8 @@ impl Task for SaveStyleProfile {
     type Output = std::result::Result<StyleProfile, StyleProfileError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| styles::save_style_profile(projects, self.0.clone()))
+        let styles = with_projects(|projects| styles::prepare_styles(projects))?;
+        Ok(styles.save_style_profile(self.0.clone()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1063,7 +1087,8 @@ impl Task for GetStyleProfile {
     type Output = std::result::Result<Option<StyleProfile>, StyleProfileError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| styles::get_style_profile(projects, self.0))
+        let styles = with_projects(|projects| styles::prepare_styles(projects))?;
+        Ok(styles.get_style_profile(self.0))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1107,7 +1132,8 @@ impl Task for ListPaletteLockResults {
     type Output = std::result::Result<Vec<PaletteLockResult>, PaletteLockError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        with_projects(|projects| editing::list_palette_lock_results(projects, self.0))
+        let list = with_projects(|projects| editing::prepare_palette_lock_list(projects, self.0))?;
+        Ok(list.and_then(|list| list.run()))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)

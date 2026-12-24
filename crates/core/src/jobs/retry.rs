@@ -60,34 +60,8 @@ impl Jobs {
         input: RetrySlot,
         provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
     ) -> Result<GenerationJob, JobError> {
-        let project = projects
-            .lease()
-            .filter(|project| project.project.id == input.project_id)
-            .ok_or(JobError::ProjectRequired)?;
-        self.reconcile(projects)?;
-        if self
-            .journal
-            .unsaved(&project.project, input.job_id)
-            .is_some()
-        {
-            return Err(JobError::JournalUnavailable);
-        }
-        let job = self
-            .journal
-            .find_job(&project.project, input.job_id)?
-            .ok_or(JobError::RetryNotEligible)?;
-        if self.active.failures.lock().unwrap().contains_key(&job.id) {
-            return Err(JobError::JournalUnavailable);
-        }
-        input.eligible_index(&job)?;
-        if !job.can_retry_settings() || !job.edit_source_is_active(&project)? {
-            return Err(JobError::RetryNotEligible);
-        }
-        project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
-        self.ensure_submission_allowed()?;
-        let provider = provider()?;
-        self.enqueue(project, job.clone(), provider, Some(input))?;
-        Ok(job)
+        self.prepare_project_jobs(projects, input.project_id)?
+            .retry(input, provider)
     }
 
     pub(super) fn run_retry(
@@ -135,5 +109,58 @@ impl Jobs {
             journal.save(&project.project, &job)?;
         }
         Ok(())
+    }
+}
+
+impl ProjectJobs<'_> {
+    pub fn retry(
+        &self,
+        input: RetrySlot,
+        provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
+    ) -> Result<GenerationJob, JobError> {
+        let project = &self.project;
+        if project.project.id != input.project_id {
+            return Err(JobError::ProjectRequired);
+        }
+        self.reconcile()?;
+        if self
+            .jobs
+            .journal
+            .unsaved(&project.project, input.job_id)
+            .is_some()
+        {
+            return Err(JobError::JournalUnavailable);
+        }
+        let job = self
+            .jobs
+            .journal
+            .find_job(&project.project, input.job_id)?
+            .ok_or(JobError::RetryNotEligible)?;
+        if self
+            .jobs
+            .active
+            .failures
+            .lock()
+            .unwrap()
+            .contains_key(&job.id)
+        {
+            return Err(JobError::JournalUnavailable);
+        }
+        input.eligible_index(&job)?;
+        if !job.can_retry_settings() || !job.edit_source_is_active(project)? {
+            return Err(JobError::RetryNotEligible);
+        }
+        project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
+        self.jobs.ensure_submission_allowed()?;
+        let provider = provider()?;
+        let mut entries = self.lock_entries()?;
+        self.jobs.enqueue(
+            &mut entries,
+            project.clone(),
+            job.clone(),
+            provider,
+            Some(input),
+        )?;
+        Ok(job)
     }
 }

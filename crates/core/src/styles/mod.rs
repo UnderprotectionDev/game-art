@@ -1,9 +1,9 @@
 use crate::{
-    projects::{Project, Projects},
+    projects::{OwnedProject, Project, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf, sync::Arc};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -89,57 +89,94 @@ pub(crate) fn validate_palette(name: &str, colors: &[String]) -> Result<(), Pale
     Ok(())
 }
 
-fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, PaletteError> {
-    projects
-        .current()
-        .filter(|project| project.id == project_id)
-        .ok_or(PaletteError::ProjectRequired)
+pub struct ProjectStyles {
+    project: Option<Arc<OwnedProject>>,
+}
+
+pub fn prepare_styles(projects: &Projects) -> ProjectStyles {
+    ProjectStyles {
+        project: projects.lease(),
+    }
+}
+
+impl ProjectStyles {
+    fn active(&self, project_id: Uuid) -> Option<&OwnedProject> {
+        self.project.as_deref().filter(|project| {
+            project.project.id == project_id && !project.cancellation.is_cancelled()
+        })
+    }
+
+    pub fn save_palette(&self, input: SavePaletteInput) -> Result<Palette, PaletteError> {
+        let result = (|| {
+            let owned = self
+                .active(input.project_id)
+                .ok_or(PaletteError::ProjectRequired)?;
+            let _write = owned
+                .style_writes
+                .lock()
+                .map_err(|_| PaletteError::WriteFailed)?;
+            if owned.cancellation.is_cancelled() {
+                return Err(PaletteError::ProjectRequired);
+            }
+            let project = &owned.project;
+            validate_palette(&input.name, &input.colors)?;
+            let id = match input.editing_id {
+                Some(id) if palette_for_project(project, id)?.is_some() => id,
+                Some(_) => return Err(PaletteError::RecordNotFound),
+                None => Uuid::new_v4(),
+            };
+            let palette = Palette {
+                id,
+                name: input.name.trim().to_owned(),
+                colors: input.colors,
+            };
+            if input.editing_id.is_some()
+                && let Some(profile) =
+                    style_profile_for_project(project).map_err(|_| PaletteError::ReadFailed)?
+                && profile.palette_id == Some(id)
+            {
+                project_files::validate_profile_budget(&profile, Some(&palette)).map_err(
+                    |error| match error {
+                        StyleProfileError::InputTooLarge => PaletteError::InputTooLarge,
+                        _ => PaletteError::WriteFailed,
+                    },
+                )?;
+            }
+            project_files::save_palette(owned, &palette, input.editing_id.is_some())?;
+            tracing::info!(project_id = %project.id, palette_id = %palette.id, "Palette saved");
+            Ok(palette)
+        })();
+        result.inspect_err(
+            |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette save failed"),
+        )
+    }
+
+    pub fn list_palettes(&self, input: ListPalettesInput) -> Result<PaletteList, PaletteError> {
+        let result = (|| {
+            let project = self
+                .active(input.project_id)
+                .ok_or(PaletteError::ProjectRequired)?;
+            let result = project_files::list_palettes(&project.project.folder);
+            if project.cancellation.is_cancelled() {
+                return Err(PaletteError::ProjectRequired);
+            }
+            result
+        })();
+        result.inspect_err(
+            |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette list failed"),
+        )
+    }
 }
 
 pub fn save_palette(projects: &Projects, input: SavePaletteInput) -> Result<Palette, PaletteError> {
-    let result = (|| {
-        let project = active(projects, input.project_id)?;
-        validate_palette(&input.name, &input.colors)?;
-        let id = match input.editing_id {
-            Some(id) if palette_for_project(project, id)?.is_some() => id,
-            Some(_) => return Err(PaletteError::RecordNotFound),
-            None => Uuid::new_v4(),
-        };
-        let palette = Palette {
-            id,
-            name: input.name.trim().to_owned(),
-            colors: input.colors,
-        };
-        if input.editing_id.is_some()
-            && let Some(profile) =
-                style_profile_for_project(project).map_err(|_| PaletteError::ReadFailed)?
-            && profile.palette_id == Some(id)
-        {
-            project_files::validate_profile_budget(&profile, Some(&palette)).map_err(|error| {
-                match error {
-                    StyleProfileError::InputTooLarge => PaletteError::InputTooLarge,
-                    _ => PaletteError::WriteFailed,
-                }
-            })?;
-        }
-        project_files::save_palette(&project.folder, &palette, input.editing_id.is_some())?;
-        tracing::info!(project_id = %project.id, palette_id = %palette.id, "Palette saved");
-        Ok(palette)
-    })();
-    result.inspect_err(
-        |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette save failed"),
-    )
+    prepare_styles(projects).save_palette(input)
 }
 
 pub fn list_palettes(
     projects: &Projects,
     input: ListPalettesInput,
 ) -> Result<PaletteList, PaletteError> {
-    active(projects, input.project_id)
-        .and_then(|project| project_files::list_palettes(&project.folder))
-        .inspect_err(
-            |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette list failed"),
-        )
+    prepare_styles(projects).list_palettes(input)
 }
 
 /// Read the saved Palette selected by the editing operation.

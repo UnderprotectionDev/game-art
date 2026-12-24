@@ -20,7 +20,7 @@ pub use pixel_grid::*;
 
 use crate::{
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput},
-    projects::{OwnedProject, Project, Projects},
+    projects::{OwnedProject, Projects},
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
 };
@@ -65,13 +65,6 @@ pub enum PaletteLockError {
     ProcessingLimit,
     #[error("Could not save the palette lock result")]
     WriteFailed,
-}
-
-fn active(projects: &Projects, project_id: Uuid) -> Result<&Project, PaletteLockError> {
-    projects
-        .current()
-        .filter(|project| project.id == project_id)
-        .ok_or(PaletteLockError::ProjectRequired)
 }
 
 /// The operation retains write ownership, not the native Projects mutex.
@@ -300,13 +293,41 @@ fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError
     Ok(bytes)
 }
 
+pub struct PaletteLockList {
+    project: Arc<OwnedProject>,
+}
+
+pub fn prepare_palette_lock_list(
+    projects: &Projects,
+    input: ProjectAssetsInput,
+) -> Result<PaletteLockList, PaletteLockError> {
+    let project = active_lease(projects, input.project_id).inspect_err(
+        |error| tracing::warn!(project_id = %input.project_id, ?error, "Palette lock list failed"),
+    )?;
+    Ok(PaletteLockList { project })
+}
+
 pub fn list_palette_lock_results(
     projects: &Projects,
     input: ProjectAssetsInput,
 ) -> Result<Vec<PaletteLockResult>, PaletteLockError> {
-    active(projects, input.project_id)
-        .and_then(|project| project_files::list_palette_lock_results(&project.folder).map_err(|_| PaletteLockError::ArtifactUnavailable))
-        .inspect_err(|error| tracing::warn!(project_id = %input.project_id, ?error, "Palette lock list failed"))
+    prepare_palette_lock_list(projects, input)?.run()
+}
+
+impl PaletteLockList {
+    pub fn run(self) -> Result<Vec<PaletteLockResult>, PaletteLockError> {
+        let project = &self.project.project;
+        let cancellation = &self.project.cancellation;
+        let result = (|| {
+            ensure_open(cancellation)?;
+            let results = project_files::list_palette_lock_results(&project.folder);
+            ensure_open(cancellation)?;
+            results.map_err(|_| PaletteLockError::ArtifactUnavailable)
+        })();
+        result.inspect_err(
+            |error| tracing::warn!(project_id = %project.id, ?error, "Palette lock list failed"),
+        )
+    }
 }
 
 pub struct PaletteLockPreview {

@@ -792,6 +792,91 @@ impl GenerationProvider for FailedProvider {
 }
 
 #[cfg(unix)]
+#[test]
+fn starting_a_job_racing_close_leaves_no_waiting_slots() {
+    use gameartcraft_core::jobs::{JobError, ProjectJobs};
+    use std::sync::mpsc;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Project").unwrap().id;
+
+    for close_first in [true, false] {
+        let (preparing, prepared) = mpsc::channel();
+        let (resume, resumed) = mpsc::channel();
+        let request_id = Uuid::new_v4();
+        let project = jobs.prepare_project_jobs(&projects, project_id).unwrap();
+        let listing = jobs.prepare_project_jobs(&projects, project_id).unwrap();
+        let quit = jobs.lease_current_jobs(&projects);
+        let started = thread::scope(|scope| {
+            let resume = resume;
+            let worker = scope.spawn(move || {
+                project.start(
+                    StartJob {
+                        project_id,
+                        request_id,
+                        prompt: "Knight".into(),
+                        candidate_count: 1,
+                        settings: Some(Default::default()),
+                        reference_revision_id: None,
+                        edit_revision_id: None,
+                        style_profile_id: None,
+                        palette_id: None,
+                        palette_lock: false,
+                    },
+                    || {
+                        preparing.send(()).unwrap();
+                        resumed.recv().unwrap();
+                        Ok(Arc::new(FailedProvider))
+                    },
+                )
+            });
+            let timeout = Duration::from_secs(5);
+            prepared.recv_timeout(timeout).unwrap();
+            if close_first {
+                let closed = jobs.close_project(&mut projects, timeout);
+                resume.send(()).unwrap();
+                assert!(closed.unwrap());
+            } else {
+                resume.send(()).unwrap();
+                assert!(jobs.close_project(&mut projects, timeout).unwrap());
+            }
+            worker.join().unwrap()
+        });
+        assert!(matches!(listing.list(), Err(JobError::ProjectRequired)));
+        drop(listing);
+        let impact = ProjectJobs::quit_impact(quit);
+        assert_eq!(impact.project_name, None);
+        assert_eq!(impact.active_job_ids, Some(vec![]));
+
+        jobs.open_project(&mut projects, &folder).unwrap();
+        let rows = jobs.list(&projects).unwrap();
+        match started {
+            Err(error) => {
+                assert_eq!(error, JobError::ProjectRequired);
+                assert!(rows.is_empty());
+            }
+            Ok(job) => {
+                assert!(!close_first);
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].id, job.id);
+                assert_eq!(rows[0].request.request_id, request_id);
+                assert!(!jobs.view(&rows[0]).can_cancel);
+                assert!(
+                    rows[0]
+                        .slots
+                        .iter()
+                        .all(|slot| slot.status() != SlotStatus::Waiting)
+                );
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
 fn start_single_slot(
     jobs: &Jobs,
     projects: &Projects,

@@ -622,21 +622,179 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
-pub struct ProjectJobList<'a> {
+pub struct ProjectJobs<'a> {
     jobs: &'a Jobs,
     project: Arc<OwnedProject>,
 }
 
-impl ProjectJobList<'_> {
-    pub fn run(self) -> Result<Vec<GenerationJob>, JobError> {
+impl ProjectJobs<'_> {
+    fn ensure_open(&self) -> Result<(), JobError> {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
+        Ok(())
+    }
+
+    fn reconcile(&self) -> Result<(), JobError> {
+        self.ensure_open()?;
+        self.jobs.reconcile_owned(&self.project)
+    }
+
+    fn lock_entries(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, HashMap<Uuid, ActiveEntry>>, JobError> {
+        let entries = self.jobs.active.entries.lock().unwrap();
+        // Close cancels the Project before locking entries to reconcile and drain.
+        self.ensure_open()?;
+        Ok(entries)
+    }
+
+    pub fn list(&self) -> Result<Vec<GenerationJob>, JobError> {
+        self.ensure_open()?;
         let result = self.jobs.list_owned(&self.project);
-        if self.project.cancellation.is_cancelled() {
+        self.ensure_open()?;
+        result
+    }
+
+    pub fn quit_impact(project: Option<Self>) -> QuitImpact {
+        let closed = || QuitImpact {
+            project_name: None,
+            active_job_ids: Some(Vec::new()),
+        };
+        let Some(project) = project else {
+            return closed();
+        };
+        let mut active_job_ids: Vec<Uuid> = project
+            .list()
+            .unwrap_or_default()
+            .iter()
+            .filter(|job| project.jobs.view(job).can_cancel)
+            .map(|job| job.id)
+            .collect();
+        // The journal cannot name running work once it is damaged or set aside.
+        let Ok(entries) = project.lock_entries() else {
+            return closed();
+        };
+        for (job_id, entry) in entries.iter() {
+            if entry.project_id == project.project.project.id && !active_job_ids.contains(job_id) {
+                active_job_ids.push(*job_id);
+            }
+        }
+        QuitImpact {
+            project_name: Some(project.project.project.name.clone()),
+            active_job_ids: Some(active_job_ids),
+        }
+    }
+
+    pub fn start(
+        &self,
+        input: StartJob,
+        provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
+    ) -> Result<GenerationJob, JobError> {
+        let project = &self.project;
+        if project.project.id != input.project_id {
             return Err(JobError::ProjectRequired);
         }
-        result
+        self.reconcile()?;
+        if input.request_id.is_nil()
+            || input.prompt.trim().is_empty()
+            || input.prompt.encode_utf16().count() > 8192
+            || !(1..=4).contains(&input.candidate_count)
+        {
+            return Err(JobError::InvalidRequest);
+        }
+        if let Some(job) = self
+            .jobs
+            .journal
+            .find_request(&project.project, input.request_id)?
+        {
+            self.ensure_open()?;
+            return if job.request == input {
+                Ok(job)
+            } else {
+                Err(JobError::InvalidRequest)
+            };
+        }
+        if !input.settings.is_some_and(GenerationSettings::valid) {
+            return Err(JobError::InvalidRequest);
+        }
+        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
+        project_files::validate_effective_input(&input, art_direction.as_ref())?;
+        let job = GenerationJob {
+            id: Uuid::new_v4(),
+            slots: (1..=input.candidate_count)
+                .map(|ordinal| CandidateSlot {
+                    cancelled_before_submission: false,
+                    id: Uuid::new_v4(),
+                    ordinal,
+                    attempts: vec![],
+                })
+                .collect(),
+            request: input,
+            reference,
+            art_direction,
+        };
+        if !job.edit_source_is_active(project)? {
+            return Err(JobError::InvalidRequest);
+        }
+        self.jobs.ensure_submission_allowed()?;
+        let provider = provider()?;
+        let mut entries = self.lock_entries()?;
+        let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
+        if inserted {
+            self.jobs
+                .enqueue(&mut entries, project.clone(), job.clone(), provider, None)?;
+        }
+        Ok(job)
+    }
+
+    /// Request cancellation without waiting for a provider response. The FIFO
+    /// owner persists terminal outcomes, retaining the Project lease until done.
+    pub fn cancel(&self, job_id: Uuid) -> Result<GenerationJob, JobError> {
+        let project = &self.project.project;
+        let project_id = project.id;
+        self.reconcile()?;
+        let entries = self.lock_entries()?;
+        let mut job = self
+            .jobs
+            .journal
+            .find_job(project, job_id)?
+            .ok_or(JobError::InvalidRequest)?;
+        if let Some(entry) = entries.get(&job_id) {
+            entry.cancellation.cancel();
+        } else {
+            recovery::reconcile_job(&mut job, project, true, false)?;
+            self.jobs.journal.save(project, &job)?;
+            self.jobs.active.failures.lock().unwrap().remove(&job_id);
+        }
+        tracing::info!(%project_id, %job_id, "Generation Job cancellation requested");
+        Ok(job)
+    }
+
+    /// Resume only never-submitted slots; a terminal/unknown Attempt is never
+    /// replayed. The worker reloads journal snapshots before executing.
+    pub fn continue_after_limit(
+        &self,
+        provider: Arc<dyn GenerationProvider>,
+    ) -> Result<UsageLimitStatus, JobError> {
+        let project = &self.project;
+        self.reconcile()?;
+        let mut waiting = self.jobs.journal.list(&project.project)?.jobs;
+        waiting.retain(|job| {
+            job.slots
+                .iter()
+                .any(|slot| slot.status() == SlotStatus::Waiting)
+        });
+        for job in &waiting {
+            project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
+        }
+        let mut entries = self.lock_entries()?;
+        let status = self.jobs.gate.continue_after_limit()?;
+        for job in waiting.into_iter().rev() {
+            self.jobs
+                .enqueue(&mut entries, project.clone(), job, provider.clone(), None)?;
+        }
+        Ok(status)
     }
 }
 
@@ -922,33 +1080,14 @@ impl Jobs {
         Ok(())
     }
 
-    /// Request cancellation without waiting for a provider response. The FIFO
-    /// owner persists terminal outcomes, retaining the Project lease until done.
     pub fn cancel(
         &self,
         projects: &Projects,
         project_id: Uuid,
         job_id: Uuid,
     ) -> Result<GenerationJob, JobError> {
-        let project = projects
-            .current()
-            .filter(|project| project.id == project_id)
-            .ok_or(JobError::ProjectRequired)?;
-        self.reconcile(projects)?;
-        let entries = self.active.entries.lock().unwrap();
-        let mut job = self
-            .journal
-            .find_job(project, job_id)?
-            .ok_or(JobError::InvalidRequest)?;
-        if let Some(entry) = entries.get(&job_id) {
-            entry.cancellation.cancel();
-        } else {
-            recovery::reconcile_job(&mut job, project, true, false)?;
-            self.journal.save(project, &job)?;
-            self.active.failures.lock().unwrap().remove(&job_id);
-        }
-        tracing::info!(%project_id, %job_id, "Generation Job cancellation requested");
-        Ok(job)
+        self.prepare_project_jobs(projects, project_id)?
+            .cancel(job_id)
     }
 
     /// Close the Project session immediately to future submissions, then drain
@@ -1041,40 +1180,21 @@ impl Jobs {
         self.gate.recheck(provider)
     }
 
-    /// Resume only never-submitted slots; a terminal/unknown Attempt is never
-    /// replayed. The worker reloads journal snapshots before executing.
     pub fn continue_after_limit(
         &self,
         projects: &Projects,
         project_id: Uuid,
         provider: Arc<dyn GenerationProvider>,
     ) -> Result<UsageLimitStatus, JobError> {
-        let project = projects
-            .lease()
-            .filter(|project| project.project.id == project_id)
-            .ok_or(JobError::ProjectRequired)?;
-        self.reconcile(projects)?;
-        let mut waiting = self.journal.list(&project.project)?.jobs;
-        waiting.retain(|job| {
-            job.slots
-                .iter()
-                .any(|slot| slot.status() == SlotStatus::Waiting)
-        });
-        for job in &waiting {
-            project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
-        }
-        let status = self.gate.continue_after_limit()?;
-        for job in waiting.into_iter().rev() {
-            self.enqueue(project.clone(), job, provider.clone(), None)?;
-        }
-        Ok(status)
+        self.prepare_project_jobs(projects, project_id)?
+            .continue_after_limit(provider)
     }
 
     pub fn list(&self, projects: &Projects) -> Result<Vec<GenerationJob>, JobError> {
-        let Some(project) = projects.lease() else {
-            return Ok(Vec::new());
-        };
-        self.list_owned(&project)
+        match self.lease_current_jobs(projects) {
+            Some(project) => project.list(),
+            None => Ok(Vec::new()),
+        }
     }
 
     fn list_owned(&self, project: &OwnedProject) -> Result<Vec<GenerationJob>, JobError> {
@@ -1085,25 +1205,14 @@ impl Jobs {
     /// Closing depends on the open session and job state, even when portable
     /// Project files or the journal can no longer be read.
     pub fn quit_impact(&self, projects: &Projects) -> QuitImpact {
-        let project_name = projects.current().map(|project| project.name.clone());
-        let mut active_job_ids: Vec<Uuid> = self
-            .list(projects)
-            .unwrap_or_default()
-            .iter()
-            .filter(|job| self.view(job).can_cancel)
-            .map(|job| job.id)
-            .collect();
-        // The journal cannot name running work once it is damaged or set aside.
-        let project_id = projects.current().map(|project| project.id);
-        for (job_id, entry) in self.active.entries.lock().unwrap().iter() {
-            if Some(entry.project_id) == project_id && !active_job_ids.contains(job_id) {
-                active_job_ids.push(*job_id);
-            }
-        }
-        QuitImpact {
-            project_name,
-            active_job_ids: Some(active_job_ids),
-        }
+        ProjectJobs::quit_impact(self.lease_current_jobs(projects))
+    }
+
+    pub fn lease_current_jobs(&self, projects: &Projects) -> Option<ProjectJobs<'_>> {
+        projects.lease().map(|project| ProjectJobs {
+            jobs: self,
+            project,
+        })
     }
 
     /// List for a caller that names the Project it expects to be open.
@@ -1112,20 +1221,20 @@ impl Jobs {
         projects: &Projects,
         project_id: Uuid,
     ) -> Result<Vec<GenerationJob>, JobError> {
-        self.prepare_list_project(projects, project_id)?.run()
+        self.prepare_project_jobs(projects, project_id)?.list()
     }
 
-    /// Validate and lease the open Project before reading its journal.
-    pub fn prepare_list_project(
+    /// Validate and lease the open Project before operating on its jobs.
+    pub fn prepare_project_jobs(
         &self,
         projects: &Projects,
         project_id: Uuid,
-    ) -> Result<ProjectJobList<'_>, JobError> {
+    ) -> Result<ProjectJobs<'_>, JobError> {
         let project = projects
             .lease()
             .filter(|owned| owned.project.id == project_id)
             .ok_or(JobError::ProjectRequired)?;
-        Ok(ProjectJobList {
+        Ok(ProjectJobs {
             jobs: self,
             project,
         })
@@ -1209,67 +1318,18 @@ impl Jobs {
         input: StartJob,
         provider: impl FnOnce() -> Result<Arc<dyn GenerationProvider>, JobError>,
     ) -> Result<GenerationJob, JobError> {
-        let project = projects
-            .lease()
-            .filter(|project| project.project.id == input.project_id)
-            .ok_or(JobError::ProjectRequired)?;
-        self.reconcile(projects)?;
-        if input.request_id.is_nil()
-            || input.prompt.trim().is_empty()
-            || input.prompt.encode_utf16().count() > 8192
-            || !(1..=4).contains(&input.candidate_count)
-        {
-            return Err(JobError::InvalidRequest);
-        }
-        if let Some(job) = self
-            .journal
-            .find_request(&project.project, input.request_id)?
-        {
-            return if job.request == input {
-                Ok(job)
-            } else {
-                Err(JobError::InvalidRequest)
-            };
-        }
-        if !input.settings.is_some_and(GenerationSettings::valid) {
-            return Err(JobError::InvalidRequest);
-        }
-        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
-        project_files::validate_effective_input(&input, art_direction.as_ref())?;
-        let job = GenerationJob {
-            id: Uuid::new_v4(),
-            slots: (1..=input.candidate_count)
-                .map(|ordinal| CandidateSlot {
-                    cancelled_before_submission: false,
-                    id: Uuid::new_v4(),
-                    ordinal,
-                    attempts: vec![],
-                })
-                .collect(),
-            request: input,
-            reference,
-            art_direction,
-        };
-        if !job.edit_source_is_active(&project)? {
-            return Err(JobError::InvalidRequest);
-        }
-        self.ensure_submission_allowed()?;
-        let provider = provider()?;
-        let (job, inserted) = self.journal.insert(&project.project, job)?;
-        if inserted {
-            self.enqueue(project, job.clone(), provider, None)?;
-        }
-        Ok(job)
+        self.prepare_project_jobs(projects, input.project_id)?
+            .start(input, provider)
     }
 
     fn enqueue(
         &self,
+        entries: &mut HashMap<Uuid, ActiveEntry>,
         project: Arc<OwnedProject>,
         job: GenerationJob,
         provider: Arc<dyn GenerationProvider>,
         retry: Option<RetrySlot>,
     ) -> Result<(), JobError> {
-        let mut entries = self.active.entries.lock().unwrap();
         let job_id = job.id;
         let entry = entries.entry(job_id).or_insert_with(|| ActiveEntry {
             project_id: project.project.id,

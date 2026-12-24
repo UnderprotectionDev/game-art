@@ -472,6 +472,11 @@ test("the home page is accessible and readable without JavaScript", async ({
     await staticPage.goto("/");
     await expect(staticPage.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(staticPage.getByRole("heading", { level: 2 })).toHaveCount(15);
+    await expect(
+      staticPage.getByText(
+        "AI generation needs a ChatGPT account and Codex on your Mac."
+      )
+    ).toBeVisible();
   } finally {
     await context.close();
   }

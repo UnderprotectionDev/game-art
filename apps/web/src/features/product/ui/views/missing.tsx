@@ -6,6 +6,9 @@ import "./night-page.css";
 const Snake = lazy(
   async () => await import("../components/snake-404/snake-404")
 );
+// A family list, unlike a single name, keeps the game off Google Fonts.
+const FONT = { fontFamily: "Mitr, sans-serif" };
+
 export function Missing() {
   return (
     <main className="night-page">
@@ -17,7 +20,7 @@ export function Missing() {
       <ClientOnly>
         <Suspense fallback={null}>
           <div className="night-game">
-            <Snake background="#141414" />
+            <Snake background="#141414" font={FONT} />
           </div>
         </Suspense>
       </ClientOnly>

@@ -10,7 +10,8 @@ export function Downloads() {
       <h1>Download for macOS</h1>
       <p>
         A verified Mac build isn’t available yet. It will be offered here, for
-        Apple silicon. Until then you can walk through the sample world.
+        Apple silicon. Until then you can walk through the sample world. AI
+        generation needs a ChatGPT account and Codex on your Mac.
       </p>
       <a className="night-action" href="/">
         Walk the world

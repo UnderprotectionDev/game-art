@@ -2,11 +2,7 @@
   "ci": {
     "collect": {
       "staticDistDir": "apps/web/dist/client",
-      "url": [
-        "http://localhost/",
-        "http://localhost/lab/",
-        "http://localhost/lab/auto-advance-tabs/"
-      ],
+      "url": ["http://localhost/"],
       "numberOfRuns": 3,
       "settings": {
         "onlyCategories": ["performance"],

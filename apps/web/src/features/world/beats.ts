@@ -60,7 +60,7 @@ export const beats: Beat[] = [
     focus: 0.56,
     narrow: -0.18,
     title: "Ask for an owl.",
-    body: "Describe it once and compare four candidates. The one you approve stays with you for the rest of the road.",
+    body: "Describe it once and compare four candidates. The one you approve stays with you for the rest of the road. AI generation needs a ChatGPT account and Codex on your Mac.",
   },
   {
     id: "jobs",

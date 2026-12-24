@@ -8,6 +8,7 @@ on:
       - "bun.lock"
       - "patches/**"
       - "package.json"
+      - ".size-limit.ts"
       - ".github/workflows/performance.yml"
 permissions:
   contents: read

@@ -113,21 +113,6 @@
     "*.{json,css,yml,yaml}": "oxfmt -c oxfmt.config.mjs --write",
     "*.rs": "rustfmt --edition 2024 --check"
   },
-  "size-limit": [
-    {
-      "path": [
-        "apps/web/dist/client/assets/index-*.js",
-        "apps/web/dist/client/assets/routes-*.js"
-      ],
-      "name": "Web landing JS",
-      "limit": "114 kB"
-    },
-    {
-      "path": "apps/web/dist/client/assets/*.js",
-      "name": "Web JS including all Lab demos",
-      "limit": "450 kB"
-    }
-  ],
   "engines": {
     "bun": "1.4.5",
     "node": "24.23.0"

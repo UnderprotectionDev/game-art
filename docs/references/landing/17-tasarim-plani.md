@@ -77,6 +77,7 @@ Sonraya ya da yalnız referans: [pixel-art-night](https://www.originkit.dev/comp
 ### 1.4 Lab
 
 - Ayrı bir `/lab` rotası her bileşeni tek başına gösterir: prosedürel test görseli (geometrik piksel şekiller, gradyan, damalı alfa), nötr etiketler, prop kontrolleri, replay ve azaltılmış hareket anahtarı.
+- Lab yayımlanmaz (24.12.2026, #175). `vite dev` ve `vite build --mode development` ile açılır. Üretim derlemesinde rotası, demoları ve referans kareleri (`features/lab/refs/`) yoktur. Testleri geliştirme derlemesinde çalışır.
 - Ücretli bileşenlerin lab sayfasında referans kareleri yan yana durur.
 - Aşama 1, kullanıcı bileşenleri lab'da onaylayınca biter.
 

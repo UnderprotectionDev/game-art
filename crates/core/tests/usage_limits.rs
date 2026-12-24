@@ -12,7 +12,7 @@ use gameartcraft_core::{
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -104,6 +104,105 @@ fn withdrawn_connection_cancels_unsent_slots_instead_of_failing_them() {
             .all(|slot| slot.status() == SlotStatus::Cancelled && slot.attempts.is_empty())
     );
     assert_eq!(provider.0.load(Ordering::SeqCst), 0);
+}
+
+/// Sends one request with an unknown outcome, then loses the connection before
+/// the next one until the test restores it.
+#[cfg(unix)]
+#[derive(Default)]
+struct Dropping {
+    restored: AtomicBool,
+    preparing: AtomicBool,
+    hold_until_cancelled: bool,
+    submissions: AtomicUsize,
+}
+
+#[cfg(unix)]
+impl GenerationProvider for Dropping {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        let sent = self.submissions.load(Ordering::SeqCst);
+        if sent > 0 && !self.restored.load(Ordering::SeqCst) {
+            self.preparing.store(true, Ordering::SeqCst);
+            while self.hold_until_cancelled && !request.cancellation.is_cancelled() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            return TerminalOutcome::Failed;
+        }
+        assert!(observe(ProviderEvent::BeforeSubmission));
+        self.submissions.fetch_add(1, Ordering::SeqCst);
+        TerminalOutcome::Unknown
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn continue_never_resends_an_unknown_slot() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Dropping::default());
+    jobs.start(&projects, input(&projects, 3), provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let before = jobs.list(&projects).unwrap().remove(0).slots;
+    assert_eq!(
+        before.iter().map(|slot| slot.status()).collect::<Vec<_>>(),
+        [
+            SlotStatus::Unknown,
+            SlotStatus::Waiting,
+            SlotStatus::Waiting
+        ]
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+
+    provider.restored.store(true, Ordering::SeqCst);
+    jobs.continue_after_limit(&projects, project.id, provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let after = jobs.list(&projects).unwrap().remove(0).slots;
+    assert_eq!(after[0], before[0]);
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 3);
+}
+
+#[cfg(unix)]
+#[test]
+fn cancelling_while_a_slot_is_prepared_never_returns_it_to_waiting() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    std::fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Project").unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Dropping {
+        hold_until_cancelled: true,
+        ..Default::default()
+    });
+    let job = jobs
+        .start(&projects, input(&projects, 4), provider.clone())
+        .unwrap();
+    wait_for(|| provider.preparing.load(Ordering::SeqCst));
+    jobs.cancel(&projects, project.id, job.id).unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+
+    provider.restored.store(true, Ordering::SeqCst);
+    jobs.continue_after_limit(&projects, project.id, provider.clone())
+        .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let slots = jobs.list(&projects).unwrap().remove(0).slots;
+    assert_eq!(slots[0].status(), SlotStatus::Unknown);
+    assert!(
+        slots[1..]
+            .iter()
+            .all(|slot| slot.status() == SlotStatus::Cancelled && slot.attempts.is_empty())
+    );
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
 }
 
 #[cfg(unix)]
@@ -745,6 +844,14 @@ done
             self.settle();
         }
 
+        fn resume(&self) {
+            let project = self.projects.current().unwrap().id;
+            self.jobs
+                .continue_after_limit(&self.projects, project, self.provider())
+                .unwrap();
+            self.settle();
+        }
+
         fn settle(&self) {
             assert!(
                 self.jobs
@@ -757,6 +864,75 @@ done
                 .unwrap_or_default()
                 .lines()
                 .count()
+        }
+    }
+
+    #[test]
+    fn a_connection_lost_before_submission_keeps_unsent_slots_waiting_for_one_continue() {
+        let desk = Desk::new();
+        desk.sign_in(ACCOUNT_A);
+        desk.write("hold-turn", "");
+        desk.jobs
+            .start(&desk.projects, input(&desk.projects, 4), desk.provider())
+            .unwrap();
+        wait_for(|| desk.submissions() == 1);
+        desk.write("account", ACCOUNT_B);
+        fs::remove_file(desk.root.path().join("hold-turn")).unwrap();
+        desk.settle();
+
+        let slots = desk.jobs.list(&desk.projects).unwrap().remove(0).slots;
+        assert_eq!(slots[0].status(), SlotStatus::Succeeded);
+        for slot in &slots[1..] {
+            assert_eq!(slot.status(), SlotStatus::Waiting);
+            assert!(slot.attempts.is_empty());
+        }
+        assert_eq!(desk.submissions(), 1);
+
+        desk.sign_in(ACCOUNT_A);
+        assert_eq!(desk.submissions(), 1);
+        desk.resume();
+        assert_eq!(desk.submissions(), 4);
+        let slots = desk.jobs.list(&desk.projects).unwrap().remove(0).slots;
+        assert!(
+            slots
+                .iter()
+                .all(|slot| slot.status() == SlotStatus::Succeeded && slot.attempts.len() == 1)
+        );
+    }
+
+    #[test]
+    fn waiting_slots_continue_after_another_process_already_continued() {
+        for restart in [false, true] {
+            let mut desk = Desk::new();
+            desk.sign_in(ACCOUNT_A);
+            desk.write("image-limit", "");
+            desk.generate(3);
+            assert_eq!(desk.submissions(), 1);
+            desk.write("read-response", r#"{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":0}},"image-bucket":{"primary":{"usedPercent":0}}}}"#);
+
+            let peer = Jobs::new(&desk.root.path().join("jobs.sqlite3")).unwrap();
+            let folder = desk.root.path().join("peer");
+            fs::create_dir(&folder).unwrap();
+            let mut peer_projects = Projects::default();
+            let project = peer_projects.create(&folder, "Peer").unwrap();
+            peer.recheck_usage_limit(desk.provider().as_ref()).unwrap();
+            peer.continue_after_limit(&peer_projects, project.id, desk.provider())
+                .unwrap();
+            assert_eq!(desk.jobs.usage_limit(), Ok(UsageLimitStatus::Available));
+
+            if restart {
+                desk.restart();
+                desk.sign_in(ACCOUNT_A);
+            }
+            let slots = desk.jobs.list(&desk.projects).unwrap().remove(0).slots;
+            assert!(
+                slots[1..]
+                    .iter()
+                    .all(|slot| slot.status() == SlotStatus::Waiting)
+            );
+            assert_eq!(desk.submissions(), 1);
+            desk.resume();
+            assert_eq!(desk.submissions(), 3);
         }
     }
 

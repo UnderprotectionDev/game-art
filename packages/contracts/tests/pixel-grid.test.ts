@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyPixelGridInputSchema,
+  savePixelGridInputSchema,
   gridPreviewMetadataResultSchema,
   gridPreviewResultSchema,
   pixelGridResultSchema,
@@ -11,6 +12,18 @@ import {
 import examples from "./fixtures/pixel-grid.json";
 
 describe("local pixel grid contract", () => {
+  it("requires the previewed palette snapshot when saving Grid", () => {
+    expect(savePixelGridInputSchema.parse(examples.saveInput)).toStrictEqual(
+      examples.saveInput
+    );
+    expect(
+      savePixelGridInputSchema.safeParse({ grid: examples.input }).success
+    ).toBeFalsy();
+    expect(
+      savePixelGridInputSchema.safeParse(examples.input).success
+    ).toBeFalsy();
+  });
+
   it("distinguishes an unsaved preview from its input Candidate and Source", () => {
     const metadata = examples.previewMetadata;
     expect(

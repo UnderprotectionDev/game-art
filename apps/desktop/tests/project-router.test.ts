@@ -331,7 +331,7 @@ describe("Pixel grid oRPC commands", () => {
       call(router.editing.inspectPixelGrid, sourceInput)
     ).resolves.toStrictEqual(gridExamples.inspection);
     await expect(
-      call(router.editing.applyPixelGrid, { ...gridExamples.input, fit: "pad" })
+      call(router.editing.applyPixelGrid, gridExamples.saveInput)
     ).resolves.toStrictEqual(gridExamples.result);
     await expect(
       call(router.editing.listPixelGridResults, {
@@ -349,6 +349,18 @@ describe("Pixel grid oRPC commands", () => {
     ).resolves.toBe(importExamples.preview.dataUrl);
   });
 
+  it("rejects a Grid save without the previewed palette", async () => {
+    const applyPixelGrid =
+      vi.fn<Parameters<typeof createRouter>[8]["applyPixelGrid"]>();
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      applyPixelGrid,
+    });
+    await expect(
+      call(router.editing.applyPixelGrid, { grid: gridExamples.input } as never)
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(applyPixelGrid).not.toHaveBeenCalled();
+  });
+
   it.each(gridExamples.errors)(
     "preserves typed grid error %s",
     async (example) => {
@@ -359,10 +371,7 @@ describe("Pixel grid oRPC commands", () => {
           .mockResolvedValue({ Err: code }),
       });
       await expect(
-        call(router.editing.applyPixelGrid, {
-          ...gridExamples.input,
-          fit: "pad",
-        })
+        call(router.editing.applyPixelGrid, gridExamples.saveInput)
       ).rejects.toMatchObject({ code, defined: true });
     }
   );

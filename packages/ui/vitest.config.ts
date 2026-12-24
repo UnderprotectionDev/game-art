@@ -51,7 +51,7 @@ export default defineConfig({
       "@tanstack/react-table",
       "class-variance-authority",
       "cmdk",
-      "cn/config",
+      "cn/engine",
       "embla-carousel-react",
       "input-otp",
       "lucide-react",

@@ -36,6 +36,7 @@ export default {
   extends: [core, react, vitest],
   ignorePatterns: [
     "**/routeTree.gen.ts",
+    "**/cn-tables.gen.ts",
     "**/node_modules/**",
     "**/out/**",
     "**/dist/**",

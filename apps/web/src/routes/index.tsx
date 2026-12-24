@@ -5,6 +5,13 @@ import { World } from "@/features/world/world";
 export const Route = createFileRoute("/")({
   component: World,
   head: () => ({
+    // The first screen draws with these before the world is here.
+    links: ["loader", "vfx"].map((name) => ({
+      rel: "preload",
+      href: `/art/world/${name}.webp`,
+      as: "fetch",
+      crossOrigin: "anonymous" as const,
+    })),
     meta: [
       { title: "GameArtCraft — Game art for macOS" },
       {

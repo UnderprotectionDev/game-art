@@ -38,14 +38,16 @@ interface Held {
   w: number;
   h: number;
 }
-/** A ship in two layers; its loads stand between them. */
+/** A ship; its loads stand between its deck and its rail. */
 interface Craft {
-  back: Box;
-  front: Box;
+  hull: Box;
   frames: number;
   /** Milliseconds per frame. */
   pace: number;
+  /** Row the loads stand on. */
   deck: number;
+  /** First row of the hull that covers the feet of the loads. */
+  rail: number;
   slots: readonly number[];
   /** Height that flies through the middle of the gate. */
   middle: number;
@@ -75,7 +77,7 @@ interface Layout {
 }
 interface Art {
   dusk: Picture;
-  harbour: Picture;
+  fleet: Picture;
   cargo: Picture;
   /** The light of the gate again, thin at its left: ships dissolve in it. */
   veil: Picture;
@@ -86,72 +88,60 @@ const SKY: Box = { u: 0, v: 0, w: 768, h: 400 };
 const FAR: Box = { u: 0, v: 400, w: 768, h: 190 };
 const MID: Box = { u: 0, v: 590, w: 768, h: 120 };
 const NEAR: Box = { u: 0, v: 710, w: 768, h: 96 };
-/** Cuts of `harbour.webp`. */
-const PORTAL = { u: 0, v: 452, w: 180, h: 250, frames: 6 };
-const GATE_BACK: Box = { u: 1080, v: 452, w: 180, h: 250 };
-const GATE_FRONT: Box = { u: 1260, v: 452, w: 180, h: 250 };
-const VILLAGE: Box = { u: 0, v: 1644, w: 200, h: 210 };
-const WINDMILL = { u: 200, v: 1644, w: 120, h: 110, frames: 4, pace: 170 };
-const LANTERN: Box = { u: 680, v: 1644, w: 64, h: 60 };
-const RUIN: Box = { u: 750, v: 1644, w: 90, h: 90 };
-const MOON: Box = { u: 1610, v: 542, w: 96, h: 96 };
+/** Cuts of `fleet.webp`. */
+const PORTAL = { u: 0, v: 754, w: 151, h: 244, frames: 6 };
+const GATE: Box = { u: 906, v: 754, w: 151, h: 244 };
+const WINDMILL: Box = { u: 0, v: 998, w: 102, h: 116 };
+const VILLAGE: Box = { u: 102, v: 998, w: 113, h: 114 };
+const RUIN: Box = { u: 215, v: 998, w: 100, h: 121 };
+const MOON: Box = { u: 330, v: 1000, w: 96, h: 96 };
 /** Middle of the light in the gate; ships end there. */
-const MOUTH = { x: 84, y: 112 };
+const MOUTH = { x: 75, y: 104 };
 
 const GALLEON: Craft = {
-  back: { u: 0, v: 0, w: 230, h: 172 },
-  front: { u: 920, v: 0, w: 230, h: 172 },
-  frames: 4,
-  pace: 100,
-  deck: 133,
-  slots: [79, 152],
-  middle: 88,
+  hull: { u: 0, v: 0, w: 220, h: 180 },
+  frames: 6,
+  pace: 130,
+  deck: 146,
+  rail: 142,
+  slots: [96, 148],
+  middle: 104,
+};
+const TURTLE: Craft = {
+  hull: { u: 0, v: 180, w: 194, h: 150 },
+  frames: 6,
+  pace: 170,
+  deck: 67,
+  rail: 68,
+  slots: [97],
+  middle: 70,
 };
 const WHALE: Craft = {
-  back: { u: 0, v: 172, w: 220, h: 140 },
-  front: { u: 0, v: 312, w: 220, h: 140 },
-  frames: 8,
+  hull: { u: 0, v: 330, w: 208, h: 116 },
+  frames: 6,
   pace: 180,
-  deck: 37,
-  slots: [115],
-  middle: 52,
+  deck: 41,
+  rail: 37,
+  slots: [117],
+  middle: 56,
 };
 const BALLOON: Craft = {
-  back: { u: 0, v: 702, w: 94, h: 162 },
-  front: { u: 376, v: 702, w: 94, h: 162 },
-  frames: 4,
-  pace: 140,
-  deck: 146,
-  slots: [46],
-  middle: 82,
-};
-const SKIFF: Craft = {
-  back: { u: 752, v: 702, w: 122, h: 84 },
-  front: { u: 1240, v: 702, w: 122, h: 84 },
-  frames: 4,
-  pace: 90,
-  deck: 60,
-  slots: [81],
-  middle: 42,
-};
-
-const TURTLE: Craft = {
-  back: { u: 0, v: 1144, w: 200, h: 130 },
-  front: { u: 0, v: 1274, w: 200, h: 130 },
-  frames: 8,
-  pace: 160,
-  deck: 44,
-  slots: [91],
-  middle: 60,
-};
-const CRANE: Craft = {
-  back: { u: 0, v: 1404, w: 170, h: 120 },
-  front: { u: 0, v: 1524, w: 170, h: 120 },
+  hull: { u: 0, v: 446, w: 118, h: 154 },
   frames: 6,
-  pace: 150,
-  deck: 65,
+  pace: 140,
+  deck: 139,
+  rail: 136,
+  slots: [71],
+  middle: 78,
+};
+const DRAGON: Craft = {
+  hull: { u: 0, v: 600, w: 174, h: 154 },
+  frames: 6,
+  pace: 110,
+  deck: 143,
+  rail: 144,
   slots: [90],
-  middle: 66,
+  middle: 90,
 };
 
 /** Cells of `cargo.webp`: a row per load, four frames each. */
@@ -171,17 +161,17 @@ const LOADS: Load[] = [
   { name: "Sea-glass lantern", x: 10, y: 3, w: 44, h: 55 },
 ];
 
-const SPEED = 46;
+const SPEED = 36;
 /** How long a delivery keeps the fleet in a hurry. */
 const RUSH = 1500;
 const SPARKS = ["#d8fff0", "#5cf0d8", "#fff0a0"];
 /** Low ships and high ships take turns, half a step apart. */
-const STEP = 300;
+const STEP = 420;
 const LOW_LANE = [GALLEON, TURTLE, GALLEON, WHALE, TURTLE];
-const HIGH_LANE = [BALLOON, CRANE, SKIFF, BALLOON, CRANE];
+const HIGH_LANE = [DRAGON, BALLOON, WHALE, DRAGON, BALLOON];
 /** A phone has room for one lane of the smaller ones. */
-const NARROW_STEP = 212;
-const NARROW_LANE = [CRANE, WHALE, SKIFF, TURTLE];
+const NARROW_STEP = 284;
+const NARROW_LANE = [DRAGON, WHALE, BALLOON, TURTLE];
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -196,11 +186,11 @@ function wideFleet(): Fleet {
       return (next - 1) % LOADS.length;
     });
   const ships = LOW_LANE.flatMap((craft, index): Sailing[] => {
-    const high = HIGH_LANE[index] ?? SKIFF;
+    const high = HIGH_LANE[index] ?? DRAGON;
     const x = index * STEP;
     return [
       // The high one is drawn first: it flies further away.
-      { craft: high, loads: load(high), x: x + STEP * 0.6, isHigh: true },
+      { craft: high, loads: load(high), x: x + STEP * 0.5, isHigh: true },
       { craft, loads: load(craft), x, isHigh: false },
     ];
   });
@@ -209,7 +199,7 @@ function wideFleet(): Fleet {
 
 function narrowFleet(): Fleet {
   const ships = LOADS.map((_, index) => ({
-    craft: NARROW_LANE[index % NARROW_LANE.length] ?? SKIFF,
+    craft: NARROW_LANE[index % NARROW_LANE.length] ?? DRAGON,
     loads: [index],
     x: index * NARROW_STEP,
     isHigh: false,
@@ -225,7 +215,7 @@ function plan({ width, height }: View): Layout {
     return {
       isWide: false,
       horizon: Math.round(height * 0.44),
-      gateX: width - 112,
+      gateX: width - 88,
       gateY: middle - MOUTH.y,
       skyY: -90,
       high: lane,
@@ -234,16 +224,17 @@ function plan({ width, height }: View): Layout {
   }
   const horizon = Math.round(height * 0.72);
   // Clear of the page header, and left of the mini map.
-  const gateY = Math.max(20, horizon - 213);
+  const gateY = Math.max(20, horizon - 184);
   const middle = gateY + MOUTH.y;
   return {
     isWide: true,
     horizon,
-    gateX: width - 212,
+    // On a low screen the mini map hangs beside the gate.
+    gateX: width - (height < 340 ? 216 : 176),
     gateY,
     skyY: Math.max(-140, horizon - 340),
-    high: Math.max(76, middle - 66),
-    low: Math.min(height - 84, middle + 40),
+    high: Math.max(76, middle - 95),
+    low: Math.min(height - 84, middle + 20),
   };
 }
 
@@ -280,7 +271,7 @@ const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const MELT = 38;
 
 /** Cuts the light of the gate into a dither that closes at its middle. */
-function veilOf(harbour: Picture) {
+function veilOf(fleet: Picture) {
   const canvas = document.createElement("canvas");
   canvas.width = PORTAL.w * PORTAL.frames;
   canvas.height = PORTAL.h;
@@ -290,7 +281,7 @@ function veilOf(harbour: Picture) {
   }
   const { u, v } = PORTAL;
   const { width, height } = canvas;
-  context.drawImage(harbour, u, v, width, height, 0, 0, width, height);
+  context.drawImage(fleet, u, v, width, height, 0, 0, width, height);
   for (let frame = 0; frame < PORTAL.frames; frame += 1) {
     const left = frame * PORTAL.w;
     context.clearRect(left, 0, MOUTH.x - MELT, height);
@@ -322,12 +313,12 @@ export class Showcase {
   /** Fetches the scenery while the visitor is still far up the road. */
   public load() {
     const fetchAll = async () => {
-      const [dusk, harbour, cargo] = await Promise.all([
+      const [dusk, fleet, cargo] = await Promise.all([
         loadImage("dusk"),
-        loadImage("harbour"),
+        loadImage("fleet"),
         loadImage("cargo"),
       ]);
-      this.art = { dusk, harbour, cargo, veil: veilOf(harbour) };
+      this.art = { dusk, fleet, cargo, veil: veilOf(fleet) };
     };
     // oxlint-disable-next-line promise/prefer-await-to-then -- The sky stays empty.
     fetchAll().catch(() => null);
@@ -357,12 +348,11 @@ export class Showcase {
       y: layout.gateY + Math.round((1 - open) * 140 + Math.sin(clock / 1500)),
     };
     front.globalAlpha = open;
-    put(front, art.harbour, GATE_BACK, gate.x, gate.y);
     const turn = Math.floor(clock / (rush > 0 ? 60 : 125)) % PORTAL.frames;
-    put(front, art.harbour, PORTAL, gate.x, gate.y, turn);
+    put(front, art.fleet, PORTAL, gate.x, gate.y, turn);
+    put(front, art.fleet, GATE, gate.x, gate.y);
     const held = this.drawFleet(stage, art, layout, open);
     put(front, art.veil, { ...PORTAL, v: 0 }, gate.x, gate.y, turn);
-    put(front, art.harbour, GATE_FRONT, gate.x, gate.y);
     if (rush > 0) {
       Showcase.drawBurst(front, gate, 1 - rush);
     }
@@ -390,33 +380,42 @@ export class Showcase {
     context.fillRect(0, 0, width, height);
     const { art } = this;
     if (art) {
-      const { dusk, harbour } = art;
+      const { dusk, fleet } = art;
       const float = (phase: number) => Math.sin(time / 1700 + phase) * 1.6;
       tile(context, dusk, SKY, width, skyY, 0);
+      for (let star = 0; star < 45; star += 1) {
+        const x = (star * 137) % width;
+        const y = (star * 71) % Math.max(1, Math.floor(horizon * 0.72));
+        const shine = Math.sin(time / 480 + star * 11);
+        context.fillStyle = shine > 0.8 ? "#fffbc4" : "#aa90ef";
+        context.fillRect(x, y, 1, 1);
+        if (shine > 0.92) {
+          context.fillRect(x - 1, y, 3, 1);
+          context.fillRect(x, y - 2, 1, 5);
+        }
+      }
       const moonX = isWide ? Math.min(gateX - 90, width * 0.46) : width * 0.42;
-      put(context, harbour, MOON, moonX, isWide ? 22 : 18);
+      put(context, fleet, MOON, moonX, isWide ? 22 : 18);
       tile(context, dusk, FAR, width, horizon - 106, time / 700);
       if (isWide) {
-        const mill = horizon - 160 + float(0);
+        const mill = horizon - 176 + float(0);
         // A low screen has the title in that place.
         if (mill > 96) {
-          const turn = Math.floor(time / WINDMILL.pace) % WINDMILL.frames;
-          put(context, harbour, WINDMILL, width * 0.03, mill, turn);
+          put(context, fleet, WINDMILL, width * 0.03, mill);
         }
         // Only a wide sky has a free place for the ruin.
         if (width > 520) {
-          const ruin = horizon - 118 + float(3);
-          put(context, harbour, RUIN, gateX - 128, ruin);
+          const ruin = horizon - 150 + float(3);
+          put(context, fleet, RUIN, gateX - 118, ruin);
         }
-        put(context, harbour, LANTERN, gateX - 62, horizon - 44 + float(2));
       }
       tile(context, dusk, MID, width, horizon - 23, time / 260);
       const below = horizon - 23 + MID.h;
       context.fillStyle = "#5a3395";
       context.fillRect(0, below, width, Math.max(0, height - below));
       if (isWide) {
-        const isle = horizon - 116 + float(4);
-        put(context, harbour, VILLAGE, width * 0.27, isle);
+        const isle = horizon - 26 + float(4);
+        put(context, fleet, VILLAGE, width * 0.35, isle);
       }
     }
     context.globalAlpha = 1;
@@ -428,7 +427,9 @@ export class Showcase {
     const mouthX = layout.gateX + MOUTH.x;
     const mouthY = layout.gateY + MOUTH.y;
     const slide = Math.round((1 - open) * view.width);
-    const start = wrap(this.sailed + view.width * 0.52, length) - length;
+    // Open with the cargo in view, before the bow enters the portal.
+    const lead = layout.isWide ? (GALLEON.slots.at(0) ?? 0) : 0;
+    const start = wrap(this.sailed + view.width * 0.49 - lead, length) - length;
     let held: Held | null = null;
     front.save();
     front.beginPath();
@@ -439,16 +440,16 @@ export class Showcase {
         for (const [index, ship] of ships.entries()) {
           const { craft } = ship;
           const x = Math.round(lap + ship.x) - slide;
-          if (ship.isHigh !== isHigh || x > mouthX || x < -craft.back.w - 8) {
+          if (ship.isHigh !== isHigh || x > mouthX || x < -craft.hull.w - 8) {
             continue;
           }
           // Every ship leaves its lane and lines up with the gate.
-          const nose = x + craft.back.w;
+          const nose = x + craft.hull.w;
           const turn = smooth(clamp((nose - mouthX + 200) / 200));
           // High ones pass under the title before they climb.
           const climb = smooth(clamp((nose - 230) / 170));
           const lane = isHigh ? layout.high + 62 * (1 - climb) : layout.low;
-          const bob = still ? 0 : Math.sin(time / 900 + index * 1.9) * 3;
+          const bob = still ? 0 : Math.sin(time / 730 + index * 1.9) * 3;
           // On a phone the decks line up, so the loads clear the title.
           const y = Math.round(
             layout.isWide
@@ -460,7 +461,7 @@ export class Showcase {
             found !== null &&
             open === 1 &&
             found.x > 0 &&
-            found.x + found.w < mouthX
+            found.x + found.w / 2 < mouthX
           ) {
             held = found;
           }
@@ -476,14 +477,15 @@ export class Showcase {
 
   private drawShip(
     { front, time, still, hover }: Stage,
-    { harbour, cargo }: Art,
+    { fleet, cargo }: Art,
     { craft, loads }: Sailing,
     x: number,
     y: number
   ) {
     const frame = still ? 0 : Math.floor(time / craft.pace) % craft.frames;
     let held: Held | null = null;
-    put(front, harbour, craft.back, x, y, frame);
+    const { hull, rail } = craft;
+    put(front, fleet, hull, x, y, frame);
     for (const [slot, row] of loads.entries()) {
       const load = LOADS[row];
       const middle = craft.slots[slot];
@@ -518,7 +520,8 @@ export class Showcase {
         };
       }
     }
-    put(front, harbour, craft.front, x, y, frame);
+    const low = { ...hull, v: hull.v + rail, h: hull.h - rail };
+    put(front, fleet, low, x, y + rail, frame);
     return held;
   }
 

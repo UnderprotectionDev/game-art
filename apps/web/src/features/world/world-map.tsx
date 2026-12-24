@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { drawMap, pinOf, placeAt } from "./atlas";
 import { beats, ZONES } from "./beats";
-import { here, isMapOpen, reached, travel } from "./choices";
+import { here, mapTarget, reached, travel } from "./choices";
 import { features } from "./features";
 import { useShared } from "./state";
 import { useMap } from "./use-map";
@@ -217,7 +217,11 @@ function Sheet({ onLeave }: { onLeave: () => void }) {
   const [stop, setStop] = useState(() =>
     Math.max(
       0,
-      beats.findIndex(({ id }) => id === here.state)
+      beats.findIndex(
+        ({ id }) =>
+          id ===
+          (typeof mapTarget.state === "string" ? mapTarget.state : here.state)
+      )
     )
   );
   const { view, sheet, zoom, setZoom } = useSheet(stop);
@@ -344,12 +348,12 @@ function Sheet({ onLeave }: { onLeave: () => void }) {
 }
 
 function toggle(next: boolean) {
-  isMapOpen.setState(() => next);
+  mapTarget.setState(() => next);
 }
 
 /** The whole island on the whole screen, like the map key of a game. */
 export function WorldMap() {
-  const isOpen = useShared(isMapOpen, (state) => state);
+  const isOpen = useShared(mapTarget, Boolean);
   return (
     <Dialog onOpenChange={toggle} open={isOpen}>
       <DialogContent

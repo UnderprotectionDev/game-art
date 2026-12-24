@@ -50,6 +50,38 @@ export function fringed(image: Picture) {
   return canvas;
 }
 
+/** Only the outermost pixels of every piece, in white: a pencil sketch. */
+export function sketched(image: Picture) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  const inside = document.createElement("canvas");
+  inside.width = image.width;
+  inside.height = image.height;
+  const core = inside.getContext("2d");
+  if (!context || !core) {
+    return image;
+  }
+  core.drawImage(image, 0, 0);
+  core.globalCompositeOperation = "destination-in";
+  for (const [x, y] of [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+  ] as const) {
+    core.drawImage(image, x, y);
+  }
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.globalCompositeOperation = "destination-in";
+  context.drawImage(image, 0, 0);
+  context.globalCompositeOperation = "destination-out";
+  context.drawImage(inside, 0, 0);
+  return canvas;
+}
+
 /** A band of a larger picture. */
 export interface Rows {
   top: number;

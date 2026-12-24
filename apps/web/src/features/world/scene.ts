@@ -6,7 +6,7 @@ import {
   drawWater,
   findWater,
 } from "./ambient";
-import { currentLook } from "./choices";
+import { clipRow, currentLook } from "./choices";
 import type { Cut, Look, OnShow, Play, Shown, SlotState } from "./choices";
 import { brewColours, owlColours, paletteColours, tintColours } from "./colour";
 import type { PaletteId } from "./colour";
@@ -14,7 +14,13 @@ import { DIPS, INKS } from "./dips";
 import { CELL, disc, drawCell, noise, outline } from "./draw";
 import type { Land, View } from "./draw";
 import { Effects } from "./effects";
-import { fringed, loadImage, repaint, repaintInBands } from "./images";
+import {
+  fringed,
+  loadImage,
+  repaint,
+  repaintInBands,
+  sketched,
+} from "./images";
 import type { Picture, Rows } from "./images";
 import { brush, Lake, land as painted } from "./land";
 import type { Point, Route, WorldData } from "./route";
@@ -70,14 +76,17 @@ export interface Walk {
 export interface SceneImages {
   ground: Picture;
   terrain: Picture;
+  crossing: Picture;
+  wagon: Picture;
   props: Picture;
   hero: Picture;
   spell: Picture;
   owls: Picture;
   familiars: Picture;
   people: Picture;
+  exhibits: Picture;
+  critters: Picture;
   vfx: Picture;
-  runes: Picture;
   blades: Picture;
   growth: Picture;
 }
@@ -108,8 +117,16 @@ const NIGHT = "22, 20, 68";
 const HERO = 80;
 const SPELL = 112;
 const BIRD = 64;
-/** Row of `owls.webp` with the parcel; every owl has a rest and a fly row. */
-const CARRY = 8;
+const EXHIBIT = 80;
+/** Edge of one patch of the map the pointer uncovers. */
+const PATCH = 8;
+const RABBITS: Point[] = [
+  [468, 356],
+  [446, 138],
+  [262, 628],
+  [392, 706],
+];
+
 const CAST_FRAME = 70;
 interface Touch {
   column: number;
@@ -134,22 +151,29 @@ const BEAMS = [
 ];
 /** Cell of `vfx.webp`: one row per spell, standing on its own ground point. */
 export const VFX = 144;
-export const VFX_FRAMES = 10;
+export const VFX_FRAMES = 12;
 const VFX_FOOT = 112;
-const BLOOM_FRAME = 72;
-const RUNE = { width: 176, height: 88 };
-/** Light each spell throws on the ground. */
+const BLOOM_FRAME = 95;
+export function spellFrame(play: Play, time: number, still: boolean) {
+  return (
+    play.spellFrame ??
+    (still
+      ? 6
+      : Math.floor(Math.max(0, time - play.spellStart) / BLOOM_FRAME) %
+        VFX_FRAMES)
+  );
+}
 const FLASH = [
-  "255, 206, 92",
-  "120, 224, 255",
-  "190, 130, 255",
-  "255, 138, 60",
+  "255, 206, 106",
+  "163, 201, 79",
+  "127, 220, 242",
+  "160, 100, 240",
 ];
 const SPELL_COLOURS = [
-  ["#fff0a0", "#ffbe3e", "#f0861c"],
-  ["#ffffff", "#aef2ff", "#3ccbea"],
-  ["#ffffff", "#dcc8ff", "#a77be0"],
-  ["#fff0a0", "#ff8a3c", "#d9481a"],
+  ["#fff9e0", "#ffe08a", "#f0a63c"],
+  ["#a3c94f", "#e8536f", "#ffb39a"],
+  ["#f0fdff", "#7fdcf2", "#2f9be0"],
+  ["#d9ffb0", "#c58bff", "#7d45c9"],
 ];
 /** Hues of the four hatchlings; the first keeps the drawn blue. */
 export const HATCHLINGS = [null, 352, 128, 44];
@@ -225,6 +249,8 @@ export class Scene {
   private readonly lanes = new Map<PaletteId, Lane>();
   private readonly laneRows: Rows;
   private readonly grass: Grass;
+  /** What the map will hold, as an outline on the empty field. */
+  private readonly sketch: Picture;
   private readonly trees: Tree[] = [];
   private readonly skirts: Skirt[][] = [];
   private readonly dyed = new Map<string, Picture>();
@@ -271,8 +297,6 @@ export class Scene {
     piece: null,
   };
   private blooms: Bloom[] = [];
-  private bloomedAt = 0;
-  private lastSpell = 0;
   private raw: Picture | null = null;
   private calledUntil = 0;
   private shownKey = "";
@@ -289,6 +313,7 @@ export class Scene {
     this.images = images;
     this.route = route;
     this.grass = new Grass(images.growth);
+    this.sketch = sketched(images.props);
     const lane = data.regions.findIndex(({ id }) => id === "lane");
     const top = (data.regions[lane]?.top ?? 0) - SEAM;
     const end = (data.regions[lane + 1]?.top ?? data.height) + SEAM;
@@ -423,10 +448,8 @@ export class Scene {
   /** The ground of the lane in its palette, over the ground as drawn. */
   private drawLane(
     context: CanvasRenderingContext2D,
-    walk: Walk,
     view: View,
-    time: number,
-    still: boolean
+    time: number
   ) {
     const { top, height } = this.laneRows;
     if (view.y > top + height || view.y + view.height < top) {
@@ -436,10 +459,10 @@ export class Scene {
     const isDone = radius > height * 1.2;
     const paint = (palette: PaletteId | null) => {
       if (palette === null) {
-        Scene.drawGround(context, this.images, walk, view, still);
+        Scene.drawGround(context, this.images, view);
         return;
       }
-      Scene.drawGround(context, this.lane(palette), walk, view, still, top);
+      Scene.drawGround(context, this.lane(palette), view, undefined, top);
     };
     if (isDone) {
       if (this.look.palette !== null) {
@@ -465,6 +488,69 @@ export class Scene {
     context.clip();
     paint(this.look.palette);
     context.restore();
+  }
+
+  /** Waypoints on the road, below the editable island and its shoreline. */
+  private drawCrossing(
+    context: CanvasRenderingContext2D,
+    view: View,
+    time: number,
+    reveal = Number.POSITIVE_INFINITY
+  ) {
+    const stamp = (
+      index: number,
+      x: number,
+      y: number,
+      size: number,
+      mirror = false
+    ) => {
+      if (y > reveal) {
+        return;
+      }
+      context.save();
+      context.translate(Math.round(x - view.x), Math.round(y - view.y));
+      if (mirror) {
+        context.scale(-1, 1);
+      }
+      context.drawImage(
+        this.images.crossing,
+        (index % 3) * 96,
+        Math.floor(index / 3) * 96,
+        96,
+        96,
+        -size / 2,
+        -size / 2,
+        size,
+        size
+      );
+      context.restore();
+    };
+    if (view.y < 850) {
+      stamp(5, 415, 154, 66);
+      stamp(4, 291, 780, 64);
+      stamp(3, 248, 767, 38);
+      stamp(3, 335, 767, 38);
+    }
+    if (view.y > 3920 || view.y + view.height < 3620) {
+      return;
+    }
+    for (const x of [207, 332]) {
+      for (const y of [3640, 3770, 3896]) {
+        stamp(3, x, y, 36);
+      }
+    }
+    stamp(4, 269, 3716, 68);
+    const phase = time / 2100;
+    stamp(2, 172, 3748, 34);
+    stamp(2, 361, 3789, 34);
+    stamp(2, 110, 3856, 28);
+    stamp(
+      Math.sin(phase * 3) > 0.72 ? 1 : 0,
+      134 + Math.sin(phase) * 21,
+      3794 + Math.cos(phase) * 9,
+      76
+    );
+    stamp(0, 403 + Math.cos(phase) * 24, 3824 + Math.sin(phase) * 6, 66, true);
   }
 
   /** The land the visitor painted, with a splash where it changes. */
@@ -532,6 +618,13 @@ export class Scene {
       return known;
     }
     const next = repaint(this.images.owls, owlColours(owl, feather, bag));
+    // Each tinted atlas is 3 MiB. Keep the recent looks used by the dye wipe.
+    if (this.dyed.size >= 6) {
+      const oldest = this.dyed.keys().next().value;
+      if (oldest !== undefined) {
+        this.dyed.delete(oldest);
+      }
+    }
     this.dyed.set(key, next);
     return next;
   }
@@ -582,14 +675,17 @@ export class Scene {
     back.imageSmoothingEnabled = false;
     front.imageSmoothingEnabled = false;
     front.clearRect(0, 0, view.width, view.height);
-    Scene.drawGround(back, this.images, walk, view, still);
-    this.drawLane(back, walk, view, time, still);
+    // Only the opening meadow is painted by the pointer. Later roads stay connected.
+    const reveal =
+      still || roadY >= (this.data.stops[1]?.[1] ?? 0) ? undefined : walk.front;
+    Scene.drawGround(back, this.images, view, reveal);
+    this.drawLane(back, view, time);
     this.drawGrass(back, walk, view, time, still);
-    this.drawRunes(back, view, time);
     if (!still) {
       drawWater(back, this.water, view, walk.front, time);
       this.drawTouched(back, front, this.images, walk, view, time);
     }
+    this.drawCrossing(back, view, still ? 0 : time, reveal);
     this.drawLand(back, view, time, still);
     if (walk.sheet < 1) {
       this.drawStanding(front, walk, play, view, time, still);
@@ -619,7 +715,8 @@ export class Scene {
     this.drawNight(back, front, walk, view, time, still);
     if (!still) {
       const amount = region.depth * (1 - walk.sheet);
-      drawAir(front, region.id, amount, view, time);
+      const season = region.id === "lane" ? this.look.palette : null;
+      drawAir(front, season ?? region.id, amount, view, time);
       this.effects.draw(front, view, time);
     }
     this.drawBlooms(back, front, walk, play, view, time, still);
@@ -699,13 +796,16 @@ export class Scene {
       span: Math.min(620, Math.max(180, span)),
       colours,
       onHit: (at) => {
-        this.effects.ring(x, y, at, colours[1] ?? "", 60);
+        if (spell === 2) {
+          this.effects.ring(x, y, at, colours[1] ?? "", 68);
+        }
         this.blooms.push({ x, y, born: at, row: spell, isRaw: false });
         this.effects.burst(x, y, at, {
-          count: 26,
+          count: spell === 0 ? 32 : 16,
           colours,
-          speed: 100,
-          lift: 24,
+          speed: spell === 2 ? 122 : 66,
+          lift: spell === 3 ? 94 : 36,
+          pull: spell === 3 ? -40 : 110,
         });
         const golem = this.kinds.get("golem");
         const isHit =
@@ -790,34 +890,6 @@ export class Scene {
     this.shown.slots = next;
   }
 
-  /** The circle a spell burns into the ground. */
-  private drawRunes(
-    context: CanvasRenderingContext2D,
-    view: View,
-    time: number
-  ) {
-    for (const { x, y, born, row } of this.blooms) {
-      const age = (time - born) / (BLOOM_FRAME * VFX_FRAMES);
-      if (age < 0) {
-        continue;
-      }
-      const { width, height } = RUNE;
-      context.globalAlpha = Math.min(1, age * 8, (1 - age) * 2.4);
-      context.drawImage(
-        this.images.runes,
-        0,
-        row * height,
-        width,
-        height,
-        Math.round(x - view.x - width / 2),
-        Math.round(y - view.y - height / 2),
-        width,
-        height
-      );
-      context.globalAlpha = 1;
-    }
-  }
-
   private drawBlooms(
     back: CanvasRenderingContext2D,
     front: CanvasRenderingContext2D,
@@ -827,33 +899,39 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    const [x, y] = ARENA;
-    const row = play.spell;
-    if (row !== this.lastSpell) {
-      // A new pick goes off at once.
-      this.lastSpell = row;
-      this.bloomedAt = 0;
-    }
-    const isRaw = !play.isClean;
-    if (walk.glare === 1 && still) {
-      this.drawBloom(front, { x, y, born: 0, row, isRaw }, 4, view);
-    } else if (walk.glare === 1 && time - this.bloomedAt > 1500) {
-      this.bloomedAt = time;
-      this.castAt = time;
-      const born = time + CAST_FRAME * 4;
-      this.blooms.push({ x, y, born, row, isRaw });
-    }
-    this.blooms = this.blooms.filter(
+    // A held atlas frame replaces the live preview without freezing other casts.
+    const active = this.blooms.filter(
       ({ born }) => time - born < BLOOM_FRAME * VFX_FRAMES
     );
-    for (const bloom of this.blooms) {
+    this.blooms = active;
+    const visible = [...active];
+    if (walk.glare === 1) {
+      const [x, y] = ARENA;
+      const frame = spellFrame(play, time, still);
+      visible.push({
+        x,
+        y,
+        born: time - frame * BLOOM_FRAME,
+        row: play.spell,
+        isRaw: !play.isClean,
+      });
+      if (
+        !still &&
+        play.spellFrame === null &&
+        frame === 0 &&
+        time - this.castAt > 600
+      ) {
+        this.castAt = time;
+      }
+    }
+    for (const bloom of visible) {
       const frame = Math.floor((time - bloom.born) / BLOOM_FRAME);
       if (frame < 0) {
         continue;
       }
       // The blast lights the stones around it, in steps like the art.
       const power =
-        [0.3, 0.5, 1, 0.9, 0.7, 0.55, 0.36, 0.2, 0.1, 0][frame] ?? 0;
+        [0.1, 0.15, 0.25, 0.4, 0.6, 0.9, 1, 0.8, 0.5, 0.25, 0.1, 0][frame] ?? 0;
       for (const context of [back, front]) {
         context.globalCompositeOperation =
           context === back ? "lighter" : "source-atop";
@@ -919,21 +997,13 @@ export class Scene {
       this.shownKey = key;
       this.shownAt = time;
     }
-    const cut =
-      "kind" in onShow
-        ? this.kinds.get(onShow.kind)
-        : { u: 4, v: onShow.row * BIRD + 4, w: 56, h: 58 };
-    if (!cut) {
-      return;
-    }
-    const figures = "sheet" in onShow ? onShow.sheet : null;
-    const sheet =
-      figures === "owls"
-        ? this.owls(this.look)
-        : this.images[figures ?? "props"];
-    const v = figures === "owls" ? this.look.owl * 2 * BIRD + 4 : cut.v;
+    const isBird = onShow.sheet === "owls";
+    const sheet = isBird ? this.owls(this.look) : this.images.exhibits;
+    const cut = isBird
+      ? { u: 4, v: this.look.owl * 2 * BIRD + 4, w: 56, h: 58 }
+      : { u: 0, v: onShow.row * EXHIBIT, w: EXHIBIT, h: 74 };
     const t = still ? 1 : clamp((time - this.shownAt) / 420);
-    const bob = still ? 0 : Math.round(Math.sin(time / 520) * 2);
+    const bob = still ? 0 : Math.round(Math.sin(time / 520) * 5);
     actors.push({
       base: y + 1,
       draw: (context) => {
@@ -947,10 +1017,23 @@ export class Scene {
           context.fillStyle = `rgba(150, 226, 255, ${strength})`;
           context.fillRect(middle - half, foot - 120, half * 2, 122);
         }
+        if (!still) {
+          for (let i = 0; i < 9; i += 1) {
+            const phase = time / 850 + i * 2.4;
+            const px = middle + Math.round(Math.cos(phase) * 42);
+            const py = foot - Math.round((time / 30 + i * 21) % 92);
+            context.fillStyle = i % 2 === 0 ? "#fff29e" : "#89efff";
+            context.fillRect(px, py, 2, 2);
+            if (Math.sin(phase) > 0.8) {
+              context.fillRect(px - 2, py, 6, 1);
+              context.fillRect(px, py - 3, 1, 7);
+            }
+          }
+        }
         context.drawImage(
           sheet,
           cut.u,
-          v,
+          cut.v,
           cut.w,
           cut.h,
           middle - Math.round(cut.w / 2),
@@ -1076,18 +1159,19 @@ export class Scene {
 
   /** Uncovers the finished map around a point for a moment. */
   public touch(x: number, y: number, time: number) {
-    const middleX = Math.floor(x / CELL);
-    const middleY = Math.floor(y / CELL);
-    for (let row = middleY - 5; row <= middleY + 5; row += 1) {
-      for (let column = middleX - 5; column <= middleX + 5; column += 1) {
+    const middleX = Math.floor(x / PATCH);
+    const middleY = Math.floor(y / PATCH);
+    for (let row = middleY - 11; row <= middleY + 11; row += 1) {
+      for (let column = middleX - 11; column <= middleX + 11; column += 1) {
         const away = Math.hypot(column - middleX, row - middleY);
         const grain = noise(column, row + 77);
-        if (away > 3.6 + grain * 1.8) {
+        if (away > 8.4 + grain * 2.4) {
           continue;
         }
         const key = `${column}/${row}`;
         const known = this.touched.get(key);
-        const until = time + 500 + grain * 900;
+        // The rim goes first, so the opening closes like a lens.
+        const until = time + 520 + (11 - away) * 70 + grain * 90;
         if (known) {
           known.until = Math.max(known.until, until);
         } else {
@@ -1112,21 +1196,35 @@ export class Scene {
     front.beginPath();
     let count = 0;
     for (const [key, { column, row, since, until }] of this.touched) {
-      const left = column * CELL;
-      const top = row * CELL;
+      const left = column * PATCH;
+      const top = row * PATCH;
       if (time > until || top < walk.front - 130) {
         this.touched.delete(key);
         continue;
       }
-      const x = left - view.x;
-      const y = top - view.y;
-      if (time - since < 90) {
-        back.fillStyle = "#ffbe3e";
-        back.fillRect(x + 4, y + 4, CELL - 8, CELL - 8);
+      // A patch grows from its middle, and shrinks back into the grass.
+      const share = clamp(Math.min((time - since) / 130, (until - time) / 260));
+      const inset = Math.round((1 - share) * 3);
+      const size = PATCH - inset * 2;
+      const x = left - view.x + inset;
+      const y = top - view.y + inset;
+      if (time - since < 60) {
+        back.fillStyle = "#fff0a0";
+        back.fillRect(x, y, size, size);
         continue;
       }
-      back.drawImage(land.terrain, left, top, CELL, CELL, x, y, CELL, CELL);
-      front.rect(x, y, CELL, CELL);
+      back.drawImage(
+        land.terrain,
+        left + inset,
+        top + inset,
+        size,
+        size,
+        x,
+        y,
+        size,
+        size
+      );
+      front.rect(x, y, size, size);
       count += 1;
     }
     if (count > 0) {
@@ -1150,9 +1248,8 @@ export class Scene {
   private static drawGround(
     context: CanvasRenderingContext2D,
     land: { ground: Picture; terrain: Picture },
-    walk: Walk,
     view: View,
-    still: boolean,
+    front = Number.POSITIVE_INFINITY,
     /** World row the pictures start at. */
     start = 0
   ) {
@@ -1171,23 +1268,23 @@ export class Scene {
       height
     );
     // Rows far behind the front are finished: copy them in one go.
-    const done = still ? height : Math.floor(walk.front - 150 - y);
+    const done = Math.floor(front - 150 - y);
     if (done > 0) {
       const rows = Math.min(height, done);
       context.drawImage(land.terrain, x, first, width, rows, 0, 0, width, rows);
     }
-    if (still) {
+    if (done >= height) {
       return;
     }
     const top = Math.floor((y + Math.max(0, done)) / CELL);
     const bottom = Math.min(
       Math.ceil((y + height) / CELL),
-      Math.ceil(walk.front / CELL)
+      Math.ceil(front / CELL)
     );
     for (let row = top; row < bottom; row += 1) {
       for (let column = Math.floor(x / CELL); column * CELL < x + width;) {
         const wait = noise(column, row) * 110;
-        const age = walk.front - row * CELL - wait;
+        const age = front - row * CELL - wait;
         const left = column * CELL;
         column += 1;
         if (age <= 0) {
@@ -1226,6 +1323,49 @@ export class Scene {
     }
   }
 
+  /** A courier circles the cartographer's stall by the first crossroads. */
+  private drawWagon(
+    context: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    time: number
+  ) {
+    const cart = this.images.wagon;
+    const x = left - 15;
+    const y = top + 73 - cart.height;
+    context.drawImage(cart, x, y);
+    const phase = time / 1500;
+    const heading = Math.cos(phase);
+    const cx = Math.round(x + 16 + Math.sin(phase) * 48);
+    const cy = Math.round(y + 34 + Math.sin(phase * 2) * 12);
+    context.save();
+    context.translate(cx, cy);
+    if (heading < 0) {
+      context.scale(-1, 1);
+    }
+    drawCell(
+      context,
+      this.images.owls,
+      BIRD,
+      Math.floor(time / 110) % 8,
+      clipRow("carry", this.look.owl),
+      -32,
+      -32
+    );
+    context.restore();
+    for (let i = 0; i < 12; i += 1) {
+      const t = phase + i * 4.7;
+      const px = Math.round(x + 60 + Math.sin(t) * 73);
+      const py = Math.round(y + 64 + Math.cos(t * 1.6) * 55);
+      context.fillStyle = "#fffca0";
+      context.fillRect(px, py, 2, 2);
+      if (Math.sin(t * 3) > 0.75) {
+        context.fillRect(px - 2, py, 6, 1);
+        context.fillRect(px, py - 2, 1, 6);
+      }
+    }
+  }
+
   private drawStanding(
     context: CanvasRenderingContext2D,
     walk: Walk,
@@ -1237,6 +1377,9 @@ export class Scene {
     const actors: Actor[] = [];
     for (const [index, prop] of this.data.props.entries()) {
       const { kind, u, v, w, h, x, y, base } = prop;
+      if (kind === "signpost" && y < 500) {
+        continue;
+      }
       const outside =
         x > view.x + view.width ||
         x + w < view.x ||
@@ -1250,7 +1393,19 @@ export class Scene {
       }
       if (t === 0) {
         if (w * h > 7000 && walk.sheet === 0) {
-          outline(context, x - view.x, y - view.y, w, h);
+          context.globalAlpha = 0.42;
+          context.drawImage(
+            this.sketch,
+            u,
+            v,
+            w,
+            h,
+            Math.round(x - view.x),
+            Math.round(y - view.y),
+            w,
+            h
+          );
+          context.globalAlpha = 1;
         }
         continue;
       }
@@ -1272,6 +1427,10 @@ export class Scene {
           const from = isHit ? (this.kinds.get("idol-hit") ?? cut) : cut;
           const left = Math.round(x - view.x) + sway;
           const top = Math.round(y - view.y) - lift;
+          if (kind === "desk") {
+            this.drawWagon(target, left, top, still ? 0 : time);
+            return;
+          }
           if (!still && isPlant(kind)) {
             drawPlant(target, image, prop, left, top, time);
           } else {
@@ -1289,11 +1448,12 @@ export class Scene {
       });
     }
     this.addPeople(actors, walk, view, time, still);
+    this.addCritters(actors, view, time, still);
     this.addFamiliars(actors, walk, view, time, still);
     this.addHatchlings(actors, walk, view, time, still);
     this.addViews(actors, walk, view);
     this.addShowpiece(actors, play.onShow, view, time, still);
-    if (walk.hatch < 1) {
+    if (walk.distance < this.joinAt + 70) {
       this.addCandidates(actors, walk, view, time, still);
     }
     this.addWizard(actors, walk, play, view, time, still);
@@ -1426,6 +1586,69 @@ export class Scene {
     }
   }
 
+  /** Rabbits nibble in the meadow, and now and then a fox trots across. */
+  private addCritters(
+    actors: Actor[],
+    view: View,
+    time: number,
+    still: boolean
+  ) {
+    if (view.y > 760) {
+      return;
+    }
+    const add = (
+      row: number,
+      frame: number,
+      x: number,
+      y: number,
+      isLeft: boolean
+    ) => {
+      actors.push({
+        base: y,
+        draw: (context) => {
+          context.save();
+          context.translate(Math.round(x - view.x), Math.round(y - view.y));
+          if (isLeft) {
+            context.scale(-1, 1);
+          }
+          context.fillStyle = "rgba(20, 24, 40, 0.28)";
+          context.fillRect(-14, -1, 28, 2);
+          const { critters } = this.images;
+          context.drawImage(
+            critters,
+            frame * 64,
+            row * 48,
+            64,
+            48,
+            -32,
+            row === 0 ? -48 : -45,
+            64,
+            48
+          );
+          context.restore();
+        },
+      });
+    };
+    for (const [index, [x, y]] of RABBITS.entries()) {
+      const turn = still ? 0 : time / 3400 + index * 0.37;
+      const isBack = Math.floor(turn) % 2 === 1;
+      // Two hops at the end of every rest, there and back again.
+      const hop = clamp(((turn % 1) - 0.62) / 0.38) * 2;
+      const way = (isBack ? 2 - hop : hop) * 17;
+      add(1, Math.floor((hop % 1) * 6), x + way, y, isBack);
+    }
+    if (still) {
+      return;
+    }
+    for (const [index, y] of [318, 648].entries()) {
+      const turn = time / 13_000 + 0.9 + index * 0.5;
+      const isBack = Math.floor(turn) % 2 === 1;
+      const way = (turn % 1) * 1.5 * (this.data.width + 160) - 80;
+      const x = isBack ? this.data.width - way : way;
+      add(0, Math.floor(time / 85) % 6, x, y, isBack);
+    }
+  }
+
   /** The rest of the recipe, each one landing in its own puff of stars. */
   private addFamiliars(
     actors: Actor[],
@@ -1459,7 +1682,12 @@ export class Scene {
         }
       }
       const frame = still ? 0 : Math.floor(time / 190 + index * 1.7) % 4;
-      const lift = Math.round((1 - settle(t)) * 54);
+      const phase = time / 430 + index * 2;
+      const hover =
+        index === 0 || index === 5
+          ? 5 + Math.sin(phase) * 4
+          : Math.max(0, Math.sin(phase * 0.72) - 0.8) * 22;
+      const lift = Math.round((1 - settle(t)) * 54 + (still ? 0 : hover));
       const block = t < 0.6 && !still ? 2 ** Math.ceil((0.6 - t) * 5) : 1;
       actors.push({
         base: y,
@@ -1539,7 +1767,7 @@ export class Scene {
     for (const [index, [x, y]] of this.data.perches.entries()) {
       const born = clamp((walk.hatch - index * 0.07) / 0.3);
       const isKept = index === this.look.owl;
-      const gone = isKept ? 0 : clamp((walk.hatch - 0.72) / 0.2);
+      const gone = isKept ? 0 : clamp((walk.distance - this.joinAt) / 70);
       const light = BEAMS[index] ?? "";
       if (born < 1) {
         this.landed.delete(index);
@@ -1692,11 +1920,17 @@ export class Scene {
       goal = [x + Math.cos(angle) * 74, y - 62 + Math.sin(angle) * 30];
       isOnGround = false;
     }
-    if (walk.flight > 0 && play.clip !== "rest") {
+    if (walk.flight > 0 && play.clip === "rest") {
+      return { goal: [x + 56, y + 3] as Point, isOnGround: true };
+    }
+    if (walk.flight > 0) {
+      const loaded = play.clip === "carry";
       const angle = this.turns * Math.PI * 2;
       goal = [
-        x + 36 + Math.cos(angle) * 118,
-        y - 96 + Math.sin(angle) * 34 + Math.sin(angle * 2) * 8,
+        x + 36 + Math.cos(angle) * (loaded ? 86 : 118),
+        loaded
+          ? y - 48 + Math.sin(angle * 2) * 17
+          : y - 96 + Math.sin(angle) * 34 + Math.sin(angle * 2) * 8,
       ];
       isOnGround = false;
     }
@@ -1710,9 +1944,43 @@ export class Scene {
       this.turns += past / 5200;
     }
     const length = play.clip === "rest" ? 4 : 8;
-    const frame = play.frame ?? Math.floor(this.beat) % length;
+    const frame = play.frame ?? (still ? 4 : Math.floor(this.beat)) % length;
     this.shown.frame = frame % length;
     return frame % length;
+  }
+
+  private positionAction(
+    walk: Walk,
+    play: Play,
+    view: View,
+    still: boolean,
+    goal: Point
+  ) {
+    const action =
+      walk.flight > 0 &&
+      (play.clip === "dive" || play.clip === "blink" || play.clip === "ice");
+    if (action) {
+      const [x, y] = this.wizardBox;
+      const phase = (play.frame ?? (still ? 4 : this.beat)) % 8;
+      const reach = Math.min(88, view.width * 0.26);
+      const height = Math.min(84, view.height * 0.22);
+      // Keep the teleport discontinuous and the dive on a smooth diving arc.
+      if (play.clip === "blink") {
+        const side =
+          (phase >= 4 ? 1 : -1) *
+          (Math.floor(this.beat / 8) % 2 === 0 ? 1 : -1);
+        goal[0] = x + 28 + side * reach;
+        goal[1] = y - height * 0.65;
+      } else if (play.clip === "dive") {
+        const angle = (phase * Math.PI) / 4;
+        goal[0] = x + 24 - Math.sin(angle) * reach + (1 - Math.cos(angle)) * 19;
+        goal[1] = y - 6 - (height * (1 + Math.cos(angle))) / 2;
+      } else {
+        goal[0] = x + reach;
+        goal[1] = y - 12 - height * 0.38 * Math.sin((phase * Math.PI) / 8);
+      }
+    }
+    return action;
   }
 
   private addOwl(
@@ -1727,6 +1995,7 @@ export class Scene {
     this.birdAt = time;
     const clipFrame = this.playClip(play, past, still);
     const { goal, isOnGround } = this.owlGoal(walk, play, time, still);
+    const action = this.positionAction(walk, play, view, still, goal);
     const from = this.bird ?? goal;
     const isFar = Math.hypot(goal[0] - from[0], goal[1] - from[1]) > 420;
     const isDrill = walk.flight > 0 && play.clip !== "rest";
@@ -1734,9 +2003,12 @@ export class Scene {
     const isHeld = isDrill && play.frame !== null;
     const ease =
       still || isFar ? 1 : 1 - Math.exp(-past / (isDrill ? 90 : 170));
-    const next: Point = isHeld
-      ? from
-      : [mix(from[0], goal[0], ease), mix(from[1], goal[1], ease)];
+    let next: Point = goal;
+    if (!action) {
+      next = isHeld
+        ? from
+        : [mix(from[0], goal[0], ease), mix(from[1], goal[1], ease)];
+    }
     const drift = next[0] - from[0];
     if (Math.abs(drift) > 0.25) {
       this.isLeft = drift < 0;
@@ -1744,14 +2016,21 @@ export class Scene {
     this.bird = next;
     const gap = Math.hypot(goal[0] - next[0], goal[1] - next[1]);
     const isSitting = isOnGround && gap < 5;
-    const at = this.owlCell(walk, play, next, isSitting, clipFrame, time);
+    // Without motion it holds one pose, whenever the map is painted again.
+    const clock = still ? 0 : time;
+    const at = this.owlCell(walk, play, next, isSitting, clipFrame, clock);
     const isFlipped = !isSitting && this.isLeft;
     const [, groundY] = this.wizardBox;
     actors.push({
       base: at.base,
       draw: (context) => {
         const left = Math.round(at.x - view.x) - 32;
-        const top = Math.round(at.y - view.y) - 62;
+        const top =
+          Math.round(at.y - view.y) -
+          62 +
+          (walk.flight && play.clip === "rest"
+            ? Math.min(clipFrame, 4 - clipFrame)
+            : 0);
         if (!isSitting && walk.brew === 0) {
           const shade = Math.round(Math.max(at.y, groundY) - view.y);
           context.fillStyle = "rgba(12, 14, 30, 0.26)";
@@ -1786,6 +2065,14 @@ export class Scene {
           cell(this.owls(this.before), 0, line - top);
         }
         cell(this.owls(this.look), Math.max(0, line - top), BIRD);
+        if (walk.flight && play.clip === "rest" && isSitting) {
+          context.save();
+          context.font = "bold 10px monospace";
+          context.fillStyle = "#fff4bc";
+          context.fillText("z", left + 44, top + 22 - clipFrame);
+          context.fillText("Z", left + 51, top + 14 - clipFrame);
+          context.restore();
+        }
       },
     });
   }
@@ -1802,16 +2089,15 @@ export class Scene {
     const isAway = walk.lens > 0 || walk.brew > 0 || walk.flight > 0;
     const base = isAway ? this.wizardBox[1] + 90 : y + 40;
     if (isSitting) {
-      const frame = Math.floor(time / 230) % 4;
+      const frame = walk.flight > 0 ? clipFrame : Math.floor(time / 230) % 4;
       return { x, y, base: isAway ? base : y + 1, row: own, frame };
     }
     if (walk.flight > 0) {
-      const isCarrying = play.clip === "carry" && this.look.owl === 0;
       return {
         x,
         y,
         base,
-        row: isCarrying ? CARRY : own + 1,
+        row: clipRow(play.clip, this.look.owl),
         frame: clipFrame,
       };
     }

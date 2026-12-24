@@ -5,7 +5,7 @@ import {
   useStaticMotion,
 } from "@/features/product/ui/motion/motion-control";
 
-import { cuts, isMapOpen } from "./choices";
+import { cuts, mapTarget } from "./choices";
 import { DownloadButton } from "./download-button";
 import { Hoard, LOOT } from "./hoard";
 import { loadImage } from "./images";
@@ -19,17 +19,18 @@ export function Lair() {
   useEffect(() => {
     let isActive = true;
     const load = async () => {
-      const [cave, dragon, coins, props, ...items] = await Promise.all([
+      const [cave, dragon, coins, riches, props, ...items] = await Promise.all([
         loadImage("lair/cave"),
         loadImage("lair/dragon"),
         loadImage("lair/hoard"),
+        loadImage("lair/riches"),
         loadImage("props"),
         ...LOOT.map(async (name) => await loadImage(`items/${name}`)),
       ]);
       if (isActive) {
         setHoard(
           new Hoard(
-            { cave, dragon, coins, props, items },
+            { cave, dragon, coins, riches, props, items },
             (kind) => cuts.state[kind]
           )
         );
@@ -144,7 +145,7 @@ export function Lair() {
           <a href="#export">Export</a>
           <button
             onClick={() => {
-              isMapOpen.setState(() => true);
+              mapTarget.setState(() => true);
             }}
             type="button"
           >

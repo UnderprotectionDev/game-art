@@ -39,8 +39,8 @@ export function Grid() {
         repeat: -1,
         onUpdate: () => {
           setAt({
-            x: 50 + Math.sin(spot.turn) * 20,
-            y: 62 - Math.cos(spot.turn) * 20,
+            x: 50 + Math.sin(spot.turn) * 13,
+            y: 55 - Math.cos(spot.turn) * 10,
           });
         },
         scrollTrigger: {
@@ -88,7 +88,6 @@ export function Grid() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <span className="data">64 × 64</span>
       </header>
       <div
         className="stage"
@@ -99,35 +98,35 @@ export function Grid() {
       >
         <img
           alt="The owl as generated, with uneven pixels on a flat pink background"
+          draggable={false}
           height={384}
           src={ORIGINALS[owl]}
           width={384}
         />
         <div aria-hidden="true" className="stage-fixed checker">
-          <Sprite cell={64} row={owl * 2} scale={6} sheet="owls" />
+          <Sprite cell={64} row={owl * 2} scale={3} sheet="owls" />
         </div>
         <i aria-hidden="true" className="lens" />
       </div>
-      <div className="sizes">
+      <footer>
         <span className="checker">
           <Sprite cell={64} row={owl * 2} scale={1} sheet="owls" />
         </span>
-        <span className="checker">
-          <Sprite cell={64} row={owl * 2} scale={2} sheet="owls" />
-        </span>
         <div>
-          <p className="data">Generated at 1254 × 1254</p>
-          <Slider
-            aria-label="Lens position"
-            max={100}
-            min={0}
-            onValueChange={(value) => {
-              take({ x: [value].flat().at(0) ?? 50, y: 60 });
-            }}
-            value={[Math.round(at.x)]}
-          />
+          <p className="data">1254 × 1254 → 64 × 64</p>
+          {view === "Lens" ? (
+            <Slider
+              aria-label="Lens position"
+              max={100}
+              min={0}
+              onValueChange={(value) => {
+                take({ x: [value].flat().at(0) ?? 50, y: 60 });
+              }}
+              value={[Math.round(at.x)]}
+            />
+          ) : null}
         </div>
-      </div>
+      </footer>
     </div>
   );
 }

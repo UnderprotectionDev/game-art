@@ -1,7 +1,28 @@
+import type { BeatId } from "./beats";
 import type { PaletteId } from "./colour";
 import { createState, useShared } from "./state";
 
-export type Clip = "fly" | "carry" | "rest";
+export const clips = [
+  { id: "fly", name: "Fly", pose: 0 },
+  { id: "carry", name: "Carry", pose: 2 },
+  { id: "rest", name: "Rest", pose: 2 },
+  { id: "dive", name: "Dive", pose: 4 },
+  { id: "blink", name: "Blink", pose: 2 },
+  { id: "ice", name: "Ice cast", pose: 4 },
+] as const;
+export type Clip = (typeof clips)[number]["id"];
+
+/** Paired idle and flight rows, then one row per owl for each action. */
+export function clipRow(clip: Clip, owl: number) {
+  return {
+    rest: owl * 2,
+    fly: owl * 2 + 1,
+    carry: 8 + owl,
+    dive: 12 + owl,
+    blink: 16 + owl,
+    ice: 20 + owl,
+  }[clip];
+}
 
 /** How the world looks. The scroll sets it until the visitor does. */
 export interface Look {
@@ -28,9 +49,10 @@ export type SlotState = "Waiting" | "Running" | "Verified" | "Failed";
 export type SkinId = "brass" | "silver" | "jade";
 
 /** The asset on the pedestal: a kind in the prop atlas, or a figure. */
-export type OnShow =
-  | { kind: string }
-  | { sheet: "owls" | "people"; row: number };
+export interface OnShow {
+  sheet: "owls" | "exhibits";
+  row: number;
+}
 
 export interface Play {
   clip: Clip;
@@ -40,6 +62,9 @@ export interface Play {
   speed: number;
   /** Spell the wizard casts, by its slot in the action bar. */
   spell: number;
+  /** The map and both test grounds share one spell playback clock. */
+  spellFrame: number | null;
+  spellStart: number;
   /** View the wizard holds on the sundial; `null` keeps him turning. */
   facing: number | null;
   /** Whether the effect on test has lost its green edge. */
@@ -91,6 +116,8 @@ export const play = createState<Play>({
   frame: null,
   speed: 10,
   spell: 0,
+  spellFrame: null,
+  spellStart: 0,
   facing: null,
   isClean: true,
   skin: "brass",
@@ -120,7 +147,7 @@ export const cue = createState<{ id: number; act: number | "owl" }>({
 });
 /** Part of the kit that is pointed at in the list. */
 export const lit = createState<string | null>(null);
-export const isMapOpen = createState<boolean>(false);
+export const mapTarget = createState<boolean | BeatId>(false);
 /** The panels work; until then they are plain HTML. */
 export const isLive = createState<boolean>(false);
 
@@ -144,21 +171,11 @@ export function pick(next: Partial<Look>) {
   picked.setState((current) => ({ ...current, ...next }));
 }
 
-/** Walking on takes a try-out back, so the world keeps its own look. */
+/** The palette previews the village. Explicit owl edits travel with the owl. */
 export function leave(section: string) {
-  const { palette, feather, bag, ...rest } = picked.state;
+  const { palette, ...rest } = picked.state;
   if (section === "colours" && palette !== undefined) {
-    picked.setState(() => ({
-      ...rest,
-      ...(feather === undefined ? {} : { feather }),
-      ...(bag === undefined ? {} : { bag }),
-    }));
-  }
-  if (section === "change" && (feather !== undefined || bag !== undefined)) {
-    picked.setState(() => ({
-      ...rest,
-      ...(palette === undefined ? {} : { palette }),
-    }));
+    picked.setState(() => rest);
   }
 }
 

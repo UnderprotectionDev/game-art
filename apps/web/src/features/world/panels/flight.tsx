@@ -8,19 +8,12 @@ import {
 import { Pause, Play as PlayIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { change, play, shown, useLook } from "../choices";
-import type { Clip } from "../choices";
+import { change, clipRow, clips, play, shown, useLook } from "../choices";
 import { owlColours } from "../colour";
 import { Sprite } from "../sprite";
 import { useShared } from "../state";
 
-const clips: { id: Clip; name: string }[] = [
-  { id: "fly", name: "Fly" },
-  { id: "carry", name: "Carry" },
-  { id: "rest", name: "Rest" },
-];
-
-/** The clip editor's timeline, as wide as the screen. */
+/** The clip editor's timeline. */
 export function Flight() {
   const { clip, frame: held, speed } = useShared(play, (state) => state);
   const running = useShared(shown, ({ frame }) => frame);
@@ -33,9 +26,8 @@ export function Flight() {
     [owl, feather, bag]
   );
   const length = clip === "rest" ? 4 : 8;
-  const isCarrying = clip === "carry" && owl === 0;
-  const rows = { fly: owl * 2 + 1, carry: isCarrying ? 8 : owl * 2 + 1 };
-  const row = clip === "rest" ? owl * 2 : rows[clip];
+
+  const row = clipRow(clip, owl);
   const isPlaying = held === null;
   return (
     <div className="surface timeline">
@@ -51,6 +43,7 @@ export function Flight() {
           {isPlaying ? <Pause /> : <PlayIcon />}
         </Button>
         <ToggleGroup
+          className="clip-picker"
           aria-label="Clip"
           onValueChange={([next]) => {
             const known = clips.find(({ id }) => id === next);
@@ -60,8 +53,16 @@ export function Flight() {
           }}
           value={[clip]}
         >
-          {clips.map(({ id, name }) => (
+          {clips.map(({ id, name, pose }) => (
             <ToggleGroupItem key={id} value={id}>
+              <Sprite
+                sheet="owls"
+                cell={64}
+                column={pose}
+                row={clipRow(id, owl)}
+                scale={1}
+                recolour={recolour}
+              />
               {name}
             </ToggleGroupItem>
           ))}
@@ -87,7 +88,12 @@ export function Flight() {
           />
         </label>
       </header>
-      <div className="film" data-arrive="roll" data-length={length}>
+      <div
+        className="film"
+        data-clip={clip}
+        data-arrive="roll"
+        data-length={length}
+      >
         {Array.from({ length }, (_, index) => (
           <button
             aria-label={`Hold frame ${String(index + 1).padStart(2, "0")}`}
@@ -99,6 +105,11 @@ export function Flight() {
             }}
             type="button"
           >
+            {clip === "rest" ? (
+              <b aria-hidden="true" style={{ bottom: 58 + index * 4 }}>
+                z Z
+              </b>
+            ) : null}
             <code>{String(index + 1).padStart(2, "0")}</code>
             {hasSkin ? (
               <Sprite

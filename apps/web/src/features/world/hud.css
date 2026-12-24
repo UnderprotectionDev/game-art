@@ -147,21 +147,6 @@
     display: flex;
     gap: 2px;
   }
-  & button {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 72px;
-    height: 72px;
-    cursor: pointer;
-
-    &:hover {
-      filter: brightness(1.2);
-    }
-    &:active {
-      translate: 0 2px;
-    }
-  }
   & li {
     position: relative;
   }
@@ -178,6 +163,50 @@
       -2px 0 #14122e,
       0 2px #14122e,
       0 -2px #14122e;
+  }
+}
+.tray > ul button,
+.satchel > ul button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(1.2);
+  }
+  &:active {
+    translate: 0 2px;
+  }
+}
+/* The bag hangs from the map once the action bar is put away. */
+.satchel {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 14px;
+
+  & > ul {
+    zoom: 0.8;
+    animation: fit 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  & li {
+    position: relative;
+  }
+  & .slot-name {
+    top: 50%;
+    right: calc(100% + 6px);
+    bottom: auto;
+    left: auto;
+    translate: 0 -50%;
+  }
+  & .bag-window {
+    position: fixed;
+    zoom: 0.75;
+    top: calc((var(--bar) + 18px) / 0.75);
+    right: calc(250px / 0.75);
+    bottom: auto;
   }
 }
 .slot-name {
@@ -474,34 +503,55 @@
   position: fixed;
   top: calc(var(--bar) + 18px);
   left: calc(var(--edge) + var(--panel) + 28px);
-  width: 336px;
-  height: 112px;
+  width: 346px;
+  height: 118px;
   animation: swing 0.55s 0.15s cubic-bezier(0.25, 1.35, 0.5, 1) backwards;
 
-  & > i:not(.chrome) {
-    z-index: 1;
+  /* The dark of both slots, behind what is left in them. */
+  &::before {
+    content: "";
     position: absolute;
-    left: 112px;
-    width: 192px;
+    top: 30px;
+    left: 104px;
+    width: 208px;
+    height: 56px;
+    background: #14122e;
+  }
+  & > i:not(.chrome) {
+    position: absolute;
+    left: 106px;
+    width: 204px;
     transform-origin: 0 50%;
   }
   & .unit-life {
-    top: 30px;
+    top: 32px;
     height: 24px;
-    background: linear-gradient(#ff8f7a 34%, #e2433f 34% 74%, #a11f35 74%);
+    background:
+      repeating-linear-gradient(90deg, transparent 0 22px, #5c123055 22px 24px),
+      linear-gradient(
+        #ffc0a0 2px,
+        #ff7a68 2px 8px,
+        #e8413f 8px 16px,
+        #a81d3a 16px
+      );
     scale: 0.86 1;
   }
   & .unit-mana {
-    top: 66px;
+    top: 70px;
     height: 14px;
-    background: linear-gradient(#a5e2ff 40%, #3f93ea 40%);
+    background: linear-gradient(
+      #d4f6ff 2px,
+      #6cc4ff 2px 6px,
+      #3a7fe8 6px 10px,
+      #2a4fb4 10px
+    );
     scale: var(--mana, 1) 1;
   }
   & > span {
     z-index: 2;
     position: absolute;
-    top: 30px;
-    left: 120px;
+    top: 32px;
+    left: 116px;
     color: #fff;
     font-size: var(--text-data);
     font-weight: 600;
@@ -510,22 +560,20 @@
   }
   & > b {
     position: absolute;
-    bottom: 0;
-    left: 4px;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border: 2px solid #f0a63c;
-    background: #14122e;
-    font-size: var(--text-data);
-    font-weight: 600;
+    top: 89px;
+    left: 42px;
+    width: 26px;
+    color: #ffd98a;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
   }
 }
 .overlay .unit-face {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 9px;
+  left: 7px;
   border-radius: 50%;
 }
 .tracker {
@@ -572,11 +620,6 @@
   z-index: 2;
 }
 
-@media (max-width: 1599px) {
-  .tray li:is([data-icon="potion"], [data-icon="owl"]) {
-    display: none;
-  }
-}
 @media (max-width: 1420px), (max-height: 820px) {
   .dock > * {
     zoom: 0.75;
@@ -647,5 +690,47 @@
         zoom: 0.62;
       }
     }
+  }
+}
+
+.unit > strong {
+  position: absolute;
+  z-index: 2;
+  top: 32px;
+  right: 42px;
+  font: 600 12px/24px var(--font-mono);
+  text-shadow: 1px 2px #541327;
+  color: #fff7ce;
+}
+.tray li[data-key]::after {
+  right: 2px;
+  bottom: 1px;
+  background: #17142e;
+  border: 1px solid #d99741;
+  width: 19px;
+  text-align: center;
+  line-height: 18px;
+}
+@media (min-width: 1001px) {
+  .dock > * {
+    zoom: 0.74;
+  }
+  .overlay[data-stop="hud"] .bag-window {
+    zoom: 0.75;
+    right: 24px;
+    top: calc((var(--bar) + 18px) / 0.75);
+  }
+  .overlay[data-stop="hud"] .minimap {
+    zoom: 0.58;
+    right: 450px;
+  }
+}
+/* The spells are tried on the left, so the hero stands over them. */
+.overlay[data-stop="effects"] .unit {
+  left: var(--edge);
+}
+@media (max-width: 1420px), (max-height: 820px) {
+  .overlay[data-stop="effects"] .unit {
+    left: calc(var(--edge) / 0.75);
   }
 }

@@ -10,6 +10,7 @@ export default {
     "CLAUDE.md",
     "GLOSSARY.md",
     "**/routeTree.gen.ts",
+    "**/cn-tables.gen.ts",
     "**/out/**",
     "**/dist/**",
     "**/storybook-static/**",

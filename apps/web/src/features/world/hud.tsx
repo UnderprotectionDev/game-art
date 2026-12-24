@@ -13,7 +13,7 @@ import {
   cue,
   drink,
   here,
-  isMapOpen,
+  mapTarget,
   lit,
   manaAt,
   play,
@@ -28,7 +28,7 @@ import { useShared } from "./state";
 /** Every part of the kit, with its size in art pixels. */
 export const parts = [
   { id: "map", name: "Map frame", size: "112 × 112" },
-  { id: "unit", name: "Hero frame", size: "168 × 56" },
+  { id: "unit", name: "Hero frame", size: "173 × 59" },
   { id: "tracker", name: "Quest list", size: "9-slice" },
   { id: "bag", name: "Inventory", size: "9-slice" },
   { id: "life", name: "Life orb", size: "76 × 76" },
@@ -38,10 +38,10 @@ export const parts = [
 ] as const;
 
 export const spells = [
-  { name: "Star lance", icon: "star" },
-  { name: "Frost crown", icon: "frost" },
-  { name: "Lunar blade", icon: "moon" },
-  { name: "Ember burst", icon: "ember" },
+  { name: "Thunderclap", icon: "thunder" },
+  { name: "Briar maw", icon: "briar" },
+  { name: "Tidal surge", icon: "tide" },
+  { name: "Soul reaper", icon: "reaper" },
 ] as const;
 
 const LIQUIDS = {
@@ -145,14 +145,14 @@ function Slot({ icon, name, label, since = 0, isOn, onPress }: SlotProps) {
 
 function press(act: number | "owl") {
   if (act !== "owl") {
-    change({ spell: act });
+    change({ spell: act, spellFrame: null });
   }
   cue.setState(({ id }) => ({ id: id + 1, act }));
 }
 
-/** Number keys work like in a game once the bar was used; Escape ends it. */
+/** Number keys work while the bar is mounted; Escape ends it. */
 function useKeys() {
-  const isArmed = useRef(false);
+  const isArmed = useRef(true);
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
       const { target, key } = event;
@@ -196,7 +196,27 @@ function CastBar() {
   );
 }
 
-/** The action bar with its two orbs; it stays for the rest of the road. */
+/** What is left of the HUD on the open road: the bag, under the map. */
+export function Satchel() {
+  const isOpen = useShared(play, (state) => state.bag) ?? false;
+  return (
+    <section aria-label="Road bag" className="satchel">
+      <ul aria-label="Satchel" className="tray-slots">
+        <Slot
+          icon="bag"
+          isOn={isOpen}
+          name="Inventory"
+          onPress={() => {
+            change({ bag: !isOpen });
+          }}
+        />
+      </ul>
+      {isOpen ? <Inventory /> : null}
+    </section>
+  );
+}
+
+/** The action bar with its two orbs, while there is magic to cast. */
 export function Dock() {
   const root = useRef<HTMLElement>(null);
   const life = useRef<HTMLCanvasElement>(null);
@@ -288,7 +308,7 @@ export function Dock() {
             icon="map"
             name="World map"
             onPress={() => {
-              isMapOpen.setState(() => true);
+              mapTarget.setState(() => true);
             }}
           />
           <Slot
@@ -321,6 +341,7 @@ export function UnitFrame() {
       <i className="unit-mana" />
       <Chrome part="unit" />
       <span>Old wizard</span>
+      <strong>86 / 100</strong>
       <b>{level}</b>
     </div>
   );

@@ -33,6 +33,17 @@ async function pixels(page: Page) {
     );
 }
 
+/** The map once nothing on it moves any more. */
+async function settled(page: Page) {
+  let last = "";
+  await expect(async () => {
+    const before = last;
+    last = await pixels(page);
+    expect(last).toBe(before);
+  }).toPass({ intervals: [250] });
+  return last;
+}
+
 test("the scroll dyes the owl, and a click overrides it", async ({ page }) => {
   const errors = await open(page);
   await visit(page, "change");
@@ -52,11 +63,11 @@ test("a palette repaints the lane on the map", async ({ page }) => {
   const { length } = await pixels(page);
   expect(length).toBeGreaterThan(20_000);
   await visit(page, "colours");
-  const ember = page.getByRole("button", { name: "Ember 16" });
-  await expect(ember).toBeVisible();
+  const harvest = page.getByRole("button", { name: "Harvest" });
+  await expect(harvest).toBeVisible();
   const before = await pixels(page);
-  await ember.click();
-  await expect(ember).toHaveAttribute("aria-pressed", "true");
+  await harvest.click();
+  await expect(harvest).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => await pixels(page)).not.toBe(before);
 });
 
@@ -154,16 +165,41 @@ test("the page wears the HUD kit and its skills answer", async ({ page }) => {
   await expect(bar).toHaveCount(0);
   await visit(page, "hud");
   await expect(bar).toBeVisible();
-  const frost = bar.getByRole("button", { name: "Frost crown" });
-  await frost.click();
-  await expect(frost).toHaveAttribute("aria-pressed", "true");
+  const briar = bar.getByRole("button", { name: "Briar maw" });
+  await briar.click();
+  await expect(briar).toHaveAttribute("aria-pressed", "true");
   // The number keys follow once the bar was used.
   await page.keyboard.press("3");
   await expect(
-    bar.getByRole("button", { name: "Lunar blade" })
+    bar.getByRole("button", { name: "Tidal surge" })
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Take it off" }).click();
   await expect(bar).toHaveCount(0);
+});
+
+test("the HUD stays for the magic and then folds into a bag", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "hud");
+  const bar = page.getByRole("list", { name: "Action bar" });
+  const bag = page.getByRole("region", { name: "Inventory" });
+  await expect(bar.getByRole("button")).toHaveCount(8);
+  await expect(bag).toBeVisible();
+  await visit(page, "effects");
+  await expect(bar).toBeVisible();
+  await expect(page.locator(".unit")).toBeVisible();
+  await bar.getByRole("button", { name: "Inventory" }).click();
+  await expect(bag).toBeVisible();
+  await bar.getByRole("button", { name: "Inventory" }).click();
+  await visit(page, "library");
+  await expect(bar).toHaveCount(0);
+  await expect(bag).toHaveCount(0);
+  await page
+    .getByRole("list", { name: "Satchel" })
+    .getByRole("button", { name: "Inventory" })
+    .click();
+  await expect(bag).toBeVisible();
 });
 
 test("the inventory moves an item to another pocket", async ({ page }) => {
@@ -331,9 +367,18 @@ test("a piece on the export fleet tells its name and size", async ({
   // The fleet moves, so the pointer goes along it until it meets a piece.
   await expect(async () => {
     turn += 1;
-    await page.mouse.move(width * (0.5 + (turn % 5) * 0.1), height * 0.66);
+    await page.mouse.move(width * (0.45 + (turn % 5) * 0.075), height * 0.55);
     await expect(tag).toHaveText(/\d+ × \d+/u, { timeout: 200 });
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 10_000, intervals: [100, 150, 200] });
+});
+
+test("stationary cargo reports its original dimensions", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "export");
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(width * 0.49, height * 0.56);
+  await expect(page.locator(".piece-tag")).toHaveText(/Mimic chest52 × 53/u);
 });
 
 test("the lake takes land from the brush and loses it again", async ({
@@ -353,6 +398,10 @@ test("the lake takes land from the brush and loses it again", async ({
   await expect(count).toHaveText("4 tiles");
   await page.mouse.click(x, y);
   await expect(count).toHaveText("Open water");
+  await page.getByRole("button", { name: "Erase", exact: true }).click();
+  await page.mouse.click(x, y);
+  await expect(count).toHaveText("Open water");
+  await page.getByRole("button", { name: "Draw", exact: true }).click();
   // A stroke raises everything it passes.
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -360,6 +409,14 @@ test("the lake takes land from the brush and loses it again", async ({
   await page.mouse.move(x + 200, y);
   await page.mouse.up();
   await expect(count).toHaveText(/^(?:8|10) tiles$/u);
+  await page.getByRole("button", { name: "Erase", exact: true }).click();
+  await page.mouse.move(x - 70, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y);
+  await page.mouse.move(x + 100, y);
+  await page.mouse.move(x + 200, y);
+  await page.mouse.up();
+  await expect(count).toHaveText("Open water");
 });
 
 test("the page fits a phone and never scrolls sideways", async ({ page }) => {
@@ -418,4 +475,158 @@ test("the home page is accessible and readable without JavaScript", async ({
   } finally {
     await context.close();
   }
+});
+
+test("story links focus the matching map destination", async ({ page }) => {
+  await open(page);
+  await visit(page, "plan");
+  await page.getByRole("button", { name: "a flooded road" }).click();
+  const map = page.getByRole("dialog", { name: "World map" });
+  await expect(map.getByRole("link", { name: "Walk here" })).toHaveAttribute(
+    "href",
+    "#tiles"
+  );
+  await expect(map.locator('.pin[aria-pressed="true"]')).toBeInViewport();
+});
+
+test("the snow owl has its own delivery and resting frames", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "familiar");
+  await page.getByRole("button", { name: /^Snow owl/u }).click();
+  await visit(page, "flight");
+  const frames = page.locator("#flight .film button");
+  const read = async () =>
+    await frames
+      .first()
+      .locator("canvas")
+      .last()
+      .evaluate((node) =>
+        node instanceof HTMLCanvasElement ? node.toDataURL() : ""
+      );
+  await expect
+    .poll(async () => {
+      const url = await read();
+      return url.length;
+    })
+    .toBeGreaterThan(500);
+  const fly = await read();
+  await page.getByRole("button", { name: "Carry", exact: true }).click();
+  await expect.poll(read).not.toBe(fly);
+  await page.getByRole("button", { name: "Rest", exact: true }).click();
+  await expect(frames).toHaveCount(4);
+  await frames.last().click();
+  await expect(frames.last()).toHaveAttribute("data-running", "true");
+});
+
+test("the workshop preserves the original and the three new actions have distinct poses", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "change");
+  const workshop = page.locator("#change");
+  const read = async (selector: string) =>
+    await page
+      .locator(selector)
+      .evaluate((node) =>
+        node instanceof HTMLCanvasElement ? node.toDataURL() : ""
+      );
+  const original = "#change figure:first-child canvas";
+  const result = "#change figure:last-child canvas";
+  await expect
+    .poll(async () => {
+      const url = await read(original);
+      return url.length;
+    })
+    .toBeGreaterThan(500);
+  const before = await read(original);
+  await workshop.getByRole("button", { name: "Teal", exact: true }).click();
+  await expect.poll(async () => await read(result)).not.toBe(before);
+  const teal = await read(result);
+  await workshop.getByRole("button", { name: "Rose Satchel" }).click();
+  await expect.poll(async () => await read(result)).not.toBe(teal);
+  expect(await read(original)).toBe(before);
+  await workshop.getByRole("button", { name: "Reset" }).click();
+  await expect.poll(async () => await read(result)).toBe(before);
+  await visit(page, "flight");
+  const pose = "#flight .film button:nth-child(5) canvas:last-child";
+  const seen = new Set([await read(pose)]);
+  for (const name of ["Dive", "Blink", "Ice cast"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page
+      .locator("#flight")
+      .getByRole("button", { name, exact: true })
+      .click();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect.poll(async () => !seen.has(await read(pose))).toBe(true);
+    // oxlint-disable-next-line no-await-in-loop
+    seen.add(await read(pose));
+  }
+  expect(seen.size).toBe(4);
+});
+
+test("the opening road appears under the mouse and returns to grass", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page);
+  // At 3× zoom this patch is inside the road bend above the wizard.
+  const onRoad = async () =>
+    await page.locator(".map-back canvas").evaluate((canvas) => {
+      if (!(canvas instanceof HTMLCanvasElement)) {
+        return false;
+      }
+      const patchData = canvas
+        .getContext("2d")
+        ?.getImageData(350, 55, 30, 30).data;
+      if (!patchData) {
+        return false;
+      }
+      let earth = 0;
+      for (let i = 0; i < patchData.length; i += 4) {
+        if ((patchData[i] ?? 0) > (patchData[i + 1] ?? 0) + 20) {
+          earth += 1;
+        }
+      }
+      return earth > 450;
+    });
+  await expect.poll(onRoad).toBe(false);
+  await page.mouse.move(1104, 207);
+  await expect.poll(onRoad).toBe(true);
+  await page.mouse.move(30, 30);
+  await expect.poll(onRoad).toBe(false);
+});
+
+test("four new spell sheets and their held frames reach the arena", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "effects");
+  const panel = page.locator("#effects");
+  const pictures = new Set<string>();
+  for (const name of [
+    "Thunderclap",
+    "Briar maw",
+    "Tidal surge",
+    "Soul reaper",
+  ]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await panel.getByRole("button", { name, exact: true }).click();
+    // oxlint-disable-next-line no-await-in-loop
+    pictures.add(await settled(page));
+  }
+  expect(pictures.size).toBe(4);
+  const peak = await settled(page);
+  const first = panel.getByRole("button", {
+    name: "Hold frame 1",
+    exact: true,
+  });
+  await first.click();
+  await expect.poll(async () => await pixels(page)).not.toBe(peak);
+  await first.click();
+  await expect.poll(async () => await pixels(page)).toBe(peak);
 });

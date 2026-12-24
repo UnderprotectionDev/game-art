@@ -15,15 +15,15 @@ import { change, play } from "../choices";
 import { spells } from "../hud";
 import { fringed, loadImage } from "../images";
 import type { Picture } from "../images";
-import { VFX, VFX_FRAMES } from "../scene";
+import { spellFrame, VFX, VFX_FRAMES } from "../scene";
 import { useShared } from "../state";
 
 /** Each ground gets this much of the picture, in art pixels. */
-const GROUND = 132;
-const TALL = 130;
+const GROUND = 148;
+const TALL = 148;
 /** A frame starts above the ground it stands on. */
 const LEFT = (GROUND - VFX) / 2;
-const TOP = TALL - VFX + 14;
+const TOP = (TALL - VFX) / 2;
 
 interface Art {
   clean: Picture;
@@ -126,8 +126,8 @@ export function Effects() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const strip = useRef<HTMLUListElement>(null);
   const art = useArt();
-  const [wipe, setWipe] = useState(60);
-  const [held, setHeld] = useState<number | null>(null);
+  const [wipe, setWipe] = useState(100);
+  const held = useShared(play, (state) => state.spellFrame);
   const row = useShared(play, (state) => state.spell);
   const isStill = useStaticMotion();
   const paint = (frame: number) => {
@@ -144,14 +144,14 @@ export function Effects() {
   };
   useFrameLoop(
     (time) => {
-      paint(held ?? Math.floor(time / 95) % VFX_FRAMES);
+      paint(spellFrame(play.state, time, false));
       return true;
     },
     { target: canvas, enabled: art !== null }
   );
   useEffect(() => {
     if (isStill) {
-      paint(held ?? 4);
+      paint(spellFrame(play.state, 0, true));
     }
   });
   return (
@@ -161,7 +161,11 @@ export function Effects() {
         onValueChange={([next]) => {
           const index = spells.findIndex(({ name }) => name === next);
           if (index !== -1) {
-            change({ spell: index });
+            change({
+              spell: index,
+              spellFrame: null,
+              spellStart: performance.now(),
+            });
           }
         }}
         value={[spells[row]?.name ?? ""]}
@@ -194,7 +198,7 @@ export function Effects() {
               aria-label={`Hold frame ${frame + 1}`}
               aria-pressed={held === frame}
               onClick={() => {
-                setHeld(held === frame ? null : frame);
+                change({ spellFrame: held === frame ? null : frame });
               }}
               type="button"
             >

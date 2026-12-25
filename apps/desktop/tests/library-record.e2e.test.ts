@@ -222,6 +222,11 @@ test("reopens an approved variant's saved AI Record and verified reference offli
   const reopened = await launch();
   try {
     const page = await openProject(reopened, moved);
+    // A reopened window is fitted to the display, and small CI displays
+    // would otherwise get the narrow layout.
+    await reopened.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
+    });
     const inspector = page.getByRole("complementary", {
       name: "Selected result",
     });

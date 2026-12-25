@@ -434,6 +434,10 @@ test("the home page is accessible and readable without JavaScript", async ({
   baseURL,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // Fifteen axe scans run close to the default 30 seconds on CI runners.
+  test.setTimeout(90_000);
+
   await open(page);
   for (const id of [
     "",

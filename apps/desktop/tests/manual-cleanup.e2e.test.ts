@@ -659,7 +659,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         bottom,
         x,
         reentryX: x + 60,
-        hiddenY: Math.floor(((bottom - image.top) * 1254) / image.height),
+        // The first fully hidden row. At 1x scale the pane edge can cross a
+        // row, and a partly visible row is erasable.
+        hiddenY: Math.ceil(((bottom - image.top) * 1254) / image.height),
         startX: Math.floor(((x - image.left) * 1254) / image.width),
       };
     });

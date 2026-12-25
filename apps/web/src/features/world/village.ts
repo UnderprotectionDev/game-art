@@ -370,6 +370,11 @@ export class Village {
     return this.rows;
   }
 
+  /** Whether a row of the map changes with the palette. */
+  public holds(y: number) {
+    return y >= this.rows.top && y <= this.rows.top + this.rows.height;
+  }
+
   private static key({ u, v }: { u: number; v: number }, coat: Coat) {
     return `${u}/${v}/${coat}`;
   }

@@ -219,7 +219,7 @@ function CastBar() {
 function useRefusal(root: RefObject<HTMLElement | null>) {
   const isStill = useStaticMotion();
   useEffect(() => {
-    const { unsubscribe } = refused.subscribe(({ spell }) => {
+    const subscription = refused.subscribe(({ spell }) => {
       const slot = root.current?.querySelectorAll(".tray-spells li")[spell];
       if (!isStill) {
         slot?.animate(
@@ -228,7 +228,9 @@ function useRefusal(root: RefObject<HTMLElement | null>) {
         );
       }
     });
-    return unsubscribe;
+    return () => {
+      subscription.unsubscribe();
+    };
   }, [root, isStill]);
 }
 

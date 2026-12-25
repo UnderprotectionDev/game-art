@@ -97,7 +97,7 @@ export function Loader({
           loadImage("loader"),
           loadImage("loader-sky"),
         ]);
-        const next = new LoaderScene(sheet, sky);
+        const next = await LoaderScene.of(sheet, sky);
         setScene(next);
         setIsReady(true);
         next.learn(await loadImage("vfx"));

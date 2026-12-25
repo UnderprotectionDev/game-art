@@ -37,21 +37,18 @@ function useStage(): Stage {
     if (thrownAt === null) {
       return () => null;
     }
-    const timers = [
-      window.setTimeout(() => {
-        setReached({ at: thrownAt, stage: "ash" });
-      }, FIRE.ash),
-      window.setTimeout(
-        () => {
-          setReached({ at: thrownAt, stage: "back" });
-        },
-        FIRE.back + RELIGHT * LATEST
-      ),
-    ];
+    const ash = window.setTimeout(() => {
+      setReached({ at: thrownAt, stage: "ash" });
+    }, FIRE.ash);
+    const back = window.setTimeout(
+      () => {
+        setReached({ at: thrownAt, stage: "back" });
+      },
+      FIRE.back + RELIGHT * LATEST
+    );
     return () => {
-      for (const timer of timers) {
-        window.clearTimeout(timer);
-      }
+      window.clearTimeout(ash);
+      window.clearTimeout(back);
     };
   }, [thrownAt]);
   if (thrownAt === null) {

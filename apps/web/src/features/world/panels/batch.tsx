@@ -120,7 +120,7 @@ function Row({ family }: { family: number }) {
 /** What the visitor just clicked on the square, over its head. */
 function NameTag() {
   const piece = useShared(tag, (state) => state);
-  if (!piece) {
+  if (!piece || typeof document === "undefined") {
     return null;
   }
   return createPortal(

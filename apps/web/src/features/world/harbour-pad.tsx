@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -190,11 +190,15 @@ function Opening({ walk }: { walk: Element }) {
   );
 }
 
+const still = () => () => null;
+const findWalk = () => document.querySelector(".walk");
+const nowhere = () => null;
+
 /** The gate works while it is there; leaving it hands the game back. */
 export function HarbourPad() {
   const isRisen = useShared(isUp, (state) => state);
   const isHere = useShared(here, (state) => state === "export");
-  // Nobody is here on the server, so the page is there from now on.
-  const walk = isHere && isRisen ? document.querySelector(".walk") : null;
-  return walk && <Opening walk={walk} />;
+  // The written page knows no elements yet, so the pad waits for the browser.
+  const walk = useSyncExternalStore(still, findWalk, nowhere);
+  return isHere && isRisen && walk && <Opening walk={walk} />;
 }

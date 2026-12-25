@@ -119,10 +119,15 @@ export class LoaderScene {
   /** Health the bar still shows; it follows the blows a little later. */
   private shown = 1;
 
-  public constructor(sheet: Picture, sky: Picture) {
-    this.day = { sheet, sky };
-    this.night = { sheet: inked(sheet), sky: inked(sky) };
-    this.fight = new LoaderFight(sheet);
+  private constructor(day: Paint, night: Paint) {
+    this.day = day;
+    this.night = night;
+    this.fight = new LoaderFight(day.sheet);
+  }
+
+  public static async of(sheet: Picture, sky: Picture) {
+    const night = { sheet: await inked(sheet), sky: await inked(sky) };
+    return new LoaderScene({ sheet, sky }, night);
   }
 
   /** The spells of the arena may come later than the rest. */

@@ -94,10 +94,12 @@ export function Jobs() {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const walk = root.current?.closest(".walk");
-    const { unsubscribe } = isTouchable.subscribe((isNear) => {
+    const subscription = isTouchable.subscribe((isNear) => {
       walk?.toggleAttribute("data-touch", isNear);
     });
-    return unsubscribe;
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
   const running = slots.filter((state) => state === "Running").length;
   const line =

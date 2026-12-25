@@ -6,7 +6,6 @@ import { land } from "./land";
 import { conjure } from "./magic";
 import { spend } from "./mana";
 import { glass } from "./ridge-state";
-import { createRoute } from "./route";
 import type { Point } from "./route";
 import type { Scene } from "./scene";
 import { watchArchive } from "./watch-archive";
@@ -44,10 +43,9 @@ function cast(scene: Scene, at: Point, time: number) {
   }
 }
 
-/** What the visitor can do on the map. It loads beside the scene. */
+/** What the visitor can do on the map. It loads with the stops. */
 export const hands = {
   cast,
-  createRoute,
   follow,
   lakeSpot,
   practise,

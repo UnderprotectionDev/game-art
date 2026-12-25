@@ -1,4 +1,5 @@
 import { noise } from "./draw";
+import { breathe } from "./images";
 import type { Picture } from "./images";
 
 type Context = CanvasRenderingContext2D;
@@ -31,29 +32,37 @@ function sheetOf(width: number, height: number) {
   return canvas;
 }
 
-/** The same picture without its colours. */
-export function inked(image: Picture): Picture {
+/** Rows that lose their colours in one task. */
+const BAND = 96;
+
+/** The same picture without its colours, made in short tasks. */
+export async function inked(image: Picture): Promise<Picture> {
   const canvas = sheetOf(image.width, image.height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) {
     return image;
   }
   context.drawImage(image, 0, 0);
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const { data } = pixels;
-  for (let at = 0; at < data.length; at += 4) {
-    const light =
-      ((data[at] ?? 0) * 0.3 +
-        (data[at + 1] ?? 0) * 0.59 +
-        (data[at + 2] ?? 0) * 0.11) /
-      256;
-    const [red = 0, green = 0, blue = 0] =
-      INK[Math.floor(light ** 1.25 * INK.length)] ?? [];
-    data[at] = red;
-    data[at + 1] = green;
-    data[at + 2] = blue;
+  for (let top = 0; top < canvas.height; top += BAND) {
+    const rows = Math.min(BAND, canvas.height - top);
+    const pixels = context.getImageData(0, top, canvas.width, rows);
+    const { data } = pixels;
+    for (let at = 0; at < data.length; at += 4) {
+      const light =
+        ((data[at] ?? 0) * 0.3 +
+          (data[at + 1] ?? 0) * 0.59 +
+          (data[at + 2] ?? 0) * 0.11) /
+        256;
+      const [red = 0, green = 0, blue = 0] =
+        INK[Math.floor(light ** 1.25 * INK.length)] ?? [];
+      data[at] = red;
+      data[at + 1] = green;
+      data[at + 2] = blue;
+    }
+    context.putImageData(pixels, 0, top);
+    // oxlint-disable-next-line no-await-in-loop -- The browser draws in between.
+    await breathe();
   }
-  context.putImageData(pixels, 0, 0);
   return canvas;
 }
 

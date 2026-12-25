@@ -6,34 +6,24 @@ import {
   drawWater,
   findWater,
 } from "./ambient";
-import { Archive } from "./archive";
-import { spotAt } from "./archive-state";
 import type { BeatId } from "./beats";
 import { Bridge } from "./bridge";
 import { Camp } from "./camp";
 import { Cats, paintPaws } from "./cats";
 import { currentLook, plotted } from "./choices";
 import type { Cut, Look, Play, Shown } from "./choices";
-import { Chosen } from "./chosen";
 import { brewColours, owlColours } from "./colour";
-import { figureAt, isCourt, ringOf } from "./court-state";
 import { DIPS, INKS } from "./dips";
 import { CELL, disc, drawCell, noise } from "./draw";
 import type { View } from "./draw";
-import { drawGlow, Dresser } from "./dresser";
 import { Effects } from "./effects";
 import { drawEntrance, entranceActors } from "./entrance";
-import { Foundry } from "./foundry";
-import { GROUND } from "./foundry-art";
-import { Harbour } from "./harbour";
 import { loadImage } from "./images";
 import type { Picture } from "./images";
-import { InkWave } from "./ink-wave";
-import { brush, Lake, land as painted } from "./land";
+import type { openStops, Stops } from "./late";
 import { Meadow } from "./meadow";
 import { SEAM } from "./meadow-front";
 import type { HamletData } from "./meadow-hamlet";
-import { Oasis, owlSpot } from "./oasis";
 import {
   dressSheet,
   drawDressed,
@@ -44,28 +34,15 @@ import {
   trail,
 } from "./outfits";
 import { BIRD } from "./owl-clips";
-import { OwlFlight, placeOwl, skyPlace } from "./owl-flight";
 import type { OwlNow } from "./owl-flight";
 import { Wings } from "./owl-wings";
 import type { Pose } from "./owl-wings";
-import { Owlery } from "./owlery";
-import { propColours } from "./palettes";
 import type { PaletteId } from "./palettes";
 import { fringed, repaint, sketched } from "./repaint";
-import { Mirror } from "./ridge";
 import type { Ridge } from "./ridge";
 import type { Point, Route, WorldData } from "./route";
-import {
-  drawGroundSeason,
-  drawSeason,
-  drawWindows,
-  windowsOf,
-} from "./seasons";
 import type { Lit } from "./seasons";
 import { Strikes } from "./strikes";
-import { SunCourt } from "./sun-court";
-import { Village } from "./village";
-import { landAt, Voyage } from "./voyage";
 import {
   drawLeaves,
   drawPlant,
@@ -75,7 +52,6 @@ import {
   leavesOf,
 } from "./wind";
 import type { Skirt, Tree } from "./wind";
-import { keepsLight, Works } from "./works";
 
 /** Everything the scroll timeline drives. */
 export interface Walk {
@@ -277,11 +253,11 @@ const SANDS = new Set([
 ]);
 
 /** Pieces of the baked map that newer scenes stand in for. */
-const isReplaced = (kind: string, y: number) =>
+const isReplaced = (kind: string, y: number, stops: Stops | null) =>
   (kind === "signpost" && y < 500) ||
   (kind === "perch" && y < 1500) ||
   Camp.isMine(kind, y) ||
-  Foundry.isMine(kind, y) ||
+  stops?.Foundry.isMine(kind, y) === true ||
   isCleared(kind, y) ||
   (SANDS.has(kind) && y > 2680 && y < 3180) ||
   kind === "scry";
@@ -300,15 +276,18 @@ function walkRow(heading: number) {
   return rows[eighth] ?? 0;
 }
 
+// The route is laid out right before the scene, so it comes in the same file.
+export { createRoute } from "./route";
+
 export class Scene {
+  /** The stops down the road; the first screen does without their code. */
+  private stops: Stops | null = null;
   private readonly data: WorldData;
   private readonly images: SceneImages;
   private readonly route: Route;
   private readonly treed = new Map<PaletteId, Picture>();
-  private readonly village: Village;
-  private readonly wave: InkWave;
   /** Lamps and windows of the village, lit at night. */
-  private readonly glass: Lit[];
+  private glass: Lit[] = [];
   private readonly grass: Grass;
   /** What the map will hold, as an outline on the empty field. */
   private readonly sketch: Picture;
@@ -319,31 +298,19 @@ export class Scene {
   private last = 0;
   private movedAt = -1000;
   private uphill = false;
-  private readonly harbour = new Harbour();
-  private readonly voyage = new Voyage();
-  private readonly mirror = new Mirror();
-  private readonly dresser = new Dresser();
   private isInside = false;
   private wornAt = -Infinity;
   /** When the outfit in the air touches the owl. */
   private landsAt = Infinity;
-  private readonly archive = new Archive();
-  private readonly foundry = new Foundry();
-  private readonly owlery: Owlery;
-  private readonly chosen: Chosen;
   private readonly cats: Cats;
-  private readonly works = new Works();
-  private readonly lights: Point[];
+  private lights: Point[];
   private readonly camp = new Camp();
-  private readonly court = new SunCourt();
-  private readonly oasis = new Oasis();
   private readonly bridge = new Bridge();
   /** Model on the map table under the pointer. */
   private modelled: BeatId | null = null;
   private readonly paws: Picture;
   private strokedAt = -Infinity;
   private readonly meadow: Meadow;
-  private readonly lake = new Lake();
   private shapes: Picture | null = null;
   public readonly effects = new Effects();
   public readonly strikes = new Strikes();
@@ -365,8 +332,7 @@ export class Scene {
   private bird: Point | null = null;
   private birdAt = 0;
   private isLeft = false;
-  /** The clip on the timeline, and how the owl flies it. */
-  private readonly flight = new OwlFlight();
+  /** How the owl flies the clip on the timeline. */
   private flying: OwlNow = {
     clip: "fly",
     frame: 0,
@@ -406,7 +372,7 @@ export class Scene {
     this.images = images;
     this.route = route;
     this.grass = new Grass(images.growth);
-    this.lights = data.lights.filter(keepsLight);
+    this.lights = data.lights;
     this.sketch = sketched(images.props);
     const road = data.road.filter(([, y]) => y > 640 && y < 1560);
     this.cats = new Cats((y) => {
@@ -414,17 +380,7 @@ export class Scene {
       return point?.[0] ?? 0;
     });
     this.paws = paintPaws(images.spill);
-    this.owlery = new Owlery(data.perches);
-    this.chosen = new Chosen(data.perches);
     this.meadow = new Meadow(images, data, hamlet);
-    this.village = new Village(data, images.props);
-    const { top, height } = this.village.band;
-    this.glass = [
-      ...data.lights
-        .filter(([, y]) => y > top && y < top + height)
-        .map(([x, y]): Lit => [x, y, y]),
-      ...windowsOf(data.props),
-    ];
     for (const skirt of data.skirts) {
       (this.skirts[skirt[0]] ??= []).push(skirt);
     }
@@ -444,7 +400,6 @@ export class Scene {
     for (const { kind, ...cut } of data.spare) {
       this.kinds.set(kind, { ...cut, x: 0, y: 0 });
     }
-    this.wave = new InkWave(this.well());
     for (const [kind, dx, dy] of [
       ["ink-shop", 84, 6],
       ["ink-shop-2", 46, 6],
@@ -461,8 +416,23 @@ export class Scene {
     }
   }
 
+  /** Sets up the stops down the road, once their code is here. */
+  public open(make: typeof openStops) {
+    const { data } = this;
+    const stops = make(data, this.images.props, this.well());
+    const { top, height } = stops.village.band;
+    this.glass = [
+      ...data.lights
+        .filter(([, y]) => y > top && y < top + height)
+        .map(([x, y]): Lit => [x, y, y]),
+      ...stops.windowsOf(data.props),
+    ];
+    this.lights = data.lights.filter(stops.keepsLight);
+    this.stops = stops;
+  }
+
   public get cuts(): Record<string, Cut> {
-    const { tree } = this.village;
+    const tree = this.stops?.village.tree;
     const known = Object.fromEntries<Cut>(this.kinds);
     return tree ? { ...known, "lane-fir": tree } : known;
   }
@@ -472,19 +442,23 @@ export class Scene {
    * @yields {void} After every band, so the caller can wait for a free frame.
    */
   public *prepare() {
-    this.harbour.load();
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    stops.harbour.load();
     this.strikes.load();
-    this.voyage.load();
-    this.mirror.load();
-    this.dresser.load();
+    stops.voyage.load();
+    stops.mirror.load();
+    stops.dresser.load();
     // oxlint-disable-next-line promise/prefer-await-to-then -- The owl stays undressed.
     openWardrobe().catch(() => null);
-    this.archive.load();
-    this.foundry.load();
-    this.chosen.load();
-    this.court.load(this.images.ground);
-    this.oasis.load();
-    this.works.load();
+    stops.archive.load();
+    stops.foundry.load();
+    stops.chosen.load();
+    stops.court.load(this.images.ground);
+    stops.oasis.load();
+    stops.works.load();
     const loadLand = async () => {
       this.shapes = await loadImage("land");
     };
@@ -494,7 +468,7 @@ export class Scene {
     yield;
     for (const palette of INKS) {
       if (palette) {
-        yield* this.village.prepare(palette, this.images);
+        yield* stops.village.prepare(palette, this.images);
       }
     }
     for (const feather of DIPS) {
@@ -509,7 +483,11 @@ export class Scene {
     view: View,
     time: number
   ) {
-    const { village, wave } = this;
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    const { village, wave } = stops;
     const { band } = village;
     if (view.y > band.top + band.height || view.y + view.height < band.top) {
       return;
@@ -521,7 +499,7 @@ export class Scene {
       }
       const lane = village.lane(palette, this.images);
       Scene.drawGround(context, lane, view, undefined, band.top);
-      drawGroundSeason(context, palette, view, time);
+      stops.drawGroundSeason(context, palette, view, time);
     };
     if (wave.isOver(time, band.height * 1.2)) {
       if (this.look.palette !== null) {
@@ -551,15 +529,16 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
     const { palette } = this.look;
-    if (id !== "lane" || palette === null) {
+    if (!stops || id !== "lane" || palette === null) {
       if (!still) {
         drawAir(front, id, depth * (1 - walk.sheet), view, time);
       }
       return;
     }
     // The season comes once its ink has run over the village.
-    if (walk.sheet > 0 || !(still || this.wave.isOver(time, 260))) {
+    if (walk.sheet > 0 || !(still || stops.wave.isOver(time, 260))) {
       return;
     }
     if (palette === "moon") {
@@ -567,11 +546,11 @@ export class Scene {
       const lit = still
         ? this.glass
         : this.glass.filter((light) => walk.front > light[2] + 140);
-      drawWindows([back, front], lit, view, still ? 0 : time);
+      stops.drawWindows([back, front], lit, view, still ? 0 : time);
     }
     if (!still) {
       front.globalAlpha = depth;
-      drawSeason(front, palette, view, time);
+      stops.drawSeason(front, palette, view, time);
       front.globalAlpha = 1;
     }
   }
@@ -646,10 +625,11 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    if (!this.shapes) {
+    const { shapes, stops } = this;
+    if (!shapes || !stops) {
       return;
     }
-    const { shapes, lake } = this;
+    const { brush, lake, painted } = stops;
     const changed = lake.draw(
       context,
       shapes,
@@ -669,7 +649,7 @@ export class Scene {
       });
     }
     if (brush.state) {
-      Lake.drawBrush(context, shapes, view, brush.state);
+      stops.Lake.drawBrush(context, shapes, view, brush.state);
     }
   }
 
@@ -687,19 +667,20 @@ export class Scene {
 
   /** The palette a place of the lane wears right now. */
   private inkAt(x: number, y: number, time: number) {
-    return (this.wave.has([x, y], time) ? this.look : this.before).palette;
+    const { stops } = this;
+    return stops?.wave.has([x, y], time) === false
+      ? this.before.palette
+      : this.look.palette;
   }
 
   /** The grass sheet for a place: the lane grows in its palette. */
   private bladesAt(x: number, y: number, time: number) {
-    const { top, height } = this.village.band;
-    if (y < top || y > top + height) {
-      return this.images.blades;
-    }
-    const palette = this.inkAt(x, y, time);
-    return palette === null
+    const { stops } = this;
+    const palette =
+      stops?.village.holds(y) === true ? this.inkAt(x, y, time) : null;
+    return stops === null || palette === null
       ? this.images.blades
-      : this.village.lane(palette, this.images).blades;
+      : stops.village.lane(palette, this.images).blades;
   }
 
   /** The sheet in the feathers of a look, without the outfit. */
@@ -744,10 +725,11 @@ export class Scene {
 
   /** Top-left corner of the camera, in world pixels. */
   public camera(walk: Walk, width: number, height: number, rise: number): View {
+    const { stops } = this;
     const { x, y } = this.route.at(walk.distance);
     const near = 1.4 - Math.abs(walk.distance - this.worksAt) / 200;
     const base: Point = [x - width * walk.focus, y - height * rise];
-    const [left, top] = this.works.frame(base, near, width, height);
+    const [left, top] = stops?.works.frame(base, near, width, height) ?? base;
     return {
       width,
       height,
@@ -798,54 +780,18 @@ export class Scene {
       still || roadY >= (this.data.stops[1]?.[1] ?? 0) ? undefined : walk.front;
     Scene.drawGround(back, this.images, view, reveal);
     this.drawLane(back, view, time);
-    this.cats.watch(this.pointed(view), time);
-    if (!still) {
-      this.cats.step(time, view);
-    }
-    if (still || walk.front > 850) {
-      drawEntrance(back, this.images.spill, view);
-      this.cats.drawPrints(back, this.paws, view, time);
-      Owlery.drawShade(back, this.images.owlery, view);
-    }
-    this.archive.drawShade(back, view, walk.front, still);
-    this.foundry.drawShade(back, view, walk.front, still);
-    const sands = this.sands(walk, play, view, time, still);
-    this.court.follow(sands, this.effects);
-    this.court.drawFloor(back, sands);
-    this.oasis.drawShade(back, sands);
-    const opening = this.opening(walk, view, time, still);
-    if (this.meadow.step(opening)) {
-      this.castAt = time;
-    }
-    this.meadow.drawBelow(back, opening);
-    this.drawGrass(back, walk, view, time, still);
-    this.meadow.drawPicture(back, opening);
-    if (view.y < SEAM) {
-      // The grass below the picture hangs over its last rows.
-      this.drawGrass(back, walk, view, time, still, [SEAM, SEAM + 24]);
-    }
-    this.works.drawShade(back, view);
-    if (!still) {
-      drawWater(back, this.water, view, walk.front, time);
-    }
+    this.drawFloor(back, walk, play, view, time, still);
     this.drawCrossing(back, view, still ? 0 : time, reveal);
     this.drawLand(back, view, time, still);
     if (walk.sheet < 1) {
       this.drawStanding(front, walk, play, view, time, still);
     }
     if (!still && walk.sheet === 0) {
-      drawLeaves(front, this.trees, view, walk.front, time);
-      if (Works.isOutside(view)) {
-        drawSmoke(front, this.chimneys, view, walk.front, time);
-      }
-      drawClouds([back, front], view, time);
-      if (region.id === "meadow" || region.id === "garden") {
-        drawButterflies(front, view, walk.front, this.data.width, time);
-      }
+      this.drawWeather(back, front, walk, view, time);
     }
     this.shown.piece = null;
-    if (walk.sheet > 0) {
-      const piece = this.harbour.draw({
+    if (this.stops && walk.sheet > 0) {
+      const piece = this.stops.harbour.draw({
         back,
         front,
         view,
@@ -865,6 +811,69 @@ export class Scene {
     this.drawVoyage(front, walk, play, view, time, still);
   }
 
+  /** Shadows, prints and everything flat on the ground, below the figures. */
+  private drawFloor(
+    back: CanvasRenderingContext2D,
+    walk: Walk,
+    play: Play,
+    view: View,
+    time: number,
+    still: boolean
+  ) {
+    const { stops } = this;
+    this.cats.watch(this.pointed(view), time);
+    if (!still) {
+      this.cats.step(time, view);
+    }
+    if (still || walk.front > 850) {
+      drawEntrance(back, this.images.spill, view);
+      this.cats.drawPrints(back, this.paws, view, time);
+      stops?.Owlery.drawShade(back, this.images.owlery, view);
+    }
+    stops?.archive.drawShade(back, view, walk.front, still);
+    stops?.foundry.drawShade(back, view, walk.front, still);
+    if (stops) {
+      const sands = this.sands(stops, walk, play, view, time, still);
+      stops.court.follow(sands, this.effects);
+      stops.court.drawFloor(back, sands);
+      stops.oasis.drawShade(back, sands);
+    }
+    const opening = this.opening(walk, view, time, still);
+    if (this.meadow.step(opening)) {
+      this.castAt = time;
+    }
+    this.meadow.drawBelow(back, opening);
+    this.drawGrass(back, walk, view, time, still);
+    this.meadow.drawPicture(back, opening);
+    if (view.y < SEAM) {
+      // The grass below the picture hangs over its last rows.
+      this.drawGrass(back, walk, view, time, still, [SEAM, SEAM + 24]);
+    }
+    stops?.works.drawShade(back, view);
+    if (!still) {
+      drawWater(back, this.water, view, walk.front, time);
+    }
+  }
+
+  /** Leaves, smoke, clouds and butterflies over the figures. */
+  private drawWeather(
+    back: CanvasRenderingContext2D,
+    front: CanvasRenderingContext2D,
+    walk: Walk,
+    view: View,
+    time: number
+  ) {
+    const { stops } = this;
+    drawLeaves(front, this.trees, view, walk.front, time);
+    if (stops?.Works.isOutside(view) !== false) {
+      drawSmoke(front, this.chimneys, view, walk.front, time);
+    }
+    drawClouds([back, front], view, time);
+    if (this.shown.zone === "meadow" || this.shown.zone === "garden") {
+      drawButterflies(front, view, walk.front, this.data.width, time);
+    }
+  }
+
   /** What the meadow of the first screen needs to know of the walk. */
   private opening(walk: Walk, view: View, time: number, still: boolean) {
     return {
@@ -879,6 +888,7 @@ export class Scene {
 
   /** What the sun court and its oasis need to know of the walk. */
   private sands(
+    stops: Stops,
     walk: Walk,
     play: Play,
     view: View,
@@ -894,7 +904,7 @@ export class Scene {
       isHere: walk.dial > 0,
       isTurned: this.look.turned,
       facing: play.facing,
-      side: this.court.facing,
+      side: stops.court.facing,
       pointer: this.pointed(view),
     };
   }
@@ -914,11 +924,15 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    if (walk.sky === 0 || !this.voyage.isReady) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    if (walk.sky === 0 || !stops.voyage.isReady) {
       return;
     }
     const [birdX, birdY] = this.bird ?? this.wizardBox;
-    this.voyage.draw(
+    stops.voyage.draw(
       front,
       view,
       {
@@ -935,7 +949,7 @@ export class Scene {
       still
     );
     if (walk.sky > 0.5) {
-      this.shown.zone = landAt(walk.voyage).zone;
+      this.shown.zone = stops.landAt(walk.voyage).zone;
     }
   }
 
@@ -944,27 +958,8 @@ export class Scene {
    * sky, a cat, the stone owl, or a candidate, whose number comes back.
    */
   public poke(x: number, y: number, walk: Walk, view: View, time: number) {
-    if (walk.sky > 0) {
-      if (!this.voyage.cheer(x - view.x, y - view.y, time)) {
-        this.flight.trick();
-      }
-      return true;
-    }
-    // The library answers through its own hook; no spell goes off there.
-    if (!Archive.isOutside(view) && spotAt(x, y, view.width)) {
-      return true;
-    }
-    if (walk.lens > 0 && this.mirror.rub(x, y, time)) {
-      return true;
-    }
-    if (walk.dial > 0) {
-      this.pokeSands(x, y, view, time);
-      return true;
-    }
-    if (!Works.isOutside(view) && this.works.poke(x, y, time)) {
-      return true;
-    }
-    if (this.foundry.poke(x, y, view, time, this.effects)) {
+    const { stops } = this;
+    if (this.pokeStops(x, y, walk, view, time)) {
       return true;
     }
     const purr = this.cats.stroke(x, y, time);
@@ -999,16 +994,57 @@ export class Scene {
     if (this.pokeStatue(x, y, time)) {
       return true;
     }
-    return walk.distance < this.joinAt + 70 && walk.hatch > 0.5
-      ? this.owlery.at(x, y)
+    return stops && walk.distance < this.joinAt + 70 && walk.hatch > 0.5
+      ? stops.owlery.at(x, y)
       : null;
   }
 
+  /** The same for what stands at the stops down the road. */
+  private pokeStops(
+    x: number,
+    y: number,
+    walk: Walk,
+    view: View,
+    time: number
+  ) {
+    const { stops } = this;
+    if (!stops) {
+      return false;
+    }
+    if (walk.sky > 0) {
+      if (!stops.voyage.cheer(x - view.x, y - view.y, time)) {
+        stops.flight.trick();
+      }
+      return true;
+    }
+    // The library answers through its own hook; no spell goes off there.
+    if (!stops.Archive.isOutside(view) && stops.spotAt(x, y, view.width)) {
+      return true;
+    }
+    if (walk.lens > 0 && stops.mirror.rub(x, y, time)) {
+      return true;
+    }
+    if (walk.dial > 0) {
+      this.pokeSands(stops, x, y, view, time);
+      return true;
+    }
+    if (!stops.Works.isOutside(view) && stops.works.poke(x, y, time)) {
+      return true;
+    }
+    return stops.foundry.poke(x, y, view, time, this.effects);
+  }
+
   /** The figures and the table of the court answer through their own hook. */
-  private pokeSands(x: number, y: number, view: View, time: number) {
-    const ring = ringOf(view.width, view.height);
-    if (!isCourt(x, y) && figureAt(x, y, ring) === null) {
-      this.oasis.poke(x, y, view, time, this.effects);
+  private pokeSands(
+    stops: Stops,
+    x: number,
+    y: number,
+    view: View,
+    time: number
+  ) {
+    const ring = stops.ringOf(view.width, view.height);
+    if (!stops.isCourt(x, y) && stops.figureAt(x, y, ring) === null) {
+      stops.oasis.poke(x, y, view, time, this.effects);
     }
   }
 
@@ -1068,25 +1104,53 @@ export class Scene {
     return dx < 0 ? 4 : 5;
   }
 
-  /** Answers every change of the look with its own effect. */
-  private follow(look: Look, walk: Walk, time: number, still: boolean) {
-    const { look: now } = this;
-    if (now.palette !== look.palette) {
-      this.before = { ...this.before, palette: now.palette };
-      if (still) {
-        this.wave.skip();
-      } else {
-        const lane = this.data.props.filter(
-          ({ kind, base }) =>
-            this.region(base).id === "lane" && !isReplaced(kind, base)
-        );
-        const places = lane.map(({ x, w, base }): Point => [x + w / 2, base]);
-        const area = this.seen ?? { x: 0, y: 0, width: 0, height: 0 };
-        this.wave.start(time, places, area);
-        this.effects.ring(...this.well(), time, "#ffbe3e", 150);
-        // The wizard sends the ink on its way.
-        this.castAt = time;
+  /** Another palette runs over the village from the ink bottle. */
+  private pour(stops: Stops, time: number, still: boolean) {
+    this.before = { ...this.before, palette: this.look.palette };
+    if (still) {
+      stops.wave.skip();
+    } else {
+      const lane = this.data.props.filter(
+        ({ kind, base }) =>
+          this.region(base).id === "lane" && !isReplaced(kind, base, stops)
+      );
+      const places = lane.map(({ x, w, base }): Point => [x + w / 2, base]);
+      const area = this.seen ?? { x: 0, y: 0, width: 0, height: 0 };
+      stops.wave.start(time, places, area);
+      this.effects.ring(...this.well(), time, "#ffbe3e", 150);
+      // The wizard sends the ink on its way.
+      this.castAt = time;
+    }
+  }
+
+  /** Another outfit flies to the owl and lands on it. */
+  private dress(
+    stops: Stops,
+    look: Look,
+    walk: Walk,
+    time: number,
+    still: boolean
+  ) {
+    if (this.look.outfit !== look.outfit) {
+      this.wornAt = still ? -Infinity : time;
+      this.landsAt =
+        still || walk.brew === 0 ? Infinity : time + stops.Dresser.landing;
+    }
+    if (time >= this.landsAt) {
+      this.landsAt = Infinity;
+      if (look.outfit !== null) {
+        stops.Dresser.land(this.effects, look.outfit, stops.dresser.spot, time);
       }
+    }
+  }
+
+  /** Answers every change of the look with its own effect. */
+  private follow(next: Look, walk: Walk, time: number, still: boolean) {
+    const { look: now, stops } = this;
+    // The inks come with the stops; until then the village is as drawn.
+    const look = stops ? next : { ...next, palette: null };
+    if (stops && now.palette !== look.palette) {
+      this.pour(stops, time, still);
     }
     if (now.feather !== look.feather) {
       this.before = { ...this.before, feather: now.feather };
@@ -1095,16 +1159,8 @@ export class Scene {
         this.splash(look, time);
       }
     }
-    if (now.outfit !== look.outfit) {
-      this.wornAt = still ? -Infinity : time;
-      this.landsAt =
-        still || walk.brew === 0 ? Infinity : time + Dresser.landing;
-    }
-    if (time >= this.landsAt) {
-      this.landsAt = Infinity;
-      if (look.outfit !== null) {
-        Dresser.land(this.effects, look.outfit, this.dresser.spot, time);
-      }
+    if (stops) {
+      this.dress(stops, look, walk, time, still);
     }
     if (now.owl !== look.owl && walk.hatch === 1 && !still) {
       const [birdX, birdY] = this.bird ?? this.wizardBox;
@@ -1272,9 +1328,13 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
     const [x, y] = this.wizardBox;
-    const isHere = walk.kilns > 0.9 && Math.abs(y - GROUND) < 50;
-    this.shown.slots = this.foundry.follow({
+    const isHere = walk.kilns > 0.9 && Math.abs(y - stops.GROUND) < 50;
+    this.shown.slots = stops.foundry.follow({
       progress: walk.kilns,
       isRetried: look.retried,
       isHere,
@@ -1283,7 +1343,7 @@ export class Scene {
       view,
       effects: this.effects,
     });
-    const favour = isHere ? this.foundry.wish(time) : null;
+    const favour = isHere ? stops.foundry.wish(time) : null;
     if (favour) {
       this.castAt = time;
       const { to, colours } = favour;
@@ -1424,13 +1484,17 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    if (Archive.isOutside(view)) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    if (stops.Archive.isOutside(view)) {
       return;
     }
     const { owl, feather, outfit } = this.look;
     const isDyed = feather !== null || outfit !== null;
     actors.push(
-      ...this.archive.actors({
+      ...stops.archive.actors({
         view,
         time,
         still,
@@ -1455,8 +1519,12 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
     actors.push(
-      ...this.foundry.actors({
+      ...stops.foundry.actors({
         view,
         time,
         still,
@@ -1569,13 +1637,14 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
     const actors: Actor[] = [];
     for (const [index, prop] of this.data.props.entries()) {
       const { kind, x, y, base } = prop;
       const isGone =
-        isReplaced(kind, y) ||
+        isReplaced(kind, y, stops) ||
         Meadow.isMine(x, base) ||
-        Works.clears(kind, y, view.width);
+        stops?.Works.clears(kind, y, view.width) === true;
       if (isGone || isUnseen(prop, view)) {
         continue;
       }
@@ -1619,13 +1688,15 @@ export class Scene {
       actors.push(...Bridge.actors(this.images.bridge, view, still ? 0 : time));
     }
     this.addCritters(actors, view, time, still);
-    actors.push(...this.works.actors(view, time));
+    if (stops) {
+      const sands = this.sands(stops, walk, play, view, time, still);
+      actors.push(
+        ...stops.works.actors(view, time),
+        ...stops.court.actors(sands, this.images.hero),
+        ...stops.oasis.actors(sands, this.effects)
+      );
+    }
     this.addFoundry(actors, walk, view, time, still);
-    const sands = this.sands(walk, play, view, time, still);
-    actors.push(
-      ...this.court.actors(sands, this.images.hero),
-      ...this.oasis.actors(sands, this.effects)
-    );
     this.addArchive(actors, walk, view, time, still);
     if (walk.distance < this.joinAt + 70) {
       this.addCandidates(actors, walk, view, time, still);
@@ -1717,21 +1788,23 @@ export class Scene {
 
   /** Pieces of the lane jump as the ink runs under them. */
   private hopOf({ x, w, base }: WorldData["props"][number], time: number) {
-    return this.region(base).id === "lane"
-      ? this.wave.hop([x + w / 2, base], time)
+    const { stops } = this;
+    return stops && this.region(base).id === "lane"
+      ? stops.wave.hop([x + w / 2, base], time)
       : 0;
   }
 
   /** The atlas a prop is drawn from: the lane and the pots change colour. */
   private atlasFor(prop: WorldData["props"][number], time: number) {
+    const { stops } = this;
     const { kind, x, w, base, u, v } = prop;
     const { feather } = this.look;
     if (this.region(base).id === "lane") {
       // The new palette runs down the lane from the ink bottle.
       const palette = this.inkAt(x + w / 2, base, time);
-      return palette === null
+      return stops === null || palette === null
         ? { image: this.images.props, u, v }
-        : this.village.pieceOf(prop, palette);
+        : stops.village.pieceOf(prop, palette);
     }
     const image =
       kind === "cauldron" && feather !== null
@@ -1759,11 +1832,15 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    if (Dresser.isOutside(view)) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    if (stops.Dresser.isOutside(view)) {
       return;
     }
     actors.push(
-      ...this.dresser.actors({
+      ...stops.dresser.actors({
         view,
         time,
         still,
@@ -1771,7 +1848,7 @@ export class Scene {
         owl: this.look.owl,
         feather: this.look.feather,
         dyedAt: walk.brew > 0 ? this.dyedAt : -Infinity,
-        arrived: still ? 1 : clamp((walk.front - this.dresser.spot[1]) / 70),
+        arrived: still ? 1 : clamp((walk.front - stops.dresser.spot[1]) / 70),
       })
     );
   }
@@ -1784,10 +1861,14 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    if (Mirror.isOutside(view)) {
+    const { stops } = this;
+    if (!stops) {
       return;
     }
-    const { mirror } = this;
+    if (stops.Mirror.isOutside(view)) {
+      return;
+    }
+    const { mirror } = stops;
     const ridge: Ridge = {
       view,
       time,
@@ -1928,14 +2009,18 @@ export class Scene {
 
   /** Runs the recipe machine; its flash comes from the wizard's staff. */
   private operate(walk: Walk, view: View, time: number, still: boolean) {
-    const { works } = this;
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    const { works } = stops;
     works.follow(
       {
         view,
         time,
         still,
         isApproved: this.look.approved,
-        isHere: walk.sheet === 0 && !Works.isOutside(view),
+        isHere: walk.sheet === 0 && !stops.Works.isOutside(view),
         owl: this.bird,
         wizard: this.wizardBox,
         pointer: this.pointed(view),
@@ -1989,14 +2074,18 @@ export class Scene {
     time: number,
     still: boolean
   ) {
-    const t = still ? 1 : clamp((walk.front - this.owlery.base) / 90);
-    if (t === 0 || Owlery.isOutside(view)) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
+    const t = still ? 1 : clamp((walk.front - stops.owlery.base) / 90);
+    if (t === 0 || stops.Owlery.isOutside(view)) {
       return;
     }
     const lift = Math.round((1 - settle(t)) * 120);
     const palette = this.inkAt(420, 1400, time);
     actors.push(
-      ...this.owlery.actors({
+      ...stops.owlery.actors({
         tree: this.tree(palette),
         acts: this.images.acts,
         owls: this.owls(this.look),
@@ -2007,7 +2096,7 @@ export class Scene {
         hatch: walk.hatch,
         gone: clamp((walk.distance - this.joinAt) / 70),
         kept: this.look.owl,
-        late: still ? null : this.chosen.returning(time),
+        late: still ? null : stops.chosen.returning(time),
         isDyed: this.look.feather !== null || this.look.outfit !== null,
         hover: this.pointed(view),
       })
@@ -2042,25 +2131,29 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
     const stays = 1 - clamp((walk.distance - this.joinAt) / 70);
     const isOpen = walk.hatch > 0.72 && stays > 0;
     const { owl } = this.look;
-    if (this.chosen.follow(owl, isOpen, view.width, time) && !still) {
+    if (stops.chosen.follow(owl, isOpen, view.width, time) && !still) {
       this.castAt = time;
     }
     if (!isOpen) {
       return;
     }
     if (!still) {
-      this.chosen.land(this.effects, time);
+      stops.chosen.land(this.effects, time);
     }
     actors.push(
-      ...this.chosen.actors({
+      ...stops.chosen.actors({
         view,
         time,
         still,
         stays,
-        above: this.owlery.base,
+        above: stops.owlery.base,
         plain: (index) => this.plumage({ owl: index, feather: null }),
       })
     );
@@ -2068,7 +2161,8 @@ export class Scene {
 
   /** The tree stands in the lane, so it wears the palette of the lane. */
   private tree(palette: PaletteId | null) {
-    if (palette === null) {
+    const { stops } = this;
+    if (!stops || palette === null) {
       return this.images.owlery;
     }
     const known = this.treed.get(palette);
@@ -2077,7 +2171,7 @@ export class Scene {
     }
     const next = repaint(
       this.images.owlery,
-      propColours(palette, "owlery").recolour
+      stops.propColours(palette, "owlery").recolour
     );
     this.treed.set(palette, next);
     return next;
@@ -2091,6 +2185,7 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
     const { x, y, heading } = this.route.at(walk.distance);
     const step = walk.distance - this.last;
     this.last = walk.distance;
@@ -2131,7 +2226,7 @@ export class Scene {
           const { spell: sheet } = this.images;
           drawCell(context, sheet, SPELL, spell, 0, left - 24, top - 48);
         } else {
-          const side = walk.dial > 0 ? this.court.facing : 0;
+          const side = walk.dial > 0 ? (stops?.court.facing ?? 0) : 0;
           drawCell(context, hero, HERO, side, 5, left - 8, top - 10);
         }
       },
@@ -2139,12 +2234,18 @@ export class Scene {
   }
 
   /** Where the owl wants to be. The scroll decides, never the clock. */
-  private owlGoal(walk: Walk, view: View, time: number, still: boolean) {
+  private owlGoal(
+    stops: Stops,
+    walk: Walk,
+    view: View,
+    time: number,
+    still: boolean
+  ) {
     const [x, y] = this.wizardBox;
     // The stone golem takes the place at his right, so it sits in front.
     const isCramped = this.shown.zone === "cavern";
     // In the foundry the easel stands there, and the owl sits before it.
-    const isCrowded = isCramped || Math.abs(y - GROUND) < 40;
+    const isCrowded = isCramped || Math.abs(y - stops.GROUND) < 40;
     const rest: Point = isCrowded ? [x + 34, y + 25] : [x + 36, y + 1];
     const beside: Point = [x + 30, y - 40];
     const isResting = still || time - this.movedAt > 420;
@@ -2152,20 +2253,20 @@ export class Scene {
     let isOnGround = isResting;
     const join = clamp((walk.distance - this.joinAt) / 70);
     if (join < 1) {
-      const from = this.chosen.home(this.look.owl);
+      const from = stops.chosen.home(this.look.owl);
       goal = [mix(from[0], goal[0], join), mix(from[1], goal[1], join)];
       isOnGround = join === 0;
     }
-    if (walk.lens > 0 && this.mirror.isReady) {
-      isOnGround = !this.mirror.isHolding(time);
-      goal = isOnGround ? this.mirror.step : this.mirror.middle;
+    if (walk.lens > 0 && stops.mirror.isReady) {
+      isOnGround = !stops.mirror.isHolding(time);
+      goal = isOnGround ? stops.mirror.step : stops.mirror.middle;
     }
     if (walk.brew > 0) {
-      goal = this.dresser.spot;
+      goal = stops.dresser.spot;
       isOnGround = true;
     }
     if (walk.dial > 0) {
-      goal = owlSpot(view);
+      goal = stops.owlSpot(view);
       isOnGround = true;
     }
     if (!still && time < this.calledUntil && walk.sheet === 0) {
@@ -2174,10 +2275,10 @@ export class Scene {
       isOnGround = false;
     }
     if (walk.flight > 0) {
-      goal = placeOwl(this.flying, [x + 36, y - 80], [x + 56, y + 3]);
+      goal = stops.placeOwl(this.flying, [x + 36, y - 80], [x + 56, y + 3]);
       return { goal, isOnGround: this.flying.clip === "rest" };
     }
-    const { seat } = this.works;
+    const { seat } = stops.works;
     return seat
       ? { goal: [...seat.at] as Point, isOnGround: true }
       : { goal, isOnGround };
@@ -2208,6 +2309,7 @@ export class Scene {
 
   /** The drawing of the owl: a clip in the sky, or its own way of flying. */
   private poseOwl(
+    stops: Stops,
     walk: Walk,
     isOnGround: boolean,
     gap: number,
@@ -2221,7 +2323,7 @@ export class Scene {
     if (still) {
       return { clip: isOnGround ? "rest" : "fly", frame: 0, drop: 0 };
     }
-    const swoop = this.chosen.swoop(time);
+    const swoop = stops.chosen.swoop(time);
     if (swoop) {
       this.wings.settle();
       return swoop.pose;
@@ -2231,6 +2333,7 @@ export class Scene {
 
   /** The owl is the picture behind the glass until the frost is gone. */
   private staysInGlass(
+    stops: Stops,
     walk: Walk,
     [x, y]: Point,
     gap: number,
@@ -2238,7 +2341,7 @@ export class Scene {
     still: boolean
   ) {
     const isFrozen =
-      walk.lens > 0 && this.mirror.isReady && this.mirror.isHolding(time);
+      walk.lens > 0 && stops.mirror.isReady && stops.mirror.isHolding(time);
     if (!isFrozen || !(this.isInside || still || gap < 14)) {
       this.isInside = false;
       return false;
@@ -2247,7 +2350,7 @@ export class Scene {
       this.effects.ring(x, y - 30, time, "#ffffff", 70);
     }
     this.isInside = true;
-    this.bird = this.mirror.step;
+    this.bird = stops.mirror.step;
     this.wings.settle();
     return true;
   }
@@ -2260,14 +2363,18 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
+    if (!stops) {
+      return;
+    }
     const past = Math.min(100, Math.max(0, time - this.birdAt));
     this.birdAt = time;
-    const { room } = skyPlace(view.width, view.height);
-    this.flying = this.flight.follow({ past, still, play, room });
+    const { room } = stops.skyPlace(view.width, view.height);
+    this.flying = stops.flight.follow({ past, still, play, room });
     this.shown.frame = this.flying.marked;
-    const { goal, isOnGround } = this.owlGoal(walk, view, time, still);
-    const swoop = still ? null : this.chosen.swoop(time);
-    const isHeld = swoop !== null || this.works.seat?.isFixed === true;
+    const { goal, isOnGround } = this.owlGoal(stops, walk, view, time, still);
+    const swoop = still ? null : stops.chosen.swoop(time);
+    const isHeld = swoop !== null || stops.works.seat?.isFixed === true;
     // It slows down on the last steps to its seat.
     let pace = isOnGround ? 240 : 170;
     if (walk.flight > 0) {
@@ -2276,12 +2383,12 @@ export class Scene {
     const aim = swoop?.at ?? goal;
     const next = this.moveOwl(aim, isHeld, pace, past, still);
     const gap = Math.hypot(goal[0] - next[0], goal[1] - next[1]);
-    if (this.staysInGlass(walk, next, gap, time, still)) {
+    if (this.staysInGlass(stops, walk, next, gap, time, still)) {
       return;
     }
-    const pose = this.poseOwl(walk, isOnGround, gap, time, still);
+    const pose = this.poseOwl(stops, walk, isOnGround, gap, time, still);
     const isSitting = pose.clip === "rest";
-    if (walk.sky > 0 && this.voyage.isReady) {
+    if (walk.sky > 0 && stops.voyage.isReady) {
       // From here on the sky draws it; two of them must never be seen.
       return;
     }
@@ -2291,9 +2398,9 @@ export class Scene {
     }
     // Without motion it holds one pose, whenever the map is painted again.
     const clock = still ? 0 : time;
-    const base = this.owlBase(walk, next, isSitting);
+    const base = this.owlBase(stops, walk, next, isSitting);
     const isFlipped = isSitting
-      ? this.mirror.shakes(time) === true
+      ? stops.mirror.shakes(time) === true
       : this.isLeft;
     const [, groundY] = this.wizardBox;
     actors.push({
@@ -2308,10 +2415,10 @@ export class Scene {
         }
         if (outfit === "lantern") {
           const power = 0.8 + walk.dusk * 1.6;
-          drawGlow(context, left + 32, top + 48, clock, power);
+          stops.drawGlow(context, left + 32, top + 48, clock, power);
         }
         // The dye runs down from the brows to the claws.
-        const share = Dresser.soak(time, this.dyedAt);
+        const share = stops.Dresser.soak(time, this.dyedAt);
         const crown = top - ROOM.top;
         const line = crown + Math.round(share * (BIRD + ROOM.top));
         const paint = (look: Look, start: number, end: number, dip = 0) => {
@@ -2342,7 +2449,7 @@ export class Scene {
           const { feather } = this.before;
           paint({ ...this.look, feather }, line, top + BIRD + 8);
         }
-        const { bow } = this.works;
+        const { bow } = stops.works;
         const waist = top + 46;
         if (bow > 0 && isSitting) {
           // The upper half comes down over the lower one.
@@ -2356,14 +2463,14 @@ export class Scene {
   }
 
   /** The ground line of the owl, which sorts it among what stands there. */
-  private owlBase(walk: Walk, [, y]: Point, isSitting: boolean) {
-    const { seat } = this.works;
+  private owlBase(stops: Stops, walk: Walk, [, y]: Point, isSitting: boolean) {
+    const { seat } = stops.works;
     if (seat) {
       return seat.base;
     }
     if (walk.distance < this.joinAt + 70) {
       // Between the hollow and its rail, then in front of the whole tree.
-      return this.owlery.base + 1;
+      return stops.owlery.base + 1;
     }
     if (walk.lens > 0 || walk.brew > 0 || walk.flight > 0) {
       return this.wizardBox[1] + 90;
@@ -2379,6 +2486,7 @@ export class Scene {
     time: number,
     still: boolean
   ) {
+    const { stops } = this;
     const { dusk } = walk;
     const depth = dusk * (1 - walk.sheet) * 0.42;
     if (depth < 0.01) {
@@ -2397,7 +2505,7 @@ export class Scene {
     for (const context of [back, front]) {
       const lights = [
         ...this.lights,
-        ...this.works.lights,
+        ...(stops?.works.lights ?? []),
         ...(context === back ? [glow] : []),
       ];
       context.globalCompositeOperation =

@@ -35,7 +35,8 @@ import {
 import type { Look, Shown } from "./choices";
 import { dipAt, inkAt, outfitAt } from "./dips";
 import { firstSign } from "./first-sign";
-import { loadImage } from "./images";
+import type { hands } from "./hands";
+import { breathe, loadImage } from "./images";
 import type { HamletData } from "./meadow-hamlet";
 import type { WorldData } from "./route";
 import type { Scene, SceneImages, Walk } from "./scene";
@@ -80,14 +81,6 @@ const SHEETS = [
   "pencil",
 ] as const;
 
-/** Lets the browser draw and answer input between two pieces of work. */
-async function breathe() {
-  // oxlint-disable-next-line promise/avoid-new -- Timers have no promise of their own.
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
-
 async function loadScene(onProgress: (share: number) => void) {
   let arrived = 0;
   const track = async <Value>(loading: Promise<Value>) => {
@@ -96,9 +89,8 @@ async function loadScene(onProgress: (share: number) => void) {
     onProgress(arrived / (SHEETS.length + 2));
     return value;
   };
-  const [painter, { hands }, response, folk, ...sheets] = await Promise.all([
+  const [painter, response, folk, ...sheets] = await Promise.all([
     import("./scene"),
-    import("./hands"),
     track(fetch("/art/world/world.json")),
     track(fetch("/art/world/hamlet.json")),
     ...SHEETS.map(async (name) => await track(loadImage(name))),
@@ -112,14 +104,47 @@ async function loadScene(onProgress: (share: number) => void) {
     SHEETS.map((name, index) => [name, sheets[index]])
   ) as unknown as SceneImages;
   await breathe();
-  const route = hands.createRoute(data.road);
+  const route = painter.createRoute(data.road);
   await breathe();
   const marks = data.stops.map(route.near);
   await breathe();
   const scene: Scene = new painter.Scene(data, images, route, hamlet);
-  return { data, hands, marks, route, scene };
+  return { data, marks, route, scene };
 }
 type Loaded = Awaited<ReturnType<typeof loadScene>>;
+type Hands = typeof hands;
+
+/** Loads the stops down the road, then paints them ahead of time. */
+function openRoad(scene: Scene, onOpen: (hands: Hands) => void) {
+  let isActive = true;
+  let timer = 0;
+  const open = async () => {
+    const [{ openStops }, late] = await Promise.all([
+      import("./late"),
+      import("./hands"),
+    ]);
+    if (!isActive) {
+      return;
+    }
+    scene.open(openStops);
+    cuts.setState(() => scene.cuts);
+    onOpen(late.hands);
+    const steps = scene.prepare();
+    const prepare = () => {
+      if (steps.next().done !== true) {
+        timer = window.setTimeout(prepare, 12);
+      }
+    };
+    prepare();
+  };
+  // Without them the road still leads past the words.
+  // oxlint-disable-next-line promise/prefer-await-to-then
+  open().catch(() => null);
+  return () => {
+    isActive = false;
+    window.clearTimeout(timer);
+  };
+}
 
 /** Whole number of CSS pixels per art pixel, so the art stays sharp. */
 export function pixelSize() {
@@ -465,12 +490,12 @@ function stopsPassed(marks: number[], distance: number) {
 }
 
 /** Tells the mini map and the asset list how far the walk has come. */
-function chart(passed: number, { roam }: Loaded["hands"]) {
+function chart(passed: number, hands: Hands | null) {
   if (passed === travel.state) {
     return;
   }
   travel.setState(() => passed);
-  roam(passed);
+  hands?.roam(passed);
   reached.setState((last) => Math.max(last, Math.floor(passed) - 1));
 }
 
@@ -510,6 +535,8 @@ export function useWalk(
   const [hasFailed, setHasFailed] = useState(false);
   // The later stops are set up when the visitor is about to go there.
   const [isLeaving, setIsLeaving] = useState(false);
+  // What the visitor can do at those stops comes with their code.
+  const [hands, setHands] = useState<Hands | null>(null);
   const walk = useRef<Walk | null>(null);
   const lastView = useRef({ x: 0, y: 0, size: 1 });
 
@@ -522,7 +549,6 @@ export function useWalk(
         }
       });
       if (isActive) {
-        cuts.setState(() => next.scene.cuts);
         setLoaded(next);
       }
     };
@@ -554,27 +580,17 @@ export function useWalk(
     if (!loaded || !isLeaving) {
       return () => null;
     }
-    const steps = loaded.scene.prepare();
-    let timer = 0;
-    const prepare = () => {
-      if (steps.next().done !== true) {
-        timer = window.setTimeout(prepare, 12);
-      }
-    };
-    prepare();
-    return () => {
-      window.clearTimeout(timer);
-    };
+    return openRoad(loaded.scene, setHands);
   }, [loaded, isLeaving]);
 
   const pointer = useRef<{ x: number; y: number } | null>(null);
   /** Every place the brush has been since the last frame. */
   const trail = useRef<[x: number, y: number][]>([]);
   useEffect(() => {
-    if (!loaded) {
+    if (!hands) {
       return () => null;
     }
-    const { watchArchive, watchCourt, watchLand } = loaded.hands;
+    const { watchArchive, watchCourt, watchLand } = hands;
     const stops = [watchLand, watchArchive, watchCourt].map((watch) =>
       watch(root, lastView)
     );
@@ -583,14 +599,14 @@ export function useWalk(
         stop();
       }
     };
-  }, [loaded, root]);
+  }, [hands, root]);
 
   useEffect(
     () =>
-      loaded && !isStill
-        ? loaded.hands.watchMagic(loaded.scene, walk)
+      loaded && hands && !isStill
+        ? hands.watchMagic(loaded.scene, walk)
         : () => null,
-    [loaded, isStill]
+    [loaded, hands, isStill]
   );
 
   const paint = (time: number) => {
@@ -637,9 +653,9 @@ export function useWalk(
     );
     publish(loaded.scene.shown, size);
     if (!isStill && walk.current.duel > 0) {
-      loaded.hands.practise(loaded.scene, time);
+      hands?.practise(loaded.scene, time);
     }
-    chart(stopsPassed(loaded.marks, walk.current.distance), loaded.hands);
+    chart(stopsPassed(loaded.marks, walk.current.distance), hands);
   };
   const paintRef = useRef(paint);
   // Before the timeline effect below, whose first repaint needs this paint.
@@ -683,7 +699,9 @@ export function useWalk(
       if (walk.current.sheet > 0) {
         return;
       }
-      if (isStill || loaded.hands.lakeSpot(event, lastView.current) !== null) {
+      const isLake =
+        (hands?.lakeSpot(event, lastView.current) ?? null) !== null;
+      if (isStill || isLake) {
         return;
       }
       const now = performance.now();
@@ -702,7 +720,7 @@ export function useWalk(
         return;
       }
       if (currentLook().kit) {
-        loaded.hands.cast(loaded.scene, [mapX, mapY], now);
+        hands?.cast(loaded.scene, [mapX, mapY], now);
       } else {
         loaded.scene.cast(mapX, mapY, now);
       }
@@ -719,7 +737,18 @@ export function useWalk(
       document.documentElement.removeEventListener("pointerleave", away);
       window.removeEventListener("click", act);
     };
-  }, [loaded, isStill, back]);
+  }, [loaded, hands, isStill, back]);
+
+  useEffect(() => {
+    if (!hands || !isStill) {
+      return () => null;
+    }
+    const repaint = () => {
+      paintRef.current(performance.now());
+    };
+    repaint();
+    return hands.follow(repaint);
+  }, [hands, isStill]);
 
   useFrameLoop(
     (time) => {
@@ -753,13 +782,11 @@ export function useWalk(
         picked.subscribe(repaint),
         play.subscribe(repaint),
       ];
-      const unfollow = loaded.hands.follow(repaint);
       window.addEventListener("resize", repaint);
       return () => {
         for (const { unsubscribe } of subscriptions) {
           unsubscribe();
         }
-        unfollow();
         window.removeEventListener("resize", repaint);
       };
     },

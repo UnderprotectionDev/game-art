@@ -1,5 +1,13 @@
 export type Picture = ImageBitmap | HTMLCanvasElement;
 
+/** Lets the browser draw and answer input between two pieces of work. */
+export async function breathe() {
+  // oxlint-disable-next-line promise/avoid-new -- Timers have no promise of their own.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
 const images = new Map<string, Promise<ImageBitmap>>();
 
 async function decode(src: string) {

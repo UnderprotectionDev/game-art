@@ -1,4 +1,15 @@
+import { formatForAria } from "@tanstack/react-hotkeys";
+import type { Hotkey } from "@tanstack/react-hotkeys";
+
 export { workspaceShortcuts } from "@gameartcraft/contracts";
+
+/** The value of `aria-keyshortcuts`. `useFormatForAria` subscribes each caller
+ * to every registration and re-runs all `enabled` checks on each change, which
+ * stalls the editor for hundreds of milliseconds. */
+export function ariaShortcut(hotkey: Hotkey) {
+  // oxlint-disable-next-line typescript/no-deprecated -- See above.
+  return formatForAria(hotkey);
+}
 
 export const editorShortcuts = {
   undo: "Mod+Z",

@@ -8,11 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@gameartcraft/ui/components/tooltip";
-import {
-  useFormatForAria,
-  useFormatForDisplay,
-  useHotkeys,
-} from "@tanstack/react-hotkeys";
+import { useFormatForDisplay, useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import {
   Toggle as DockToggle,
@@ -30,6 +26,7 @@ import { useDockVariant } from "#ux-audit";
 
 import {
   acceptsShortcuts,
+  ariaShortcut,
   editorShortcuts,
   toolShortcuts,
 } from "../../../../shortcuts";
@@ -486,7 +483,6 @@ function CompareToggle() {
 }
 
 function StatusCapsule({ status }: { status: StageStatus }) {
-  const aria = useFormatForAria();
   const display = useFormatForDisplay();
   return (
     <div className="editor-capsule-lane">
@@ -501,7 +497,11 @@ function StatusCapsule({ status }: { status: StageStatus }) {
             variant="ghost"
             size="icon-sm"
             aria-label={status.undo?.label ?? "Undo"}
-            aria-keyshortcuts={aria(editorShortcuts.undo)}
+            aria-keyshortcuts={
+              status.undo?.disabled === false
+                ? ariaShortcut(editorShortcuts.undo)
+                : undefined
+            }
             title={`Undo ${display(editorShortcuts.undo)}`}
             disabled={status.undo?.disabled ?? true}
             onClick={status.undo?.onClick}
@@ -512,7 +512,11 @@ function StatusCapsule({ status }: { status: StageStatus }) {
             variant="ghost"
             size="icon-sm"
             aria-label={status.redo?.label ?? "Redo"}
-            aria-keyshortcuts={aria(editorShortcuts.redo)}
+            aria-keyshortcuts={
+              status.redo?.disabled === false
+                ? ariaShortcut(editorShortcuts.redo)
+                : undefined
+            }
             title={`Redo ${display(editorShortcuts.redo)}`}
             disabled={status.redo?.disabled ?? true}
             onClick={status.redo?.onClick}
@@ -741,15 +745,15 @@ function DockTile({
   dimmed?: boolean;
   reason?: string;
 }) {
-  const aria = useFormatForAria();
   const display = useFormatForDisplay();
+  const inert = disabled === true || dimmed === true;
   const tile = (
     <DockToggle
       value={tool}
-      aria-keyshortcuts={aria(toolShortcuts[tool])}
+      aria-keyshortcuts={inert ? undefined : ariaShortcut(toolShortcuts[tool])}
       className="editor-tile"
       data-dimmed={dimmed}
-      disabled={disabled === true || dimmed === true}
+      disabled={inert}
       focusableWhenDisabled={disabled === true || dimmed === true}
     >
       <ToolIcon tool={tool} />

@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { projectAssetsInputSchema } from "../assets/import-png";
 
-export const MAX_SET_ASIDE_RESULTS = 500;
+const MAX_SET_ASIDE_RESULTS = 500;
 
 export const renameAssetInputSchema = projectAssetsInputSchema.extend({
   assetId: z.uuid(),

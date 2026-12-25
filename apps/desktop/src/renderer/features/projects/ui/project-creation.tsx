@@ -31,7 +31,6 @@ import { Toaster, toast } from "@gameartcraft/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import {
-  useFormatForAria,
   useFormatForDisplay,
   useHotkey,
   useHotkeys,
@@ -56,7 +55,11 @@ import {
 import type { ReactNode, RefObject } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { acceptsShortcuts, workspaceShortcuts } from "../../../shortcuts";
+import {
+  acceptsShortcuts,
+  ariaShortcut,
+  workspaceShortcuts,
+} from "../../../shortcuts";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
@@ -291,7 +294,6 @@ function TitlebarTools({
   const drafts = useDraftBoundary();
   const state = useSelector(library, (value) => value);
   const input = useRef<HTMLInputElement>(null);
-  const ariaShortcut = useFormatForAria();
   const display = useFormatForDisplay();
   useHotkey(
     workspaceShortcuts.search,
@@ -541,7 +543,6 @@ function ProjectSwitcher({
 }) {
   const switcher = useRef<HTMLButtonElement>(null);
   const display = useFormatForDisplay();
-  const ariaShortcut = useFormatForAria();
   const { checking, stop, leave, dismiss } = useLeaveProject({
     project,
     unavailable,
@@ -849,12 +850,14 @@ function useWorkspaceCommands({
     }
   );
   useEffect(() => {
-    const timer =
-      waitingJob === undefined
-        ? undefined
-        : setInterval(() => {
-            openWaitingJob(waitingJob);
-          }, 250);
+    if (waitingJob === undefined) {
+      return () => {
+        /* Nothing to wait for. */
+      };
+    }
+    const timer = setInterval(() => {
+      openWaitingJob(waitingJob);
+    }, 250);
     return () => {
       clearInterval(timer);
     };
@@ -949,7 +952,6 @@ function ProjectTitlebar({
   );
   const reviewLabel = reviewCount > 0 ? `${reviewCount} to review` : undefined;
   const workspaceOpen = project !== null && hasWorkspace;
-  const ariaShortcut = useFormatForAria();
   const display = useFormatForDisplay();
   const { titlebar, openView, importPng, enabled } = useWorkspaceCommands({
     open: workspaceOpen,
@@ -1070,7 +1072,6 @@ function StatusBar({
   closing: boolean;
   coreStatus?: Props["coreStatus"];
 }) {
-  const ariaShortcut = useFormatForAria();
   let projectTone = project && !closing ? "success" : "";
   let projectStatus = status;
   if (coreStatus === "reconnecting") {

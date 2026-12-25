@@ -290,7 +290,7 @@ export class Scene {
   private glass: Lit[] = [];
   private readonly grass: Grass;
   /** What the map will hold, as an outline on the empty field. */
-  private readonly sketch: Picture;
+  private sketch: Picture | null = null;
   private readonly trees: Tree[] = [];
   private readonly skirts: Skirt[][] = [];
   private readonly dyed = new Map<string, Picture>();
@@ -373,7 +373,6 @@ export class Scene {
     this.route = route;
     this.grass = new Grass(images.growth);
     this.lights = data.lights;
-    this.sketch = sketched(images.props);
     const road = data.road.filter(([, y]) => y > 640 && y < 1560);
     this.cats = new Cats((y) => {
       const point = road.find(([, row]) => row >= y) ?? road.at(-1);
@@ -465,6 +464,8 @@ export class Scene {
     // oxlint-disable-next-line promise/prefer-await-to-then -- The lake stays open.
     loadLand().catch(() => null);
     this.water = findWater(this.images.terrain);
+    yield;
+    this.sketch = sketched(this.images.props);
     yield;
     for (const palette of INKS) {
       if (palette) {
@@ -1721,7 +1722,7 @@ export class Scene {
     view: View
   ) {
     // The first screen starts without a trace of what will come.
-    if (w * h <= 7000 || base < SKETCHED) {
+    if (!this.sketch || w * h <= 7000 || base < SKETCHED) {
       return;
     }
     const left = Math.round(x - view.x);

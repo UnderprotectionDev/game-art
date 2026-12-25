@@ -109,6 +109,7 @@ async function loadScene(onProgress: (share: number) => void) {
   const marks = data.stops.map(route.near);
   await breathe();
   const scene: Scene = new painter.Scene(data, images, route, hamlet);
+  await breathe();
   return { data, marks, route, scene };
 }
 type Loaded = Awaited<ReturnType<typeof loadScene>>;

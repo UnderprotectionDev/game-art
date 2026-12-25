@@ -22,6 +22,8 @@ interface Bolt {
   born: number;
   span: number;
   colours: string[];
+  /** Leaves sparks along its way. */
+  hasTrail?: boolean;
   onHit: (time: number) => void;
 }
 interface Ring {
@@ -159,6 +161,23 @@ export class Effects {
         continue;
       }
       flying.push(bolt);
+      if (bolt.hasTrail === true) {
+        const arc = Math.sin(t * Math.PI) * 14;
+        this.burst(
+          bolt.x + (bolt.toX - bolt.x) * t,
+          bolt.y + (bolt.toY - bolt.y) * t - arc,
+          time,
+          {
+            count: 2,
+            colours: bolt.colours,
+            speed: 14,
+            pull: -30,
+            life: 900,
+            size: 3,
+            spread: [4, 4],
+          }
+        );
+      }
       for (let tail = 7; tail >= 0; tail -= 1) {
         const at = Math.max(0, t - tail * 0.035);
         const x = bolt.x + (bolt.toX - bolt.x) * at;

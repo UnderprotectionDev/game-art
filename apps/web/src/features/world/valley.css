@@ -1,0 +1,65 @@
+/* The last evening: the valley, its village and the feast. */
+.valley {
+  /* One size for every drawing in the picture. */
+  --px: 3px;
+  --zoom: 3;
+}
+@media (min-width: 1921px), (min-height: 1500px) {
+  .valley {
+    --px: 4px;
+    --zoom: 4;
+  }
+}
+@media (max-width: 900px) {
+  .valley {
+    --px: 2px;
+    --zoom: 2;
+  }
+}
+.stage-deep[data-hot] {
+  cursor: pointer;
+}
+/* The canvases of the feast hold whole art pixels; the script sizes them. */
+.feast {
+  position: absolute;
+  left: 50%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.feast-back {
+  top: 0;
+}
+/* The street stands on the grass of the ground, under its front row. */
+.feast-street {
+  bottom: calc(62 * var(--px));
+}
+.feast-front {
+  z-index: 5;
+  top: 0;
+}
+.stage-deep[data-apart="true"] .feast-front {
+  visibility: hidden;
+}
+.valley .depth-sky > .paint {
+  /* The moon stays whole at the right edge, clear of the name. On a very wide
+     screen it comes closer, before the sky shows it a second time. */
+  background-position: calc(
+      50% + min(50vw - 180 * var(--px), 490 * var(--px) - 50vw)
+    )
+    0;
+  background-size: calc(664 * var(--px)) auto;
+}
+.valley .wordmark {
+  /* Over the ridge on tall screens, over the roofs on flat ones. */
+  bottom: max(61.5svh - 212px, 90 * var(--px));
+  font-size: min(11vw, 20svh);
+}
+@media (max-width: 900px) {
+  /* The moon goes up, and the name has the sky below it for itself. */
+  .valley .depth-sky > .paint {
+    background-position-y: calc(-28 * var(--px));
+  }
+  .valley .wordmark {
+    bottom: max(61.5svh - 262px, 90 * var(--px));
+  }
+}

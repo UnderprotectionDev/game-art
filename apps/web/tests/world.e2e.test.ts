@@ -2,6 +2,14 @@ import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { SOLES } from "../src/features/world/village-fair";
+import {
+  KERB,
+  middleOf,
+  POSTS,
+  WIZARD,
+} from "../src/features/world/village-place";
+
 /** Scrolls until a section fills the screen and its text has landed. */
 async function visit(page: Page, id: string) {
   await page.evaluate((name) => {
@@ -44,6 +52,25 @@ async function settled(page: Page) {
   return last;
 }
 
+/** Falling flakes in the map: their pale blue is in none of its pictures. */
+async function flakes(page: Page) {
+  return await page.locator(".map-front canvas").evaluate((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      return 0;
+    }
+    const { data = [] } =
+      canvas
+        .getContext("2d")
+        ?.getImageData(0, 0, canvas.width, canvas.height) ?? {};
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      count +=
+        data[i] === 184 && data[i + 1] === 210 && data[i + 2] === 240 ? 1 : 0;
+    }
+    return count;
+  });
+}
+
 test("the scroll dyes the owl, and a click overrides it", async ({ page }) => {
   const errors = await open(page);
   await visit(page, "change");
@@ -63,32 +90,83 @@ test("a palette repaints the lane on the map", async ({ page }) => {
   const { length } = await pixels(page);
   expect(length).toBeGreaterThan(20_000);
   await visit(page, "colours");
-  const harvest = page.getByRole("button", { name: "Harvest" });
-  await expect(harvest).toBeVisible();
+  // The scroll never stops at this one, so the click has to change the map.
+  const coral = page.getByRole("button", { name: "Coral bay" });
+  await expect(coral).toBeVisible();
   const before = await pixels(page);
-  await harvest.click();
-  await expect(harvest).toHaveAttribute("aria-pressed", "true");
+  await coral.click();
+  await expect(coral).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => await pixels(page)).not.toBe(before);
 });
 
-test("the approved owl follows into the later panels", async ({ page }) => {
+test("each village preview opens twelve seven-step colour ramps", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "colours");
+  const tiles = page.locator("#colours .palettes button");
+  await expect(tiles).toHaveCount(10);
+  for (const name of await tiles.allTextContents()) {
+    // oxlint-disable-next-line no-await-in-loop -- All tiles share one panel.
+    await test.step(name, async () => {
+      await page.getByRole("button", { name, exact: true }).click();
+      const palette = page.getByLabel(`Colours of ${name}`);
+      await expect(palette).toBeVisible();
+      const ramps = palette.locator("dd");
+      await expect(ramps).toHaveCount(12);
+      await expect(ramps.locator("i")).toHaveCount(84);
+    });
+  }
+});
+
+test("snow falls over the village, and only lies without motion", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "colours");
+  const snow = page.getByRole("button", { name: "First snow" });
+  expect(await flakes(page)).toBeLessThan(5);
+  await snow.click();
+  await expect(snow).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => await flakes(page)).toBeGreaterThan(20);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "colours");
+  const plain = await settled(page);
+  await snow.click();
+  await expect.poll(async () => await pixels(page)).not.toBe(plain);
+  // The lying snow is one still picture.
+  expect(await settled(page)).not.toBe(plain);
+  expect(await flakes(page)).toBeLessThan(5);
+});
+
+test("a window made narrow frames the stop like a phone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await visit(page, "change");
+  const phone = await settled(page);
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await visit(page, "change");
+  expect(await settled(page)).not.toBe(phone);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, "change");
+  await expect.poll(async () => await settled(page)).toBe(phone);
+});
+
+test("the approved owl follows into the library", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await visit(page, "library");
-  const owl = page
-    .locator("#library")
-    .getByRole("button", { name: "Courier owl" });
-  const read = async () =>
-    await owl
-      .locator("canvas")
-      .evaluate((canvas) =>
-        canvas instanceof HTMLCanvasElement ? canvas.toDataURL() : ""
-      );
-  const before = await read();
+  await expect(
+    page.getByRole("heading", { name: "Courier owl" })
+  ).toBeVisible();
+  const before = await settled(page);
   await visit(page, "familiar");
   await page.getByRole("button", { name: /^Snow owl/u }).click();
   await visit(page, "library");
-  await expect.poll(read).not.toBe(before);
+  await expect.poll(async () => await settled(page)).not.toBe(before);
 });
 
 test("the timeline holds a frame and plays on", async ({ page }) => {
@@ -101,14 +179,57 @@ test("the timeline holds a frame and plays on", async ({ page }) => {
   await expect(frame).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the library search narrows the shelf", async ({ page }) => {
+test("the library search lights the assets with a word", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await visit(page, "library");
+  const before = await settled(page);
+  const library = page.locator("#library");
   await page.getByRole("searchbox").fill("glow");
-  await expect(page.locator("#library .shelf button")).toHaveCount(3);
-  await expect(page.getByRole("button", { name: "Astronomer" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Rune sword" }).click();
-  await expect(page.getByRole("heading", { name: "Rune sword" })).toBeVisible();
+  await expect(library).toContainText("3 found");
+  await expect(
+    library.getByRole("heading", { name: "Rune sword" })
+  ).toBeVisible();
+  await expect.poll(async () => await pixels(page)).not.toBe(before);
+  await library.getByRole("button", { name: "Molten heart" }).click();
+  await expect(
+    library.getByRole("heading", { name: "Molten heart" })
+  ).toBeVisible();
+});
+
+test("the library plays by itself until it is touched", async ({ page }) => {
+  await open(page);
+  await visit(page, "library");
+  const library = page.locator("#library");
+  await expect(library.getByText("Into the fire it goes")).toBeVisible();
+  await expect(
+    library.getByRole("heading", { name: "Rune sword" })
+  ).toBeVisible({ timeout: 12_000 });
+  // A press hands the library over: the asset stays where the visitor put it.
+  await library.getByRole("button", { name: "Moon harp" }).click();
+  const heading = library.getByRole("heading", { level: 3 });
+  await page.waitForTimeout(3000);
+  await expect(heading).toHaveText("Moon harp");
+  await expect(library.getByText("Into the fire it goes")).toHaveCount(0);
+});
+
+test("what burns in the library comes back with every version", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "library");
+  const library = page.locator("#library");
+  const source = library.getByRole("button", { name: /^Source/u });
+  await library.getByRole("button", { name: "Throw it in the fire" }).click();
+  await expect(source).toBeDisabled();
+  await expect(library.getByText("Back from the trash")).toBeVisible({
+    timeout: 10_000,
+  });
+  await source.click();
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    library.getByText("A courier owl with heavy brows")
+  ).toBeVisible();
 });
 
 test("a tab of the title bar jumps to its stop", async ({ page }) => {
@@ -134,6 +255,69 @@ test("the recipe sample can be taken back and approved again", async ({
   await expect(approved).toBeVisible();
 });
 
+test("another saved recipe brings its own sample and its own seven", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "batch");
+  const panel = page.locator("#batch");
+  const count = panel.locator("output");
+  const creatures = panel.getByRole("button", { name: "Creatures" });
+  await expect(creatures).toHaveAttribute("aria-pressed", "true");
+  await expect(count).toHaveText("7 of 7");
+  await expect(panel.locator(".row li").first()).toHaveText("Moon moth");
+  const before = await settled(page);
+  const potions = panel.getByRole("button", { name: "Potions" });
+  await potions.click();
+  await expect(potions).toHaveAttribute("aria-pressed", "true");
+  await expect(creatures).toHaveAttribute("aria-pressed", "false");
+  await expect(panel.locator(".sample")).toContainText("Love potion");
+  await expect(panel.locator(".row li").first()).toHaveText("Fire potion");
+  await expect.poll(async () => await pixels(page)).not.toBe(before);
+  await expect(count).toHaveText("7 of 7");
+});
+
+test("a recipe picked while the page moves waits for its sample", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "batch");
+  const panel = page.locator("#batch");
+  await expect(
+    panel.getByRole("button", { name: "Sample approved" })
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Golems" }).click();
+  await panel.getByRole("button", { name: "Approve sample" }).click();
+  await expect(
+    panel.getByRole("button", { name: "Sample approved" })
+  ).toBeVisible();
+  // The first of the family comes out alive.
+  await expect(panel.locator('.row [data-done="true"]').first()).toHaveText(
+    "Cuckoo clock",
+    { timeout: 20_000 }
+  );
+});
+
+test("the recipe machine explains a step and fills the row", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "batch");
+  const panel = page.locator("#batch");
+  const count = panel.locator("output");
+  await expect(count).toHaveText("7 of 7");
+  await expect(panel.locator('.row [data-done="true"]')).toHaveCount(7);
+  const step = panel.getByRole("button", { name: "Cut out" });
+  await step.click();
+  await expect(step).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.locator('.line [data-busy="true"]')).toHaveText("Cut out");
+  await expect(panel.locator("#step-line")).toContainText("pink backdrop");
+  await panel.getByRole("button", { name: "Sample approved" }).click();
+  await expect(count).toHaveText("0 of 7");
+});
+
 test("only the failed slot of a job runs again", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
@@ -147,6 +331,21 @@ test("only the failed slot of a job runs again", async ({ page }) => {
   await expect(slots.last()).toHaveAttribute("data-state", "Verified");
 });
 
+test("a slot and its kiln on the map point at each other", async ({ page }) => {
+  await page.setViewportSize({ width: 1728, height: 1290 });
+  await open(page);
+  await visit(page, "jobs");
+  const slots = page.locator(".job-slots li");
+  await expect(slots.last()).toHaveAttribute("data-state", "Verified");
+  // The glass of the third kiln: three CSS pixels to one of the map.
+  await page.mouse.move(366 * 3, (1720 - 1503) * 3);
+  await expect(slots.nth(2)).toHaveAttribute("data-pointed", "true");
+  await expect(page.locator(".walk")).toHaveAttribute("data-touch", "");
+  await slots.first().hover();
+  await expect(slots.first()).toHaveAttribute("data-pointed", "true");
+  await expect(slots.nth(2)).toHaveAttribute("data-pointed", "false");
+});
+
 test("one rejected view is drawn again by itself", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
@@ -157,6 +356,42 @@ test("one rejected view is drawn again by itself", async ({ page }) => {
   await expect(count).toHaveText("7 of 8 approved");
   await page.getByRole("button", { name: "Redraw only NW" }).click();
   await expect(count).toHaveText("8 of 8 approved");
+});
+
+test("the sun hand goes round the views until one is chosen", async ({
+  page,
+}) => {
+  test.slow();
+
+  await page.setViewportSize({ width: 1728, height: 1290 });
+  await open(page);
+  await visit(page, "turns");
+  const awake = page.locator('#turns [data-awake="true"]');
+  const seen = new Set<string | null>();
+  await expect
+    .poll(async () => seen.add(await awake.getAttribute("data-view")).size, {
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(2);
+  const east = page.getByRole("button", { name: "NE, face north-east" });
+  await east.click();
+  await expect(east).toHaveAttribute("aria-pressed", "true");
+  await expect(east).toHaveAttribute("data-awake", "true");
+  await page.keyboard.press("ArrowRight");
+  const north = page.getByRole("button", {
+    name: "N, face north",
+    exact: true,
+  });
+  await expect(north).toBeFocused();
+  await expect(north).toHaveAttribute("aria-pressed", "true");
+  // The wizard on the map turns like a table, one view to the right.
+  await page.mouse.move(640, 760);
+  await page.mouse.down();
+  await page.mouse.move(676, 760, { steps: 4 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("button", { name: "NW, face north-west" })
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the page wears the HUD kit and its skills answer", async ({ page }) => {
@@ -173,46 +408,132 @@ test("the page wears the HUD kit and its skills answer", async ({ page }) => {
   await expect(
     bar.getByRole("button", { name: "Tidal surge" })
   ).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("8");
+  await expect(bar.getByRole("button", { name: "Moth storm" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
   await page.getByRole("button", { name: "Take it off" }).click();
   await expect(bar).toHaveCount(0);
+  // That was a try at this stop; the next one wears the kit again.
+  await visit(page, "effects");
+  await expect(bar).toBeVisible();
 });
 
-test("the HUD stays for the magic and then folds into a bag", async ({
+test("the window of the kit is pulled and its slots answer", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "hud");
+  const kit = page.locator("#hud .kit");
+  const slots = kit.getByRole("list", { name: "Skill slot states" });
+  const size = kit.getByRole("slider", { name: "Window size" });
+  await expect(slots.getByRole("button")).toHaveCount(6);
+  await size.press("ArrowUp");
+  await size.press("ArrowUp");
+  await expect(slots.getByRole("button")).toHaveCount(3);
+  await expect(kit).toContainText("The corners keep every pixel");
+  const briar = slots.getByRole("button", { name: /^Briar maw/u });
+  await briar.click();
+  await expect(briar).toHaveAccessibleName("Briar maw, waiting");
+  await expect(briar).toHaveAccessibleName("Briar maw, ready");
+  await kit.getByRole("button", { name: "Jade" }).click();
+  await expect(page.locator(".dock .chrome-bar").first()).toHaveAttribute(
+    "style",
+    /jade/u
+  );
+});
+
+test("the HUD stays for the magic and leaves the open road", async ({
   page,
 }) => {
   await open(page);
   await visit(page, "hud");
   const bar = page.getByRole("list", { name: "Action bar" });
-  const bag = page.getByRole("region", { name: "Inventory" });
+  const belt = page.getByRole("list", { name: "Belt" });
+  const bag = page.getByRole("region", { name: "Character window" });
   await expect(bar.getByRole("button")).toHaveCount(8);
+  await expect(belt.getByRole("button")).toHaveCount(4);
   await expect(bag).toBeVisible();
   await visit(page, "effects");
   await expect(bar).toBeVisible();
   await expect(page.locator(".unit")).toBeVisible();
-  await bar.getByRole("button", { name: "Inventory" }).click();
-  await expect(bag).toBeVisible();
-  await bar.getByRole("button", { name: "Inventory" }).click();
-  await visit(page, "library");
-  await expect(bar).toHaveCount(0);
   await expect(bag).toHaveCount(0);
-  await page
-    .getByRole("list", { name: "Satchel" })
-    .getByRole("button", { name: "Inventory" })
-    .click();
+  await belt.getByRole("button", { name: /^Character window/u }).click();
   await expect(bag).toBeVisible();
+  // Even an open bag stays behind when the road goes on.
+  for (const id of ["library", "batch", "export"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await visit(page, id);
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(bag).toHaveCount(0);
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(bar).toHaveCount(0);
+  }
+  // It was opened at that stop only once, so it is closed on the way back.
+  await visit(page, "effects");
+  await expect(bar).toBeVisible();
+  await expect(bag).toHaveCount(0);
 });
 
-test("the inventory moves an item to another pocket", async ({ page }) => {
+test("the inventory moves an item and a second press wears it", async ({
+  page,
+}) => {
   await open(page);
   await visit(page, "hud");
   const pockets = page.getByRole("list", { name: "Carried" }).locator("button");
+  const worn = page.getByRole("list", { name: "Worn" });
   await expect(pockets.nth(0)).toHaveAccessibleName("Red Potion, 24");
   await pockets.nth(0).click();
-  await pockets.nth(18).click();
-  await expect(pockets.nth(18)).toHaveAccessibleName("Red Potion, 24");
-  await expect(pockets.nth(0)).toHaveAccessibleName("Empty pocket 1");
-  await page.getByRole("button", { name: "Bag page II" }).click();
-  await expect(pockets.nth(0)).toHaveAccessibleName("Empty pocket 21");
+  await pockets.nth(9).click();
+  await expect(pockets.nth(9)).toHaveAccessibleName("Red Potion, 24");
+  await expect(pockets.nth(0)).toHaveAccessibleName("Swift Boots");
+  await pockets.nth(4).hover();
+  await expect(page.locator(".item-card:visible")).toContainText(
+    "+5 Dexterity"
+  );
+  await expect(page.locator(".item-card:visible")).toContainText(
+    "−4 Intellect"
+  );
+  await pockets.nth(4).click();
+  await pockets.nth(4).click();
+  await expect(
+    worn.getByRole("button", { name: "Main hand: Violet Wand" })
+  ).toBeVisible();
+  await expect(pockets.nth(4)).toHaveAccessibleName("Amberroot Staff");
+});
+
+test("points and talents change the numbers of the wizard", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "hud");
+  await page.getByRole("tab", { name: /^Character/u }).click();
+  const life = page.locator(".numbers div", { hasText: "Life" }).locator("dd");
+  await expect(life).toHaveText("124");
+  await page.getByRole("button", { name: "Add a point to Vitality" }).click();
+  await expect(life).toContainText("130");
+  await page
+    .getByRole("button", { name: "Take a point from Vitality" })
+    .click();
+  await expect(life).toContainText("124");
+  await page.getByRole("tab", { name: /^Talents/u }).click();
+  const tree = page.getByRole("list", { name: "Talents" });
+  await expect(
+    tree.getByRole("button", { name: /^Echo/u })
+  ).toHaveAccessibleName("Echo, 0 of 2, locked");
+  await tree.getByRole("button", { name: /^Wide bloom/u }).click();
+  await expect(
+    tree.getByRole("button", { name: /^Echo/u })
+  ).toHaveAccessibleName("Echo, 0 of 2");
+  await page
+    .getByRole("region", { name: "Character window" })
+    .getByRole("button", { name: "Reset" })
+    .click();
+  await expect(
+    tree.getByRole("button", { name: /^Wide bloom/u })
+  ).toHaveAccessibleName("Wide bloom, 0 of 2");
 });
 
 test("the world map tells about a pin and walks there", async ({ page }) => {
@@ -221,6 +542,13 @@ test("the world map tells about a pin and walks there", async ({ page }) => {
   await page.getByRole("button", { name: /^Open the world map/u }).click();
   const map = page.getByRole("dialog", { name: "World map" });
   await expect(map).toBeVisible();
+  // The whole island is on the screen: every pin can be seen at once.
+  const pins = await map.locator(".pin").all();
+  await Promise.all(
+    pins.map(async (pin) => {
+      await expect(pin).toBeInViewport({ ratio: 1 });
+    })
+  );
   // It opens on the stop the visitor stands at.
   await expect(map.getByRole("heading", { name: "Project" })).toBeVisible();
   await map.getByRole("button", { name: "Next stop" }).click();
@@ -297,6 +625,65 @@ test("the valley takes over from the shelves without an empty screen", async ({
   await expect(sky).toHaveCSS("background-image", /dawn-sky/u);
 });
 
+/** The lamp left of the wizard on the street canvas, from its middle. */
+async function lampPlace(page: Page) {
+  const width = await page
+    .locator(".feast-front")
+    .evaluate((canvas) =>
+      canvas instanceof HTMLCanvasElement ? canvas.width : 0
+    );
+  const x = POSTS.find((post) => post > WIZARD - 60 && post < WIZARD) ?? 0;
+  return { x: x - middleOf(width), y: SOLES + KERB - 61 };
+}
+
+test("the street of the valley answers a click", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const end = document.querySelector(".walk")?.getBoundingClientRect().bottom;
+    scrollTo({
+      top: (end ?? 0) + scrollY - innerHeight * 1.05,
+      behavior: "instant",
+    });
+  });
+  const street = page.locator(".feast-street");
+  /** The lamp beside the square: its place on the page, and its light. */
+  const lamp = async () =>
+    await street.evaluate(
+      (canvas, post) => {
+        if (!(canvas instanceof HTMLCanvasElement)) {
+          return { x: 0, y: 0, light: 0 };
+        }
+        const box = canvas.getBoundingClientRect();
+        const size = box.width / canvas.width;
+        const column = canvas.width / 2 + post.x;
+        const flame = canvas
+          .getContext("2d")
+          ?.getImageData(column - 15, post.y + 20, 6, 6).data;
+        return {
+          x: box.left + column * size,
+          y: box.top + (post.y + 3) * size,
+          light: flame?.reduce((sum, value) => sum + value, 0) ?? 0,
+        };
+      },
+      await lampPlace(page)
+    );
+  await expect(async () => {
+    const now = await lamp();
+    expect(now.light).toBeGreaterThan(20_000);
+  }).toPass();
+  const { light } = await lamp();
+  // A lantern that floats by takes the click first, so the hand tries again.
+  await expect(async () => {
+    const { x, y } = await lamp();
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(200);
+    const now = await lamp();
+    expect(now.light).toBeLessThan(light * 0.8);
+  }).toPass({ intervals: [300] });
+  // The pointer shows that there is something to click.
+  await expect(page.locator(".stage-deep")).toHaveAttribute("data-hot", "");
+});
+
 test("a treasure can be picked up from the hoard", async ({ page }) => {
   await open(page);
   await page.evaluate(() => {
@@ -330,6 +717,27 @@ test("a treasure can be picked up from the hoard", async ({ page }) => {
   }).toPass({ timeout: 5000 });
 });
 
+test("the thieves in the hoard freeze while the dragon looks", async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => {
+    scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+  });
+  const hall = page.locator(".lair canvas");
+  // They come one by one, and all of them start to fill their sacks.
+  await expect(hall).toHaveAttribute("data-thieves", "fill fill fill", {
+    timeout: 25_000,
+  });
+  await expect(hall).toHaveAttribute("data-thieves", "freeze freeze freeze", {
+    timeout: 10_000,
+  });
+  // The eye closes again and the work goes on.
+  await expect(hall).toHaveAttribute("data-thieves", "fill fill fill", {
+    timeout: 10_000,
+  });
+});
+
 test("the loader shows progress and then leaves", async ({ page }) => {
   const { promise, resolve } = Promise.withResolvers<undefined>();
   await page.route("**/world.json", async (route) => {
@@ -355,30 +763,103 @@ test("a map that cannot load still leaves a readable page", async ({
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("a piece on the export fleet tells its name and size", async ({
+const gateOf = (page: Page, format: string) =>
+  page.getByRole("button", {
+    name: new RegExp(`^Gate to your engine, ${format}\\.`, "u"),
+  });
+
+test("a picked format sails to the gate and unpacks there", async ({
+  page,
+}) => {
+  const errors = await open(page);
+  await visit(page, "export");
+  await expect(gateOf(page, "Godot 4")).toBeVisible();
+  await page.getByRole("button", { name: "PNG", exact: true }).click();
+  // The old goods stay until the ship has brought the new ones.
+  await expect(gateOf(page, "Godot 4")).toBeVisible();
+  await expect(gateOf(page, "PNG")).toBeVisible({ timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test("every export format changes what stands behind the gate", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "export");
+  await expect(gateOf(page, "Godot 4")).toBeVisible();
+  const seen = new Set([await settled(page)]);
+  for (const format of ["PNG", "Sheet", "Aseprite"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.getByRole("button", { name: format, exact: true }).click();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(gateOf(page, format)).toBeVisible();
+    // oxlint-disable-next-line no-await-in-loop
+    seen.add(await settled(page));
+  }
+  expect(seen.size).toBe(4);
+});
+
+test("delivering again replaces the owl behind the gate", async ({ page }) => {
+  await open(page);
+  await visit(page, "export");
+  const old = page.getByRole("button", {
+    name: /The owl in it is out of date/u,
+  });
+  await expect(old).toBeVisible();
+  await page.getByRole("button", { name: "Deliver again" }).click();
+  // The order alone changes nothing there; the ship has to arrive first.
+  await expect(old).toBeVisible();
+  await expect(old).toHaveCount(0, { timeout: 30_000 });
+  await expect(gateOf(page, "Godot 4")).toBeVisible();
+  await page.getByRole("button", { name: "Change the owl" }).click();
+  await expect(old).toBeVisible();
+});
+
+test("a delivered owl looks different, also without motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "export");
+  await expect(gateOf(page, "Godot 4")).toBeVisible();
+  const before = await settled(page);
+  await page.getByRole("button", { name: "Deliver again" }).click();
+  await expect.poll(async () => await pixels(page)).not.toBe(before);
+});
+
+test("the game behind the gate takes the keys only after a click", async ({
   page,
 }) => {
   await open(page);
   await visit(page, "export");
-  const tag = page.locator(".piece-tag");
-  await expect(tag).toHaveCount(0);
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  let turn = 0;
-  // The fleet moves, so the pointer goes along it until it meets a piece.
-  await expect(async () => {
-    turn += 1;
-    await page.mouse.move(width * (0.45 + (turn % 5) * 0.075), height * 0.55);
-    await expect(tag).toHaveText(/\d+ × \d+/u, { timeout: 200 });
-  }).toPass({ timeout: 10_000, intervals: [100, 150, 200] });
-});
-
-test("stationary cargo reports its original dimensions", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page);
-  await visit(page, "export");
-  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-  await page.mouse.move(width * 0.49, height * 0.56);
-  await expect(page.locator(".piece-tag")).toHaveText(/Mimic chest52 × 53/u);
+  const game = gateOf(page, "Godot 4");
+  const top = async () => await page.evaluate(() => scrollY);
+  const start = await top();
+  // By keyboard alone the page still scrolls until Enter starts the game.
+  await game.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(top).toBeLessThan(start);
+  // A key scrolls the page smoothly, and the rest of it would move the page on.
+  let last = start;
+  await expect
+    .poll(async () => {
+      const moved = (await top()) - last;
+      last += moved;
+      return moved;
+    })
+    .toBe(0);
+  await page.keyboard.press("Enter");
+  await expect(game).toHaveAttribute("aria-pressed", "true");
+  const before = await top();
+  await page.keyboard.press("ArrowDown", { delay: 300 });
+  await page.keyboard.press("Space");
+  await expect(game).toBeFocused();
+  expect(await top()).toBe(before);
+  await page.keyboard.press("Escape");
+  await expect(game).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(top).toBeLessThan(before);
 });
 
 test("the lake takes land from the brush and loses it again", async ({
@@ -494,6 +975,83 @@ test("story links focus the matching map destination", async ({ page }) => {
   await expect(map.locator('.pin[aria-pressed="true"]')).toBeInViewport();
 });
 
+test("every flying clip has twelve frames of one single body", async ({
+  page,
+}) => {
+  await open(page);
+  // The sheet starts with two rows per owl, at rest and in flight; nine more
+  // clips of each follow.
+  const faults = await page.evaluate(async () => {
+    const response = await fetch("/art/world/owls.webp");
+    const image = await createImageBitmap(await response.blob());
+    const { width, height } = image;
+    const context = new OffscreenCanvas(width, height).getContext("2d");
+    if (!context || width !== 768 || height !== 44 * 64) {
+      return [`${width} × ${height}`];
+    }
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, width, height);
+    const isInk = (x: number, y: number) =>
+      (data[(y * width + x) * 4 + 3] ?? 0) > 0;
+    /** Number of separate pieces in one cell. */
+    const bodies = (left: number, top: number) => {
+      const seen = new Set<number>();
+      let count = 0;
+      for (let start = 0; start < 4096; start += 1) {
+        if (
+          seen.has(start) ||
+          !isInk(left + (start % 64), top + Math.floor(start / 64))
+        ) {
+          continue;
+        }
+        count += 1;
+        const queue = [start];
+        seen.add(start);
+        for (const at of queue) {
+          for (let near = 0; near < 9; near += 1) {
+            const x = (at % 64) + (near % 3) - 1;
+            const y = Math.floor(at / 64) + Math.floor(near / 3) - 1;
+            const next = y * 64 + x;
+            if (
+              x >= 0 &&
+              x < 64 &&
+              y >= 0 &&
+              y < 64 &&
+              !seen.has(next) &&
+              isInk(left + x, top + y)
+            ) {
+              seen.add(next);
+              queue.push(next);
+            }
+          }
+        }
+      }
+      return count;
+    };
+    const wrong: string[] = [];
+    for (let row = 1; row < 44; row += row < 7 ? 2 : 1) {
+      for (let frame = 0; frame < 12; frame += 1) {
+        const count = bodies(frame * 64, row * 64);
+        if (count !== 1) {
+          wrong.push(`row ${row}, frame ${frame + 1}: ${count}`);
+        }
+      }
+    }
+    return wrong;
+  });
+  expect(faults).toEqual([]);
+  await visit(page, "flight");
+  const flight = page.locator("#flight");
+  for (const name of ["Glide", "Loop", "Roll", "Land", "Take off", "Hoot"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await flight.getByRole("button", { name, exact: true }).click();
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(flight.locator(".film button")).toHaveCount(12);
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(flight.locator('.film [data-running="true"]')).toHaveCount(1);
+  }
+});
+
 test("the snow owl has its own delivery and resting frames", async ({
   page,
 }) => {
@@ -550,7 +1108,7 @@ test("the workshop preserves the original and the three new actions have distinc
   await workshop.getByRole("button", { name: "Teal", exact: true }).click();
   await expect.poll(async () => await read(result)).not.toBe(before);
   const teal = await read(result);
-  await workshop.getByRole("button", { name: "Rose Satchel" }).click();
+  await workshop.getByRole("button", { name: "Scarf", exact: true }).click();
   await expect.poll(async () => await read(result)).not.toBe(teal);
   expect(await read(original)).toBe(before);
   await workshop.getByRole("button", { name: "Reset" }).click();
@@ -572,40 +1130,158 @@ test("the workshop preserves the original and the three new actions have distinc
   expect(seen.size).toBe(4);
 });
 
-test("the opening road appears under the mouse and returns to grass", async ({
+test("wiping the frozen mirror turns the picture into true pixels", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await open(page);
-  // At 3× zoom this patch is inside the road bend above the wizard.
-  const onRoad = async () =>
-    await page.locator(".map-back canvas").evaluate((canvas) => {
-      if (!(canvas instanceof HTMLCanvasElement)) {
-        return false;
-      }
-      const patchData = canvas
-        .getContext("2d")
-        ?.getImageData(350, 55, 30, 30).data;
-      if (!patchData) {
-        return false;
-      }
-      let earth = 0;
-      for (let i = 0; i < patchData.length; i += 4) {
-        if ((patchData[i] ?? 0) > (patchData[i + 1] ?? 0) + 20) {
-          earth += 1;
-        }
-      }
-      return earth > 450;
-    });
-  await expect.poll(onRoad).toBe(false);
-  await page.mouse.move(1104, 207);
-  await expect.poll(onRoad).toBe(true);
-  await page.mouse.move(30, 30);
-  await expect.poll(onRoad).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors = await open(page);
+  await visit(page, "grid");
+  const colours = async () => {
+    const text = await page.locator("#grid dd").first().textContent();
+    return Number((text ?? "").replaceAll(",", ""));
+  };
+  await expect.poll(colours).toBeGreaterThan(5000);
+  // The glass stands right of the wizard. Five strokes clear most of it, and
+  // the rest falls off by itself.
+  for (const y of [170, 250, 330, 410, 490, 540]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.mouse.move(770, y, { steps: 4 });
+    // oxlint-disable-next-line no-await-in-loop
+    await page.mouse.move(1190, y, { steps: 16 });
+  }
+  await expect.poll(colours).toBeLessThan(64);
+  await expect(page.locator("#grid dl")).toContainText("64 × 64");
+  // The keyboard reaches the picture as it came, and the finished sprite.
+  const picture = page.getByRole("button", { name: "Source", exact: true });
+  await picture.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(colours).toBeGreaterThan(5000);
+  await page.getByRole("button", { name: "Prepared", exact: true }).click();
+  await expect.poll(colours).toBeLessThan(64);
+  expect(errors).toEqual([]);
 });
 
-test("four new spell sheets and their held frames reach the arena", async ({
+test("an outfit stays on the owl at the later stops", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const read = async (selector: string) =>
+    await page
+      .locator(selector)
+      .first()
+      .evaluate((node) =>
+        node instanceof HTMLCanvasElement ? node.toDataURL() : ""
+      );
+  const stops = [
+    ["flight", "#flight .film button:nth-child(5) canvas:last-child"],
+    // Here the owl itself works the machine, on the map.
+    ["batch", ".map-front canvas"],
+  ] as const;
+  const seen: string[] = [];
+  for (const name of ["Goggles", "Lantern"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await visit(page, "change");
+    // oxlint-disable-next-line no-await-in-loop
+    await page
+      .locator("#change")
+      .getByRole("button", { name, exact: true })
+      .click();
+    for (const [stop, canvas] of stops) {
+      // oxlint-disable-next-line no-await-in-loop
+      await visit(page, stop);
+      // oxlint-disable-next-line no-await-in-loop
+      await expect
+        .poll(async () => {
+          const url = await read(canvas);
+          return url.length > 900 && !seen.includes(url);
+        })
+        .toBe(true);
+      // oxlint-disable-next-line no-await-in-loop
+      seen.push(await read(canvas));
+    }
+  }
+  expect(new Set(seen).size).toBe(4);
+});
+
+/** Whether a place of the first screen, in map pixels, is still only grass. */
+async function isGrass(page: Page, x: number, y: number) {
+  return await page.locator(".map-back canvas").evaluate(
+    (canvas, [left = 0, top = 0]) => {
+      const data =
+        canvas instanceof HTMLCanvasElement
+          ? [
+              ...(canvas.getContext("2d")?.getImageData(left, top, 12, 12)
+                .data ?? []),
+            ]
+          : [];
+      let green = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [red = 0, leaf = 0, blue = 0] = data.slice(i, i + 3);
+        green += leaf > red && leaf > blue ? 1 : 0;
+      }
+      return green > 130;
+    },
+    [x, y]
+  );
+}
+
+/** The first screen the moment its loader has gone. */
+async function begin(page: Page) {
+  await page.setViewportSize({ width: 1728, height: 1290 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator('.walk[data-ready="true"]')).toBeAttached();
+  await expect(page.locator(".loader")).toHaveCount(0);
+  return errors;
+}
+
+test("the world opens under the mouse, far from the road, and stays", async ({
+  page,
+}) => {
+  const errors = await begin(page);
+  // Three CSS pixels are one of the map: the roof of the mill, and the lake.
+  const roof = async () => await isGrass(page, 130, 70);
+  const lake = async () => await isGrass(page, 480, 215);
+  await page.mouse.move(700, 900);
+  expect(await roof()).toBe(true);
+  // Two events only: the way between them has to open as well.
+  await page.mouse.move(120, 220);
+  await page.mouse.move(700, 220);
+  await expect.poll(roof).toBe(false);
+  expect(await lake()).toBe(true);
+  await page.mouse.move(900, 1000);
+  await page.waitForTimeout(1500);
+  expect(await roof()).toBe(false);
+  await page.mouse.click(1440, 650);
+  await expect.poll(lake).toBe(false);
+  // Coming back from further down shows the same place.
+  await visit(page, "colours");
+  await expect(page.locator("#colours")).toHaveClass(/is-here/u);
+  await page.evaluate(() => {
+    scrollTo({ top: 0, behavior: "instant" });
+  });
+  await expect.poll(roof, { timeout: 10_000 }).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("the pencil opens the world without a pointer", async ({ page }) => {
+  test.slow();
+
+  const errors = await begin(page);
+  const bridge = async () => await isGrass(page, 375, 150);
+  const mill = async () => await isGrass(page, 130, 70);
+  const road = async () => await isGrass(page, 260, 400);
+  expect(await bridge()).toBe(true);
+  // What is around the wizard comes first, the rest follows by itself.
+  await expect.poll(bridge, { timeout: 15_000 }).toBe(false);
+  expect(await mill()).toBe(true);
+  await expect.poll(mill, { timeout: 40_000 }).toBe(false);
+  await expect.poll(road, { timeout: 40_000 }).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("eight spell sheets and their held frames reach the arena", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -618,13 +1294,17 @@ test("four new spell sheets and their held frames reach the arena", async ({
     "Briar maw",
     "Tidal surge",
     "Soul reaper",
+    "Meteor fall",
+    "Ice lotus",
+    "Clock rift",
+    "Moth storm",
   ]) {
     // oxlint-disable-next-line no-await-in-loop
     await panel.getByRole("button", { name, exact: true }).click();
     // oxlint-disable-next-line no-await-in-loop
     pictures.add(await settled(page));
   }
-  expect(pictures.size).toBe(4);
+  expect(pictures.size).toBe(8);
   const peak = await settled(page);
   const first = panel.getByRole("button", {
     name: "Hold frame 1",
@@ -634,4 +1314,98 @@ test("four new spell sheets and their held frames reach the arena", async ({
   await expect.poll(async () => await pixels(page)).not.toBe(peak);
   await first.click();
   await expect.poll(async () => await pixels(page)).toBe(peak);
+});
+
+test("the notice board points at its pieces and leads to their stops", async ({
+  page,
+}) => {
+  await open(page);
+  await visit(page, "plan");
+  await expect(page.locator("#plan .card")).toHaveCount(7);
+  const kilns = page.locator('#plan a[href="#jobs"]');
+  await expect(kilns).toBeVisible();
+  await kilns.hover();
+  await expect(page.locator("#plan output")).toHaveText("Dragonet");
+  // The words of the story light up with their card.
+  await expect(
+    page.getByRole("button", { name: "four kilns" })
+  ).toHaveAttribute("data-open", "true");
+  await kilns.click();
+  await expect(page).toHaveURL(/#jobs$/u);
+});
+
+test("an owl in the tree can be chosen on the map itself", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  await visit(page, "familiar");
+  const owlet = page.getByRole("button", { name: /^Grey owlet/u });
+  await expect(async () => {
+    // The lower right hollow, once the walk has come to rest.
+    await page.mouse.click(1335, 610);
+    await expect(owlet).toHaveAttribute("aria-pressed", "true", {
+      timeout: 400,
+    });
+  }).toPass();
+});
+
+test("the flight crosses four lands and comes down in the marsh", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  const fly = async (share: number) => {
+    await page.evaluate((screens) => {
+      const section = document.querySelector("#flight");
+      const top = (section?.getBoundingClientRect().top ?? 0) + scrollY;
+      scrollTo({ top: top + innerHeight * screens, behavior: "instant" });
+    }, share);
+    return await settled(page);
+  };
+  const lands = [
+    await fly(0.6),
+    await fly(1.4),
+    await fly(2.2),
+    await fly(2.9),
+  ];
+  expect(new Set(lands).size).toBe(4);
+  await visit(page, "tiles");
+  await expect(page.locator(".zone-name")).toHaveText("Moonmarsh");
+});
+
+test("a clip of the owl moves the sky beside it, and the next one lets go", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await visit(page, "flight");
+  await settled(page);
+  // The right edge of the sky: the owl itself never gets there.
+  const beside = async () =>
+    await page.locator(".map-front canvas").evaluate((canvas) => {
+      const copy = document.createElement("canvas");
+      if (!(canvas instanceof HTMLCanvasElement)) {
+        return "";
+      }
+      const left = Math.round(canvas.width * 0.8);
+      copy.width = canvas.width - left;
+      copy.height = Math.round(canvas.height * 0.6);
+      copy.getContext("2d")?.drawImage(canvas, -left, 0);
+      return copy.toDataURL();
+    });
+  // By keyboard: the sky leans after a mouse on its way to the button.
+  const press = async (name: string) => {
+    await page
+      .locator("#flight")
+      .getByRole("button", { name, exact: true })
+      .press("Enter");
+  };
+  const calm = await beside();
+  // The balloon comes for its letter, the mill island to be frozen.
+  await press("Carry");
+  await expect.poll(beside).not.toBe(calm);
+  const delivered = await beside();
+  await press("Ice cast");
+  await expect.poll(beside).not.toBe(delivered);
+  await press("Fly");
+  await expect.poll(beside).toBe(calm);
 });

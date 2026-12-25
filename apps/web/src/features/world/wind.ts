@@ -127,10 +127,14 @@ export class Grass {
     view: View,
     front: number,
     time: number,
-    still: boolean
+    still: boolean,
+    /** Map rows to draw, when it is not the whole window. */
+    [first, last]: readonly [number, number] = [0, Infinity]
   ) {
-    const top = Math.max(0, Math.floor(view.y / PLOT) - 1);
-    const bottom = Math.ceil((view.y + view.height + TUFT.h) / PLOT);
+    const from = Math.max(first, view.y - PLOT);
+    const until = Math.min(last, view.y + view.height + TUFT.h);
+    const top = Math.max(0, Math.floor(from / PLOT));
+    const bottom = Math.max(top, Math.ceil(until / PLOT));
     for (const tufts of this.rows.slice(top, bottom)) {
       for (const { x, y, u, v, isEdge } of tufts) {
         const left = x - view.x;

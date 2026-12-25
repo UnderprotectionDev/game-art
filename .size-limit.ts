@@ -23,6 +23,6 @@ export default [
   {
     name: "Web JS, all pages",
     path: `${site}/assets/*.js`,
-    limit: "294 kB",
+    limit: "405 kB",
   },
 ];

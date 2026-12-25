@@ -1,7 +1,10 @@
 import { disc, noise } from "./draw";
 import type { Picture } from "./images";
+import { Dawn, inked } from "./loader-dawn";
 import { LoaderFight } from "./loader-fight";
 
+type Context = CanvasRenderingContext2D;
+type Point = readonly [number, number];
 interface Box {
   u: number;
   v: number;
@@ -9,33 +12,60 @@ interface Box {
   h: number;
 }
 interface Layout {
-  /** Left and top edge of each piece. */
-  cliff: readonly [number, number];
-  bar: readonly [number, number];
+  isWide: boolean;
+  /** Between the feet of the wizard. */
+  feet: Point;
+  /** Left and top edge of the bar. */
+  bar: Point;
+}
+/** One set of pictures: the world as it is, or without its colours. */
+interface Paint {
+  sheet: Picture;
+  sky: Picture;
 }
 
 /** Cuts of `loader.webp` that stand still; the fighters have their own rows. */
-const CLIFF: Box = { u: 620, v: 380, w: 200, h: 118 };
-const BAR: Box = { u: 620, v: 498, w: 190, h: 29 };
-const MOON: Box = { u: 830, v: 380, w: 84, h: 86 };
-const MILKY: Box = { u: 805, v: 530, w: 151, h: 71 };
+const CLIFF: Box = { u: 640, v: 810, w: 300, h: 190 };
+const BAR: Box = { u: 1048, v: 520, w: 264, h: 44 };
+const MOON: Box = { u: 1664, v: 416, w: 84, h: 86 };
+const MILKY: Box = { u: 1320, v: 520, w: 151, h: 71 };
+const ISLE: Box = { u: 1280, v: 720, w: 240, h: 200 };
+const SMALL: Box = { u: 0, v: 840, w: 96, h: 88 };
 /** Two seas of clouds, each drifting at its own speed. */
-const CLOUDS = [
-  { box: { u: 0, v: 672, w: 396, h: 118 }, rise: 60, speed: 0.004 },
-  { box: { u: 396, v: 672, w: 396, h: 66 }, rise: 0, speed: 0.011 },
+const FAR: Box = { u: 640, v: 720, w: 640, h: 90 };
+const NEAR: Box = { u: 0, v: 720, w: 640, h: 120 };
+/** The small islands: place from the sun and the horizon, and their cell. */
+const ISLES = [
+  { cell: 0, x: -138, y: -196 },
+  { cell: 1, x: 88, y: -52 },
+  { cell: 2, x: 58, y: -188 },
 ] as const;
-/** Where the wizard stands on the cliff, between his feet. */
-const STAND = { x: 106, y: 57 };
-/** The lantern, from the corner of the cliff. */
-const LANTERN = { x: 35, y: 27 };
+/** The sun of `loader-sky.webp`, on its horizon. */
+const SUN = { x: 620, y: 400 };
+/** Where the wizard stands on the cliff, and the light of its lantern. */
+const STAND = { x: 218, y: 101 };
+const LANTERN = { x: 93, y: 54 };
 /** The empty slot of the bar, from its left and top edge. */
-const SLOT = { x: 35, y: 9, w: 132, h: 11 };
-/** The sky, from the top down. */
-const SKY = ["#120838", "#180a47", "#201056", "#2b1968", "#38247c"];
+const SLOT = { x: 38, y: 17, w: 189, h: 11 };
+const HEALTH = [
+  "#ffd9c9",
+  "#ff9d8c",
+  "#ff6b6b",
+  "#ff6b6b",
+  "#f2455c",
+  "#f2455c",
+  "#e5304f",
+  "#e5304f",
+  "#c01f4a",
+  "#c01f4a",
+  "#971744",
+  "#7a123c",
+];
 
 export const GLOW = ["#fffbe0", "#ffe08a", "#ffb23e", "#8ff4e4"];
+
 function put(
-  context: CanvasRenderingContext2D,
+  context: Context,
   image: Picture,
   { u, v, w, h }: Box,
   x: number,
@@ -44,42 +74,54 @@ function put(
   context.drawImage(image, u, v, w, h, Math.round(x), Math.round(y), w, h);
 }
 
-function star(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  reach: number
-) {
+function star(context: Context, x: number, y: number, reach: number) {
   context.fillRect(x - reach, y, reach * 2 + 1, 1);
   context.fillRect(x, y - reach, 1, reach * 2 + 1);
 }
 
-/** A round glow with a combed rim, as if two shades were woven together. */
-function glow(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number
+/** The bar of a narrow screen lacks a piece of its middle. */
+const barWidth = (width: number) => Math.min(BAR.w, width - 10);
+
+/** Lays a strip without an end: every other piece may be mirrored. */
+function lay(
+  context: Context,
+  image: Picture,
+  { u, v, w, h }: Box,
+  start: number,
+  top: number,
+  isMirrored: boolean
 ) {
-  for (let row = -Math.floor(radius); row <= radius; row += 1) {
-    const comb = [0, 7, 2, 11][((row % 4) + 4) % 4] ?? 0;
-    const half = Math.sqrt(radius * radius - row * row) - comb;
-    if (half > 0) {
-      const left = Math.round(x - half);
-      context.fillRect(left, Math.round(y) + row, Math.round(half * 2), 1);
+  const { width } = context.canvas;
+  for (
+    let piece = Math.floor(-start / w);
+    start + piece * w < width;
+    piece += 1
+  ) {
+    const x = Math.round(start + piece * w);
+    if (isMirrored && piece % 2 !== 0) {
+      context.save();
+      context.translate(x + w, 0);
+      context.scale(-1, 1);
+      context.drawImage(image, u, v, w, h, 0, top, w, h);
+      context.restore();
+    } else {
+      context.drawImage(image, u, v, w, h, x, top, w, h);
     }
   }
 }
 
-/** The wizard fights a dragon in the night until the world is loaded. */
+/** The wizard wins the colours of the world back while it loads. */
 export class LoaderScene {
-  private readonly sheet: Picture;
+  private readonly day: Paint;
+  private readonly night: Paint;
   private readonly fight: LoaderFight;
+  private readonly dawn = new Dawn();
   /** Health the bar still shows; it follows the blows a little later. */
   private shown = 1;
 
-  public constructor(sheet: Picture) {
-    this.sheet = sheet;
+  public constructor(sheet: Picture, sky: Picture) {
+    this.day = { sheet, sky };
+    this.night = { sheet: inked(sheet), sky: inked(sky) };
     this.fight = new LoaderFight(sheet);
   }
 
@@ -90,72 +132,118 @@ export class LoaderScene {
 
   private static plan(width: number, height: number): Layout {
     const isWide = width > 300;
+    const low = Math.max(0, height - 290) * 0.4;
     return {
-      cliff: [
-        isWide ? Math.min(0, Math.round(width * 0.4) - CLIFF.w) : -80,
-        // A tall screen would leave the fight at its feet.
-        Math.round(
-          height - CLIFF.h - (isWide ? 8 + Math.max(0, height - 290) * 0.4 : 58)
-        ),
-      ],
-      bar: [Math.round((width - BAR.w) / 2), height - 40],
+      isWide,
+      feet: isWide
+        ? [
+            Math.round(Math.min(STAND.x, width * 0.27)),
+            Math.round(height - 74 - low),
+          ]
+        : [38, height - 119],
+      bar: [Math.round((width - barWidth(width)) / 2), height - 50],
     };
-  }
-
-  private static feet(width: number, height: number) {
-    const [x, y] = LoaderScene.plan(width, height).cliff;
-    return [x + STAND.x, y + STAND.y] as const;
   }
 
   /** Where the dragon was, for the light that opens the screen. */
   public static middle(width: number, height: number) {
-    return LoaderFight.lair(width, LoaderScene.feet(width, height));
+    return LoaderFight.lair(width, LoaderScene.plan(width, height).feet);
   }
 
-  /** `won` is the time since the dragon fell, below zero before that. */
-  public draw(
-    context: CanvasRenderingContext2D,
-    share: number,
-    time: number,
-    won: number
+  /** The hand of the visitor gives colour back; a press sends a star. */
+  public touch(x: number, y: number, time: number, isPress: boolean) {
+    if (isPress) {
+      this.fight.throwStar([x, y], time);
+    } else {
+      this.dawn.touch(x, y, 13, time);
+    }
+  }
+
+  /** `won` is the time since the last blow, below zero before that. */
+  public draw(context: Context, share: number, time: number, won: number) {
+    const { width, height } = context.canvas;
+    const { feet, bar } = LoaderScene.plan(width, height);
+    const isStill = time === 0;
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, width, height);
+    const [shakeX, shakeY] = this.fight.shake(time, won);
+    context.save();
+    context.translate(shakeX, shakeY);
+    LoaderScene.drawWorld(context, this.day, time);
+    // The staff keeps a little of the light from the start.
+    this.dawn.draw(
+      context,
+      LoaderScene.middle(width, height),
+      isStill ? share : this.fight.given(share),
+      time,
+      (night) => {
+        LoaderScene.drawWorld(night, this.night, time);
+        this.drawStars(night, time);
+      }
+    );
+    if (!isStill) {
+      this.dawn.touch(feet[0] + 8, feet[1] - 30, 46, 0);
+    }
+    for (const [x, y] of this.fight.landed(time)) {
+      this.dawn.touch(x, y, 34, time);
+    }
+    this.fight.draw(context, feet, share, time, won);
+    context.restore();
+    this.shown = isStill ? 1 - share : Math.max(1 - share, this.shown - 0.006);
+    this.drawBar(context, bar, 1 - share, time);
+  }
+
+  /** The dragon in pieces, over everything else. */
+  public drawShards(context: Context, won: number) {
+    this.fight.drawShards(context, won);
+  }
+
+  private static drawWorld(
+    context: Context,
+    { sheet, sky }: Paint,
+    time: number
   ) {
     const { width, height } = context.canvas;
-    const { cliff, bar } = LoaderScene.plan(width, height);
-    context.imageSmoothingEnabled = false;
-    this.drawNight(context, won >= 0 ? 1 : 0, time);
-    put(context, this.sheet, CLIFF, cliff[0], cliff[1]);
+    const { isWide, feet } = LoaderScene.plan(width, height);
+    const [sunX] = LoaderScene.middle(width, height);
+    const top = height - sky.height;
+    const whole = { u: 0, v: 0, w: sky.width, h: sky.height };
+    if (top > 0) {
+      // A very tall screen goes on with the quiet top of the sky.
+      context.drawImage(sky, SUN.x, 0, 1, 1, 0, 0, width, top);
+    }
+    lay(context, sky, whole, sunX - SUN.x, top, true);
+    const horizon = top + SUN.y;
+    for (const { cell, x, y } of ISLES) {
+      const bob = Math.sin(time / 1500 + cell * 2) * 2;
+      const box = { ...SMALL, u: SMALL.u + cell * SMALL.w };
+      put(context, sheet, box, sunX + x, horizon + y + bob);
+    }
+    const isleX = isWide ? sunX - ISLE.w - 66 : -86;
+    put(context, sheet, ISLE, isleX, horizon - 160 + Math.sin(time / 1900) * 2);
+    const far = -((time * 0.004) % FAR.w);
+    const near = -((time * 0.012) % NEAR.w);
+    lay(context, sheet, FAR, far, height - 126, false);
+    lay(context, sheet, NEAR, near, height - NEAR.h + 32, false);
+    put(context, sheet, CLIFF, feet[0] - STAND.x, feet[1] - STAND.y);
     // The lantern flickers.
     context.fillStyle = "#ffb23e";
     context.globalAlpha = 0.12 + noise(Math.floor(time / 130), 3) * 0.06;
     for (const reach of [22, 13]) {
-      disc(context, cliff[0] + LANTERN.x, cliff[1] + LANTERN.y, reach);
+      disc(
+        context,
+        feet[0] - STAND.x + LANTERN.x,
+        feet[1] - STAND.y + LANTERN.y,
+        reach
+      );
     }
     context.globalAlpha = 1;
-    this.fight.draw(context, LoaderScene.feet(width, height), share, time, won);
-    this.shown =
-      time === 0 ? 1 - share : Math.max(1 - share, this.shown - 0.006);
-    this.drawBar(context, bar, 1 - share, time);
   }
 
-  private drawNight(
-    context: CanvasRenderingContext2D,
-    light: number,
-    time: number
-  ) {
+  /** The moon and the stars go with the night. */
+  private drawStars(context: Context, time: number) {
     const { width, height } = context.canvas;
-    const { sheet } = this;
-    const horizon = height - 100;
-    for (const [index, colour] of SKY.entries()) {
-      const from = Math.round((index / SKY.length) ** 1.2 * horizon);
-      context.fillStyle = colour;
-      context.fillRect(0, from, width, height - from);
-      // Rows with gaps lead from one band of the sky to the next.
-      for (let step = 1; step < 5; step += 1) {
-        for (let x = (step % 2) * step; x < width; x += step * 2) {
-          context.fillRect(x, from - step * 2, 1, 1);
-        }
-      }
-    }
+    const { sheet } = this.day;
     const isWide = width > 300;
     const moonX = isWide ? Math.round(width * 0.05) : -26;
     put(context, sheet, MOON, moonX, isWide ? 20 : 12);
@@ -165,104 +253,38 @@ export class LoaderScene {
     for (let index = 0; index < 90; index += 1) {
       const shine = Math.sin(time / 620 + index * 7);
       const x = Math.floor(noise(index, 5) * width);
-      const y = Math.floor(noise(index, 6) ** 1.3 * horizon);
+      const y = Math.floor(noise(index, 6) ** 1.5 * height * 0.55);
       if (Math.hypot(x - moonX - 42, y - 62) < 50) {
         continue;
       }
       context.fillStyle = shine > 0.3 ? "#ffe9c4" : "#8a74cf";
       star(context, x, y, index % 9 === 0 && shine > 0 ? 2 : 0);
     }
-    // Now and then a star falls.
-    const fall = (time % 4200) / 700;
-    if (fall < 1) {
-      const turn = Math.floor(time / 4200);
-      const fromX = (0.3 + noise(turn, 8) * 0.6) * width;
-      const fromY = noise(turn, 9) * height * 0.25;
-      for (let tail = 0; tail < 16; tail += 1) {
-        context.globalAlpha = (1 - tail / 16) * (1 - fall);
-        context.fillStyle = "#e9f6ff";
-        context.fillRect(
-          Math.round(fromX - fall * 90 + tail * 2),
-          Math.round(fromY + fall * 45 - tail),
-          2,
-          1
-        );
-      }
-      context.globalAlpha = 1;
-    }
-    // The fire lights up the sky behind the dragon.
-    const [x, y] = LoaderScene.middle(width, height);
-    context.fillStyle = light > 0 ? "#6f55d8" : "#b0367a";
-    context.globalAlpha = 0.07 + light * 0.08;
-    for (const reach of [176, 146, 116]) {
-      glow(context, x, y, reach + Math.sin(time / 900) * 3);
-    }
-    context.globalAlpha = 1;
-    for (const { box, rise, speed } of CLOUDS) {
-      this.drawClouds(context, box, height - box.h - rise, time * speed);
-    }
-  }
-
-  /** A sea of clouds without an end: every other piece is mirrored. */
-  private drawClouds(
-    context: CanvasRenderingContext2D,
-    box: Box,
-    top: number,
-    shift: number
-  ) {
-    const { width, height } = context.canvas;
-    const { u, v, w, h } = box;
-    const from = Math.floor(shift / w);
-    for (let piece = from; piece * w - shift < width; piece += 1) {
-      const x = Math.round(piece * w - shift);
-      if (piece % 2 === 0) {
-        put(context, this.sheet, box, x, top);
-      } else {
-        context.save();
-        context.translate(x + w, 0);
-        context.scale(-1, 1);
-        context.drawImage(this.sheet, u, v, w, h, 0, top, w, h);
-        context.restore();
-      }
-    }
-    if (top + h < height) {
-      context.fillStyle = "#5443a6";
-      context.fillRect(0, top + h, width, height - top - h);
-    }
   }
 
   private drawBar(
-    context: CanvasRenderingContext2D,
-    [x, y]: readonly [number, number],
+    context: Context,
+    [x, y]: Point,
     health: number,
     time: number
   ) {
+    const whole = barWidth(context.canvas.width);
+    const wide = SLOT.w - (BAR.w - whole);
     const left = x + SLOT.x;
     const top = y + SLOT.y;
     context.fillStyle = "#0f1130";
-    context.fillRect(left, top, SLOT.w, SLOT.h);
-    const filled = Math.round(SLOT.w * health);
+    context.fillRect(left, top, wide, SLOT.h);
+    const filled = Math.round(wide * health);
     // What the last blows took stays pale for a moment.
     context.fillStyle = "#ffe08a";
-    context.fillRect(left, top, Math.round(SLOT.w * this.shown), SLOT.h);
-    for (const [row, colour] of [
-      "#ffd9c9",
-      "#ff9d8c",
-      "#ff6b6b",
-      "#ff6b6b",
-      "#f2455c",
-      "#e5304f",
-      "#e5304f",
-      "#c01f4a",
-      "#c01f4a",
-      "#971744",
-      "#7a123c",
-    ].entries()) {
-      context.fillStyle = colour;
+    context.fillRect(left, top, Math.round(wide * this.shown), SLOT.h);
+    for (let row = 0; row < SLOT.h; row += 1) {
+      const step = Math.floor((row / SLOT.h) * HEALTH.length);
+      context.fillStyle = HEALTH[step] ?? "#e5304f";
       context.fillRect(left, top + row, filled, 1);
     }
     // A gleam runs through the health.
-    const gleam = Math.round(((time / 1300) % 1.4) * SLOT.w);
+    const gleam = Math.round(((time / 1300) % 1.4) * wide);
     context.fillStyle = "rgba(255, 255, 255, 0.55)";
     for (let row = 0; row < SLOT.h; row += 1) {
       const at = gleam - row;
@@ -274,6 +296,11 @@ export class LoaderScene {
       context.fillStyle = "#ffffff";
       context.fillRect(left + filled - 2, top, 2, SLOT.h);
     }
-    put(context, this.sheet, BAR, x, y);
+    const half = Math.floor(whole / 2);
+    const end = whole - half;
+    const { sheet } = this.day;
+    put(context, sheet, { ...BAR, w: half }, x, y);
+    const rest = { ...BAR, u: BAR.u + BAR.w - end, w: end };
+    put(context, sheet, rest, x + half, y);
   }
 }

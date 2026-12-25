@@ -2,7 +2,13 @@ import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { RefObject } from "react";
 
 import {
@@ -10,33 +16,30 @@ import {
   useStaticMotion,
 } from "@/features/product/ui/motion/motion-control";
 
-import { BEAT_LENGTH, beats, HERO_LENGTH, LAST_REST } from "./beats";
+import { BEAT_LENGTH, beats, HERO_LENGTH, LAST_REST, lengthOf } from "./beats";
 import type { BeatId } from "./beats";
 import {
   currentLook,
-  cue,
   cuts,
   here,
   isLive,
   leave,
+  pick,
   picked,
   play,
   reached,
   scrolled,
   shown,
-  spend,
   travel,
 } from "./choices";
 import type { Look, Shown } from "./choices";
-import { dipAt, inkAt } from "./dips";
+import { dipAt, inkAt, outfitAt } from "./dips";
 import { firstSign } from "./first-sign";
 import { loadImage } from "./images";
-import { land } from "./land";
-import { createRoute } from "./route";
+import type { HamletData } from "./meadow-hamlet";
 import type { WorldData } from "./route";
 import type { Scene, SceneImages, Walk } from "./scene";
 import { useShared } from "./state";
-import { lakeSpot, useLand } from "./use-land";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
 
@@ -45,7 +48,7 @@ const DUSK: Partial<Record<BeatId, number>> = {
   tiles: 0.55,
   hud: 0.5,
   effects: 0.35,
-  library: 0.8,
+  library: 0.55,
   batch: 0.35,
 };
 /** Steps inside a stop were tuned for one of 180. */
@@ -54,7 +57,8 @@ const SHEETS = [
   "ground",
   "terrain",
   "crossing",
-  "wagon",
+  "camp",
+  "bridge",
   "props",
   "hero",
   "spell",
@@ -62,10 +66,18 @@ const SHEETS = [
   "familiars",
   "people",
   "exhibits",
+  "sleeper",
+  "spill",
+  "cats",
+  "owlery",
+  "acts",
   "critters",
   "vfx",
   "blades",
   "growth",
+  "hamlet",
+  "folk",
+  "pencil",
 ] as const;
 
 /** Lets the browser draw and answer input between two pieces of work. */
@@ -81,27 +93,31 @@ async function loadScene(onProgress: (share: number) => void) {
   const track = async <Value>(loading: Promise<Value>) => {
     const value = await loading;
     arrived += 1;
-    onProgress(arrived / (SHEETS.length + 1));
+    onProgress(arrived / (SHEETS.length + 2));
     return value;
   };
-  const [painter, response, ...sheets] = await Promise.all([
+  const [painter, { hands }, response, folk, ...sheets] = await Promise.all([
     import("./scene"),
+    import("./hands"),
     track(fetch("/art/world/world.json")),
+    track(fetch("/art/world/hamlet.json")),
     ...SHEETS.map(async (name) => await track(loadImage(name))),
   ]);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The file ships with the page and is built for this shape.
   const data = (await response.json()) as WorldData;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The same.
+  const hamlet = (await folk.json()) as HamletData;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- One image per name, in the same order.
   const images = Object.fromEntries(
     SHEETS.map((name, index) => [name, sheets[index]])
   ) as unknown as SceneImages;
   await breathe();
-  const route = createRoute(data.road);
+  const route = hands.createRoute(data.road);
   await breathe();
   const marks = data.stops.map(route.near);
   await breathe();
-  const scene: Scene = new painter.Scene(data, images, route);
-  return { data, marks, route, scene };
+  const scene: Scene = new painter.Scene(data, images, route, hamlet);
+  return { data, hands, marks, route, scene };
 }
 type Loaded = Awaited<ReturnType<typeof loadScene>>;
 
@@ -110,20 +126,56 @@ export function pixelSize() {
   return innerWidth < 700 ? 2 : Math.max(3, Math.ceil(innerWidth / 640));
 }
 
-function startWalk({ marks }: Loaded): Walk {
+/** Share of the window above the wizard's feet. */
+function riseOf(drop: number) {
+  // Short screens lift the wizard clear of the panels.
+  const wideRise = innerHeight < 860 ? 0.54 + drop : 0.62;
+  return innerWidth < 900 ? 0.4 + drop : wideRise;
+}
+
+const NARROW = "(width < 900px)";
+/** Whether the words stand above and below the road instead of beside it. */
+function useNarrow() {
+  return useSyncExternalStore(
+    (listen) => {
+      const query = matchMedia(NARROW);
+      query.addEventListener("change", listen);
+      return () => {
+        query.removeEventListener("change", listen);
+      };
+    },
+    () => matchMedia(NARROW).matches,
+    () => false
+  );
+}
+
+function startWalk({ marks, route }: Loaded): Walk {
+  const distance = marks[0] ?? 0;
+  const isNarrow = innerWidth < 900;
+  // A small window needs more of its width for the words.
+  const wideFocus = innerWidth < 1400 ? 0.66 : 0.62;
+  // The first screen starts at the top of the map. A low window starts a
+  // little further down, so the words lie under the mill and the wizard.
+  const missing = Math.max(0, 300 - innerHeight / pixelSize());
+  const above = route.at(distance).y - (isNarrow ? 20 : missing * 0.75);
   return {
-    distance: marks[0] ?? 0,
+    distance,
     front: -60,
-    // Beside the title, not behind it.
-    focus: innerWidth < 900 ? 0.5 : 0.8,
+    // Beside the title, with the new world around him.
+    focus: isNarrow ? 0.28 : wideFocus,
+    lift: (above * pixelSize()) / innerHeight - riseOf(0),
     dusk: 0,
     hatch: 0,
     ink: 0,
+    drop: 0,
     lens: 0,
+    thaw: 0,
     dye: 0,
     wish: 0,
     brew: 0,
     flight: 0,
+    sky: 0,
+    voyage: 0,
     batch: 0,
     sheet: 0,
     kilns: 0,
@@ -134,6 +186,22 @@ function startWalk({ marks }: Loaded): Walk {
   };
 }
 
+/** The long stop: up from the court, over four lands, down in the marsh. */
+function fly(
+  timeline: gsap.core.Timeline,
+  walk: Walk,
+  start: number,
+  length: number,
+  landing: Partial<Walk>
+) {
+  const down = start + length - 124;
+  timeline
+    .to(walk, { sky: 1, duration: 26, ease: "power1.in" }, start + 14)
+    .to(walk, { voyage: 1, duration: length - 130 }, start + 30)
+    .set(walk, { ...landing, flight: 0 }, start + 60)
+    .to(walk, { sky: 0, duration: 26, ease: "power1.out" }, down);
+}
+
 function buildTimeline(
   loaded: Loaded,
   walk: Walk,
@@ -142,19 +210,32 @@ function buildTimeline(
   const { marks, route, scene } = loaded;
   const isNarrow = innerWidth < 900;
   const timeline = gsap.timeline({ defaults: { ease: "none" }, onUpdate });
+  const markAt = (index: number) => marks[index] ?? 0;
+  const markOf = (id: BeatId) =>
+    markAt(beats.findIndex((beat) => beat.id === id) + 1);
+  scene.wakeAt = markOf("plan");
+  scene.joinAt = markOf("familiar");
+  scene.worksAt = markOf("batch");
+  let next = HERO_LENGTH;
   for (const [index, beat] of beats.entries()) {
-    const start = HERO_LENGTH + BEAT_LENGTH * index;
-    const distance = marks[index + 1] ?? 0;
-    if (beat.id === "familiar") {
-      scene.joinAt = distance;
-    }
+    const start = next;
+    const length = lengthOf(beat);
+    next += length;
+    const distance = markAt(index + 1);
     const focus = isNarrow ? beat.narrow : beat.focus;
     // The opening screen already walks, so the first scroll moves the map.
     const lead = index === 0 ? HERO_LENGTH : 100 * PACE;
     timeline
       .to(
         walk,
-        { distance, focus, duration: lead, ease: "power1.inOut" },
+        {
+          distance,
+          focus,
+          lift: 0,
+          drop: (isNarrow ? beat.drop : beat.low) ?? 0,
+          duration: lead,
+          ease: "power1.inOut",
+        },
         start - lead
       )
       .to(
@@ -173,14 +254,14 @@ function buildTimeline(
       );
     const at = (offset: number) => start + offset * PACE;
     const during = (
-      key: "lens" | "brew" | "flight" | "wish" | "duel" | "glare",
+      key: "lens" | "brew" | "wish" | "duel" | "glare",
       from: number
     ) => {
       timeline.set(walk, { [key]: 1 }, at(from));
       timeline.set(walk, { [key]: 0 }, at(92));
     };
-    const run = (values: Partial<Walk>, from: number, length: number) => {
-      timeline.to(walk, { ...values, duration: length * PACE }, at(from));
+    const run = (values: Partial<Walk>, from: number, span: number) => {
+      timeline.to(walk, { ...values, duration: span * PACE }, at(from));
     };
     if (beat.id === "colours") {
       run({ ink: 3 }, 6, 66);
@@ -191,16 +272,23 @@ function buildTimeline(
       run({ kilns: 1 }, -16, 84);
     } else if (beat.id === "grid") {
       during("lens", -14);
+      // The rest of the glass waits for a hand; the scroll clears the rest.
+      run({ thaw: 0.42 }, -4, 46);
+      run({ thaw: 1 }, 68, 16);
     } else if (beat.id === "change") {
       during("brew", -14);
-      during("wish", 54);
+      timeline.set(walk, { wish: 1 }, at(52));
+      timeline.set(walk, { wish: 2 }, at(74));
       run({ dye: 3 }, 2, 48);
-      timeline.set(walk, { dye: 0 }, at(98));
     } else if (beat.id === "turns") {
       run({ dial: 1 }, -12, 78);
       timeline.set(walk, { dial: 0 }, at(96));
     } else if (beat.id === "flight") {
-      during("flight", -10);
+      timeline.set(walk, { flight: 1 }, at(-10));
+      // The owl comes down one land further on.
+      const landing = markAt(index + 2) - 96;
+      const front = route.at(landing).y + 330;
+      fly(timeline, walk, start, length, { distance: landing, front });
     } else if (beat.id === "hud") {
       during("duel", -6);
       timeline.set(walk, { kit: 1 }, at(42));
@@ -213,7 +301,7 @@ function buildTimeline(
       run({ sheet: 1 }, -50, 70);
     }
   }
-  const total = HERO_LENGTH + BEAT_LENGTH * beats.length + LAST_REST - 100;
+  const total = next + LAST_REST - 100;
   timeline.set({}, {}, total);
   return timeline;
 }
@@ -224,7 +312,7 @@ function report({ dye, wish, ink, batch, kilns, dial, kit }: Walk) {
   const next: Look = {
     owl: 0,
     feather: dipAt(dye),
-    bag: wish > 0 ? 42 : null,
+    outfit: outfitAt(wish),
     palette: inkAt(ink),
     approved: batch > 0.3,
     retried: kilns > 0.74,
@@ -376,21 +464,13 @@ function stopsPassed(marks: number[], distance: number) {
   return Math.round((next - 1 + share) * 200) / 200;
 }
 
-/** The wizard practises on the stone idols, on his own cooldowns. */
-function practise(scene: Scene, time: number) {
-  const next = scene.drill(time);
-  if (next) {
-    spend(next.spell, time);
-    scene.cast(next.x, next.y, time, next.spell);
-  }
-}
-
 /** Tells the mini map and the asset list how far the walk has come. */
-function chart(passed: number) {
+function chart(passed: number, { roam }: Loaded["hands"]) {
   if (passed === travel.state) {
     return;
   }
   travel.setState(() => passed);
+  roam(passed);
   reached.setState((last) => Math.max(last, Math.floor(passed) - 1));
 }
 
@@ -423,6 +503,8 @@ export function useWalk(
   front: RefObject<HTMLCanvasElement | null>
 ) {
   const isStill = useStaticMotion();
+  // Each layout frames the stops its own way, so the walk is planned anew.
+  const isNarrow = useNarrow();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [progress, setProgress] = useState(0);
   const [hasFailed, setHasFailed] = useState(false);
@@ -485,27 +567,31 @@ export function useWalk(
     };
   }, [loaded, isLeaving]);
 
-  const pointer = useRef<{ x: number; y: number; at: number } | null>(null);
-  useLand(root, lastView);
-
-  // The action bar talks to the map through the cue.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  /** Every place the brush has been since the last frame. */
+  const trail = useRef<[x: number, y: number][]>([]);
   useEffect(() => {
-    const listening = cue.subscribe(({ act }) => {
-      if (!loaded || !walk.current || isStill) {
-        return;
-      }
-      const now = performance.now();
-      if (act === "owl") {
-        loaded.scene.call(now);
-      } else if (spend(act, now)) {
-        const [x, y] = loaded.scene.aim(walk.current, now);
-        loaded.scene.cast(x, y, now, act);
-      }
-    });
+    if (!loaded) {
+      return () => null;
+    }
+    const { watchArchive, watchCourt, watchLand } = loaded.hands;
+    const stops = [watchLand, watchArchive, watchCourt].map((watch) =>
+      watch(root, lastView)
+    );
     return () => {
-      listening.unsubscribe();
+      for (const stop of stops) {
+        stop();
+      }
     };
-  }, [loaded, isStill]);
+  }, [loaded, root]);
+
+  useEffect(
+    () =>
+      loaded && !isStill
+        ? loaded.hands.watchMagic(loaded.scene, walk)
+        : () => null,
+    [loaded, isStill]
+  );
 
   const paint = (time: number) => {
     const backContext = back.current?.getContext("2d");
@@ -516,9 +602,7 @@ export function useWalk(
     const size = pixelSize();
     const width = Math.ceil(innerWidth / size) + 1;
     const height = Math.ceil(innerHeight / size) + 1;
-    // Short screens lift the wizard clear of the panels.
-    const wideRise = innerHeight < 860 ? 0.54 : 0.62;
-    const rise = innerWidth < 900 ? 0.4 : wideRise;
+    const rise = riseOf(walk.current.drop) + walk.current.lift;
     const exact = loaded.scene.camera(walk.current, width, height, rise);
     const view = { ...exact, x: Math.floor(exact.x), y: Math.floor(exact.y) };
     for (const { canvas } of [backContext, frontContext]) {
@@ -537,25 +621,10 @@ export function useWalk(
     report(walk.current);
     const spotted = pointer.current;
     loaded.scene.point(spotted ? [spotted.x / size, spotted.y / size] : null);
-    if (!isStill) {
-      const spot = pointer.current;
-      const isFresh = spot !== null && performance.now() - spot.at < 2500;
-      if (isFresh) {
-        loaded.scene.touch(
-          view.x + spot.x / size,
-          view.y + spot.y / size,
-          time
-        );
-      } else if (scrollY < innerHeight * 0.5) {
-        // Until a pointer takes over, a glimpse drifts over the empty field.
-        const drift = time / 1900;
-        loaded.scene.touch(
-          view.x + width * (0.64 + 0.26 * Math.sin(drift)),
-          view.y + height * (0.5 + 0.34 * Math.sin(drift * 1.7)),
-          time
-        );
-      }
-    }
+    loaded.scene.touch(
+      trail.current.map(([x, y]) => [view.x + x / size, view.y + y / size])
+    );
+    trail.current = [];
     loaded.scene.draw(
       backContext,
       frontContext,
@@ -568,9 +637,9 @@ export function useWalk(
     );
     publish(loaded.scene.shown, size);
     if (!isStill && walk.current.duel > 0) {
-      practise(loaded.scene, time);
+      loaded.hands.practise(loaded.scene, time);
     }
-    chart(stopsPassed(loaded.marks, walk.current.distance));
+    chart(stopsPassed(loaded.marks, walk.current.distance), loaded.hands);
   };
   const paintRef = useRef(paint);
   // Before the timeline effect below, whose first repaint needs this paint.
@@ -579,13 +648,24 @@ export function useWalk(
   });
 
   useEffect(() => {
-    const follow = ({ clientX, clientY, pointerType }: PointerEvent) => {
+    const follow = (event: PointerEvent) => {
+      const { clientX, clientY, pointerType } = event;
+      // A finger only gets here sideways; the page scrolls under the others.
+      trail.current.push([clientX, clientY]);
       if (pointerType === "mouse") {
-        pointer.current = { x: clientX, y: clientY, at: performance.now() };
+        pointer.current = { x: clientX, y: clientY };
         if (isStill && (walk.current?.sheet ?? 0) > 0) {
           paintRef.current(performance.now());
         }
       }
+    };
+    const lift = ({ type, pointerType }: PointerEvent) => {
+      if (type === "pointercancel" || pointerType !== "mouse") {
+        loaded?.scene.lift();
+      }
+    };
+    const away = () => {
+      loaded?.scene.lift();
     };
     // The wizard answers a click on open ground with a spell.
     const act = (event: MouseEvent) => {
@@ -593,7 +673,7 @@ export function useWalk(
       const isMap =
         target instanceof Element &&
         target.closest(".walk") !== null &&
-        target.closest("a, button, .panel, .map-list") === null;
+        target.closest("a, button, .opening p, .panel, .map-list") === null;
       if (!loaded || !walk.current || !isMap) {
         return;
       }
@@ -603,24 +683,43 @@ export function useWalk(
       if (walk.current.sheet > 0) {
         return;
       }
-      if (isStill || lakeSpot(event, lastView.current) !== null) {
+      if (isStill || loaded.hands.lakeSpot(event, lastView.current) !== null) {
         return;
       }
       const now = performance.now();
-      const { spell } = play.state;
-      if (!currentLook().kit) {
+      const { width = 0, height = 0 } = back.current ?? {};
+      const poked = loaded.scene.poke(
+        mapX,
+        mapY,
+        walk.current,
+        { x, y, width, height },
+        now
+      );
+      if (typeof poked === "number") {
+        pick({ owl: poked });
+      }
+      if (poked !== null) {
+        return;
+      }
+      if (currentLook().kit) {
+        loaded.hands.cast(loaded.scene, [mapX, mapY], now);
+      } else {
         loaded.scene.cast(mapX, mapY, now);
-      } else if (spend(spell, now)) {
-        loaded.scene.cast(mapX, mapY, now, spell);
       }
     };
     window.addEventListener("pointermove", follow, { passive: true });
+    window.addEventListener("pointerup", lift);
+    window.addEventListener("pointercancel", lift);
+    document.documentElement.addEventListener("pointerleave", away);
     window.addEventListener("click", act);
     return () => {
       window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", lift);
+      window.removeEventListener("pointercancel", lift);
+      document.documentElement.removeEventListener("pointerleave", away);
       window.removeEventListener("click", act);
     };
-  }, [loaded, isStill]);
+  }, [loaded, isStill, back]);
 
   useFrameLoop(
     (time) => {
@@ -653,17 +752,18 @@ export function useWalk(
       const subscriptions = [
         picked.subscribe(repaint),
         play.subscribe(repaint),
-        land.subscribe(repaint),
       ];
+      const unfollow = loaded.hands.follow(repaint);
       window.addEventListener("resize", repaint);
       return () => {
         for (const { unsubscribe } of subscriptions) {
           unsubscribe();
         }
+        unfollow();
         window.removeEventListener("resize", repaint);
       };
     },
-    { dependencies: [loaded, isStill], revertOnUpdate: true }
+    { dependencies: [loaded, isStill, isNarrow], revertOnUpdate: true }
   );
 
   useGSAP(
@@ -689,7 +789,10 @@ export function useWalk(
         });
       });
     },
-    { dependencies: [loaded, isLeaving, isStill], revertOnUpdate: true }
+    {
+      dependencies: [loaded, isLeaving, isStill, isNarrow],
+      revertOnUpdate: true,
+    }
   );
 
   // Only a panel that works may be moved; before that React still owns it.

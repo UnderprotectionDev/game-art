@@ -1,0 +1,177 @@
+/* The gate at the last stop: the map draws it, these parts feel it. */
+.gateway {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+
+  .is-night & {
+    display: none;
+  }
+  & > * {
+    position: absolute;
+  }
+}
+.gateway-body {
+  inset: 0;
+  border: 0;
+  /* The masonry rounds the upper corners. */
+  border-radius: 84px 84px 0 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.gateway > .gateway-body:focus-visible {
+  outline: 3px solid #ffce6a;
+  outline-offset: -3px;
+}
+.gateway-hint {
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 12px 5px;
+  border: 1px solid #c98a35;
+  border-radius: var(--radius-control);
+  background: #141638;
+  color: #fff4d9;
+  font-size: var(--text-label);
+  line-height: 20px;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.gateway-thumbs {
+  display: none;
+}
+/* On a phone a docker stands at the left of the steps. */
+@media (max-width: 600px) {
+  .gateway-hint {
+    right: 0;
+    left: auto;
+    translate: none;
+  }
+}
+/* A finger needs no keyboard help once it plays, but it needs keys. */
+@media (pointer: coarse) {
+  .gateway > .gateway-body:focus-visible {
+    outline: none;
+  }
+  [data-playing="true"] > .gateway-hint {
+    display: none;
+  }
+  .gateway-thumbs {
+    top: calc(100% + 2px);
+    left: 50%;
+    display: flex;
+    gap: 10px;
+    translate: -50% 0;
+
+    & > span {
+      display: grid;
+      width: 52px;
+      height: 44px;
+      border: 1px solid #c98a35;
+      border-radius: var(--radius-control);
+      background: #141638;
+      color: #ffd98a;
+      pointer-events: auto;
+      place-items: center;
+      touch-action: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    & > span:nth-child(3) {
+      margin-left: 26px;
+    }
+    & svg {
+      width: 24px;
+    }
+  }
+}
+/* A tall phone has room for the keys below the steps and their docker. */
+@media (pointer: coarse) and (min-height: 761px) {
+  .gateway-thumbs {
+    top: calc(100% + 54px);
+  }
+}
+/* The road ends here, and the gate needs the corner of the map. */
+@media (max-width: 1599px), (max-height: 1079px) {
+  .overlay[data-stop="export"] .minimap {
+    display: none;
+  }
+}
+.walk:has(.piece-tag) {
+  cursor: pointer;
+}
+/* The newest owl waits beside its receipt. */
+.newest {
+  flex: none;
+  width: 44px;
+  height: 48px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+  background: var(--color-workbench-panel);
+  overflow: hidden;
+  animation: newest 0.34s cubic-bezier(0.3, 1.5, 0.5, 1);
+
+  /* The owl fills the lower part of its cell; a hat needs the rest. */
+  & > canvas {
+    display: block;
+    translate: -11px -13px;
+  }
+}
+@keyframes newest {
+  from {
+    translate: 0 12px;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .newest {
+    animation: none;
+  }
+}
+/* Clouds pass behind the title on the way up and on the way down. */
+#export h2 {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.1em var(--ink);
+}
+/* The panel keeps its height, whatever it reports. */
+.parcel {
+  & .files li {
+    white-space: nowrap;
+  }
+  & .turns-row {
+    min-height: 48px;
+  }
+  & .receipt {
+    flex: 1;
+
+    & > svg {
+      flex: none;
+    }
+  }
+}
+/* A phone shares its height between the title, the gate and the panel. */
+@media (max-width: 900px) {
+  #export .panel {
+    & .panel-note {
+      display: none;
+    }
+    & .surface {
+      gap: 7px;
+      padding: 8px;
+    }
+    & .files {
+      padding: 5px 10px;
+      font-size: 12px;
+      line-height: 17px;
+    }
+    & .files ul {
+      min-height: 51px;
+    }
+  }
+}
+@media (max-width: 600px) and (max-height: 760px) {
+  #export .panel .files {
+    display: none;
+  }
+}

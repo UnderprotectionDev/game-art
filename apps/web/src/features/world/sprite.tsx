@@ -1,15 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import type { Recolour } from "./colour";
-import { loadImage, repaint } from "./images";
-
-/** The generated picture behind each candidate owl. */
-export const ORIGINALS = [
-  "/art/world/picture.webp",
-  "/art/world/picture-1.webp",
-  "/art/world/picture-2.webp",
-  "/art/world/picture-3.webp",
-];
+import { loadImage } from "./images";
+import { repaint } from "./repaint";
 
 interface SpriteProps {
   /** File in `/art/world` without its extension. */

@@ -1,0 +1,715 @@
+/* The character window: bag, attributes and talents in one frame. */
+.overlay {
+  /* CSS pixels per art pixel of the window, whole on a retina screen. */
+  --u: 1.5px;
+  --window: calc(var(--u) * 216 + var(--stretch, 0) * var(--u) * 36);
+}
+@media (min-width: 1700px) and (min-height: 1000px) {
+  .overlay {
+    --u: 2px;
+  }
+}
+.hero-window {
+  position: fixed;
+  top: calc(var(--bar) + 16px);
+  right: 24px;
+  box-sizing: border-box;
+  width: var(--window);
+  padding: calc(var(--u) * 18) calc(var(--u) * 18) calc(var(--u) * 17);
+  /* The window's own blue, also before its picture is there. */
+  background: #171a52 content-box;
+  font-size: 14px;
+  line-height: 20px;
+
+  /* These stops keep their panel on the right. */
+  [data-side="right"] > .dock & {
+    top: calc(var(--bar) + 120px);
+    right: auto;
+    left: var(--edge);
+  }
+  & .chrome-window {
+    border-width: calc(var(--u) * 24);
+    border-image-width: calc(var(--u) * 24);
+  }
+  & .chrome-title {
+    border-width: 0 calc(var(--u) * 18);
+    border-image-width: 0 calc(var(--u) * 18);
+  }
+  & .chrome-grip {
+    width: calc(var(--u) * 14);
+    height: calc(var(--u) * 14);
+  }
+  .overlay & > h3 {
+    position: absolute;
+    top: calc(var(--u) * -5);
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: calc(var(--u) * 118);
+    height: calc(var(--u) * 22);
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    translate: -50% 0;
+
+    & > span {
+      position: relative;
+    }
+  }
+  & .item {
+    width: calc(var(--u) * 28);
+    height: calc(var(--u) * 28);
+  }
+  & button {
+    cursor: pointer;
+  }
+  & button:disabled {
+    cursor: default;
+  }
+  & button:focus-visible {
+    outline: 3px solid #ffce6a;
+    outline-offset: -3px;
+  }
+}
+
+.window-tabs {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 3px;
+  margin-bottom: 8px;
+
+  & button {
+    position: relative;
+    height: 36px;
+    padding: 0 4px;
+    border: 2px solid #0f1130;
+    background: #24275a;
+    box-shadow: inset 0 -3px #181b45;
+    color: #cfd0e6;
+    font-size: 14px;
+    font-weight: 600;
+
+    &:hover {
+      background: #32366f;
+      color: #fff;
+    }
+    &:active {
+      translate: 0 2px;
+    }
+    &[aria-selected="true"] {
+      background: #ffd98a;
+      box-shadow: inset 0 -3px #c98a35;
+      color: #1c1430;
+    }
+    /* Points that wait, on a brass coin. */
+    & > b {
+      position: absolute;
+      z-index: 1;
+      top: -9px;
+      right: -4px;
+      min-width: 22px;
+      padding: 0 4px;
+      border: 2px solid #0f1130;
+      background: #c8352f;
+      color: #fff;
+      font-size: 13px;
+      line-height: 18px;
+      text-align: center;
+    }
+  }
+}
+.window-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--u) * 324 + 66px);
+}
+
+.hero-window :is(.wardrobe, .pockets) li {
+  --glow: transparent;
+  position: relative;
+  width: calc(var(--u) * 36);
+  height: calc(var(--u) * 36);
+
+  &[data-rarity="common"] {
+    --glow: #8d93b8;
+  }
+  &[data-rarity="fine"] {
+    --glow: #45b6ff;
+  }
+  &[data-rarity="rare"] {
+    --glow: #ffc435;
+  }
+  &[data-rarity="epic"] {
+    --glow: #c069ff;
+  }
+  & > button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+  }
+  & > button:active .item {
+    translate: 0 2px;
+  }
+  /* Rarity burns inside the slot, behind the item. */
+  & .chrome-slot::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--u) * 4);
+    background: color-mix(in srgb, var(--glow) 20%, transparent);
+    box-shadow: inset 0 0 0 var(--u)
+      color-mix(in srgb, var(--glow) 75%, transparent);
+  }
+  &:hover .chrome-slot {
+    filter: brightness(1.35);
+  }
+  &[data-held="true"] :is(.item, b) {
+    opacity: 0.25;
+  }
+  /* The place on the body the held piece belongs to. */
+  &[data-fits="true"] {
+    outline: 3px solid #ffe08a;
+    outline-offset: -3px;
+    animation: beckon 0.7s steps(2) infinite;
+  }
+  & > button > b {
+    position: absolute;
+    right: calc(var(--u) * 5);
+    bottom: calc(var(--u) * 4);
+    color: #fff;
+    font-size: calc(6px + var(--u) * 5);
+    font-weight: 700;
+    line-height: 1;
+    text-shadow:
+      2px 0 #0d0b1e,
+      -2px 0 #0d0b1e,
+      0 2px #0d0b1e,
+      0 -2px #0d0b1e,
+      1px 1px #0d0b1e;
+  }
+}
+@keyframes beckon {
+  50% {
+    outline-color: #f0861c;
+  }
+}
+.wardrobe {
+  position: relative;
+
+  & > ul {
+    display: grid;
+    grid-template-rows: repeat(5, auto);
+    grid-auto-flow: column;
+    justify-content: space-between;
+  }
+}
+.doll {
+  position: absolute;
+  inset: 0 calc(var(--u) * 36);
+  display: grid;
+  place-items: center;
+  background: url(/art/world/items/paperdoll.webp) 50% 50% / auto
+    calc(var(--u) * 136) no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+
+  & > canvas {
+    width: calc(var(--u) * 80);
+    height: calc(var(--u) * 80);
+    /* His boots stand on the dais. */
+    translate: 0 calc(var(--u) * 21);
+  }
+}
+.candle {
+  position: absolute;
+  bottom: calc(var(--u) * 8);
+  left: calc(var(--u) * 3);
+  z-index: 1;
+  width: calc(var(--u) * 20);
+  height: calc(var(--u) * 40);
+  background: url(/art/world/hud/candle.webp) 0 0 / 600% 100% no-repeat;
+  image-rendering: pixelated;
+
+  &:last-child {
+    right: calc(var(--u) * 3);
+    left: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .candle {
+    animation: candle 1.2s steps(6, jump-none) infinite;
+
+    &:last-child {
+      animation-delay: -0.55s;
+    }
+  }
+}
+@keyframes candle {
+  to {
+    background-position-x: 100%;
+  }
+}
+.pockets {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(var(--u) * 36));
+  justify-content: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 2px solid #6b4a2c;
+}
+.window-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding: 8px calc(var(--u) * 4) 0;
+}
+.pages {
+  display: flex;
+  gap: 4px;
+
+  & button {
+    min-width: 38px;
+    height: 30px;
+    border: 2px solid #6b4a2c;
+    color: #d8c9ac;
+    font-weight: 600;
+
+    &[aria-pressed="true"] {
+      border-color: #f0a63c;
+      background: #2b2f6b;
+      color: #fff3d6;
+    }
+  }
+}
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffd77a;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+
+  .hero-window & .item {
+    width: 28px;
+    height: 28px;
+  }
+}
+.item-card {
+  position: absolute;
+  z-index: 5;
+  right: calc(100% + 6px);
+  top: 4px;
+  display: grid;
+  width: max-content;
+  max-width: 260px;
+  padding: 9px 13px 10px;
+  border: 2px solid var(--glow);
+  background: #0f0e22;
+  box-shadow: 0 4px 0 #07061a;
+  color: #cfc9e0;
+  visibility: hidden;
+  pointer-events: none;
+
+  [data-side="right"] > .dock & {
+    right: auto;
+    left: calc(100% + 6px);
+  }
+  & > b {
+    color: var(--glow);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+  & small {
+    margin-top: 6px;
+    color: #ffda85;
+    font-size: 13px;
+  }
+  li:is(:hover, :has(:focus-visible)) > & {
+    visibility: visible;
+  }
+}
+.item-stats {
+  display: grid;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 2px solid #2b2d5c;
+  color: #fff4d9;
+
+  & > i {
+    color: #a9a7c6;
+    font-size: 13px;
+    font-style: normal;
+  }
+  & em {
+    font-style: normal;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  & [data-change="up"] {
+    color: #8fe06f;
+  }
+  & [data-change="down"] {
+    color: #ff8f86;
+  }
+}
+.lifted {
+  position: absolute;
+  z-index: 6;
+  top: var(--y, 0);
+  left: var(--x, 0);
+  translate: -50% -60%;
+  filter: drop-shadow(0 calc(var(--u) * 4) 0 rgb(0 0 0 / 0.4));
+  pointer-events: none;
+}
+
+.points {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  margin-bottom: 6px;
+  padding: 0 6px 0 8px;
+  background: #0f1130;
+  color: #fff4d9;
+
+  & > b {
+    color: #ffce6a;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  &[data-empty="true"] > b {
+    color: #a9a7c6;
+  }
+  & > button {
+    margin-left: auto;
+    padding: 2px 10px;
+    background: #363a78;
+    box-shadow: inset 0 -2px #181b45;
+    color: #fff;
+    font-weight: 600;
+
+    &:hover:enabled {
+      background: #444990;
+    }
+    &:active:enabled {
+      translate: 0 2px;
+    }
+    &:disabled {
+      color: #a9a7c6;
+    }
+  }
+}
+.attributes {
+  display: grid;
+  flex: 1;
+  align-content: space-around;
+  gap: 4px;
+
+  & li {
+    display: grid;
+    grid-template-columns: auto 1fr 28px 28px 28px;
+    align-items: center;
+    gap: 6px;
+    padding-right: 6px;
+    background: #1f2360;
+  }
+  & i:not(.chrome) {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(var(--u) * 36);
+    height: calc(var(--u) * 36);
+  }
+  & .item {
+    position: relative;
+  }
+  & span {
+    color: #c6c7dc;
+    font-size: 13px;
+    line-height: 17px;
+
+    & > b {
+      display: block;
+      color: #fff4d9;
+      font-size: 15px;
+      font-weight: 600;
+    }
+  }
+  & output {
+    color: #ffda85;
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  & button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #0f1130;
+    background: #d8973c;
+    box-shadow:
+      inset 0 2px #ffdf94,
+      inset 0 -2px #8f5420;
+    color: #241129;
+
+    &:hover:enabled {
+      filter: brightness(1.15);
+    }
+    &:active:enabled {
+      translate: 0 2px;
+    }
+    &:disabled {
+      background: #2b2e63;
+      box-shadow: none;
+      color: #7d80ae;
+    }
+  }
+}
+.numbers {
+  display: grid;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #0f1130;
+  line-height: 24px;
+
+  & > div {
+    display: flex;
+    justify-content: space-between;
+  }
+  & dt {
+    color: #c6c7dc;
+  }
+  & dd {
+    color: #fff4d9;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  & em {
+    color: #8fe06f;
+    font-style: normal;
+  }
+  & [data-lit="true"] dt {
+    color: #ffda85;
+  }
+}
+
+.tree {
+  position: relative;
+  align-self: center;
+  width: calc(var(--u) * 180);
+  height: calc(var(--u) * 188);
+
+  & > canvas {
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  & li {
+    position: absolute;
+    top: calc(var(--y) * var(--u));
+    left: calc(var(--x) * var(--u));
+    width: calc(var(--u) * 36);
+    height: calc(var(--u) * 36);
+  }
+  & button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+
+    &:hover {
+      filter: brightness(1.2);
+    }
+    &:active {
+      translate: 0 2px;
+    }
+    & > svg {
+      position: absolute;
+      color: #e6e3ff;
+      filter: drop-shadow(0 2px 0 #0b0b22);
+    }
+    & > b {
+      position: absolute;
+      right: calc(var(--u) * -3);
+      bottom: calc(var(--u) * -2);
+      padding: 0 4px;
+      border: 1px solid #c98a35;
+      background: #0f1130;
+      color: #fff4d9;
+      font-size: 12px;
+      line-height: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & [data-state="open"] .item {
+    filter: saturate(0.45) brightness(0.72);
+  }
+  & [data-state="locked"] :is(.item, .chrome) {
+    filter: grayscale(1) brightness(0.42);
+  }
+  & [data-state="full"] button > b {
+    background: #ffd98a;
+    color: #1c1430;
+  }
+  /* A point is left for this one. */
+  & [data-ready="true"] button > b {
+    border-color: #8fe06f;
+    color: #a9f08c;
+  }
+  & [data-state="learned"][data-ready="true"] button > b,
+  & [data-state="open"][data-ready="true"] button > b {
+    background: #0f2a22;
+  }
+}
+.hero-window [data-school] {
+  --school: #ffce6a;
+
+  &[data-school="wild"] {
+    --school: #9fdc62;
+  }
+  &[data-school="moon"] {
+    --school: #cfa2ff;
+  }
+}
+.schools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-self: center;
+  width: calc(var(--u) * 180);
+  margin-bottom: 4px;
+  color: var(--school);
+  font-weight: 600;
+  text-align: center;
+
+  & > li {
+    color: var(--school);
+  }
+}
+.talent-card {
+  position: relative;
+  flex: 1;
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-left: 4px solid var(--school);
+  background: #0f1130;
+
+  & h4 {
+    display: flex;
+    justify-content: space-between;
+    color: var(--school);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+
+    & > span {
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & li {
+    display: grid;
+    grid-template-columns: 20px 1fr;
+    gap: 8px;
+    align-items: baseline;
+    margin-top: 5px;
+    color: #b4b2d0;
+
+    & > b {
+      background: #2b2e63;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 20px;
+      text-align: center;
+    }
+    &[data-on="true"] {
+      color: #fff4d9;
+
+      & > b {
+        background: var(--school);
+        color: #1c1430;
+      }
+    }
+  }
+  & small {
+    display: block;
+    margin-top: 6px;
+    color: #ffda85;
+    font-size: 13px;
+  }
+  & > button {
+    margin-top: 7px;
+    padding: 3px 12px 5px;
+    background: #ffd98a;
+    box-shadow: inset 0 -3px #c98a35;
+    color: #1c1430;
+    font-weight: 600;
+
+    &:hover {
+      background: #ffe5a3;
+    }
+    &:active {
+      translate: 0 2px;
+    }
+  }
+}
+
+@media (max-height: 820px) {
+  .window-page {
+    min-height: calc(var(--u) * 252 + 66px);
+  }
+  /* No room under the portrait: the window opens over it. */
+  [data-side="right"] > .dock > .hero-window {
+    top: calc(var(--bar) + 16px);
+    z-index: 3;
+  }
+  /* The tree takes the whole window; its text stands beside it. */
+  .talent-card {
+    position: absolute;
+    top: 78px;
+    right: calc(100% + var(--u) * 18 + 6px);
+    width: 250px;
+    margin: 0;
+    box-shadow: 0 4px 0 #07061a;
+
+    [data-side="right"] > .dock & {
+      right: auto;
+      left: calc(100% + var(--u) * 18 + 6px);
+    }
+  }
+}
+
+/* Room for larger letters. */
+@media (min-width: 1700px) and (min-height: 1000px) {
+  .hero-window {
+    font-size: 16px;
+    line-height: 23px;
+
+    & .attributes span {
+      font-size: 15px;
+      line-height: 20px;
+
+      & > b {
+        font-size: 18px;
+        line-height: 24px;
+      }
+    }
+    & .numbers {
+      line-height: 27px;
+    }
+    & .talent-card h4 {
+      font-size: 19px;
+      line-height: 26px;
+    }
+  }
+}

@@ -30,7 +30,7 @@ export function pinOf(beat: number): Point {
 
 const fogs = new WeakMap<ImageBitmap, HTMLCanvasElement>();
 
-/** Ground nobody has walked yet: the same relief under a night-blue haze. */
+/** Ground nobody has walked yet: the same relief under a light haze. */
 function fogOf(atlas: ImageBitmap) {
   const known = fogs.get(atlas);
   if (known) {
@@ -42,11 +42,7 @@ function fogOf(atlas: ImageBitmap) {
   const context = canvas.getContext("2d");
   if (context) {
     context.drawImage(atlas, 0, 0);
-    context.globalCompositeOperation = "saturation";
-    context.fillStyle = "hsl(230 22% 50%)";
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-    context.globalCompositeOperation = "source-over";
-    context.fillStyle = "rgba(22, 24, 52, 0.5)";
+    context.fillStyle = "rgba(24, 44, 74, 0.24)";
     context.fillRect(0, 0, WIDTH, HEIGHT);
   }
   fogs.set(atlas, canvas);

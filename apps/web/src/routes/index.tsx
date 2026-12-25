@@ -6,7 +6,7 @@ export const Route = createFileRoute("/")({
   component: World,
   head: () => ({
     // The first screen draws with these before the world is here.
-    links: ["loader", "vfx"].map((name) => ({
+    links: ["loader", "loader-sky", "vfx"].map((name) => ({
       rel: "preload",
       href: `/art/world/${name}.webp`,
       as: "fetch",

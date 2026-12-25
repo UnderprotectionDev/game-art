@@ -33,6 +33,7 @@ import {
   numericValue,
 } from "../../../image-viewer/store/grid-settings";
 import type { GridSettings } from "../../../image-viewer/store/grid-settings";
+import { sameSize as sameImageSize } from "../../../image-viewer/ui/hd-delivery-summary";
 import type { TargetDraft } from "../../store/editor-store";
 import { useEditorSave, useEditorCurrent } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
@@ -1050,6 +1051,19 @@ function useGridMeasurement(
   };
 }
 
+/** Keep stays off until the image has its Target Size; the way there is here. */
+function KeepHint() {
+  const { hd, input, target, identity } = useEditorEnv();
+  const { result } = useEditorCurrent();
+  const waiting =
+    !hd &&
+    identity.kind !== "revision" &&
+    target !== undefined &&
+    !sameImageSize(input, target) &&
+    sameImageSize(result, input);
+  return waiting ? <Hint>Apply the grid to turn on Keep.</Hint> : null;
+}
+
 function GridEditor({
   inspection,
   png,
@@ -1270,6 +1284,7 @@ function GridEditor({
             )}
           </InspectorSection>
           <InspectorActions>
+            <KeepHint />
             <ActionButton
               variant="secondary"
               disabled={apply.saving}

@@ -86,7 +86,7 @@ export function SlotFacts({ ctx, slot }: { ctx: JobsContext; slot: Slot }) {
       <FactTile fact={pngFact(slot)} />
       <FactTile fact={turnFact(slot)} />
       {paletteLock && <FactTile fact={paletteLock} />}
-      <FactTile fact={approvalFact(slot, ctx.approved)} />
+      <FactTile fact={approvalFact(slot, ctx.approved, ctx.setAside)} />
       {revisions.map((entry) => (
         <FactTile
           key={entry.resultId}
@@ -208,7 +208,8 @@ export function renderApproval(
           return (
             result !== undefined &&
             other.id !== slot.id &&
-            !ctx.approved.has(result.resultId)
+            !ctx.approved.has(result.resultId) &&
+            !ctx.setAside.has(result.resultId)
           );
         }).length,
         ...trigger.context,
@@ -255,6 +256,61 @@ export function OpenInEditor({
       }}
     >
       Open in Editor
+    </Button>
+  );
+}
+
+/** Opens Generate with this job's prompt and settings; sends nothing. */
+export function ReuseRequest({
+  ctx,
+  job,
+}: {
+  ctx: JobsContext;
+  job: GenerationJob;
+}) {
+  const { reuseRequest } = ctx;
+  if (!reuseRequest || job.canCancel) {
+    return null;
+  }
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="compact"
+      className="jobs-reuse"
+      title="Opens Generate with this prompt and settings. Nothing is sent yet."
+      onClick={() => {
+        reuseRequest(job);
+      }}
+    >
+      Reuse request
+    </Button>
+  );
+}
+
+/** Takes the Candidate out of review, or brings it back. */
+export function SetAsideAction({
+  ctx,
+  candidate,
+}: {
+  ctx: JobsContext;
+  candidate: Candidate;
+}) {
+  const { changeSetAside } = ctx;
+  if (!changeSetAside || ctx.approved.has(candidate.resultId)) {
+    return null;
+  }
+  const aside = ctx.setAside.has(candidate.resultId);
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      className="jobs-action"
+      onClick={() => {
+        changeSetAside([candidate.resultId], !aside);
+      }}
+    >
+      {aside ? "Bring back" : "Set aside"}
     </Button>
   );
 }

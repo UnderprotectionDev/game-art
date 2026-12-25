@@ -210,7 +210,7 @@ for (const [width, height] of sizes) {
         await shot("2-selected");
 
         // 3. A search that hides the selected Asset.
-        const search = page.getByRole("textbox", { name: "Filter library" });
+        const search = page.getByRole("textbox", { name: "Search assets" });
         await search.fill(HIDING_SEARCH);
         await page.waitForTimeout(1500);
         await shot("3-search-hides-selected");

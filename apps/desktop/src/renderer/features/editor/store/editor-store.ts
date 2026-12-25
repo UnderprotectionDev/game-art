@@ -20,6 +20,12 @@ export type EditorTool =
 
 export type CompareMode = "before" | "after" | "split";
 export type StageZoom = "fit" | "actual" | number;
+/** Offset of the image centre, as a share of the shown image. */
+export interface StagePan {
+  x: number;
+  y: number;
+}
+const centered: StagePan = { x: 0, y: 0 };
 
 /** A locally saved result made in this open editor. Later tools continue
  * from the newest one; the input Candidate or Revision is never changed. */
@@ -76,6 +82,7 @@ export interface EditorState {
   visited: readonly EditorTool[];
   compare: CompareMode;
   zoom: StageZoom;
+  pan: StagePan;
   steps: readonly EditorStep[];
   /** Missing entries follow the current image's defaults. */
   settings: Partial<ToolSettings>;
@@ -90,7 +97,7 @@ export interface EditorState {
   nextTool?: EditorTool;
   /** Tools holding unsaved work; leaving the editor asks first. */
   drafts?: readonly EditorTool[];
-  /** An approved Revision opens as a viewer until local editing starts. */
+  /** A Revision that a newer one replaced opens as a viewer. */
   readOnly: boolean;
   /** Background of the True size wells. */
   matte: "checker" | "dark" | "light" | "grass";
@@ -118,6 +125,7 @@ export function initialEditorState(
     visited: [tool],
     compare: preferredCompare[tool],
     zoom: "fit",
+    pan: centered,
     steps: [],
     settings: {},
     matte: "checker",
@@ -162,6 +170,7 @@ export function selectTool(state: EditorState, tool: EditorTool): EditorState {
         tool,
         compare: preferredCompare[tool],
         zoom: "fit",
+        pan: centered,
         visited: state.visited.includes(tool)
           ? state.visited
           : [...state.visited, tool],

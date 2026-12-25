@@ -8,9 +8,11 @@ import {
   exportRetryDestinationSchema,
   exportSaveFolderResultSchema,
   exportDestinationCheckSchema,
+  projectChangeSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
+  OpenedProject,
   WorkerShutdownResult,
   WritePngInput,
   WritePngRequest,
@@ -26,6 +28,7 @@ export const createCoreWorker = () => {
   let restart: (() => void) | undefined;
   let disconnect: (() => void) | undefined;
   let notifyUnavailable: (() => void) | undefined;
+  let notifyProject: ((project: OpenedProject | null) => void) | undefined;
   let restartTimer: ReturnType<typeof setTimeout> | undefined;
   let worker: UtilityProcess;
   let selectedExecutable: string | undefined;
@@ -59,7 +62,14 @@ export const createCoreWorker = () => {
         pendingPort = undefined;
       }
     });
+    child.on("message", (message: unknown) => {
+      const change = projectChangeSchema.safeParse(message);
+      if (change.success) {
+        notifyProject?.(change.data.project);
+      }
+    });
     child.once("exit", (code) => {
+      notifyProject?.(null);
       if (phase === "stopping") {
         return;
       }
@@ -132,6 +142,9 @@ export const createCoreWorker = () => {
     },
     onDisconnect(listener: () => void) {
       disconnect = listener;
+    },
+    onProjectChange(listener: (project: OpenedProject | null) => void) {
+      notifyProject = listener;
     },
     onUnavailable(listener: () => void) {
       notifyUnavailable = listener;

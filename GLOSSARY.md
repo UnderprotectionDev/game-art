@@ -61,6 +61,10 @@ Yanıtı kaybolan PNG içe alma, yerel düzenleme veya Palette oluşturma isteğ
 Bir üretimden, içe aktarımdan veya düzenlemeden elde edilen, kullanıcı onayını bekleyen görsel sonuç. Özgün kaynak ve yerel düzeltmeleriyle hazırlanmış onay önizlemesi birbirinden ayırt edilir.
 _Avoid_: Approved Asset, Revision
 
+**Set Aside** (Kenara ayrılmış):
+İncelenmiş ama şimdilik istenmeyen Candidate’ın durumu; dosyası ve kaydı yerinde kalır, incelemeye geri alınabilir veya onaylanabilir.
+_Avoid_: Deleted, Rejected, Trashed
+
 **Asset**:
 Kullanıcının onayladığı, oyunda bağımsız kullanılabilecek tekil veya bileşik görsel öğenin kalıcı kimliği; yeni poz veya ayrı kullanılacak renk varyantı başka bir asset sayılır.
 _Avoid_: Candidate, Export

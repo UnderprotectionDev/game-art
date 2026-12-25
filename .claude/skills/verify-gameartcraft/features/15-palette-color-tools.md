@@ -1,10 +1,13 @@
 # Palette and color tools
 
-Spec folder `docs/specs/mvp-01-single-image-production/15-palette-color-tools/` · Journey `journeys/color-tools.verify.ts`.
+Spec folder `docs/specs/mvp-01-single-image-production/15-palette-color-tools/` · Journeys `journeys/color-tools.verify.ts`, `journeys/everyday-use.verify.ts`.
 
 ## Sub-features
 
+- Start a palette from the colors of an approved image: **New palette…** in the **Palette** card of the Asset detail. An image with more than 32 colors is reduced to its most used distinct shades.
 - Preview and apply a saved palette to an imported PNG.
+- With no saved palette, **New palette…** in the Palette tool opens Art Direction. Saving returns to the same image and tool.
+- A three-digit **Hex** becomes the full colour when the field loses focus.
 - Map three red tones to blue, see the matching pixels, and approve the variant as a separate Asset.
 
 ## How to get to it (user POV)

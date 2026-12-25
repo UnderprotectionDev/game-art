@@ -22,6 +22,7 @@ import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
+import { RenameButton, SetAsideButton } from "./item-actions";
 import type { LibraryDetailActions } from "./library-detail";
 import { candidateOriginLabel } from "./library-provenance";
 import type { LibraryItem } from "./library-state";
@@ -33,7 +34,7 @@ function px(size: { width: number; height: number }) {
   return `${size.width} × ${size.height} px`;
 }
 
-/** The largest whole scale that still leaves room for the 1:1 inset. */
+/** The largest whole scale that fits the preview well. */
 function previewScale(size: { width: number; height: number }) {
   return Math.min(4, Math.floor(Math.min(150 / size.width, 140 / size.height)));
 }
@@ -45,6 +46,7 @@ function InspectorHead({
   title,
   id,
   status,
+  rename,
   onOpen,
 }: {
   kind: "Asset" | "Candidate";
@@ -53,6 +55,7 @@ function InspectorHead({
   title: string;
   id?: string;
   status?: string;
+  rename?: ReactNode;
   onOpen: () => void;
 }) {
   return (
@@ -69,12 +72,15 @@ function InspectorHead({
         {id !== undefined && (
           <>
             {" "}
-            <span className="whitespace-nowrap">· {id}</span>
+            <span className="whitespace-nowrap">
+              · {id}
+              {rename}
+            </span>
           </>
         )}
       </h2>
       {status !== undefined && <span className="sr-only">{status}</span>}
-      <Button size="compact" onClick={onOpen}>
+      <Button size="compact" variant="secondary" onClick={onOpen}>
         {kind === "Asset" ? "Open Asset" : "Open"}
         <ArrowUpRightIcon aria-hidden="true" />
       </Button>
@@ -151,7 +157,7 @@ function InspectorPreview({
               style={style}
             />
           </span>
-          {width <= 64 && height <= 64 && (
+          {zoom !== 1 && width <= 40 && height <= 40 && (
             <span className="library-inspector-inset" aria-hidden="true">
               <img
                 src={src}
@@ -609,6 +615,7 @@ function AssetInspector({
       title={item.name}
       id={shortId("A", assetId)}
       status={active ? "Active Revision" : "Previous Revision"}
+      rename={<RenameButton item={item} onRename={actions?.onRename} />}
       onOpen={handleOpen}
     />
   );
@@ -740,15 +747,34 @@ function CandidateReviewAction({
   );
 }
 
-function candidateInspectorTone(approved: boolean, missing: boolean) {
+function candidateInspectorTone(
+  approved: boolean,
+  missing: boolean,
+  aside: boolean
+) {
   if (missing) {
     return "danger";
   }
-  return approved ? "success" : "review";
+  if (approved) {
+    return "success";
+  }
+  return aside ? "muted" : "review";
 }
 
-function targetPreviewAvailable(item: LibraryItem, missing: boolean) {
-  return !missing && item.kind === "saved" && item.saved.artType === "pixelArt";
+function candidateChip(approved: boolean, aside: boolean) {
+  if (approved) {
+    return "Approved";
+  }
+  return aside ? "Set aside" : "Approval pending";
+}
+
+function candidateNote(approved: boolean, awaitingTarget: boolean) {
+  if (approved) {
+    return "Approved as a new Revision";
+  }
+  return awaitingTarget
+    ? "Apply the selected Target Size first. Then this Candidate can be reviewed."
+    : "This Candidate can still be reviewed";
 }
 
 function SourceApprovals({
@@ -771,13 +797,17 @@ function SourceApprovals({
         <Button
           key={item.candidate.resultId}
           variant="link"
-          title={item.entry.approvedRevision.revisionId}
+          title={item.name}
+          className="max-w-full"
           onClick={() => {
             handleRevision(item);
           }}
         >
-          {item.name} · {shortId("A", item.entry.approvedRevision.assetId)}/R
-          {item.ordinal ?? 1}
+          <span className="truncate">{item.name}</span>
+          <span className="shrink-0">
+            · {shortId("A", item.entry.approvedRevision.assetId)}/R
+            {item.ordinal ?? 1}
+          </span>
         </Button>
       ))}
     </section>
@@ -806,8 +836,7 @@ function CandidateInspector({
     (item.kind === "saved" ? item.saved.targetSize : undefined);
   const sourceOnly = item.kind === "saved" && item.saved.sourceOnly === true;
   const isSource = data.record?.source.imagePath === candidate.imagePath;
-  const inspectTarget =
-    handlers.awaitingTarget && targetPreviewAvailable(item, data.missing);
+  const prepareTarget = handlers.awaitingTarget && !data.missing;
   // Stays mounted after approval: the open dialog shows its saved result and
   // the trigger then reads Approved.
   const canApprove =
@@ -828,9 +857,13 @@ function CandidateInspector({
           kind="Candidate"
           chip={
             data.issue?.status ??
-            (handlers.approved ? "Approved" : "Approval pending")
+            candidateChip(handlers.approved, item.aside === true)
           }
-          tone={candidateInspectorTone(handlers.approved, data.missing)}
+          tone={candidateInspectorTone(
+            handlers.approved,
+            data.missing,
+            item.aside === true
+          )}
           title={item.name}
           onOpen={handleOpen}
         />
@@ -875,16 +908,8 @@ function CandidateInspector({
           handleRevision={handlers.onRevision}
         />
         <p className="library-inspector-note">
-          {handlers.approved
-            ? "Approved as a new Revision"
-            : "This Candidate can still be reviewed"}
+          {candidateNote(handlers.approved, handlers.awaitingTarget)}
         </p>
-        {handlers.awaitingTarget && (
-          <p className="library-inspector-note">
-            Apply the selected Target Size before approving the prepared
-            Candidate.
-          </p>
-        )}
       </div>
       <footer className="library-inspector-footer">
         <CandidateReviewAction
@@ -899,12 +924,13 @@ function CandidateInspector({
         />
         <div>
           <Button
-            variant="quiet"
+            variant={prepareTarget ? "default" : "quiet"}
             disabled={data.src === undefined && !data.missing}
             onClick={handleEdit}
           >
-            {inspectTarget ? "Inspect target size" : "Open in Editor"}
+            {prepareTarget ? "Prepare target size" : "Open in Editor"}
           </Button>
+          <SetAsideButton item={item} actions={actions} variant="quiet" />
         </div>
       </footer>
     </>

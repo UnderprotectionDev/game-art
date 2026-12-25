@@ -13,14 +13,16 @@ import {
   startJobInputSchema,
   targetSizeSchema,
 } from "@gameartcraft/contracts";
+import { toast } from "@gameartcraft/ui/components/sonner";
 import { useForm, useSelector } from "@tanstack/react-form";
 import {
+  hashKey,
   skipToken,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -42,6 +44,8 @@ export interface DraftProps {
   projectId: string;
   generationRecords: Project["generationRecords"];
   editLaunch?: { revisionId: string; mode?: "reference" };
+  /** A saved job whose request fills the draft again. */
+  reuse?: { job: GenerationJob };
 }
 
 type DirectionDraft = Pick<
@@ -114,6 +118,82 @@ function jobInput(draft: Draft) {
       ? { referenceRevisionId }
       : {}),
   };
+}
+
+function keepUndo() {
+  // No draft was replaced, so no Undo has to be taken back.
+}
+
+/** The draft that would send `request` again. Settings a job did not record
+ * stay as they are in the draft. */
+export function draftFromRequest(
+  draft: Draft,
+  request: GenerationJob["request"]
+): Draft {
+  const edit = request.editRevisionId !== undefined;
+  const previous = draft[edit ? "editDirection" : "direction"];
+  const settings = request.settings ?? previous.settings;
+  const direction: DirectionDraft = {
+    customTarget: false,
+    customProfileTarget: false,
+    settings,
+    profileSettings: settings,
+    styleProfileId: request.styleProfileId,
+    paletteId: request.paletteId,
+    paletteLock: request.paletteLock,
+  };
+  if (edit) {
+    return {
+      ...draft,
+      mode: "edit",
+      editPrompt: request.prompt,
+      editRevisionId: request.editRevisionId,
+      editSettingsFor: request.editRevisionId,
+      editDirection: direction,
+    };
+  }
+  return {
+    ...draft,
+    mode: request.referenceRevisionId === undefined ? "text" : "reference",
+    prompt: request.prompt,
+    candidateCount: request.candidateCount,
+    referenceRevisionId: request.referenceRevisionId,
+    direction,
+  };
+}
+
+/** The parts of a Style Profile that reach a request. */
+const sentProfile = (profile: StyleProfile) =>
+  hashKey([
+    profile.artType,
+    profile.rules,
+    profile.paletteId,
+    profile.paletteLock,
+    profile.reference,
+  ]);
+
+/** The art direction that would now differ from what the job was sent with. */
+export function changedSince(
+  job: GenerationJob,
+  selection: { profile: StyleProfile | null; palette?: Palette }
+) {
+  const { profile, palette } = job.artDirection ?? {};
+  const changed: string[] = [];
+  if (
+    profile &&
+    profile.id === selection.profile?.id &&
+    sentProfile(profile) !== sentProfile(selection.profile)
+  ) {
+    changed.push(selection.profile.name);
+  }
+  if (
+    palette &&
+    palette.id === selection.palette?.id &&
+    hashKey(palette.colors) !== hashKey(selection.palette.colors)
+  ) {
+    changed.push(selection.palette.name);
+  }
+  return changed;
 }
 
 function resolveSelection(
@@ -255,6 +335,7 @@ export function useGenerationForm({
   projectId,
   generationRecords,
   editLaunch,
+  reuse,
 }: DraftProps) {
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
@@ -347,6 +428,44 @@ export function useGenerationForm({
       form.setFieldValue("mode", mode);
     }
   }, [editLaunch, form]);
+  const fillFrom = useEffectEvent((request: GenerationJob["request"]) => {
+    const previous = form.state.values;
+    const next = draftFromRequest(previous, request);
+    const setDraft = (value: Draft) => {
+      form.reset(value, { keepDefaultValues: true });
+      void form.validate("change");
+    };
+    setDraft(next);
+    const applied = hashKey([next]);
+    if ([applied, hashKey([defaultValues])].includes(hashKey([previous]))) {
+      return keepUndo;
+    }
+    const notice = toast("Draft replaced", {
+      description: "Nothing was sent.",
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          // The button stays clickable while a retired notice fades out.
+          if (hashKey([form.state.values]) === applied) {
+            setDraft(previous);
+          }
+        },
+      },
+    });
+    // Undo belongs to this replacement only, never to a newer draft.
+    const { unsubscribe } = form.store.subscribe(({ values }) => {
+      if (hashKey([values]) !== applied) {
+        retire();
+      }
+    });
+    const retire = () => {
+      unsubscribe();
+      toast.dismiss(notice);
+    };
+    return retire;
+  });
+  useEffect(() => (reuse ? fillFrom(reuse.job.request) : undefined), [reuse]);
   const draft = useSelector(form.store, (state) => state.values);
   const editRevisionId =
     draft.mode === "edit" ? draft.editRevisionId : undefined;

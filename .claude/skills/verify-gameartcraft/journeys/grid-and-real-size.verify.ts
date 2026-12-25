@@ -440,16 +440,11 @@ test("Scale guides an alpha-only potion to Grid and exports identical RGBA block
     await dock.getByRole("button", { name: "Scale", exact: true }).click();
     const scale = panel.getByRole("button", { name: "Apply 2×" });
     await s.capture("scale-after-alpha");
-    if (await scale.isEnabled()) {
-      await activate(scale);
-      await expect(
-        panel.getByText("The corrected Candidate is unavailable", {
-          exact: false,
-        })
-      ).toBeVisible();
-      await s.capture("scale-rejected-on-save");
-    }
-    await expect(scale).toBeDisabled();
+    // Grid is the only action until the pixels are prepared.
+    await expect(
+      panel.getByRole("button", { name: "Open Grid" })
+    ).toBeVisible();
+    await expect(scale).toHaveCount(0);
     await activate(panel.getByRole("button", { name: "Open Grid" }));
     await activate(panel.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(

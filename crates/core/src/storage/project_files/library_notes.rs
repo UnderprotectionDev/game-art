@@ -1,0 +1,252 @@
+//! Small portable notes about results: a changed Asset name and the
+//! Candidates the user set aside. Saved results and Revisions stay unchanged.
+use super::{read_bounded, sync_directory};
+use crate::{
+    assets::valid_asset_name,
+    projects::{OwnedProject, ProjectError},
+};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+const ASSET_NAMES: &str = "asset-names";
+const SET_ASIDE: &str = "set-aside";
+const MAX_BYTES: u64 = 8 * 1024;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NameRecord {
+    schema_version: u32,
+    asset_id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SetAsideRecord {
+    schema_version: u32,
+    result_id: Uuid,
+}
+
+fn directory(folder: &Path, name: &str, create: bool) -> io::Result<Option<PathBuf>> {
+    let directory = folder.join(name);
+    if create {
+        match fs::create_dir(&directory) {
+            Ok(()) => fs::File::open(folder)?.sync_all()?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    match fs::symlink_metadata(&directory) {
+        Ok(metadata) if metadata.is_dir() => Ok(Some(directory)),
+        Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// A missing note is `None`. A damaged or newer note is an error, so a save
+/// never replaces it.
+fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    Ok(Some(serde_json::from_slice(&read_bounded(
+        path, MAX_BYTES,
+    )?)?))
+}
+
+fn write_note(
+    project: &OwnedProject,
+    directory: &Path,
+    id: Uuid,
+    note: &impl Serialize,
+) -> Result<(), ProjectError> {
+    let write_error = |_| ProjectError::WriteFailed;
+    let bytes = serde_json::to_vec_pretty(note).map_err(|_| ProjectError::WriteFailed)?;
+    let staging = directory.join(format!(".{}.tmp", Uuid::new_v4()));
+    let written = fs::File::create_new(&staging)
+        .and_then(|mut file| file.write_all(&bytes).and_then(|()| file.sync_all()))
+        .map_err(write_error);
+    let target = directory.join(format!("{id}.json"));
+    let result = written.and_then(|()| {
+        project.commit_publication(|| fs::rename(&staging, &target).map_err(write_error))
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(staging);
+    }
+    result
+}
+
+fn synced(directory: &Path) {
+    if let Err(error) = sync_directory(directory) {
+        tracing::warn!(kind = ?error.kind(), "Library notes directory sync failed");
+    }
+}
+
+fn read_name(directory: &Path, asset_id: Uuid) -> io::Result<Option<String>> {
+    let Some(record) = read_note::<NameRecord>(&directory.join(format!("{asset_id}.json")))? else {
+        return Ok(None);
+    };
+    if record.schema_version != 1
+        || record.asset_id != asset_id
+        || valid_asset_name(Some(&record.name)).ok().as_ref() != Some(&record.name)
+    {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(Some(record.name))
+}
+
+/// The name given after approval. A note that cannot be read falls back to
+/// the approved name.
+pub(super) fn changed_asset_name(folder: &Path, asset_id: Uuid) -> Option<String> {
+    directory(folder, ASSET_NAMES, false)
+        .and_then(|directory| {
+            directory.map_or(Ok(None), |directory| read_name(&directory, asset_id))
+        })
+        .unwrap_or_else(|error| {
+            tracing::warn!(%asset_id, kind = ?error.kind(), "Asset name note unavailable");
+            None
+        })
+}
+
+pub(super) fn name_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let Some(directory) = directory(folder, ASSET_NAMES, false)? else {
+        return Ok(vec![]);
+    };
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
+}
+
+pub(crate) fn save_asset_name(
+    project: &OwnedProject,
+    asset_id: Uuid,
+    name: &str,
+) -> Result<(), ProjectError> {
+    let write_error = |_| ProjectError::WriteFailed;
+    let directory = directory(&project.project.folder, ASSET_NAMES, true)
+        .map_err(write_error)?
+        .ok_or(ProjectError::WriteFailed)?;
+    read_name(&directory, asset_id).map_err(write_error)?;
+    write_note(
+        project,
+        &directory,
+        asset_id,
+        &NameRecord {
+            schema_version: 1,
+            asset_id,
+            name: name.to_owned(),
+        },
+    )?;
+    synced(&directory);
+    Ok(())
+}
+
+fn valid_set_aside(path: &Path, result_id: Uuid) -> io::Result<bool> {
+    match read_note::<SetAsideRecord>(path)? {
+        Some(record) if record.schema_version == 1 && record.result_id == result_id => Ok(true),
+        Some(_) => Err(io::ErrorKind::InvalidData.into()),
+        None => Ok(false),
+    }
+}
+
+/// Notes that cannot be read count as not set aside, so a Candidate is never
+/// hidden by a damaged file.
+pub(crate) fn set_aside_results(folder: &Path) -> io::Result<Vec<Uuid>> {
+    let Some(directory) = directory(folder, SET_ASIDE, false)? else {
+        return Ok(vec![]);
+    };
+    let mut results = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        let id = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".json"))
+            .and_then(|name| Uuid::parse_str(name).ok());
+        let Some(id) = id else { continue };
+        match valid_set_aside(&path, id) {
+            Ok(true) => results.push(id),
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(result_id = %id, kind = ?error.kind(), "Set aside note unavailable");
+            }
+        }
+    }
+    results.sort_unstable();
+    Ok(results)
+}
+
+pub(crate) fn save_set_aside(
+    project: &OwnedProject,
+    results: &[Uuid],
+    set_aside: bool,
+) -> Result<(), ProjectError> {
+    let write_error = |_| ProjectError::WriteFailed;
+    let Some(directory) =
+        directory(&project.project.folder, SET_ASIDE, set_aside).map_err(write_error)?
+    else {
+        return Ok(());
+    };
+    // An unreadable note stops the whole change before anything is written.
+    let mut changes = Vec::new();
+    for &result_id in results {
+        let target = directory.join(format!("{result_id}.json"));
+        if valid_set_aside(&target, result_id).map_err(write_error)? != set_aside {
+            changes.push((result_id, target));
+        }
+    }
+    let write = |result_id| {
+        write_note(
+            project,
+            &directory,
+            result_id,
+            &SetAsideRecord {
+                schema_version: 1,
+                result_id,
+            },
+        )
+    };
+    let remove =
+        |target: &Path| project.commit_publication(|| fs::remove_file(target).map_err(write_error));
+    for (index, (result_id, target)) in changes.iter().enumerate() {
+        let changed = if set_aside {
+            write(*result_id)
+        } else {
+            remove(target)
+        };
+        if let Err(error) = changed {
+            // The change is reported as failed, so put the earlier notes back.
+            for (result_id, target) in &changes[..index] {
+                let restored = if set_aside {
+                    remove(target)
+                } else {
+                    write(*result_id)
+                };
+                if restored.is_err() {
+                    tracing::warn!(%result_id, "Set aside change could not be undone");
+                }
+            }
+            synced(&directory);
+            return Err(error);
+        }
+    }
+    synced(&directory);
+    Ok(())
+}

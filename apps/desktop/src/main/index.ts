@@ -1,12 +1,17 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, Menu, net, protocol } from "electron";
+import type { AppCommand, OpenedProject } from "@gameartcraft/contracts";
+import { app, BrowserWindow, net, Notification, protocol } from "electron";
 import type { WebContents } from "electron";
 
 import { installConnection } from "./ipc/connection";
 import { createExportDestinationChooser } from "./ipc/export-destination";
+import { createJobNotifier } from "./ipc/job-notice";
 import { installQuitConfirmation } from "./ipc/quit";
+import { installApplicationMenu } from "./menu";
+import { createDesktopState } from "./state/desktop-state";
+import { keepWindowBounds, restoredBounds } from "./state/window-bounds";
 import { createCoreWorker } from "./workers/core-worker";
 
 // The Playwright runner opts into a hidden, non-activating instance. Normal
@@ -53,10 +58,11 @@ function developmentRenderer() {
 }
 
 const start = async () => {
+  const desktopState = createDesktopState(app.getPath("userData"));
+  const savedBounds = desktopState.windowBounds();
   const window = new BrowserWindow({
     show: !backgroundTest,
-    width: 1440,
-    height: 900,
+    ...restoredBounds(savedBounds),
     minWidth: 760,
     minHeight: 550,
     ...(process.platform === "darwin"
@@ -74,6 +80,10 @@ const start = async () => {
       nodeIntegration: false,
     },
   });
+  if (savedBounds?.maximized === true && !backgroundTest) {
+    window.maximize();
+  }
+  keepWindowBounds(window, desktopState);
   const url = app.isPackaged ? packagedRenderer() : developmentRenderer();
   const canWriteClipboard = (
     contents: WebContents | null,
@@ -98,6 +108,11 @@ const start = async () => {
   window.webContents.on("will-navigate", (event) => {
     event.preventDefault();
   });
+  const sendCommand = (command: AppCommand) => {
+    if (!window.isDestroyed() && window.webContents.getURL() === url) {
+      window.webContents.send("app:command", command);
+    }
+  };
   const worker = createCoreWorker();
   const reconnect = installConnection(
     window,
@@ -114,8 +129,46 @@ const start = async () => {
     async (file) => await worker.selectExportPng(file),
     worker.currentFolder,
     createExportDestinationChooser(window, worker),
-    async (input) => await worker.getExportReceipt(input)
+    async (input) => await worker.getExportReceipt(input),
+    desktopState,
+    createJobNotifier({
+      focused: () => window.isDestroyed() || window.isFocused(),
+      // Hidden test runs never put a banner on the user's screen.
+      create: ({ title, body }) =>
+        !backgroundTest && Notification.isSupported()
+          ? new Notification({ title, body })
+          : null,
+      open: (job) => {
+        if (window.isDestroyed()) {
+          return;
+        }
+        if (window.isMinimized()) {
+          window.restore();
+        }
+        window.show();
+        window.focus();
+        sendCommand({ type: "job:review", ...job });
+      },
+    })
   );
+  let openProject: OpenedProject | null = null;
+  const updateMenu = () => {
+    installApplicationMenu({
+      project: openProject,
+      recent: desktopState.recentProjects(),
+      send: sendCommand,
+    });
+  };
+  updateMenu();
+  desktopState.onRecentChange(updateMenu);
+  worker.onProjectChange((project) => {
+    openProject = project;
+    if (project === null) {
+      updateMenu();
+    } else {
+      desktopState.remember(project);
+    }
+  });
   const sendCoreStatus = (status: "core:disconnected" | "core:failed") => {
     if (!window.isDestroyed() && window.webContents.getURL() === url) {
       window.webContents.send(status);
@@ -140,15 +193,6 @@ const run = async () => {
       app.setActivationPolicy("accessory");
     }
     await app.whenReady();
-    if (app.isPackaged) {
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          { role: process.platform === "darwin" ? "appMenu" : "fileMenu" },
-          { role: "editMenu" },
-          { role: "windowMenu" },
-        ])
-      );
-    }
     await start();
   } catch (error) {
     console.error("Desktop startup failed", error);

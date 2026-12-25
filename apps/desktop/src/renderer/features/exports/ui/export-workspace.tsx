@@ -5,11 +5,13 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import { acceptsShortcuts, editorShortcuts } from "../../../shortcuts";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
@@ -737,8 +739,14 @@ function SelectedExport({
     flow.replacementId === null &&
     flow.file.opened === undefined &&
     flow.file.reopenError === undefined;
+  const surface = useRef<HTMLElement>(null);
+  useHotkey(editorShortcuts.back, props.onBack, {
+    enabled: () => !flow.busy && acceptsShortcuts(surface.current),
+    ignoreInputs: true,
+  });
   return (
     <section
+      ref={surface}
       className="export-workspace"
       aria-label="PNG export"
       data-just-written={justWritten || undefined}

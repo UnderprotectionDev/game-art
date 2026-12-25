@@ -23,7 +23,7 @@ const fixture = resolve(
 
 const imageEditor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
-/** The subtitle of the open editor, e.g. "Active Revision · read-only". */
+/** The subtitle of the open editor, e.g. "Active Revision". */
 const revisionState = (page: Page, text: string) =>
   page
     .locator(".editor-tool-mount:not([hidden]) .editor-title")
@@ -444,7 +444,6 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("toolbar", { name: "Zoom" })
       .getByRole("button", { name: "Fit" })
       .click();
-    await editor.getByRole("button", { name: "Edit locally" }).click();
 
     // The Grid tool starts from the Revision's own grid recipe; re-applying
     // it unchanged saves a Candidate with the approved pixels.
@@ -536,9 +535,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       },
     });
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
-    await expect(
-      revisionState(page, "Active Revision · read-only")
-    ).toBeVisible();
+    await expect(revisionState(page, "Active Revision")).toBeVisible();
     await approve.press("Enter");
     chmodSync(folder, 0o555);
     try {
@@ -550,16 +547,12 @@ test("offline correction keeps the earlier Revision active until approval succee
       );
       expect(readdirSync(resolve(folder, "assets"))).toEqual(pendingDirs);
       await captureApproval(page, "correction-local-failed", true);
-      await expect(
-        revisionState(page, "Active Revision · read-only")
-      ).toBeVisible();
+      await expect(revisionState(page, "Active Revision")).toBeVisible();
     } finally {
       chmodSync(folder, 0o755);
     }
     await correction.getByRole("button", { name: "Retry save" }).press("Enter");
-    await expect(
-      revisionState(page, "Previous Revision · read-only")
-    ).toBeVisible();
+    await expect(revisionState(page, "Previous Revision")).toBeVisible();
     await expect(
       correction.getByText("Approved", { exact: true })
     ).toBeVisible();

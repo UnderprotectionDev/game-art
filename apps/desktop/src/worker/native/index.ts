@@ -42,6 +42,8 @@ import {
   catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
+  renameAssetResultSchema,
+  setAsideResultSchema,
   galleryPreviewMetadataResultSchema,
   galleryPreviewResultSchema,
   libraryRecordResultSchema,
@@ -94,6 +96,8 @@ import type {
   GalleryPreviewInput,
   LibraryRecordInput,
   SaveAssetTagsInput,
+  RenameAssetInput,
+  SaveSetAsideInput,
   ImportedSourceInput,
   InspectPngResult,
   ExportReceiptInput,
@@ -216,6 +220,9 @@ export const loadCore = (directory: string, appData: string) => {
       "catalogNeedsRebuild",
       "listGallery",
       "saveAssetTags",
+      "renameAsset",
+      "listSetAside",
+      "saveSetAside",
       "galleryPreview",
       "inspectLibraryRecord",
       "coreVersion",
@@ -381,6 +388,9 @@ export const loadCore = (directory: string, appData: string) => {
     catalogNeedsRebuild,
     listGallery,
     saveAssetTags,
+    renameAsset,
+    listSetAside,
+    saveSetAside,
     galleryPreview,
     inspectLibraryRecord,
     importedSourcePreview,
@@ -413,6 +423,21 @@ export const loadCore = (directory: string, appData: string) => {
     async saveAssetTags(input: SaveAssetTagsInput) {
       return saveAssetTagsResultSchema.parse(
         decode(await saveAssetTags(JSON.stringify(input)))
+      );
+    },
+    async renameAsset(input: RenameAssetInput) {
+      return renameAssetResultSchema.parse(
+        decode(await renameAsset(JSON.stringify(input)))
+      );
+    },
+    async listSetAside(input: ProjectAssetsInput) {
+      return setAsideResultSchema.parse(
+        decode(await listSetAside(JSON.stringify(input)))
+      );
+    },
+    async saveSetAside(input: SaveSetAsideInput) {
+      return setAsideResultSchema.parse(
+        decode(await saveSetAside(JSON.stringify(input)))
       );
     },
     async inspectLibraryRecord(input: LibraryRecordInput) {

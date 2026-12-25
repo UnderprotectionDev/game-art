@@ -186,7 +186,7 @@ async function keyboardPass(page: Page) {
 async function openAsset(page: Page, name: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: /^All assets/u }).click();
-  await page.getByRole("textbox", { name: "Filter library" }).fill(name);
+  await page.getByRole("textbox", { name: "Search assets" }).fill(name);
   await page.getByRole("button", { name }).first().click();
   await page
     .getByRole("complementary", { name: "Selected result" })
@@ -194,8 +194,6 @@ async function openAsset(page: Page, name: string) {
     .click();
   await expect(editor(page)).toBeVisible();
   await expect(toolbar(page)).toBeVisible();
-  // The editor opens read-only; leave it the way a person starts editing.
-  await editor(page).getByRole("button", { name: "Edit locally" }).click();
   await expect(
     toolbar(page).getByRole("button", { name: "Eraser", exact: true })
   ).toBeEnabled();

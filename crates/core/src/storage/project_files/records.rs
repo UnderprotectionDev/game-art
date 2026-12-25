@@ -1001,11 +1001,13 @@ impl GalleryRecordFiles {
         use crate::storage::file_version::FileVersion;
 
         let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
+        let name_paths = super::library_notes::name_paths(folder).ok()?;
         let mut paths: Vec<_> = self
             .0
             .iter()
             .map(|(path, _)| path)
             .chain(&tag_paths)
+            .chain(&name_paths)
             .collect();
         paths.sort_unstable();
         let mut digest = Sha256::new();
@@ -1106,7 +1108,7 @@ fn gallery_records(
                 art_type,
                 source_only: preparation.is_some_and(Preparation::incomplete),
             },
-            approval: approved_revision(&record).map(|_| record_entry(&record)),
+            approval: approved_revision(&record).map(|_| named_entry(folder, &record)),
             lineage: crate::assets::ResultLineage {
                 source_id: record.source_id,
                 source_path: record.source_path,
@@ -3944,10 +3946,22 @@ fn approved_entries_with_media<'a>(
             return Err(ProjectError::RecordInvalid);
         }
         validate_record_with_media(&records, &record, cancellation, media)?;
-        entries.push(record_entry(&record));
+        entries.push(named_entry(folder, &record));
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok((records, entries))
+}
+
+/// The entry with the Asset's current name. The approval record keeps the
+/// name it was approved with.
+fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntry {
+    let mut entry = record_entry(record);
+    if let Some(revision) = &entry.approved_revision
+        && let Some(name) = super::library_notes::changed_asset_name(folder, revision.asset_id)
+    {
+        entry.asset_name = Some(name);
+    }
+    entry
 }
 
 fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {

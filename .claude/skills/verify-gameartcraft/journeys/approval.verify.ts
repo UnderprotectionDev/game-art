@@ -177,7 +177,6 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     await expect(
       editor.getByRole("status", { name: "Editor status" })
     ).toContainText("Viewing approved Revision R1");
-    await activate(editor.getByRole("button", { name: "Edit locally" }));
     const unavailable = editor.getByRole("alert").filter({
       hasText: "Couldn’t read R1",
     });

@@ -164,11 +164,12 @@ export function canApprove(slot: Slot) {
   );
 }
 
-/** The next slot, wrapping around, whose Candidate review can still approve. */
+/** The next slot, wrapping around, whose Candidate review can still approve.
+ * `decided` holds the approved and the set aside results. */
 export function nextUnapprovedSlot(
   job: GenerationJob,
   current: Slot,
-  approved: ReadonlySet<string>
+  decided: ReadonlySet<string>
 ): Slot | undefined {
   // Approving one AI Edit supersedes the Revision its siblings were made from.
   if (job.request.editRevisionId !== undefined) {
@@ -181,7 +182,7 @@ export function nextUnapprovedSlot(
       return (
         candidate !== undefined &&
         canApprove(slot) &&
-        !approved.has(candidate.resultId) &&
+        !decided.has(candidate.resultId) &&
         !awaitsHdResize(job, candidate)
       );
     }
@@ -195,16 +196,33 @@ export interface JobCounts {
   failed: Slot[];
   unknown: Slot[];
   cancelled: Slot[];
+  approved: Slot[];
+  setAside: Slot[];
+  /** Still to review: neither approved nor set aside. */
   unapproved: Slot[];
 }
 
+const none: ReadonlySet<string> = new Set();
+
 export function jobCounts(
   job: GenerationJob,
-  approved: ReadonlySet<string>
+  approved: ReadonlySet<string>,
+  setAside = none
 ): JobCounts {
   const of = (...statuses: Slot["status"][]) =>
     job.slots.filter((slot) => statuses.includes(slot.status));
   const candidates = job.slots.filter((slot) => slotCandidate(slot));
+  const {
+    approved: kept = [],
+    setAside: aside = [],
+    open = [],
+  } = Object.groupBy(candidates, (slot) => {
+    const id = slotCandidate(slot)?.resultId ?? "";
+    if (approved.has(id)) {
+      return "approved";
+    }
+    return setAside.has(id) ? "setAside" : "open";
+  });
   return {
     candidates,
     running: of("running"),
@@ -212,10 +230,9 @@ export function jobCounts(
     failed: of("failed", "preparationFailed"),
     unknown: of("unknown"),
     cancelled: of("cancelled"),
-    unapproved: candidates.filter((slot) => {
-      const candidate = slotCandidate(slot);
-      return candidate !== undefined && !approved.has(candidate.resultId);
-    }),
+    approved: kept,
+    setAside: aside,
+    unapproved: open,
   };
 }
 
@@ -449,7 +466,11 @@ export function turnFact(slot: Slot): Fact {
   }
 }
 
-export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
+export function approvalFact(
+  slot: Slot,
+  approved: ReadonlySet<string>,
+  setAside = none
+): Fact {
   const candidate = slotCandidate(slot);
   if (candidate === undefined) {
     return {
@@ -459,14 +480,22 @@ export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
       mark: "○",
     };
   }
-  return approved.has(candidate.resultId)
-    ? { label: "Approval", value: "Approved", tone: "success", mark: "✓" }
-    : {
-        label: "Approval",
-        value: "Pending · review result",
-        tone: "muted",
-        mark: "○",
-      };
+  if (approved.has(candidate.resultId)) {
+    return {
+      label: "Approval",
+      value: "Approved",
+      tone: "success",
+      mark: "✓",
+    };
+  }
+  return {
+    label: "Approval",
+    value: setAside.has(candidate.resultId)
+      ? "Set aside"
+      : "Pending · review result",
+    tone: "muted",
+    mark: "○",
+  };
 }
 
 const paletteLockFacts: Record<NonNullable<Attempt["preparation"]>, Fact> = {

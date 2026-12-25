@@ -137,8 +137,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page.getByRole("button", { name: "Edit locally" }).click();
     await expect(editor(page)).toBeVisible();
-    // The approved Revision opens read-only until local editing starts.
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
     const canvas = active(page).getByRole("img", {
       name: "Eraser draft canvas",
@@ -222,7 +220,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(editor(page)).toBeHidden();
     expect(readdirSync(assetDir)).toEqual(previous);
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
     await expect(canvas).toHaveAttribute("data-interactive", "true");
     await drag();
@@ -370,9 +367,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     // The opened Revision is now the previous one.
-    await expect(
-      active(page).getByText(/^Previous Revision · read-only/u)
-    ).toBeVisible();
+    await expect(active(page).getByText(/^Previous Revision ·/u)).toBeVisible();
     const newRevision = readdirSync(assetDir).find(
       (dir) => dir.startsWith("revision-") && dir !== redDir
     );
@@ -478,7 +473,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       ctx.fillStyle = "#f0f";
       ctx.fillRect(545, 340, 20, 20);
       ctx.fillStyle = "#1f5";
-      ctx.fillRect(610, 300, 20, 20);
+      ctx.fillRect(610, 500, 20, 20);
       return canvas.toDataURL("image/png").split(",")[1];
     });
     if (png === undefined) {
@@ -602,7 +597,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     // Diagonal down-right, diagonal up-left, and vertical upwards.
     await rapidDrag([600, 400], [629, 429]);
     await rapidDrag([564, 359], [545, 340]);
-    await rapidDrag([620, 319], [620, 300]);
+    await rapidDrag([620, 519], [620, 500]);
     await expect(strokes("3 strokes")).toBeVisible();
     await expect(save).toBeEnabled();
     const alphas = async () =>
@@ -617,7 +612,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         return [
           [600, 400, 30, 30],
           [545, 340, 20, 20],
-          [610, 300, 20, 20],
+          [610, 500, 20, 20],
           [660, 400, 20, 30],
         ].map(([x, y, w, h]) => {
           if (
@@ -664,7 +659,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         bottom,
         x,
         reentryX: x + 60,
-        hiddenY: Math.floor(((bottom - image.top) * 1254) / image.height),
+        // The first fully hidden row. At 1x scale the pane edge can cross a
+        // row, and a partly visible row is erasable.
+        hiddenY: Math.ceil(((bottom - image.top) * 1254) / image.height),
         startX: Math.floor(((x - image.left) * 1254) / image.width),
       };
     });

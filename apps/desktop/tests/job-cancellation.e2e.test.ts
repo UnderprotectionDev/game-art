@@ -373,6 +373,11 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
+    // A reopened window is fitted to the display, and small CI displays
+    // would otherwise get the narrow layout.
+    await reopened.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
+    });
     await reopened.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });

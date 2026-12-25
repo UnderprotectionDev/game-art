@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { fitScale, stepZoom } from "../../editor/store/editor-store";
+import { createWheelSteps } from "../../image-viewer/canvas/wheel-steps";
 import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 
 interface Point {
@@ -20,6 +21,7 @@ export function useLibraryCamera(image: { width: number; height: number }) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<Point | null>(null);
+  const steps = useRef(createWheelSteps());
   const dpr = usePixelRatio();
   const [view, setView] = useState<{ zoom: Zoom; offset: Point }>({
     zoom: "fit",
@@ -66,13 +68,14 @@ export function useLibraryCamera(image: { width: number; height: number }) {
     }
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
-      if (!event.deltaY) {
+      const direction = steps.current(event);
+      if (direction === 0) {
         return;
       }
       const rect = pane.getBoundingClientRect();
       const px = event.clientX - rect.left - rect.width / 2;
       const py = event.clientY - rect.top - rect.height / 2;
-      const next = stepZoom(scale, event.deltaY > 0 ? -1 : 1);
+      const next = stepZoom(scale, direction);
       if (next !== scale) {
         setView({
           zoom: next,

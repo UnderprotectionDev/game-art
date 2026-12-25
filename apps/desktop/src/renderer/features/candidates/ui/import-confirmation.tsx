@@ -13,8 +13,11 @@ import {
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { ORPCError } from "@orpc/client";
 import { useForm } from "@tanstack/react-form";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
+
+import { acceptsShortcuts, editorShortcuts } from "../../../shortcuts";
 
 export interface ImportDraft {
   file: string;
@@ -413,6 +416,11 @@ export function ImportConfirmation({
   onConfirm,
   onContinue,
 }: ConfirmationProps) {
+  const scene = useRef<HTMLElement>(null);
+  useHotkey(editorShortcuts.back, saved ? onContinue : onCancel, {
+    enabled: () => !pending && acceptsShortcuts(scene.current),
+    ignoreInputs: true,
+  });
   const source = draft.inspection;
   const failure = draft.error ?? error;
   const name = fileName(draft.file);
@@ -430,7 +438,7 @@ export function ImportConfirmation({
     metadata = "Original file · unchanged";
   }
   return (
-    <section className="import-scene" aria-label="Import PNG">
+    <section ref={scene} className="import-scene" aria-label="Import PNG">
       <header className="import-headline">
         <h1 title={title}>{title}</h1>
         <div className="import-file-chip">

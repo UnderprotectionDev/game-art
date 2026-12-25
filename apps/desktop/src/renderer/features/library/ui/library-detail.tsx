@@ -6,7 +6,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@gameartcraft/ui/components/tabs";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -28,6 +28,7 @@ import type {
   PngImportProps,
   SessionImport,
 } from "../../candidates/ui/import-session";
+import { decodeCanvasPixels } from "../../editor/canvas/pick-color";
 import type { EditorTool } from "../../editor/store/editor-store";
 import { stepZoom, zoomLabel } from "../../editor/store/editor-store";
 import {
@@ -41,16 +42,24 @@ import {
   unrecordedExportLabel,
 } from "../../exports/ui/export-data";
 import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
+import {
+  paletteColors,
+  sampledColors,
+} from "../../styles/ui/palette-from-image";
+import type { PaletteSeed } from "../../styles/ui/palette-from-image";
+import type { RenameTarget } from "./asset-rename";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
+import { RenameButton, SetAsideButton } from "./item-actions";
 import { useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
 import { candidateOriginLabel } from "./library-provenance";
 import { RecordPanel } from "./library-record";
 import type { LibraryItem } from "./library-state";
+import type { ChangeSetAside } from "./set-aside";
 
 export interface LibraryDetailActions {
   exports: CoreQueryUtils["exports"];
@@ -67,6 +76,12 @@ export interface LibraryDetailActions {
   ) => ReactNode;
   onReviewExport: (revisionId: string) => void;
   onExportReceipts: (revisionId: string) => void;
+  onExport?: (entry: RevisionItem["entry"]) => void;
+  onRename?: (target: RenameTarget) => void;
+  onPalette?: (seed: PaletteSeed) => void;
+  /** Results taken out of review. */
+  setAside?: ReadonlySet<string>;
+  changeSetAside?: ChangeSetAside;
 }
 
 function DetailImage({
@@ -230,6 +245,51 @@ function ComparedRevision({
   );
 }
 
+function PreviewIssue({
+  item,
+  issue,
+  retrying,
+  onRetry,
+  onShowFolder,
+  onRecord,
+}: {
+  item: LibraryItem;
+  issue: NonNullable<ReturnType<typeof galleryMediaIssue>>;
+  retrying: boolean;
+  onRetry: () => void;
+  onShowFolder?: () => void;
+  onRecord: () => void;
+}) {
+  return (
+    <div className="library-image-error" role="alert">
+      <ImageOffIcon aria-hidden="true" />
+      <h2>{issue.title}</h2>
+      <p className="wrap-anywhere">
+        <code>{issue.code}</code> · {item.candidate.imagePath}
+      </p>
+      <p>Other Revisions and the Generation Record are still available.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          size="sm"
+          disabled={retrying}
+          focusableWhenDisabled
+          onClick={onRetry}
+        >
+          {retrying ? "Reading image…" : "Retry image"}
+        </Button>
+        {onShowFolder && (
+          <Button variant="secondary" size="sm" onClick={onShowFolder}>
+            Show project in Finder
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" onClick={onRecord}>
+          Open Record
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function PreviewBody({
   item,
   src,
@@ -249,7 +309,7 @@ function PreviewBody({
   src?: string;
   camera: LibraryCamera;
   target?: { width: number; height: number } | null;
-  comparison?: { item: LibraryItem; src: string };
+  comparison?: { item: LibraryItem; src: string; exported: boolean };
   loading: boolean;
   issue?: ReturnType<typeof galleryMediaIssue>;
   retrying: boolean;
@@ -283,32 +343,14 @@ function PreviewBody({
       )}
       {loading && <output>Reading saved image…</output>}
       {issue && (
-        <div className="library-image-error" role="alert">
-          <ImageOffIcon aria-hidden="true" />
-          <h2>{issue.title}</h2>
-          <p className="wrap-anywhere">
-            <code>{issue.code}</code> · {item.candidate.imagePath}
-          </p>
-          <p>Other Revisions and the Generation Record are still available.</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              size="sm"
-              disabled={retrying}
-              focusableWhenDisabled
-              onClick={onRetry}
-            >
-              {retrying ? "Reading image…" : "Retry image"}
-            </Button>
-            {onShowFolder && (
-              <Button variant="secondary" size="sm" onClick={onShowFolder}>
-                Show project in Finder
-              </Button>
-            )}
-            <Button variant="secondary" size="sm" onClick={onRecord}>
-              Open Record
-            </Button>
-          </div>
-        </div>
+        <PreviewIssue
+          item={item}
+          issue={issue}
+          retrying={retrying}
+          onRetry={onRetry}
+          onShowFolder={onShowFolder}
+          onRecord={onRecord}
+        />
       )}
       {src !== undefined &&
         (comparison ? (
@@ -316,17 +358,17 @@ function PreviewBody({
             <header>
               <h2>Compare revisions</h2>
               <small>
-                Last exported vs{" "}
+                {comparison.exported
+                  ? "Last exported"
+                  : itemName(comparison.item)}{" "}
+                vs{" "}
                 {item.kind === "revision" && item.entry.activeRevision === true
                   ? "active"
                   : "selected"}
               </small>
             </header>
             <div className="library-compare-grid">
-              {[
-                { ...comparison, exported: true },
-                { item, src, exported: false },
-              ].map((side) => (
+              {[comparison, { item, src, exported: false }].map((side) => (
                 <ComparedRevision
                   key={side.item.candidate.resultId}
                   item={side.item}
@@ -692,6 +734,7 @@ function DetailDock({
   revisions,
   onRevision,
   canCompare,
+  compareLabel,
   comparing,
   onCompare,
   exportLabelFor,
@@ -700,6 +743,7 @@ function DetailDock({
   "item" | "catalog" | "projectId" | "revisions" | "onRevision"
 > & {
   canCompare: boolean;
+  compareLabel: string;
   comparing: boolean;
   onCompare: () => void;
   exportLabelFor: (revisionId: string) => string;
@@ -735,18 +779,21 @@ function DetailDock({
                 </Fragment>
               )
           )}
-          <Button
-            className="library-dock-compare"
-            variant="ghost"
-            size={null}
-            disabled={!canCompare}
-            aria-pressed={comparing}
-            aria-label={comparing ? "Close compare" : "Compare last exported"}
-            onClick={onCompare}
-          >
-            <Columns2Icon />
-            {comparing ? "Close compare" : "Compare"}
-          </Button>
+          {/* One Revision has nothing to be compared with. */}
+          {revisions.length > 1 && (
+            <Button
+              className="library-dock-compare"
+              variant="ghost"
+              size={null}
+              disabled={!canCompare}
+              aria-pressed={comparing}
+              aria-label={comparing ? "Close compare" : compareLabel}
+              onClick={onCompare}
+            >
+              <Columns2Icon />
+              {comparing ? "Close compare" : "Compare"}
+            </Button>
+          )}
         </>
       ) : (
         <small>
@@ -810,7 +857,7 @@ function useRevisionComparison({
     savedExport: entries?.find(
       (entry) => entry.receipt.revision.revisionId === revision?.revisionId
     ),
-    canCompare: exported !== undefined,
+    canCompare: baseline !== undefined,
     exportLabelFor: (revisionId: string) => {
       const entry = entries?.find(
         ({ receipt }) => receipt.revision.revisionId === revisionId
@@ -826,7 +873,11 @@ function useRevisionComparison({
     ),
     pair:
       baseline && baselinePreview.isSuccess
-        ? { item: baseline, src: baselinePreview.data }
+        ? {
+            item: baseline,
+            src: baselinePreview.data,
+            exported: exported !== undefined,
+          }
         : undefined,
   };
 }
@@ -1059,9 +1110,7 @@ function DetailZoom({
         >
           −
         </Button>
-        <small data-active={zoom !== "fit"}>
-          {zoom === "fit" ? "Fit" : amount}
-        </small>
+        <small data-active={zoom !== "fit"}>{amount}</small>
         <Button
           size="sm"
           variant="ghost"
@@ -1142,6 +1191,23 @@ function RevisionActions({
           Show in Finder
         </Button>
       )}
+      {ready && actions.aiUnavailableReason !== undefined && (
+        <div className="library-ai-notice library-card-wide">
+          <p>
+            {active ? "AI Edit and references wait" : "References wait"} for
+            Codex. {actions.aiUnavailableReason}
+          </p>
+          <Button
+            size="compact"
+            variant="link"
+            onClick={() => {
+              actions.onConnection();
+            }}
+          >
+            AI Connection ↗
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -1193,12 +1259,22 @@ function CandidateActions({
   );
 }
 
-function RevisionPalette({ src, label }: { src?: string; label: string }) {
+function RevisionPalette({
+  src,
+  label,
+  name,
+  onPalette,
+}: {
+  src?: string;
+  label: string;
+  name: string;
+  onPalette?: (seed: PaletteSeed) => void;
+}) {
   const { data, isError } = usePixelStats(src);
   const count = data?.colors.size;
   let status = isError ? "Unavailable" : "Loading…";
   if (count !== undefined) {
-    status = `${count} ${count === 1 ? "colour" : "colours"}`;
+    status = `${count} ${count === 1 ? "color" : "colors"}`;
   }
   const colors = [...(data?.colors ?? [])]
     .toSorted(([, first], [, second]) => second - first)
@@ -1222,12 +1298,86 @@ function RevisionPalette({ src, label }: { src?: string; label: string }) {
             />
           ))}
         </div>
-        <small className="library-palette-caption">
-          Palette inspection · selected {label}
-        </small>
+        <div className="library-palette-footer">
+          <small className="library-palette-caption">Most used · {label}</small>
+          {onPalette && data && colors.length > 0 && (
+            <Button
+              variant="link"
+              size={null}
+              onClick={() => {
+                onPalette({ name, colors: paletteColors(data.colors) });
+              }}
+            >
+              New palette…
+            </Button>
+          )}
+        </div>
       </div>
     </LibraryCard>
   );
+}
+
+/** An HD image has too many colours to list; its palette is made on request. */
+function HdPalette({
+  src,
+  name,
+  onPalette,
+}: {
+  src: string;
+  name: string;
+  onPalette: (seed: PaletteSeed) => void;
+}) {
+  const read = useMutation({
+    networkMode: "always",
+    mutationFn: async () => {
+      const pixels = await decodeCanvasPixels(src);
+      const colors = pixels ? paletteColors(sampledColors(pixels)) : [];
+      if (colors.length === 0) {
+        throw new Error("No visible colors");
+      }
+      return colors;
+    },
+    onSuccess: (colors) => {
+      onPalette({ name, colors });
+    },
+  });
+  return (
+    <LibraryCard className="library-card-compact" title="Palette">
+      <div className="library-card-section">
+        <div className="library-palette-footer">
+          <small className="library-palette-caption">
+            {read.isError
+              ? "The colors could not be read."
+              : "Main image colors"}
+          </small>
+          <Button
+            variant="link"
+            size={null}
+            disabled={read.isPending}
+            focusableWhenDisabled
+            onClick={() => {
+              read.mutate();
+            }}
+          >
+            {read.isPending ? "Reading colors…" : "New palette…"}
+          </Button>
+        </div>
+      </div>
+    </LibraryCard>
+  );
+}
+
+function DetailPalette({
+  pixel,
+  ...props
+}: Parameters<typeof RevisionPalette>[0] & { pixel: boolean }) {
+  const { src, name, onPalette } = props;
+  if (pixel) {
+    return <RevisionPalette {...props} />;
+  }
+  return src !== undefined && onPalette ? (
+    <HdPalette src={src} name={name} onPalette={onPalette} />
+  ) : null;
 }
 
 function ExportSummary({
@@ -1357,8 +1507,14 @@ function DetailInspector({
           <CandidateActions props={props} media={media} />
         )}
       </DetailIdentity>
-      {!missing && media.pixel && item.kind === "revision" && (
-        <RevisionPalette src={src} label={`R${item.ordinal ?? 1}`} />
+      {!missing && item.kind === "revision" && (
+        <DetailPalette
+          pixel={media.pixel}
+          src={src}
+          label={`R${item.ordinal ?? 1}`}
+          name={item.name}
+          onPalette={actions?.onPalette}
+        />
       )}
       {!missing && <TrueSize item={item} src={src} comparison={pair} />}
       {missing && (
@@ -1384,22 +1540,13 @@ function DetailPreview({
   media: DetailMedia;
   onRecord: () => void;
 }) {
-  const {
-    item,
-    catalog,
-    projectId,
-    revisions,
-    actions,
-    onRevision,
-    onShowFolder,
-  } = props;
+  const { item, catalog, projectId, revisions, onRevision, onShowFolder } =
+    props;
   const { src, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
   const camera = useLibraryCamera({ width, height });
   const [compareRequested, setCompareRequested] = useState(false);
   const comparing = compareRequested && canCompare;
-  const active = item.kind === "revision" && item.entry.activeRevision === true;
-  const aiReason = actions?.aiUnavailableReason;
   return (
     <>
       <DetailZoom
@@ -1419,19 +1566,6 @@ function DetailPreview({
       />
       <div className="library-detail-grid">
         <div className="library-detail-center">
-          {aiReason !== undefined && active ? (
-            <div className="library-ai-notice" title={aiReason}>
-              <strong>{aiReason}</strong>
-              <Button
-                size="compact"
-                variant="secondary"
-                onClick={actions?.onConnection}
-              >
-                AI Connection ↗
-              </Button>
-              <span>Local editing and PNG export remain available.</span>
-            </div>
-          ) : undefined}
           <PreviewBody
             item={item}
             src={src}
@@ -1455,6 +1589,11 @@ function DetailPreview({
             revisions={revisions.toReversed()}
             onRevision={onRevision}
             canCompare={canCompare && src !== undefined && pair !== undefined}
+            compareLabel={
+              pair && !pair.exported
+                ? `Compare with ${itemName(pair.item)}`
+                : "Compare last exported"
+            }
             exportLabelFor={media.exportLabelFor}
             comparing={comparing}
             onCompare={() => {
@@ -1481,14 +1620,17 @@ function DetailHeaderActions({
   };
   if (item.kind !== "revision") {
     return (
-      <Button
-        variant="secondary"
-        size="compact"
-        disabled={!ready}
-        onClick={handleEdit}
-      >
-        Open in Editor
-      </Button>
+      <>
+        <SetAsideButton item={item} actions={actions} size="compact" />
+        <Button
+          variant="secondary"
+          size="compact"
+          disabled={!ready}
+          onClick={handleEdit}
+        >
+          Open in Editor
+        </Button>
+      </>
     );
   }
   return (
@@ -1516,6 +1658,15 @@ function DetailHeaderActions({
   );
 }
 
+function candidateStatus({ item, approved }: DetailProps) {
+  if (approved) {
+    return "Approved";
+  }
+  return item.kind !== "revision" && item.aside === true
+    ? "Set aside"
+    : "Approval pending";
+}
+
 function DetailHeader({
   props,
   tab,
@@ -1527,7 +1678,7 @@ function DetailHeader({
   ready: boolean;
   onReview: () => void;
 }) {
-  const { item, catalog, projectId, onBack, revisions, shelf } = props;
+  const { item, catalog, projectId, onBack, revisions, shelf, actions } = props;
   const thumbnail = useGalleryPreview(
     catalog,
     projectId,
@@ -1584,13 +1735,14 @@ function DetailHeader({
           <h1>
             {item.name} · {label}
           </h1>
+          <RenameButton item={item} onRename={actions?.onRename} />
           <span>
             {item.kind === "revision"
               ? [
                   `${revisions.length} ${revisions.length === 1 ? "Revision" : "Revisions"}`,
                   `R${activeOrdinal ?? item.ordinal ?? 1} active`,
                 ].join(" · ")
-              : "Approval pending"}
+              : candidateStatus(props)}
           </span>
           {item.kind === "revision" && (
             <AssetTagEditor
@@ -1647,7 +1799,8 @@ function escapesDetail(target: EventTarget | null) {
     return false;
   }
   const detail =
-    target === document.body
+    // A press can beat the focus move out of the gallery it just hid.
+    target === document.body || target.closest("[hidden]") !== null
       ? document.querySelector(".library-detail")
       : target.closest(".library-detail");
   return (

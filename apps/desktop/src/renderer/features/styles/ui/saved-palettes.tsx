@@ -21,6 +21,7 @@ import { ChevronDown, Plus } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { PaletteBand, SaveStatus } from "./art-direction-parts";
+import type { PaletteSeed } from "./palette-from-image";
 
 type Styles = Pick<CoreQueryUtils["styles"], "listPalettes" | "savePalette">;
 interface Colour {
@@ -29,6 +30,9 @@ interface Colour {
 }
 const makeColour = (hex: string): Colour => ({ id: crypto.randomUUID(), hex });
 const validHex = (hex: string) => /^#[0-9a-f]{6}$/iu.test(hex);
+/** Reads the #RGB shorthand as the #RRGGBB colour it stands for. */
+const fullHex = (hex: string) =>
+  /^#[0-9a-f]{3}$/iu.test(hex) ? hex.replaceAll(/[0-9a-f]/giu, "$&$&") : hex;
 const parseHex = (value: string) => `#${value.replace(/^#/u, "")}`;
 const initialValues = {
   name: "",
@@ -68,10 +72,10 @@ export function usePaletteDraft(
     savePaletteInputSchema.safeParse({
       projectId,
       name: value.name,
-      colors: value.colors.map(({ hex }) => hex),
+      colors: value.colors.map(({ hex }) => fullHex(hex)),
     }).success
       ? undefined
-      : "Enter a name and distinct RGB colours.";
+      : "Enter a name and distinct RGB colors.";
   const form = useForm({
     defaultValues: initialValues,
     validators: { onMount: validate, onChange: validate },
@@ -83,7 +87,7 @@ export function usePaletteDraft(
             ? {}
             : { editingId: value.editingId }),
           name: value.name,
-          colors: value.colors.map(({ hex }) => hex),
+          colors: value.colors.map(({ hex }) => fullHex(hex)),
         });
         formApi.reset();
         onSaved?.(palette);
@@ -106,7 +110,8 @@ export function usePaletteDraft(
   };
   const start = (palette?: Palette, colourIndex?: number, name?: string) => {
     save.reset();
-    const colors = palette ? palette.colors.map(makeColour) : [];
+    // The saved palette's own ids, so its swatches keep focus when a draft opens.
+    const colors = palette?.colors.map((hex) => ({ id: hex, hex })) ?? [];
     const selected =
       colourIndex === undefined ? undefined : colors.at(colourIndex);
     form.reset(
@@ -122,6 +127,19 @@ export function usePaletteDraft(
       addColour();
     }
   };
+  /** A new palette that begins with the colours of an image. */
+  const startFrom = ({ name, colors: hexes }: PaletteSeed) => {
+    save.reset();
+    form.reset(
+      {
+        name,
+        editingId: undefined,
+        colors: hexes.map(makeColour),
+        selectedId: "",
+      },
+      { keepDefaultValues: true }
+    );
+  };
   const update = (id: string, hex: string) => {
     save.reset();
     form.setFieldValue("colors", (colors) =>
@@ -134,12 +152,19 @@ export function usePaletteDraft(
       .split(/[\s,]+/u)
       .filter(Boolean);
     if (parts.length > 1) {
-      const newColors = parts.map((part) => makeColour(parseHex(part)));
+      const newColors = parts.map((part) =>
+        makeColour(fullHex(parseHex(part)))
+      );
       form.setFieldValue("colors", newColors);
       form.setFieldValue("selectedId", newColors[0]?.id ?? "");
       save.reset();
     } else {
       update(id, parseHex(text));
+    }
+  };
+  const completeHex = ({ id, hex }: Colour) => {
+    if (fullHex(hex) !== hex) {
+      update(id, fullHex(hex));
     }
   };
   const remove = (id: string) => {
@@ -166,6 +191,7 @@ export function usePaletteDraft(
     values,
     canSubmit: canSubmit && validate({ value: values }) === undefined,
     start,
+    startFrom,
     reset: () => {
       form.reset();
       save.reset();
@@ -173,6 +199,7 @@ export function usePaletteDraft(
     addColour,
     update,
     changeHex,
+    completeHex,
     remove,
     save,
     error,
@@ -213,14 +240,16 @@ function ColourGrid({
           >
             <span
               className="ad-colour-fill"
-              style={{ backgroundColor: validHex(hex) ? hex : "transparent" }}
+              style={{
+                backgroundColor: validHex(fullHex(hex)) ? hex : "transparent",
+              }}
             />
             <span className="ad-colour-caption">
               <span>{hex.slice(1).toUpperCase()}</span>
               <span>{String(index + 1).padStart(2, "0")}</span>
             </span>
             <span className="sr-only">
-              Colour {index + 1}: {hex.toUpperCase()}
+              Color {index + 1}: {hex.toUpperCase()}
             </span>
           </button>
         </li>
@@ -272,11 +301,12 @@ function ColourEditor({
   saved: boolean;
 }) {
   const { values, form, save } = draft;
-  const hex = validHex(colour.hex) ? colour.hex : "#000000";
+  const full = fullHex(colour.hex);
+  const hex = validHex(full) ? full : "#000000";
   return (
     <ColorPicker
       className="ad-colour-editor"
-      aria-label="Colour editor"
+      aria-label="Color editor"
       value={hex}
       space="hsv"
       format="hex"
@@ -291,7 +321,7 @@ function ColourEditor({
     >
       <div className="ad-colour-selected">
         <h3>
-          Colour {values.colors.findIndex(({ id }) => id === colour.id) + 1}{" "}
+          Color {values.colors.findIndex(({ id }) => id === colour.id) + 1}{" "}
           <span>of {values.colors.length}</span>
         </h3>
         <div className="ad-current-colour" style={{ backgroundColor: hex }}>
@@ -305,7 +335,7 @@ function ColourEditor({
             draft.remove(colour.id);
           }}
         >
-          Remove colour
+          Remove color
         </button>
       </div>
       <div className="ad-picker">
@@ -320,19 +350,25 @@ function ColourEditor({
         </ColorPickerSlider>
       </div>
       <div className="ad-colour-values">
-        <label htmlFor="ad-hex">Hex</label>
+        <div className="ad-hex-label">
+          <label htmlFor="ad-hex">Hex</label>
+          <span id="ad-hex-hint">or paste a list</span>
+        </div>
         <div className="ad-hex-well">
           <span>#</span>
           <Input
             id="ad-hex"
             aria-label="Hex"
-            title="Paste one hex colour or a space/comma-separated list to replace the draft colours."
             className="ad-hex-input"
             value={colour.hex.slice(1)}
-            aria-invalid={!validHex(colour.hex)}
+            aria-invalid={!validHex(full)}
+            aria-describedby="ad-hex-hint"
             disabled={save.isPending}
             onChange={(event) => {
               draft.changeHex(colour.id, event.target.value);
+            }}
+            onBlur={() => {
+              draft.completeHex(colour);
             }}
             onPaste={(event) => {
               const text = event.clipboardData.getData("text");
@@ -372,8 +408,12 @@ function ColourEditor({
           size="compact"
           variant="ghost"
           type="button"
-          onClick={() => {
+          onClick={(event) => {
+            const work = event.currentTarget
+              .closest("form")
+              ?.querySelector<HTMLElement>('[aria-pressed="true"]');
             form.setFieldValue("selectedId", "");
+            work?.focus();
           }}
         >
           Hide editor <ChevronDown size={14} />
@@ -413,7 +453,7 @@ function PaletteDraftErrors({
 }) {
   return (
     <>
-      {colors.some((hex) => !validHex(hex)) && (
+      {colors.some((hex) => !validHex(fullHex(hex))) && (
         <p className="ad-error" role="alert">
           {paletteErrors.INVALID_COLORS.message}
         </p>
@@ -421,7 +461,7 @@ function PaletteDraftErrors({
       {new Set(colors.map((hex) => hex.toUpperCase())).size !==
         colors.length && (
         <p className="ad-error" role="alert">
-          Enter distinct colours.
+          Enter distinct colors.
         </p>
       )}
       {error !== null && (
@@ -492,7 +532,7 @@ export function PaletteEditor({
           />
         </label>
         <span className="ad-colour-count">
-          {colors.length} {colors.length === 1 ? "colour" : "colours"}
+          {colors.length} {colors.length === 1 ? "color" : "colors"}
         </span>
         <Button
           type="button"
@@ -507,7 +547,7 @@ export function PaletteEditor({
           }}
         >
           <Plus />
-          Add colour
+          Add color
         </Button>
       </header>
       <div

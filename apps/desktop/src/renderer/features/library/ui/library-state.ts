@@ -5,12 +5,22 @@ import { useState } from "react";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 
 export type LibraryItem =
-  | { kind: "import"; candidate: Candidate; name: string }
+  | {
+      kind: "import";
+      candidate: Candidate;
+      name: string;
+      reviewable?: boolean;
+      aside?: boolean;
+      approved?: boolean;
+    }
   | {
       kind: "saved";
       saved: Gallery["candidates"][number];
       candidate: Candidate;
       name: string;
+      /** Not approved, so it can be set aside or brought back. */
+      reviewable?: boolean;
+      aside?: boolean;
     }
   | {
       kind: "revision";
@@ -26,6 +36,8 @@ export interface LibraryShelfKey {
   tag?: string | null;
 }
 
+export type LibrarySort = "newest" | "name" | "size";
+
 export interface LibraryState {
   shelf?: LibraryShelfKey;
   selectedId?: string;
@@ -36,33 +48,45 @@ export interface LibraryState {
   tag?: string;
   /** Bumped by navigation to a Library result so an open editor can yield. */
   browseVersion: number;
+  /** Bumped by the shortcut and the menu item for Import PNG. */
+  importRequest: number;
+  /** The file that request came with, when it was dropped on the window. */
+  droppedPng?: File;
   zoom: number | "fit";
   layout: "shelves" | "list";
+  sort: LibrarySort;
 }
 
 export function createLibraryStore() {
   const initial: LibraryState = {
     search: "",
     browseVersion: 0,
+    importRequest: 0,
     zoom: "fit",
     layout: "shelves",
+    sort: "newest",
   };
   return createStore(initial, ({ setState }) => ({
-    submitSearch: () => {
+    /** Typing narrows the current view; its filter and tag stay. */
+    search: (search: string) => {
+      setState((state) => ({ ...state, search, shelf: undefined }));
+    },
+    /** From another workspace the filter in use is out of sight, so the search
+     * covers every Asset. */
+    submitSearch: (keepFilters: boolean) => {
       setState((state) => ({
         ...state,
         browseVersion: state.browseVersion + 1,
         detail: undefined,
+        ...(!keepFilters && { filter: undefined, tag: undefined }),
       }));
     },
-    searchAll: (search: string) => {
+    requestImport: (droppedPng?: File) => {
       setState((state) => ({
         ...state,
-        search,
-        selectedId: undefined,
-        filter: "all",
-        tag: undefined,
-        shelf: undefined,
+        browseVersion: state.browseVersion + 1,
+        importRequest: state.importRequest + 1,
+        droppedPng,
       }));
     },
   }));
@@ -70,10 +94,8 @@ export function createLibraryStore() {
 
 export type LibraryStore = ReturnType<typeof createLibraryStore>;
 
-/** Returns from a detail to the gallery, keeping filters and the selected card. */
-export function closeLibraryDetail(library: LibraryStore) {
+function focusSelectedCard(library: LibraryStore) {
   const { selectedId } = library.state;
-  library.setState((state) => ({ ...state, detail: undefined }));
   requestAnimationFrame(() => {
     const row = document.querySelector<HTMLButtonElement>(
       `#library-result-${selectedId ?? ""}`
@@ -81,6 +103,22 @@ export function closeLibraryDetail(library: LibraryStore) {
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
+}
+
+/** Returns from a detail to the gallery, keeping filters and the selected card. */
+export function closeLibraryDetail(library: LibraryStore) {
+  library.setState((state) => ({ ...state, detail: undefined }));
+  focusSelectedCard(library);
+}
+
+/** Leaves a detail, editor or export page for the gallery it was opened from. */
+export function showGallery(library: LibraryStore) {
+  library.setState((state) => ({
+    ...state,
+    detail: undefined,
+    browseVersion: state.browseVersion + 1,
+  }));
+  focusSelectedCard(library);
 }
 
 export function useProjectLibraryStore(projectId: string | undefined) {

@@ -451,8 +451,6 @@ test("offline threshold restores the knight tip and approves a new Revision with
       .getAttribute("src");
     await firstRevision.getByRole("button", { name: "Edit locally" }).click();
     await expect(editor(page)).toBeVisible();
-    // An approved Revision opens read-only until local editing starts.
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Alpha");
     const previousIds = readdirSync(resolve(folder, "assets"));
     await inspector(page)
@@ -526,7 +524,6 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await expect(assetTitle).toHaveText(asset ?? "Missing Asset");
     await activeRevision.getByRole("button", { name: "Edit locally" }).click();
     await expect(editor(page)).toBeVisible();
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Alpha");
     // The approved Revision decodes with opaque and transparent pixels.
     await expect(

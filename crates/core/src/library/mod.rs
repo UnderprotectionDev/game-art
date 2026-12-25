@@ -1,6 +1,8 @@
+mod notes;
 pub(crate) mod record;
 mod tags;
 
+pub use notes::{RenameAssetInput, SaveSetAsideInput, SetAside};
 pub use record::LibraryRecord;
 pub(crate) use tags::normalize_tags;
 pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
@@ -47,6 +49,12 @@ pub enum GalleryError {
     TagsInvalid,
     #[error("Could not save Asset tags")]
     TagsWriteFailed,
+    #[error("Enter an Asset name with 1 to 80 characters")]
+    NameInvalid,
+    #[error("Choose a saved Candidate first")]
+    CandidateRequired,
+    #[error("Could not save the change")]
+    NoteWriteFailed,
     #[error("Enter a valid Library filter")]
     FilterInvalid,
 }

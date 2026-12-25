@@ -7,7 +7,6 @@ import { ORPCError } from "@orpc/client";
 import { useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 
-import { selectTool } from "../../store/editor-store";
 import {
   useEditorSave,
   useEditorCurrent,
@@ -25,6 +24,7 @@ import {
   InspectorSection,
   Notice,
 } from "./inspector-kit";
+import { needsGrid, PrepareGrid, prepareGridTitle } from "./prepare-grid";
 import { useToolSettings } from "./tool-settings";
 
 import "./eraser-scale.css";
@@ -157,6 +157,14 @@ function scaleBlocker(
       message: "Return to the unscaled Candidate to choose a different factor.",
     };
   }
+  if (needsGrid(env.hd, result)) {
+    return {
+      detail: "Grid preparation required",
+      title: prepareGridTitle,
+      message: "Scale works on finished pixels. Apply Grid, then scale.",
+      openGrid: true,
+    };
+  }
   if (env.hd || Math.max(result.width, result.height) > MAX_INPUT) {
     return {
       detail: `Input ${dims(result)} exceeds ${MAX_INPUT}×${MAX_INPUT}`,
@@ -173,12 +181,26 @@ function scaleBlocker(
   if (!record.data.hasScaleInput) {
     return {
       detail: "Grid preparation required",
-      title: "Prepare the pixel grid first",
+      title: prepareGridTitle,
       message: "Apply Grid to the current Candidate before scaling it.",
       openGrid: true,
     };
   }
   return null;
+}
+
+function ScaleBlocked({
+  blocker,
+}: {
+  blocker: NonNullable<ReturnType<typeof scaleBlocker>>;
+}) {
+  return blocker.openGrid === true ? (
+    <PrepareGrid message={blocker.message} />
+  ) : (
+    <Notice tone="warning" title={blocker.title}>
+      {blocker.message}
+    </Notice>
+  );
 }
 
 function scalePanes(
@@ -233,6 +255,13 @@ function scalePanes(
   return { before, after };
 }
 
+function scaleInputLabel(revision: boolean, prepared: boolean) {
+  if (revision) {
+    return "Revision";
+  }
+  return prepared ? "Prepared Candidate" : "Candidate";
+}
+
 export function ScaleTool() {
   const env = useEditorEnv();
   const current = useEditorCurrent();
@@ -253,11 +282,10 @@ export function ScaleTool() {
   );
   const blocker = scaleBlocker(env, current, record);
   const supported = blocker === null;
-  const candidateLabel = prepared ? "Prepared Candidate" : "Candidate";
-  const inputLabel =
-    env.identity.kind === "revision" && !current.edited
-      ? "Revision"
-      : candidateLabel;
+  const inputLabel = scaleInputLabel(
+    env.identity.kind === "revision" && !current.edited,
+    prepared
+  );
   const apply = useEditorSave(
     env.editing.applyIntegerScale.mutationOptions({ networkMode: "always" }),
     (scaled) => ({
@@ -320,7 +348,12 @@ export function ScaleTool() {
         />
         <Facts
           label="Output"
-          rows={[["Output", dims(supported ? output : result)]]}
+          rows={[
+            [
+              supported ? "Output" : "Current",
+              dims(supported ? output : result),
+            ],
+          ]}
         />
       </InspectorSection>
       {supported && (
@@ -332,47 +365,38 @@ export function ScaleTool() {
         </InspectorSection>
       )}
       <InspectorActions>
-        {blocker && (
-          <Notice tone="warning" title={blocker.title}>
-            {blocker.message}
-          </Notice>
-        )}
-        {blocker?.openGrid === true && (
-          <ActionButton
-            onClick={() => {
-              env.store.setState((state) => selectTool(state, "grid"));
-            }}
-          >
-            Open Grid
-          </ActionButton>
-        )}
+        {blocker && <ScaleBlocked blocker={blocker} />}
         {apply.isError && (
           <Notice tone="danger" title="Scale failed" role="alert">
             {message(apply.error)}
           </Notice>
         )}
-        <ActionButton
-          variant="secondary"
-          disabled={factor === 2 || apply.saving}
-          onClick={() => {
-            apply.reset();
-            setSettings(undefined);
-          }}
-        >
-          Reset
-        </ActionButton>
-        <ActionButton
-          disabled={!supported || readOnly || apply.saving}
-          onClick={() => {
-            apply.mutate({
-              projectId: env.projectId,
-              resultId: result.resultId,
-              factor,
-            });
-          }}
-        >
-          Apply {factor}×
-        </ActionButton>
+        {blocker?.openGrid !== true && (
+          <>
+            <ActionButton
+              variant="secondary"
+              disabled={factor === 2 || apply.saving}
+              onClick={() => {
+                apply.reset();
+                setSettings(undefined);
+              }}
+            >
+              Reset
+            </ActionButton>
+            <ActionButton
+              disabled={!supported || readOnly || apply.saving}
+              onClick={() => {
+                apply.mutate({
+                  projectId: env.projectId,
+                  resultId: result.resultId,
+                  factor,
+                });
+              }}
+            >
+              Apply {factor}×
+            </ActionButton>
+          </>
+        )}
       </InspectorActions>
     </InspectorPanel>
   );

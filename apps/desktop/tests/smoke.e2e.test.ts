@@ -100,10 +100,14 @@ test("compiled Electron round trip and worker recovery", async () => {
           commands: item.submenu?.items.map((command) => command.role) ?? [],
         }))
       );
+      // File and View are our own menus, so they have no role.
       expect(menu?.map((item) => item.role)).toEqual([
         "appmenu",
+        undefined,
         "editmenu",
+        undefined,
         "windowmenu",
+        "help",
       ]);
       expect(menu?.flatMap((item) => item.commands)).toEqual(
         expect.arrayContaining(["quit", "copy", "paste"])
@@ -274,6 +278,11 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["chooseExportPng", "function"],
       ["chooseImportPng", "function"],
       ["chooseProjectFolder", "function"],
+      ["dropImportPng", "function"],
+      ["forgetRecentProject", "function"],
+      ["notifyJobFinished", "function"],
+      ["recentProjects", "function"],
+      ["selectProjectFolder", "function"],
       ["showExportInFolder", "function"],
       ["showProjectFolder", "function"],
     ]);

@@ -4,7 +4,7 @@
 
 use super::{
     GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
-    read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
+    named_entry, read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
     relative_path, superseded_preparation, validate_record_lineage, validate_record_with_media,
 };
 use crate::projects::{
@@ -78,7 +78,7 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
     let mut entries = Vec::new();
     for (_, record, superseded) in usable {
         if !superseded {
-            entries.push(record_entry(&record));
+            entries.push(named_entry(folder, &record));
         }
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));

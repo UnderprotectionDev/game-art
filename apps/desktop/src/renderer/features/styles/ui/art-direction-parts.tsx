@@ -65,7 +65,7 @@ export function EmptyArtDirection({
           <p>
             {profile
               ? "Optional. Write your rules, pick a reference and a palette once; Generate can send them with any job. Palettes work without a profile."
-              : "Save a named set of colours once, then choose it in Generate, the Image Editor or a Style Profile."}
+              : "Save a named set of colors once, then choose it in Generate, the Image Editor or a Style Profile."}
           </p>
         </div>
         <Button onClick={onCreate}>

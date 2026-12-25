@@ -184,6 +184,9 @@
 /* Gallery and toolbar */
 
 .library-gallery {
+  /* Holds the screen reader labels of the shelves, which would otherwise make
+     the page itself scroll. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -333,6 +336,12 @@
 .library-zoom [data-slot="toggle-group-item"][data-pressed],
 .library-zoom [data-slot="toggle-group-item"][aria-pressed="true"] {
   font-weight: 700;
+}
+
+.library-toolbar > .library-sort {
+  gap: 6px;
+  padding-inline: 10px 8px;
+  border-radius: 7px;
 }
 
 .library-toolbar > button {
@@ -640,7 +649,8 @@
 }
 
 .library-shelf-row .library-tile[aria-pressed="true"]::after {
-  box-shadow: inset 0 calc(-23px - var(--shelf-size-height))
+  box-shadow: inset 0
+    calc(1px - var(--shelf-label-height) - var(--shelf-size-height))
     color-mix(
       in srgb,
       var(--color-workbench-selection) 20%,
@@ -659,6 +669,16 @@
 .library-shelf-row .library-tile-label {
   position: relative;
   z-index: 1;
+  align-items: flex-start;
+  height: calc(var(--shelf-label-height) - 2px);
+  white-space: normal;
+}
+.library-shelf-row .library-tile-label > span {
+  display: -webkit-box;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .library-tile[aria-pressed="true"]:focus-visible::after {
   outline: 2px solid var(--color-workbench-focus);
@@ -866,6 +886,23 @@
   color: var(--color-workbench-review);
   font-size: 12px;
   line-height: 17px;
+}
+
+.library-candidate-status[data-approved="true"] {
+  color: var(--color-workbench-success);
+}
+
+.library-candidate-status[data-aside="true"] {
+  color: var(--color-workbench-muted-text);
+}
+
+.library-rename {
+  color: var(--color-workbench-muted-text);
+}
+
+.library-inspector-head .library-rename {
+  margin: -6px 0 -6px 2px;
+  vertical-align: middle;
 }
 
 .library-jobs-note {
@@ -1092,7 +1129,6 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--color-workbench-panel);
 }
 
 .library-inspector-head > div {
@@ -1147,6 +1183,10 @@
   height: 6px;
   border-radius: 1px;
   background: var(--color-workbench-warning);
+}
+
+.library-inspector-chip[data-tone="muted"] i {
+  background: var(--color-workbench-faint-text);
 }
 
 .library-inspector-chip[data-tone="success"] i {
@@ -1208,15 +1248,11 @@
 .library-inspector-stage {
   display: grid;
   position: absolute;
-  inset: 8px 128px 34px 8px;
+  inset: 8px 8px 34px;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 
-.library-inspector-preview:not(:has(.library-inspector-inset))
-  .library-inspector-stage {
-  right: 8px;
-}
 .library-inspector-stage img {
   max-width: 100%;
   max-height: 100%;
@@ -1671,10 +1707,27 @@
     display: none;
   }
 
+  /* One row of filters: names and counts carry them without the icons. */
+  .library-nav-row:not(.library-nav-tag) {
+    padding: 0 8px;
+  }
+
+  .library-nav-row:not(.library-nav-tag) svg {
+    display: none;
+  }
+
   .library-sidebar-footer {
     margin: 0 0 0 auto;
     padding: 0 8px;
     border-top: 0;
+  }
+
+  .library-sidebar-footer > button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .library-gallery-wide {
@@ -1862,6 +1915,13 @@
   color: var(--color-workbench-muted-text);
   font-size: 13px;
   line-height: 16px;
+}
+
+@media (max-width: 900px) {
+  /* The dock below names the active Revision; the tags need the room. */
+  .library-detail-title > span {
+    display: none;
+  }
 }
 
 .library-detail-title .library-tag-row {
@@ -2322,6 +2382,13 @@
   min-height: 32px;
   background: var(--color-workbench-panel);
   font-size: 12px;
+}
+
+.library-palette-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .library-palette-caption {

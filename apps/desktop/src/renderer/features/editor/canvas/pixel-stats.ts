@@ -26,8 +26,6 @@ export interface AlphaStats {
 export interface PixelStats extends AlphaStats {
   /** Visible (alpha > 0) pixel count per lower-case `#rrggbb` color. */
   colors: ReadonlyMap<string, number>;
-  /** Fully opaque pixel count per color. */
-  opaqueColors: ReadonlyMap<string, number>;
   /** The decoded straight RGBA the counts were read from. */
   pixels: StraightPixels;
 }
@@ -44,11 +42,10 @@ function hexAt(data: Uint8ClampedArray, offset: number) {
   return hex(rgbAt(data, offset));
 }
 
-function countColors(data: Uint8ClampedArray, opaqueOnly: boolean) {
+function countColors(data: Uint8ClampedArray) {
   const counts = new Map<number, number>();
   for (let offset = 0; offset < data.length; offset += 4) {
-    const alpha = data[offset + 3];
-    if (alpha === 0 || (opaqueOnly && alpha !== 255)) {
+    if (data[offset + 3] === 0) {
       continue;
     }
     const rgb = rgbAt(data, offset);
@@ -137,16 +134,11 @@ export function alphaStats({
  * themselves are always read and written by the core. */
 export function pixelStats(pixels: StraightPixels): PixelStats {
   let colors: Map<string, number> | undefined;
-  let opaqueColors: Map<string, number> | undefined;
   return {
     ...alphaStats(pixels),
     get colors() {
-      colors ??= countColors(pixels.data, false);
+      colors ??= countColors(pixels.data);
       return colors;
-    },
-    get opaqueColors() {
-      opaqueColors ??= countColors(pixels.data, true);
-      return opaqueColors;
     },
     pixels,
   };

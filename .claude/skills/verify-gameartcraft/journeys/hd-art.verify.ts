@@ -171,6 +171,10 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     );
     await expect(approval).toBeHidden();
     await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("navigation", { name: "Generation jobs" }),
+      "Escape leaves the editor after the approval closes"
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page

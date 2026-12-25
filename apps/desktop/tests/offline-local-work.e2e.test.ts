@@ -238,7 +238,6 @@ async function deliverOffline(background: "chroma" | "alpha") {
       .getByRole("complementary", { name: "Selected result" })
       .getByRole("button", { name: "Edit locally" })
       .click();
-    await editor.getByRole("button", { name: "Edit locally" }).click();
     await tool("Variant");
     const variant = active;
     const variantCanvas = variant.getByRole("img", {

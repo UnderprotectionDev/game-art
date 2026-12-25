@@ -387,6 +387,8 @@
 .editor-pane {
   position: relative;
   display: grid;
+  /* A fixed track keeps an image larger than the pane centered in it. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-width: 0;
   min-height: 0;
@@ -435,6 +437,18 @@
   position: relative;
   display: grid;
   line-height: 0;
+  transform: translate(var(--stage-pan-x, 0), var(--stage-pan-y, 0));
+}
+.editor-canvas:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -2px;
+}
+.editor-pane[data-pannable="true"][data-overflows="true"] {
+  cursor: grab;
+}
+.editor-canvas[data-panning="true"] .editor-pane,
+.editor-canvas[data-panning="true"] canvas {
+  cursor: grabbing;
 }
 .editor-image canvas {
   display: block;
@@ -535,6 +549,10 @@
 .editor-tile svg {
   flex-shrink: 0;
 }
+.editor-tile:has(.editor-tile-hint) svg {
+  width: 15px;
+  height: 15px;
+}
 .editor-tile:hover:not([data-disabled]) {
   color: var(--color-workbench-text);
   background: var(--color-workbench-panel);
@@ -563,9 +581,13 @@
   line-height: 16px;
 }
 .editor-tile-hint {
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 14px;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 12px;
   color: var(--color-workbench-muted-text);
 }
 .editor-tile-count {
@@ -626,6 +648,8 @@
   pointer-events: auto;
 }
 .editor-inspector {
+  /* Contains hidden inputs and labels, which would scroll the whole page. */
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
@@ -830,7 +854,7 @@
   flex: 1 1 0;
   min-width: max-content;
 }
-.editor-actions > .editor-notice {
+.editor-actions > :is(.editor-notice, .editor-hint) {
   flex-basis: 100%;
   min-width: 0;
 }
@@ -1217,4 +1241,59 @@
   height: 36px;
   padding: 0 16px;
   font-size: var(--text-action-compact);
+}
+
+/* Narrow windows keep the dock on one row: smaller tiles first, then icons
+ * whose names stay in the tooltip and for screen readers. */
+@media (max-width: 1060px) {
+  .editor-tile {
+    width: 54px;
+  }
+}
+@media (max-width: 940px) {
+  .editor-dock,
+  .editor-dock-group {
+    gap: 2px;
+  }
+  .editor-dock-separator {
+    height: 24px;
+  }
+  .editor-tile {
+    width: 32px;
+    height: 36px;
+  }
+  .editor-tile-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .editor-tile-hint {
+    display: none;
+  }
+  /* With nothing to undo or redo, the status text takes that room. */
+  .editor-capsule-history:not(:has(button:enabled)) {
+    display: none;
+  }
+  .editor-tile-count {
+    top: -3px;
+    right: -3px;
+  }
+  .editor-tile-review {
+    top: 3px;
+    right: 3px;
+  }
+  .editor-tile-lock {
+    top: 0;
+    right: 1px;
+  }
+}
+
+/* Short windows give the tool settings the room of the True size card. */
+@media (max-height: 620px) {
+  .editor-true-size {
+    display: none;
+  }
 }

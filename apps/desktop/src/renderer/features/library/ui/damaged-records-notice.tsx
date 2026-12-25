@@ -60,16 +60,18 @@ export function DamagedRecordsNotice({
         <FileWarningIcon aria-hidden="true" />
         <AlertTitle>{title}</AlertTitle>
         <AlertDescription>
-          <p>
-            {hidden} hidden and left unchanged in the project folder. Everything
-            else works.
-          </p>
           <Collapsible open={open} onOpenChange={setOpen}>
-            <CollapsibleTrigger
-              render={<Button variant="secondary" size="sm" />}
-            >
-              {open ? "Hide files" : "Show files"}
-            </CollapsibleTrigger>
+            <div className="library-damaged-summary">
+              <p>
+                {hidden} hidden and left unchanged in the project folder. Your
+                other records open as usual.
+              </p>
+              <CollapsibleTrigger
+                render={<Button variant="secondary" size="sm" />}
+              >
+                {open ? "Hide files" : "Show files"}
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent>
               {groups.has("missingImage") && (
                 <p>

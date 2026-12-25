@@ -160,6 +160,12 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
   try {
     const { app, page } = s;
     seed(s.projectFolder);
+    // A result that is not square, so Grid also shows its framing choices.
+    s.plan(
+      1,
+      "ok",
+      resolve(repo, "packages/ui/src/storybook/assets/fox-tinkerer.png")
+    );
     await s.pickPath(s.projectFolder);
     await activate(
       page.getByRole("button", { name: "Open project…", exact: true })
@@ -205,7 +211,7 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
     await page.getByRole("button", { name: "Shelves", exact: true }).click();
 
     await page
-      .getByRole("textbox", { name: "Filter library" })
+      .getByRole("textbox", { name: "Search assets" })
       .fill("Kristal Mağara");
     await page
       .getByRole("button", { name: names[0] ?? "" })
@@ -247,6 +253,7 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
     await jobRow(page, "Haunted lantern").first().click();
     await slotCard(page, 1).click();
     await reviewSelected(page);
+    await expect(page.locator(".jobs-grid-frame").first()).toBeVisible();
     problems.push(
       ...(await sweep(app, page, [
         [".jobs-grid-frame", ".jobs-stage"],
@@ -266,6 +273,51 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
     );
     await resize(app, page, [760, 550]);
     await s.capture("editor-760x550");
+    const heading = await page
+      .getByRole("heading", { name: /^Edit C-\w{4}/u })
+      .textContent();
+    const candidate = /C-\w{4}/u.exec(heading ?? "")?.[0] ?? "";
+    expect(candidate).not.toBe("");
+
+    // From the Library, the Grid settings scroll in their own panel, never the
+    // page around the editor, and the tools share one row.
+    await resize(app, page, [1440, 900]);
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    // The Library reopens on the export left there. Its way back leads to the
+    // Asset, and from there to the gallery.
+    const back = page.getByRole("button", { name: "Library", exact: true });
+    await back.click();
+    await expect(
+      page.getByRole("region", { name: "Asset detail" })
+    ).toBeVisible();
+    await back.click();
+    await page.getByRole("textbox", { name: "Search assets" }).fill("");
+    await page.getByRole("button", { name: /^Candidates [0-9]+$/u }).click();
+    await page.getByRole("textbox", { name: "Search assets" }).fill(candidate);
+    await page
+      .getByRole("button", { name: new RegExp(candidate, "u") })
+      .first()
+      .click();
+    await page
+      .getByRole("complementary", { name: "Selected result" })
+      .getByRole("button", { name: "Prepare target size" })
+      .click();
+    await resize(app, page, [760, 550]);
+    await expect(
+      page.locator(".library-editor-surface .editor-inspector")
+    ).toContainText("FRAMING");
+    await s.capture("editor-from-library-760x550");
+    const layout = await page.evaluate(() => {
+      const content = document.querySelector(".workbench-content");
+      const tops = [...document.querySelectorAll(".editor-dock .editor-tile")]
+        .filter((tile) => tile.checkVisibility())
+        .map((tile) => Math.round(tile.getBoundingClientRect().top));
+      return {
+        pageScroll: content ? content.scrollHeight - content.clientHeight : -1,
+        toolRows: new Set(tops).size,
+      };
+    });
+    expect(layout).toEqual({ pageScroll: 0, toolRows: 1 });
     s.note(`Viewport problems: ${JSON.stringify(problems)}`);
     expect(problems).toEqual([]);
   } finally {

@@ -182,7 +182,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     await page.getByRole("button", { name: /^Candidates [0-9]+$/u }).click();
     await page
       .getByRole("button", {
-        name: new RegExp(`AI Candidate ${candidate.slice(0, 8)}`, "u"),
+        name: new RegExp(shortCandidate, "u"),
       })
       .first()
       .click();
@@ -194,7 +194,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     await s.capture("same-candidate-in-library");
     await activate(
       inspector.getByRole("button", {
-        name: "Inspect target size",
+        name: "Prepare target size",
       })
     );
     await expect(workspace).toHaveAttribute("data-result-id", candidate);

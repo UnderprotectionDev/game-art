@@ -238,7 +238,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     await page.getByRole("button", { name: "Save palette" }).click();
     await expect(page.getByText("Saved to project")).toBeVisible();
     await start("Ember 16", ember);
-    await page.getByRole("button", { name: "Colour 14: #E04A3C" }).click();
+    await page.getByRole("button", { name: "Color 14: #E04A3C" }).click();
     await expect(page.getByRole("textbox", { name: "Hex" })).toHaveValue(
       "E04A3C"
     );
@@ -256,7 +256,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     await page.getByRole("textbox", { name: "Hex" }).fill("E04A3C");
     await page.getByRole("button", { name: "Hide editor" }).click();
     await expect(page.getByRole("textbox", { name: "Hex" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Colour 14: #E04A3C" }).click();
+    await page.getByRole("button", { name: "Color 14: #E04A3C" }).click();
     await page.getByRole("button", { name: "Save palette" }).click();
     await expect(page.getByText("Saved to project")).toBeVisible();
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
@@ -335,7 +335,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       page.getByRole("tab", { name: "Library", exact: true })
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      page.getByRole("textbox", { name: "Filter library" })
+      page.getByRole("textbox", { name: "Search assets" })
     ).toHaveValue("asset");
     await page.getByRole("textbox", { name: "Search assets" }).fill("");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();

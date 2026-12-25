@@ -18,7 +18,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
-import { Toaster } from "@gameartcraft/ui/components/sonner";
 import {
   onlineManager,
   QueryClient,
@@ -79,6 +78,7 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "./features/generation/ui/generation-availability";
+import { useJobFinish } from "./features/jobs/ui/job-finish";
 import {
   hasActiveJobs,
   idleJobPollMs,
@@ -88,11 +88,18 @@ import {
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import type { JobOpenRequest } from "./features/jobs/ui/job-view-model";
 import { assetDisplayName } from "./features/library/ui/asset-name";
+import { RenameAssetDialog } from "./features/library/ui/asset-rename";
+import type { RenameTarget } from "./features/library/ui/asset-rename";
 import type { LibraryStore } from "./features/library/ui/library-state";
+import {
+  useChangeSetAside,
+  useSetAsideIds,
+} from "./features/library/ui/set-aside";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import type { WorkspaceView } from "./features/projects/ui/project-creation";
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
+import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -101,8 +108,13 @@ import {
   chooseImportPng,
   chooseExportPng,
   chooseExportDestination,
+  forgetRecentProject,
+  recentProjects,
+  selectProjectFolder,
   showProjectFolder,
   showExportInFolder,
+  notifyJobFinished,
+  subscribeToAppCommands,
 } from "./ipc/system";
 
 import "@ui-sdk/core/layer.css";
@@ -120,7 +132,11 @@ import "./features/exports/ui/export-workspace.css";
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
-const clearOfRailAndStatusBar = { right: 356, bottom: 46 };
+const recents = {
+  list: recentProjects,
+  forget: forgetRecentProject,
+  select: selectProjectFolder,
+};
 
 function blockedApproval(label: string, reason: string) {
   return <BlockedApprove label={label} reason={reason} />;
@@ -285,6 +301,7 @@ function OpenWorkspace({
   view,
   diagnosis,
   codexEnabled,
+  codexChecking,
   aiEditUnavailableReason,
   library,
   onNavigate,
@@ -296,6 +313,7 @@ function OpenWorkspace({
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
   codexEnabled?: boolean;
+  codexChecking?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
@@ -320,16 +338,38 @@ function OpenWorkspace({
     editor: EditorSelection;
     browseVersion: number;
   }>();
+  const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
+  const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
+  const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const [renaming, setRenaming] = useState<RenameTarget>();
   const online = useSyncExternalStore(
     (notify) => onlineManager.subscribe(notify),
     () => onlineManager.isOnline()
   );
+  // The palette an editor asked for, and the view that editor is in.
+  const [paletteRequest, setPaletteRequest] = useState<{
+    id: number;
+    from?: WorkspaceView;
+    seed?: PaletteSeed;
+  }>();
+  if (paletteRequest?.from !== undefined && view !== "art-direction") {
+    setPaletteRequest({ id: paletteRequest.id });
+  }
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
         ? []
         : [entry.approvedCandidateResultId]
     )
+  );
+  useJobFinish(
+    openProject.id,
+    jobList,
+    approvedCandidateIds,
+    setAside,
+    (notice) => {
+      void notifyJobFinished(notice);
+    }
   );
   const openApproved = (
     entry: RevisionEntry,
@@ -494,11 +534,18 @@ function OpenWorkspace({
     catalog,
     projectId: openProject.id,
     online,
+    aiUnavailableReason: aiEditUnavailableReason,
     approvedCandidateIds,
+    onNewPalette: () => {
+      setPaletteRequest((previous) => ({
+        id: (previous?.id ?? 0) + 1,
+        from: view,
+      }));
+      onNavigate("art-direction");
+    },
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
-      <Toaster offset={clearOfRailAndStatusBar} />
       {exportSelection && (
         <div className="library-surface" hidden={!showExport}>
           <ExportWorkspace
@@ -633,6 +680,17 @@ function OpenWorkspace({
             onExportReceipts: (revisionId) => {
               openExportPage(revisionId, { kind: "history" });
             },
+            onExport: quickExport.exportPng,
+            onRename: setRenaming,
+            onPalette: (seed) => {
+              setPaletteRequest((previous) => ({
+                id: (previous?.id ?? 0) + 1,
+                seed,
+              }));
+              onNavigate("art-direction");
+            },
+            setAside,
+            changeSetAside,
           }}
           exportInspection={
             <ExportInspection
@@ -692,6 +750,12 @@ function OpenWorkspace({
           styles={orpc.styles}
           jobs={orpc.jobs}
           project={openProject}
+          newPaletteRequest={paletteRequest}
+          onPaletteSaved={() => {
+            if (paletteRequest?.from !== undefined) {
+              onNavigate(paletteRequest.from);
+            }
+          }}
         />
       </div>
       <div
@@ -815,8 +879,19 @@ function OpenWorkspace({
           )}
           diagnosis={diagnosis}
           codexEnabled={codexEnabled}
+          codexChecking={codexChecking}
+          setAside={setAside}
+          changeSetAside={changeSetAside}
         />
       </div>
+      <RenameAssetDialog
+        orpc={orpc}
+        projectId={openProject.id}
+        target={renaming}
+        onClose={() => {
+          setRenaming(undefined);
+        }}
+      />
     </div>
   );
 }
@@ -847,6 +922,8 @@ function ProjectWorkspace({
     staleTime: 0,
     refetchInterval: (query) =>
       hasActiveJobs(query.state.data, readUsage()) ? 500 : idleJobPollMs,
+    // A covered window still has to notice when a job finishes.
+    refetchIntervalInBackground: true,
   });
   const activeJobs = hasActiveJobs(journal, readUsage());
   const connection = useConnection(
@@ -879,7 +956,8 @@ function ProjectWorkspace({
   const aiAvailability = generationAvailability(
     checked,
     connection.online,
-    connection.enabled
+    connection.enabled,
+    connection.checking
   );
   const aiEditUnavailableReason = allowsGeneration(
     checked,
@@ -892,7 +970,10 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}
+      recents={recents}
+      subscribeToCommands={subscribeToAppCommands}
       codexStatus={codexStatus}
       version={version}
       coreStatus={coreStatus}
@@ -922,6 +1003,7 @@ function ProjectWorkspace({
           view={view}
           diagnosis={checked}
           codexEnabled={connection.enabled}
+          codexChecking={connection.checking}
           aiEditUnavailableReason={aiEditUnavailableReason}
           library={library}
           onNavigate={navigate}

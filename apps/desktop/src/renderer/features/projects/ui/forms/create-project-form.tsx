@@ -19,6 +19,7 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { z } from "zod";
 
 import type { ProjectsQueryUtils } from "../use-set-current-project";
@@ -55,7 +56,9 @@ export function projectError(error: unknown, fallback: string) {
 
 export function useProjectLauncher(
   projects: ProjectsQueryUtils,
-  chooseFolder: () => Promise<string | null>
+  chooseFolder: () => Promise<string | null>,
+  /** Reselects a folder the user picked or opened before, without a dialog. */
+  selectFolder?: (folder: string) => Promise<string | null>
 ) {
   const activate = useSetCurrentProject(projects);
   const [creating, setCreating] = useState(false);
@@ -89,10 +92,22 @@ export function useProjectLauncher(
   });
   const chooser = useMutation({
     networkMode: "always",
-    mutationFn: async (action: "select" | "open") => {
-      const folder = await chooseFolder();
-      if (folder === null) {
+    mutationFn: async ({
+      action,
+      known,
+    }: {
+      action: "select" | "open";
+      known?: string;
+    }) => {
+      const folder = await (known === undefined
+        ? chooseFolder()
+        : selectFolder?.(known));
+      if (folder === null || folder === undefined) {
         return;
+      }
+      if (action === "open") {
+        setCreating(false);
+        form.reset();
       }
       form.setFieldValue("folder", folder);
       create.reset();
@@ -120,13 +135,13 @@ export function useProjectLauncher(
       setChoosing(false);
     },
   });
-  const choose = (action: "select" | "open") => {
+  const choose = (action: "select" | "open", known?: string) => {
     if (choiceInProgress.current) {
       return;
     }
     choiceInProgress.current = true;
     setChoosing(true);
-    chooser.mutate(action);
+    chooser.mutate({ action, known });
   };
   const blocked = [create.error, open.error].some(
     (error) => error instanceof ORPCError && error.code === "OWNERSHIP_BLOCKED"
@@ -152,8 +167,11 @@ export function useProjectLauncher(
     handleReset: reset,
     handleChooseFolder: choose,
     handleStartCreate: () => {
-      reset();
-      setCreating(true);
+      // The shortcut also works inside the form it opens; keep what is typed.
+      if (!creating) {
+        reset();
+        setCreating(true);
+      }
     },
     handleOpenExisting: () => {
       create.reset();
@@ -161,8 +179,20 @@ export function useProjectLauncher(
       open.mutate();
     },
     handleStartOpen: () => {
-      reset();
       choose("open");
+    },
+    handleOpenKnown: (folder: string) => {
+      choose("open", folder);
+    },
+    /** The real path of a readable project, asked while another one is still
+     * open. Only opening it decides who owns it. */
+    findProject: async (folder: string) => {
+      const selected = await selectFolder?.(folder);
+      if (selected === null || selected === undefined) {
+        return null;
+      }
+      const found = await projects.inspectFolder.call();
+      return found.projectName === null ? null : found.folder;
     },
   };
 }
@@ -229,6 +259,8 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
     launcher.handleChooseFolder("select");
   };
   const submit = async () => {
+    // handleSubmit returns early while a blur error shows; mark every gap.
+    await form.validateAllFields("submit");
     await form.handleSubmit();
     if (form.getFieldMeta("name")?.isValid === false) {
       nameInput.current?.focus();
@@ -315,6 +347,7 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
                     type="button"
                     variant="secondary"
                     disabled={pending}
+                    focusableWhenDisabled
                     onClick={handleChangeFolder}
                     aria-invalid={invalid || undefined}
                     aria-describedby={
@@ -507,9 +540,11 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
 export function ProjectLauncher({
   launcher,
   offline,
+  recent,
 }: {
   launcher: Launcher;
   offline: boolean;
+  recent?: ReactNode;
 }) {
   const { creating, open, chooser, inspect, pending } = launcher;
   if (
@@ -549,6 +584,7 @@ export function ProjectLauncher({
               Open project…
             </Button>
           </div>
+          {recent}
         </div>
       </section>
     );

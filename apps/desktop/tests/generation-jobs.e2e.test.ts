@@ -408,7 +408,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       )
     ).toBe(true);
     await expect(
-      page.getByText("First generation will verify the image tool.")
+      page.getByText("Write a prompt to turn on Generate.")
     ).toBeVisible();
     await page.getByRole("button", { name: "Capability details" }).click();
     const controls = page.getByRole("dialog", { name: "Before you spend" });
@@ -420,7 +420,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       controls.getByRole("combobox", { name: "Pixel grid" })
     ).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(controls).toBeHidden();
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
+    await expect(
+      page.getByText("First generation will verify the image tool.")
+    ).toBeVisible();
     const generate = page.getByRole("button", {
       name: /^Generate [1-4] candidates?$/u,
     });
@@ -1697,7 +1701,6 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
       .getByRole("button", { name: "Edit locally", exact: true })
       .click();
     const editor = page.getByRole("region", { name: "Image editor" });
-    await editor.getByRole("button", { name: "Edit locally" }).click();
     await editor
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Grid", exact: true })
@@ -2271,7 +2274,6 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       current.getByRole("button", { name: "AI edit…", exact: true })
     ).toBeDisabled();
     await current.getByRole("button", { name: "Edit locally" }).click();
-    await importEditor.getByRole("button", { name: "Edit locally" }).click();
     const editorTools = importEditor.getByRole("toolbar", {
       name: "Editor tools",
     });

@@ -45,6 +45,7 @@ import {
 import type { generationAvailability } from "../generation-availability";
 import {
   acceptedJob,
+  changedSince,
   directionField,
   matchesSubmittedDraft,
   settingsForProfile,
@@ -101,7 +102,7 @@ function submitLabel(
 const shortSessionMessages = {
   disabled: "Codex is off.",
   offline: "Offline.",
-  notVerified: "Not verified.",
+  notVerified: "Codex is not ready.",
   unavailable: "Image tool unavailable.",
 } as const;
 
@@ -111,11 +112,15 @@ function submitHint(
   canGenerate: boolean,
   verifying: boolean,
   journalUnavailable: boolean,
+  missing: string | null,
   openConnection?: () => void
 ) {
   // Fixing the connection would not turn generation back on.
   if (journalUnavailable) {
     return "Generation is off: the job journal can't be read. Draft kept.";
+  }
+  if (availability === "checking") {
+    return `${sessionMessages.checking} Draft kept.`;
   }
   if (
     availability === "disabled" ||
@@ -138,10 +143,36 @@ function submitHint(
   if (verifying) {
     return "Waiting for the first job to verify the image tool.";
   }
+  if (missing !== null) {
+    return missing;
+  }
   if (availability === "firstGeneration") {
     return sessionMessages.firstGeneration;
   }
   return "Runs in the background. Results wait in Jobs › Review.";
+}
+
+/** The first thing the draft still needs before Generate turns on. */
+function missingInput(
+  draft: Draft,
+  prompt: string,
+  referenceConflict: boolean,
+  hasReference: boolean
+) {
+  if (referenceConflict) {
+    return "Choose which reference to use.";
+  }
+  if (draft.mode !== "text" && !hasReference) {
+    return draft.mode === "edit"
+      ? "Choose a Revision to edit."
+      : "Choose a reference image.";
+  }
+  if (prompt === "") {
+    return draft.mode === "edit"
+      ? "Describe the change to turn on Generate."
+      : "Write a prompt to turn on Generate.";
+  }
+  return null;
 }
 
 function SubmitError({ error }: { error: unknown }) {
@@ -207,7 +238,7 @@ function intentCopy(mode: Mode) {
   if (mode === "reference") {
     return "Generate an independent Variant for separate approval. The reference stays unchanged.";
   }
-  return "Makes a new Asset candidate. Nothing in the Library changes until you approve.";
+  return "Makes a new Asset candidate. Your approved Assets stay as they are.";
 }
 
 function ComposerIntent({
@@ -711,18 +742,35 @@ function useLaunchPin(launch: ComposerProps["editLaunch"]) {
   };
 }
 
+/** Reuse sends the saved art direction as it is now, not as it was. */
+function ChangedSince({
+  job,
+  selection,
+}: {
+  job?: GenerationJob;
+  selection: ComposerSelection;
+}) {
+  const changed = job ? changedSince(job, selection) : [];
+  return (
+    changed.length > 0 && (
+      <output className="composer-changed">
+        {changed.join(" and ")} changed since that job. The current version will
+        be sent.
+      </output>
+    )
+  );
+}
+
 function DraftRequest({
   settings,
   reference,
   referenceConflict,
   edit,
-  count,
 }: {
   settings: Draft["direction"]["settings"];
   reference?: string;
   referenceConflict: boolean;
   edit: boolean;
-  count: number;
 }) {
   const purpose = edit ? "New Revision" : "New Asset candidate";
   const artType = settings.artType === "hd" ? "HD" : "Pixel art";
@@ -731,12 +779,10 @@ function DraftRequest({
     : (reference ?? "No reference");
   return (
     <p className="composer-draft-request" aria-label="Draft request">
-      <strong>Draft</strong> · {count || "—"}{" "}
-      {count === 1 ? "request" : "requests"} · {purpose} · {artType} ·{" "}
-      {dimensions(settings.targetSize)} local ·{" "}
+      {purpose} · {artType} · {dimensions(settings.targetSize)} local ·{" "}
       {settings.transparentBackground
         ? "Transparent background requested"
-        : "No background preference"}{" "}
+        : "Any background"}{" "}
       · {image}
     </p>
   );
@@ -842,7 +888,11 @@ export function GenerateForm(props: ComposerProps) {
             savedProfile={savedProfile}
             records={generationRecords}
             disabled={start.isPending}
-            pinnedEditRevisionId={launchPin.revisionId}
+            pinnedEditRevisionId={
+              launchPin.revisionId === draft.editRevisionId
+                ? launchPin.revisionId
+                : undefined
+            }
             onModeChange={() => {
               launchPin.handleRelease();
             }}
@@ -878,9 +928,9 @@ export function GenerateForm(props: ComposerProps) {
             settings={settings}
             reference={reference?.name}
             edit={edit}
-            count={count}
             referenceConflict={selection.referenceConflict}
           />
+          <ChangedSince job={props.reuse?.job} selection={selection} />
           <div className="composer-section-heading">
             <SubmitSummary
               job={edit || waiting || verifying ? accepted : undefined}
@@ -920,7 +970,7 @@ export function GenerateForm(props: ComposerProps) {
                   verifying ||
                   !ready
                 }
-                aria-describedby={verifying ? hintId : undefined}
+                aria-describedby={hintId}
               >
                 {submitLabel(
                   start.isPending,
@@ -938,6 +988,12 @@ export function GenerateForm(props: ComposerProps) {
               canGenerate,
               verifying,
               journalUnavailable,
+              missingInput(
+                draft,
+                prompt,
+                selection.referenceConflict,
+                reference !== undefined
+              ),
               openConnection
             )}
           </p>

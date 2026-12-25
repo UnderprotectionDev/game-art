@@ -1,4 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
+import { extname, isAbsolute } from "node:path";
 
 import {
   exportDestinationInputSchema,
@@ -12,6 +13,8 @@ import type {
 } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
+
+import type { DesktopStateStore } from "../state/desktop-state";
 
 export function installConnection(
   window: BrowserWindow,
@@ -28,7 +31,9 @@ export function installConnection(
   ) => Promise<ExportDestination | null>,
   getExportReceipt: (
     input: ExportReceiptInput
-  ) => Promise<ExportReceiptDestination | null>
+  ) => Promise<ExportReceiptDestination | null>,
+  desktopState: DesktopStateStore,
+  notifyJobFinished: (notice: unknown) => boolean
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -70,6 +75,11 @@ export function installConnection(
     }
     return await selectCodexExecutable(executable);
   });
+  ipcMain.handle(
+    "job:finished",
+    (event, notice: unknown) =>
+      isTrustedSender(event) && notifyJobFinished(notice)
+  );
   ipcMain.handle("project:show-folder", async (event) => {
     if (!isTrustedSender(event)) {
       return false;
@@ -79,6 +89,31 @@ export function installConnection(
       return false;
     }
     return (await shell.openPath(folder)) === "";
+  });
+  // The renderer may only name folders the user already picked or opened here.
+  let chosenFolder: string | undefined;
+  ipcMain.handle("project:select-folder", async (event, folder: unknown) => {
+    if (
+      !isTrustedSender(event) ||
+      typeof folder !== "string" ||
+      (folder !== chosenFolder && !desktopState.isRecent(folder))
+    ) {
+      return null;
+    }
+    if (!(await selectProjectFolder(folder))) {
+      throw new Error("Core folder selection unavailable");
+    }
+    return folder;
+  });
+  ipcMain.handle("project:recent", (event) =>
+    isTrustedSender(event) ? desktopState.recentProjects() : []
+  );
+  ipcMain.handle("project:forget-recent", (event, folder: unknown) => {
+    if (!isTrustedSender(event) || typeof folder !== "string") {
+      return [];
+    }
+    desktopState.forget(folder);
+    return desktopState.recentProjects();
   });
   ipcMain.handle("project:choose-folder", async (event) => {
     if (!isTrustedSender(event)) {
@@ -95,6 +130,7 @@ export function installConnection(
     if (!(await selectProjectFolder(folder))) {
       throw new Error("Core folder selection unavailable");
     }
+    chosenFolder = folder;
     return folder;
   });
   const choosePng =
@@ -122,6 +158,20 @@ export function installConnection(
       return file;
     };
   ipcMain.handle("import:choose-png", choosePng("Import PNG", selectImportPng));
+  ipcMain.handle("import:drop-png", async (event, file: unknown) => {
+    if (
+      !isTrustedSender(event) ||
+      typeof file !== "string" ||
+      !isAbsolute(file) ||
+      extname(file).toLowerCase() !== ".png"
+    ) {
+      return null;
+    }
+    if (!(await selectImportPng(file))) {
+      throw new Error("Core PNG selection unavailable");
+    }
+    return file;
+  });
   ipcMain.handle(
     "export:choose-png",
     choosePng("Open exported PNG", selectExportPng)
@@ -158,9 +208,14 @@ export function installConnection(
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeListener("core:connected", acknowledge);
     ipcMain.removeHandler("codex:choose-executable");
+    ipcMain.removeHandler("job:finished");
     ipcMain.removeHandler("project:choose-folder");
+    ipcMain.removeHandler("project:select-folder");
+    ipcMain.removeHandler("project:recent");
+    ipcMain.removeHandler("project:forget-recent");
     ipcMain.removeHandler("project:show-folder");
     ipcMain.removeHandler("import:choose-png");
+    ipcMain.removeHandler("import:drop-png");
     ipcMain.removeHandler("export:choose-png");
     ipcMain.removeHandler("export:choose-destination");
     ipcMain.removeHandler("export:show-in-folder");

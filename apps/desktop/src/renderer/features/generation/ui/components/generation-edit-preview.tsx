@@ -460,7 +460,7 @@ function RevisionCanvases({
           emptyTarget={after === undefined ? dimensions(target) : undefined}
           message={
             afterSize === undefined
-              ? "Candidate preview unavailable"
+              ? "The edited image appears here after you generate"
               : "Saved Revision preview unavailable"
           }
         />

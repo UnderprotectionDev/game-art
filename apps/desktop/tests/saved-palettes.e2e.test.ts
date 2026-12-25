@@ -118,9 +118,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
     expect(
       readFileSync(resolve(moved, "palettes", `${paletteId}.json`))
     ).toEqual(bytes);
-    await page
-      .getByRole("button", { name: "Colour 1: #1A1010" })
-      .press("Enter");
+    await page.getByRole("button", { name: "Color 1: #1A1010" }).press("Enter");
     await expect(
       page.getByRole("textbox", { name: "Palette name" })
     ).toHaveValue("Ember 16");

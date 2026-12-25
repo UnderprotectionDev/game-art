@@ -54,6 +54,20 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        "asset-names",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[TAGS]),
+        },
+    ),
+    (
+        "set-aside",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[RECORD]),
+        },
+    ),
+    (
         "png-exports",
         TempName {
             prefix: ".",

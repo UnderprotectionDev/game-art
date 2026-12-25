@@ -1,5 +1,9 @@
 import { MAX_LIBRARY_SEARCH_LENGTH } from "@gameartcraft/contracts";
-import type { GenerationJob, Project } from "@gameartcraft/contracts";
+import type {
+  AppCommand,
+  GenerationJob,
+  Project,
+} from "@gameartcraft/contracts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,12 +22,19 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Input } from "@gameartcraft/ui/components/input";
+import { Kbd } from "@gameartcraft/ui/components/kbd";
+import { Toaster, toast } from "@gameartcraft/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
-import { useFormatForAria, useHotkey } from "@tanstack/react-hotkeys";
+import {
+  useFormatForDisplay,
+  useHotkey,
+  useHotkeys,
+} from "@tanstack/react-hotkeys";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
@@ -34,10 +45,21 @@ import {
   FolderPlusIcon,
   LogOutIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode, RefObject } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import {
+  acceptsShortcuts,
+  ariaShortcut,
+  workspaceShortcuts,
+} from "../../../shortcuts";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
@@ -45,15 +67,21 @@ import { jobListOptions } from "../../jobs/ui/job-queries";
 import { jobCounts, jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
 import type { JobOpenRequest } from "../../jobs/ui/job-view-model";
 import {
-  closeLibraryDetail,
+  showGallery,
   useProjectLibraryStore,
 } from "../../library/ui/library-state";
 import type { LibraryStore } from "../../library/ui/library-state";
+import { useSetAsideIds } from "../../library/ui/set-aside";
+import type { LibraryNotes } from "../../library/ui/set-aside";
 import {
   projectError,
   ProjectLauncher,
   useProjectLauncher,
 } from "./forms/create-project-form";
+import { KeyboardShortcuts } from "./keyboard-shortcuts";
+import { PngDrop } from "./png-drop";
+import { RecentProjectList, useRecentProjects } from "./recent-projects";
+import type { RecentProjects } from "./recent-projects";
 import type { ProjectsQueryUtils } from "./use-set-current-project";
 import { useSetCurrentProject } from "./use-set-current-project";
 
@@ -71,6 +99,9 @@ const viewLabels: Record<WorkspaceView, string> = {
 interface Props {
   projects: ProjectsQueryUtils;
   chooseFolder: () => Promise<string | null>;
+  recents?: RecentProjects;
+  /** Native menu items; returns the unsubscribe function. */
+  subscribeToCommands?: (run: (command: AppCommand) => void) => () => void;
   codexStatus?: ConnectionStatus;
   renderConnection?: (
     project: Project | null,
@@ -80,6 +111,7 @@ interface Props {
   version?: { appVersion: string; coreVersion: string };
   coreStatus?: "reconnecting" | "failed";
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  libraryNotes?: LibraryNotes;
   renderWorkspace?: (
     project: Project,
     view: WorkspaceView,
@@ -262,17 +294,16 @@ function TitlebarTools({
   const drafts = useDraftBoundary();
   const state = useSelector(library, (value) => value);
   const input = useRef<HTMLInputElement>(null);
-  const ariaShortcut = useFormatForAria();
+  const display = useFormatForDisplay();
   useHotkey(
-    "Mod+K",
+    workspaceShortcuts.search,
     () => {
       input.current?.focus();
+      input.current?.select();
     },
-    {
-      enabled: view !== "library" || state.detail !== undefined,
-      ignoreInputs: true,
-    }
+    { enabled: () => acceptsShortcuts(input.current) }
   );
+  const candidates = view === "library" && state.filter === "candidates";
   return (
     <div className="workbench-titlebar-tools">
       <JobActivity
@@ -292,10 +323,11 @@ function TitlebarTools({
       <search>
         <form
           className="workbench-search"
+          data-filled={state.search !== ""}
           onSubmit={(event) => {
             event.preventDefault();
             drafts.request(() => {
-              library.actions.submitSearch();
+              library.actions.submitSearch(view === "library");
               onNavigate("library");
             }, "library");
           }}
@@ -303,22 +335,35 @@ function TitlebarTools({
           <Search size={14} aria-hidden="true" />
           <Input
             aria-label="Search assets"
-            aria-keyshortcuts={ariaShortcut("Mod+K")}
+            aria-keyshortcuts={ariaShortcut(workspaceShortcuts.search)}
             ref={input}
-            placeholder="Search assets…"
+            placeholder={candidates ? "Name or ID…" : "Search assets…"}
             maxLength={MAX_LIBRARY_SEARCH_LENGTH}
             value={state.search}
             onChange={(event) => {
-              library.actions.searchAll(event.target.value);
+              library.actions.search(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && state.search !== "") {
+                event.preventDefault();
+                library.actions.search("");
+              }
             }}
           />
+          {state.search === "" && (
+            <Kbd aria-hidden="true">{display(workspaceShortcuts.search)}</Kbd>
+          )}
         </form>
       </search>
     </div>
   );
 }
 
-function projectJobIndicators(jobs: GenerationJob[], project: Project | null) {
+function projectJobIndicators(
+  jobs: GenerationJob[],
+  project: Project | null,
+  setAside: ReadonlySet<string>
+) {
   const { activeJobs, pillJobs } = titlebarJobs(jobs);
   const approved = new Set(
     project?.generationRecords.flatMap((entry) =>
@@ -329,7 +374,10 @@ function projectJobIndicators(jobs: GenerationJob[], project: Project | null) {
   );
   const reviewable = jobs
     .filter((job) => !job.canCancel)
-    .map((job) => ({ job, count: jobCounts(job, approved).unapproved.length }))
+    .map((job) => ({
+      job,
+      count: jobCounts(job, approved, setAside).unapproved.length,
+    }))
     .filter(({ count }) => count > 0);
   const newest = reviewable[0]?.job;
   return {
@@ -363,6 +411,13 @@ function JobCompletion({
   return (
     <output ref={output} aria-label="Job completion" className="sr-only" />
   );
+}
+
+const clearOfRailAndStatusBar = { right: 356, bottom: 46 };
+
+/** Messages of the open project, shown over AI Connection too. */
+function ProjectMessages({ project }: { project: Project | null }) {
+  return project && <Toaster offset={clearOfRailAndStatusBar} />;
 }
 
 function CloseProjectDialog({
@@ -419,11 +474,60 @@ function CloseProjectDialog({
   );
 }
 
+/** Every way out of the open project: closing it, or closing it to open
+ * another one. Active jobs ask first, then unsaved edits. */
+function useLeaveProject({
+  project,
+  unavailable,
+  readActiveJobs,
+  onClose,
+}: {
+  project: Project | null;
+  unavailable: boolean;
+  readActiveJobs: () => Promise<GenerationJob[] | null>;
+  onClose: (next?: () => void) => void;
+}) {
+  const [stop, setStop] = useState<{
+    jobs: GenerationJob[] | null;
+    next?: () => void;
+  }>();
+  const check = useMutation({
+    networkMode: "always",
+    mutationFn: async (_next?: () => void) => await readActiveJobs(),
+    onSuccess: (jobs, next) => {
+      if (jobs === null || jobs.length > 0) {
+        setStop({ jobs, next });
+      } else {
+        onClose(next);
+      }
+    },
+  });
+  return {
+    checking: check.isPending,
+    stop,
+    leave: (next?: () => void) => {
+      if (project === null && !unavailable) {
+        next?.();
+        return;
+      }
+      if (!check.isPending) {
+        check.mutate(next);
+      }
+    },
+    dismiss: () => {
+      setStop(undefined);
+    },
+  };
+}
+
 function ProjectSwitcher({
   project,
   busy,
   unavailable,
   launcher,
+  chooseFolder,
+  recent,
+  subscribeToCommands,
   readActiveJobs,
   onClose,
 }: {
@@ -431,28 +535,106 @@ function ProjectSwitcher({
   busy: boolean;
   unavailable: boolean;
   launcher: ReturnType<typeof useProjectLauncher>;
+  chooseFolder: () => Promise<string | null>;
+  recent: ReturnType<typeof useRecentProjects>;
+  subscribeToCommands: Props["subscribeToCommands"];
   readActiveJobs: () => Promise<GenerationJob[] | null>;
-  onClose: () => void;
+  onClose: (next?: () => void) => void;
 }) {
   const switcher = useRef<HTMLButtonElement>(null);
-  const [jobsToStop, setJobsToStop] = useState<GenerationJob[] | null>();
-  const closeCheck = useMutation({
+  const display = useFormatForDisplay();
+  const { checking, stop, leave, dismiss } = useLeaveProject({
+    project,
+    unavailable,
+    readActiveJobs,
+    onClose,
+  });
+  // The other project is found and read while this one is still open, so a
+  // cancelled dialog or a moved folder changes nothing.
+  const change = useMutation({
     networkMode: "always",
-    mutationFn: readActiveJobs,
-    onSuccess: (active) => {
-      if (active === null || active.length > 0) {
-        setJobsToStop(active);
-      } else {
-        onClose();
+    mutationFn: async (known?: string) => {
+      const folder = known ?? (await chooseFolder());
+      if (folder === null || folder === project?.folder) {
+        return null;
+      }
+      const found = await launcher.findProject(folder);
+      if (found === null) {
+        throw new Error("No readable project in this folder.");
+      }
+      // A link to the open project is the open project.
+      return found === project?.folder ? null : folder;
+    },
+    onSuccess: (folder) => {
+      if (folder !== null) {
+        leave(() => {
+          launcher.handleOpenKnown(folder);
+        });
       }
     },
+    onError: () => {
+      toast.error("No project found in that folder", {
+        description: `It may have moved, or its project file is damaged or from a newer version. ${project?.name ?? "Your project"} stays open.`,
+      });
+      recent.refresh();
+    },
   });
-  const dismissClose = () => {
-    setJobsToStop(undefined);
+  const locked = busy || checking || change.isPending;
+  const handleCreate = () => {
+    leave(launcher.handleStartCreate);
+  };
+  const handleOpen = () => {
+    if (project === null) {
+      launcher.handleStartOpen();
+    } else {
+      change.mutate(undefined);
+    }
+  };
+  const handleOpenRecent = (folder: string) => {
+    if (project === null && !unavailable) {
+      launcher.handleOpenKnown(folder);
+    } else {
+      change.mutate(folder);
+    }
   };
   const handleClose = () => {
-    closeCheck.mutate();
+    leave();
   };
+  const enabled = () => !locked && acceptsShortcuts(switcher.current);
+  useHotkeys(
+    [
+      { hotkey: workspaceShortcuts.createProject, callback: handleCreate },
+      { hotkey: workspaceShortcuts.openProject, callback: handleOpen },
+      {
+        hotkey: workspaceShortcuts.closeProject,
+        callback: handleClose,
+        options: { enabled: () => project !== null && enabled() },
+      },
+    ],
+    { enabled }
+  );
+  const run = useEffectEvent((command: AppCommand) => {
+    if (!enabled()) {
+      return;
+    }
+    if (command.type === "project:create") {
+      handleCreate();
+    } else if (command.type === "project:open") {
+      handleOpen();
+    } else if (command.type === "project:open-recent") {
+      handleOpenRecent(command.folder);
+    } else if (command.type === "project:close" && project !== null) {
+      handleClose();
+    }
+  });
+  useEffect(
+    () =>
+      subscribeToCommands?.((command) => {
+        run(command);
+      }),
+    [subscribeToCommands]
+  );
+  const available = recent.projects.filter((entry) => entry.available);
   return (
     <>
       <DropdownMenu>
@@ -463,7 +645,7 @@ function ProjectSwitcher({
             <Button
               variant="ghost"
               size={null}
-              disabled={busy || closeCheck.isPending}
+              disabled={locked}
               focusableWhenDisabled
             />
           }
@@ -481,32 +663,18 @@ function ProjectSwitcher({
             </strong>
             <span title={project?.folder}>
               {project
-                ? formatPath(project.folder, 28)
+                ? formatPath(project.folder, 22)
                 : "Choose a folder to start"}
             </span>
             <span className="sr-only">Project switcher</span>
           </span>
-          {project && (
-            <ChevronsUpDown
-              size={14}
-              aria-hidden="true"
-              className="project-switcher-chevron"
-            />
-          )}
+          <ChevronsUpDown
+            size={14}
+            aria-hidden="true"
+            className="project-switcher-chevron"
+          />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="min-w-[220px]">
-          {!project && !unavailable && (
-            <>
-              <DropdownMenuItem onClick={launcher.handleStartCreate}>
-                <FolderPlusIcon />
-                Create project
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={launcher.handleStartOpen}>
-                <FolderOpenIcon />
-                Open project…
-              </DropdownMenuItem>
-            </>
-          )}
+        <DropdownMenuContent className="min-w-[264px]">
           {project && (
             <>
               <DropdownMenuGroup>
@@ -514,31 +682,216 @@ function ProjectSwitcher({
                   <span className="text-workbench-text break-words">
                     {project.name}
                   </span>
-                  <span className="text-caption font-mono font-normal [overflow-wrap:anywhere]">
-                    {formatPath(project.folder, Infinity)}
+                  <span
+                    className="text-caption font-mono font-normal [overflow-wrap:anywhere]"
+                    title={project.folder}
+                  >
+                    {formatPath(project.folder, 60)}
                   </span>
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
             </>
           )}
+          {!unavailable && available.length > 0 && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Recent projects</DropdownMenuLabel>
+                {available.slice(0, 5).map(({ name, folder }) => (
+                  <DropdownMenuItem
+                    key={folder}
+                    title={folder}
+                    onClick={() => {
+                      handleOpenRecent(folder);
+                    }}
+                  >
+                    <FolderIcon />
+                    <span className="max-w-[240px] truncate">{name}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {!unavailable && (
+            <>
+              <DropdownMenuItem
+                aria-keyshortcuts={ariaShortcut(
+                  workspaceShortcuts.createProject
+                )}
+                onClick={handleCreate}
+              >
+                <FolderPlusIcon />
+                Create project
+                <DropdownMenuShortcut aria-hidden="true">
+                  {display(workspaceShortcuts.createProject)}
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                aria-keyshortcuts={ariaShortcut(workspaceShortcuts.openProject)}
+                onClick={handleOpen}
+              >
+                <FolderOpenIcon />
+                Open project…
+                <DropdownMenuShortcut aria-hidden="true">
+                  {display(workspaceShortcuts.openProject)}
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </>
+          )}
           {(project !== null || unavailable) && (
-            <DropdownMenuItem onClick={handleClose}>
+            <DropdownMenuItem
+              aria-keyshortcuts={ariaShortcut(workspaceShortcuts.closeProject)}
+              onClick={handleClose}
+            >
               <LogOutIcon />
-              Close Project
+              Close project
+              <DropdownMenuShortcut aria-hidden="true">
+                {display(workspaceShortcuts.closeProject)}
+              </DropdownMenuShortcut>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
       <CloseProjectDialog
         project={project}
-        jobs={jobsToStop}
+        jobs={stop?.jobs}
         focus={switcher}
-        onDismiss={dismissClose}
-        onClose={onClose}
+        onDismiss={dismiss}
+        onClose={() => {
+          onClose(stop?.next);
+        }}
       />
     </>
   );
+}
+
+const views = ["library", "generate", "jobs", "art-direction"] as const;
+
+/** Tabs, shortcuts and native menu items share one way to change the view. */
+function useWorkspaceCommands({
+  open,
+  projectId,
+  connectionOpen,
+  view,
+  library,
+  onNavigate,
+  onShortcuts,
+  subscribeToCommands,
+}: {
+  open: boolean;
+  projectId: string | undefined;
+  connectionOpen: boolean;
+  view: WorkspaceView;
+  library: LibraryStore;
+  onNavigate: Navigate;
+  onShortcuts: () => void;
+  subscribeToCommands: Props["subscribeToCommands"];
+}) {
+  const titlebar = useRef<HTMLElement>(null);
+  const drafts = useDraftBoundary();
+  const openView = (next: WorkspaceView) => {
+    if (next !== "library" || view !== "library" || connectionOpen) {
+      onNavigate(next);
+      return;
+    }
+    // The active Library tab leads back to the gallery from any depth.
+    drafts.request(() => {
+      onNavigate("library");
+      showGallery(library);
+    }, "library");
+  };
+  const importPng = (dropped?: File) => {
+    drafts.request(() => {
+      onNavigate("library");
+      library.actions.requestImport(dropped);
+    }, "library");
+  };
+  const enabled = () => open && acceptsShortcuts(titlebar.current);
+  useHotkeys(
+    [
+      ...views.map((next) => ({
+        hotkey: workspaceShortcuts[next],
+        callback: () => {
+          openView(next);
+        },
+      })),
+      {
+        hotkey: workspaceShortcuts.importPng,
+        callback: () => {
+          importPng();
+        },
+      },
+      {
+        hotkey: workspaceShortcuts.help,
+        callback: onShortcuts,
+        options: { enabled: () => acceptsShortcuts(titlebar.current) },
+      },
+    ],
+    { enabled }
+  );
+  // A clicked notification waits until the dialog it was clicked over closes.
+  const [waitingJob, setWaitingJob] =
+    useState<Extract<AppCommand, { type: "job:review" }>>();
+  const openWaitingJob = useEffectEvent(
+    (job: NonNullable<typeof waitingJob>) => {
+      if (enabled()) {
+        setWaitingJob(undefined);
+        if (job.projectId === projectId) {
+          onNavigate("jobs", { jobId: job.jobId, mode: "review" });
+        } else {
+          toast.info("That job belongs to another project", {
+            description: "Open that project to review it.",
+          });
+        }
+      } else if (!open) {
+        setWaitingJob(undefined);
+      }
+    }
+  );
+  useEffect(() => {
+    if (waitingJob === undefined) {
+      return () => {
+        /* Nothing to wait for. */
+      };
+    }
+    const timer = setInterval(() => {
+      openWaitingJob(waitingJob);
+    }, 250);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [waitingJob]);
+  const run = useEffectEvent((command: AppCommand) => {
+    if (command.type === "job:review") {
+      setWaitingJob(command);
+      return;
+    }
+    if (command.type === "help:shortcuts") {
+      if (acceptsShortcuts(titlebar.current)) {
+        onShortcuts();
+      }
+      return;
+    }
+    if (!enabled()) {
+      return;
+    }
+    if (command.type === "import:png") {
+      importPng();
+    }
+    const next = views.find((id) => command.type === `view:${id}`);
+    if (next !== undefined) {
+      openView(next);
+    }
+  });
+  useEffect(
+    () =>
+      subscribeToCommands?.((command) => {
+        run(command);
+      }),
+    [subscribeToCommands]
+  );
+  return { titlebar, openView, importPng, enabled };
 }
 
 function ProjectTitlebar({
@@ -546,22 +899,34 @@ function ProjectTitlebar({
   busy,
   unavailable,
   hasWorkspace,
+  connectionOpen,
   view,
   launcher,
+  chooseFolder,
+  recent,
+  subscribeToCommands,
   onClose,
   onNavigate,
+  onShortcuts,
   jobs,
+  libraryNotes,
   library,
 }: {
   project: Project | null;
   busy: boolean;
   unavailable: boolean;
   hasWorkspace: boolean;
+  connectionOpen: boolean;
   view: WorkspaceView;
   launcher: ReturnType<typeof useProjectLauncher>;
-  onClose: () => void;
+  chooseFolder: () => Promise<string | null>;
+  recent: ReturnType<typeof useRecentProjects>;
+  subscribeToCommands: Props["subscribeToCommands"];
+  onClose: (next?: () => void) => void;
   onNavigate: Navigate;
+  onShortcuts: () => void;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  libraryNotes?: LibraryNotes;
   library: LibraryStore;
 }) {
   const listing = useQuery(
@@ -569,6 +934,7 @@ function ProjectTitlebar({
       ? jobListOptions(jobs, project.id)
       : { queryKey: ["project-titlebar", "no-jobs"], queryFn: skipToken }
   );
+  const setAside = useSetAsideIds(libraryNotes, project?.id);
   const readActiveJobs = async () => {
     if (!project) {
       return unavailable ? null : [];
@@ -581,21 +947,38 @@ function ProjectTitlebar({
   };
   const { row, reviewable, reviewCount, activeCount } = projectJobIndicators(
     listing.data ?? [],
-    project
+    project,
+    setAside
   );
   const reviewLabel = reviewCount > 0 ? `${reviewCount} to review` : undefined;
   const workspaceOpen = project !== null && hasWorkspace;
+  const display = useFormatForDisplay();
+  const { titlebar, openView, importPng, enabled } = useWorkspaceCommands({
+    open: workspaceOpen,
+    projectId: project?.id,
+    connectionOpen,
+    view,
+    library,
+    onNavigate,
+    onShortcuts,
+    subscribeToCommands,
+  });
   return (
     <header
+      ref={titlebar}
       className="workbench-titlebar"
       data-open-project={workspaceOpen ? "true" : undefined}
     >
       <JobCompletion key={project?.id} reviewable={reviewable} />
+      <PngDrop accepts={enabled} onDrop={importPng} />
       <ProjectSwitcher
         project={project}
         busy={busy}
         unavailable={unavailable}
         launcher={launcher}
+        chooseFolder={chooseFolder}
+        recent={recent}
+        subscribeToCommands={subscribeToCommands}
         readActiveJobs={readActiveJobs}
         onClose={onClose}
       />
@@ -615,27 +998,38 @@ function ProjectTitlebar({
           }}
         >
           <TabsList aria-label="Project workspace">
-            <TabsTrigger
-              value="library"
-              onClick={() => {
-                // Reselecting the active tab fires no value change.
-                if (view === "library" && library.state.detail !== undefined) {
-                  closeLibraryDetail(library);
-                }
-              }}
-            >
-              Library
-            </TabsTrigger>
-            <TabsTrigger value="generate">Generate</TabsTrigger>
-            <TabsTrigger value="jobs" aria-description={reviewLabel}>
-              Jobs
-              {(reviewLabel !== undefined || activeCount > 0) && (
-                <span className="workbench-job-badge" aria-hidden="true">
-                  {reviewLabel ?? activeCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="art-direction">Art Direction</TabsTrigger>
+            {views.map((id) => (
+              <TabsTrigger
+                key={id}
+                value={id}
+                aria-keyshortcuts={ariaShortcut(workspaceShortcuts[id])}
+                title={[
+                  viewLabels[id],
+                  display(workspaceShortcuts[id]),
+                  id === "jobs" ? reviewLabel : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                aria-description={id === "jobs" ? reviewLabel : undefined}
+                onClick={() => {
+                  // Reselecting the active tab fires no value change.
+                  if (view === id) {
+                    openView(id);
+                  }
+                }}
+              >
+                {viewLabels[id]}
+                {id === "jobs" && (reviewCount > 0 || activeCount > 0) && (
+                  <span
+                    className="workbench-job-badge"
+                    aria-hidden="true"
+                    data-tone={reviewCount > 0 ? "review" : "active"}
+                  >
+                    {reviewCount || activeCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
       )}
@@ -664,7 +1058,9 @@ function StatusBar({
   blocked,
   closing,
   coreStatus,
+  onShortcuts,
 }: {
+  onShortcuts: () => void;
   project: Project | null;
   status: string;
   codex: ConnectionStatus;
@@ -729,6 +1125,15 @@ function StatusBar({
             </Button>
           ))}
       </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="workbench-shortcuts-link"
+        aria-keyshortcuts={ariaShortcut(workspaceShortcuts.help)}
+        onClick={onShortcuts}
+      >
+        Shortcuts
+      </Button>
       {version && (
         <span
           className="workbench-version"
@@ -830,7 +1235,7 @@ function ProjectReadFailure({
           setConfirmErrorClose(true);
         }}
       >
-        Close Project
+        Close project
       </Button>
       <CloseProjectDialog
         project={project}
@@ -883,20 +1288,25 @@ function useWorkspaceNavigation(
 export function ProjectCreation({
   projects,
   chooseFolder,
+  recents,
+  subscribeToCommands,
   codexStatus,
   renderConnection,
   version,
   renderWorkspace,
   jobs,
+  libraryNotes,
   coreStatus,
 }: Props) {
   const current = useQuery(
     projects.current.queryOptions({ retry: false, networkMode: "always" })
   );
   const setCurrent = useSetCurrentProject(projects);
-  const launcher = useProjectLauncher(projects, chooseFolder);
+  const launcher = useProjectLauncher(projects, chooseFolder, recents?.select);
   // Keep the open Project available if a refresh reports damaged saved media.
   const project = current.data ?? null;
+  const recent = useRecentProjects(recents, project?.folder);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const library = useProjectLibraryStore(project?.id);
   const {
     connectionOpen,
@@ -927,10 +1337,13 @@ export function ProjectCreation({
     })
   );
   const drafts = useDraftBoundary();
-  const handleClose = () => {
+  const handleClose = (next?: () => void) => {
     drafts.request(() => {
-      close.mutate();
+      close.mutate(undefined, { onSuccess: next });
     });
+  };
+  const handleShortcuts = () => {
+    setShortcutsOpen(true);
   };
   const opening = projectOpening(launcher);
   const busy = close.isPending || launcher.pending || current.isPending;
@@ -953,11 +1366,17 @@ export function ProjectCreation({
         busy={busy}
         unavailable={current.isError}
         hasWorkspace={showWorkspaceNavigation(renderWorkspace, close.isPending)}
+        connectionOpen={connectionOpen}
         view={view}
         launcher={launcher}
+        chooseFolder={chooseFolder}
+        recent={recent}
+        subscribeToCommands={subscribeToCommands}
         onClose={handleClose}
         onNavigate={navigate}
+        onShortcuts={handleShortcuts}
         jobs={jobs}
+        libraryNotes={libraryNotes}
         library={library}
       />
       <div className="workbench-content" hidden={connectionOpen}>
@@ -969,7 +1388,9 @@ export function ProjectCreation({
             project={project}
             error={current.error}
             closing={close.isPending}
-            onClose={handleClose}
+            onClose={() => {
+              handleClose();
+            }}
             onRetry={() => {
               void current.refetch();
             }}
@@ -1014,7 +1435,18 @@ export function ProjectCreation({
               )}
             </div>
           ) : (
-            <ProjectLauncher launcher={launcher} offline={!online} />
+            <ProjectLauncher
+              launcher={launcher}
+              offline={!online}
+              recent={
+                <RecentProjectList
+                  projects={recent.projects}
+                  disabled={busy}
+                  onOpen={launcher.handleOpenKnown}
+                  onForget={recent.handleForget}
+                />
+              }
+            />
           ))}
       </div>
       {connectionOpen && renderConnection && (
@@ -1037,7 +1469,10 @@ export function ProjectCreation({
         version={version}
         blocked={launcher.blocked}
         closing={close.isPending}
+        onShortcuts={handleShortcuts}
       />
+      <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <ProjectMessages project={project} />
     </div>
   );
 }

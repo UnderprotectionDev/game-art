@@ -10,6 +10,10 @@ body,
   display: none !important;
 }
 .app-root {
+  /* Holds screen reader labels inside scrolled panels, so they never make the
+     page itself taller than the window. */
+  position: relative;
+  overflow: clip;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -22,6 +26,29 @@ body,
   flex: 1;
   min-height: 0;
   min-width: 0;
+}
+.png-drop {
+  display: grid;
+  position: fixed;
+  inset: 8px;
+  z-index: 60;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border: 2px dashed var(--color-workbench-selection-light);
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-preview) 92%,
+    transparent
+  );
+  color: var(--color-workbench-text);
+  font: 14px/20px var(--font-sans);
+  pointer-events: none;
+}
+.png-drop strong {
+  font-size: 22px;
+  line-height: 28px;
 }
 .workbench-titlebar {
   -webkit-app-region: drag;
@@ -173,7 +200,7 @@ body,
   color: var(--color-workbench-text);
 }
 .workbench-version {
-  margin-left: auto;
+  margin-left: 0;
   display: grid;
   place-items: center;
   padding: 0 14px;
@@ -208,6 +235,106 @@ body,
   font-size: 18px;
   line-height: 27px;
   color: var(--color-workbench-muted-text);
+}
+.recent-projects {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+.recent-projects h2 {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-workbench-label-text);
+}
+.recent-projects ul {
+  max-height: 264px;
+  margin: 0 -8px;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.recent-projects li {
+  position: relative;
+}
+.recent-project {
+  display: flex;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  height: 52px;
+  padding: 6px 44px 6px 8px;
+  border-radius: var(--radius-control);
+}
+.recent-project .project-pixel-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.recent-project > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 4px;
+}
+.recent-project > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+.recent-project :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-project strong {
+  font-size: 15px;
+  line-height: 20px;
+}
+.recent-project small {
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+}
+.recent-project-forget {
+  position: absolute;
+  top: 10px;
+  right: 6px;
+  opacity: 0;
+}
+.recent-projects li:is(:hover, :focus-within) .recent-project-forget {
+  opacity: 1;
+}
+.keyboard-shortcuts[data-slot="dialog-content"] {
+  width: 760px;
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+}
+.keyboard-shortcuts-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 24px 32px;
+}
+.keyboard-shortcuts-groups h2 {
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-workbench-label-text);
+}
+.keyboard-shortcuts-groups dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  font-size: 14px;
+}
+.workbench-shortcuts-link {
+  margin-left: auto;
 }
 .project-folder-scene {
   flex: 1;
@@ -896,15 +1023,28 @@ body,
 .workbench-activity-bars i[data-ready="true"] {
   background: var(--color-workbench-data);
 }
+/* Out of flow, so the tabs never move when a job starts or finishes. */
+.workbench-navigation [role="tab"]:has(.workbench-job-badge) {
+  position: relative;
+  overflow: visible;
+}
 .workbench-job-badge {
-  border-radius: 4px;
-  background: var(--color-workbench-control);
-  color: var(--color-workbench-text);
-  font: 11px/16px var(--font-mono);
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+  right: -6px;
   min-width: 18px;
   padding-inline: 4px;
-  white-space: nowrap;
+  border-radius: 9px;
+  background: var(--color-workbench-data);
+  color: var(--color-workbench-nav-ink);
+  font: 11px/18px var(--font-mono);
   text-align: center;
+  pointer-events: none;
+}
+.workbench-job-badge[data-tone="review"] {
+  background: var(--color-workbench-review);
+  color: var(--color-workbench-nav-ink);
 }
 .workbench-search {
   width: 200px;
@@ -922,6 +1062,12 @@ body,
   padding: 0;
   font-size: 13px;
   background: transparent;
+}
+.workbench-search kbd {
+  flex: none;
+}
+.workbench-search:focus-within kbd {
+  display: none;
 }
 .workbench-search:focus-within,
 .workbench-activity:focus-visible {
@@ -961,11 +1107,13 @@ body,
     opacity: 0;
   }
   .workbench-search:hover,
-  .workbench-search:focus-within {
+  .workbench-search:focus-within,
+  .workbench-search[data-filled="true"] {
     width: 150px;
   }
   .workbench-search:hover input[data-slot="input"],
-  .workbench-search:focus-within input[data-slot="input"] {
+  .workbench-search:focus-within input[data-slot="input"],
+  .workbench-search[data-filled="true"] input[data-slot="input"] {
     width: auto;
     opacity: 1;
   }
@@ -979,7 +1127,7 @@ body,
     padding-right: 8px;
   }
   .workbench-titlebar[data-open-project="true"] .project-switcher {
-    flex-basis: 125px;
+    flex-basis: 180px;
   }
   .workbench-titlebar[data-open-project="true"]
     .workbench-navigation
@@ -987,7 +1135,10 @@ body,
     padding: 0 7px;
   }
   .workbench-activity[data-idle="true"] + search .workbench-search {
-    width: 100px;
+    width: 134px;
+  }
+  .workbench-search kbd {
+    display: none;
   }
   .workbench-activity {
     width: 32px;
@@ -1009,6 +1160,9 @@ body,
   }
   .workbench-search {
     width: 100px;
+  }
+  .workbench-search kbd {
+    display: none;
   }
 }
 

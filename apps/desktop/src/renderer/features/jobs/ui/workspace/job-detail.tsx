@@ -23,6 +23,7 @@ import {
   InspectorShell,
   OpenInEditor,
   RetryAction,
+  ReuseRequest,
   SlotFacts,
   SlotHistory,
 } from "./inspector";
@@ -610,6 +611,7 @@ export function JobDetail(
             {counts.candidates.length === 1 ? "PNG" : "PNGs"}
             {parts.map((part) => ` · ${part}`).join("")}
           </p>
+          <ReuseRequest ctx={ctx} job={job} />
           <CancelJob
             key={job.id}
             jobs={ctx.jobs}

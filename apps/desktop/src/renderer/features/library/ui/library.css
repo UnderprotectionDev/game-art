@@ -475,21 +475,17 @@
 
 .library-ai-notice {
   display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   color: var(--color-workbench-muted-text);
-  background: var(--color-workbench-surface-quiet);
-  border: 1px solid var(--color-workbench-border);
-  border-radius: 7px;
   font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 
-.library-ai-notice strong {
-  color: var(--color-workbench-warning);
-  overflow-wrap: anywhere;
+.library-ai-notice button {
+  padding-inline: 0;
 }
 
 .library-image-error {
@@ -904,6 +900,18 @@
   line-height: 18px;
 }
 
+.library-damaged-summary {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.library-damaged-summary p {
+  min-width: 0;
+}
+.library-damaged-summary button {
+  flex: none;
+}
 .library-damaged-list,
 .library-damaged-list ul {
   display: grid;

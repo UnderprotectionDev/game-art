@@ -131,7 +131,8 @@ export function EditorWorkspace({
   const store = useCreateStore(
     initialEditorState(
       initialTool,
-      props.identity.kind === "revision" && initialTool !== "variant"
+      props.correctionUnavailable?.kind === "replaced" &&
+        initialTool !== "variant"
     )
   );
   const tool = useSelector(store, (state) => state.tool);

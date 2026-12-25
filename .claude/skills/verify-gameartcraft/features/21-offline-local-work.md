@@ -10,7 +10,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/21-offline-local-work/` �
 
 ## How to get to it (user POV)
 
-Use **Open project…** and **Filter library**. From **Import PNG**, choose **Import and edit**. Apply **Cutout**, **Alpha**, **Grid** and **Scale**. Approve the sprite, then reopen it with **Edit locally** to use **Variant** and **Eraser**. Approve the final Candidate and use **Export PNG…** in **All assets**.
+Use **Open project…** and **Search assets**. From **Import PNG**, choose **Import and edit**. Apply **Cutout**, **Alpha**, **Grid** and **Scale**. Approve the sprite, then reopen it with **Edit locally** to use **Variant** and **Eraser**. Approve the final Candidate and use **Export PNG…** in **All assets**.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

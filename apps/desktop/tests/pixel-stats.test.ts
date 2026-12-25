@@ -31,7 +31,6 @@ describe("pixel stats", () => {
       partialEdge: "interior",
     });
     expect([...stats.colors]).toStrictEqual([["#c80000", 936 * height]]);
-    expect([...stats.opaqueColors]).toStrictEqual([["#c80000", 736 * height]]);
   });
 });
 

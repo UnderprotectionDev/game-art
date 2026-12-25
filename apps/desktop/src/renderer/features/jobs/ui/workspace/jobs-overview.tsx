@@ -1,5 +1,6 @@
 import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { ImagesIcon } from "lucide-react";
 
 import {
   jobTitle,
@@ -17,7 +18,7 @@ function JobsEmpty({ openComposer }: { openComposer?: () => void }) {
   return (
     <div className="jobs-empty">
       <span aria-hidden="true" className="jobs-empty-icon">
-        ▤
+        <ImagesIcon size={22} />
       </span>
       <h3>Your next asset starts here</h3>
       <p>
@@ -261,17 +262,14 @@ interface ActivityRow {
   job: GenerationJob;
 }
 
-function jobActivity(entry: RailEntry, approved: ReadonlySet<string>) {
+function jobActivity(entry: RailEntry) {
   const { job, counts } = entry;
   const title = jobTitle(job);
   const rows: ActivityRow[] = [];
   const add = (key: string, label: string, tone: Tone, mark: string) => {
     rows.push({ key: `${job.id}:${key}`, label, tone, mark, job });
   };
-  const approvedCount = counts.candidates.filter((slot) => {
-    const candidate = slotCandidate(slot);
-    return candidate !== undefined && approved.has(candidate.resultId);
-  }).length;
+  const approvedCount = counts.approved.length;
   if (approvedCount > 0) {
     add(
       "approved",
@@ -357,9 +355,7 @@ export function JobsOverview({
     0
   );
   const running = entries.find(({ job }) => job.canCancel);
-  const activity = entries
-    .flatMap((entry) => jobActivity(entry, ctx.approved))
-    .slice(0, 7);
+  const activity = entries.flatMap((entry) => jobActivity(entry)).slice(0, 7);
   return (
     <section className="jobs-overview" aria-labelledby="jobs-overview-title">
       <header className="jobs-overview-header">

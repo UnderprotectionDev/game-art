@@ -177,7 +177,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
     await expect(detail).toBeHidden();
     await expect(knight).toBeFocused();
 
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await page.keyboard.press("ControlOrMeta+k");
     await expect(search).toBeFocused();
     await search.fill("kNiGh");

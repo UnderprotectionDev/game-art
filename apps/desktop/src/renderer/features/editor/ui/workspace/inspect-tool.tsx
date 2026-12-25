@@ -174,7 +174,7 @@ function CandidateInspector() {
 
 function RevisionInspector() {
   const env = useEditorEnv();
-  const { store, identity, input, onAiEdit, online, hd } = env;
+  const { store, identity, input, onAiEdit, aiUnavailableReason, hd } = env;
   const { sourceSize: size } = useSourceImage(input);
   // inputLabel is "A-01 / R1"; the title leads with the Asset name.
   const [firstPart, revision = ""] = identity.inputLabel.split(" / ");
@@ -212,7 +212,7 @@ function RevisionInspector() {
       <InspectorActions>
         <ActionButton
           variant="secondary"
-          disabled={hd}
+          disabled={hd && env.hdDelivery === undefined}
           onClick={() => {
             store.setState((state) =>
               selectTool({ ...state, readOnly: false }, "variant")
@@ -223,7 +223,8 @@ function RevisionInspector() {
         </ActionButton>
         <ActionButton
           variant="secondary"
-          disabled={onAiEdit === undefined || !online}
+          disabled={onAiEdit === undefined || aiUnavailableReason !== undefined}
+          title={aiUnavailableReason}
           onClick={onAiEdit}
         >
           AI Edit
@@ -296,7 +297,7 @@ function inspectStatus({
     return {
       tone: "success" as Tone,
       title: `Viewing approved Revision ${inputLabel.split(" / ").at(-1) ?? ""}`,
-      detail: "Read-only · start a new Candidate to edit",
+      detail: "Edits make a new Candidate · this stays",
     };
   }
   return {

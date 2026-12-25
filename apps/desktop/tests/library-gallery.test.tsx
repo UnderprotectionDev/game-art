@@ -12,7 +12,6 @@ import {
 import {
   act,
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -69,7 +68,9 @@ const gallery: Gallery = {
   ],
 };
 
-function renderLibrary() {
+function renderLibrary(
+  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
+) {
   // jsdom does not lay out, so returning to a card cannot scroll to it.
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
@@ -88,7 +89,7 @@ function renderLibrary() {
         .mockResolvedValue(false),
       saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
       record: vi.fn<Client["library"]["record"]>(),
-      list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
+      list,
       preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
     },
   });
@@ -149,10 +150,11 @@ describe("Library gallery", () => {
       },
     });
     const { projectId } = examples.input;
+    const library = createLibraryStore();
     render(
       <QueryClientProvider client={new QueryClient()}>
         <PngImport
-          library={createLibraryStore()}
+          library={library}
           assets={client.assets}
           catalog={client.library}
           projectId={projectId}
@@ -161,12 +163,13 @@ describe("Library gallery", () => {
       </QueryClientProvider>
     );
     await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
-    const search = screen.getByRole("textbox", { name: "Filter library" });
     list.mockClear();
     vi.useFakeTimers();
 
     for (const value of ["k", "kn", "knight"]) {
-      fireEvent.change(search, { target: { value } });
+      act(() => {
+        library.actions.search(value);
+      });
       act(() => {
         vi.advanceTimersByTime(100);
       });
@@ -376,6 +379,42 @@ describe("Library gallery", () => {
     expect(library.state.filter).toBe("candidates");
   });
 
+  it("finds a result by the short code its tile shows", async () => {
+    const library = renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockImplementation(
+        async (input) =>
+          await Promise.resolve({
+            ...gallery,
+            // The catalog has no text that contains the short code.
+            ...(input.filter?.text === undefined ? {} : { matchedResults: [] }),
+          })
+      )
+    );
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    act(() => {
+      library.actions.search("a-baaa");
+    });
+    await expect(
+      screen.findByRole("heading", { name: "Search results" })
+    ).resolves.toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^Asset baaaaaaa/u })
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Candidates/u }));
+    act(() => {
+      library.actions.search("C-9999");
+    });
+    await expect(
+      screen.findByText("No matching Candidates")
+    ).resolves.toBeTruthy();
+    act(() => {
+      library.actions.search("C-3333");
+    });
+    await expect(
+      screen.findByRole("button", { name: /AI Candidate 33333333/u })
+    ).resolves.toBeTruthy();
+  });
+
   it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {
     const user = userEvent.setup();
     const list = vi.fn<Client["library"]["list"]>().mockResolvedValue({
@@ -446,6 +485,74 @@ describe("Library gallery", () => {
   });
 });
 
+describe("PNG import requests", () => {
+  afterEach(cleanup);
+
+  it("imports a PNG dropped during another import after that one", async () => {
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi
+          .fn<Client["assets"]["inspectImport"]>()
+          .mockRejectedValue(new Error("Not inspected in this test")),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        importedSourcePreview:
+          vi.fn<Client["assets"]["importedSourcePreview"]>(),
+      },
+      library: {
+        catalogNeedsRebuild: vi
+          .fn<Client["library"]["catalogNeedsRebuild"]>()
+          .mockResolvedValue(false),
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list: vi.fn<Client["library"]["list"]>(
+          async () =>
+            await Promise.withResolvers<
+              Awaited<ReturnType<Client["library"]["list"]>>
+            >().promise
+        ),
+        preview: vi.fn<Client["library"]["preview"]>(),
+      },
+    });
+    const library = createLibraryStore();
+    const answer = Promise.withResolvers<string | null>();
+    const choosePng = vi
+      .fn<(file?: File) => Promise<string | null>>()
+      .mockResolvedValue(null)
+      .mockReturnValueOnce(answer.promise);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PngImport
+          library={library}
+          assets={client.assets}
+          catalog={client.library}
+          projectId={examples.input.projectId}
+          choosePng={choosePng}
+          approvedCandidateIds={new Set()}
+          renderCandidateApproval={() => null}
+        />
+      </QueryClientProvider>
+    );
+    const [first, second] = ["first.png", "second.png"].map(
+      (name) => new File([], name)
+    );
+    act(() => {
+      library.actions.requestImport(first);
+    });
+    await waitFor(() => {
+      expect(choosePng).toHaveBeenCalledExactlyOnceWith(first);
+    });
+    act(() => {
+      library.actions.requestImport(second);
+    });
+    expect(choosePng).toHaveBeenCalledOnce();
+    answer.resolve("/art/first.png");
+    await waitFor(() => {
+      expect(choosePng).toHaveBeenLastCalledWith(second);
+    });
+  });
+});
+
 describe("Library shelf labels", () => {
   it("keeps the distinguishing end of long names visible", () => {
     const budget = labelBudget();
@@ -459,6 +566,15 @@ describe("Library shelf labels", () => {
       "Blue Shi…Knight 3",
     ]);
     expect(middleEllipsis("Slime", budget)).toBe("Slime");
+  });
+
+  it("drops one or two letters left of a cut word", () => {
+    expect(middleEllipsis("Necromancer Staff Weapon Icon", 28)).toBe(
+      "Necromancer…Weapon Icon"
+    );
+    expect(middleEllipsis("Su Değirmeni Çarkı — Dönüş 2/8", 27)).toBe(
+      "Su Değirmeni…— Dönüş 2/8"
+    );
   });
 
   it("never splits a grapheme and shrinks with narrow tiles", () => {

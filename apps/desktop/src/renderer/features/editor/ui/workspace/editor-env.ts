@@ -60,6 +60,8 @@ export interface EditorEnv {
   target?: { width: number; height: number };
   gridStart?: GridStart;
   online: boolean;
+  /** Why Codex cannot take an AI Edit now; local tools never wait for it. */
+  aiUnavailableReason?: string;
   approvedCandidateIds: ReadonlySet<string>;
   correctionUnavailable?: CorrectionUnavailable;
   renderApproval: (
@@ -68,6 +70,8 @@ export interface EditorEnv {
     origin: EditorApprovalOrigin
   ) => ReactNode;
   onAiEdit?: () => void;
+  /** Starts a palette in Art Direction; saving it returns to this editor. */
+  onNewPalette?: () => void;
   cancelLeave: () => void;
   onBack: () => void;
 }

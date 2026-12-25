@@ -274,6 +274,11 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["chooseExportPng", "function"],
       ["chooseImportPng", "function"],
       ["chooseProjectFolder", "function"],
+      ["dropImportPng", "function"],
+      ["forgetRecentProject", "function"],
+      ["notifyJobFinished", "function"],
+      ["recentProjects", "function"],
+      ["selectProjectFolder", "function"],
       ["showExportInFolder", "function"],
       ["showProjectFolder", "function"],
     ]);

@@ -1002,8 +1002,8 @@ function ExpandedRecord({
           <div className="record-local-note">
             <strong>No AI generation was involved</strong>
             <p>
-              The imported file and its recorded project copy remain available
-              offline.
+              The copy kept in this project stays available offline. The file
+              you imported is not tracked after that.
             </p>
           </div>
         )}

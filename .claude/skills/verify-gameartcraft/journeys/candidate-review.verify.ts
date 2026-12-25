@@ -73,7 +73,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await expect(
       jobsTab,
       "Completed jobs remain visible outside Generate"
-    ).toContainText("4 to review");
+    ).toHaveAttribute("aria-description", "4 to review");
     await expect(
       page.getByRole("status", { name: "Job completion" })
     ).toContainText("4 to review");
@@ -280,13 +280,13 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await activate(
       approval.getByRole("button", { name: "Close", exact: true }).last()
     );
-    await expect(jobsTab).toContainText("3 to review");
+    await expect(jobsTab).toHaveAttribute("aria-description", "3 to review");
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await activate(
       page.getByRole("button", { name: /3 to review · Review candidates/u })
     );
     await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
-    await expect(cards.first()).toContainText("Approved · Sword tip knight");
+    await expect(cards.first()).toContainText("Approved");
     await expect(cards.first()).toHaveAccessibleName(
       /Approved · Sword tip knight/u
     );

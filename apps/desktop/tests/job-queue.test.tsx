@@ -445,19 +445,15 @@ describe("Job Queue", () => {
           capabilityCheckFailed: true,
           imageGenerationCapability: null,
         },
-        "Session capability not verified. Check AI Connection.",
+        "Codex is not ready. Check AI Connection.",
         true,
       ],
       [
         { ...verifiedDiagnosis, status: "apiKeySession" },
-        "Session capability not verified. Check AI Connection.",
+        "Codex is not ready. Check AI Connection.",
         true,
       ],
-      [
-        undefined,
-        "Session capability not verified. Check AI Connection.",
-        true,
-      ],
+      [undefined, "Codex is not ready. Check AI Connection.", true],
     ];
     for (const [diagnosis, message, disabled] of scenarios) {
       rerender(view(diagnosis));

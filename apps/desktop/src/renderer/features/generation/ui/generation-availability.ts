@@ -4,13 +4,18 @@ import type { CodexDiagnosis } from "@gameartcraft/contracts";
 export function generationAvailability(
   diagnosis: CodexDiagnosis | undefined,
   online = true,
-  enabled = true
+  enabled = true,
+  /** The first check since the app started has not answered yet. */
+  checking = false
 ) {
   if (!enabled) {
     return "disabled";
   }
   if (!online) {
     return "offline";
+  }
+  if (diagnosis === undefined && checking) {
+    return "checking";
   }
   if (
     diagnosis?.status !== "chatgptSession" ||

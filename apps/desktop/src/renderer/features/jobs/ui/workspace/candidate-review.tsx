@@ -58,6 +58,8 @@ import type { Candidate, JobCounts, Slot } from "../job-view-model";
 import {
   InspectorShell,
   OpenInEditor,
+  ReuseRequest,
+  SetAsideAction,
   SlotFacts,
   renderApproval,
 } from "./inspector";
@@ -120,7 +122,67 @@ function ReviewModes({
 }
 
 function reviewMeta(job: GenerationJob, counts: JobCounts) {
-  return `${jobTitle(job)} · ${counts.candidates.length} of ${job.slots.length} slots reviewable`;
+  const approved = counts.approved.length;
+  return [
+    jobTitle(job),
+    `${counts.unapproved.length} to review`,
+    approved > 0 ? `${approved} approved` : undefined,
+    counts.setAside.length > 0
+      ? `${counts.setAside.length} set aside`
+      : undefined,
+    counts.failed.length > 0 ? `${counts.failed.length} failed` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Clears what is left to review in one step, once a pick is made or none of
+ * the results fits. */
+function SetAsideRest({
+  ctx: { changeSetAside },
+  counts,
+  selectedSlotId,
+}: {
+  ctx: JobsContext;
+  counts: JobCounts;
+  selectedSlotId: string;
+}) {
+  const rest = counts.unapproved.flatMap((slot) => {
+    const candidate = slotCandidate(slot);
+    return candidate ? [candidate.resultId] : [];
+  });
+  const picked = counts.approved.length > 0;
+  // The inspector already offers this for the selected Candidate.
+  const onlySelected = counts.unapproved.every(
+    ({ id }) => id === selectedSlotId
+  );
+  if (!changeSetAside || onlySelected || (!picked && rest.length < 2)) {
+    return null;
+  }
+  let label = `Set aside all ${rest.length}`;
+  if (picked) {
+    label =
+      rest.length === 1
+        ? "Set aside the other"
+        : `Set aside the other ${rest.length}`;
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="jobs-text-action"
+      onClick={(event) => {
+        // The action disappears with its work; keep the keyboard in the tray.
+        event.currentTarget
+          .closest(".jobs-tray")
+          ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+        changeSetAside(rest, true);
+      }}
+    >
+      {label}
+    </Button>
+  );
 }
 
 function ReviewTray(props: ReviewProps) {
@@ -132,6 +194,9 @@ function ReviewTray(props: ReviewProps) {
       counts={counts}
       selectedSlotId={slot.id}
       review
+      action={
+        <SetAsideRest ctx={ctx} counts={counts} selectedSlotId={slot.id} />
+      }
       onSelect={selectSlot}
     />
   );
@@ -163,6 +228,7 @@ function ReviewFocus({
         back={back}
       >
         {tools}
+        <ReuseRequest ctx={props.ctx} job={job} />
         <ReviewModes
           review={review}
           canCompare={targetSizeSchema.safeParse(pixelTarget(job)).success}
@@ -267,6 +333,7 @@ function CompareCard({
     ctx.approved,
     ctx.generationRecords
   );
+  const aside = approval === null && ctx.setAside.has(candidate.resultId);
   const status = [
     preview?.settings.silhouetteCropped === true && "Silhouette clipped",
     uncertain(preview) && "Grid uncertain",
@@ -278,10 +345,12 @@ function CompareCard({
       type="button"
       variant="ghost"
       className="jobs-compare-card"
+      data-aside={aside || undefined}
       aria-pressed={selected}
       aria-label={[
         `${slotName(slot)} · ${shortCandidateId(candidate)}`,
         approval,
+        aside && "Set aside",
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -292,8 +361,14 @@ function CompareCard({
           {slotName(slot)} · {shortCandidateId(candidate)}
         </span>
         {approval !== null && (
-          <span className="jobs-badge" data-tone="success">
-            {approval}
+          // The chosen name can be long; the tray below shows it in full.
+          <span className="jobs-badge" data-tone="success" title={approval}>
+            Approved
+          </span>
+        )}
+        {aside && (
+          <span className="jobs-badge" data-tone="muted">
+            Set aside
           </span>
         )}
       </span>
@@ -533,14 +608,17 @@ function CompareInspector({
       actions={
         <>
           {action}
-          <OpenInEditor
-            requirePreview
-            ctx={ctx}
-            job={job}
-            slot={slot}
-            candidate={candidate}
-            selection={selection}
-          />
+          <div className="jobs-action-pair">
+            <OpenInEditor
+              requirePreview
+              ctx={ctx}
+              job={job}
+              slot={slot}
+              candidate={candidate}
+              selection={selection}
+            />
+            <SetAsideAction ctx={ctx} candidate={candidate} />
+          </div>
         </>
       }
       footnote="Source stays unchanged."
@@ -1141,14 +1219,17 @@ function GridEditor({
               selection={selection}
               context={previewApproval(target, query)}
             />
-            <OpenInEditor
-              requirePreview
-              ctx={ctx}
-              job={job}
-              slot={slot}
-              candidate={candidate}
-              selection={selection}
-            />
+            <div className="jobs-action-pair">
+              <OpenInEditor
+                requirePreview
+                ctx={ctx}
+                job={job}
+                slot={slot}
+                candidate={candidate}
+                selection={selection}
+              />
+              <SetAsideAction ctx={ctx} candidate={candidate} />
+            </div>
           </>
         }
         footnote={`Saves exactly the ${target.width} × ${target.height} prepared PNG above. The source PNG stays untouched.`}
@@ -1348,12 +1429,15 @@ function HdReviewContent({
               label={`Keep ${shortCandidateId(candidate)}`}
               png={needsResize ? undefined : image.data}
             />
-            <OpenInEditor
-              ctx={ctx}
-              job={job}
-              slot={slot}
-              candidate={candidate}
-            />
+            <div className="jobs-action-pair">
+              <OpenInEditor
+                ctx={ctx}
+                job={job}
+                slot={slot}
+                candidate={candidate}
+              />
+              <SetAsideAction ctx={ctx} candidate={candidate} />
+            </div>
           </>
         }
         footnote={

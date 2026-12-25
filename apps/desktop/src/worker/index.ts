@@ -4,6 +4,9 @@ import { exportDialogRequestSchema } from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
   ImportResult,
+  OpenedProject,
+  ProjectResult,
+  ProjectChange,
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
@@ -121,6 +124,22 @@ function createPngSelection() {
     },
   };
 }
+
+/** Main lists recent folders and enables menu items from this. */
+function reportProject(project: OpenedProject | null) {
+  const message: ProjectChange = {
+    type: "project:changed",
+    project: project && { name: project.name, folder: project.folder },
+  };
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parentPort takes only a message.
+  process.parentPort.postMessage(message);
+}
+function reportOpened(result: ProjectResult) {
+  if ("Ok" in result) {
+    reportProject(result.Ok);
+  }
+  return result;
+}
 const importSelection = createPngSelection();
 const exportSelection = createPngSelection();
 const destinationSelection = createExportSelection(
@@ -162,19 +181,23 @@ const handler = new RPCHandler(
       create: async (name) =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
-          : await core.createProject(selectedProjectFolder, name),
+          : reportOpened(await core.createProject(selectedProjectFolder, name)),
       current: async () => await core.currentProject(),
       open: async () =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
-          : await core.openProject(selectedProjectFolder),
+          : reportOpened(await core.openProject(selectedProjectFolder)),
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
         destinationSelection.clear();
         selectedProjectFolder = undefined;
         try {
-          return await core.closeProject();
+          const result = await core.closeProject();
+          if ("Ok" in result) {
+            reportProject(null);
+          }
+          return result;
         } finally {
           importSelection.clear();
           exportSelection.clear();
@@ -394,6 +417,11 @@ const handler = new RPCHandler(
       saveAssetTags: async (input) => await core.saveAssetTags(input),
       preview: async (input) => await core.galleryPreview(input),
       record: async (input) => await core.inspectLibraryRecord(input),
+    },
+    {
+      renameAsset: async (input) => await core.renameAsset(input),
+      setAside: async (input) => await core.listSetAside(input),
+      saveSetAside: async (input) => await core.saveSetAside(input),
     }
   )
 );

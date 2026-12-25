@@ -9,9 +9,10 @@ import {
   AlertTitle,
 } from "@gameartcraft/ui/components/alert";
 import { Button } from "@gameartcraft/ui/components/button";
+import { toast } from "@gameartcraft/ui/components/sonner";
 import { useQuery } from "@tanstack/react-query";
 import { FileWarningIcon, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
@@ -19,6 +20,7 @@ import {
   PaletteBand,
   SaveStatus,
 } from "./art-direction-parts";
+import type { PaletteSeed } from "./palette-from-image";
 import { isProfileReferenceApproved } from "./profile-reference";
 import { PaletteEditor, usePaletteDraft } from "./saved-palettes";
 import {
@@ -34,6 +36,9 @@ interface ArtDirectionProps {
   styles: Styles;
   jobs: Jobs;
   project: Project;
+  /** A new value starts a palette, or returns to the one in progress. */
+  newPaletteRequest?: { id: number; seed?: PaletteSeed };
+  onPaletteSaved?: () => void;
 }
 
 function referenceForProfile(
@@ -49,7 +54,13 @@ function referenceForProfile(
     : null;
 }
 
-function useArtDirection({ styles, jobs, project }: ArtDirectionProps) {
+function useArtDirection({
+  styles,
+  jobs,
+  project,
+  newPaletteRequest,
+  onPaletteSaved,
+}: ArtDirectionProps) {
   const projectId = project.id;
   const palettes = useQuery(
     styles.listPalettes.queryOptions({
@@ -78,6 +89,7 @@ function useArtDirection({ styles, jobs, project }: ArtDirectionProps) {
   const newPaletteDraft = usePaletteDraft(styles, projectId, (saved) => {
     setCreatingPalette(false);
     setSelection((selected) => (selected === "draft" ? saved.id : selected));
+    onPaletteSaved?.();
   });
   const paletteEdit = usePaletteDraft(styles, projectId);
   const profileDraft = useProfileDraft(styles, projectId, savedProfile, () => {
@@ -97,13 +109,34 @@ function useArtDirection({ styles, jobs, project }: ArtDirectionProps) {
     profileValues?.referenceRevisionId ?? null
   );
   const preview = useReferencePreview(jobs, projectId, referenceId);
-  const handleNewPalette = () => {
+  const openDraft = (seed?: PaletteSeed) => {
     if (!creatingPalette) {
-      newPaletteDraft.start();
+      if (seed) {
+        newPaletteDraft.startFrom(seed);
+      } else {
+        newPaletteDraft.start();
+      }
       setCreatingPalette(true);
+    } else if (seed) {
+      toast.error("Another palette draft is open.", {
+        description: "Save or cancel it first, then use the image colors.",
+      });
     }
     setSelection("draft");
   };
+  const handleNewPalette = () => {
+    openDraft();
+  };
+  const startRequested = useEffectEvent(() => {
+    openDraft(newPaletteRequest?.seed);
+  });
+  const requestId = newPaletteRequest?.id;
+  useEffect(() => {
+    if (requestId !== undefined) {
+      // oxlint-disable-next-line react/set-state-in-effect -- The editor's request starts a form draft, which cannot happen during render.
+      startRequested();
+    }
+  }, [requestId]);
   const handleStartProfile = () => {
     profileDraft.reset();
     setCreatingProfile(true);
@@ -270,8 +303,8 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
               <span>
                 New · {newPaletteDraft.values.colors.length}{" "}
                 {newPaletteDraft.values.colors.length === 1
-                  ? "colour"
-                  : "colours"}
+                  ? "color"
+                  : "colors"}
               </span>
             </span>
             <span className="ad-unsaved-dot" />
@@ -298,7 +331,7 @@ function DirectionSidebar({ model }: { model: ArtDirectionModel }) {
               <span className="ad-row-copy">
                 <strong>{name || item.name}</strong>
                 <span>
-                  {colors.length} {colors.length === 1 ? "colour" : "colours"}
+                  {colors.length} {colors.length === 1 ? "color" : "colors"}
                 </span>
                 <span className="sr-only">
                   Select palette {name || item.name}

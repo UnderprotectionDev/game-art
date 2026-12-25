@@ -70,6 +70,10 @@ Asset Detail'den AI Edit → 04.1'in ortak formu, başlık "Edit Knight · A-01/
 
 - Kaynak Revision hazır veya erişilemez, form invalid/pending, AI engeli; yerel Revision ve teslim korunur.
 
+Generate kapalıysa altındaki tek satır eksik olanı söyler (`Write a prompt to turn on Generate.`, `Choose a Revision to edit.`). Codex hazır değilse neden ve çözüm yeri yazar (`Codex is not ready. Check AI Connection.`). İlk bağlantı denetimi sürerken satır `Checking Codex… Draft kept.` der ve uyarı kutusu çıkmaz; süren denetim henüz sorun değildir.
+
+Biten bir işin **Reuse request** düğmesi istemi, referansı, ayarları, sanat yönünü ve aday sayısını taslağa geri doldurur. İstek gönderilmez. Farklı bir taslağın üstüne gelirse **Draft replaced** bildirimi sekiz saniye **Undo** sunar; taslak yeniden değişince bildirim kapanır. İşten sonra değişen palet veya stil profili gönder düğmesinin üstünde adıyla yazılır: güncel sürüm gönderilir.
+
 **İlgili ticket’lar:** [19.01](../../../specs/mvp-01-single-image-production/19-ai-prompt-edit/tickets/01-prompt-based-image-editing.md) · [21.02](../../../specs/mvp-01-single-image-production/21-offline-local-work/tickets/02-identify-ai-operations-that-require-a-connection.md)
 
 ## 04.3 · Capabilities ve gönderim durumları

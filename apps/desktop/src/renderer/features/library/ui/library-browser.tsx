@@ -4,6 +4,7 @@ import type {
   DamagedRecord,
   Gallery,
   GalleryListInput,
+  GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -16,6 +17,7 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
+  ArchiveIcon,
   ArrowLeftIcon,
   ArrowUpRightIcon,
   FolderIcon,
@@ -26,7 +28,7 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useInspectorVariant } from "#ux-audit";
@@ -42,14 +44,18 @@ import type {
   SessionImport,
 } from "../../candidates/ui/import-session";
 import { CandidateDetail } from "../../candidates/ui/imported-candidate-detail";
+import { shortId } from "../../editor/ui/workspace/editor-env";
+import { jobListOptions } from "../../jobs/ui/job-queries";
+import { candidateName } from "../../jobs/ui/job-view-model";
 import { assetDisplayName } from "./asset-name";
 import { DamagedRecordsNotice } from "./damaged-records-notice";
 import { GalleryShelf, shelfSections } from "./gallery-shelf";
 import type { GalleryGroup } from "./gallery-shelf";
 import { LibraryDetail } from "./library-detail";
 import type { LibraryDetailActions } from "./library-detail";
-import { LibraryFilters } from "./library-filters";
 import { LibraryInspector } from "./library-inspector";
+import { LibraryMenu } from "./library-menu";
+import { LibrarySortSelect, sortedItems } from "./library-sort";
 import { closeLibraryDetail } from "./library-state";
 import type {
   LibraryItem,
@@ -271,8 +277,18 @@ const filterIcons: Record<string, ReactNode> = {
   all: <AllAssetsIcon />,
   candidates: <CandidatesIcon />,
   imported: <DownloadIcon />,
+  "set-aside": <ArchiveIcon />,
   previous: <HistoryIcon />,
 };
+
+function usesAssetFilter(filter: string) {
+  return filter === "all" || filter === "previous";
+}
+
+/** Results that are not Assets always show as cards. */
+function showsCards(filter: string) {
+  return !usesAssetFilter(filter);
+}
 
 function LibrarySidebar({
   filters,
@@ -309,6 +325,7 @@ function LibrarySidebar({
             className="library-nav-row"
             aria-pressed={filter === option.id && !inspecting}
             disabled={loading}
+            focusableWhenDisabled={loading}
             onClick={() => {
               onSelect(option.id);
             }}
@@ -345,6 +362,7 @@ function LibrarySidebar({
               title={name}
               aria-pressed={tag === name}
               disabled={loading}
+              focusableWhenDisabled={loading}
               onClick={() => {
                 onTag(name);
               }}
@@ -360,13 +378,15 @@ function LibrarySidebar({
           <Button
             variant="ghost"
             size={null}
+            title="Show project in Finder"
+            focusableWhenDisabled
             disabled={reveal.isPending}
             onClick={() => {
               reveal.mutate();
             }}
           >
             <FolderIcon />
-            Show project in Finder
+            <span>Show project in Finder</span>
           </Button>
           {reveal.isError && (
             <p role="alert">Could not show the project folder.</p>
@@ -448,6 +468,9 @@ function scopeName(filter: string, count: number) {
     case "candidates": {
       return "awaiting review";
     }
+    case "set-aside": {
+      return "set aside";
+    }
     case "previous": {
       return count === 1 ? "previous revision" : "previous revisions";
     }
@@ -480,7 +503,7 @@ function toolbarSummary(
       ? scope
       : `${scope} · ${matches.filters} filter${matches.filters === 1 ? "" : "s"}`;
   }
-  if (total === 0 || filter === "candidates") {
+  if (total === 0 || showsCards(filter)) {
     return scope;
   }
   return layout === "list"
@@ -493,9 +516,9 @@ function LibraryToolbar({
   shelf,
   onBack,
   scopeTotal,
-  searchFilters,
   layout,
   zoom,
+  sort,
   update,
   pending,
   chooser,
@@ -504,7 +527,7 @@ function LibraryToolbar({
   matches,
   rebuilding,
   inspecting = false,
-}: Pick<LibraryState, "layout" | "zoom"> &
+}: Pick<LibraryState, "layout" | "zoom" | "sort"> &
   Pick<LibraryBrowserProps, "pending" | "chooser"> & {
     heading?: string;
     shelf?: { name: string; items: LibraryItem[] };
@@ -515,13 +538,12 @@ function LibraryToolbar({
     matches?: { count: number; filters: number };
     rebuilding: boolean;
     scopeTotal: number;
-    searchFilters: ReactNode;
     enabled: boolean;
     filter: string;
     update: (state: Partial<LibraryState>) => void;
   }) {
-  // Candidates always show as cards, so their layout switch stays off.
-  const layoutLocked = !enabled || filter === "candidates";
+  // The layout switch stays off where every result is a card.
+  const layoutLocked = !enabled || showsCards(filter);
   return (
     <header className="library-toolbar">
       <div className="min-w-0">
@@ -559,7 +581,6 @@ function LibraryToolbar({
       </div>
       {!inspecting && (
         <>
-          {searchFilters}
           <ToggleGroup
             className="library-zoom"
             disabled={!enabled}
@@ -583,10 +604,17 @@ function LibraryToolbar({
               3×
             </ToggleGroupItem>
           </ToggleGroup>
+          <LibrarySortSelect
+            sort={sort}
+            disabled={!enabled}
+            onChange={(next) => {
+              update({ sort: next });
+            }}
+          />
           <ToggleGroup
             disabled={layoutLocked}
             aria-label="Library layout"
-            value={[filter === "candidates" ? "shelves" : layout]}
+            value={[showsCards(filter) ? "shelves" : layout]}
             onValueChange={(value) => {
               if (value[0] === "shelves" || value[0] === "list") {
                 update({ layout: value[0] });
@@ -610,6 +638,7 @@ function LibraryToolbar({
         size="compact"
         variant="secondary"
         disabled={pending || !enabled}
+        focusableWhenDisabled={pending}
         onClick={() => {
           chooser.mutate();
         }}
@@ -621,31 +650,72 @@ function LibraryToolbar({
   );
 }
 
+/** The name each AI result would be approved with, by its Source. */
+function jobResultNames(jobs: GenerationJob[] | undefined) {
+  return new Map(
+    jobs?.flatMap((job) =>
+      job.slots.flatMap((slot) =>
+        slot.attempts.flatMap(({ candidate }) =>
+          candidate === null
+            ? []
+            : [[candidate.sourceId, candidateName(job, slot)] as const]
+        )
+      )
+    )
+  );
+}
+
+function isAside(item: LibraryItem) {
+  return item.kind !== "revision" && item.aside === true;
+}
+
 function galleryItems(
   saved: Gallery | undefined,
-  sessionImports: ReadonlyMap<string, SessionImport>
+  sessionImports: ReadonlyMap<string, SessionImport>,
+  jobNames: ReadonlyMap<string, string>,
+  approvedCandidateIds: ReadonlySet<string> | undefined,
+  setAside: ReadonlySet<string> | undefined
 ) {
   const imported = (candidate: Candidate): LibraryItem => ({
     kind: "import",
     candidate,
+    approved: approvedCandidateIds?.has(candidate.resultId),
     name:
       sessionImports.get(candidate.resultId)?.name ??
       `Imported PNG ${candidate.resultId.slice(0, 8)}`,
   });
   const importsItems = (saved?.imports ?? []).map(imported);
   const candidates = (saved?.candidates ?? []).map((item): LibraryItem => {
+    const review = {
+      reviewable: true,
+      aside: setAside?.has(item.result.resultId) ?? false,
+    };
     if (item.origin === "import") {
-      return imported(item.result);
+      return { ...imported(item.result), ...review };
     }
     const origin = item.origin === "ai" ? "AI" : "Local";
     return {
+      ...review,
       kind: "saved",
       saved: item,
       candidate: item.result,
-      name: `${origin} Candidate ${item.result.resultId.slice(0, 8)}`,
+      name:
+        jobNames.get(item.result.sourceId) ??
+        `${origin} Candidate ${item.result.resultId.slice(0, 8)}`,
     };
   });
-  return { importsItems, candidates };
+  return {
+    importsItems,
+    candidates: candidates.filter((item) => !isAside(item)),
+    aside: candidates.filter(isAside),
+  };
+}
+
+/** The catalog knows the full IDs, not the short codes the tiles show. */
+function shownCode(item: LibraryItem) {
+  return item.kind === "revision"
+    ? shortId("A", item.entry.approvedRevision.assetId)
+    : shortId("C", item.candidate.resultId);
 }
 
 function filterGalleryGroups(
@@ -656,10 +726,10 @@ function filterGalleryGroups(
 ) {
   const matches = matchedResults && new Set(matchedResults);
   const text = search.trim().toLowerCase();
-  // Import file names live only in this session, so the catalog cannot match them.
+  // The catalog knows neither import file names nor job titles.
   const matchesName = (item: LibraryItem) =>
     text.length > 0 &&
-    item.kind === "import" &&
+    item.kind !== "revision" &&
     item.name.toLowerCase().includes(text);
   return groups
     .filter((group) =>
@@ -669,7 +739,10 @@ function filterGalleryGroups(
       ...group,
       items: group.items.filter(
         (item) =>
-          !matches || matches.has(item.candidate.resultId) || matchesName(item)
+          !matches ||
+          matches.has(item.candidate.resultId) ||
+          matchesName(item) ||
+          shownCode(item).toLowerCase() === text
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -683,13 +756,22 @@ function galleryView(
     selectedId,
     pinned,
     search,
-  }: Pick<LibraryState, "filter" | "selectedId" | "pinned" | "search">,
-  approvedCandidateIds?: ReadonlySet<string>
+    sort,
+  }: Pick<LibraryState, "filter" | "selectedId" | "pinned" | "search" | "sort">,
+  approvedCandidateIds: ReadonlySet<string> | undefined,
+  setAside: ReadonlySet<string> | undefined,
+  jobNames: ReadonlyMap<string, string>
 ) {
   const active = saved?.approved ?? [];
   const previous = saved?.previous ?? [];
   const records = [...active, ...previous];
-  const { importsItems, candidates } = galleryItems(saved, sessionImports);
+  const { importsItems, candidates, aside } = galleryItems(
+    saved,
+    sessionImports,
+    jobNames,
+    approvedCandidateIds,
+    setAside
+  );
   const groups = [
     {
       id: "approved",
@@ -699,6 +781,7 @@ function galleryView(
       ),
     },
     { id: "candidates", name: "Candidates", items: candidates },
+    { id: "set-aside", name: "Set aside", items: aside },
     { id: "imported", name: "Imported PNGs", items: importsItems },
     {
       id: "previous",
@@ -707,10 +790,14 @@ function galleryView(
         revisionItem(entry, saved?.assetTags, records)
       ),
     },
-  ];
+  ].map((group) => ({ ...group, items: sortedItems(group.items, sort) }));
+  const firstFilter =
+    active.length === 0 && candidates.length > 0 ? "candidates" : "all";
+  // The Set aside view goes away with its last result.
   const filter =
-    chosenFilter ??
-    (active.length === 0 && candidates.length > 0 ? "candidates" : "all");
+    chosenFilter === "set-aside" && aside.length === 0
+      ? "candidates"
+      : (chosenFilter ?? firstFilter);
   const visibleGroups = filterGalleryGroups(
     groups,
     filter,
@@ -723,17 +810,21 @@ function galleryView(
       item.candidate.resultId === selectedId &&
       approvedCandidateIds?.has(item.candidate.resultId) === true
   );
-  const selected =
+  const picked =
     visible.find((item) => item.candidate.resultId === selectedId) ??
     justApproved ??
     // Reopening Library keeps the original import available as the starting
     // point for its existing editor tools and saved preparations.
-    visible.find((item) => item.kind === "import") ??
-    visible.at(0);
+    visible.find((item) => item.kind === "import");
+  const selected = picked ?? visible.at(0);
   const filters = [
     { id: "all", name: "All assets", count: active.length },
     ...groups
-      .filter((group) => group.id !== "approved")
+      .filter(
+        (group) =>
+          group.id !== "approved" &&
+          (group.id !== "set-aside" || aside.length > 0)
+      )
       .map((group) => ({
         id: group.id,
         name: group.name,
@@ -746,14 +837,19 @@ function galleryView(
     records,
     filter,
     visibleGroups,
+    picked: picked !== undefined,
     selected,
     filters,
     items: groups.flatMap((group) => group.items),
   };
 }
 
-function usesAssetFilter(filter: string) {
-  return filter === "all" || filter === "previous";
+function useOnceTrue(value: boolean) {
+  const [seen, setSeen] = useState(value);
+  if (value && !seen) {
+    setSeen(true);
+  }
+  return seen || value;
 }
 
 function useLibraryGallery(
@@ -799,7 +895,13 @@ function useLibraryGallery(
       placeholderData: keepPreviousData,
     })
   );
-  const ready = gallery.isFetchedAfterMount || gallery.isPlaceholderData;
+  const opened = useOnceTrue(gallery.isFetchedAfterMount);
+  // Opening the Library waits for a fresh read. After that a view read earlier
+  // on this screen shows at once and refreshes behind.
+  const ready =
+    gallery.isFetchedAfterMount ||
+    gallery.isPlaceholderData ||
+    (opened && gallery.data !== undefined);
   return {
     gallery,
     text,
@@ -873,7 +975,12 @@ function LibraryEmpty({
             </Button>
           )}
         </div>
-        <small>Search name or tag · Esc clears the field.</small>
+        <small>
+          {noun === "Candidates"
+            ? "Search name or ID"
+            : "Search name, tag or ID"}{" "}
+          · Esc clears the field.
+        </small>
       </div>
     );
   }
@@ -900,6 +1007,7 @@ function LibraryEmpty({
 }
 
 function useLibraryBrowser({
+  jobs,
   catalog,
   projectId,
   active: browsing = true,
@@ -907,6 +1015,7 @@ function useLibraryBrowser({
   sessionImports,
   approvedCandidateIds,
   exportInspection,
+  detailActions,
 }: LibraryBrowserProps) {
   const state = useSelector(library, (current) => current);
   const update = (next: Partial<LibraryState>) => {
@@ -918,11 +1027,19 @@ function useLibraryBrowser({
     browsing,
     state
   );
+  const journal = useQuery(
+    jobs
+      ? jobListOptions(jobs, projectId)
+      : { queryKey: ["library", "no-jobs"], queryFn: skipToken }
+  );
+  const jobNames = useMemo(() => jobResultNames(journal.data), [journal.data]);
   const view = galleryView(
     saved,
     sessionImports,
     { ...state, search: text },
-    approvedCandidateIds
+    approvedCandidateIds,
+    detailActions?.setAside,
+    jobNames
   );
   const { detail, pinned, tag } = state;
   const inspecting =
@@ -957,9 +1074,12 @@ function useLibraryBrowser({
             items: shelf.items,
           },
         ];
+  // Before anything is picked, inspect the first asset on screen.
   const selected =
     shelf === undefined
-      ? view.selected
+      ? ((state.layout === "shelves" && !view.picked
+          ? shelves[0]?.items[0]
+          : undefined) ?? view.selected)
       : (shelf.items.find(
           (item) => item.candidate.resultId === state.selectedId
         ) ?? shelf.items[0]);
@@ -1029,12 +1149,16 @@ function GalleryResults({
   model,
   catalog,
   projectId,
+  actions,
+  onEdit,
   onClear,
   onImport,
   onGenerate,
   onJobs,
 }: {
   model: LibraryView;
+  actions?: LibraryDetailActions;
+  onEdit: (item: LibraryItem) => void;
 } & Pick<
   LibraryBrowserProps,
   "catalog" | "projectId" | "onGenerate" | "onJobs"
@@ -1050,7 +1174,7 @@ function GalleryResults({
         filtered={filtered}
         search={model.text}
         tag={usesAssetFilter(filter) ? model.state.tag : undefined}
-        noun={filter === "candidates" ? "Candidates" : "Assets"}
+        noun={showsCards(filter) ? "Candidates" : "Assets"}
         onClear={onClear}
         onClearSearch={() => {
           update({ search: "", shelf: undefined });
@@ -1080,30 +1204,53 @@ function GalleryResults({
           </Button>
         </div>
       )}
-      {visibleGroups.map((group) => (
-        <GalleryShelf
-          key={group.id}
-          group={group}
-          catalog={catalog}
-          projectId={projectId}
-          selectedId={selected?.candidate.resultId}
-          layout={layout}
-          zoom={zoom}
-          sections={
-            model.shelf
-              ? [model.shelf]
-              : model.shelves.filter(({ key }) => key.groupId === group.id)
+      <LibraryMenu
+        item={selected}
+        actions={actions}
+        onSelect={(resultId) => {
+          update({ selectedId: resultId });
+        }}
+        onOpen={() => {
+          if (selected) {
+            openCard(selected);
           }
-          showAll={model.shelf !== undefined}
-          onOpenShelf={model.handleShelfChange}
-          onOpen={(item) => {
-            openCard(item);
-          }}
-          onSelect={(resultId) => {
-            update({ selectedId: resultId });
-          }}
-        />
-      ))}
+        }}
+        onRecord={() => {
+          if (selected) {
+            openCard(selected, "record");
+          }
+        }}
+        onEdit={() => {
+          if (selected) {
+            onEdit(selected);
+          }
+        }}
+      >
+        {visibleGroups.map((group) => (
+          <GalleryShelf
+            key={group.id}
+            group={group}
+            catalog={catalog}
+            projectId={projectId}
+            selectedId={selected?.candidate.resultId}
+            layout={layout}
+            zoom={zoom}
+            sections={
+              model.shelf
+                ? [model.shelf]
+                : model.shelves.filter(({ key }) => key.groupId === group.id)
+            }
+            showAll={model.shelf !== undefined}
+            onOpenShelf={model.handleShelfChange}
+            onOpen={(item) => {
+              openCard(item);
+            }}
+            onSelect={(resultId) => {
+              update({ selectedId: resultId });
+            }}
+          />
+        ))}
+      </LibraryMenu>
       {filter === "candidates" && onJobs && (
         <div className="library-jobs-note">
           <h2>Failed slots stay in Jobs</h2>
@@ -1248,7 +1395,7 @@ function GalleryContents({
     gallery,
     update,
   } = model;
-  const { search, tag, layout, zoom } = model.state;
+  const { tag, layout, zoom, sort } = model.state;
   const scope = filters.find((option) => option.id === filter);
   const visibleTag = assetScope ? tag : undefined;
   const handleClear = () => {
@@ -1273,16 +1420,6 @@ function GalleryContents({
           model.handleShelfChange(undefined);
         }}
         scopeTotal={scope?.count ?? 0}
-        searchFilters={
-          <LibraryFilters
-            assetScope={assetScope}
-            enabled={browsing && !inspecting && ready}
-            search={search}
-            onSearch={(next) => {
-              update({ search: next, shelf: undefined });
-            }}
-          />
-        }
         enabled={ready && !gallery.isError}
         rebuilding={rebuilding}
         inspecting={inspecting}
@@ -1300,6 +1437,7 @@ function GalleryContents({
         }
         layout={layout}
         zoom={zoom}
+        sort={sort}
         update={update}
         pending={pending}
         chooser={chooser}
@@ -1329,6 +1467,10 @@ function GalleryContents({
           model={model}
           catalog={catalog}
           projectId={projectId}
+          actions={props.detailActions}
+          onEdit={(item) => {
+            props.onEdit(editorSelection(item, props.sessionImports));
+          }}
           onClear={handleClear}
           onImport={handleImport}
           onGenerate={onGenerate}
@@ -1409,10 +1551,48 @@ function OpenedResult({
   );
 }
 
-export function LibraryBrowser(props: LibraryBrowserProps) {
-  const { showFolder, reveal, exportInspection, library } = props;
+/** Moves the selection to the neighbour of a result that leaves the view, so
+ * a row of Candidates can be sorted out one after another. */
+function withNextSelection(
+  actions: LibraryDetailActions | undefined,
+  model: LibraryView
+): LibraryDetailActions | undefined {
+  const change = actions?.changeSetAside;
+  if (!change) {
+    return actions;
+  }
+  return {
+    ...actions,
+    changeSetAside: (resultIds, setAside) => {
+      const shown = model.visibleGroups.flatMap((group) => group.items);
+      const index = shown.findIndex(({ candidate }) =>
+        resultIds.includes(candidate.resultId)
+      );
+      const next = shown[index + 1] ?? shown[index - 1];
+      if (index !== -1 && next !== undefined && model.opened === undefined) {
+        const { resultId } = next.candidate;
+        model.update({ selectedId: resultId });
+        requestAnimationFrame(() => {
+          document
+            .querySelector<HTMLElement>(`#library-result-${resultId}`)
+            ?.focus();
+        });
+      }
+      change(resultIds, setAside);
+    },
+  };
+}
+
+export function LibraryBrowser(browserProps: LibraryBrowserProps) {
   // __variant seam: without `#__variant=` this returns the model unchanged.
-  const { model, variant } = useInspectorVariant(useLibraryBrowser(props));
+  const { model, variant } = useInspectorVariant(
+    useLibraryBrowser(browserProps)
+  );
+  const props = {
+    ...browserProps,
+    detailActions: withNextSelection(browserProps.detailActions, model),
+  };
+  const { showFolder, reveal, exportInspection, library } = props;
   const {
     selected,
     opened,

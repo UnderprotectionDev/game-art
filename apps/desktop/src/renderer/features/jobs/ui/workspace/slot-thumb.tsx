@@ -78,7 +78,11 @@ export function SlotThumb({
   const state = thumbState(job, slot, ctx.paused);
   const candidate = slotCandidate(slot);
   let dot: string | undefined;
-  if (candidate && !ctx.approved.has(candidate.resultId)) {
+  const aside =
+    candidate !== undefined &&
+    !ctx.approved.has(candidate.resultId) &&
+    ctx.setAside.has(candidate.resultId);
+  if (candidate && !aside && !ctx.approved.has(candidate.resultId)) {
     dot = "success";
     if (slot.status === "candidateAwaitingTurn") {
       dot = "review";
@@ -87,7 +91,12 @@ export function SlotThumb({
     }
   }
   return (
-    <span className="jobs-thumb" data-state={state} data-dot={dot}>
+    <span
+      className="jobs-thumb"
+      data-state={state}
+      data-dot={dot}
+      data-aside={aside || undefined}
+    >
       {candidate && (
         <CandidateThumb ctx={ctx} jobId={job.id} candidate={candidate} />
       )}

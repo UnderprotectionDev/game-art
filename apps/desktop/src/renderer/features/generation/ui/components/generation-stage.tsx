@@ -9,6 +9,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { CSSProperties } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { shortJobId } from "../../../jobs/ui/job-view-model";
 import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
 import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
@@ -39,7 +40,12 @@ function ConnectionAlert({
   availability: Availability;
   openConnection?: () => void;
 }) {
-  if (availability === "verified" || availability === "firstGeneration") {
+  // A running check is not a problem yet; the submit hint names it.
+  if (
+    availability === "verified" ||
+    availability === "firstGeneration" ||
+    availability === "checking"
+  ) {
     return null;
   }
   return (
@@ -200,7 +206,7 @@ function CandidateStrip({
                       "Job"
                     )}
                   </Button>
-                  <span>{earlier.id.slice(0, 8)}</span>
+                  <span>{shortJobId(earlier)}</span>
                 </div>
               );
             })}
@@ -326,8 +332,9 @@ function JobStageHeader({
         <h2 title={job.request.prompt}>{job.request.prompt}</h2>
         <p>
           {previous && "Previous job · "}
-          {job.id.slice(0, 8)} · {hd ? "HD" : "pixel art"} · {target} ·{" "}
-          {job.slots.length} candidates
+          {shortJobId(job)} · {hd ? "HD" : "pixel art"} · {target} ·{" "}
+          {job.slots.length}{" "}
+          {job.slots.length === 1 ? "candidate" : "candidates"}
         </p>
       </div>
       <output
@@ -508,9 +515,7 @@ function EmptyStage({
   openConnection?: () => void;
 }) {
   const { targetSize, transparentBackground } = draft.settings;
-  const target = `${dimensions(targetSize)}${
-    transparentBackground ? " · transparent" : ""
-  }`;
+  const target = `${dimensions(targetSize)}${transparentBackground ? " · transparent" : ""}`;
   return (
     <section
       className="composer-stage composer-empty"

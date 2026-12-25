@@ -346,7 +346,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         );
       }
       await expect(receipts.getByText("32 × 32 px · decoded")).toBeVisible();
-      await expect(receipts.getByText(/colours · 0 px outside/u)).toBeVisible();
+      await expect(receipts.getByText(/colors · 0 px outside/u)).toBeVisible();
       const thirtyTwo = await readExport(receipts, 32);
       const previous = readFileSync(output32);
       expect(thirtyTwo[3]).toBe(0);
@@ -370,7 +370,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await expect(
         receipts.getByText("1,024 of 1,024 2×2 blocks uniform")
       ).toBeVisible();
-      await expect(receipts.getByText(/colours · 0 px outside/u)).toBeVisible();
+      await expect(receipts.getByText(/colors · 0 px outside/u)).toBeVisible();
       const sixtyFour = await readExport(receipts, 64);
       const repeated = Array.from({ length: 64 * 64 }, (_, index) => {
         const offset =
@@ -403,10 +403,6 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await closeExport();
       await activate(
         detail.getByRole("button", { name: "Edit locally", exact: true })
-      );
-      // The Revision opens read-only; local editing starts a new Candidate.
-      await activate(
-        workspace.getByRole("button", { name: "Edit locally", exact: true })
       );
       await activate(tools.getByRole("button", { name: "Grid", exact: true }));
       await activate(

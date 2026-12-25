@@ -48,6 +48,7 @@ import {
   Notice,
   Segmented,
 } from "./inspector-kit";
+import { needsGrid, PrepareGrid, prepareGridTitle } from "./prepare-grid";
 
 import "./eraser-scale.css";
 
@@ -530,6 +531,7 @@ function useStrokeCanvas(
 }
 
 function eraserStatus({
+  unprepared,
   applying,
   failed,
   strokes,
@@ -538,6 +540,7 @@ function eraserStatus({
   erased,
   online,
 }: {
+  unprepared: boolean;
   applying: boolean;
   failed: boolean;
   strokes: number;
@@ -546,6 +549,13 @@ function eraserStatus({
   erased: number | undefined;
   online: boolean;
 }): StageStatus {
+  if (unprepared) {
+    return {
+      tone: "warning",
+      title: prepareGridTitle,
+      detail: "The eraser works on finished pixels",
+    };
+  }
   const summary = [
     plural(strokes, "stroke"),
     ...(erased === undefined ? [] : [`${pixels(erased)} erased`]),
@@ -609,7 +619,20 @@ function eraserBeforePane(
   };
 }
 
+/** The raw image stays visible while the eraser waits for Grid. */
+function unpreparedPane(
+  before: ReturnType<typeof useResultImage>,
+  result: Candidate
+): StagePane {
+  const pane = eraserBeforePane(before, result, false);
+  return pane === undefined
+    ? { role: "After", caption: [dims(result)], message: "Reading image…" }
+    : { ...pane, role: "After", canvasLabel: "Image without a pixel grid" };
+}
+
 function eraserAfterPane({
+  unprepared,
+  before,
   current,
   initial,
   result,
@@ -617,6 +640,8 @@ function eraserAfterPane({
   env,
   canvas,
 }: {
+  unprepared: boolean;
+  before: ReturnType<typeof useResultImage>;
   current: CleanupPreview | null;
   initial: { isError: boolean; error: unknown };
   result: Candidate;
@@ -628,6 +653,9 @@ function eraserAfterPane({
     interactive: boolean;
   };
 }): StagePane {
+  if (unprepared) {
+    return unpreparedPane(before, result);
+  }
   if (current === null) {
     return {
       role: "After",
@@ -694,6 +722,7 @@ function DraftSummary({
 }
 
 function EraserInspector({
+  unprepared,
   draft,
   options,
   disabled,
@@ -702,6 +731,7 @@ function EraserInspector({
   initial,
   resetVerify,
 }: {
+  unprepared: boolean;
   draft: Store<Draft>;
   options: string[];
   disabled: boolean;
@@ -712,6 +742,15 @@ function EraserInspector({
 }) {
   const { strokes, redo, brush, full } = useSelector(draft);
   const restored = erased?.restored;
+  if (unprepared) {
+    return (
+      <InspectorPanel title="Eraser" badge="needs Grid">
+        <InspectorSection rule="none">
+          <PrepareGrid message="The eraser works on finished pixels. Apply Grid, then erase." />
+        </InspectorSection>
+      </InspectorPanel>
+    );
+  }
   return (
     <InspectorPanel title="Eraser" badge="to full transparency">
       <InspectorSection label="BRUSH · SQUARE" rule="none">
@@ -939,6 +978,14 @@ function LeaveEraserDraft({
   );
 }
 
+function eraserNeedsGrid(
+  initial: { isError: boolean },
+  hd: boolean,
+  result: Candidate
+) {
+  return initial.isError && needsGrid(hd, result);
+}
+
 export function EraserTool() {
   const env = useEditorEnv();
   const { projectId } = env;
@@ -1013,8 +1060,10 @@ export function EraserTool() {
       full: false,
     }));
   };
+  const unprepared = eraserNeedsGrid(initial, env.hd, result);
   const status: StageStatus = {
     ...eraserStatus({
+      unprepared,
       applying: apply.isPending,
       failed,
       strokes: strokes.length,
@@ -1085,6 +1134,8 @@ export function EraserTool() {
         status={status}
         before={eraserBeforePane(before, result, env.hd)}
         after={eraserAfterPane({
+          unprepared,
+          before,
           current,
           initial,
           result,
@@ -1101,6 +1152,7 @@ export function EraserTool() {
         actions={actions}
         inspector={
           <EraserInspector
+            unprepared={unprepared}
             draft={draft}
             options={options}
             disabled={readOnly || locked || dragging}

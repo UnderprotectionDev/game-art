@@ -341,7 +341,6 @@ test("eraser undo restores the draft and saving makes a Candidate without changi
       .click();
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await workspace.getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser").click();
     const canvas = active(page).getByRole("img", {
       name: "Eraser draft canvas",

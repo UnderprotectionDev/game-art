@@ -6,7 +6,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
-import { labelBudget, middleEllipsis } from "./asset-name";
+import { graphemes, labelBudget, middleEllipsis } from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
@@ -52,13 +52,21 @@ function CandidateTileDetails({
     origin = "AI";
   }
   const { resultId, width, height } = item.candidate;
+  const approved = item.kind === "import" && item.approved === true;
+  const pending = item.aside === true ? "Set aside" : "Approval pending";
   return (
     <span className="library-tile-metadata">
       <small className="library-candidate-id">{shortId("C", resultId)}</small>
       <small className="library-candidate-meta">
         {origin} · {width}×{height}
       </small>
-      <span className="library-candidate-status">Approval pending</span>
+      <span
+        className="library-candidate-status"
+        data-approved={approved || undefined}
+        data-aside={item.aside}
+      >
+        {approved ? "Approved" : pending}
+      </span>
     </span>
   );
 }
@@ -105,6 +113,12 @@ function TileImage({
   );
 }
 
+function pendingLabel(item: LibraryItem) {
+  return item.kind === "import" && item.approved === true
+    ? "Approved"
+    : "Pending";
+}
+
 function ListMetadata({ item }: { item: LibraryItem }) {
   const { width, height } = item.candidate;
   const revision = item.kind === "revision";
@@ -115,7 +129,7 @@ function ListMetadata({ item }: { item: LibraryItem }) {
           ? " active"
           : ""
       }`
-    : "Pending";
+    : pendingLabel(item);
   return (
     <>
       <span>{itemIsPixelArt(item) ? "Pixel art" : "HD"}</span>
@@ -130,6 +144,15 @@ function ListMetadata({ item }: { item: LibraryItem }) {
   );
 }
 
+function hasRevisionChip(item: LibraryItem) {
+  return item.kind === "revision" && (item.ordinal ?? 1) > 1;
+}
+
+/** Characters on one of the two label lines below the ledge. */
+function nameBudget(item: LibraryItem, tileWidth?: number) {
+  return labelBudget(tileWidth, hasRevisionChip(item));
+}
+
 function TileLabel({
   item,
   tileWidth,
@@ -137,11 +160,10 @@ function TileLabel({
   item: LibraryItem;
   tileWidth?: number;
 }) {
-  const chip = item.kind === "revision" && (item.ordinal ?? 1) > 1;
-  // Shelf names stay on one line below the ledge; Candidate cards wrap.
+  // Shelf names take two lines below the ledge; Candidate cards wrap freely.
   const shown =
     item.kind === "revision"
-      ? middleEllipsis(item.name, labelBudget(tileWidth, chip))
+      ? middleEllipsis(item.name, nameBudget(item, tileWidth) * 2)
       : item.name;
   return (
     <span className="library-tile-label" title={item.name}>
@@ -153,7 +175,9 @@ function TileLabel({
           <span className="sr-only">{item.name}</span>
         </>
       )}
-      {chip && <small>R{item.ordinal}</small>}
+      {hasRevisionChip(item) && item.kind === "revision" && (
+        <small>R{item.ordinal}</small>
+      )}
     </span>
   );
 }
@@ -356,12 +380,20 @@ const SHELF_LABEL_WIDTH = 106;
 const SHELF_SIZE_HEIGHT = 20;
 const SHELF_GAP = 20;
 const SHELF_INSET = 14;
-const shelfRowStyle = {
-  gap: SHELF_GAP,
-  "--shelf-inset": `${SHELF_INSET}px`,
-  "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
-} satisfies CSSProperties &
-  Record<"--shelf-inset" | "--shelf-size-height", string>;
+const SHELF_LABEL_LINE = 18;
+
+function shelfRowStyle(labelLines: number) {
+  return {
+    gap: SHELF_GAP,
+    "--shelf-inset": `${SHELF_INSET}px`,
+    "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
+    "--shelf-label-height": `${labelLines * SHELF_LABEL_LINE + 6}px`,
+  } satisfies CSSProperties &
+    Record<
+      "--shelf-inset" | "--shelf-size-height" | "--shelf-label-height",
+      string
+    >;
+}
 
 function shelfDimensions(
   item: LibraryItem,
@@ -377,24 +409,35 @@ function shelfDimensions(
       };
 }
 
+function emptyRow() {
+  return {
+    items: [] as LibraryItem[],
+    imageHeight: 0,
+    width: 0,
+    labelLines: 1,
+  };
+}
+
 function packShelf(
   items: LibraryItem[],
   width: number,
   zoom: ShelfProps["zoom"],
   fit: (item: LibraryItem) => number | undefined
 ) {
-  const rows: { items: LibraryItem[]; imageHeight: number; width: number }[] =
-    [];
-  let row = { items: [] as LibraryItem[], imageHeight: 0, width: 0 };
+  const rows: ReturnType<typeof emptyRow>[] = [];
+  let row = emptyRow();
   for (const item of items) {
     const tile = shelfDimensions(item, zoom, fit(item));
     if (row.items.length > 0 && row.width + SHELF_GAP + tile.width > width) {
       rows.push(row);
-      row = { items: [], imageHeight: 0, width: 0 };
+      row = emptyRow();
     }
     row.width += (row.items.length > 0 ? SHELF_GAP : 0) + tile.width;
     row.imageHeight = Math.max(row.imageHeight, tile.height);
     row.items.push(item);
+    if (graphemes(item.name).length > nameBudget(item, tile.width)) {
+      row.labelLines = 2;
+    }
   }
   if (row.items.length > 0) {
     rows.push(row);
@@ -446,29 +489,38 @@ function shelfRows({
     };
     return [
       ...(showAll ? [] : [heading]),
-      ...visible.map(({ items, imageHeight, width: cardsWidth }) => ({
-        key: items[0].candidate.resultId,
-        height: imageHeight + 62 + SHELF_SIZE_HEIGHT,
-        items,
-        render: () => (
-          <div className="library-shelf-row" style={shelfRowStyle}>
-            {items.map((item) => (
-              <Tile
-                key={item.candidate.resultId}
-                item={item}
-                {...props}
-                fit={fit(item)}
-                tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
+      ...visible.map(
+        ({ items, imageHeight, labelLines, width: cardsWidth }) => ({
+          key: items[0].candidate.resultId,
+          height:
+            imageHeight +
+            62 +
+            (labelLines - 1) * SHELF_LABEL_LINE +
+            SHELF_SIZE_HEIGHT,
+          items,
+          render: () => (
+            <div
+              className="library-shelf-row"
+              style={shelfRowStyle(labelLines)}
+            >
+              {items.map((item) => (
+                <Tile
+                  key={item.candidate.resultId}
+                  item={item}
+                  {...props}
+                  fit={fit(item)}
+                  tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
+                />
+              ))}
+              <span
+                className="library-shelf-ledge"
+                style={{ width: Math.min(cardsWidth, innerWidth) }}
+                aria-hidden="true"
               />
-            ))}
-            <span
-              className="library-shelf-ledge"
-              style={{ width: Math.min(cardsWidth, innerWidth) }}
-              aria-hidden="true"
-            />
-          </div>
-        ),
-      })),
+            </div>
+          ),
+        })
+      ),
     ];
   });
 }

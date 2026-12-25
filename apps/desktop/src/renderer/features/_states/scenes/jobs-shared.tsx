@@ -47,6 +47,7 @@ export function jobsContext(
     connected: true,
     paused: options.paused ?? false,
     approved: options.approved ?? new Set(),
+    setAside: new Set(),
   };
 }
 

@@ -243,6 +243,7 @@ function RuntimePanel({
           size="compact"
           variant="secondary"
           disabled={state.enabled !== true || state.checking}
+          focusableWhenDisabled={state.checking}
           onClick={choose}
           aria-label="Choose Codex executable"
         >
@@ -409,7 +410,12 @@ function ConnectionHero({
           </output>
         </div>
         {needsExecutable && (
-          <Button size="compact" onClick={choose} disabled={state.checking}>
+          <Button
+            size="compact"
+            onClick={choose}
+            disabled={state.checking}
+            focusableWhenDisabled
+          >
             <FolderIcon /> Choose Codex executable…
           </Button>
         )}
@@ -552,6 +558,7 @@ export function ConnectionDiagnostics({
               size="compact"
               variant="secondary"
               disabled={state.enabled !== true || checking || !state.online}
+              focusableWhenDisabled={state.checking}
               onClick={() => {
                 void state.recheck();
               }}

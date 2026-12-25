@@ -1,6 +1,6 @@
 use super::{GalleryError, Library, OpenGallery};
 use crate::{
-    projects::{GenerationRecordEntry, ProjectError, Projects},
+    projects::{GenerationRecordEntry, OwnedProject, ProjectError, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -146,13 +146,24 @@ impl OpenGallery {
         tags: &[String],
     ) -> Result<Vec<String>, GalleryError> {
         let tags = normalize_tags(tags)?;
-        let _refresh = library
-            .refresh
-            .lock()
-            .map_err(|_| GalleryError::TagsWriteFailed)?;
+        self.with_asset(library, asset_id, GalleryError::TagsWriteFailed, |owned| {
+            project_files::save_asset_tags(owned, asset_id, &tags)
+        })?;
+        Ok(tags)
+    }
+
+    /// Run one save for an approved Asset. It reads the same approval
+    /// lifecycle as the gallery while preventing a concurrent publisher from
+    /// changing its projection during this write.
+    pub(super) fn with_asset(
+        &self,
+        library: &Library,
+        asset_id: Uuid,
+        failed: GalleryError,
+        save: impl FnOnce(&OwnedProject) -> Result<(), ProjectError>,
+    ) -> Result<(), GalleryError> {
+        let _refresh = library.refresh.lock().map_err(|_| failed)?;
         let owned = &self.0;
-        // Read the same approval lifecycle as the gallery while preventing a
-        // concurrent publisher from changing its projection during this write.
         let _approval = owned
             .approval
             .lock()
@@ -175,13 +186,12 @@ impl OpenGallery {
         }) {
             return Err(GalleryError::AssetRequired);
         }
-        project_files::save_asset_tags(owned, asset_id, &tags).map_err(|error| {
+        save(owned).map_err(|error| {
             if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
                 GalleryError::ProjectRequired
             } else {
-                GalleryError::TagsWriteFailed
+                failed
             }
-        })?;
-        Ok(tags)
+        })
     }
 }

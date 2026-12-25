@@ -77,7 +77,11 @@ export function ComposerRow({
 }
 
 export function dimensions(size: GenerationSettings["targetSize"]) {
-  return size === null ? "Source size" : `${size.width} × ${size.height}`;
+  if (size === null) {
+    return "Source size";
+  }
+  const edges = [size.width, size.height];
+  return edges.map((edge) => (Number.isNaN(edge) ? "?" : edge)).join(" × ");
 }
 
 export function aspectRatio(width: number, height: number) {

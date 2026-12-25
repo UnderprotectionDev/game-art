@@ -27,6 +27,8 @@ Ad, renk kümesi, swatch + hex değeri, renk sayısı. Öneri: renk ekle/çıkar
 
 Boş kayıt, düzenlenen renkler, geçersiz değer/boş gerekli alan, Save pending/failed/saved, yeniden açılmış kayıt. Yerel proje yazma engeli dışında AI bağlantısına bağlı değil. Kesin renk seçici davranışı Paper kararı; palet dosya formatı veya çoklu profil yönetimi eklenmez.
 
+Asset detayındaki Palette kartında **New palette…** görselin renkleri ve Asset adıyla yeni bir taslak açar. Başka bir palet taslağı açıksa ona dokunulmaz ve kullanıcıya önce onu bitirmesi söylenir.
+
 **İlgili ticket’lar:** [08.01](../../../specs/mvp-01-single-image-production/08-palette-lock/tickets/01-save-a-palette.md) · [09.01](../../../specs/mvp-01-single-image-production/09-style-profile/tickets/01-create-a-style-profile.md)
 
 ## 03.2 · Style Profile

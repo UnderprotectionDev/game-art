@@ -50,6 +50,51 @@ export const projectSchema = projectIdentitySchema.extend({
   damagedRecords: z.array(damagedRecordSchema).min(1).optional(),
 });
 export type Project = z.infer<typeof projectSchema>;
+/** What the worker tells Electron main when a project opens or closes. */
+export const openedProjectSchema = projectSchema.pick({
+  name: true,
+  folder: true,
+});
+export type OpenedProject = z.infer<typeof openedProjectSchema>;
+/** The message carrying it. */
+export const projectChangeSchema = z.strictObject({
+  type: z.literal("project:changed"),
+  project: openedProjectSchema.nullable(),
+});
+export type ProjectChange = z.infer<typeof projectChangeSchema>;
+/** A folder this computer opened before. `available` is false while its
+ * manifest cannot be found, e.g. on a disconnected disk. */
+export const recentProjectSchema = openedProjectSchema.extend({
+  openedAt: z.iso.datetime(),
+  available: z.boolean(),
+});
+export type RecentProject = z.infer<typeof recentProjectSchema>;
+/** Native menu items that run an action the renderer already offers. */
+export const appCommandSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.enum([
+      "project:create",
+      "project:open",
+      "project:close",
+      "import:png",
+      "view:library",
+      "view:generate",
+      "view:jobs",
+      "view:art-direction",
+      "help:shortcuts",
+    ]),
+  }),
+  z.strictObject({
+    type: z.literal("project:open-recent"),
+    folder: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal("job:review"),
+    projectId: z.uuid(),
+    jobId: z.uuid(),
+  }),
+]);
+export type AppCommand = z.infer<typeof appCommandSchema>;
 export const projectErrorSchema = z.enum([
   "INVALID_NAME",
   "INVALID_FOLDER",

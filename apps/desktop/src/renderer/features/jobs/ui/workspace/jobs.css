@@ -86,6 +86,7 @@
   gap: 2px;
   overflow-x: auto;
   padding: 0 8px 10px;
+  scrollbar-width: none;
 }
 .jobs-rail-empty {
   padding: 8px 18px;
@@ -95,7 +96,7 @@
 }
 .jobs-filter[data-slot="button"] {
   height: 36px;
-  padding: 0 3px;
+  padding: 0 4px;
   gap: 3px;
   border-radius: 6px;
   color: var(--color-workbench-label-text);
@@ -209,6 +210,10 @@
   height: 32px;
   object-fit: contain;
   image-rendering: pixelated;
+}
+.jobs-thumb[data-aside] img,
+.jobs-compare-card[data-aside]:not([aria-pressed="true"]) img {
+  opacity: 0.45;
 }
 .jobs-thumb[data-dot]::after {
   position: absolute;
@@ -418,6 +423,7 @@
   color: var(--color-workbench-text);
   font: 400 13px/16px var(--font-mono);
 }
+.jobs-reuse[data-slot="button"],
 .jobs-cancel[data-slot="button"] {
   height: 34px;
 }
@@ -726,6 +732,10 @@
   margin-left: auto;
   color: var(--color-workbench-faint-text);
 }
+.jobs-tray header .jobs-text-action {
+  height: 20px;
+  margin-left: 8px;
+}
 .jobs-tray ol {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -798,7 +808,11 @@
   color: var(--jobs-tone);
 }
 .jobs-tray-status {
+  /* A long Asset name stays inside its card. */
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--color-workbench-faint-text);
   font-size: 12px;
   font-weight: 500;
@@ -1034,6 +1048,12 @@
 .jobs-inspector-actions > [data-slot="button"] {
   width: 100%;
   height: 44px;
+}
+.jobs-action-pair {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
 }
 .jobs-prepared-size {
   font-size: 14px;

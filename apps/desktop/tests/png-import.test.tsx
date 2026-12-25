@@ -53,21 +53,30 @@ function ApprovingFeature(
   const library = useProjectLibraryStore(props.projectId);
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
   return (
-    <PngImport
-      {...props}
-      library={library}
-      approvedCandidateIds={approved}
-      renderCandidateApproval={(candidate) => (
-        <button
-          type="button"
-          onClick={() => {
-            setApproved(new Set([candidate.resultId]));
-          }}
-        >
-          Review original
-        </button>
-      )}
-    />
+    <>
+      {/* The titlebar owns the one search field in the app. */}
+      <input
+        aria-label="Search assets"
+        onChange={(event) => {
+          library.actions.search(event.target.value);
+        }}
+      />
+      <PngImport
+        {...props}
+        library={library}
+        approvedCandidateIds={approved}
+        renderCandidateApproval={(candidate) => (
+          <button
+            type="button"
+            onClick={() => {
+              setApproved(new Set([candidate.resultId]));
+            }}
+          >
+            Review original
+          </button>
+        )}
+      />
+    </>
   );
 }
 
@@ -401,7 +410,7 @@ describe("Import PNG", () => {
     await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
     await user.click(screen.getByRole("button", { name: "Library" }));
     await user.type(
-      screen.getByRole("textbox", { name: /Filter library|Search assets/u }),
+      screen.getByRole("textbox", { name: "Search assets" }),
       "fern"
     );
     await expect(

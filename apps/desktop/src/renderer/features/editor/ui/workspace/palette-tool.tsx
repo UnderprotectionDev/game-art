@@ -75,7 +75,7 @@ function remapMessage(error: unknown, fallback: string) {
 }
 
 function count(value: number, noun: string) {
-  return `${value} ${noun}${value === 1 ? "" : "s"}`;
+  return `${value.toLocaleString("en-US")} ${noun}${value === 1 ? "" : "s"}`;
 }
 
 function PaletteSwatches({ palette }: { palette: Palette }) {
@@ -528,7 +528,6 @@ function currentPane(
     smooth: env.hd,
     pixelGrid: !env.hd,
     attachInteraction: role === "After" ? c.overlay : undefined,
-    interactive: false,
   };
 }
 
@@ -574,12 +573,12 @@ function auditStatus(c: PaletteController): StageStatus {
     return {
       tone: "warning",
       title: "Palette · no saved palette",
-      detail: "Save a palette in Art Direction first",
+      detail: "Create one to audit or remap colors",
     };
   }
   const detail = state.lock
     ? "Palette Lock on · saving creates a new Candidate"
-    : "No draft · remap is an explicit local edit";
+    : "No draft · Preview remap to fix";
   if (outside === undefined) {
     return {
       tone: "data",
@@ -590,7 +589,7 @@ function auditStatus(c: PaletteController): StageStatus {
   if (outside.length > 0) {
     return {
       tone: "warning",
-      title: `Palette Lock · ${count(outside.length, "color")} outside palette`,
+      title: `${count(outside.length, "color")} outside palette`,
       detail,
     };
   }
@@ -732,12 +731,16 @@ function PaletteCheck({ c }: { c: PaletteController }) {
         label="Palette check"
         rows={[
           [
-            "Distinct opaque colors",
-            stats === undefined ? "—" : String(stats.opaqueColors.size),
+            "Distinct colors",
+            stats === undefined
+              ? "—"
+              : stats.colors.size.toLocaleString("en-US"),
           ],
           [
             `Outside ${palette.name}`,
-            outside === undefined ? "—" : String(outside.length),
+            outside === undefined
+              ? "—"
+              : outside.length.toLocaleString("en-US"),
           ],
         ]}
       />
@@ -771,9 +774,35 @@ function PaletteCheck({ c }: { c: PaletteController }) {
   );
 }
 
+function LockHints({ c }: { c: PaletteController }) {
+  const missing = c.palette === undefined;
+  return (
+    <>
+      {c.snapshot && (
+        <Hint>
+          {c.snapshot.label} · {c.snapshot.palette.name}
+        </Hint>
+      )}
+      {!missing && !c.lockable && c.snapshot?.locked !== true && (
+        <Hint>
+          Palette Lock is available on an imported PNG before other edits.
+        </Hint>
+      )}
+    </>
+  );
+}
+
+function NewPaletteAction() {
+  const { onNewPalette } = useEditorEnv();
+  return onNewPalette === undefined ? null : (
+    <ActionButton onClick={onNewPalette}>New palette…</ActionButton>
+  );
+}
+
 function AuditInspector({ c }: { c: PaletteController }) {
   const { palettes, palette, pending, state, set, outside } = c;
   const missing = palette === undefined;
+  const empty = missing && state.paletteId === null && palettes.isSuccess;
   return (
     <InspectorPanel title="Palette" badge="local · color audit">
       <PaletteSection c={c}>
@@ -786,27 +815,19 @@ function AuditInspector({ c }: { c: PaletteController }) {
         />
       </PaletteSection>
       <InspectorSection label="CHECK">
-        {missing && state.paletteId === null && palettes.isSuccess ? (
+        {empty ? (
           <Notice tone="warning" title="No saved palette">
-            Save a palette in Art Direction to lock or remap colors.
+            Palettes live in Art Direction. Saving one brings you back here.
           </Notice>
         ) : (
           <PaletteCheck c={c} />
         )}
-        {c.snapshot && (
-          <Hint>
-            {c.snapshot.label} · {c.snapshot.palette.name}
-          </Hint>
-        )}
-        {!missing && !c.lockable && c.snapshot?.locked !== true && (
-          <Hint>
-            Palette Lock is available on an imported PNG before other edits.
-          </Hint>
-        )}
+        <LockHints c={c} />
         <SaveError c={c} />
       </InspectorSection>
       <InspectorActions>
-        <div className="editor-palette-actions">
+        {empty && <NewPaletteAction />}
+        <div className="editor-palette-actions" hidden={empty}>
           <ActionButton
             variant="secondary"
             aria-pressed={state.showPixels}
@@ -972,7 +993,7 @@ function trueSize(c: PaletteController): TrueSizeImage | undefined {
     return undefined;
   }
   return {
-    label: `${c.remapping ? "After" : "Current"} · ${dims(c.result)}`,
+    label: c.remapping ? `After · ${dims(c.result)}` : dims(c.result),
     src,
     width: c.result.width,
     height: c.result.height,
@@ -980,13 +1001,19 @@ function trueSize(c: PaletteController): TrueSizeImage | undefined {
   };
 }
 
+// The dock tile has room for one short line.
+const shortCount = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 0,
+});
+
 function dockHint({ palette, remapping, outside }: PaletteController) {
   if (palette === undefined || remapping) {
     return palette === undefined ? palette : "Remap";
   }
   return outside === undefined
     ? count(palette.colors.length, "color")
-    : `${outside.length} off`;
+    : `${shortCount.format(outside.length)} off`;
 }
 
 export function PaletteTool() {

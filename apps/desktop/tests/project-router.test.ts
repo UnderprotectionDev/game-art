@@ -43,7 +43,8 @@ function routerWith(
   jobPreviews?: Pick<
     Parameters<typeof createRouter>[4],
     "preview" | "referencePreview"
-  >
+  >,
+  libraryNotes?: Partial<Parameters<typeof createRouter>[10]>
 ) {
   return createRouter(
     "0.0.0",
@@ -181,9 +182,86 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[9]["saveAssetTags"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[9]["preview"]>(),
       record: vi.fn<Parameters<typeof createRouter>[9]["record"]>(),
+    },
+    {
+      renameAsset: vi.fn<Parameters<typeof createRouter>[10]["renameAsset"]>(),
+      setAside: vi.fn<Parameters<typeof createRouter>[10]["setAside"]>(),
+      saveSetAside:
+        vi.fn<Parameters<typeof createRouter>[10]["saveSetAside"]>(),
+      ...libraryNotes,
     }
   );
 }
+
+const withNotes = (notes: Partial<Parameters<typeof createRouter>[10]>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    notes
+  );
+
+describe("Library note oRPC commands", () => {
+  const projectId = examples.project.id;
+  const resultIds = [projectId];
+
+  it("passes a rename and a set aside change to the core", async () => {
+    const renameAsset = vi
+      .fn<Parameters<typeof createRouter>[10]["renameAsset"]>()
+      .mockResolvedValue({ Ok: "Blue Knight" });
+    const saveSetAside = vi
+      .fn<Parameters<typeof createRouter>[10]["saveSetAside"]>()
+      .mockResolvedValue({ Ok: resultIds });
+    const router = withNotes({
+      renameAsset,
+      saveSetAside,
+      setAside: vi
+        .fn<Parameters<typeof createRouter>[10]["setAside"]>()
+        .mockResolvedValue({ Ok: resultIds }),
+    });
+    const rename = { projectId, assetId: projectId, name: "Blue Knight" };
+    await expect(call(router.libraryNotes.renameAsset, rename)).resolves.toBe(
+      "Blue Knight"
+    );
+    expect(renameAsset).toHaveBeenCalledWith(rename);
+    const change = { projectId, resultIds, setAside: true };
+    await expect(
+      call(router.libraryNotes.saveSetAside, change)
+    ).resolves.toStrictEqual(resultIds);
+    expect(saveSetAside).toHaveBeenCalledWith(change);
+    await expect(
+      call(router.libraryNotes.setAside, { projectId })
+    ).resolves.toStrictEqual(resultIds);
+  });
+
+  it("keeps note failures distinct", async () => {
+    const router = withNotes({
+      renameAsset: vi
+        .fn<Parameters<typeof createRouter>[10]["renameAsset"]>()
+        .mockResolvedValue({ Err: "NAME_INVALID" }),
+      saveSetAside: vi
+        .fn<Parameters<typeof createRouter>[10]["saveSetAside"]>()
+        .mockResolvedValue({ Err: "NOTE_WRITE_FAILED" }),
+    });
+    await expect(
+      call(router.libraryNotes.renameAsset, {
+        projectId,
+        assetId: projectId,
+        name: " ",
+      })
+    ).rejects.toMatchObject({ code: "NAME_INVALID", defined: true });
+    await expect(
+      call(router.libraryNotes.saveSetAside, {
+        projectId,
+        resultIds,
+        setAside: false,
+      })
+    ).rejects.toMatchObject({ code: "NOTE_WRITE_FAILED", defined: true });
+  });
+});
 
 describe("Job preview oRPC commands", () => {
   it("keeps project ownership and artifact failures distinct", async () => {

@@ -499,7 +499,6 @@ test("a palette damaged after selection stops the editor instead of switching pa
         .filter({ hasText: "Active Revision" })
         .getByRole("button", { name: "Edit locally" })
     );
-    await activate(editor.getByRole("button", { name: "Edit locally" }));
     await openTool("Palette");
     await expect(select.locator("option:checked")).toHaveText(ember.label);
     await remap.click();
@@ -593,7 +592,7 @@ test("Alevli applies its art type and locked palette to one fake generation and 
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await s.capture("previous-stage-and-new-hd-draft");
     await expect(page.getByLabel("Draft request")).toContainText(
-      /1 request.*HD.*Source size/u
+      /HD.*Source size/u
     );
     await expect(
       page.getByRole("region", { name: "Generation Jobs" })

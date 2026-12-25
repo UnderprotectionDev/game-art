@@ -290,7 +290,7 @@ export function JobsWorkspace({
     (request: JobOpenRequest, job: GenerationJob | undefined) => {
       const counts =
         request.mode === "review" && job !== undefined
-          ? jobCounts(job, ctx.approved)
+          ? jobCounts(job, ctx.approved, ctx.setAside)
           : undefined;
       const slot =
         counts?.unapproved.find(canApprove) ??
@@ -326,7 +326,7 @@ export function JobsWorkspace({
   }, [listing, reviewRequest, store]);
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
-    counts: jobCounts(job, ctx.approved),
+    counts: jobCounts(job, ctx.approved, ctx.setAside),
   }));
   const entry = entries.find(({ job }) => job.id === state.jobId);
   const waiting = waitingSummary(entries, usage);
@@ -407,7 +407,10 @@ export function JobsWorkspace({
   const original = entry.job;
   const editor = state.editor?.jobId === original.id ? state.editor : undefined;
   const job = reviewJob(original, state);
-  const counts = job === original ? entry.counts : jobCounts(job, ctx.approved);
+  const counts =
+    job === original
+      ? entry.counts
+      : jobCounts(job, ctx.approved, ctx.setAside);
   const slot =
     job.slots.find((candidate) => candidate.id === state.slotId) ??
     defaultSlot(job);
@@ -481,7 +484,7 @@ export function JobsWorkspace({
       approval: reviewApproval(
         store,
         slot,
-        nextUnapprovedSlot(job, slot, ctx.approved),
+        nextUnapprovedSlot(job, slot, ctx.approved.union(ctx.setAside)),
         selectSlot
       ),
       showDetail: (slotId: string) => {

@@ -27,7 +27,7 @@ import {
   slotNames,
   trayStatus,
 } from "../job-view-model";
-import type { Candidate, JobCounts, Slot } from "../job-view-model";
+import type { Candidate, JobCounts, Slot, Tone } from "../job-view-model";
 import { usePreparedPreview } from "./prepared-preview";
 import { usePreviewFacts } from "./preview-facts";
 import { Spinner, SlotThumb, thumbState } from "./slot-thumb";
@@ -450,19 +450,24 @@ function TrayStatus({
   paused,
   stopping,
   approval,
+  aside,
 }: {
   slot: Slot;
   paused: boolean;
   stopping: boolean;
   approval: string | null;
+  aside: boolean;
 }) {
-  const status =
-    approval === null
-      ? trayStatus(slot, paused)
-      : { label: approval, tone: "success" };
+  let status: { label: string; tone: Tone } = trayStatus(slot, paused);
+  if (approval !== null) {
+    status = { label: approval, tone: "success" };
+  } else if (aside) {
+    status = { label: "Set aside", tone: "muted" };
+  }
   return (
     <span
       className="jobs-tray-status"
+      title={approval ?? undefined}
       data-tone={status.tone}
       data-strong={status.label === "View error"}
     >
@@ -477,6 +482,7 @@ export function SlotTray({
   counts,
   selectedSlotId,
   review,
+  action,
   onSelect,
 }: {
   ctx: JobsContext;
@@ -484,6 +490,7 @@ export function SlotTray({
   counts: JobCounts;
   selectedSlotId: string;
   review: boolean;
+  action?: ReactNode;
   onSelect: (slotId: string) => void;
 }) {
   return (
@@ -496,6 +503,7 @@ export function SlotTray({
             : "Select a slot to see its details"}
         </span>
         <span className="jobs-tray-note">{trayNote(job, counts, review)}</span>
+        {action}
       </header>
       <ol>
         {job.slots.map((slot) => {
@@ -531,6 +539,10 @@ export function SlotTray({
                     paused={ctx.paused || job.paused}
                     stopping={job.cancelRequested}
                     approval={approval}
+                    aside={
+                      candidate !== undefined &&
+                      ctx.setAside.has(candidate.resultId)
+                    }
                   />
                 </span>
               </Button>

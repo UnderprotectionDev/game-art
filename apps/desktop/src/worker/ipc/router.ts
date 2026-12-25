@@ -83,6 +83,10 @@ import type {
   GalleryListResult,
   SaveAssetTagsInput,
   SaveAssetTagsResult,
+  RenameAssetInput,
+  RenameAssetResult,
+  SaveSetAsideInput,
+  SetAsideResult,
   GalleryPreviewInput,
   LibraryRecordInput,
   GalleryPreviewResult,
@@ -245,6 +249,11 @@ export function createRouter(
     saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
     record: (input: LibraryRecordInput) => Promise<LibraryRecordResult>;
+  },
+  libraryNotes: {
+    renameAsset: (input: RenameAssetInput) => Promise<RenameAssetResult>;
+    setAside: (input: ProjectAssetsInput) => Promise<SetAsideResult>;
+    saveSetAside: (input: SaveSetAsideInput) => Promise<SetAsideResult>;
   }
 ) {
   const os = implement(contract);
@@ -614,6 +623,33 @@ export function createRouter(
       listPalettes: os.styles.listPalettes.handler(
         async ({ input, errors }) => {
           const result = await styles.listPalettes(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    libraryNotes: {
+      renameAsset: os.libraryNotes.renameAsset.handler(
+        async ({ input, errors }) => {
+          const result = await libraryNotes.renameAsset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      setAside: os.libraryNotes.setAside.handler(async ({ input, errors }) => {
+        const result = await libraryNotes.setAside(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveSetAside: os.libraryNotes.saveSetAside.handler(
+        async ({ input, errors }) => {
+          const result = await libraryNotes.saveSetAside(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

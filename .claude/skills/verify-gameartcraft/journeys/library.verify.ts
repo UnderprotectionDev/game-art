@@ -212,20 +212,29 @@ test("find a tagged approved knight after reopening and inspect its Generation R
     await s.capture("pending-candidates-after-reopen");
     await activate(allAssets);
     await expect(tile).toBeVisible();
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("unrelated dragon");
     await expect(
       page.getByRole("heading", { name: "No matching Assets" })
     ).toBeVisible();
     await search.fill("blue shield");
     await expect(tile).toBeVisible();
-    await activate(
-      page
-        .getByRole("navigation", { name: "Shelves" })
-        .getByRole("button", { name: "Characters 1" })
-    );
+    const characters = page
+      .getByRole("navigation", { name: "Shelves" })
+      .getByRole("button", { name: "Characters 1" });
+    await activate(characters);
     await expect(tile).toBeVisible();
     await s.capture("tagged-knight-in-search");
+    // Coming back and changing the view keeps the keyboard on its row.
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await expect(tile).toBeVisible();
+    await activate(allAssets);
+    await expect(tile).toBeVisible();
+    await expect(allAssets).toBeFocused();
+    await activate(characters);
+    await expect(tile).toBeVisible();
+    await expect(characters).toBeFocused();
 
     await tile.dblclick();
     await activate(detail.getByRole("tab", { name: "Record", exact: true }));
@@ -500,14 +509,8 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
       exact: true,
     });
     const preview = detail.getByRole("region", { name: "Image preview" });
-    const notice = detail.locator(".library-ai-notice");
-    const previewBounds = await preview.boundingBox();
-    const noticeBounds = await notice.boundingBox();
-    expect(previewBounds).not.toBeNull();
-    expect(noticeBounds).not.toBeNull();
-    expect(
-      (noticeBounds?.y ?? 0) + (noticeBounds?.height ?? 0)
-    ).toBeLessThanOrEqual(previewBounds?.y ?? 0);
+    await expect(preview).toBeInViewport();
+    await expect(detail.locator(".library-ai-notice")).toHaveCount(1);
     await s.capture("detail-at-774");
     await activate(detail.getByRole("button", { name: "Edit tags" }));
     const tags = page.getByRole("dialog", { name: "Edit Asset tags" });

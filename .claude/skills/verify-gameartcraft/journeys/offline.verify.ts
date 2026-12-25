@@ -77,7 +77,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await activate(
       page.getByRole("button", { name: "Candidates 2", exact: true })
     );
-    const filter = page.getByRole("textbox", { name: "Filter library" });
+    const filter = page.getByRole("textbox", { name: "Search assets" });
     await filter.fill("33333333");
     await expect(
       page.getByRole("button", { name: /^AI Candidate 33333333/u })
@@ -211,7 +211,6 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await s.capture("ai-edit-blocked-offline");
 
     await activate(selection.getByRole("button", { name: "Edit locally" }));
-    await activate(editor.getByRole("button", { name: "Edit locally" }));
     await tool("Variant");
     const variantCanvas = active.getByRole("img", {
       name: /pick colors to map$/u,

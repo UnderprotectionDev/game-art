@@ -35,6 +35,10 @@ Boş Project → Import / Generate (AI uygunluğuna göre); filtre sonucu yok �
 
 Mevcut yerel düzenleme yüzeyinde Library üst alanında Import PNG ve gerçek Candidates / Revisions / Inspect PNG sekmeleri bulunur; yalnız seçili bölüm gösterilir. Candidate ve Revision kartlarında thumbnail, durum, ölçü ve kısa kimlik bulunur. Open candidate / Open Revision tek detay açar; tüm teknik formlar ve tam kimlikler galeri kartlarında yoktur. Başarılı import doğrudan yeni Candidate editor'ünü açar. Aktif Revision'lar önce, önceki Revision'lar kompakt tarihçe olarak gösterilir; önceki kayıt salt okunur ve View active Revision ile aynı Asset'in aktif kaydına gidilir. Bu düzenleme henüz katalog, arama veya 08.1 galeri kabulünün yerine geçmez.
 
+**Düzen tutma (25 Aralık 2026).** Araç çubuğundaki sıralama (Newest, Name, Size) her görünümde geçerlidir. Asset adının yanındaki kalem ve karodaki sağ tık menüsü aynı **Rename Asset** penceresini açar. Sağ tık menüsü önce karoyu seçer ve inspector'daki eylemleri taşır. Kenara ayrılan adaylar **Set aside** görünümüne geçer; görünüm boşken listede yer almaz.
+
+Library açılınca ilk rafın ilk öğesi seçilidir. Daha önce açılmış bir görünüme veya rafa dönünce önceki sonuç hemen görünür ve arkada tazelenir. İçe aktarılan PNG onaylandıysa kartı ve inspector'ı aynı durumu (`Approved`) gösterir.
+
 ### Durumlar
 
 - Dolu/boş, candidate/approved, filtre/no results, loading/rebuild/media error; offline aynı.

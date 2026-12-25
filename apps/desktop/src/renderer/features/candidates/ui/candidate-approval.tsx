@@ -2,8 +2,6 @@ import {
   approvalErrorSchema,
   approvalErrors,
   trimUnicodeWhitespace,
-  assetNameSchema,
-  ASSET_NAME_MAX_LENGTH,
 } from "@gameartcraft/contracts";
 import type {
   Approval,
@@ -34,6 +32,7 @@ import type { ContextType, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { nameProblem } from "../../library/ui/asset-name";
 import { tagsWithDraft } from "../../library/ui/asset-tag-input";
 import type { TagDraft } from "../../library/ui/asset-tag-input";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
@@ -764,16 +763,6 @@ function triggerVariant(
   return open ? "quiet" : (props.triggerVariant ?? "secondary");
 }
 
-function nameProblem(name: string) {
-  const empty = trimUnicodeWhitespace(name) === "";
-  if (assetNameSchema.safeParse(name).success) {
-    return null;
-  }
-  return empty
-    ? "Enter an Asset name."
-    : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
-}
-
 function useApprovalForm(
   props: CandidateApprovalProps,
   handleApprove: ApprovalState["handleApprove"]
@@ -998,7 +987,8 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           // The dialog focuses without scrolling, which hides it in short windows.
           name.focus();
           name.select();
-          return name;
+          // Returning it would focus it again a frame later, over a quick Tab.
+          return false;
         }}
       >
         <ApprovalHeading

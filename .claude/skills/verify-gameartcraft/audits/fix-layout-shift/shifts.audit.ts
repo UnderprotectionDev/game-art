@@ -82,7 +82,7 @@ for (const [w, h] of widths) {
         await x.settle();
       });
       await run(x, "search", async () => {
-        const search = page.getByRole("textbox", { name: "Filter library" });
+        const search = page.getByRole("textbox", { name: "Search assets" });
         await search.pressSequentially("knight", { delay: 120 });
         await x.settle(1500);
         await search.fill("zzz-nothing");
@@ -115,7 +115,7 @@ for (const [w, h] of widths) {
         await x.settle();
       });
       await run(x, "select-hd", async () => {
-        const search = page.getByRole("textbox", { name: "Filter library" });
+        const search = page.getByRole("textbox", { name: "Search assets" });
         await search.fill("Title Screen");
         await x.settle(1200);
         x.stall(800);

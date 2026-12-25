@@ -104,8 +104,11 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
       "true"
     );
     await tool("Scale");
-    await expect(scale).toBeDisabled();
-    await scale.dispatchEvent("click");
+    // Scale waits for the pixels that this Grid save makes.
+    await expect(
+      active.getByRole("button", { name: "Open Grid" })
+    ).toBeVisible();
+    await expect(scale).toHaveCount(0);
     expect(
       await page.locator("html").getAttribute("data-scale-saves")
     ).toBeNull();
@@ -176,11 +179,11 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
     await expect.poll(firstPixel).toEqual([255, 0, 0, 255]);
 
     await tab("Art Direction").click();
-    await activate(page.getByRole("button", { name: "Colour 1: #FF0000" }));
+    await activate(page.getByRole("button", { name: "Color 1: #FF0000" }));
     await page.getByRole("textbox", { name: "Hex" }).fill("0000FF");
     await activate(page.getByRole("button", { name: "Save palette" }));
     await expect(
-      page.getByRole("button", { name: "Colour 1: #0000FF" })
+      page.getByRole("button", { name: "Color 1: #0000FF" })
     ).toBeVisible();
     await tab("Library").click();
     await expect.poll(firstPixel).toEqual([0, 0, 255, 255]);

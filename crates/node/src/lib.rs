@@ -829,7 +829,7 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
 
 use gameartcraft_core::library::{
     Gallery, GalleryArtifactInput, GalleryError, GalleryListInput, GalleryPreviewInput, Library,
-    LibraryRecord, SaveAssetTagsInput,
+    LibraryRecord, RenameAssetInput, SaveAssetTagsInput, SaveSetAsideInput, SetAside,
 };
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
@@ -927,6 +927,87 @@ pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset tags input"))?;
     Ok(AsyncTask::new(SaveAssetTags(input)))
+}
+
+pub struct RenameAsset(RenameAssetInput);
+
+impl Task for RenameAsset {
+    type Output = std::result::Result<String, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.rename_asset(library, self.0.asset_id, &self.0.name)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Asset name result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn rename_asset(input: String) -> Result<AsyncTask<RenameAsset>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset name input"))?;
+    Ok(AsyncTask::new(RenameAsset(input)))
+}
+
+pub struct ListSetAside(ProjectAssetsInput);
+
+impl Task for ListSetAside {
+    type Output = std::result::Result<SetAside, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.set_aside()),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Set aside list result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_set_aside(input: String) -> Result<AsyncTask<ListSetAside>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Set aside list input"))?;
+    Ok(AsyncTask::new(ListSetAside(input)))
+}
+
+pub struct SaveSetAside(SaveSetAsideInput);
+
+impl Task for SaveSetAside {
+    type Output = std::result::Result<SetAside, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.save_set_aside(&self.0.result_ids, self.0.set_aside)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Set aside result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn save_set_aside(input: String) -> Result<AsyncTask<SaveSetAside>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Set aside input"))?;
+    Ok(AsyncTask::new(SaveSetAside(input)))
 }
 
 pub struct GalleryPreview(GalleryArtifactInput);

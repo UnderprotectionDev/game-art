@@ -326,7 +326,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("navigation", { name: "Shelves" })
       .getByRole("button", { name: "Characters 1" })
       .click();
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("dragon");
     await expect(
       page.getByRole("heading", { name: "No matching Assets" })

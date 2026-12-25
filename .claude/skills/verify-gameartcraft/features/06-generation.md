@@ -6,6 +6,7 @@ Spec [06-generation](../../../../docs/specs/mvp-01-single-image-production/06-ge
 
 - Text prompt, pixel art Target Size and Candidate count.
 - A Source and versioned Generation Record for each Candidate.
+- **Reuse request** in a finished job fills the draft with its prompt, reference, settings, art direction and count. It sends nothing.
 
 ## How to get to it (user POV)
 
@@ -23,4 +24,8 @@ Focus Describe it before typing. Check the empty field has no premature error, t
 
 The Art Direction journey opens **Approved Revision Reference (optional)** at 1440 and 774 px. It checks the selected thumbnail, name, size and **What’s sent**, then resolves a profile reference conflict.
 
-Check **Draft request** before sending. After changing the inputs, the Stage labels the earlier result **Previous job**. A new AI edit opens with its own change prompt.
+Check **Draft request** before sending. It names the kind of result, art type, Target Size, background and reference; the request count is the line below it. While something is missing, the hint under Generate names it, for example **Write a prompt to turn on Generate.** After changing the inputs, the Stage labels the earlier result **Previous job**. A new AI edit opens with its own change prompt.
+
+[library-care.verify.ts](../journeys/library-care.verify.ts) reopens a project, writes an unsent draft and uses **Reuse request** from the job. A replaced draft offers **Undo** for eight seconds.
+
+While the first connection check runs, the hint under Generate says **Checking Codex… Draft kept.** and no alert shows.

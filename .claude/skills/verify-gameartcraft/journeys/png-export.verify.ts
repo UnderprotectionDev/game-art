@@ -276,9 +276,6 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("button", { name: "Edit locally", exact: true })
     );
-    await activate(
-      workspace.getByRole("button", { name: "Edit locally", exact: true })
-    );
     await workspace
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Grid", exact: true })

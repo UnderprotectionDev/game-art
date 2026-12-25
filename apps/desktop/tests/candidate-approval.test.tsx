@@ -261,6 +261,10 @@ describe("New Asset approval", () => {
     setup(approve, { defaultName: "Knight 1" });
     await user.click(screen.getByRole("button", { name: "Review approval" }));
     const dialog = within(await screen.findByRole("dialog"));
+    // The panel focuses the name first; typing before that lands in the name.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(dialog.getByLabelText("Asset name"));
+    });
     const field = dialog.getByLabelText("Tags");
     await user.type(field, "Player{Enter}player{Enter}Lost{Enter}");
     await user.click(dialog.getByRole("button", { name: "Remove tag Lost" }));

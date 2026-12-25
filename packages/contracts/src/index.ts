@@ -16,12 +16,16 @@ import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
 import { libraryContract } from "./library/gallery";
+import { libraryNotesContract } from "./library/notes";
 import { libraryRecordContract } from "./library/record";
 import { assetTagsContract } from "./library/tags";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 
+export { workspaceShortcuts } from "./system/shortcuts";
+export { projectChangeSchema } from "./projects/project";
+export type { ProjectChange } from "./projects/project";
 export { codexDiagnosisSchema } from "./ai-connection/codex";
 export type { CodexDiagnosis } from "./ai-connection/codex";
 
@@ -36,8 +40,14 @@ export {
   projectCloseResultSchema,
   workerShutdownResultSchema,
   folderInspectionResultSchema,
+  openedProjectSchema,
+  recentProjectSchema,
+  appCommandSchema,
 } from "./projects/project";
 export type {
+  AppCommand,
+  OpenedProject,
+  RecentProject,
   DamagedRecord,
   Project,
   ProjectResult,
@@ -78,6 +88,9 @@ export type {
   JournalStatusResult,
   JournalSetAsideResult,
 } from "./jobs/job";
+
+export { jobNoticeSchema } from "./jobs/notice";
+export type { JobNotice } from "./jobs/notice";
 
 export { usageLimitSchema } from "./jobs/usage-limit";
 export type { UsageLimit } from "./jobs/usage-limit";
@@ -246,6 +259,19 @@ export type {
   SaveAssetTagsInput,
   SaveAssetTagsResult,
 } from "./library/tags";
+export {
+  libraryNoteErrors,
+  renameAssetInputSchema,
+  renameAssetResultSchema,
+  saveSetAsideInputSchema,
+  setAsideResultSchema,
+} from "./library/notes";
+export type {
+  RenameAssetInput,
+  RenameAssetResult,
+  SaveSetAsideInput,
+  SetAsideResult,
+} from "./library/notes";
 export { libraryRecordResultSchema } from "./library/record";
 export type {
   LibraryRecord,
@@ -270,6 +296,7 @@ export const contract = {
     ...assetTagsContract,
     record: libraryRecordContract,
   },
+  libraryNotes: libraryNotesContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,

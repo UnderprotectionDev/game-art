@@ -1,81 +1,52 @@
 import { RotateCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
-import { pick, useLook } from "../choices";
-import { ACCENTS, dyes, owlColours } from "../colour";
-import { Sprite } from "../sprite";
+import { pick, picked } from "../choices";
+import { dyes } from "../colour";
+import { OUTFITS } from "../outfits";
+import type { OutfitId } from "../outfits";
+import { Owl, usePlumage } from "../owl";
+import type { Plumage } from "../owl";
 
-function Sample({
-  owl,
-  feather,
-  bag,
-  scale,
-}: {
-  owl: number;
-  feather: number | null;
-  bag: number | null;
-  scale: number;
-}) {
-  const recolour = useMemo(
-    () => owlColours(owl, feather, bag),
-    [owl, feather, bag]
-  );
-  return (
-    <Sprite
-      cell={64}
-      row={owl * 2}
-      scale={scale}
-      recolour={recolour}
-      sheet="owls"
-    />
-  );
-}
-
-interface Coat {
-  feather: number | null;
-  bag: number | null;
-}
 /** A bottle poured over the owl, with the coat it covers. */
 interface Pour {
-  before: Coat;
+  before: Plumage;
   bottle: number;
   ink: string;
   /** Pours so far, so that every one plays from its start. */
   count: number;
 }
-const DROPS = [-46, -30, -16, 14, 28, 44];
+const DROPS = [-66, -44, -22, 20, 42, 64];
 
 /** The cell of a dye in the sheet of bottles. */
-function Bottle({ index, scale = 2 }: { index: number; scale?: number }) {
+function Bottle({ index }: { index: number }) {
   return (
     <i
       aria-hidden="true"
       className="bottle"
-      style={{
-        width: 32 * scale,
-        height: 34 * scale,
-        backgroundPositionX: -32 * scale * index,
-      }}
+      style={{ ["--cell" as string]: index }}
     />
   );
 }
 
-/** The mirror keeps the drawn owl; the bottles dye the one on the stool. */
+/** The owl as drawn on the left; bottles and outfits change the right one. */
 export function Change() {
-  const feather = useLook("feather");
-  const bag = useLook("bag");
-  const owl = useLook("owl");
+  const look = usePlumage();
+  const { owl, feather, outfit } = look;
   const [pour, setPour] = useState<Pour | null>(null);
-  const accent = ACCENTS[owl];
-  const selected = dyes.find((dye) => dye.hue === bag);
-  const dip = (next: Partial<Coat>, bottle: number) => {
+  const [worn, setWorn] = useState(-Infinity);
+  const dip = (hue: number | null, bottle: number) => {
     setPour((last) => ({
-      before: { feather, bag },
+      before: look,
       bottle,
       ink: dyes[bottle]?.ink ?? "",
       count: (last?.count ?? 0) + 1,
     }));
-    pick(next);
+    pick({ feather: hue });
+  };
+  const wear = (next: OutfitId | null) => {
+    setWorn(performance.now());
+    pick({ outfit: next });
   };
   return (
     <div className="surface atelier">
@@ -84,16 +55,17 @@ export function Change() {
         <button
           type="button"
           onClick={() => {
-            dip({ feather: null, bag: null }, 0);
+            wear(null);
+            dip(null, 0);
           }}
         >
           <RotateCcw size={14} aria-hidden="true" />
           Reset
         </button>
       </header>
-      <div className="perches">
+      <div className="alcoves">
         <figure>
-          <Sprite cell={64} row={owl * 2} scale={2} sheet="owls" />
+          <Owl feather={null} isAlive outfit={null} owl={owl} scale={3} />
           <figcaption>Original</figcaption>
         </figure>
         {pour ? (
@@ -103,7 +75,7 @@ export function Change() {
             key={`before ${pour.count}`}
             style={{ color: pour.ink }}
           >
-            <Sample {...pour.before} owl={owl} scale={2} />
+            <Owl {...pour.before} scale={3} />
             <Bottle index={pour.bottle} />
             <b />
             {DROPS.map((reach) => (
@@ -112,20 +84,20 @@ export function Change() {
           </div>
         ) : null}
         <figure data-dyed={pour !== null} key={pour?.count ?? 0}>
-          <Sample bag={bag} feather={feather} owl={owl} scale={2} />
+          <Owl {...look} isAlive scale={3} wornAt={worn} />
           <figcaption>Your owl</figcaption>
         </figure>
       </div>
       <fieldset>
         <legend>Plumage</legend>
-        <div className="plumage">
+        <div className="rack">
           {dyes.map(({ name, hue }, index) => (
             <button
               key={name}
               type="button"
               aria-pressed={hue === feather}
               onClick={() => {
-                dip({ feather: hue }, index);
+                dip(hue, index);
               }}
             >
               <Bottle index={index} />
@@ -134,26 +106,30 @@ export function Change() {
           ))}
         </div>
       </fieldset>
-      <div className="trims">
-        <div>
-          <h3>{accent}</h3>
-          <span aria-live="polite">{selected?.name}</span>
+      <fieldset>
+        <legend>Outfit</legend>
+        <div className="rack">
+          {OUTFITS.map(({ id, name }, index) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === outfit}
+              onClick={() => {
+                // A second click takes off what the visitor picked. What the
+                // scroll tried on is put on once more, to stay.
+                wear(picked.state.outfit === id ? null : id);
+              }}
+            >
+              <i
+                aria-hidden="true"
+                className="piece"
+                style={{ ["--cell" as string]: index }}
+              />
+              {name}
+            </button>
+          ))}
         </div>
-        {dyes.map(({ name, hue }, index) => (
-          <button
-            type="button"
-            key={name}
-            title={name}
-            aria-label={`${name} ${accent}`}
-            aria-pressed={bag === hue}
-            onClick={() => {
-              dip({ bag: hue }, index);
-            }}
-          >
-            <Bottle index={index} scale={1} />
-          </button>
-        ))}
-      </div>
+      </fieldset>
     </div>
   );
 }

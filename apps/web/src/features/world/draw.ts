@@ -10,12 +10,6 @@ export interface View {
   y: number;
 }
 
-export interface Land {
-  ground: Picture;
-  terrain: Picture;
-  props: Picture;
-}
-
 /** Stable noise, so scrolling back undoes exactly what scrolling built. */
 export function noise(a: number, b: number) {
   const value = Math.sin(a * 127.1 + b * 311.7) * 43_758.5453;

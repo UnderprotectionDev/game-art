@@ -10,10 +10,26 @@ import { here } from "./choices";
 import { PieceTag, TitleBar, ZoneName } from "./chrome";
 import { DownloadButton } from "./download-button";
 import { Loader } from "./loader";
+import { dawn } from "./meadow-state";
 import { part } from "./part";
 import { useShared } from "./state";
 
 import "./world.css";
+import "./meadow.css";
+// The panels' code arrives later, but their layout must already stand in the
+// written page.
+import "./character.css";
+import "./engine.css";
+import "./panels/batch.css";
+import "./panels/change.css";
+import "./panels/colours.css";
+import "./panels/flight.css";
+import "./panels/grid.css";
+import "./panels/hud-kit.css";
+import "./panels/jobs.css";
+import "./panels/library.css";
+import "./panels/plan.css";
+import "./panels/turns.css";
 import { inTurns, useWalk } from "./use-walk";
 
 const panels = beats.map(({ id }) => part(id));
@@ -91,6 +107,7 @@ export function World() {
       <Loader
         onOpen={() => {
           setIsOpen(true);
+          dawn.setState(() => true);
         }}
         progress={progress}
       />
@@ -115,7 +132,7 @@ export function World() {
             <DownloadButton />
           </div>
         </section>
-        {beats.map(({ id, side, title, body }, index) => (
+        {beats.map(({ id, side, title, body, brief }, index) => (
           <section
             aria-labelledby={`${id}-title`}
             className={current === id ? "beat is-here" : "beat"}
@@ -128,7 +145,12 @@ export function World() {
             </div>
             <div className="beat-text">
               <div className="panel">
-                {id === "plan" ? null : <p className="panel-note">{body}</p>}
+                {id === "plan" ? null : (
+                  <p className="panel-note" data-brief={brief}>
+                    <span>{body}</span>
+                    {brief === undefined ? null : <span>{brief}</span>}
+                  </p>
+                )}
                 {panels[index]}
               </div>
             </div>

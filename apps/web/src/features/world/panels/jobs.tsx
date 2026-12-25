@@ -6,12 +6,18 @@ import {
   RotateCcw,
   TriangleAlert,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { pick, shown, useLook } from "../choices";
 import type { SlotState } from "../choices";
 import { tintColours } from "../colour";
-import { HATCHLINGS } from "../scene";
+import {
+  HATCHLINGS,
+  isTouchable,
+  pointed,
+  replay,
+  sentBack,
+} from "../foundry-state";
 import { Sprite } from "../sprite";
 import { useShared } from "../state";
 
@@ -29,16 +35,31 @@ function Slot({ index, state }: { index: number; state: SlotState }) {
     [hue]
   );
   const Icon = icons[state];
+  const isPointed = useShared(pointed, (slot) => slot === index);
   return (
-    <li data-state={state}>
+    // Pointing only marks the same kiln on the map; the text says it all.
+    <li
+      data-pointed={isPointed}
+      data-state={state}
+      onPointerEnter={() => {
+        pointed.setState(() => index);
+      }}
+      onPointerLeave={() => {
+        pointed.setState(() => null);
+      }}
+    >
       <span className="checker">
-        <Sprite
-          cell={64}
-          recolour={recolour}
-          row={5}
-          scale={2}
-          sheet="familiars"
-        />
+        {state === "Verified" ? (
+          <Sprite
+            cell={64}
+            recolour={recolour}
+            row={5}
+            scale={2}
+            sheet="familiars"
+          />
+        ) : (
+          <i className="oven" />
+        )}
       </span>
       <p>
         <code>S{index + 1}</code>
@@ -64,14 +85,34 @@ export function Jobs() {
   const isRetried = useLook("retried");
   const count = slots.filter((state) => state === "Verified").length;
   const last = slots[3] ?? "Waiting";
+  const own = useShared(replay, (state) => state);
   const hasFailed = last === "Failed";
+  // While the town bakes a batch of its own, S4 has not come back yet.
+  const isBack = isRetried && own === "off";
+  const isAgain = last === "Running" && (isBack || own === "again");
+  const isIdle = !hasFailed && !isBack;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const walk = root.current?.closest(".walk");
+    const subscription = isTouchable.subscribe((isNear) => {
+      walk?.toggleAttribute("data-touch", isNear);
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+  const running = slots.filter((state) => state === "Running").length;
+  const line =
+    last === "Waiting" && running > 0
+      ? `${running} running, the rest is queued`
+      : lines[last];
   const queue = [
     { id: "J-103", name: "Courier owl", note: "4 of 4", isOpen: false },
     { id: "J-104", name: "Dragonet", note: `${count} of 4`, isOpen: true },
     { id: "J-105", name: "Moon moth", note: "Waiting", isOpen: false },
   ];
   return (
-    <div className="surface jobs">
+    <div className="surface jobs" ref={root}>
       <ol className="queue" data-arrive="roll">
         {queue.map(({ id, name, note, isOpen }) => (
           <li data-open={isOpen} key={id}>
@@ -89,18 +130,23 @@ export function Jobs() {
       </ul>
       <div className="job-log">
         <h3>Dragonet, curled on its tail</h3>
-        <p aria-live="polite" data-state={last}>
-          {isRetried && last === "Running" ? "Only S4 runs again" : lines[last]}
+        <p aria-live={own === "off" ? "polite" : "off"} data-state={last}>
+          {isAgain ? "Only S4 runs again" : line}
         </p>
         <Button
-          disabled={!hasFailed && !isRetried}
+          aria-disabled={isIdle}
           onClick={() => {
-            pick({ retried: !isRetried });
+            if (hasFailed) {
+              sentBack.setState(() => performance.now());
+              pick({ retried: true });
+            } else if (!isIdle) {
+              pick({ retried: false });
+            }
           }}
           variant="secondary"
         >
           <RotateCcw />
-          {hasFailed || !isRetried ? "Retry S4" : "Let S4 fail again"}
+          {isBack && !hasFailed ? "Let S4 fail again" : "Retry S4"}
         </Button>
       </div>
     </div>

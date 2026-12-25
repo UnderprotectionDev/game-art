@@ -1,0 +1,186 @@
+/* The character card: the same compass as the court on the map. */
+#turns .compass {
+  padding: 3px;
+  border-radius: 4px;
+
+  & button {
+    height: clamp(74px, 9.6svh, 96px);
+    background: #0f1130d9;
+    box-shadow: inset 0 0 0 1px #2a2d63;
+    transition: background-color 0.12s;
+
+    & canvas {
+      /* Hat and feet both stay inside the frame. */
+      translate: 0 2px;
+    }
+    &:hover {
+      background: #24275a;
+    }
+    &[data-awake="true"] {
+      border-color: #7ff0d8;
+      background: #0d4a57;
+      box-shadow:
+        inset 0 0 0 2px #1fb5ab,
+        inset 0 -14px 0 #12646b;
+    }
+    &[data-awake="true"] canvas {
+      animation: wake 0.32s steps(4);
+    }
+    &[aria-pressed="true"] {
+      outline: 2px solid #ffcf6e;
+      outline-offset: 0;
+    }
+    &[data-state="wrong"] {
+      border-color: #ff8a70;
+      background: #4a1526;
+      box-shadow:
+        inset 0 0 0 2px #e0433a,
+        inset 0 -14px 0 #7a1f2a;
+      animation: alarm 0.9s steps(2, jump-none) infinite alternate;
+
+      & svg {
+        color: #ffb3a0;
+      }
+    }
+    &[data-state="drawing"] {
+      border-color: #ffe08a;
+      background: repeating-linear-gradient(
+        164deg,
+        #8a4a22 0 6px,
+        #c98d43 6px 12px,
+        #f6c95e 12px 18px,
+        #fff0a8 18px 22px
+      );
+      box-shadow: inset 0 0 0 2px #ffcf5a;
+      animation: storm 0.4s steps(4) infinite;
+
+      & canvas {
+        visibility: hidden;
+      }
+      & code {
+        color: #2a1420;
+      }
+    }
+  }
+  & button svg {
+    width: 13px;
+    color: #7ff0d8;
+  }
+  & .card {
+    position: relative;
+    place-items: center;
+  }
+  & .card img {
+    border: 2px solid #171226;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #c98a35;
+    width: 66px;
+    height: 66px;
+  }
+  /* The sun hand, on the rim of the portrait. */
+  & [data-hand] {
+    --x: 0;
+    --y: 0;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    margin: -5px;
+    border: 2px solid #171226;
+    background: #7ff0d8;
+    translate: calc(var(--x) * 40px) calc(var(--y) * 40px);
+    rotate: 45deg;
+  }
+  & [data-hand*="E"] {
+    --x: 1;
+  }
+  & [data-hand*="W"] {
+    --x: -1;
+  }
+  & [data-hand^="N"] {
+    --y: -1;
+  }
+  & [data-hand^="S"] {
+    --y: 1;
+  }
+  & :is([data-hand="NE"], [data-hand="SE"]) {
+    --x: 0.72;
+  }
+  & :is([data-hand="NW"], [data-hand="SW"]) {
+    --x: -0.72;
+  }
+  & :is([data-hand="NE"], [data-hand="NW"]) {
+    --y: -0.72;
+  }
+  & :is([data-hand="SE"], [data-hand="SW"]) {
+    --y: 0.72;
+  }
+}
+@keyframes wake {
+  50% {
+    translate: 0 -5px;
+  }
+}
+@keyframes alarm {
+  to {
+    background-color: #6d1b2b;
+  }
+}
+@keyframes storm {
+  to {
+    background-position-y: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #turns .compass button,
+  #turns .compass button canvas {
+    animation: none !important;
+  }
+}
+/* One outlined line, so the sphinx has the sky under it to itself. */
+#turns.beat h2 {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.12em var(--ink);
+}
+@media (min-width: 901px) {
+  #turns.beat h2 {
+    width: auto;
+    font-size: clamp(1.9rem, 3vw, 4.4rem);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 900px) {
+  #turns.beat > .beat-title {
+    padding-top: calc(var(--bar) + 10px);
+  }
+  #turns.beat h2 {
+    font-size: clamp(1.5rem, 8vw, 3rem);
+    white-space: nowrap;
+  }
+  /* Two rows of four: the ring on the map needs the height. */
+  #turns .compass {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+    & .card {
+      display: none;
+    }
+    & li:nth-child(6) {
+      order: 1;
+    }
+    & li:nth-child(4),
+    & li:nth-child(7),
+    & li:nth-child(8),
+    & li:nth-child(9) {
+      order: 2;
+    }
+    & button {
+      height: 62px;
+      align-items: end;
+
+      & canvas {
+        translate: 0 8px;
+      }
+    }
+  }
+}

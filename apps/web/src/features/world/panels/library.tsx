@@ -1,273 +1,174 @@
+import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
+import { Flame, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { useStaticMotion } from "@/features/product/ui/motion/motion-control";
+
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@gameartcraft/ui/components/toggle-group";
-import { useEffect, useMemo, useState } from "react";
+  archive,
+  assets,
+  FIRE,
+  LATEST,
+  matching,
+  openAsset,
+  RELIGHT,
+  search,
+  showPicture,
+  throwIn,
+  PICTURES,
+} from "../archive-state";
+import { useLook } from "../choices";
+import { useShared } from "../state";
+import { useArchiveTour } from "../use-archive-tour";
+import { Miniature, AssetPicture } from "./library-pictures";
 
-import { change, useLook } from "../choices";
-import type { OnShow } from "../choices";
-import { owlColours } from "../colour";
-import { ORIGINALS, Sprite } from "../sprite";
+/** What happened to a picture to make each one, in one word. */
+const STEPS = ["As drawn", "Cleaned", "Changed"];
 
-interface Asset {
-  name: string;
-  tag: string;
-  rarity: "rare" | "epic" | "legendary";
-  prompt: string;
-  size: string;
-  /** Cell of the exhibits, or of the owl that came along. */
-  art: OnShow;
+type Stage = "kept" | "burning" | "ash" | "back";
+
+/** Follows the throw on the map, so the words arrive with the pictures. */
+function useStage(): Stage {
+  const isStill = useStaticMotion();
+  const thrownAt = useShared(archive, ({ thrown }) => thrown?.at ?? null);
+  const [reached, setReached] = useState<{ at: number; stage: Stage }>();
+  useEffect(() => {
+    if (thrownAt === null) {
+      return () => null;
+    }
+    const ash = window.setTimeout(() => {
+      setReached({ at: thrownAt, stage: "ash" });
+    }, FIRE.ash);
+    const back = window.setTimeout(
+      () => {
+        setReached({ at: thrownAt, stage: "back" });
+      },
+      FIRE.back + RELIGHT * LATEST
+    );
+    return () => {
+      window.clearTimeout(ash);
+      window.clearTimeout(back);
+    };
+  }, [thrownAt]);
+  if (thrownAt === null) {
+    return "kept";
+  }
+  if (isStill) {
+    return "back";
+  }
+  return reached?.at === thrownAt ? reached.stage : "burning";
 }
 
-const assets: Asset[] = [
-  {
-    name: "Courier owl",
-    tag: "Characters",
-    rarity: "legendary",
-    prompt: "A courier owl with heavy brows and a small leather bag",
-    size: "64 × 64",
-    art: { sheet: "owls", row: 0 },
-  },
-  {
-    name: "Phoenix egg",
-    tag: "Treasure",
-    rarity: "legendary",
-    prompt: "A cracked phoenix egg with fire inside, in a nest of thorns",
-    size: "65 × 58",
-    art: { sheet: "exhibits", row: 0 },
-  },
-  {
-    name: "Orrery",
-    tag: "Treasure",
-    rarity: "epic",
-    prompt: "A brass orrery with rings around a blue crystal planet",
-    size: "57 × 59",
-    art: { sheet: "exhibits", row: 1 },
-  },
-  {
-    name: "Molten heart",
-    tag: "Nature",
-    rarity: "epic",
-    prompt: "A dark geode split open, a glowing heart of lava inside",
-    size: "63 × 55",
-    art: { sheet: "exhibits", row: 2 },
-  },
-  {
-    name: "Rune sword",
-    tag: "Treasure",
-    rarity: "legendary",
-    prompt: "A glowing blade with carved runes, stuck in a mossy stone",
-    size: "59 × 63",
-    art: { sheet: "exhibits", row: 3 },
-  },
-  {
-    name: "Star shield",
-    tag: "Treasure",
-    rarity: "rare",
-    prompt: "A blue enamel shield with a gold star and two small wings",
-    size: "68 × 48",
-    art: { sheet: "exhibits", row: 4 },
-  },
-  {
-    name: "Astronomer",
-    tag: "Characters",
-    rarity: "rare",
-    prompt: "A tall astronomer in a midnight cloak with a fur collar",
-    size: "48 × 62",
-    art: { sheet: "exhibits", row: 9 },
-  },
-  {
-    name: "Treasure chest",
-    tag: "Treasure",
-    rarity: "epic",
-    prompt: "An open chest full of gold and gems, a silk scarf over the edge",
-    size: "65 × 57",
-    art: { sheet: "exhibits", row: 5 },
-  },
-  {
-    name: "Frost crystal",
-    tag: "Nature",
-    rarity: "rare",
-    prompt: "A cluster of ice crystals held by a gold crown",
-    size: "53 × 59",
-    art: { sheet: "exhibits", row: 6 },
-  },
-  {
-    name: "Moon harp",
-    tag: "Treasure",
-    rarity: "epic",
-    prompt: "A harp shaped like a crescent moon with violet strings",
-    size: "57 × 59",
-    art: { sheet: "exhibits", row: 7 },
-  },
-  {
-    name: "Herbalist",
-    tag: "Characters",
-    rarity: "rare",
-    prompt: "A cheerful herbalist in a wide straw hat with a potted sprout",
-    size: "53 × 63",
-    art: { sheet: "exhibits", row: 10 },
-  },
-  {
-    name: "Obsidian dragon",
-    tag: "Nature",
-    rarity: "legendary",
-    prompt: "The skull of a black glass dragon with glowing ember eyes",
-    size: "65 × 57",
-    art: { sheet: "exhibits", row: 8 },
-  },
-];
-const tags = ["All", "Characters", "Treasure", "Nature"];
-
-/** Search, pick an asset, read how it was made; the plinth outside shows it. */
+/** The shelves once more as a menu, and the life of the asset on show. */
 export function Library() {
-  const [query, setQuery] = useState("");
-  const [tag, setTag] = useState("All");
-  const [open, setOpen] = useState("Courier owl");
-  const [version, setVersion] = useState<string | null>(null);
+  const open = useShared(archive, (state) => state.open);
+  const picture = useShared(archive, (state) => state.picture);
+  const word = useShared(archive, (state) => state.word);
+  const stage = useStage();
   const feather = useLook("feather");
-  const bag = useLook("bag");
-  const owl = useLook("owl");
-  const recolour = useMemo(
-    () => owlColours(owl, feather, bag),
-    [owl, feather, bag]
-  );
-  const word = query.trim().toLowerCase();
-  const found = assets.filter(
-    (asset) =>
-      (tag === "All" || asset.tag === tag) &&
-      `${asset.name} ${asset.tag} ${asset.prompt}`.toLowerCase().includes(word)
-  );
-  const record = found.find(({ name }) => name === open) ?? found.at(0);
-  useEffect(() => {
-    if (record) {
-      change({ onShow: record.art });
-    }
-  }, [record]);
-  const isOwl = record?.name === "Courier owl";
-  const draw = ({ art }: Asset, scale: number, isPlain = false) => {
-    const isBird = art.sheet === "owls";
-    return (
-      <Sprite
-        cell={isBird ? 64 : 80}
-        recolour={isBird && !isPlain ? recolour : undefined}
-        row={isBird ? owl * 2 : art.row}
-        scale={scale}
-        sheet={art.sheet}
-      />
-    );
-  };
-  const isChanged = isOwl && (feather !== null || bag !== null);
-  const versions = [
-    ...(isOwl ? ["Source"] : []),
-    "Revision 1",
-    ...(isChanged ? ["Revision 2"] : []),
-  ];
-  const shown =
-    versions.find((name) => name === version) ?? versions.at(-1) ?? "";
-  const drawVersion = (name: string, scale: number) => {
-    if (!record) {
-      return null;
-    }
-    return name === "Source" ? (
-      <img alt="" height={64 * scale} src={ORIGINALS[owl]} width={64 * scale} />
-    ) : (
-      draw(record, scale, name === "Revision 1")
-    );
-  };
+  const outfit = useLook("outfit");
+  const isTouring = useArchiveTour();
+  // What the library does by itself is not read aloud.
+  const voice = isTouring ? "off" : "polite";
+  const asset = assets.at(open);
+  if (!asset) {
+    return null;
+  }
+  const found = new Set(matching(word));
+  const isDyed = asset.row === null && (feather !== null || outfit !== null);
+  const isOut = stage === "burning" || stage === "ash";
+  const told = {
+    Source: `You asked for “${asset.prompt}”.`,
+    "Revision 1": "Backdrop removed, every pixel on the grid.",
+    "Revision 2": isDyed
+      ? "Just as you dressed it at the workshop."
+      : `Then you said “${asset.edit}”.`,
+  }[PICTURES[picture] ?? "Source"];
+  const news = {
+    kept: told,
+    burning: "Into the fire it goes…",
+    ash: "Only ash. Or is it?",
+    back: "Back from the trash, with its prompt, Source and every Revision.",
+  }[stage];
   return (
-    <div className="surface library">
-      <header>
+    <div className="surface archive">
+      <label className="finder">
+        <Search aria-hidden="true" size={16} strokeWidth={2.5} />
         <Input
           aria-label="Search the library"
           onChange={(event) => {
-            setQuery(event.currentTarget.value);
+            search(event.currentTarget.value);
           }}
-          placeholder="Search assets"
+          placeholder="Search, for example gold"
           type="search"
-          value={query}
+          value={word}
         />
-        <ToggleGroup
-          aria-label="Tag"
-          onValueChange={([next]) => {
-            setTag(typeof next === "string" ? next : "All");
-          }}
-          value={[tag]}
-        >
-          {tags.map((name) => (
-            <ToggleGroupItem key={name} value={name}>
-              {name}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </header>
-      {record ? (
-        <div aria-live="polite" className="showcase">
-          <div className="vitrine" data-rarity={record.rarity}>
-            <div key={`${record.name}${shown}`}>{drawVersion(shown, 2)}</div>
-            {versions.length > 1 ? (
-              <ul aria-label="Versions">
-                {versions.map((name) => (
-                  <li key={name}>
-                    <button
-                      aria-label={name}
-                      aria-pressed={name === shown}
-                      onClick={() => {
-                        setVersion(name);
-                      }}
-                      type="button"
-                    >
-                      {drawVersion(name, 1)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-          <div className="plaque">
-            <h3>{record.name}</h3>
-            <b data-rarity={record.rarity}>{record.rarity}</b>
-            <p>“{record.prompt}”</p>
-            <dl>
-              <div>
-                <dt>Size</dt>
-                <dd className="data">{record.size}</dd>
-              </div>
-              <div>
-                <dt>Tag</dt>
-                <dd>{record.tag}</dd>
-              </div>
-              <div>
-                <dt>Version</dt>
-                <dd>{shown}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      ) : null}
-      <ul className="shelf">
-        {found.map((asset) => (
-          <li key={asset.name}>
+        <output aria-live="polite">
+          {found.size === assets.length
+            ? `${assets.length} assets`
+            : `${found.size} found`}
+        </output>
+      </label>
+      <ul aria-label="Assets" className="shelf">
+        {assets.map((item, index) => (
+          <li key={item.name}>
             <button
-              aria-label={asset.name}
-              aria-pressed={record === asset}
-              data-rarity={asset.rarity}
+              aria-label={item.name}
+              aria-pressed={index === open}
+              data-missing={!found.has(item)}
               onClick={() => {
-                setOpen(asset.name);
-                setVersion(null);
+                openAsset(index);
               }}
-              title={asset.name}
+              title={item.name}
               type="button"
             >
-              {draw(asset, 1)}
+              <Miniature asset={item} />
             </button>
           </li>
         ))}
-        {found.length === 0 ? (
-          <li className="empty">Nothing here has that word in it.</li>
-        ) : null}
       </ul>
+      <header aria-live={voice}>
+        <h3>{asset.name}</h3>
+        <p>
+          {asset.tag}, {asset.size}
+        </p>
+      </header>
+      <ol aria-label="Source and Revisions" className="life" data-out={isOut}>
+        {PICTURES.map((name, index) => (
+          <li key={name}>
+            <button
+              aria-pressed={index === picture}
+              disabled={isOut}
+              onClick={() => {
+                showPicture(index);
+              }}
+              type="button"
+            >
+              <span className="view" data-picture={index}>
+                <AssetPicture asset={asset} picture={index} />
+              </span>
+              <b>{name}</b>
+              <small>
+                {STEPS[index]}, {asset.days[index]}
+              </small>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p aria-live={voice} className="told" data-stage={stage}>
+        {news}
+      </p>
+      <Button
+        aria-disabled={isOut}
+        data-auto={isTouring && stage === "burning"}
+        onClick={() => {
+          throwIn();
+        }}
+      >
+        <Flame aria-hidden="true" />
+        {stage === "back" ? "Try again" : "Throw it in the fire"}
+      </Button>
     </div>
   );
 }

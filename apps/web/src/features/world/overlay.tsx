@@ -4,7 +4,7 @@ import { drawMap, placeAt } from "./atlas";
 import { beats } from "./beats";
 import { here, isLive, mapTarget, travel, useLook } from "./choices";
 import { Chrome } from "./frame";
-import { Dock, Satchel, Tracker, UnitFrame } from "./hud";
+import { Dock, Tracker, UnitFrame } from "./hud";
 import { useShared } from "./state";
 import { useMap } from "./use-map";
 import { WorldMap } from "./world-map";
@@ -24,7 +24,7 @@ function MiniMap() {
   return <canvas aria-hidden="true" height={88} ref={canvas} width={88} />;
 }
 
-/** Past the magic, the road needs the screen: the kit folds into a bag. */
+/** Past the magic, the road needs the screen: the kit is put away. */
 const FOLDED = new Set(["library", "batch", "export"]);
 
 /** The game's own HUD: a bare map first, then the kit made on the way. */
@@ -64,7 +64,6 @@ export function Overlay() {
       {isShow ? <UnitFrame /> : null}
       {isShow && current !== "effects" ? <Tracker /> : null}
       {isShow ? <Dock /> : null}
-      {hasKit && isFolded ? <Satchel /> : null}
       <WorldMap />
     </div>
   );

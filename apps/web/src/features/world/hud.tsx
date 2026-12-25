@@ -7,21 +7,23 @@ import {
   useStaticMotion,
 } from "@/features/product/ui/motion/motion-control";
 
+import { CharacterWindow } from "./character";
 import {
   casts,
   change,
   cue,
-  drink,
   here,
   mapTarget,
   lit,
-  manaAt,
   play,
   reached,
-  travel,
+  SPELLS,
 } from "./choices";
 import { Chrome } from "./frame";
-import { Inventory } from "./inventory";
+import { BRIM, levelAt, numbersOf, pointsLeft, talentsLeft } from "./hero";
+import { hero, refused, road } from "./hero-state";
+import { Face, Sweep } from "./living";
+import { COST, drink, manaAt, manaShare } from "./mana";
 import { needs, orderOf } from "./panels/plan";
 import { useShared } from "./state";
 
@@ -30,7 +32,7 @@ export const parts = [
   { id: "map", name: "Map frame", size: "112 × 112" },
   { id: "unit", name: "Hero frame", size: "173 × 59" },
   { id: "tracker", name: "Quest list", size: "9-slice" },
-  { id: "bag", name: "Inventory", size: "9-slice" },
+  { id: "bag", name: "Character window", size: "9-slice" },
   { id: "life", name: "Life orb", size: "76 × 76" },
   { id: "bar", name: "Action bar", size: "3-slice" },
   { id: "slots", name: "Skill slots", size: "36 × 36" },
@@ -42,6 +44,10 @@ export const spells = [
   { name: "Briar maw", icon: "briar" },
   { name: "Tidal surge", icon: "tide" },
   { name: "Soul reaper", icon: "reaper" },
+  { name: "Meteor fall", icon: "meteor" },
+  { name: "Ice lotus", icon: "lotus" },
+  { name: "Clock rift", icon: "rift" },
+  { name: "Moth storm", icon: "moth" },
 ] as const;
 
 const LIQUIDS = {
@@ -111,16 +117,28 @@ interface SlotProps {
   name: string;
   label?: string;
   since?: number | undefined;
+  span?: number;
   isOn?: boolean;
+  /** Points that wait behind this button. */
+  count?: number;
   onPress: () => void;
 }
 
-function Slot({ icon, name, label, since = 0, isOn, onPress }: SlotProps) {
+function Slot({
+  icon,
+  name,
+  label,
+  since = 0,
+  span = 0,
+  isOn,
+  count = 0,
+  onPress,
+}: SlotProps) {
   const isStill = useStaticMotion();
   return (
     <li data-icon={icon} data-key={label}>
       <button
-        aria-label={name}
+        aria-label={count > 0 ? `${name}, ${count} points left` : name}
         aria-pressed={isOn}
         onClick={onPress}
         type="button"
@@ -132,9 +150,10 @@ function Slot({ icon, name, label, since = 0, isOn, onPress }: SlotProps) {
           src={`/art/world/hud/icon-${icon}.webp`}
           width={56}
         />
-        {since > 0 && !isStill ? (
-          <span className="cooling" key={since} />
+        {since > 0 && span > 0 && !isStill ? (
+          <Sweep key={since} since={since} span={span} />
         ) : null}
+        {count > 0 ? <b className="slot-count">{count}</b> : null}
       </button>
       <span aria-hidden="true" className="slot-name">
         {name}
@@ -164,7 +183,7 @@ function useKeys() {
         isArmed.current = false;
       }
       const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
-      const spell = ["1", "2", "3", "4"].indexOf(key);
+      const spell = "12345678".split("").indexOf(key);
       if (isArmed.current && !isTyping && !hasModifier && spell !== -1) {
         press(spell);
       }
@@ -182,7 +201,7 @@ function useKeys() {
 /** Name of the spell on its way, above the bar. */
 function CastBar() {
   const since = useShared(casts, (state) => state);
-  const last = Math.max(...since.slice(0, spells.length));
+  const last = Math.max(...since.slice(0, SPELLS));
   const spell = spells.at(since.indexOf(last));
   if (last <= 0 || !spell) {
     return null;
@@ -196,24 +215,23 @@ function CastBar() {
   );
 }
 
-/** What is left of the HUD on the open road: the bag, under the map. */
-export function Satchel() {
-  const isOpen = useShared(play, (state) => state.bag) ?? false;
-  return (
-    <section aria-label="Road bag" className="satchel">
-      <ul aria-label="Satchel" className="tray-slots">
-        <Slot
-          icon="bag"
-          isOn={isOpen}
-          name="Inventory"
-          onPress={() => {
-            change({ bag: !isOpen });
-          }}
-        />
-      </ul>
-      {isOpen ? <Inventory /> : null}
-    </section>
-  );
+/** A press that came too early shakes its slot. */
+function useRefusal(root: RefObject<HTMLElement | null>) {
+  const isStill = useStaticMotion();
+  useEffect(() => {
+    const subscription = refused.subscribe(({ spell }) => {
+      const slot = root.current?.querySelectorAll(".tray-spells li")[spell];
+      if (!isStill) {
+        slot?.animate(
+          [0, -4, 4, -4, 2, 0].map((x) => ({ translate: `${x}px 0` })),
+          { duration: 260, easing: "steps(6)" }
+        );
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [root, isStill]);
 }
 
 /** The action bar with its two orbs, while there is magic to cast. */
@@ -224,27 +242,43 @@ export function Dock() {
   const isStill = useStaticMotion();
   const spell = useShared(play, (state) => state.spell);
   const since = useShared(casts, (state) => state);
-  const road = useShared(travel, (state) => Math.round(state * 20) / 20);
+  const wizard = useShared(hero, (state) => state);
+  const walked = useShared(road, (state) => state);
   const isAtHud = useShared(here, (state) => state === "hud");
   const isOpen = useShared(play, (state) => state.bag) ?? isAtHud;
   const born = useRef(0);
+  /** Levels the liquid is on its way to, so it never jumps. */
+  const shown = useRef({ life: 0, mana: 0 });
   const arm = useKeys();
+  useRefusal(root);
+  const { level, share } = levelAt(walked, wizard.earned);
+  const numbers = numbersOf(wizard);
   const paint = (time: number) => {
     if (born.current === 0) {
       born.current = time;
     }
     // Both vessels fill up as the bar arrives.
-    const filled = isStill ? 1 : Math.min(1, (time - born.current - 500) / 900);
-    const level = Math.max(0, filled) * (manaAt(performance.now()) / 100);
+    const filled = isStill
+      ? 1
+      : Math.min(1, Math.max(0, (time - born.current - 500) / 900));
+    const now = performance.now();
+    const target = {
+      life: filled * Math.min(1, numbers.life / BRIM.life),
+      mana: filled * manaShare(now),
+    };
+    const pull = isStill ? 1 : 0.12;
+    shown.current.life += (target.life - shown.current.life) * pull;
+    shown.current.mana += (target.mana - shown.current.mana) * pull;
     const lifeContext = life.current?.getContext("2d");
     const manaContext = mana.current?.getContext("2d");
     if (lifeContext && manaContext) {
-      pour(lifeContext, LIQUIDS.life, Math.max(0, filled) * 0.86, time);
-      pour(manaContext, LIQUIDS.mana, level * 0.92, time + 900);
+      pour(lifeContext, LIQUIDS.life, shown.current.life * 0.94, time);
+      pour(manaContext, LIQUIDS.mana, shown.current.mana * 0.94, time + 900);
     }
-    root.current
-      ?.closest<HTMLElement>(".overlay")
-      ?.style.setProperty("--mana", level.toFixed(3));
+    root.current?.toggleAttribute("data-dry", manaAt(now) < COST);
+    const { style } = root.current?.closest<HTMLElement>(".overlay") ?? {};
+    style?.setProperty("--life", shown.current.life.toFixed(3));
+    style?.setProperty("--mana", shown.current.mana.toFixed(3));
   };
   useFrameLoop(
     (time) => {
@@ -265,7 +299,7 @@ export function Dock() {
       onClickCapture={arm}
       ref={root}
     >
-      {isOpen ? <Inventory /> : null}
+      {isOpen ? <CharacterWindow /> : null}
       <CastBar />
       <Orb canvas={life} part="life" />
       <div className="tray" data-part="bar">
@@ -273,9 +307,12 @@ export function Dock() {
         <i
           aria-hidden="true"
           className="road-bar"
-          style={{ scale: `${road / 15} 1` }}
+          key={level}
+          style={{
+            clipPath: `inset(0 ${((1 - share) * 100).toFixed(1)}% 0 0)`,
+          }}
         />
-        <ul aria-label="Action bar" data-part="slots">
+        <ul aria-label="Action bar" className="tray-spells" data-part="slots">
           {spells.map(({ name, icon }, index) => (
             <Slot
               icon={icon}
@@ -287,15 +324,19 @@ export function Dock() {
                 press(index);
               }}
               since={since[index]}
+              span={numbers.cooldown}
             />
           ))}
+        </ul>
+        <ul aria-label="Belt" className="tray-belt">
           <Slot
             icon="potion"
             name="Mana potion"
             onPress={() => {
               drink(performance.now());
             }}
-            since={since[4]}
+            since={since[SPELLS]}
+            span={numbers.cooldown}
           />
           <Slot
             icon="owl"
@@ -312,9 +353,14 @@ export function Dock() {
             }}
           />
           <Slot
+            count={
+              isOpen
+                ? 0
+                : pointsLeft(wizard, level) + talentsLeft(wizard, level)
+            }
             icon="bag"
             isOn={isOpen}
-            name="Inventory"
+            name="Character window"
             onPress={() => {
               change({ bag: !isOpen });
             }}
@@ -326,23 +372,42 @@ export function Dock() {
   );
 }
 
+/** What the wizard drank, each with the time it has left. */
+function Buffs() {
+  const buffs = useShared(hero, (state) => state.buffs);
+  return (
+    <ul className="buffs">
+      {buffs.map(({ item, from, until }) => (
+        <li key={`${item}${from}`}>
+          <Chrome part="slot" />
+          <img
+            alt=""
+            height={56}
+            src={`/art/world/items/${item}.webp`}
+            width={56}
+          />
+          <Sweep isFalling since={from} span={until - from} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function UnitFrame() {
-  const level = useShared(reached, (state) => state + 1);
+  const wizard = useShared(hero, (state) => state);
+  const walked = useShared(road, (state) => state);
+  const { level } = levelAt(walked, wizard.earned);
+  const { life } = numbersOf(wizard);
   return (
     <div aria-hidden="true" className="unit" data-part="unit">
-      <img
-        alt=""
-        className="unit-face"
-        height={96}
-        src="/art/world/portrait.webp"
-        width={96}
-      />
+      <Face />
       <i className="unit-life" />
       <i className="unit-mana" />
       <Chrome part="unit" />
       <span>Old wizard</span>
-      <strong>86 / 100</strong>
-      <b>{level}</b>
+      <strong>{life}</strong>
+      <b key={level}>{level}</b>
+      <Buffs />
     </div>
   );
 }

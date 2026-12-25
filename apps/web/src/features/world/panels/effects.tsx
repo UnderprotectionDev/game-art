@@ -13,8 +13,9 @@ import {
 
 import { change, play } from "../choices";
 import { spells } from "../hud";
-import { fringed, loadImage } from "../images";
+import { loadImage } from "../images";
 import type { Picture } from "../images";
+import { fringed } from "../repaint";
 import { spellFrame, VFX, VFX_FRAMES } from "../scene";
 import { useShared } from "../state";
 

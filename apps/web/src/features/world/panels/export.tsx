@@ -4,61 +4,98 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { Check, File, Folder, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 
-import { change, play } from "../choices";
+import { here } from "../choices";
+import { delivery, FORMATS, plumage, taps } from "../engine-state";
+import type { Format } from "../engine-state";
+import { HarbourPad } from "../harbour-pad";
+import { Owl, usePlumage } from "../owl";
+import { useShared } from "../state";
+import { pixelSize } from "../use-walk";
 
-const formats = [
-  {
-    name: "PNG",
+const formats: Record<
+  Format,
+  { folder: string; files: string[]; note: string }
+> = {
+  PNG: {
     folder: "academy/",
     files: ["courier-owl.png", "astronomer.png", "cauldron.png"],
-    note: "Transparent, at the exact size",
+    note: "One picture, exact size",
   },
-  {
-    name: "Sheet",
+  Sheet: {
     folder: "academy/sheets/",
     files: ["courier-owl-fly.png", "courier-owl-fly.json"],
-    note: "8 frames with their positions",
+    note: "12 frames, with positions",
   },
-  {
-    name: "Godot 4",
+  "Godot 4": {
     folder: "academy/godot/",
     files: ["courier_owl.tres", "academy_tiles.tres", "courier-owl-fly.png"],
-    note: "SpriteFrames and TileSet, ready to open",
+    note: "SpriteFrames and TileSet",
   },
-  {
-    name: "Aseprite",
+  Aseprite: {
     folder: "academy/aseprite/",
     files: ["courier-owl.aseprite"],
-    note: "Layers and frames stay editable",
+    note: "Two named, timed clips",
   },
-];
+};
 
-/** Every delivery runs along the shelves. */
-function send() {
-  change({ sent: play.state.sent + 1 });
+/** Clicks on the harbour; the scene knows who stands there. */
+function useTaps() {
+  useEffect(() => {
+    const tap = ({ clientX, clientY, target }: MouseEvent) => {
+      const isSky =
+        here.state === "export" &&
+        target instanceof Element &&
+        target.closest(".walk") !== null &&
+        target.closest("a, button, .panel, .gateway") === null;
+      if (isSky) {
+        const size = pixelSize();
+        taps.push([clientX / size, clientY / size]);
+      }
+    };
+    window.addEventListener("click", tap);
+    return () => {
+      window.removeEventListener("click", tap);
+    };
+  }, []);
 }
 
 /** What leaves the app: the folder, then the receipt. */
 export function Export() {
-  const [format, setFormat] = useState("Godot 4");
-  // The owl changed colour on the road, so its delivered copy is behind.
-  const [isFresh, setIsFresh] = useState(false);
-  const current = formats.find(({ name }) => name === format) ?? formats[0];
+  const root = useRef<HTMLDivElement>(null);
+  const { format, newest, delivered } = useShared(delivery, (state) => state);
+  const isFresh = newest === delivered;
+  const { folder, files, note } = formats[format];
+  const latest = plumage(newest, usePlumage());
+
+  /** The art leaves through the upper edge of the panel, towards the pier. */
+  const send = (next: { format?: Format; delivered?: number }) => {
+    const box = root.current?.getBoundingClientRect();
+    const size = pixelSize();
+    delivery.setState((state) => ({
+      ...state,
+      ...next,
+      sent: state.sent + 1,
+      from: box ? [(box.left + box.width * 0.35) / size, box.top / size] : null,
+    }));
+  };
+  useTaps();
+
   return (
-    <div className="surface parcel">
+    <div className="surface parcel" ref={root}>
+      <HarbourPad />
       <ToggleGroup
         aria-label="Export format"
         onValueChange={([next]) => {
-          if (typeof next === "string") {
-            setFormat(next);
-            send();
+          const chosen = FORMATS.find((name) => name === next);
+          if (chosen) {
+            send({ format: chosen });
           }
         }}
         value={[format]}
       >
-        {formats.map(({ name }) => (
+        {FORMATS.map((name) => (
           <ToggleGroupItem key={name} value={name}>
             {name}
           </ToggleGroupItem>
@@ -67,10 +104,10 @@ export function Export() {
       <div aria-live="polite" className="well files">
         <p>
           <Folder aria-hidden="true" size={16} />
-          {current?.folder}
+          {folder}
         </p>
-        <ul key={current?.name}>
-          {current?.files.map((file, index) => (
+        <ul key={format}>
+          {files.map((file, index) => (
             <li key={file}>
               <File aria-hidden="true" size={16} />
               {file}
@@ -80,22 +117,31 @@ export function Export() {
         </ul>
       </div>
       <div className="turns-row">
+        <span className="newest" key={newest}>
+          <Owl {...latest} scale={1} />
+        </span>
         <p className={isFresh ? "receipt" : "receipt is-stale"}>
           {isFresh ? (
             <Check aria-hidden="true" size={16} strokeWidth={3} />
           ) : (
             <TriangleAlert aria-hidden="true" size={16} />
           )}
-          {isFresh ? current?.note : "The owl has a newer revision"}
+          {isFresh ? note : "Newer owl"}
         </p>
         <Button
           onClick={() => {
-            setIsFresh(!isFresh);
-            send();
+            if (isFresh) {
+              delivery.setState((state) => ({
+                ...state,
+                newest: state.newest + 1,
+              }));
+            } else {
+              send({ delivered: newest });
+            }
           }}
           variant="secondary"
         >
-          {isFresh ? "Change the owl again" : "Deliver again"}
+          {isFresh ? "Change the owl" : "Deliver again"}
         </Button>
       </div>
     </div>

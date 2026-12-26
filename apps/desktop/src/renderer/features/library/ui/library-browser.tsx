@@ -1320,11 +1320,7 @@ function CatalogRecovery({
 }) {
   const journal = useQuery(
     jobs
-      ? jobs.list.queryOptions({
-          input: { projectId },
-          retry: false,
-          networkMode: "always",
-        })
+      ? jobListOptions(jobs, projectId)
       : { queryKey: ["catalog-recovery", "no-journal"], queryFn: skipToken }
   );
   let detail = "Reading the reconciled job journal";

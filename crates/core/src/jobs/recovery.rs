@@ -10,15 +10,18 @@ pub(super) fn cancel_waiting(job: &mut GenerationJob) {
     }
 }
 
-pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<(), JobError> {
-    for mut job in journal.list(project)?.jobs {
+pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<Vec<Uuid>, JobError> {
+    let jobs = journal.list(project)?.jobs;
+    let mut recovered_ids = Vec::with_capacity(jobs.len());
+    for mut job in jobs {
         let before = job.clone();
         reconcile_job(&mut job, project, false, true)?;
         if before != job {
             journal.save(project, &job)?;
         }
+        recovered_ids.push(job.id);
     }
-    Ok(())
+    Ok(recovered_ids)
 }
 
 /// Opening closes each unverifiable attempt on its own. Later calls accept only

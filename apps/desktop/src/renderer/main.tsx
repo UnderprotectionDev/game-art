@@ -108,6 +108,7 @@ import {
   chooseImportPng,
   chooseExportPng,
   chooseExportDestination,
+  chooseGodotRoot,
   forgetRecentProject,
   recentProjects,
   selectProjectFolder,
@@ -555,6 +556,7 @@ function OpenWorkspace({
             entry={exportSelection.entry}
             intent={exportSelection.request.intent}
             chooseDestination={chooseExportDestination}
+            chooseGodotRoot={chooseGodotRoot}
             showInFolder={showExportInFolder}
             onBack={() => {
               setExportRequest(undefined);

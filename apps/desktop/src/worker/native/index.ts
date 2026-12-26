@@ -50,6 +50,9 @@ import {
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
+  godotTargetResultSchema,
+  godotDeliveryPlanResultSchema,
+  godotDeliveryResultSchema,
   writePngResultSchema,
   preparePngResultSchema,
   exportHistoryResultSchema,
@@ -256,6 +259,10 @@ export const loadCore = (directory: string, appData: string) => {
       "getExportReceipt",
       "getExportSaveFolder",
       "checkExportDestination",
+      "getGodotTarget",
+      "saveGodotTarget",
+      "planGodotDelivery",
+      "deliverToGodot",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -346,6 +353,10 @@ export const loadCore = (directory: string, appData: string) => {
     getExportReceipt,
     getExportSaveFolder,
     checkExportDestination,
+    getGodotTarget,
+    saveGodotTarget,
+    planGodotDelivery,
+    deliverToGodot,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -745,6 +756,26 @@ export const loadCore = (directory: string, appData: string) => {
         decode(
           await checkExportDestination(JSON.stringify({ projectId }), file)
         )
+      );
+    },
+    async godotTarget({ projectId }: ProjectAssetsInput) {
+      return godotTargetResultSchema.parse(
+        decode(await getGodotTarget(JSON.stringify({ projectId })))
+      );
+    },
+    async saveGodotTarget({ projectId }: ProjectAssetsInput, root: string) {
+      return godotTargetResultSchema.parse(
+        decode(await saveGodotTarget(JSON.stringify({ projectId }), root))
+      );
+    },
+    async planGodotDelivery(input: WritePngInput) {
+      return godotDeliveryPlanResultSchema.parse(
+        decode(await planGodotDelivery(JSON.stringify(input)))
+      );
+    },
+    async deliverToGodot(input: WritePngInput) {
+      return godotDeliveryResultSchema.parse(
+        decode(await deliverToGodot(JSON.stringify(input)))
       );
     },
     async writeExportPng(

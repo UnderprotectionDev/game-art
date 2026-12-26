@@ -1248,7 +1248,7 @@
   line-height: 18px;
 }
 .export-rail
-  :is(.export-save, .export-receipt-placeholder, .export-history)
+  :is(.export-save, .export-receipt-placeholder, .export-history, .export-godot)
   h2 {
   font: 600 13px/16px var(--font-sans);
   letter-spacing: 0.06em;
@@ -1844,4 +1844,31 @@
   .export-zoom-divider {
     display: none;
   }
+}
+
+.export-godot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.export-godot > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.export-godot p {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--color-workbench-label-text);
+}
+.export-godot p[role="alert"] {
+  color: var(--color-workbench-danger-light);
+}
+.export-godot-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }

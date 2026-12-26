@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[node name="DeliveryProof" type="Node2D"]
+
+[node name="DeliveredSprite" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(220, 160)
+scale = Vector2(6, 6)

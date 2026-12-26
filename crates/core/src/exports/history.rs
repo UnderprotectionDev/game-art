@@ -85,7 +85,7 @@ pub enum ExportHistoryError {
 }
 
 pub struct ExportHistory {
-    project: Arc<OwnedProject>,
+    pub(super) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_export_history(
@@ -139,7 +139,7 @@ pub(super) fn match_inspected_file(
 }
 
 impl ExportHistory {
-    fn access<T>(
+    pub(super) fn access<T>(
         &self,
         read: impl FnOnce(ExportReceiptScan) -> T,
     ) -> Result<T, ExportHistoryError> {
@@ -228,7 +228,10 @@ impl ExportHistory {
         fallback_folders: &[PathBuf],
     ) -> Result<Option<ExportSaveFolder>, ExportHistoryError> {
         let latest = match self.access(|view| view.receipts) {
-            Ok(records) => records.into_iter().next().map(|record| record.receipt.path),
+            Ok(records) => records
+                .into_iter()
+                .map(|record| record.receipt.path)
+                .find(|path| !super::godot::is_delivery(path)),
             Err(ExportHistoryError::HistoryUnavailable) => None,
             Err(error) => return Err(error),
         };

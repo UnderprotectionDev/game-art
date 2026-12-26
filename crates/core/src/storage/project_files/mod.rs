@@ -12,6 +12,9 @@ pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags}
 mod library_notes;
 pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_results};
 
+mod godot_target;
+pub(crate) use godot_target::{get_godot_root, save_godot_root};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 

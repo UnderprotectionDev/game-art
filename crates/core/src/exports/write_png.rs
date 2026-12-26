@@ -106,8 +106,8 @@ pub struct PreparedPng {
 }
 
 pub struct PngExport {
-    project: Arc<OwnedProject>,
-    revision_id: Uuid,
+    pub(super) project: Arc<OwnedProject>,
+    pub(super) revision_id: Uuid,
 }
 
 pub fn prepare_png_export(
@@ -138,7 +138,7 @@ impl PngExport {
         })
     }
 
-    fn revision(&self) -> Result<project_files::ExportRevision, PngExportError> {
+    pub(super) fn revision(&self) -> Result<project_files::ExportRevision, PngExportError> {
         let token = &self.project.cancellation;
         ensure_open(token)?;
         let revision =
@@ -185,7 +185,7 @@ impl PngExport {
         self.finish_write(content, &destination, confirmed_version)
     }
 
-    fn finish_write(
+    pub(super) fn finish_write(
         &self,
         content: project_files::ExportRevision,
         destination: &Path,

@@ -4697,6 +4697,7 @@ mod publication_tests {
 
 pub(crate) struct ExportRevision {
     pub(crate) revision: RevisionReference,
+    pub(crate) asset_name: Option<String>,
     pub(crate) source_size: crate::exports::ExportDimensions,
     pub(crate) target_size: Option<crate::exports::ExportDimensions>,
     pub(crate) approved_size: crate::exports::ExportDimensions,
@@ -4773,6 +4774,8 @@ pub(crate) fn export_revision(
     let palette = effective_palette_lock(steps.map(Rc::as_ref));
 
     Ok(ExportRevision {
+        asset_name: super::library_notes::changed_asset_name(folder, revision.asset_id)
+            .or_else(|| record.asset_name.clone()),
         revision,
         source_size: ExportDimensions {
             width: source.width,

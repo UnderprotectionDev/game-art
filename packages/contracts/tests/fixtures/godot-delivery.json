@@ -1,0 +1,63 @@
+{
+  "targets": [
+    { "status": "unset" },
+    {
+      "status": "ready",
+      "root": "/games/knight",
+      "deliveryFolder": "/games/knight/gameartcraft",
+      "resFolder": "res://gameartcraft",
+      "godotVersion": "4.8",
+      "tested": true
+    },
+    {
+      "status": "ready",
+      "root": "/games/knight",
+      "deliveryFolder": "/games/knight/gameartcraft",
+      "resFolder": "res://gameartcraft",
+      "godotVersion": null,
+      "tested": false
+    },
+    {
+      "status": "unavailable",
+      "root": "/games/knight",
+      "reason": "GODOT_ROOT_MISSING"
+    }
+  ],
+  "plans": [
+    {
+      "path": "/games/knight/gameartcraft/knight.png",
+      "resPath": "res://gameartcraft/knight.png",
+      "state": { "kind": "new" }
+    },
+    {
+      "path": "/games/knight/gameartcraft/knight.png",
+      "resPath": "res://gameartcraft/knight.png",
+      "state": {
+        "kind": "delivered",
+        "exportId": "019b56f0-0000-4000-8000-000000000001",
+        "revisionId": "019b56f0-0000-4000-8000-000000000002"
+      }
+    }
+  ],
+  "targetErrors": [
+    "PROJECT_REQUIRED",
+    "GODOT_ROOT_REQUIRED",
+    "GODOT_ROOT_MISSING",
+    "GODOT_ROOT_NOT_WRITABLE",
+    "NOT_GODOT_PROJECT",
+    "UNSUPPORTED_GODOT_VERSION",
+    "GODOT_ROOT_INSIDE_PROJECT",
+    "DELIVERY_FOLDER_CONFLICT",
+    "DELIVERY_FOLDER_IGNORED",
+    "WORKING_FILES_EXPOSED",
+    "TARGET_UNREADABLE",
+    "TARGET_NOT_SAVED"
+  ],
+  "deliveryErrors": [
+    "GODOT_ROOT_MISSING",
+    "ALREADY_DELIVERED",
+    "FILE_OCCUPIED",
+    "RECEIPT_UNCERTAIN",
+    "VALIDATION_FAILED"
+  ]
+}

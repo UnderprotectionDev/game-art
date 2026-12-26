@@ -28,6 +28,7 @@ export interface WorkspaceProps {
   chooseDestination: (
     input: ExportDestinationInput
   ) => Promise<ExportDestination | null>;
+  chooseGodotRoot: () => Promise<string | null>;
   showInFolder: (input: ExportReceiptInput) => Promise<boolean>;
   onBack: () => void;
   onViewRevision: (entry: RevisionEntry) => void;
@@ -91,7 +92,7 @@ export function writePngOptions(
   } as const;
 }
 
-function errorCode(error: unknown): unknown {
+export function errorCode(error: unknown): unknown {
   return error instanceof ORPCError ? error.code : undefined;
 }
 

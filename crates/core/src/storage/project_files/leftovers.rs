@@ -9,6 +9,7 @@ use uuid::Uuid;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const MANIFEST: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"id\": \"";
 const STYLE_PROFILE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"styleProfile\": {";
+const GODOT_TARGET: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"godotRoot\": \"";
 const PALETTE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"palette\": {";
 const TAGS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"assetId\": \"";
 const RECORD: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"resultId\": \"";
@@ -37,6 +38,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         TempName {
             prefix: ".style-profile-",
             shape: TempShape::File(&[STYLE_PROFILE]),
+        },
+    ),
+    (
+        "",
+        TempName {
+            prefix: ".godot-target-",
+            shape: TempShape::File(&[GODOT_TARGET]),
         },
     ),
     (

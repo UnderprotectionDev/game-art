@@ -1781,6 +1781,80 @@ pub fn write_export_png(
     }))
 }
 
+pub enum GodotTask {
+    Target(ProjectAssetsInput),
+    SaveTarget(ProjectAssetsInput, PathBuf),
+    Plan(exports::WritePngInput),
+    Deliver(exports::WritePngInput),
+}
+
+impl Task for GodotTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project_id = match self {
+            Self::Target(input) | Self::SaveTarget(input, _) => input.project_id,
+            Self::Plan(input) | Self::Deliver(input) => input.project_id,
+        };
+        let godot = with_projects(|projects| exports::prepare_godot(projects, project_id))?;
+        match self {
+            Self::Target(_) => serde_json::to_string(&godot.and_then(|godot| godot.target())),
+            Self::SaveTarget(_, root) => {
+                serde_json::to_string(&godot.and_then(|godot| godot.save_target(root)))
+            }
+            Self::Plan(input) => serde_json::to_string(
+                &godot
+                    .map_err(exports::GodotDeliveryError::from)
+                    .and_then(|godot| godot.plan(input.revision_id)),
+            ),
+            Self::Deliver(input) => serde_json::to_string(
+                &godot
+                    .map_err(exports::GodotDeliveryError::from)
+                    .and_then(|godot| godot.deliver(input.revision_id)),
+            ),
+        }
+        .map_err(|_| Error::from_reason("Godot delivery encoding failed"))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
+}
+
+fn godot_input_error(_: serde_json::Error) -> Error {
+    Error::from_reason("Invalid Godot delivery input")
+}
+
+#[napi]
+pub fn get_godot_target(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Target(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn save_godot_target(input: String, root: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::SaveTarget(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+        PathBuf::from(root),
+    )))
+}
+
+#[napi]
+pub fn plan_godot_delivery(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Plan(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn deliver_to_godot(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Deliver(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
 pub struct ApproveCandidate(assets::ApprovalInput);
 impl Task for ApproveCandidate {
     type Output = std::result::Result<assets::Approval, assets::ApprovalError>;

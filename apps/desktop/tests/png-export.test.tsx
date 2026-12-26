@@ -35,6 +35,17 @@ import {
 type Commands = ContractRouterClient<typeof contract>;
 const png = "data:image/png;base64,ZmFrZQ==";
 
+function godotCommands() {
+  return {
+    godotTarget: vi
+      .fn<Commands["exports"]["godotTarget"]>()
+      .mockResolvedValue({ status: "unset" }),
+    saveGodotTarget: vi.fn<Commands["exports"]["saveGodotTarget"]>(),
+    planGodotDelivery: vi.fn<Commands["exports"]["planGodotDelivery"]>(),
+    deliverToGodot: vi.fn<Commands["exports"]["deliverToGodot"]>(),
+  };
+}
+
 function revision(id: string, active: boolean): RevisionEntry {
   return {
     resultId: id,
@@ -158,7 +169,13 @@ function setup(
           { ...entry, correctionParent: fixture.result.revision },
         ];
   const orpc = createTanstackQueryUtils({
-    exports: { list, writePng, openWrittenPng, preparePng },
+    exports: {
+      list,
+      writePng,
+      openWrittenPng,
+      preparePng,
+      ...godotCommands(),
+    },
     assets: { approvedRevisionPreview },
   });
   const user = userEvent.setup();
@@ -175,6 +192,7 @@ function setup(
       generationRecords,
     },
     showInFolder,
+    chooseGodotRoot: async () => await Promise.resolve(null),
     chooseDestination,
     onBack: () => {},
     onViewRevision: () => {},

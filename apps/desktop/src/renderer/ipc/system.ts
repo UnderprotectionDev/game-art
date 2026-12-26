@@ -19,6 +19,7 @@ declare global {
       ) => Promise<unknown>;
       showExportInFolder: (input: ExportReceiptInput) => Promise<boolean>;
       chooseExportPng: () => Promise<string | null>;
+      chooseGodotRoot: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
       dropImportPng: (file: File) => Promise<string | null>;
       showProjectFolder: () => Promise<boolean>;
@@ -100,6 +101,10 @@ export async function showExportInFolder(input: ExportReceiptInput) {
 
 export async function chooseExportPng() {
   return await window.gameArtCraftDesktop.chooseExportPng();
+}
+
+export async function chooseGodotRoot() {
+  return await window.gameArtCraftDesktop.chooseGodotRoot();
 }
 
 /** Main shows it only while the user is in another app. */

@@ -33,7 +33,14 @@ export type Lens = "Image" | "Alpha" | "Blocks" | "Palette";
 export interface ExportQueries {
   exports: Pick<
     CoreQueryUtils["exports"],
-    "list" | "preparePng" | "writePng" | "openWrittenPng"
+    | "list"
+    | "preparePng"
+    | "writePng"
+    | "openWrittenPng"
+    | "godotTarget"
+    | "saveGodotTarget"
+    | "planGodotDelivery"
+    | "deliverToGodot"
   >;
   assets: Pick<CoreQueryUtils["assets"], "approvedRevisionPreview">;
 }

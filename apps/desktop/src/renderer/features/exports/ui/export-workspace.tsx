@@ -39,6 +39,7 @@ import {
   ReceiptRail,
 } from "./export-rail";
 import type { RailTone } from "./export-rail";
+import { GodotDeliverySection, useGodotResPath } from "./godot-delivery";
 
 interface SurfaceProps {
   props: WorkspaceProps;
@@ -398,6 +399,11 @@ function RailDetails({
   onRevision,
 }: SurfaceProps & { onRevision: (id: string) => void }) {
   const { receipt, comparison } = flow;
+  const resPath = useGodotResPath(
+    props.orpc.exports,
+    props.project.id,
+    receipt?.receipt.path
+  );
   const path = (receipt ?? comparison)?.receipt.path;
   const draft = comparison && {
     description: `${media.revision} · ${sizeLabel(props.entry.revisionResult)}`,
@@ -430,6 +436,7 @@ function RailDetails({
         reopened={flow.file.opened !== undefined}
         matchesBytes={flow.file.opened?.matchesWrittenPng === true}
         replacementId={flow.replacementId}
+        resPath={resPath}
       />
     );
   }
@@ -451,20 +458,35 @@ function RailDetails({
     );
   }
   return (
-    <PrepareRail
-      entry={props.entry}
-      name={assetDisplayName(props.entry)}
-      frame={media.frame}
-      preparation={media.preparation}
-      revision={media.revision}
-      revisions={revisions}
-      onRevision={onRevision}
-      writing={flow.writing}
-      error={flow.error}
-      verificationFailed={flow.verificationFailed}
-      busy={flow.busy}
-      onRetry={media.problem ? media.retry : undefined}
-    />
+    <>
+      <PrepareRail
+        entry={props.entry}
+        name={assetDisplayName(props.entry)}
+        frame={media.frame}
+        preparation={media.preparation}
+        revision={media.revision}
+        revisions={revisions}
+        onRevision={onRevision}
+        writing={flow.writing}
+        error={flow.error}
+        verificationFailed={flow.verificationFailed}
+        busy={flow.busy}
+        onRetry={media.problem ? media.retry : undefined}
+      />
+      <GodotDeliverySection
+        exports={props.orpc.exports}
+        input={{
+          projectId: props.project.id,
+          revisionId: props.entry.approvedRevision.revisionId,
+        }}
+        revision={media.revision}
+        chooseGodotRoot={props.chooseGodotRoot}
+        disabled={flow.busy || !media.ready}
+        onDelivered={(exportId) => {
+          flow.navigate({ kind: "receipt", exportId });
+        }}
+      />
+    </>
   );
 }
 

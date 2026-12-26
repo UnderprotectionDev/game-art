@@ -6,16 +6,19 @@ const DISPLAY_CHUNKS: [&[u8; 4]; 8] = [
 
 /// Removes the chunks that make a viewer recolor or rotate the stored samples.
 /// Everything from the first incomplete chunk on is copied as it is.
-pub fn png_display_bytes(bytes: Vec<u8>) -> Vec<u8> {
-    let Some(mut remaining) = bytes.strip_prefix(PNG_SIGNATURE.as_slice()) else {
+pub fn png_display_bytes(mut bytes: Vec<u8>) -> Vec<u8> {
+    if !bytes.starts_with(PNG_SIGNATURE) {
         return bytes;
-    };
-    let mut display = PNG_SIGNATURE.to_vec();
-    while let Some((length, [a, b, c, d, ..])) = remaining.split_first_chunk::<4>() {
+    }
+    // Only move bytes after a removal. The write cursor never passes unread data.
+    let mut read = PNG_SIGNATURE.len();
+    let mut write = read;
+    while let Some((length, [a, b, c, d, ..])) = bytes[read..].split_first_chunk::<4>() {
         let length = u32::from_be_bytes(*length) as usize;
-        let Some((chunk, next)) = length
-            .checked_add(12)
-            .and_then(|size| remaining.split_at_checked(size))
+        let Some(end) = read
+            .checked_add(length)
+            .and_then(|offset| offset.checked_add(12))
+            .filter(|&end| end <= bytes.len())
         else {
             break;
         };
@@ -24,12 +27,18 @@ pub fn png_display_bytes(bytes: Vec<u8>) -> Vec<u8> {
             break;
         }
         if !DISPLAY_CHUNKS.contains(&kind) {
-            display.extend_from_slice(chunk);
+            if write != read {
+                bytes.copy_within(read..end, write);
+            }
+            write += end - read;
         }
-        remaining = next;
+        read = end;
     }
-    display.extend_from_slice(remaining);
-    display
+    if write != read {
+        bytes.copy_within(read.., write);
+        bytes.truncate(write + (bytes.len() - read));
+    }
+    bytes
 }
 
 #[cfg(test)]
@@ -94,6 +103,22 @@ mod tests {
             let frame = reader.next_frame(&mut decoded).unwrap();
             assert_eq!(frame.bit_depth, BitDepth::Sixteen);
             assert_eq!(decoded, samples);
+        }
+    }
+
+    #[test]
+    fn reuses_the_input_allocation_and_preserves_incomplete_tails() {
+        for tags in [vec![], vec![*b"gAMA", *b"eXIf"]] {
+            let mut input = indexed_png(&tags, &[]);
+            let mut expected = indexed_png(&[], &[]);
+            for bytes in [&mut input, &mut expected] {
+                bytes.truncate(bytes.len() - 12);
+                bytes.extend_from_slice(b"\xff\xff\xff\xffiCCPpartial");
+            }
+            let allocation = input.as_ptr();
+            let display = png_display_bytes(input);
+            assert_eq!(display, expected);
+            assert_eq!(display.as_ptr(), allocation);
         }
     }
 

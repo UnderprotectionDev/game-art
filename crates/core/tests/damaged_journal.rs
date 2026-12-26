@@ -178,6 +178,7 @@ fn damaged_rows_close_only_their_own_jobs_and_stay_untouched() {
     let mut desk = Desk::new();
     let healthy = desk.finished(desk.request(1));
     let unknown_field = desk.finished(desk.request(1));
+    let newer_healthy = desk.finished(desk.request(1));
     let unreadable = desk.finished(desk.request(1));
     desk.close().unwrap();
     let sql = desk.sql();
@@ -203,7 +204,10 @@ fn damaged_rows_close_only_their_own_jobs_and_stay_untouched() {
     let before = rows();
 
     desk.restart();
-    assert_eq!(desk.jobs.list(&desk.projects).unwrap(), [healthy]);
+    assert_eq!(
+        desk.jobs.list(&desk.projects).unwrap(),
+        [newer_healthy, healthy]
+    );
     assert_eq!(
         desk.status(),
         JournalStatus::Available {
@@ -218,7 +222,7 @@ fn damaged_rows_close_only_their_own_jobs_and_stay_untouched() {
     assert_eq!(desk.set_aside(), Ok(None));
     desk.close().unwrap();
     assert_eq!(rows(), before);
-    assert_eq!(desk.submissions(), 3);
+    assert_eq!(desk.submissions(), 4);
 }
 
 #[test]

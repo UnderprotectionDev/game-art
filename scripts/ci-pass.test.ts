@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { YAML } from "bun";
@@ -41,9 +41,25 @@ const passing = {
   DESKTOP: "true:success:success",
 };
 
+// WindowsApps can put a WSL launcher ahead of Git Bash on PATH.
+function workflowShell() {
+  if (process.platform === "win32") {
+    const git = Bun.which("git");
+    if (git !== null) {
+      const bash = path.resolve(path.dirname(git), "../bin/bash.exe");
+      if (existsSync(bash)) {
+        return bash;
+      }
+    }
+  }
+  return "bash";
+}
+
+const shell = workflowShell();
+
 /** Runs the shell from the workflow itself, so the test cannot drift from it. */
 function passes(results: Partial<typeof passing>) {
-  const { exitCode } = Bun.spawnSync(["bash", "-c", ciPass.steps[0].run], {
+  const { exitCode } = Bun.spawnSync([shell, "-c", ciPass.steps[0].run], {
     env: { ...passing, ...results },
     stderr: "ignore",
   });

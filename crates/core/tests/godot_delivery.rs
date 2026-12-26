@@ -798,7 +798,7 @@ fn deny_reads(path: &Path) -> impl FnOnce() {
 
     let path = path.to_path_buf();
     let readable = fs::metadata(&path).unwrap().permissions();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
     move || fs::set_permissions(path, readable).unwrap()
 }
 

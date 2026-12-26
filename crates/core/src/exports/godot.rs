@@ -11,7 +11,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fs::{self, File},
     io,
     path::{Path, PathBuf},
@@ -234,8 +234,7 @@ fn res_path_in(root: &Path, path: &Path) -> String {
     format!("res://{}", parts.join("/"))
 }
 
-/// The Godot root that `file` would belong to as a delivery. The path alone
-/// does not prove that the folder above is a Godot project.
+/// The root above the fixed delivery folder, before checking the chosen roots.
 fn delivery_root(file: &Path) -> Option<&Path> {
     file.parent()
         .filter(|folder| {
@@ -246,42 +245,35 @@ fn delivery_root(file: &Path) -> Option<&Path> {
         .and_then(Path::parent)
 }
 
-/// The recorded `res://` path, or the one an earlier receipt may stand for.
-/// Good enough to raise a doubt, never to claim a file.
-pub(super) fn possible_res_path(receipt: &WrittenPng) -> Option<String> {
-    receipt
-        .res_path
-        .clone()
-        .or_else(|| delivery_root(&receipt.path).map(|root| res_path_in(root, &receipt.path)))
+/// Before receipts stored `resPath`, ordinary exports and Godot deliveries at
+/// the same configured path were indistinguishable. Infer only at chosen roots.
+pub(super) fn earlier_res_path(
+    project: &OwnedProject,
+    receipt: &WrittenPng,
+    chosen_roots: &mut Option<Vec<PathBuf>>,
+) -> Option<String> {
+    if receipt.res_path.is_some() {
+        return None;
+    }
+    let root = delivery_root(&receipt.path)?;
+    let roots = chosen_roots.get_or_insert_with(|| {
+        project_files::get_chosen_godot_roots(&project.project.folder).unwrap_or_else(|error| {
+            tracing::warn!(project_id = %project.project.id, kind = ?error.kind(), "Godot target unreadable");
+            Vec::new()
+        })
+    });
+    roots
+        .iter()
+        .any(|chosen| chosen == root)
+        .then(|| res_path_in(root, &receipt.path))
 }
 
-/// The first Godot deliveries were recorded without their `res://` path. Name
-/// it when the Project chose that root or a Godot project is still there. The
-/// receipt files stay as they are.
+/// Name the first Godot deliveries in the history view.
 pub(super) fn name_earlier_deliveries(project: &OwnedProject, records: &mut [ExportRecord]) {
-    let mut roots: Option<HashMap<PathBuf, bool>> = None;
+    let mut chosen_roots = None;
     for receipt in records.iter_mut().map(|record| &mut record.receipt) {
-        if receipt.res_path.is_some() {
-            continue;
-        }
-        let Some(root) = delivery_root(&receipt.path) else {
-            continue;
-        };
-        let known = roots.get_or_insert_with(|| {
-            project_files::get_chosen_godot_roots(&project.project.folder)
-                .unwrap_or_else(|error| {
-                    tracing::warn!(project_id = %project.project.id, kind = ?error.kind(), "Godot target unreadable");
-                    Vec::new()
-                })
-                .into_iter()
-                .map(|root| (root, true))
-                .collect()
-        });
-        let is_godot = *known
-            .entry(root.to_path_buf())
-            .or_insert_with(|| root.join(PROJECT_FILE).is_file());
-        if is_godot {
-            receipt.res_path = Some(res_path_in(root, &receipt.path));
+        if let Some(res_path) = earlier_res_path(project, receipt, &mut chosen_roots) {
+            receipt.res_path = Some(res_path);
         }
     }
 }
@@ -704,7 +696,7 @@ fn find_moved(
             receipt.revision.asset_id == asset_id && receipt.res_path == latest.res_path
         });
         let foreign = inspect_delivered(view, latest, &path, |receipt| {
-            receipt.revision.asset_id != asset_id && possible_res_path(receipt) == latest.res_path
+            receipt.revision.asset_id != asset_id && receipt.res_path == latest.res_path
         })
         .existing
         .is_some();

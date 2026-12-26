@@ -65,34 +65,32 @@ import type {
 } from "./library-state";
 import { SavedCandidateDetail } from "./saved-candidate-detail";
 
-function revisionOrdinal(records: RevisionEntry[], entry: RevisionEntry) {
-  const siblings = records.filter(
-    (record) =>
-      record.approvedRevision.assetId === entry.approvedRevision.assetId
-  );
-  return (
-    siblings.length -
-    siblings.findIndex(
-      (record) =>
-        record.approvedRevision.revisionId === entry.approvedRevision.revisionId
-    )
-  );
+function revisionItems(
+  records: RevisionEntry[],
+  assetTags: Gallery["assetTags"]
+) {
+  // Active first, then newest to oldest. Number each Asset before sorting or filtering.
+  const remaining = new Map<string, number>();
+  for (const {
+    approvedRevision: { assetId },
+  } of records) {
+    remaining.set(assetId, (remaining.get(assetId) ?? 0) + 1);
+  }
+  return records.map((entry): Extract<LibraryItem, { kind: "revision" }> => {
+    const { assetId } = entry.approvedRevision;
+    const ordinal = remaining.get(assetId) ?? 1;
+    remaining.set(assetId, ordinal - 1);
+    return {
+      kind: "revision",
+      entry,
+      candidate: entry.revisionResult,
+      name: assetDisplayName(entry),
+      tags: assetTags?.[assetId],
+      ordinal,
+    };
+  });
 }
 
-function revisionItem(
-  entry: RevisionEntry,
-  assetTags: Gallery["assetTags"],
-  records: RevisionEntry[]
-): Extract<LibraryItem, { kind: "revision" }> {
-  return {
-    kind: "revision",
-    entry,
-    candidate: entry.revisionResult,
-    name: assetDisplayName(entry),
-    tags: assetTags?.[entry.approvedRevision.assetId],
-    ordinal: revisionOrdinal(records, entry),
-  };
-}
 type LibraryBrowserProps = Pick<
   PngImportProps,
   | "assets"
@@ -765,6 +763,7 @@ function galleryView(
   const active = saved?.approved ?? [];
   const previous = saved?.previous ?? [];
   const records = [...active, ...previous];
+  const revisions = revisionItems(records, saved?.assetTags);
   const { importsItems, candidates, aside } = galleryItems(
     saved,
     sessionImports,
@@ -776,9 +775,7 @@ function galleryView(
     {
       id: "approved",
       name: "Approved assets",
-      items: active.map((entry) =>
-        revisionItem(entry, saved?.assetTags, records)
-      ),
+      items: revisions.slice(0, active.length),
     },
     { id: "candidates", name: "Candidates", items: candidates },
     { id: "set-aside", name: "Set aside", items: aside },
@@ -786,9 +783,7 @@ function galleryView(
     {
       id: "previous",
       name: "Previous revisions",
-      items: previous.map((entry) =>
-        revisionItem(entry, saved?.assetTags, records)
-      ),
+      items: revisions.slice(active.length),
     },
   ].map((group) => ({ ...group, items: sortedItems(group.items, sort) }));
   const firstFilter =
@@ -835,6 +830,7 @@ function galleryView(
     active,
     candidates,
     records,
+    revisions,
     filter,
     visibleGroups,
     picked: picked !== undefined,
@@ -1497,7 +1493,7 @@ function OpenedResult({
     showFolder,
     reveal,
   } = props;
-  const { open, records, items, saved, state } = model;
+  const { open, items, saved, state } = model;
   const revision =
     opened.kind === "revision" ? opened.entry.approvedRevision : undefined;
   const shelf = model.shelves.find(({ items: shelfItems }) =>
@@ -1507,9 +1503,9 @@ function OpenedResult({
         item.entry.approvedRevision.assetId === revision?.assetId
     )
   );
-  const revisions = records
-    .filter((entry) => entry.approvedRevision.assetId === revision?.assetId)
-    .map((entry) => revisionItem(entry, saved?.assetTags, records));
+  const revisions = model.revisions.filter(
+    ({ entry }) => entry.approvedRevision.assetId === revision?.assetId
+  );
   return (
     <LibraryDetail
       item={opened}
@@ -1660,14 +1656,13 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
               catalog={props.catalog}
               projectId={props.projectId}
               actions={props.detailActions}
-              revisions={records
-                .filter((entry) =>
+              revisions={model.revisions
+                .filter(({ entry }) =>
                   selected.kind === "revision"
                     ? entry.approvedRevision.assetId ===
                       selected.entry.approvedRevision.assetId
                     : entry.sourceId === selected.candidate.sourceId
                 )
-                .map((entry) => revisionItem(entry, saved?.assetTags, records))
                 .toSorted(
                   (first, second) =>
                     (second.ordinal ?? 1) - (first.ordinal ?? 1)

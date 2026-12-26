@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   matchesOpaqueBorder,
+  offPalette,
+  offPaletteCount,
   pixelStats,
 } from "../src/renderer/features/editor/canvas/pixel-stats";
 
@@ -31,6 +33,35 @@ describe("pixel stats", () => {
       partialEdge: "interior",
     });
     expect([...stats.colors]).toStrictEqual([["#c80000", 936 * height]]);
+  });
+});
+
+describe("palette checks", () => {
+  const stats = pixelStats({
+    width: 6,
+    height: 1,
+    data: new Uint8ClampedArray([
+      255, 0, 0, 255, 0, 0, 255, 128, 0, 255, 0, 255, 0, 255, 0, 255, 170, 187,
+      204, 255, 255, 255, 255, 0,
+    ]),
+  });
+
+  it("counts distinct visible colors and preserves frequency and tie order", () => {
+    const palette = ["#AABBCC", "#aabbcc", "#ffffff", "#000000"];
+    expect(offPaletteCount(stats, palette)).toBe(3);
+    expect(offPalette(stats, palette)).toStrictEqual([
+      { color: "#00ff00", pixels: 2 },
+      { color: "#ff0000", pixels: 1 },
+      { color: "#0000ff", pixels: 1 },
+    ]);
+  });
+
+  it("agrees with detail rows for empty and complete palettes", () => {
+    for (const palette of [[], [...stats.colors.keys()]]) {
+      expect(offPaletteCount(stats, palette)).toBe(
+        offPalette(stats, palette).length
+      );
+    }
   });
 });
 

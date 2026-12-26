@@ -590,10 +590,16 @@ fn recover_godot_delivery(
     let intended = &receipt.revision.sha256;
     if found == *intended {
         // A moved Godot project can bring these bytes along from its old path.
+        let mut chosen_roots = None;
         let may_have_moved = record.replaces_export_id.is_some()
             && earlier.any(|earlier| {
                 same_asset(earlier)
-                    && super::godot::possible_res_path(&earlier.receipt) == receipt.res_path
+                    && (earlier.receipt.res_path == receipt.res_path
+                        || super::godot::earlier_res_path(
+                            project,
+                            &earlier.receipt,
+                            &mut chosen_roots,
+                        ) == receipt.res_path)
             });
         return if delivered_before || may_have_moved {
             Publication::Unconfirmed

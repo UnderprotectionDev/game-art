@@ -439,7 +439,8 @@ fn a_moved_file_that_two_assets_can_claim_is_refused() {
     fs::write(other.join("project.godot"), GODOT_PROJECT).unwrap();
     session.choose(&other).unwrap();
     let twin = session.approve("Knight");
-    session.deliver(&twin).unwrap();
+    let twin_delivery = session.deliver(&twin).unwrap();
+    session.omit_res_path(&twin_delivery);
 
     session.move_game("moved");
     let r2 = session.correct(&knight, 64);
@@ -448,6 +449,10 @@ fn a_moved_file_that_two_assets_can_claim_is_refused() {
         Err(GodotDeliveryRefusal::FileOccupied.into())
     );
     assert_eq!(names(&session.game.join("gameartcraft")), ["knight.png"]);
+    assert_eq!(
+        fs::read(session.game.join("gameartcraft/knight.png")).unwrap(),
+        PNG
+    );
 }
 
 impl Session {
@@ -625,12 +630,19 @@ fn an_interrupted_redelivery_after_a_move_is_recovered_when_the_file_was_replace
     let first = session.deliver(&r1).unwrap();
     session.move_game("moved");
     let r2 = session.correct(&r1, 64);
+    let elsewhere = session.game.with_file_name("elsewhere");
+    let ordinary = session.export_to(&r2, &elsewhere.join("gameartcraft/knight.png"));
     let second = session.redeliver(&r2, &first).unwrap();
     session.interrupt(&second);
     session.reopen();
     let history = session.receipts(&r1);
     assert!(history.issues.is_empty());
     assert_eq!(history.entries[0].receipt, second);
+    assert_eq!(history.entries[1].receipt, ordinary);
+    assert_eq!(
+        fs::read(&second.path).unwrap(),
+        fs::read(&ordinary.path).unwrap()
+    );
 }
 
 #[test]
@@ -698,6 +710,7 @@ fn a_receipt_recorded_without_its_godot_path_still_names_the_delivery() {
 
     // The old root is gone after the move. Only the earlier choice names it.
     session.move_game("moved");
+    assert!(!first.path.exists());
     session.reopen();
     check(&session);
     let r2 = session.correct(&r1, 64);
@@ -719,46 +732,42 @@ fn a_moved_file_of_an_earlier_receipt_is_replaced_only_when_its_bytes_match() {
     let r2 = session.correct(&r1, 64);
     session.move_game("moved");
     let file = session.game.join("gameartcraft/knight.png");
-    fs::write(&file, "painted over").unwrap();
+    assert_eq!(fs::read(&file).unwrap(), PNG);
+    let mut changed = PNG.to_vec();
+    changed[0] ^= 1;
+    fs::write(&file, &changed).unwrap();
     assert_eq!(
         session.redeliver(&r2, &first),
         Err(GodotDeliveryRefusal::FileChanged.into())
     );
-    assert_eq!(fs::read(&file).unwrap(), b"painted over");
+    assert_eq!(fs::read(&file).unwrap(), changed);
 }
 
 #[test]
-fn an_unproven_earlier_receipt_of_another_asset_makes_a_moved_file_ambiguous() {
-    let mut session = Session::at("art");
-    session.choose(&session.game).unwrap();
-    let knight = session.approve("Knight");
-    let first = session.deliver(&knight).unwrap();
-    let twin = session.approve("Knight");
-    let elsewhere = session.game.with_file_name("elsewhere");
-    session.export_to(&twin, &elsewhere.join("gameartcraft/knight.png"));
-    session.move_game("moved");
-    let r2 = session.correct(&knight, 64);
-    assert_eq!(
-        session.redeliver(&r2, &first),
-        Err(GodotDeliveryRefusal::FileOccupied.into())
-    );
-    assert_eq!(
-        fs::read(session.game.join("gameartcraft/knight.png")).unwrap(),
-        PNG
-    );
-}
+fn ordinary_exports_in_unchosen_roots_do_not_block_a_moved_delivery() {
+    for godot_project in [false, true] {
+        let mut session = Session::at("art");
+        session.choose(&session.game).unwrap();
+        let knight = session.approve("Knight");
+        let first = session.deliver(&knight).unwrap();
+        let twin = session.approve("Knight");
+        let elsewhere = session.game.with_file_name("elsewhere");
+        let folder = elsewhere.join("gameartcraft");
+        let ordinary = session.export_to(&twin, &folder.join("knight.png"));
+        if godot_project {
+            fs::write(elsewhere.join("project.godot"), GODOT_PROJECT).unwrap();
+        }
+        assert_eq!(session.receipts(&twin).entries[0].receipt, ordinary);
+        assert_eq!(session.save_folder(), folder);
 
-#[test]
-fn an_ordinary_folder_named_like_the_delivery_folder_stays_an_ordinary_export() {
-    let session = Session::at("art");
-    session.choose(&session.game).unwrap();
-    let knight = session.approve("Knight");
-    let folder = session.game.with_file_name("work").join("gameartcraft");
-    let export = session.export_to(&knight, &folder.join("knight.png"));
-    let entries = session.receipts(&knight).entries;
-    assert_eq!(entries[0].receipt, export);
-    assert_eq!(entries[0].receipt.res_path, None);
-    assert_eq!(session.save_folder(), folder);
+        session.move_game("moved");
+        let r2 = session.correct(&knight, 64);
+        let second = session.redeliver(&r2, &first).unwrap();
+        assert_eq!(second.res_path, first.res_path);
+        assert_eq!(second.path, session.game.join("gameartcraft/knight.png"));
+        assert_eq!(image::image_dimensions(&second.path).unwrap(), (64, 64));
+        assert_eq!(fs::read(&ordinary.path).unwrap(), PNG);
+    }
 }
 
 #[test]

@@ -13,7 +13,12 @@ import type {
   WritePngInput,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -315,6 +320,9 @@ export function useExportFlow(
     assetName,
     revisionLabel
   );
+  // A finished delivery opens its receipt, which resets the PNG export.
+  const delivering =
+    useIsMutating({ mutationKey: exports.deliverToGodot.mutationKey() }) > 0;
   const history = useQuery(
     exports.list.queryOptions({
       input: { projectId, assetId },
@@ -349,6 +357,7 @@ export function useExportFlow(
   const replacementId = receipt?.replacedByExportId ?? null;
   return {
     ...navigation,
+    busy: navigation.busy || delivering,
     file,
     receipts,
     history,

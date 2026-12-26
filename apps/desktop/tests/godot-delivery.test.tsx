@@ -260,6 +260,15 @@ describe("Godot delivery", () => {
     expect(deliver.hasAttribute("disabled")).toBeTruthy();
   });
 
+  it.each([
+    [String.raw`\\?\C:\Games\Demo`, String.raw`C:\Games\Demo`],
+    [String.raw`\\?\UNC\nas\games`, String.raw`\\nas\games`],
+  ])("shows the resolved Windows root %s as %s", async (root, shown) => {
+    setup({ ...ready, root });
+    const path = await screen.findByText(shown);
+    expect(path.title).toBe(shown);
+  });
+
   it("marks a version without a recorded import as not tested", async () => {
     setup({ ...ready, godotVersion: "4.3", tested: false });
     await expect(

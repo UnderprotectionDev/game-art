@@ -99,7 +99,8 @@ function setup(
   revisionId = fixture.input.revisionId,
   start: "page" | "library" = "page",
   preparation: Partial<PreparedPng> = {},
-  issues: ExportHistoryIssue[] = []
+  issues: ExportHistoryIssue[] = [],
+  godot: Partial<ReturnType<typeof godotCommands>> = {}
 ) {
   onlineManager.setOnline(false);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -175,6 +176,7 @@ function setup(
       openWrittenPng,
       preparePng,
       ...godotCommands(),
+      ...godot,
     },
     assets: { approvedRevisionPreview },
   });
@@ -259,6 +261,48 @@ describe("Approved Revision export", () => {
       /Current bytes match E-[0-9A-F]{4}’s recorded hash/u
     );
     await screen.findByText(/decoded now · actual 64 × 64 px/u);
+  });
+
+  it("keeps the PNG export disabled while a Godot delivery runs", async () => {
+    const { promise, reject } = Promise.withResolvers<never>();
+    const { user } = setup(undefined, undefined, undefined, undefined, [], {
+      godotTarget: vi
+        .fn<Commands["exports"]["godotTarget"]>()
+        .mockResolvedValue({
+          status: "ready",
+          root: "/games/knight",
+          deliveryFolder: "/games/knight/gameartcraft",
+          resFolder: "res://gameartcraft",
+          godotVersion: "4.8",
+          tested: true,
+        }),
+      planGodotDelivery: vi
+        .fn<Commands["exports"]["planGodotDelivery"]>()
+        .mockResolvedValue({
+          path: "/games/knight/gameartcraft/knight.png",
+          resPath: "res://gameartcraft/knight.png",
+          state: { kind: "new" },
+        }),
+      deliverToGodot: vi
+        .fn<Commands["exports"]["deliverToGodot"]>()
+        .mockReturnValue(promise),
+    });
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    const deliver = await screen.findByRole("button", {
+      name: /^Deliver R\d+ to Godot$/u,
+    });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+      expect(deliver.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(deliver);
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeTruthy();
+    });
+    reject(new Error("failed"));
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
   });
 
   it("shows no receipt when the user cancels Save or verification fails", async () => {

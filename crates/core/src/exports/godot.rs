@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     projects::{OwnedProject, Projects},
-    storage::project_files::{self, ExportReceiptScan, ExportRecord},
+    storage::project_files::{self, ExportReceiptScan},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -269,11 +269,12 @@ pub(super) fn earlier_res_path(
 }
 
 /// Name the first Godot deliveries in the history view.
-pub(super) fn name_earlier_deliveries(project: &OwnedProject, records: &mut [ExportRecord]) {
+pub(super) fn name_earlier_deliveries(project: &OwnedProject, view: &mut ExportReceiptScan) {
     let mut chosen_roots = None;
-    for receipt in records.iter_mut().map(|record| &mut record.receipt) {
+    for receipt in view.receipts.iter_mut().map(|record| &mut record.receipt) {
         if let Some(res_path) = earlier_res_path(project, receipt, &mut chosen_roots) {
             receipt.res_path = Some(res_path);
+            view.inferred_deliveries.insert(receipt.export_id);
         }
     }
 }
@@ -622,15 +623,19 @@ fn choose_path(
             .map(|record| &record.receipt)
             .find(|receipt| receipt.path == path)
     };
-    let previous = view
+    // An ordinary export into the folder must not take over the Asset's path.
+    let mut known_deliveries_first = view
         .receipts
         .iter()
         .map(|record| &record.receipt)
-        .find(|receipt| {
-            receipt.path.parent() == Some(folder)
-                && latest_at(&receipt.path)
-                    .is_some_and(|latest| latest.revision.asset_id == asset_id)
-        });
+        .collect::<Vec<_>>();
+    known_deliveries_first.sort_by_key(|receipt| {
+        receipt.res_path.is_none() || view.inferred_deliveries.contains(&receipt.export_id)
+    });
+    let previous = known_deliveries_first.iter().find(|receipt| {
+        receipt.path.parent() == Some(folder)
+            && latest_at(&receipt.path).is_some_and(|latest| latest.revision.asset_id == asset_id)
+    });
     if let Some(receipt) = previous {
         return match fs::symlink_metadata(&receipt.path) {
             Ok(metadata) if metadata.is_file() => {
@@ -652,9 +657,19 @@ fn choose_path(
     let short_id = &asset_id.simple().to_string()[..8];
     let stem = content.asset_name.as_deref().and_then(file_stem);
     let distinct = format!("{}-{short_id}", stem.as_deref().unwrap_or("asset"));
-    stem.into_iter()
+    // Scenes in a moved project still name the file, even when it is missing.
+    let earlier = known_deliveries_first
+        .iter()
+        .find(|receipt| receipt.res_path.is_some() && receipt.revision.asset_id == asset_id)
+        .and_then(|receipt| receipt.path.file_name())
+        .map(|name| folder.join(name));
+    let named = stem
+        .into_iter()
         .chain([distinct])
-        .map(|stem| folder.join(format!("{stem}.png")))
+        .map(|stem| folder.join(format!("{stem}.png")));
+    earlier
+        .into_iter()
+        .chain(named)
         .find(|path| {
             latest_at(path).is_none()
                 && fs::symlink_metadata(path)

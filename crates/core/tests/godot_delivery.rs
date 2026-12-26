@@ -342,6 +342,19 @@ fn a_moved_godot_project_is_reported_and_can_be_chosen_again() {
 }
 
 impl Session {
+    fn rename(&self, asset: &Approved, name: &str) {
+        Library::new(&self.root.path().join("device"))
+            .rename_asset(
+                &self.projects,
+                RenameAssetInput {
+                    project_id: self.project_id,
+                    asset_id: asset.asset_id,
+                    name: name.into(),
+                },
+            )
+            .unwrap();
+    }
+
     fn move_game(&mut self, name: &str) {
         let moved = self.game.with_file_name(name);
         fs::rename(&self.game, &moved).unwrap();
@@ -669,9 +682,10 @@ fn an_interrupted_redelivery_after_a_move_stays_uncertain_without_proof() {
         assert_eq!(fs::read(&second.path).unwrap(), bytes);
         assert!(intent.exists());
     }
+}
 
-    // The new bytes were already delivered before the move, so a restored
-    // file looks the same as a finished delivery.
+#[test]
+fn an_interrupted_redelivery_of_earlier_bytes_after_a_move_is_recovered() {
     let mut session = Session::at("art");
     session.choose(&session.game).unwrap();
     let r1 = session.approve("Knight");
@@ -682,13 +696,124 @@ fn an_interrupted_redelivery_after_a_move_stays_uncertain_without_proof() {
     fs::write(&second.path, PNG).unwrap();
     session.move_game("moved");
     let third = session.redeliver(&r2, &first).unwrap();
-    let intent = session.interrupt(&third);
+    session.interrupt(&third);
     session.reopen();
+    let history = session.receipts(&r1);
+    assert!(history.issues.is_empty());
+    assert_eq!(history.entries[0].receipt, third);
+}
+
+#[test]
+fn an_interrupted_rollback_is_settled_by_its_staged_file() {
+    for replaced in [true, false] {
+        let mut session = Session::at("art");
+        session.choose(&session.game).unwrap();
+        let r1 = session.approve("Knight");
+        let first = session.deliver(&r1).unwrap();
+        let r2 = session.correct(&r1, 64);
+        let second = session.redeliver(&r2, &first).unwrap();
+        let rollback = session.redeliver(&r1, &second).unwrap();
+        if !replaced {
+            undo_replacement(&rollback, PNG);
+        }
+        let intent = session.interrupt(&rollback);
+        session.reopen();
+        let history = session.receipts(&r1);
+        assert!(history.issues.is_empty());
+        assert!(!intent.exists());
+        let latest = if replaced { &rollback } else { &second };
+        assert_eq!(history.entries[0].receipt, *latest);
+        session.godot().plan(r2.revision_id).unwrap();
+    }
+}
+
+#[test]
+fn an_interrupted_repeat_delivery_of_a_deleted_file_is_recovered() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    fs::remove_file(&first.path).unwrap();
+    let repeat = session.deliver(&r1).unwrap();
+    session.interrupt(&repeat);
+    session.reopen();
+    let history = session.receipts(&r1);
+    assert!(history.issues.is_empty());
+    assert_eq!(history.entries[0].receipt, repeat);
+}
+
+#[test]
+fn an_ordinary_export_into_the_folder_does_not_take_over_the_godot_path() {
+    let session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let copy = session.game.join("gameartcraft/knight-copy.png");
+    session.export_to(&r1, &copy);
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    assert_eq!(second.path, first.path);
+    assert_eq!(fs::read(&copy).unwrap(), PNG);
+}
+
+#[test]
+fn a_renamed_asset_keeps_its_path_when_a_moved_project_lacks_the_file() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let knight = session.approve("Knight");
+    let first = session.deliver(&knight).unwrap();
+    session.rename(&knight, "Paladin");
+    fs::remove_file(&first.path).unwrap();
+    session.move_game("moved");
+    let again = session.deliver(&knight).unwrap();
+    assert_eq!(again.res_path, first.res_path);
+}
+
+#[test]
+fn a_target_that_cannot_be_read_right_now_keeps_its_earlier_roots() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    session.omit_res_path(&first);
+    session.move_game("moved");
+    let target = session.folder.join("godot-target.json");
+    let recorded = fs::read(&target).unwrap();
+    let release = deny_reads(&target);
     assert_eq!(
-        session.deliver(&r2),
-        Err(PngExportError::ReceiptUncertain.into())
+        session.choose(&session.game),
+        Err(GodotTargetError::TargetNotSaved)
     );
-    assert!(intent.exists());
+    release();
+    assert_eq!(fs::read(&target).unwrap(), recorded);
+
+    // An invalid record holds nothing to keep.
+    fs::write(&target, "{").unwrap();
+    session.choose(&session.game).unwrap();
+}
+
+#[cfg(unix)]
+fn deny_reads(path: &Path) -> impl FnOnce() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = path.to_path_buf();
+    let readable = fs::metadata(&path).unwrap().permissions();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0)).unwrap();
+    move || fs::set_permissions(path, readable).unwrap()
+}
+
+/// Another process has the file open. It can still be replaced.
+#[cfg(windows)]
+fn deny_reads(path: &Path) -> impl FnOnce() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_SHARE_DELETE: u32 = 0x4;
+    let file = fs::File::options()
+        .read(true)
+        .share_mode(FILE_SHARE_DELETE)
+        .open(path)
+        .unwrap();
+    move || drop(file)
 }
 
 #[test]
@@ -802,16 +927,7 @@ fn an_asset_keeps_its_path_after_a_rename_and_its_file_is_not_replaced() {
     session.choose(&session.game).unwrap();
     let knight = session.approve("Knight");
     let first = session.deliver(&knight).unwrap();
-    Library::new(&session.root.path().join("device"))
-        .rename_asset(
-            &session.projects,
-            RenameAssetInput {
-                project_id: session.project_id,
-                asset_id: knight.asset_id,
-                name: "Paladin".into(),
-            },
-        )
-        .unwrap();
+    session.rename(&knight, "Paladin");
     let plan = session.godot().plan(knight.revision_id).unwrap();
     assert_eq!(plan.res_path, "res://gameartcraft/knight.png");
     assert_eq!(

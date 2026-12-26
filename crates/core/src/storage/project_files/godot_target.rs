@@ -51,8 +51,19 @@ fn read_target(folder: &Path) -> io::Result<Option<GodotTargetRecord>> {
 
 pub(crate) fn save_godot_root(project: &OwnedProject, root: &Path) -> io::Result<()> {
     let folder = &project.project.folder;
-    // Choosing again also repairs an unreadable record.
-    let mut previous_roots = get_chosen_godot_roots(folder).unwrap_or_default();
+    // Choosing again also repairs an invalid record. One that cannot be read
+    // right now still holds the earlier roots.
+    let mut previous_roots = match get_chosen_godot_roots(folder) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof
+            ) =>
+        {
+            Vec::new()
+        }
+        roots => roots?,
+    };
     previous_roots.retain(|previous| previous != root);
     let bytes = serde_json::to_vec_pretty(&GodotTargetRecord {
         schema_version: 1,

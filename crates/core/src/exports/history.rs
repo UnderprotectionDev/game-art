@@ -153,7 +153,7 @@ impl ExportHistory {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let (_, mut view) = recover_receipts(&self.project, None)?;
-            super::godot::name_earlier_deliveries(&self.project, &mut view.receipts);
+            super::godot::name_earlier_deliveries(&self.project, &mut view);
             Ok(read(view))
         };
         let result = run().map_err(|error| {
@@ -588,6 +588,16 @@ fn recover_godot_delivery(
     let same_asset =
         |earlier: &ExportRecord| earlier.receipt.revision.asset_id == receipt.revision.asset_id;
     let intended = &receipt.revision.sha256;
+    let staged = path
+        .parent()
+        .map(|parent| temp_path(parent, receipt.export_id));
+    // Replacing a delivery renames the staged file away.
+    let still_staged = || {
+        staged
+            .as_deref()
+            .and_then(hash)
+            .is_some_and(|staged| staged == *intended)
+    };
     if found == *intended {
         // A moved Godot project can bring these bytes along from its old path.
         let mut chosen_roots = None;
@@ -601,22 +611,33 @@ fn recover_godot_delivery(
                             &mut chosen_roots,
                         ) == receipt.res_path)
             });
-        return if delivered_before || may_have_moved {
-            Publication::Unconfirmed
-        } else {
+        if !delivered_before && !may_have_moved {
+            return Publication::Confirmed;
+        }
+        // The path did not hold these bytes when the delivery started, so the
+        // staged file tells whether it is the delivery that brought them.
+        let replaced_other_bytes = record.replaces_export_id.is_none_or(|replaced| {
+            committed.iter().any(|earlier| {
+                earlier.receipt.export_id == replaced
+                    && earlier.receipt.revision.sha256 != *intended
+            })
+        });
+        let staged_gone = staged.as_deref().is_some_and(|staged| {
+            fs::symlink_metadata(staged).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+        });
+        return if replaced_other_bytes && staged_gone {
             Publication::Confirmed
+        } else if replaced_other_bytes && record.replaces_export_id.is_some() && still_staged() {
+            Publication::Disproved
+        } else {
+            Publication::Unconfirmed
         };
     }
     let still_replaceable = delivered_before
         || earlier.any(|earlier| {
             same_asset(earlier) && record.replaces_export_id == Some(earlier.receipt.export_id)
         });
-    // Replacing a delivery renames the staged file away.
-    let still_staged = path
-        .parent()
-        .and_then(|parent| hash(&temp_path(parent, receipt.export_id)))
-        .is_some_and(|staged| staged == *intended);
-    if still_replaceable && still_staged {
+    if still_replaceable && still_staged() {
         Publication::Disproved
     } else {
         Publication::Unconfirmed

@@ -11,7 +11,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
@@ -306,7 +306,7 @@ export function GodotDeliverySection({
           </Button>
         </>
       ) : (
-        <p title={root}>{formatPath(root, 64)}</p>
+        <p title={plainPath(root)}>{formatPath(root, 64)}</p>
       )}
       {ready && (
         <>

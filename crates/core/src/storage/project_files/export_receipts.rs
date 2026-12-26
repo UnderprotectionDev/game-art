@@ -2,6 +2,7 @@ use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path, sync_directo
 use crate::exports::WrittenPng;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs::{self, File, Metadata},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -84,6 +85,8 @@ pub(crate) struct ExportReceiptScan {
     pub(crate) receipts: Vec<ExportRecord>,
     pub(crate) intents: Vec<PendingExportRecord>,
     pub(crate) unreadable: Vec<PathBuf>,
+    /// Receipts whose `resPath` was inferred. They may be ordinary exports.
+    pub(crate) inferred_deliveries: HashSet<Uuid>,
 }
 
 impl ExportReceiptScan {

@@ -120,6 +120,7 @@ fn capture_animation_strategy() {
                     }),
                     reference_revision_id: Some(revision.revision_id),
                     edit_revision_id: None,
+                    motion: None,
                     style_profile_id: None,
                     palette_id: None,
                     palette_lock: false,

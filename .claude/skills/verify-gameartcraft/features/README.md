@@ -1,4 +1,4 @@
-# Feature map: MVP 1
+# Feature map
 
 One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
 
@@ -23,5 +23,6 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/`. Each say
 | 19 AI prompt edit | [19-ai-prompt-edit.md](19-ai-prompt-edit.md) | `journeys/prompt-edit.verify.ts` |
 | 20 HD art | [20-hd-art.md](20-hd-art.md) | `journeys/hd-art.verify.ts`, `journeys/large-images.verify.ts` |
 | 21 Offline local work | [21-offline-local-work.md](21-offline-local-work.md) | `journeys/offline.verify.ts` |
+| 22 Animation Clip Generation (MVP 2) | [22-animation-generation.md](22-animation-generation.md) | `journeys/animation-generation.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

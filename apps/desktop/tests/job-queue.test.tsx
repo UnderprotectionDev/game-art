@@ -6,6 +6,7 @@ import type {
   contract,
 } from "@gameartcraft/contracts";
 import { gridPreviewResultSchema, jobSchema } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import {
@@ -25,6 +26,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
+import motion from "../../../packages/contracts/tests/fixtures/motion-generation.json";
 import paletteExamples from "../../../packages/contracts/tests/fixtures/palettes.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import profileExamples from "../../../packages/contracts/tests/fixtures/style-profile.json";
@@ -89,6 +91,7 @@ function generationQueue(
       start,
       retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
       referencePreview,
+      clipPreview: vi.fn<JobsClient["clipPreview"]>(),
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
@@ -143,6 +146,7 @@ function renderJobs(
       retry: vi.fn<JobsClient["retry"]>(),
       referencePreview: async () =>
         await Promise.resolve("data:image/png;base64,fixture"),
+      clipPreview: vi.fn<JobsClient["clipPreview"]>(),
       preview: vi
         .fn<JobsClient["preview"]>()
         .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -214,6 +218,78 @@ describe("Job Queue", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("reviews a saved motion candidate offline and inspects a pose by keyboard", async () => {
+    onlineManager.setOnline(false);
+    const job = jobSchema.parse({ ...examples.job, request: motion.request });
+    const clipPreview = vi.fn<JobsClient["clipPreview"]>().mockResolvedValue({
+      poses: [0, 1, 2, 3].map((index) => ({
+        png: `data:image/png;base64,pose${index + 1}`,
+        groundRow: 54,
+      })),
+      playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
+    });
+    renderJobs(
+      { list: async () => await Promise.resolve([job]), clipPreview },
+      motion.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      { reviewRequest: { jobId: job.id, mode: "review" } }
+    );
+    const candidate = await screen.findByRole("region", {
+      name: "Clip candidate review",
+    });
+    await expect(
+      within(candidate).findByText("4 source poses · 8 playback cells")
+    ).resolves.toBeTruthy();
+    expect(
+      within(candidate).getByRole("img", {
+        name: "Source sheet with four cell boundaries",
+      })
+    ).toBeTruthy();
+    const thirdPose = within(candidate).getByRole("button", {
+      name: "Inspect pose 3",
+    });
+    thirdPose.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(
+      within(candidate).getByRole("img", { name: "Playback pose 3" })
+    ).toBeTruthy();
+    expect(
+      within(candidate).getByRole("button", { name: "Play clip" })
+    ).toBeTruthy();
+  });
+
+  it("shows the rejected sheet and explains why it has no playback", async () => {
+    const job = jobSchema.parse({ ...examples.job, request: motion.request });
+    renderJobs(
+      {
+        list: async () => await Promise.resolve([job]),
+        clipPreview: vi
+          .fn<JobsClient["clipPreview"]>()
+          .mockRejectedValue(new ORPCError("CLIP_SHEET_INVALID")),
+      },
+      motion.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      { reviewRequest: { jobId: job.id, mode: "review" } }
+    );
+    const review = await screen.findByRole("region", {
+      name: "Clip candidate review",
+    });
+    const alert = await within(review).findByRole("alert");
+    expect(alert.textContent).toContain(
+      "The sheet could not be split into four complete poses."
+    );
+    await expect(
+      within(review).findByRole("img", {
+        name: "Source sheet with four cell boundaries",
+      })
+    ).resolves.toBeTruthy();
+    expect(
+      within(review).queryByRole("button", { name: "Pause clip" })
+    ).toBeNull();
   });
 
   it("continues every unsent slot of a paused job with one click", async () => {

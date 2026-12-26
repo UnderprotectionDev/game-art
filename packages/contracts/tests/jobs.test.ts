@@ -4,13 +4,37 @@ import {
   jobSchema,
   startJobDraftSchema,
   startJobInputSchema,
+  clipPreviewInputSchema,
   retrySlotInputSchema,
 } from "@gameartcraft/contracts";
 import { describe, expect, it } from "vitest";
 
 import examples from "./fixtures/jobs.json";
+import motion from "./fixtures/motion-generation.json";
 
 describe("Generation Job contract", () => {
+  it("carries one sheet request with a pinned approved reference", () => {
+    expect(startJobInputSchema.parse(motion.request)).toStrictEqual(
+      motion.request
+    );
+    expect(clipPreviewInputSchema.parse(motion.previewInput)).toStrictEqual(
+      motion.previewInput
+    );
+    for (const invalid of [
+      { candidateCount: 2 },
+      { referenceRevisionId: undefined },
+      { editRevisionId: motion.request.referenceRevisionId },
+      { motion: "unknown" },
+    ]) {
+      expect(
+        startJobInputSchema.safeParse({ ...motion.request, ...invalid }).success
+      ).toBeFalsy();
+    }
+    for (const code of motion.errors) {
+      expect(jobErrorSchema.parse(code)).toBe(code);
+    }
+  });
+
   it("preserves durable IDs, artifact and independent terminal state", () => {
     expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
       examples.input

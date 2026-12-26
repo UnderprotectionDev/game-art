@@ -58,8 +58,9 @@ pub(crate) use records::{
     publish_candidate, publish_grid_result, publish_local_result, publish_palette_remap,
     publish_prepared_candidate, publish_scaled_result, publish_threshold_result,
     read_palette_lock_result, read_palette_remap_result, read_png_pixels, read_provider_artifact,
-    read_scale_candidate, recover, recover_candidate, reference_preview, resolve_grid_guide,
-    resolve_reference, scale_result_preview, validate_effective_input, verified_candidate_decoder,
+    read_scale_candidate, read_verified_candidate_png, recover, recover_candidate,
+    reference_preview, resolve_grid_guide, resolve_reference, scale_result_preview,
+    validate_effective_input, verified_candidate_decoder,
 };
 pub(crate) use records::{
     ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,

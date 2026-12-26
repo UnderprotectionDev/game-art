@@ -223,6 +223,7 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.continueAfterLimit(projectId),
       preview: async (input) => await core.previewCandidate(input),
+      clipPreview: async (input) => await core.previewClip(input),
       referencePreview: async (input) => await core.previewReference(input),
       list: async (projectId) => await core.listJobs(projectId),
       journal: async (projectId) => await core.journalStatus(projectId),

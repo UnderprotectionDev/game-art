@@ -77,6 +77,7 @@ function journalCore(initial: JournalStatus) {
     start,
     retry: vi.fn<JobsClient["retry"]>(),
     preview: async () => await Promise.resolve("data:image/png;base64,AAAA"),
+    clipPreview: vi.fn<JobsClient["clipPreview"]>(),
     referencePreview: async () =>
       await Promise.resolve("data:image/png;base64,AAAA"),
     recheckUsageLimit: vi.fn<JobsClient["recheckUsageLimit"]>(),

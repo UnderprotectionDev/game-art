@@ -100,6 +100,15 @@ function referencePlaceholder(
   return empty ? "No approved Revisions yet" : "Choose an approved Revision";
 }
 
+function pickerLabel(edit: boolean, required: boolean | undefined) {
+  if (edit) {
+    return "Choose Source Revision";
+  }
+  return required === true
+    ? "Choose Reference"
+    : "Approved Revision Reference (optional)";
+}
+
 export function ReferenceField({
   records,
   names,
@@ -111,6 +120,7 @@ export function ReferenceField({
   reference,
   edit,
   pinned,
+  required,
 }: {
   records: Project["generationRecords"];
   names?: StyleProfile["referenceNames"];
@@ -122,6 +132,7 @@ export function ReferenceField({
   reference?: ComposerReference;
   edit: boolean;
   pinned: boolean;
+  required?: boolean;
 }) {
   const empty = !records.some(
     (record) => record.approvedRevision?.revisionId !== undefined
@@ -177,11 +188,8 @@ export function ReferenceField({
         )}
         {!pinned && (
           <NativeSelect
-            aria-label={
-              edit
-                ? "Choose Source Revision"
-                : "Approved Revision Reference (optional)"
-            }
+            aria-label={pickerLabel(edit, required)}
+            required={required}
             value={value ?? ""}
             onChange={(event) => {
               onSelect(event.target.value || undefined);

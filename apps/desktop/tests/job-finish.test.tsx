@@ -172,6 +172,8 @@ describe("reuse request", () => {
     mode: "text",
     prompt: "Unsent",
     editPrompt: "Unsent edit",
+    motion: "walk",
+    motionPrompt: "",
     candidateCount: 1,
     referenceRevisionId: crypto.randomUUID(),
     direction,

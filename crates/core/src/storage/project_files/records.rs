@@ -29,8 +29,8 @@ use crate::{
     },
     generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
-        ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
-        StartJob, TerminalOutcome,
+        ArtDirection, AttemptRequest, GenerationAttempt, GenerationJob, JobError,
+        ObservedInputImage, Preparation, StartJob, TerminalOutcome,
     },
     library::record::RecordHdDelivery,
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
@@ -3161,6 +3161,9 @@ pub(crate) fn publish_candidate(
                         .map_err(record_error)?;
                 requested_settings.extend(fields);
             }
+            if let Some(motion) = request.motion {
+                requested_settings.insert("motion".into(), serde_json::json!(motion));
+            }
             if let Some(direction) = &request.art_direction {
                 requested_settings
                     .insert("styleProfile".into(), serde_json::json!(direction.profile));
@@ -3703,7 +3706,7 @@ pub(crate) fn candidate_preview(
     encode_preview(image)
 }
 
-fn read_verified_candidate_png(
+pub(crate) fn read_verified_candidate_png(
     folder: &Path,
     candidate: &Candidate,
 ) -> Result<Vec<u8>, ProjectError> {
@@ -3776,13 +3779,12 @@ pub(crate) struct RecoveredCandidate {
 /// A record published before the journal update is recoverable by attempt ID.
 pub(crate) fn recover_candidate(
     folder: &Path,
-    job_id: Uuid,
+    job: &GenerationJob,
     slot_id: Uuid,
     attempt: &GenerationAttempt,
-    reference: Option<(&RevisionReference, bool)>,
-    direction: Option<&ArtDirection>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
+    let direction = job.art_direction.as_ref();
     let locked = direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
@@ -3811,7 +3813,7 @@ pub(crate) fn recover_candidate(
     };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
-    if let Some((reference, edit)) = reference {
+    if let Some((reference, edit)) = job.reference_evidence() {
         let mut expected = Reference::sent(reference, edit);
         // Earlier records used the character role for the same Revision identity.
         if !edit
@@ -3838,9 +3840,15 @@ pub(crate) fn recover_candidate(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    if ai.job_id != job_id
+    if ai.job_id != job.id
         || ai.slot_id != slot_id
         || ai.attempt_id != attempt.id
+        || ai.requested_settings.get("motion")
+            != job
+                .request
+                .motion
+                .map(|motion| serde_json::json!(motion))
+                .as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
         || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
         || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
@@ -4141,6 +4149,13 @@ pub(crate) fn prepare_approval_content(
     correction_parent: Option<RevisionReference>,
 ) -> Result<ApprovalContent, ProjectError> {
     let record = candidate.record;
+    if record
+        .generation
+        .as_ref()
+        .is_some_and(|generation| generation.requested_settings.contains_key("motion"))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
     let (bytes, target, local) = if let Some(preview) = preview {
         (
             preview.target_png,

@@ -39,6 +39,7 @@ import {
   listPalettesResultSchema,
   jobResultSchema,
   jobErrorSchema,
+  nativeClipPreviewSchema,
   catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
@@ -78,6 +79,7 @@ import type {
   AlphaThresholdInput,
   AlphaThresholdWriteInput,
   StartJob,
+  ClipPreviewInput,
   ApprovalInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
@@ -232,6 +234,7 @@ export const loadCore = (directory: string, appData: string) => {
       "codexEnabled",
       "setCodexEnabled",
       "candidatePreview",
+      "clipPreview",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -323,6 +326,7 @@ export const loadCore = (directory: string, appData: string) => {
     startGenerationJob,
     retryGenerationSlot,
     candidatePreview,
+    clipPreview,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -843,6 +847,28 @@ export const loadCore = (directory: string, appData: string) => {
         input.original
       );
       return jobPreview(bytes);
+    },
+    async previewClip(input: ClipPreviewInput) {
+      const result = decode(await clipPreview(JSON.stringify(input)));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid clip preview result");
+      }
+      if ("Err" in result) {
+        return { Err: jobErrorSchema.parse(result.Err) };
+      }
+      if (!("Ok" in result)) {
+        throw new TypeError("Missing clip preview");
+      }
+      const clip = nativeClipPreviewSchema.parse(result.Ok);
+      return {
+        Ok: {
+          ...clip,
+          poses: clip.poses.map(({ png, groundRow }) => ({
+            groundRow,
+            png: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
+          })),
+        },
+      };
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

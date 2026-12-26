@@ -8,6 +8,7 @@ use usage_limit::UsageLimitGate;
 pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
+    animations::{self, ClipPreview, Motion},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{job_journal::JobJournal, project_files},
@@ -42,6 +43,8 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
     /// An explicit full-image correction of an approved Revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_revision_id: Option<Uuid>,
@@ -52,6 +55,18 @@ pub struct StartJob {
     pub palette_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub palette_lock: bool,
+}
+
+impl StartJob {
+    fn valid_motion_intent(&self) -> bool {
+        self.motion.is_none()
+            || (self.reference_revision_id.is_some()
+                && self.edit_revision_id.is_none()
+                && self.style_profile_id.is_none()
+                && !self.palette_lock
+                && self.candidate_count == 1
+                && self.settings == Some(Motion::SETTINGS))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -74,6 +89,10 @@ pub enum JobError {
     JournalUnavailable,
     #[error("Could not read or save a generation artifact")]
     ArtifactUnavailable,
+    #[error("The sheet has an empty, clipped or overlapping pose, or does not fit a 2 by 2 grid")]
+    ClipSheetInvalid,
+    #[error("Choose a project Palette for this approved Revision")]
+    ClipPaletteRequired,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
     #[error("Usage limit reached or continuation not confirmed")]
@@ -281,14 +300,15 @@ pub struct CandidateSlotView {
 
 impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
-        ArtDirection::matches_request(
-            &self.request,
-            self.art_direction.as_ref(),
-            self.reference.as_ref(),
-        )
+        self.request.valid_motion_intent()
+            && ArtDirection::matches_request(
+                &self.request,
+                self.art_direction.as_ref(),
+                self.reference.as_ref(),
+            )
     }
 
-    fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
+    pub(crate) fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
         self.reference
             .as_ref()
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
@@ -382,6 +402,7 @@ pub struct AttemptRequest {
     pub slot_id: Uuid,
     pub attempt_id: Uuid,
     pub prompt: String,
+    pub motion: Option<Motion>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
@@ -460,7 +481,12 @@ impl AttemptRequest {
             prefix.to_owned()
         };
         let mut prompt = prefix;
-        if let Some(settings) = self.settings {
+        if let Some(motion) = self.motion {
+            prompt.push_str("\n\n");
+            prompt.push_str(animations::SHEET_DIRECTION);
+            prompt.push(' ');
+            prompt.push_str(motion.direction());
+        } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
         if let Some(profile) = profile {
@@ -718,6 +744,9 @@ impl ProjectJobs<'_> {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
+        if !input.valid_motion_intent() {
+            return Err(JobError::InvalidRequest);
+        }
         let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
@@ -847,18 +876,56 @@ impl CandidatePreview {
         self.preview(true)
     }
 
+    pub fn clip(self) -> Result<ClipPreview, JobError> {
+        self.while_open(|| {
+            let (job, candidate) = self.verified_candidate()?;
+            let motion = job.request.motion.ok_or(JobError::InvalidRequest)?;
+            let expected = job.reference.ok_or(JobError::ArtifactUnavailable)?;
+            let project = &self.project.project;
+            let reference = project_files::resolve_reference(project, expected.revision_id)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+            if reference.identity != expected {
+                return Err(JobError::ArtifactUnavailable);
+            }
+            let sheet = project_files::read_verified_candidate_png(&project.folder, &candidate)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+            animations::extract_clip(
+                &sheet,
+                &reference,
+                job.art_direction
+                    .as_ref()
+                    .and_then(|direction| direction.palette.as_ref()),
+                motion,
+                &self.project.cancellation,
+            )
+        })
+    }
+
     fn preview(self, original: bool) -> Result<Vec<u8>, JobError> {
+        self.while_open(|| {
+            let (_, candidate) = self.verified_candidate()?;
+            let folder = &self.project.project.folder;
+            if original {
+                project_files::generation_source_preview(folder, &candidate)
+            } else {
+                project_files::candidate_preview(folder, &candidate)
+            }
+            .map_err(|_| JobError::ArtifactUnavailable)
+        })
+    }
+
+    fn while_open<T>(&self, read: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        let result = self.verify_and_preview(original);
+        let result = read();
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
         result
     }
 
-    fn verify_and_preview(&self, original: bool) -> Result<Vec<u8>, JobError> {
+    fn verified_candidate(&self) -> Result<(GenerationJob, Candidate), JobError> {
         let project = &self.project.project;
         let job = self
             .journal
@@ -877,11 +944,9 @@ impl CandidatePreview {
             .ok_or(JobError::ArtifactUnavailable)?;
         let recovered = project_files::recover_candidate(
             &project.folder,
-            job.id,
+            &job,
             slot.id,
             attempt,
-            job.reference_evidence(),
-            job.art_direction.as_ref(),
             &self.project.cancellation,
         )
         .map_err(|_| JobError::ArtifactUnavailable)?;
@@ -896,12 +961,8 @@ impl CandidatePreview {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        let preview = if original {
-            project_files::generation_source_preview(&project.folder, candidate)
-        } else {
-            project_files::candidate_preview(&project.folder, candidate)
-        };
-        preview.map_err(|_| JobError::ArtifactUnavailable)
+        let candidate = candidate.clone();
+        Ok((job, candidate))
     }
 }
 
@@ -1486,6 +1547,7 @@ impl Jobs {
                 slot_id,
                 attempt_id,
                 prompt: job.request.prompt.clone(),
+                motion: job.request.motion,
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

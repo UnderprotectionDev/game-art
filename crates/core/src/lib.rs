@@ -1,6 +1,7 @@
 mod action_id;
 pub use action_id::ActionId;
 
+pub mod animations;
 pub mod assets;
 pub mod diagnostics;
 pub mod editing;

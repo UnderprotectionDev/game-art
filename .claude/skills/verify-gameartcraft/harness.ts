@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   mkdirSync,
@@ -7,7 +8,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 
 import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
@@ -100,24 +101,44 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   for (const folder of [projectFolder, bin, home]) {
     mkdirSync(folder, { recursive: true });
   }
+  const windowsFake = process.platform === "win32" && codex === "fake";
+  const codexScript = resolve(bin, windowsFake ? "codex.mjs" : "codex");
   writeFileSync(
-    resolve(bin, "codex"),
+    codexScript,
     codex === "fake"
       ? fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage)
       : "#!/bin/sh\nexit 1\n",
     { mode: 0o755 }
   );
+  if (windowsFake) {
+    execFileSync(
+      "bun",
+      [
+        "build",
+        "--compile",
+        codexScript,
+        "--outfile",
+        resolve(bin, "codex.exe"),
+      ],
+      {
+        windowsHide: true,
+        timeout: 30_000,
+      }
+    );
+  }
 
   // T3 and other Electron-hosted shells export ELECTRON_RUN_AS_NODE, which
   // turns the Electron binary into plain Node.
   const env = Object.fromEntries(
     Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
+      key !== "ELECTRON_RUN_AS_NODE" &&
+      key.toUpperCase() !== "PATH" &&
+      value !== undefined
         ? [[key, value]]
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
   env.CODEX_HOME = home;
   const userData = `--user-data-dir=${resolve(root, "user-data")}`;
 

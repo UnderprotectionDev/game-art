@@ -58,6 +58,8 @@ import type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  ClipPreviewInput,
+  ClipPreview,
   ReferencePreviewInput,
   UsageLimitResult,
   JournalStatusResult,
@@ -119,6 +121,9 @@ export function createRouter(
     recheckUsageLimit: () => Promise<UsageLimitResult>;
     continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
     preview: (input: CandidatePreviewInput) => Promise<JobPreviewResult>;
+    clipPreview: (
+      input: ClipPreviewInput
+    ) => Promise<{ Ok: ClipPreview } | Extract<JobResult, { Err: string }>>;
     referencePreview: (
       input: ReferencePreviewInput
     ) => Promise<JobPreviewResult>;
@@ -790,6 +795,13 @@ export function createRouter(
           throw errors[preview.Err]();
         }
         return preview.Ok;
+      }),
+      clipPreview: os.jobs.clipPreview.handler(async ({ input, errors }) => {
+        const result = await jobs.clipPreview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
       }),
       referencePreview: os.jobs.referencePreview.handler(
         async ({ input, errors }) => {

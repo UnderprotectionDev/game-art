@@ -8,6 +8,7 @@ import type {
   StyleProfile,
 } from "@gameartcraft/contracts";
 import {
+  motionSettings,
   hdTargetSizeSchema,
   startJobDraftSchema,
   startJobInputSchema,
@@ -35,7 +36,7 @@ import {
   pixelArtTargetSize,
 } from "../components/generation-settings-fields";
 
-export type Mode = "text" | "reference" | "edit";
+export type Mode = "text" | "reference" | "edit" | "motion";
 
 export interface DraftProps {
   jobs: Pick<CoreQueryUtils["jobs"], "start" | "list" | "referencePreview">;
@@ -46,6 +47,7 @@ export interface DraftProps {
   editLaunch?: { revisionId: string; mode?: "reference" };
   /** A saved job whose request fills the draft again. */
   reuse?: { job: GenerationJob };
+  openMotionJob?: (jobId: string) => void;
 }
 
 type DirectionDraft = Pick<
@@ -58,13 +60,16 @@ type DirectionDraft = Pick<
 };
 export type Draft = Omit<
   StartJob,
-  "requestId" | "projectId" | keyof DirectionDraft
+  "requestId" | "projectId" | "motion" | keyof DirectionDraft
 > & {
   mode: Mode;
   direction: DirectionDraft;
   editDirection: DirectionDraft;
   editSettingsFor?: string;
   editPrompt: string;
+  motion: NonNullable<StartJob["motion"]>;
+  motionPrompt: string;
+  motionPaletteId?: string;
 };
 
 export function directionField(mode: Mode) {
@@ -87,12 +92,18 @@ const defaultValues: Draft = {
   mode: "text",
   prompt: "",
   editPrompt: "",
+  motion: "walk",
+  motionPrompt: "",
   candidateCount: 4,
   direction: defaultDirection,
   editDirection: defaultDirection,
 };
 
-function jobInput(draft: Draft) {
+export function draftMotionPrompt(draft: Draft) {
+  return draft.motion === "walk" ? "Walk" : draft.motionPrompt;
+}
+
+function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
   const {
     mode,
     editPrompt,
@@ -101,8 +112,21 @@ function jobInput(draft: Draft) {
     direction: _direction,
     editDirection: _editDirection,
     referenceRevisionId,
+    motion,
+    motionPrompt: _motionPrompt,
+    motionPaletteId,
     ...fields
   } = draft;
+  if (mode === "motion") {
+    return {
+      motion,
+      prompt: draftMotionPrompt(draft),
+      candidateCount: 1,
+      settings: motionSettings,
+      ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
+      ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
+    };
+  }
   const { profileSettings, settings, styleProfileId, paletteId, paletteLock } =
     draft[directionField(mode)];
   return {
@@ -130,6 +154,17 @@ export function draftFromRequest(
   draft: Draft,
   request: GenerationJob["request"]
 ): Draft {
+  if (request.motion) {
+    return {
+      ...draft,
+      mode: "motion",
+      motion: request.motion,
+      motionPrompt:
+        request.motion === "custom" ? request.prompt : draft.motionPrompt,
+      motionPaletteId: request.paletteId,
+      referenceRevisionId: request.referenceRevisionId,
+    };
+  }
   const edit = request.editRevisionId !== undefined;
   const previous = draft[edit ? "editDirection" : "direction"];
   const settings = request.settings ?? previous.settings;
@@ -336,6 +371,7 @@ export function useGenerationForm({
   generationRecords,
   editLaunch,
   reuse,
+  openMotionJob,
 }: DraftProps) {
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
@@ -347,6 +383,16 @@ export function useGenerationForm({
     jobs.start.mutationOptions({
       networkMode: "always",
       retry: false,
+      onSuccess: (job) => {
+        if (job.request.motion) {
+          queries.setQueryData<GenerationJob[]>(listKey, (current = []) =>
+            current.some(({ id }) => id === job.id)
+              ? current
+              : [...current, job]
+          );
+          openMotionJob?.(job.id);
+        }
+      },
       onSettled: async () => {
         await queries.invalidateQueries({ queryKey: listKey });
       },
@@ -607,8 +653,9 @@ export function acceptedJob(
     listing.find((entry) => entry.request.requestId === requestId) ?? response;
   const matches =
     job !== undefined &&
-    (draft.mode === "edit"
+    (draft.mode === "edit" || draft.mode === "motion"
       ? matchesSubmittedDraft(draft, job)
-      : job.request.editRevisionId === undefined);
+      : job.request.editRevisionId === undefined &&
+        job.request.motion === undefined);
   return matches ? job : undefined;
 }

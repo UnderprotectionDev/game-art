@@ -1,8 +1,29 @@
+use gameartcraft_core::animations::ClipPreviewInput;
 use gameartcraft_core::jobs::{
     CancelJobInput, CandidateSlot, GenerationJob, GenerationJobView, JobError, JournalSetAside,
     JournalStatus, RetrySlot, StartJob,
 };
 use serde_json::Value;
+
+#[test]
+fn motion_request_and_clip_preview_ids_match_the_shared_contract() {
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/motion-generation.json"
+    ))
+    .unwrap();
+    let input: StartJob = serde_json::from_value(examples["request"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(input).unwrap(), examples["request"]);
+    let preview: ClipPreviewInput =
+        serde_json::from_value(examples["previewInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(preview).unwrap(),
+        examples["previewInput"]
+    );
+    for example in examples["errors"].as_array().unwrap() {
+        let error: JobError = serde_json::from_value(example.clone()).unwrap();
+        assert_eq!(serde_json::to_value(error).unwrap(), *example);
+    }
+}
 
 #[test]
 fn job_view_matches_the_shared_contract_fixture() {

@@ -119,6 +119,53 @@ async function draftEdit(user: ReturnType<typeof userEvent.setup>) {
 describe("AI prompt edit", () => {
   afterEach(cleanup);
 
+  it("sends a Walk and a separately described motion from the same approved Revision", async () => {
+    const start = vi
+      .fn<Client["jobs"]["start"]>()
+      .mockImplementation(
+        async (request) => await Promise.resolve({ ...job, request })
+      );
+    setup(start);
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Motion" }).focus();
+    await user.keyboard("{Enter}");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Choose Reference" }),
+      correctionParent.revisionId
+    );
+    const submit = screen.getByRole("button", { name: "Generate clip" });
+    await waitFor(() => {
+      expect(submit.hasAttribute("disabled")).toBeFalsy();
+    });
+    submit.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      motion: "walk",
+      prompt: "Walk",
+      candidateCount: 1,
+      referenceRevisionId: correctionParent.revisionId,
+    });
+    await user.click(screen.getByRole("button", { name: "Custom motion" }));
+    expect(submit.hasAttribute("disabled")).toBeTruthy();
+    await user.type(
+      screen.getByRole("textbox", { name: "Motion description" }),
+      "Raise the shield"
+    );
+    await user.click(submit);
+    await waitFor(() => {
+      expect(start).toHaveBeenCalledTimes(2);
+    });
+    expect(start.mock.calls[1]?.[0]).toMatchObject({
+      motion: "custom",
+      prompt: "Raise the shield",
+      candidateCount: 1,
+      referenceRevisionId: correctionParent.revisionId,
+    });
+  });
+
   it("uses the core Unicode whitespace set for prompts and Asset names", () => {
     for (const padding of ["\u0085", "\u00A0", "\u2003", "\n"]) {
       expect(

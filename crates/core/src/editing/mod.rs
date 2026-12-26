@@ -439,7 +439,7 @@ fn check_pixels<'a, T: Copy + Eq + std::hash::Hash + Default + 'a>(
 
 // Version 1: nearest squared RGB distance, ties resolved by saved palette order.
 // Alpha is never quantized; hidden RGB of fully transparent pixels is untouched.
-fn constrain_colors(
+pub(crate) fn constrain_colors(
     image: DynamicImage,
     palette: &Palette,
     cancellation: &CancellationToken,

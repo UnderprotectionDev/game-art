@@ -141,7 +141,9 @@ export function targetLabel(job: GenerationJob) {
 
 export function pixelTarget(job: GenerationJob) {
   const { settings } = job.request;
-  return settings?.artType === "pixelArt" && settings.targetSize !== null
+  return job.request.motion === undefined &&
+    settings?.artType === "pixelArt" &&
+    settings.targetSize !== null
     ? settings.targetSize
     : undefined;
 }

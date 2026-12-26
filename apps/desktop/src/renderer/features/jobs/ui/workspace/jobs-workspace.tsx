@@ -8,6 +8,7 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
 
+import { ClipReview } from "../../../animations/ui/clip-review";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   canApprove,
@@ -26,7 +27,7 @@ import type { JobOpenRequest, Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
 import type { ReviewProps } from "./candidate-review";
 import { UsageBanner } from "./job-banner";
-import { JobDetail } from "./job-detail";
+import { FocusHeader, JobDetail, PersistenceAlert } from "./job-detail";
 import type { DetailProps } from "./job-detail";
 import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
@@ -224,6 +225,54 @@ function ListingStatus({ state }: { state: ListingState }) {
   ) : null;
 }
 
+function requestedMode(
+  request: JobOpenRequest,
+  job: GenerationJob | undefined,
+  slot: Slot | undefined
+) {
+  return slot !== undefined ||
+    (request.mode === "review" && job?.request.motion !== undefined)
+    ? "review"
+    : "detail";
+}
+
+function CandidateReviewSurface({
+  review,
+  sourceOnly,
+  adjustGrid,
+}: {
+  review: ReviewProps;
+  sourceOnly: boolean;
+  adjustGrid: boolean;
+}) {
+  const { back, ctx, job, slot } = review;
+  const candidate = slotCandidate(slot);
+  if (job.request.motion !== undefined && candidate !== undefined) {
+    return (
+      <section
+        className="jobs-focus clip-review-focus"
+        aria-label="Clip candidate review"
+      >
+        <FocusHeader
+          job={job}
+          meta="Clip candidate"
+          title={job.request.prompt}
+          back={back}
+        />
+        <PersistenceAlert job={job} />
+        <ClipReview ctx={ctx} job={job} candidate={candidate} />
+      </section>
+    );
+  }
+  if (sourceOnly) {
+    return <HdReview {...review} />;
+  }
+  if (review.review === "compare") {
+    return <CompareReview {...review} />;
+  }
+  return <GridReview {...review} adjustGrid={adjustGrid} />;
+}
+
 export function JobsWorkspace({
   active,
   ctx: baseCtx,
@@ -304,7 +353,7 @@ export function JobsWorkspace({
         jobId: request.jobId,
         attemptId: undefined,
         slotId: slot?.id ?? null,
-        mode: slot === undefined ? "detail" : "review",
+        mode: requestedMode(request, job, slot),
         review: "compare",
         page:
           slot === undefined || job === undefined
@@ -466,11 +515,8 @@ export function JobsWorkspace({
     back,
   };
   const target = pixelTarget(job);
-  const sourceOnly = target === undefined;
-  const reviewing =
-    state.mode === "review" && slotCandidate(slot) !== undefined;
   let surface = <JobDetail {...detail} viewStore={viewStore} />;
-  if (reviewing) {
+  if (state.mode === "review" && slotCandidate(slot) !== undefined) {
     const review = {
       ...detail,
       review:
@@ -495,13 +541,13 @@ export function JobsWorkspace({
         }));
       },
     };
-    if (sourceOnly) {
-      surface = <HdReview {...review} />;
-    } else if (review.review === "compare") {
-      surface = <CompareReview {...review} />;
-    } else {
-      surface = <GridReview {...review} adjustGrid={state.review === "grid"} />;
-    }
+    surface = (
+      <CandidateReviewSurface
+        review={review}
+        sourceOnly={target === undefined}
+        adjustGrid={state.review === "grid"}
+      />
+    );
   }
   return (
     <>

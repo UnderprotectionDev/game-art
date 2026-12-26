@@ -419,6 +419,19 @@ function SlotActions({
 }) {
   const candidate = slotCandidate(slot);
   const others = counts.unapproved.filter((other) => other.id !== slot.id);
+  if (candidate && job.request.motion) {
+    return (
+      <Button
+        type="button"
+        className="jobs-action"
+        onClick={() => {
+          openReview("single", slot.id);
+        }}
+      >
+        Review clip candidate
+      </Button>
+    );
+  }
   const reviewOthers = others.length > 0 && (
     <Button
       type="button"

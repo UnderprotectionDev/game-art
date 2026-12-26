@@ -79,6 +79,10 @@ describe("Generation usage limit", () => {
             await Promise.resolve("data:image/png;base64,fixture"),
           preview: async () =>
             await Promise.resolve("data:image/png;base64,AAAA"),
+          clipPreview:
+            vi.fn<
+              ContractRouterClient<typeof contract>["jobs"]["clipPreview"]
+            >(),
           list: async () => await Promise.resolve([job]),
           journal: async () =>
             await Promise.resolve({ state: "available", damagedJobIds: [] }),

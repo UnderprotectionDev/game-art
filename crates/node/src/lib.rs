@@ -530,6 +530,40 @@ pub fn candidate_preview(
     })
 }
 
+pub struct ClipPreview {
+    input: gameartcraft_core::animations::ClipPreviewInput,
+}
+
+impl Task for ClipPreview {
+    type Output = std::result::Result<gameartcraft_core::animations::ClipPreview, JobError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let input = &self.input;
+        let operation = with_projects(|projects| {
+            jobs()?.prepare_preview(
+                projects,
+                &input.project_id.to_string(),
+                &input.job_id.to_string(),
+                &input.result_id.to_string(),
+            )
+        })?;
+        Ok(operation.and_then(|operation| operation.clip()))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip preview encoding failed"))
+    }
+}
+
+#[napi]
+pub fn clip_preview(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip preview input"))?;
+    Ok(AsyncTask::new(ClipPreview { input }))
+}
+
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,

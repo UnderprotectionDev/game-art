@@ -304,37 +304,34 @@ impl Catalog {
         folder: &str,
         search: Option<Search<'_>>,
     ) -> Result<Projection<T>, Error> {
-        let indexed = {
-            let mut list = connection.prepare_cached(
-                "SELECT summary FROM results WHERE folder = ?1 AND section IS NOT NULL
-                ORDER BY published_seconds DESC, published_nanos DESC, record_path",
-            )?;
-            let mut rows = list.query([folder])?;
-            let mut indexed = Vec::new();
-            while let Some(row) = rows.next()? {
-                indexed.push(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
-            }
-            indexed
-        };
-        let matched_results = if let Some(Search { text, tag }) = search {
-            let mut matching = connection.prepare_cached(
-                "SELECT result_id FROM results
-                 WHERE folder = ?1 AND search_text IS NOT NULL
-                 AND (?2 IS NULL OR instr(search_text, ?2) > 0)
-                 AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(tag_keys) WHERE value = ?3))
-                 ORDER BY published_seconds DESC, published_nanos DESC, record_path",
-            )?;
-            let ids =
-                matching.query_map(params![folder, text, tag], |row| row.get::<_, String>(0))?;
-            Some(
-                ids.map(|id| Ok(Uuid::parse_str(&id?)?))
-                    .collect::<Result<Vec<_>, Error>>()?,
-            )
+        let mut list = connection.prepare_cached(if search.is_some() {
+            "SELECT summary,
+                    CASE WHEN search_text IS NOT NULL
+                         AND (?2 IS NULL OR instr(search_text, ?2) > 0)
+                         AND (?3 IS NULL OR EXISTS (SELECT 1 FROM json_each(tag_keys) WHERE value = ?3))
+                    THEN result_id END
+             FROM results WHERE folder = ?1 AND section IS NOT NULL
+             ORDER BY published_seconds DESC, published_nanos DESC, record_path"
         } else {
-            None
+            "SELECT summary FROM results WHERE folder = ?1 AND section IS NOT NULL
+             ORDER BY published_seconds DESC, published_nanos DESC, record_path"
+        })?;
+        let mut rows = match search {
+            Some(Search { text, tag }) => list.query(params![folder, text, tag])?,
+            None => list.query([folder])?,
         };
+        let mut results = Vec::new();
+        let mut matched_results = search.map(|_| Vec::new());
+        while let Some(row) = rows.next()? {
+            results.push(serde_json::from_str(row.get_ref(0)?.as_str()?)?);
+            if let Some(ids) = &mut matched_results
+                && let Some(id) = row.get_ref(1)?.as_str_or_null()?
+            {
+                ids.push(Uuid::parse_str(id)?);
+            }
+        }
         Ok(Projection {
-            results: indexed,
+            results,
             matched_results,
         })
     }

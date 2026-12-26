@@ -1069,11 +1069,10 @@ impl Jobs {
         let mut recovered = project.recovered_jobs.lock().unwrap();
         if !*recovered {
             self.journal.forget(&project.project);
-            recovery::reconcile(&self.journal, &project.project)?;
-            let rows = self.journal.list(&project.project)?;
+            let recovered_ids = recovery::reconcile(&self.journal, &project.project)?;
             let mut failures = self.active.failures.lock().unwrap();
-            for job in rows.jobs {
-                failures.remove(&job.id);
+            for id in recovered_ids {
+                failures.remove(&id);
             }
             *recovered = true;
         }

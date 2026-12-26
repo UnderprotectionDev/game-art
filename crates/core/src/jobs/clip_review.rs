@@ -3,8 +3,8 @@ use super::{
 };
 use crate::{
     animations::{
-        self, ApprovedReplacement, ClipPreview, ClipReviewAction, ClipReviewState, Motion,
-        Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
+        self, ApprovedReplacement, ClipPreview, ClipRendering, ClipReviewAction, ClipReviewState,
+        Motion, Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
     },
     generation::ResolvedReference,
     storage::project_files::{self, MotionArtifact},
@@ -16,6 +16,7 @@ struct ClipSource {
     artifact: MotionArtifact,
     reference: ResolvedReference,
     clip: ClipPreview,
+    rendering: ClipRendering,
     alignment: Option<Placement>,
 }
 
@@ -38,7 +39,8 @@ impl ProjectJobs<'_> {
             job_id: target.clip_job_id,
             result_id: target.clip_result_id,
         };
-        Ok(parent.extract_clip()?.artifact)
+        let (_, rendering) = parent.clip_review_state()?;
+        Ok(parent.extract_clip(rendering)?.artifact)
     }
 
     pub(super) fn check_replacement_queue(
@@ -95,8 +97,8 @@ impl CandidatePreview {
         replacement: Option<ReplacementResult>,
     ) -> Result<ClipPreview, JobError> {
         self.while_open(|| {
-            let mut source = self.extract_clip()?;
-            let state = self.clip_review_state()?;
+            let (state, rendering) = self.clip_review_state()?;
+            let mut source = self.extract_clip(rendering)?;
             self.apply_clip_state(&mut source, &state)?;
             if let Some(result) = replacement {
                 source.clip.replacement = Some(self.replacement(&source, result)?);
@@ -112,8 +114,8 @@ impl CandidatePreview {
                 .clip_review
                 .lock()
                 .map_err(|_| JobError::ArtifactUnavailable)?;
-            let mut source = self.extract_clip()?;
-            let mut state = self.clip_review_state()?;
+            let (mut state, rendering) = self.clip_review_state()?;
+            let mut source = self.extract_clip(rendering)?;
             match action {
                 ClipReviewAction::SetKeyframe { pose, selected } => {
                     if !source.clip.poses.get(pose).is_some_and(Option::is_some)
@@ -168,13 +170,13 @@ impl CandidatePreview {
                 }
             }
             self.apply_clip_state(&mut source, &state)?;
-            project_files::save_clip_review(&self.project, self.result_id, state)
+            project_files::save_clip_review(&self.project, self.result_id, state, rendering)
                 .map_err(|_| JobError::ArtifactUnavailable)?;
             Ok(source.clip)
         })
     }
 
-    fn clip_review_state(&self) -> Result<ClipReviewState, JobError> {
+    fn clip_review_state(&self) -> Result<(ClipReviewState, ClipRendering), JobError> {
         project_files::read_clip_review(&self.project.project.folder, self.result_id)
             .map_err(|_| JobError::ArtifactUnavailable)
     }
@@ -266,11 +268,12 @@ impl CandidatePreview {
                 .and_then(|direction| direction.palette.as_ref()),
             target.pose,
             source.alignment,
+            source.rendering,
             &self.project.cancellation,
         )
     }
 
-    fn extract_clip(&self) -> Result<ClipSource, JobError> {
+    fn extract_clip(&self, rendering: ClipRendering) -> Result<ClipSource, JobError> {
         let artifact = project_files::motion_artifact(&self.project, self.job_id, self.result_id)
             .map_err(|_| JobError::ArtifactUnavailable)?;
         // A PNG that arrives before its Turn finishes is still a live Job result.
@@ -299,12 +302,14 @@ impl CandidatePreview {
                 .as_ref()
                 .and_then(|direction| direction.palette.as_ref()),
             motion,
+            rendering,
             &self.project.cancellation,
         )?;
         Ok(ClipSource {
             artifact,
             reference,
             clip,
+            rendering,
             alignment,
         })
     }

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "resultId": "ecf8fc2d-e9b6-40bf-826c-c897c677e2d2",
+  "sourceId": "10bd0238-bce1-4255-9e94-c5601dd5bcf9",
+  "sourcePath": "assets/a12b653f-e457-47a9-b709-d7f62b3b323e/source.png",
+  "sourceSha256": "bc726e142ce782cac1138e96a8a4bc03109b671a6c9fdea670a17b701e156d4f",
+  "assetId": null,
+  "revisionId": null,
+  "linkedSources": ["b85a670f-ae81-4c1d-99e9-51fe8ea47abc"],
+  "lineage": ["ad5076db-896d-45ba-aa7d-8cf6c54c1f83"],
+  "imagePath": "assets/a12b653f-e457-47a9-b709-d7f62b3b323e/source.png",
+  "width": 1254,
+  "height": 1254,
+  "hasAlpha": true,
+  "sha256": "bc726e142ce782cac1138e96a8a4bc03109b671a6c9fdea670a17b701e156d4f",
+  "targetSize": {
+    "width": 64,
+    "height": 64
+  },
+  "kind": "ai",
+  "generation": {
+    "jobId": "fcac9fdd-a9b5-47dc-bc59-9f5199967fec",
+    "slotId": "a2dda170-c41b-48fc-95ff-5fa460c0c953",
+    "attemptId": "a12b653f-e457-47a9-b709-d7f62b3b323e",
+    "threadId": "thread-1",
+    "turnId": "turn-1",
+    "toolId": "image",
+    "provider": "codex-app-server",
+    "binaryVersion": "0.174.0",
+    "protocolVersion": "v2",
+    "prompt": "Walk",
+    "requestedSettings": {
+      "artType": "pixelArt",
+      "candidateCount": 1,
+      "grid": "none",
+      "motion": "walk",
+      "targetSize": {
+        "height": 64,
+        "width": 64
+      },
+      "transparentBackground": true
+    },
+    "sentSettings": {
+      "prompt": "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image. Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image.\n\nMake one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap. Keep the attached character's identity, facing direction, palette, proportions and scale. Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell. Design the last pose to flow into the first. Animate a walk in place. Reading order: left foot forward contact, passing with left leg planted, right foot forward contact, passing with right leg planted.\n\nWalk"
+    },
+    "actualSettings": {
+      "artType": null,
+      "exactSourceSize": null,
+      "mask": null,
+      "partialImages": null,
+      "quality": null,
+      "seed": null,
+      "transparentBackground": null
+    },
+    "references": [
+      {
+        "role": "reference",
+        "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+        "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+        "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+        "sourceVersion": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+        "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+      }
+    ],
+    "sentReferences": [
+      {
+        "role": "reference",
+        "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+        "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+        "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+        "sourceVersion": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+        "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+      }
+    ],
+    "usedReferences": [],
+    "observedInputImages": [],
+    "pngStatus": "verified",
+    "turnStatus": "completed",
+    "errorReason": null,
+    "approval": "pending"
+  },
+  "local": null,
+  "createdAt": "2026-12-26T18:27:42.9658483Z"
+}

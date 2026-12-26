@@ -1,6 +1,6 @@
 use super::{library_notes, sync_directory};
 use crate::{
-    animations::ClipReviewState,
+    animations::{ClipRendering, ClipReviewState},
     projects::{OwnedProject, ProjectError},
 };
 use serde::{Deserialize, Serialize};
@@ -17,16 +17,25 @@ struct Record {
     state: ClipReviewState,
 }
 
-pub(crate) fn read_clip_review(folder: &Path, result_id: Uuid) -> io::Result<ClipReviewState> {
+pub(crate) fn read_clip_review(
+    folder: &Path,
+    result_id: Uuid,
+) -> io::Result<(ClipReviewState, ClipRendering)> {
     let Some(directory) = library_notes::directory(folder, DIRECTORY, false)? else {
-        return Ok(ClipReviewState::default());
+        return Ok((ClipReviewState::default(), ClipRendering::FixedRoot));
     };
     match library_notes::read_note::<Record>(&directory.join(format!("{result_id}.json")))? {
-        Some(record) if record.schema_version == 1 && record.result_id == result_id => {
-            Ok(record.state)
+        Some(record) if record.result_id == result_id => {
+            // Saved reviews pin the rendering used for both the sheet and approvals.
+            let rendering = match record.schema_version {
+                1 => ClipRendering::BaselineOnly,
+                2 => ClipRendering::FixedRoot,
+                _ => return Err(io::ErrorKind::InvalidData.into()),
+            };
+            Ok((record.state, rendering))
         }
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
-        None => Ok(ClipReviewState::default()),
+        None => Ok((ClipReviewState::default(), ClipRendering::FixedRoot)),
     }
 }
 
@@ -34,6 +43,7 @@ pub(crate) fn save_clip_review(
     project: &OwnedProject,
     result_id: Uuid,
     state: ClipReviewState,
+    rendering: ClipRendering,
 ) -> Result<(), ProjectError> {
     let directory = library_notes::directory(&project.project.folder, DIRECTORY, true)
         .map_err(|_| ProjectError::WriteFailed)?
@@ -43,7 +53,10 @@ pub(crate) fn save_clip_review(
         &directory,
         result_id,
         &Record {
-            schema_version: 1,
+            schema_version: match rendering {
+                ClipRendering::BaselineOnly => 1,
+                ClipRendering::FixedRoot => 2,
+            },
             result_id,
             state,
         },

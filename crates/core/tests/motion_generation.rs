@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 const KNIGHT: &[u8] = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
 const SHEET: &[u8] = include_bytes!("fixtures/animation-strategy/sheet.png");
+const REPLACEMENT: &[u8] = include_bytes!("fixtures/animation-strategy/sheet-replacement.png");
 
 fn wait_for_candidate(jobs: &Jobs, projects: &Projects, job_id: Uuid) -> Uuid {
     wait_for_status(jobs, projects, job_id, SlotStatus::Succeeded).slots[0]
@@ -71,6 +72,100 @@ fn approved_knight_project(folder: &std::path::Path) {
         include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
     )
     .unwrap();
+}
+
+#[test]
+fn archived_v1_walk_reopens_with_its_approved_pixels_and_no_journal() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    approved_knight_project(&folder);
+    let walk = include_bytes!("fixtures/clip-review-v1/walk.generation.json");
+    let replacement = include_bytes!("fixtures/clip-review-v1/replacement.generation.json");
+    let saved_review = include_bytes!("fixtures/clip-review-v1/walk-review.json");
+    let sources = [
+        (walk.as_slice(), SHEET),
+        (replacement.as_slice(), REPLACEMENT),
+    ];
+    let mut persisted = Vec::new();
+    for (record, source) in sources {
+        let json: serde_json::Value = serde_json::from_slice(record).unwrap();
+        let path = folder.join(json["sourcePath"].as_str().unwrap());
+        let record_path = path.with_extension("generation.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, source).unwrap();
+        fs::write(&record_path, record).unwrap();
+        persisted.extend([(path, source), (record_path, record)]);
+    }
+    let record: serde_json::Value = serde_json::from_slice(walk).unwrap();
+    let job_id = record["generation"]["jobId"].as_str().unwrap();
+    let result_id = record["resultId"].as_str().unwrap();
+    let review_dir = folder.join("clip-reviews");
+    fs::create_dir(&review_dir).unwrap();
+    let review_path = review_dir.join(format!("{result_id}.json"));
+    fs::write(&review_path, saved_review).unwrap();
+
+    let mut projects = Projects::default();
+    let jobs = Jobs::new(&root.path().join("fresh-jobs.sqlite3")).unwrap();
+    let project = jobs.open_project(&mut projects, &folder).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
+    let preview = || {
+        jobs.prepare_preview(&projects, &project.id.to_string(), job_id, result_id)
+            .unwrap()
+    };
+    let expected = [
+        include_bytes!("fixtures/clip-review-v1/walk-after-pose-1.png").as_slice(),
+        include_bytes!("fixtures/clip-review-v1/walk-after-pose-2.png").as_slice(),
+        include_bytes!("fixtures/clip-review-v1/walk-after-pose-3.png").as_slice(),
+        include_bytes!("fixtures/clip-review-v1/walk-after-pose-4.png").as_slice(),
+    ];
+    let assert_pixels = |clip: &gameartcraft_core::animations::ClipPreview| {
+        for pose in [1, 0, 2, 3] {
+            let actual = image::load_from_memory(&clip.poses[pose].as_ref().unwrap().png)
+                .unwrap()
+                .into_rgba8();
+            let expected = image::load_from_memory(expected[pose])
+                .unwrap()
+                .into_rgba8();
+            assert_eq!(actual.dimensions(), expected.dimensions());
+            let changed = actual
+                .pixels()
+                .zip(expected.pixels())
+                .filter(|(actual, expected)| actual != expected)
+                .count();
+            assert_eq!(changed, 0, "changed RGBA pixels in Walk pose {}", pose + 1);
+        }
+    };
+    let clip = preview().clip().unwrap();
+    assert_pixels(&clip);
+    assert_eq!(clip.keyframes, [true, false, true, true]);
+    assert_eq!(clip.playback_cells, [0, 0, 1, 1, 2, 2, 3, 3]);
+    assert!(clip.applied_results[1].is_some());
+    assert_eq!(fs::read(&review_path).unwrap(), saved_review);
+    let edited = preview()
+        .edit_clip(ClipReviewAction::SetKeyframe {
+            pose: 0,
+            selected: false,
+        })
+        .unwrap();
+    assert_pixels(&edited);
+    assert_eq!(edited.keyframes, [false, false, true, true]);
+    let mut expected_review: serde_json::Value = serde_json::from_slice(saved_review).unwrap();
+    expected_review["state"]["keyframes"][0] = serde_json::Value::Bool(false);
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&fs::read(&review_path).unwrap()).unwrap(),
+        expected_review
+    );
+    let reread = preview().clip().unwrap();
+    assert_pixels(&reread);
+    assert_eq!(reread.keyframes, edited.keyframes);
+    assert_eq!(reread.applied_results, clip.applied_results);
+    for (path, bytes) in persisted {
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+    assert_eq!(
+        fs::read(folder.join("assets/knight/revision.png")).unwrap(),
+        KNIGHT
+    );
 }
 
 struct Provider {
@@ -236,11 +331,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .unwrap()
     };
     let original = preview().clip().unwrap();
-    fs::write(
-        provider.root.join("image.png"),
-        include_bytes!("fixtures/animation-strategy/sheet-replacement.png"),
-    )
-    .unwrap();
+    fs::write(provider.root.join("image.png"), REPLACEMENT).unwrap();
     let mut input = jobs
         .list(&projects)
         .unwrap()

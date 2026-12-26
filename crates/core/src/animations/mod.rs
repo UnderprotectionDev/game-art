@@ -141,6 +141,12 @@ pub(crate) struct ClipReviewState {
     pub rejected: [Option<ReplacementResult>; 4],
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClipRendering {
+    BaselineOnly,
+    FixedRoot,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipPose {
@@ -201,6 +207,7 @@ pub(crate) fn extract_clip(
     reference: &ResolvedReference,
     palette: Option<&Palette>,
     motion: Motion,
+    rendering: ClipRendering,
     cancellation: &CancellationToken,
 ) -> Result<(ClipPreview, Option<Placement>), JobError> {
     let sheet = decode(sheet)?;
@@ -216,6 +223,9 @@ pub(crate) fn extract_clip(
         // clipped edge.
         let cell_image = view.to_image();
         if bounds(&cell_image)?.is_none() {
+            if rendering == ClipRendering::BaselineOnly {
+                return Err(JobError::ClipSheetInvalid);
+            }
             poses.push(None);
             continue;
         }
@@ -225,7 +235,7 @@ pub(crate) fn extract_clip(
             POSE_SIZE,
             imageops::FilterType::Nearest,
         );
-        let placement = check_pose(&pose).ok_or(JobError::ClipSheetInvalid)?;
+        let placement = check_pose(&pose, rendering).ok_or(JobError::ClipSheetInvalid)?;
         poses.push(Some((pose, placement)));
     }
     if poses.iter().flatten().count() < 3 {
@@ -285,6 +295,7 @@ pub(crate) fn replacement_preview(
     palette: Option<&Palette>,
     pose: usize,
     alignment: Option<Placement>,
+    rendering: ClipRendering,
     cancellation: &CancellationToken,
 ) -> Result<ReplacementPreview, JobError> {
     let image = decode(source)?;
@@ -292,7 +303,7 @@ pub(crate) fn replacement_preview(
         return Err(JobError::ClipFrameInvalid);
     }
     let pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
-    let placement = check_pose(&pixels).ok_or(JobError::ClipFrameInvalid)?;
+    let placement = check_pose(&pixels, rendering).ok_or(JobError::ClipFrameInvalid)?;
     let target = alignment.unwrap_or(placement);
     let pixels = align_pose(pixels, placement, target).ok_or(JobError::ClipFrameInvalid)?;
     let ground = target.ground_row;
@@ -363,8 +374,14 @@ pub(crate) struct Placement {
     ground_row: u32,
 }
 
-fn check_pose(image: &RgbaImage) -> Option<Placement> {
+fn check_pose(image: &RgbaImage, rendering: ClipRendering) -> Option<Placement> {
     let (top, ground_row) = bounds(image).ok()??;
+    if rendering == ClipRendering::BaselineOnly {
+        return Some(Placement {
+            root_column: 0,
+            ground_row,
+        });
+    }
     if has_separate_silhouettes(image) {
         return None;
     }

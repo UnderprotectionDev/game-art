@@ -383,6 +383,10 @@ jobs:
           path: coverage/
   accessibility:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,7 +406,11 @@ jobs:
       # Desktop Axe and keyboard checks run in desktop-e2e and the packaged suite.
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run build:web
-      - run: bun run test:web
+      # Most scenarios live in world.e2e.test.ts. Split by test, not by file.
+      - run: bun run test:web --fully-parallel --shard="$SHARD/$TOTAL"
+        env:
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
   migrations:
     runs-on: ubuntu-latest
     steps:

@@ -181,6 +181,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
   test.setTimeout(90_000);
 
   await withProject(async (app, page, source) => {
+    await page.clock.install();
     await generate(page, "Draft sprite");
     await generate(page, "Other sprite");
     await openJob(page, "Draft sprite");
@@ -238,7 +239,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
     await tab(page, "Jobs").click();
     await expectDraft();
     // An idle Jobs poll must not reopen the cancelled request and lose the draft.
-    await page.waitForTimeout(31_000);
+    await page.clock.fastForward(31_000);
     await expectDraft();
 
     await tab(page, "Library").click();

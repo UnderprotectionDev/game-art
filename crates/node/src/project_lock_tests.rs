@@ -11,8 +11,9 @@ use std::{
 
 // These are timing fixtures, not capacity requirements. Each operation must
 // still be running when the last query in a round returns.
-const RECORD_COPIES: usize = 4000;
-const PALETTE_COPIES: usize = 6000;
+// Creating and removing thousands of separate files dominates this test on NTFS.
+const RECORD_COPIES: usize = if cfg!(windows) { 512 } else { 4000 };
+const PALETTE_COPIES: usize = if cfg!(windows) { 768 } else { 6000 };
 
 fn ok<T, E: Debug>(output: Result<std::result::Result<T, E>>) -> T {
     output.unwrap().unwrap()

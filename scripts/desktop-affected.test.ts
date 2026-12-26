@@ -6,6 +6,14 @@ const composer =
   "apps/desktop/src/renderer/features/generation/ui/generation-composer.css";
 
 describe("Desktop test selection", () => {
+  it("covers unsaved drafts and pending saves on editor changes", () => {
+    const tests = affectedDesktopTests([
+      "apps/desktop/src/renderer/features/editor/ui/workspace/eraser-tool.tsx",
+    ]);
+    expect(tests).toContain("apps/desktop/tests/draft-navigation.e2e.test.ts");
+    expect(tests).toContain("apps/desktop/tests/editor-save-lock.e2e.test.ts");
+  });
+
   it("includes generation and editor regressions for changes spanning both features", () => {
     const tests = affectedDesktopTests([
       composer,

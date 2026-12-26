@@ -21,6 +21,7 @@ import { z } from "zod";
 import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
+import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const sword = resolve(
   import.meta.dirname,
@@ -146,17 +147,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
     mkdirSync(folder);
     mkdirSync(bin);
     writeFileSync(source, readFileSync(sword));
-    writeFileSync(resolve(bin, "codex"), "#!/bin/sh\nexit 1\n", {
-      mode: 0o755,
-    });
-    const env = Object.fromEntries(
-      Object.entries(process.env).flatMap(([key, value]) =>
-        key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-          ? [[key, value]]
-          : []
-      )
-    );
-    env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+    const env = offlineCodexEnvironment(bin);
     const userDataArg = `--user-data-dir=${resolve(root, "user-data")}`;
     const app = await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
@@ -460,7 +451,10 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       expect(readFileSync(output32)).toEqual(changed);
       writeFileSync(output32, previous);
 
-      await chooseOutput(app, output32, 0);
+      // Rust only records stable publication identity on Unix. Without it,
+      // the native prompt must precede the in-app replacement review.
+      const nativeConfirmation = process.platform === "win32";
+      await chooseOutput(app, output32, nativeConfirmation ? 1 : 0);
       await activate(reExport);
       await expect(
         receipts.getByRole("heading", { name: "Replace PNG", exact: true })
@@ -471,7 +465,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         })
       ).toBeVisible();
       expect(await app.evaluate(() => process.env.GAC_TEST_CONFIRMED)).toBe(
-        "0"
+        nativeConfirmation ? "1" : "0"
       );
       await activate(receipts.getByRole("button", { name: "Cancel" }));
       expect(readFileSync(output32)).toEqual(previous);

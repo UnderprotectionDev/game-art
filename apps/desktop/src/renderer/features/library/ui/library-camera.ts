@@ -9,7 +9,19 @@ interface Point {
   y: number;
 }
 const center = { x: 0, y: 0 };
+/** A number is device pixels per image pixel, so it survives a display change. */
 type Zoom = number | "fit" | "actual";
+
+export function comparisonZoom(
+  left: number,
+  right: number,
+  direction: 1 | -1,
+  dpr: number
+) {
+  const edge = direction === 1 ? Math.max(left, right) : Math.min(left, right);
+  const next = stepZoom(edge, direction, dpr);
+  return next === edge ? undefined : next;
+}
 
 function bounded(offset: number, rendered: number, viewport: number) {
   const limit = Math.max(0, (rendered - viewport) / 2 + 40);
@@ -17,12 +29,19 @@ function bounded(offset: number, rendered: number, viewport: number) {
 }
 
 /** Keep the pixel under the cursor fixed as the display scale changes. */
-export function useLibraryCamera(image: { width: number; height: number }) {
+export function useLibraryCamera(
+  image: { width: number; height: number },
+  smooth: boolean
+) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const drag = useRef<Point | null>(null);
   const steps = useRef(createWheelSteps());
   const dpr = usePixelRatio();
+  // The two comparison panes fit independently. Zoom controls need both
+  // measured scales so that neither pane moves in the opposite direction.
+  const [leftFit, setLeftFit] = useState<number>();
+  const [rightFit, setRightFit] = useState<number>();
   const [view, setView] = useState<{ zoom: Zoom; offset: Point }>({
     zoom: "fit",
     offset: center,
@@ -44,10 +63,12 @@ export function useLibraryCamera(image: { width: number; height: number }) {
       observer.disconnect();
     };
   }, [pane]);
-  const fit = size.width > 80 && size.height > 80 ? fitScale(size, image) : 1;
+  const fit =
+    size.width > 80 && size.height > 80
+      ? fitScale(size, image, dpr, smooth)
+      : 1;
   const { zoom } = view;
-  const manual = zoom === "actual" ? 1 / dpr : zoom;
-  const scale = manual === "fit" ? fit : manual;
+  const scale = zoom === "fit" ? fit : (zoom === "actual" ? 1 : zoom) / dpr;
   const x = bounded(view.offset.x, image.width * scale, size.width);
   const y = bounded(view.offset.y, image.height * scale, size.height);
   useLayoutEffect(() => {
@@ -75,10 +96,10 @@ export function useLibraryCamera(image: { width: number; height: number }) {
       const rect = pane.getBoundingClientRect();
       const px = event.clientX - rect.left - rect.width / 2;
       const py = event.clientY - rect.top - rect.height / 2;
-      const next = stepZoom(scale, direction);
+      const next = stepZoom(scale, direction, dpr);
       if (next !== scale) {
         setView({
-          zoom: next,
+          zoom: next * dpr,
           offset: {
             x: px + ((x - px) * next) / scale,
             y: py + ((y - py) * next) / scale,
@@ -132,7 +153,7 @@ export function useLibraryCamera(image: { width: number; height: number }) {
         case "=":
         case "-": {
           setView({
-            zoom: stepZoom(scale, event.key === "-" ? -1 : 1),
+            zoom: stepZoom(scale, event.key === "-" ? -1 : 1, dpr) * dpr,
             offset: center,
           });
           break;
@@ -153,14 +174,32 @@ export function useLibraryCamera(image: { width: number; height: number }) {
       pane.removeEventListener("pointermove", move);
       pane.removeEventListener("keydown", keys);
     };
-  }, [pane, scale, image.width, image.height, size.width, size.height, x, y]);
+  }, [
+    pane,
+    scale,
+    dpr,
+    image.width,
+    image.height,
+    size.width,
+    size.height,
+    x,
+    y,
+  ]);
   return {
+    comparisonFit: [
+      [leftFit, setLeftFit],
+      [rightFit, setRightFit],
+    ] as const,
     attach: setPane,
     zoom,
     scale,
     transform: `translate(${Math.round(x)}px, ${Math.round(y)}px)`,
+    /** Takes a CSS scale, like `scale`. */
     setZoom: (value: Zoom) => {
-      setView({ zoom: value, offset: center });
+      setView({
+        zoom: typeof value === "number" ? value * dpr : value,
+        offset: center,
+      });
     },
   };
 }

@@ -53,7 +53,7 @@ import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import { RenameButton, SetAsideButton } from "./item-actions";
-import { useLibraryCamera } from "./library-camera";
+import { comparisonZoom, useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { LibraryCard } from "./library-card";
 import { candidateOriginLabel } from "./library-provenance";
@@ -193,7 +193,9 @@ function ComparedRevision({
   caption,
   zoom,
   actual,
+  fitState,
 }: {
+  fitState: LibraryCamera["comparisonFit"][number];
   item: LibraryItem;
   src: string;
   caption: ReactNode;
@@ -201,7 +203,8 @@ function ComparedRevision({
   actual: boolean;
 }) {
   const { width, height } = item.candidate;
-  const [fitZoom, setFitZoom] = useState<number>();
+  const dpr = usePixelRatio();
+  const [fitZoom, setFitZoom] = fitState;
   const measure = useCallback(
     (image: HTMLImageElement | null) => {
       if (!image || zoom !== "fit") {
@@ -222,13 +225,16 @@ function ComparedRevision({
       observer.observe(image);
       return () => {
         observer.disconnect();
+        setFitZoom(undefined);
       };
     },
-    [zoom, width, height]
+    [zoom, width, height, setFitZoom]
   );
   const fit =
-    fitZoom === undefined ? "Fit" : `Fit · ${Number(fitZoom.toFixed(2))}×`;
-  let displayedZoom = zoom === "fit" ? fit : zoomLabel(zoom);
+    fitZoom === undefined
+      ? "Fit"
+      : `Fit · ${Number((fitZoom * dpr).toFixed(2))}×`;
+  let displayedZoom = zoom === "fit" ? fit : zoomLabel(zoom, dpr);
   if (actual) {
     displayedZoom = "1:1";
   }
@@ -317,9 +323,10 @@ function PreviewBody({
   onShowFolder?: () => void;
   onRecord: () => void;
 }) {
+  const dpr = usePixelRatio();
   const { zoom, scale } = camera;
   const compareZoom = zoom === "fit" ? "fit" : scale;
-  const readout = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  const readout = zoom === "actual" ? "1:1" : zoomLabel(scale, dpr);
   return (
     <section className="library-detail-stage" aria-label="Image preview">
       {comparison === undefined && (
@@ -368,20 +375,23 @@ function PreviewBody({
               </small>
             </header>
             <div className="library-compare-grid">
-              {[comparison, { item, src, exported: false }].map((side) => (
-                <ComparedRevision
-                  key={side.item.candidate.resultId}
-                  item={side.item}
-                  src={side.src}
-                  caption={compareCaption(
-                    side.item,
-                    side.exported,
-                    exportLabelFor
-                  )}
-                  zoom={compareZoom}
-                  actual={zoom === "actual"}
-                />
-              ))}
+              {[comparison, { item, src, exported: false }].map(
+                (side, index) => (
+                  <ComparedRevision
+                    key={side.item.candidate.resultId}
+                    fitState={camera.comparisonFit[index === 0 ? 0 : 1]}
+                    item={side.item}
+                    src={side.src}
+                    caption={compareCaption(
+                      side.item,
+                      side.exported,
+                      exportLabelFor
+                    )}
+                    zoom={compareZoom}
+                    actual={zoom === "actual"}
+                  />
+                )
+              )}
             </div>
             <small>
               {zoom === "fit" ? "Fit each image" : `Same ${readout} scale`}
@@ -652,7 +662,15 @@ function TrueSize({
                   />
                 )}
               </div>
-              <figcaption>{sample.label}</figcaption>
+              <figcaption>
+                {sample.label}
+                {sample.zoom !== "fit" &&
+                !sample.label.includes("crop") &&
+                ((sample.item.candidate.width * sample.zoom) / dpr > 74 ||
+                  (sample.item.candidate.height * sample.zoom) / dpr > 70)
+                  ? " · crop"
+                  : ""}
+              </figcaption>
             </figure>
           ))}
           <small>
@@ -1012,12 +1030,18 @@ function ViewingStatus({
   );
 }
 
-function CompareStatus({ from, to }: { from: LibraryItem; to: LibraryItem }) {
+interface Comparison {
+  from: LibraryItem;
+  to: LibraryItem;
+  exported: boolean;
+}
+
+function CompareStatus({ from, to, exported }: Comparison) {
   return (
     <>
       <i aria-hidden="true" />
       <span>
-        <b>Compare · last exported</b>
+        <b>{exported ? "Compare · last exported" : "Compare revisions"}</b>
         <small>
           {itemName(from)} → {itemName(to)} ·{" "}
           {dims(from.candidate) === dims(to.candidate)
@@ -1031,7 +1055,7 @@ function CompareStatus({ from, to }: { from: LibraryItem; to: LibraryItem }) {
 
 function zoomStatus(
   missing: boolean,
-  compare: { from: LibraryItem; to: LibraryItem } | undefined,
+  compare: Comparison | undefined,
   item: LibraryItem,
   revisions: LibraryItem[]
 ) {
@@ -1054,19 +1078,27 @@ function DetailZoom({
   camera,
 }: {
   item: LibraryItem;
-  compare?: { from: LibraryItem; to: LibraryItem };
+  compare?: Comparison;
   revisions: LibraryItem[];
   missing: boolean;
   available: boolean;
   camera: LibraryCamera;
 }) {
+  const dpr = usePixelRatio();
   const { zoom, scale, setZoom } = camera;
   const compareFits = compare !== undefined && zoom === "fit";
-  const steppingScale = compareFits ? 1 : scale;
-  const step = (direction: 1 | -1) => {
-    setZoom(stepZoom(steppingScale, direction));
+  const [[left], [right]] = camera.comparisonFit;
+  const nextScale = (direction: 1 | -1) => {
+    if (!compareFits) {
+      return stepZoom(scale, direction, dpr);
+    }
+    return left === undefined || right === undefined
+      ? undefined
+      : comparisonZoom(left, right, direction, dpr);
   };
-  let amount = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  const smaller = nextScale(-1);
+  const larger = nextScale(1);
+  let amount = zoom === "actual" ? "1:1" : zoomLabel(scale, dpr);
   if (compareFits) {
     amount = "Fit";
   }
@@ -1103,9 +1135,15 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom out"
-          disabled={!available || stepZoom(steppingScale, -1) === steppingScale}
+          disabled={
+            !available ||
+            smaller === undefined ||
+            (!compareFits && smaller === scale)
+          }
           onClick={() => {
-            step(-1);
+            if (smaller !== undefined) {
+              setZoom(smaller);
+            }
           }}
         >
           −
@@ -1115,9 +1153,15 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom in"
-          disabled={!available || stepZoom(steppingScale, 1) === steppingScale}
+          disabled={
+            !available ||
+            larger === undefined ||
+            (!compareFits && larger === scale)
+          }
           onClick={() => {
-            step(1);
+            if (larger !== undefined) {
+              setZoom(larger);
+            }
           }}
         >
           +
@@ -1544,7 +1588,7 @@ function DetailPreview({
     props;
   const { src, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
-  const camera = useLibraryCamera({ width, height });
+  const camera = useLibraryCamera({ width, height }, !itemIsPixelArt(item));
   const [compareRequested, setCompareRequested] = useState(false);
   const comparing = compareRequested && canCompare;
   return (
@@ -1556,6 +1600,7 @@ function DetailPreview({
             ? {
                 from: pair.item,
                 to: item,
+                exported: pair.exported,
               }
             : undefined
         }

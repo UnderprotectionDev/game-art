@@ -30,7 +30,7 @@ import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-c
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
-import { createRouter } from "../src/worker/ipc/router";
+import { createRouter, projectWasClosed } from "../src/worker/ipc/router";
 
 function routerWith(
   result: Awaited<ReturnType<Parameters<typeof createRouter>[3]["create"]>>,
@@ -309,6 +309,8 @@ describe("Project oRPC commands", () => {
   });
 
   it("returns a reopened project and null after closing", async () => {
+    expect(projectWasClosed({ Ok: null })).toBeTruthy();
+    expect(projectWasClosed({ Err: "PROJECT_ACTIVE" })).toBeFalsy();
     const router = routerWith({ Ok: examples.reopenedProject });
     await expect(call(router.projects.open, undefined)).resolves.toStrictEqual(
       examples.reopenedProject
@@ -319,6 +321,7 @@ describe("Project oRPC commands", () => {
   it.each(["JOB_CLOSE_FAILED", "JOB_DRAIN_TIMEOUT"] as const)(
     "preserves project close failure %s",
     async (code) => {
+      expect(projectWasClosed({ Err: code })).toBeTruthy();
       const router = routerWith({ Ok: examples.project }, { Err: code });
       await expect(
         call(router.projects.close, undefined)

@@ -1,7 +1,6 @@
 // Layout-shift recorder for the compiled Electron app.
 // Slow condition: CDP CPU throttling, a stalled core worker (SIGSTOP) around
 // IPC-heavy actions, realistic data, held fake Codex jobs. Video via Playwright.
-import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
@@ -15,10 +14,12 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex";
+import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import { closeAuditApp, test, trackApp } from "../../harness";
 
 const repo = resolve(import.meta.dirname, "../../../../..");
 const desktop = resolve(repo, "apps/desktop");
@@ -209,7 +210,7 @@ export async function launch(
       k !== "ELECTRON_RUN_AS_NODE" && v !== undefined ? [[k, v]] : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   env.CODEX_HOME = home;
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
     "electron"
@@ -223,6 +224,7 @@ export async function launch(
     executablePath: electronPath,
     recordVideo: { dir: videos, size: { width, height } },
   });
+  trackApp(app);
   const page = await app.firstWindow();
   await page.addInitScript(observer);
   await page.evaluate(observer);
@@ -250,7 +252,19 @@ export async function launch(
       ({ app: a }) =>
         a.getAppMetrics().find((m) => m.name === "GameArtCraft Core")?.pid
     );
+  let finishing = false;
   let pid: number | undefined;
+  const resume = async (stalled: number) => {
+    if (pid !== stalled || (await workerPid().catch(() => null)) !== stalled) {
+      return;
+    }
+    pid = undefined;
+    try {
+      process.kill(stalled, "SIGCONT");
+    } catch {
+      // The worker has exited.
+    }
+  };
   return {
     app,
     page,
@@ -263,22 +277,19 @@ export async function launch(
     settle,
     stall: (ms) => {
       void (async () => {
-        pid ??= await workerPid();
-        if (pid === undefined) {
+        const current = await workerPid().catch(() => null);
+        if (finishing || current === null || current === undefined) {
           return;
         }
-        const p = pid;
+        pid = current;
+        const p = current;
         try {
           process.kill(p, "SIGSTOP");
         } catch {
           return;
         }
         setTimeout(() => {
-          try {
-            process.kill(p, "SIGCONT");
-          } catch {
-            /* gone */
-          }
+          void resume(p);
         }, ms);
       })();
     },
@@ -315,33 +326,26 @@ export async function launch(
       await page.waitForTimeout(300);
     },
     finish: async () => {
-      mkdirSync(out, { recursive: true });
-      const shifts = await page.evaluate(() => window.__shifts).catch(() => []);
-      writeFileSync(
-        resolve(out, `${label}.json`),
-        JSON.stringify({ label, width, height, shifts }, null, 1)
-      );
+      finishing = true;
       const video = page.video();
-      const pidApp = app.process().pid;
-      if (pid !== undefined) {
-        try {
-          process.kill(pid, "SIGCONT");
-        } catch {
-          /* gone */
+      try {
+        mkdirSync(out, { recursive: true });
+        const shifts = await page
+          .evaluate(() => window.__shifts)
+          .catch(() => []);
+        writeFileSync(
+          resolve(out, `${label}.json`),
+          JSON.stringify({ label, width, height, shifts }, null, 1)
+        );
+        test.info().annotations.push({
+          type: "shifts",
+          description: String(shifts.length),
+        });
+      } finally {
+        if (pid !== undefined) {
+          await resume(pid);
         }
-      }
-      await Promise.race([app.close(), sleep(8000)]).catch(() => null);
-      if (pidApp !== undefined) {
-        try {
-          execFileSync("pkill", ["-KILL", "-P", String(pidApp)]);
-        } catch {
-          /* none */
-        }
-        try {
-          process.kill(pidApp, "SIGKILL");
-        } catch {
-          /* gone */
-        }
+        await closeAuditApp(app, page);
       }
       if (video) {
         const path = await video.path().catch(() => null);
@@ -355,10 +359,6 @@ export async function launch(
         }
       }
       rmSync(root, { recursive: true, force: true });
-      test.info().annotations.push({
-        type: "shifts",
-        description: String(shifts.length),
-      });
     },
   };
 }

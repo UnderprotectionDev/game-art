@@ -12,90 +12,192 @@ import { resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json" with { type: "json" };
 import { closeApp, test } from "./close-app";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
+
+async function activate(control: Locator) {
+  await expect(control).toBeVisible();
+  await expect(control).toBeEnabled();
+  await control.press("Enter");
+}
+
+async function checkInspectZoom(page: Page, editor: Locator) {
+  await expect
+    .poll(async () => await page.evaluate(() => window.devicePixelRatio))
+    .toBeCloseTo(2, 5);
+  await activate(editor.locator('[data-zoom="actual"]:visible'));
+  await activate(editor.getByRole("button", { name: "16× enlarged" }));
+  await expect(editor.locator(".editor-zoom-readout:visible")).toHaveText(
+    "16×"
+  );
+  const widths = async () =>
+    await editor
+      .locator(".editor-pane:visible canvas")
+      .evaluateAll((nodes) =>
+        nodes.map((n) =>
+          Math.round(n.getBoundingClientRect().width * window.devicePixelRatio)
+        )
+      );
+  await expect.poll(widths).toEqual([512]);
+  const compare = editor.locator(".editor-compare:visible");
+  await activate(compare.getByText("Before", { exact: true }));
+  await expect.poll(widths).toEqual([512]);
+  await activate(compare.getByText("Split", { exact: true }));
+  await expect.poll(widths).toEqual([512, 512]);
+  await activate(compare.getByText("After", { exact: true }));
+  await expect.poll(widths).toEqual([512]);
+  await activate(editor.locator('[data-zoom="actual"]:visible'));
+  await expect.poll(widths).toEqual([32]);
+  await activate(compare.getByText("Before", { exact: true }));
+  await expect.poll(widths).toEqual([32]);
+  await activate(compare.getByText("Split", { exact: true }));
+  await expect.poll(widths).toEqual([32, 32]);
+  await activate(compare.getByText("After", { exact: true }));
+  await expect.poll(widths).toEqual([32]);
+}
 
 const fixture = resolve(
   import.meta.dirname,
   "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
 );
 
-test("native-selected PNG stays a pending candidate offline after moving the external file", async () => {
+async function launchOffline(fakeBin: string, flags: string[] = []) {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
   }
+
+  const env = offlineCodexEnvironment(fakeBin);
+  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
+  return await electron.launch(
+    process.env.PACKAGED_SMOKE === "1"
+      ? {
+          env,
+          args: [userDataArg, ...flags],
+          executablePath: resolve(
+            desktop,
+            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+          ),
+        }
+      : {
+          env,
+          executablePath: electronPath,
+          args: [desktop, userDataArg, ...flags],
+        }
+  );
+}
+async function createOfflineProject(
+  desktopApp: ElectronApplication,
+  folder: string,
+  fakeBin: string
+) {
+  const page = await desktopApp.firstWindow();
+  await page.context().setOffline(true);
+  watchProvider(fakeBin);
+  expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
+  await desktopApp.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = async () =>
+      await Promise.resolve({ canceled: false, filePaths: [filePath] });
+  }, folder);
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Project name" }).fill("Offline art");
+  await page.getByRole("button", { name: "Choose folder" }).press("Enter");
+  const create = page.getByRole("button", { name: "Create Project" });
+  await expect(create).toBeEnabled();
+  await create.press("Enter");
+  await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+  const importButton = page.getByRole("button", { name: "Import PNG" }).first();
+
+  return { page, importButton };
+}
+
+test("Inspect preserves 16× and 1:1 in Before, Split and After at DPR 2", async () => {
+  const folder = test.info().outputPath("project");
+  mkdirSync(folder, { recursive: true });
+  const fakeBin = test.info().outputPath("bin");
+  const desktopApp = await launchOffline(fakeBin, [
+    "--force-device-scale-factor=2",
+  ]);
+  try {
+    const { page, importButton } = await createOfflineProject(
+      desktopApp,
+      folder,
+      fakeBin
+    );
+    const editor = page.getByRole("region", { name: "Image editor" });
+    const dock = editor.getByRole("toolbar", { name: "Editor tools" });
+    await desktopApp.evaluate(
+      ({ dialog }, filePath) => {
+        dialog.showOpenDialog = async () =>
+          await Promise.resolve({ canceled: false, filePaths: [filePath] });
+      },
+      resolve(
+        import.meta.dirname,
+        "../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
+      )
+    );
+    await activate(importButton);
+    await activate(page.getByRole("button", { name: "HD", exact: true }));
+    await page.getByRole("button", { name: "Import and edit" }).press("Enter");
+    await expect(editor).toBeVisible();
+    await expect(
+      dock.getByRole("button", { name: "Inspect", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      dock.getByRole("button", { name: "HD size", exact: true })
+    ).toBeVisible();
+    await expect(
+      dock.getByRole("button", { name: "Grid", exact: true })
+    ).toHaveCount(0);
+    await expect(
+      dock.getByRole("button", { name: "Palette", exact: true })
+    ).toHaveCount(0);
+
+    await checkInspectZoom(page, editor);
+    expect(existsSync(test.info().outputPath("provider-called"))).toBeFalsy();
+  } finally {
+    await closeApp(desktopApp);
+  }
+});
+
+test("native-selected PNG stays a pending candidate offline after moving the external file", async () => {
   const root = test.info().outputPath("fixture");
   const folder = resolve(root, "project");
   mkdirSync(folder, { recursive: true });
   const fakeBin = resolve(root, "bin");
   mkdirSync(fakeBin);
   const providerMarker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
+
   const original = readFileSync(fixture);
   const external = resolve(root, "fern.PNG");
   const invalid = resolve(root, "invalid.png");
   writeFileSync(external, original);
   writeFileSync(invalid, "Not a PNG.");
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${fakeBin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = providerMarker;
-  const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const desktopApp = await electron.launch(
-    process.env.PACKAGED_SMOKE === "1"
-      ? {
-          env,
-          args: [userDataArg],
-          executablePath: resolve(
-            desktop,
-            "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
-          ),
-        }
-      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
-  );
-  try {
-    const page = await desktopApp.firstWindow();
-    await page.context().setOffline(true);
-    expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
-    await desktopApp.evaluate(({ dialog }, filePath) => {
-      dialog.showOpenDialog = async () =>
-        await Promise.resolve({ canceled: false, filePaths: [filePath] });
-    }, folder);
-    await page
-      .getByRole("button", { name: "Create project", exact: true })
-      .click();
-    await page
-      .getByRole("textbox", { name: "Project name" })
-      .fill("Offline art");
-    await page.getByRole("button", { name: "Choose folder" }).press("Enter");
-    const create = page.getByRole("button", { name: "Create Project" });
-    await expect(create).toBeEnabled();
-    await create.press("Enter");
-    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
-    const importButton = page
-      .getByRole("button", { name: "Import PNG" })
-      .first();
 
+  const desktopApp = await launchOffline(fakeBin);
+  try {
+    const { page, importButton } = await createOfflineProject(
+      desktopApp,
+      folder,
+      fakeBin
+    );
     await desktopApp.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: true, filePaths: [] });
     });
     // Import stays disabled until the Library catalog is ready.
     await expect(importButton).toBeEnabled();
-    await importButton.press("Enter");
+    await activate(importButton);
     await expect(importButton).toBeEnabled();
     await expect(
       page.getByRole("heading", { name: "Your Library starts here" })
@@ -105,7 +207,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, invalid);
-    await importButton.press("Enter");
+    await activate(importButton);
     await expect(page.getByRole("alert")).toContainText("Choose a valid PNG.");
     expect(existsSync(resolve(folder, "assets"))).toBeFalsy();
     await page
@@ -119,7 +221,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, external);
-    await importButton.press("Enter");
+    await activate(importButton);
     await expect(
       page.getByRole("img", { name: "Selected PNG preview" })
     ).toBeVisible();
@@ -217,11 +319,11 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
         return [...context.getImageData(0, 0, 2, 2).data];
       });
     await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await activate(page.getByRole("tab", { name: "Jobs", exact: true }));
     await expect(
       page.getByRole("heading", { name: "Your next asset starts here" })
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await activate(page.getByRole("tab", { name: "Library", exact: true }));
     expect(readFileSync(external)).toEqual(original);
     const entries = readdirSync(resolve(folder, "assets"));
     expect(entries).toHaveLength(1);
@@ -274,12 +376,14 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     const thumbnail = tile.locator("img");
     const well = tile.locator(".library-tile-image");
     await expect(thumbnail).toBeVisible();
-    const thumbnailWidth = async () => {
-      const bounds = await thumbnail.boundingBox();
-      return bounds?.width;
-    };
+    const thumbnailWidth = async () =>
+      await thumbnail.evaluate(
+        (image) => image.getBoundingClientRect().width * window.devicePixelRatio
+      );
     const libraryZoom = page.getByRole("group", { name: "Library zoom" });
-    await libraryZoom.getByRole("button", { name: "Fit", exact: true }).click();
+    await activate(
+      libraryZoom.getByRole("button", { name: "Fit", exact: true })
+    );
     await expect
       .poll(async () => {
         const image = await thumbnail.boundingBox();
@@ -292,9 +396,13 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
         );
       })
       .toBe(true);
-    await libraryZoom.getByRole("button", { name: "2×", exact: true }).click();
+    await activate(
+      libraryZoom.getByRole("button", { name: "2×", exact: true })
+    );
     await expect.poll(thumbnailWidth).toBeCloseTo(4, 1);
-    await libraryZoom.getByRole("button", { name: "3×", exact: true }).click();
+    await activate(
+      libraryZoom.getByRole("button", { name: "3×", exact: true })
+    );
     await expect.poll(thumbnailWidth).toBeCloseTo(6, 1);
     const assertUnclippedLabels = async (width: number) => {
       await nativeWindow.evaluate((window: BrowserWindow, requestedWidth) => {
@@ -337,12 +445,14 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(
       layout.getByRole("button", { name: "List", exact: true })
     ).toBeDisabled();
-    await libraryZoom.getByRole("button", { name: "Fit", exact: true }).click();
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await activate(
+      libraryZoom.getByRole("button", { name: "Fit", exact: true })
+    );
+    await activate(page.getByRole("tab", { name: "Jobs", exact: true }));
     await expect(
       page.getByRole("heading", { name: "Your next asset starts here" })
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await activate(page.getByRole("tab", { name: "Library", exact: true }));
     expect(readFileSync(sourcePath)).toEqual(original);
     expect(readFileSync(recordPath)).toEqual(bytes);
     expect(existsSync(providerMarker)).toBeFalsy();
@@ -353,7 +463,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
 
     // Importing from another Library section enters only the new editor, and
     // HD keeps the original size without grid or palette tools.
-    await page.getByRole("button", { name: "Inspect PNG" }).click();
+    await activate(page.getByRole("button", { name: "Inspect PNG" }));
     await expect(
       page.getByRole("button", { name: "Open exported PNG" })
     ).toBeVisible();
@@ -367,8 +477,8 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
         "../../../crates/core/tests/fixtures/background-transparency/knight-opaque.png"
       )
     );
-    await importButton.press("Enter");
-    await page.getByRole("button", { name: "HD", exact: true }).click();
+    await activate(importButton);
+    await activate(page.getByRole("button", { name: "HD", exact: true }));
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor).toBeVisible();
     await expect(
@@ -395,6 +505,14 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       .getByRole("button", { name: "Library" })
       .click();
     await expect(page.locator(".library-tile")).toHaveCount(2);
+    expect(existsSync(providerMarker)).toBeFalsy();
+    // Prove that the same app discovers the probe once diagnostics resume.
+    await page.context().setOffline(false);
+    await expect
+      .poll(() =>
+        existsSync(providerMarker) ? readFileSync(providerMarker, "utf-8") : ""
+      )
+      .toBe("app-server");
   } finally {
     await closeApp(desktopApp);
   }

@@ -265,6 +265,24 @@ describe("Approved Revision export", () => {
     expect(screen.queryByText("Verified written PNG")).toBeNull();
   });
 
+  it("directs a damaged Revision back to editing instead of retrying the destination", async () => {
+    const { user, writePng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    writePng.mockRejectedValueOnce(new ORPCError("INVALID_REVISION_PNG"));
+    await user.click(button);
+    await screen.findByText(/Select another Revision or edit the asset/u);
+    expect(button.hasAttribute("disabled")).toBeTruthy();
+    const choose = screen.getByRole("button", { name: "Choose…" });
+    expect(choose.hasAttribute("disabled")).toBeTruthy();
+    await user.click(choose);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(writePng).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toContain("invalid PNG");
+  });
+
   it("retries the same path after failed validation without reopening Save", async () => {
     const { user, chooseDestination, writePng } = setup();
     const button = screen.getByRole("button", { name: "Export PNG" });

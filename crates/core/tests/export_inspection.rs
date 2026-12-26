@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ProjectAssetsInput},
@@ -61,12 +61,14 @@ fn reopens_current_file_bytes_without_publishing_a_candidate() {
         exports::inspect_png(&projects, input, &path).unwrap_err(),
         ExportInspectionError::InvalidPng
     );
-    // IHDR and IDAT header are present; the compressed pixel stream is incomplete.
-    fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
-    assert_eq!(
-        exports::inspect_png(&projects, input, &path).unwrap_err(),
-        ExportInspectionError::InvalidPng
-    );
+    // Reject both incomplete pixels and a complete frame missing its IEND.
+    for length in [bytes.len() / 2, bytes.len() - 12, bytes.len() - 1] {
+        fs::write(&path, &bytes[..length]).unwrap();
+        assert_eq!(
+            exports::inspect_png(&projects, input, &path).unwrap_err(),
+            ExportInspectionError::InvalidPng
+        );
+    }
     projects.close();
     assert_eq!(
         exports::inspect_png(&projects, input, &path).unwrap_err(),

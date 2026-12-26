@@ -99,7 +99,8 @@ impl ExportInspection {
             let png = project_files::read_bounded(path, project_files::MAX_PNG_BYTES)
                 .map_err(|_| ExportInspectionError::FileUnreadable)?;
             self.ensure_open()?;
-            let decoder = project_files::bounded_png_decoder(&png)
+            let decoder = project_files::validate_png_stream(&png)
+                .and_then(|()| project_files::bounded_png_decoder(&png))
                 .map_err(|_| ExportInspectionError::InvalidPng)?;
             let (width, height) = decoder.dimensions();
             project_files::read_png_pixels(decoder)

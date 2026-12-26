@@ -27,7 +27,7 @@ import {
 } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { StatesGate } from "#ux-audit";
@@ -35,6 +35,7 @@ import { StatesGate } from "#ux-audit";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
+import { useOnline } from "./features/ai-connection/ui/use-online";
 import type { SavedApproval } from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import {
@@ -342,10 +343,7 @@ function OpenWorkspace({
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
   const [renaming, setRenaming] = useState<RenameTarget>();
-  const online = useSyncExternalStore(
-    (notify) => onlineManager.subscribe(notify),
-    () => onlineManager.isOnline()
-  );
+  const online = useOnline();
   // The palette an editor asked for, and the view that editor is in.
   const [paletteRequest, setPaletteRequest] = useState<{
     id: number;

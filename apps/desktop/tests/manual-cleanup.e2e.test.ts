@@ -14,6 +14,10 @@ import type { Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel.
@@ -52,24 +56,10 @@ test("offline eraser groups a drag into one undo and saves a correction without 
   const providerMarker = resolve(root, "provider-called");
   mkdirSync(folder, { recursive: true });
   mkdirSync(fakeBin);
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
+
   const external = resolve(root, "potion.png");
   writeFileSync(external, potion);
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
-  env.PROVIDER_MARKER = providerMarker;
+  const env = offlineCodexEnvironment(fakeBin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -86,6 +76,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    watchProvider(fakeBin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -248,6 +239,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     // Pointer capture sees the entire excursion above the canvas. Do not
     // erase the middle pixel on the top edge merely because the pointer
     // travelled outside it.
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     const bounds = await canvas.boundingBox();
     if (!bounds) {
       throw new Error("Cleanup canvas hidden");
@@ -258,7 +250,16 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     const outside = bounds.y - 8;
     const pointer = await canvas.evaluateHandle(
       (element: HTMLCanvasElement) => {
-        const position = { x: -1, y: -1 };
+        const position = { x: -1, y: -1, endedBy: "pending" };
+        const finish = (event: Event) => {
+          position.endedBy = event.type;
+          element.removeEventListener("pointerup", finish, true);
+          element.removeEventListener("pointercancel", finish, true);
+          element.removeEventListener("lostpointercapture", finish, true);
+        };
+        element.addEventListener("pointerup", finish, true);
+        element.addEventListener("pointercancel", finish, true);
+        element.addEventListener("lostpointercapture", finish, true);
         const move = (event: PointerEvent) => {
           if (element.hasPointerCapture(event.pointerId)) {
             position.x = event.clientX;
@@ -291,6 +292,12 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await moveCapturedPointer(right, outside);
     await moveCapturedPointer(right, topPixel);
     await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const position = await pointer.jsonValue();
+        return position.endedBy;
+      })
+      .toBe("pointerup");
     await pointer.dispose();
     await expect(strokes("1 stroke")).toBeVisible();
     await expect(
@@ -428,18 +435,8 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
   const external = resolve(root, "large.png");
   const fakeBin = resolve(root, "bin");
   mkdirSync(fakeBin);
-  writeFileSync(resolve(fakeBin, "codex"), "#!/bin/sh\nexit 1\n", {
-    mode: 0o755,
-  });
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
+  const env = offlineCodexEnvironment(fakeBin);
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {

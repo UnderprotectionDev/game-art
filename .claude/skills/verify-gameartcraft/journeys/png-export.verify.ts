@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
@@ -230,7 +231,15 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
 
     const locked = resolve(s.root, "locked");
     mkdirSync(locked);
-    chmodSync(locked, 0o500);
+    if (process.platform === "win32") {
+      // chmod cannot deny file creation in a Windows directory. Deny only
+      // adding files to this empty fixture, without inheritance.
+      execFileSync("icacls.exe", [locked, "/deny", "*S-1-1-0:(WD)"], {
+        windowsHide: true,
+      });
+    } else {
+      chmodSync(locked, 0o500);
+    }
     const refused = resolve(locked, "knight-32.png");
     await s.saveTo(refused);
     await activate(exportPng);
@@ -255,7 +264,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     );
     await expect(
       revision.getByRole("button", { name: `Export again to ${renamed}` })
-    ).toHaveAttribute("title", new RegExp(`/${renamed}$`, "u"));
+    ).toHaveAttribute("title", new RegExp(`[\\\\/]${renamed}$`, "u"));
     await s.capture("inspector-long-file-name");
     await activate(
       page.getByRole("button", { name: "Inspect PNG", exact: true })
@@ -342,12 +351,18 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     await s.capture("compare-actual");
     await activate(zoom.getByRole("button", { name: "Zoom in" }));
     await expect(cards.nth(0).locator("small")).not.toContainText("1:1");
-    const fixedScale = await cards
-      .nth(0)
+    const widths = await cards
       .locator("img")
-      .evaluate((image) => image.getBoundingClientRect().width / 32);
-    await expect(cards.nth(0).locator("small")).toContainText(`${fixedScale}×`);
-    await expect(cards.nth(1).locator("small")).toContainText(`${fixedScale}×`);
+      .evaluateAll((images) =>
+        images.map((image) => image.getBoundingClientRect().width)
+      );
+    // Fractional display scaling can place the CSS edge between layout units.
+    const dpr = await s.page.evaluate(() => window.devicePixelRatio);
+    const next = Math.floor(dpr) + 1;
+    expect(widths[0] * dpr).toBeCloseTo(32 * next, 0);
+    expect(widths[1] * dpr).toBeCloseTo(64 * next, 0);
+    await expect(cards.nth(0).locator("small")).toContainText(`${next}×`);
+    await expect(cards.nth(1).locator("small")).toContainText(`${next}×`);
     await s.capture("compare-fixed-zoom");
 
     // Side effect: the file on disk is a real 32 × 32 PNG.

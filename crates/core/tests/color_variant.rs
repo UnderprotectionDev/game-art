@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -547,6 +547,7 @@ fn sixteen_bit_variant_preserves_unselected_samples_and_rejects_invalid_masks() 
         Err(editing::ColorVariantError::InvalidSelection)
     ));
     assert_eq!(fs::read_dir(folder.join("assets")).unwrap().count(), 2);
+    let damaged_path = folder.join(&saved.image_path);
     let unmasked = ColorVariantInput {
         project_id: project.id,
         result_id: source.result_id,
@@ -560,6 +561,19 @@ fn sixteen_bit_variant_preserves_unselected_samples_and_rejects_invalid_masks() 
     let preview = editing::preview_color_variant(&projects, unmasked.clone()).unwrap();
     let saved =
         editing::apply_color_variant(&projects, unmasked, &preview.metadata.sha256).unwrap();
+    fs::write(damaged_path, b"damaged").unwrap();
+    let variants = editing::prepare_color_variant_read(
+        &projects,
+        assets::ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        },
+    )
+    .unwrap()
+    .list()
+    .unwrap();
+    assert_eq!(variants.len(), 1);
+    assert_eq!(variants[0].result_id, saved.result_id);
     let record: serde_json::Value =
         serde_json::from_slice(&fs::read(folder.join(saved.record_path)).unwrap()).unwrap();
     assert!(record["local"]["selectionId"].is_string());

@@ -3,7 +3,8 @@ import type { JobNotice } from "@gameartcraft/contracts";
 
 interface Notice {
   on: ((event: "click", listener: () => void) => unknown) &
-    ((event: "close", listener: () => void) => unknown);
+    ((event: "close", listener: () => void) => unknown) &
+    ((event: "failed", listener: () => void) => unknown);
   show: () => void;
 }
 
@@ -27,7 +28,12 @@ export function createJobNotifier({
       return false;
     }
     const { projectId, jobId } = notice.data;
-    const notification = create(notice.data);
+    let notification: Notice | null;
+    try {
+      notification = create(notice.data);
+    } catch {
+      return false;
+    }
     if (notification === null) {
       return false;
     }
@@ -41,8 +47,14 @@ export function createJobNotifier({
       open({ projectId, jobId });
     });
     notification.on("close", release);
+    notification.on("failed", release);
     shown.set(jobId, notification);
-    notification.show();
+    try {
+      notification.show();
+    } catch {
+      release();
+      return false;
+    }
     return true;
   };
 }

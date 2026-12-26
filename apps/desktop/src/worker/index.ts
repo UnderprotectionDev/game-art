@@ -11,7 +11,7 @@ import type {
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { createExportSelection } from "./export-selection";
-import { createRouter } from "./ipc/router";
+import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
 
 const [appVersion, directory, appData] = process.argv.slice(-3);
@@ -194,7 +194,7 @@ const handler = new RPCHandler(
         selectedProjectFolder = undefined;
         try {
           const result = await core.closeProject();
-          if ("Ok" in result) {
+          if (projectWasClosed(result)) {
             reportProject(null);
           }
           return result;
@@ -414,14 +414,23 @@ const handler = new RPCHandler(
       catalogNeedsRebuild: async (input) =>
         await core.catalogNeedsRebuild(input),
       list: async (input) => await core.listGallery(input),
-      saveAssetTags: async (input) => await core.saveAssetTags(input),
+      saveAssetTags: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveAssetTags(input),
       preview: async (input) => await core.galleryPreview(input),
       record: async (input) => await core.inspectLibraryRecord(input),
     },
     {
-      renameAsset: async (input) => await core.renameAsset(input),
+      renameAsset: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.renameAsset(input),
       setAside: async (input) => await core.listSetAside(input),
-      saveSetAside: async (input) => await core.saveSetAside(input),
+      saveSetAside: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveSetAside(input),
     }
   )
 );
@@ -451,7 +460,15 @@ process.parentPort.on("message", (event) => {
     void (async () => {
       try {
         const result = await core.closeProject();
-        await core.waitForClosedProjects().catch(() => null);
+        try {
+          if (!(await core.waitForClosedProjects())) {
+            console.warn("Project lease drain timed out during shutdown");
+          }
+        } catch (error) {
+          console.warn("Project lease drain failed during shutdown", {
+            name: error instanceof Error ? error.name : "Unknown",
+          });
+        }
         reply?.postMessage(result, []);
       } catch {
         reply?.postMessage({ Err: "WORKER_SHUTDOWN_UNCONFIRMED" }, []);

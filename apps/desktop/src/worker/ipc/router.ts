@@ -97,6 +97,15 @@ import { implement } from "@orpc/server";
 
 type JobPreviewResult = { Ok: string } | Extract<JobResult, { Err: string }>;
 
+// Jobs can report a persistence or drain error after releasing the session.
+export function projectWasClosed(result: ProjectCloseResult) {
+  return (
+    "Ok" in result ||
+    result.Err === "JOB_CLOSE_FAILED" ||
+    result.Err === "JOB_DRAIN_TIMEOUT"
+  );
+}
+
 export function createRouter(
   appVersion: string,
   coreVersion: () => string,

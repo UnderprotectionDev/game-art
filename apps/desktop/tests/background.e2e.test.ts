@@ -15,6 +15,10 @@ import { PNG } from "pngjs";
 
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
 
 const nativeFixture = resolve(
   import.meta.dirname,
@@ -50,22 +54,8 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
   mkdirSync(folder, { recursive: true });
   mkdirSync(bin);
   const marker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = marker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -82,6 +72,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    watchProvider(bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -265,22 +256,8 @@ test("offline threshold restores the knight tip and approves a new Revision with
   mkdirSync(folder, { recursive: true });
   mkdirSync(bin);
   const marker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = marker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -297,6 +274,7 @@ test("offline threshold restores the knight tip and approves a new Revision with
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    watchProvider(bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -606,13 +584,7 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
   }
   const spritePath = resolve(root, "stray.png");
   writeFileSync(spritePath, PNG.sync.write(sprite));
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
+  const env = offlineCodexEnvironment(resolve(root, "bin"));
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

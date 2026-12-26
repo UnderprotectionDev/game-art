@@ -6,6 +6,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { graphemes, labelBudget, middleEllipsis } from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
@@ -539,13 +540,20 @@ export function GalleryShelf({
   sections,
   showAll,
   onOpenShelf,
-  ...props
+  zoom,
+  ...rest
 }: ShelfProps & {
   group: GalleryGroup;
   sections: ShelfSection[];
   showAll: boolean;
   onOpenShelf: (shelf: LibraryShelfKey) => void;
 }) {
+  const dpr = usePixelRatio();
+  // Use the same CSS scale for row packing and the rendered thumbnail.
+  const props: ShelfProps = {
+    ...rest,
+    zoom: zoom === "fit" ? zoom : zoom / dpr,
+  };
   const { layout, selectedId, onOpen } = props;
   const selected = group.items.find(
     (item) => item.candidate.resultId === selectedId

@@ -35,6 +35,10 @@ import {
   ApprovalPlacement,
 } from "../../../candidates/ui/approval-placement";
 import {
+  scaledSize,
+  usePixelRatio,
+} from "../../../image-viewer/ui/preview-scale";
+import {
   fitScale,
   selectTool,
   stepZoom,
@@ -529,11 +533,17 @@ function StatusCapsule({ status }: { status: StageStatus }) {
   );
 }
 
-function scaleCaption(scale: number | "actual", factor: number) {
-  if (scale === "actual") {
-    return "1:1";
+function cssScale(scale: number | "actual", dpr: number) {
+  return scale === "actual" ? 1 / dpr : scale;
+}
+
+function scaleCaption(scale: number | "actual", factor: number, dpr: number) {
+  if (factor !== 1) {
+    const input = scale === "actual" ? "1:1" : zoomLabel(scale, dpr);
+    const output = zoomLabel(cssScale(scale, dpr) / factor, dpr);
+    return `Input ${input} · Output ${output}`;
   }
-  return scale < 1 ? `fit ${zoomLabel(scale)}` : zoomLabel(scale / factor);
+  return scale === "actual" ? "1:1" : zoomLabel(scale, dpr);
 }
 
 function ZoomControls({ readout }: { readout: number | "actual" }) {
@@ -543,7 +553,8 @@ function ZoomControls({ readout }: { readout: number | "actual" }) {
   const set = (next: typeof zoom) => {
     store.setState((state) => ({ ...state, zoom: next }));
   };
-  const base = readout === "actual" ? 1 : readout;
+  const dpr = usePixelRatio();
+  const base = cssScale(readout, dpr);
   return (
     <Toolbar aria-label="Zoom" className="editor-zoom">
       <ToolbarButton
@@ -570,19 +581,19 @@ function ZoomControls({ readout }: { readout: number | "actual" }) {
         aria-label="Zoom out"
         title={`Zoom out ${display(editorShortcuts.zoomOut)}`}
         onClick={() => {
-          set(stepZoom(base, -1));
+          set(stepZoom(base, -1, dpr) * dpr);
         }}
       >
         −
       </ToolbarButton>
       <output aria-label="Zoom level" className="editor-zoom-readout">
-        {zoomLabel(readout)}
+        {zoomLabel(readout, dpr)}
       </output>
       <ToolbarButton
         aria-label="Zoom in"
         title={`Zoom in ${display(editorShortcuts.zoomIn)}`}
         onClick={() => {
-          set(stepZoom(base, 1));
+          set(stepZoom(base, 1, dpr) * dpr);
         }}
       >
         +
@@ -630,20 +641,27 @@ function useStageSize() {
 function paneScale(
   zoom: StageZoom,
   pane: PaneSize,
-  image: { width: number; height: number },
-  follows?: { width: number; height: number }
+  image: { width: number; height: number; smooth?: boolean },
+  dpr: number,
+  follows?: { width: number; height: number; smooth?: boolean },
+  split = false
 ): number | "actual" {
   if (zoom === "actual") {
     return "actual";
   }
   if (
     zoom === "fit" ||
-    (follows !== undefined &&
+    (split &&
+      follows !== undefined &&
       (follows.width !== image.width || follows.height !== image.height))
   ) {
-    return fitScale(pane, image);
+    const target =
+      follows?.width === image.width && follows.height === image.height
+        ? follows
+        : image;
+    return fitScale(pane, image, dpr, target.smooth);
   }
-  return zoom;
+  return zoom / dpr;
 }
 
 /** Tools that draw on the image or drag its grid keep the primary button. */
@@ -653,10 +671,6 @@ function isPannable(pane: StagePane) {
     pane.interactive === undefined &&
     pane.overlay === undefined
   );
-}
-
-function cssScale(scale: number | "actual") {
-  return scale === "actual" ? 1 / window.devicePixelRatio : scale;
 }
 
 function PaneView({
@@ -670,14 +684,15 @@ function PaneView({
 }) {
   const { store } = useEditorEnv();
   const pan = useSelector(store, (state) => state.pan);
-  const shown = cssScale(scale);
+  const dpr = usePixelRatio();
+  const shown = cssScale(scale, dpr);
   const overflows =
     isImage(pane) &&
     (pane.width * shown > size.width || pane.height * shown > size.height);
   const facts = [
     ...pane.caption,
     ...(isImage(pane)
-      ? [scaleCaption(scale, pane.zoomFactor ?? 1), ...(pane.tail ?? [])]
+      ? [scaleCaption(scale, pane.zoomFactor ?? 1, dpr), ...(pane.tail ?? [])]
       : []),
   ];
   return (
@@ -980,9 +995,13 @@ const mattes = [
 ] as const;
 
 function TrueSize({ image }: { image: TrueSizeImage }) {
+  const dpr = usePixelRatio();
   const { store, hd } = useEditorEnv();
   const matte = useSelector(store, (state) => state.matte);
   const longest = Math.max(image.width, image.height);
+  const previousEdge = image.previous
+    ? Math.max(image.previous.width, image.previous.height) / dpr
+    : 0;
   return (
     <section className="editor-true-size" aria-label="True size">
       <header>
@@ -1015,7 +1034,7 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
             <figure data-kind="crop">
               <span className="editor-true-well">
                 <img
-                  className="editor-true-crop"
+                  style={scaledSize(image, 1, dpr)}
                   src={image.src}
                   alt="Center crop at 1:1"
                 />
@@ -1026,9 +1045,7 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
               <span className="editor-true-well">
                 <img src={image.src} alt="Whole, scaled to fit" />
               </span>
-              <figcaption>
-                whole · {Math.round((112 / longest) * 100)}%
-              </figcaption>
+              <figcaption>whole · fit</figcaption>
             </figure>
           </>
         ) : (
@@ -1039,16 +1056,18 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                   <img
                     src={image.previous.src}
                     alt="Previous result at 1:1"
-                    width={image.previous.width}
-                    height={image.previous.height}
+                    style={scaledSize(image.previous, 1, dpr)}
                   />
                 </span>
-                <figcaption>{image.previous.label} · 1×</figcaption>
+                <figcaption>
+                  {image.previous.label} · 1×
+                  {previousEdge > 128 ? " · center crop" : ""}
+                </figcaption>
               </figure>
             )}
             {/* A 2× copy of a sprite over 64 px would crowd the inspector
                 out of the side column; 1:1 is the true size that matters. */}
-            {(longest <= 64
+            {(longest <= 64 && previousEdge <= 64
               ? [1, image.previous && longest <= 40 ? 3 : 2]
               : [1]
             ).map((scale) => (
@@ -1057,8 +1076,7 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                   <img
                     src={image.src}
                     alt={`${scale}× preview`}
-                    width={image.width * scale}
-                    height={image.height * scale}
+                    style={scaledSize(image, scale, dpr)}
                   />
                 </span>
                 <figcaption>
@@ -1118,7 +1136,12 @@ function useEditorHotkeys(
   const zoomBy = (direction: 1 | -1) => {
     store.setState((state) => ({
       ...state,
-      zoom: stepZoom(cssScale(readout), direction),
+      zoom:
+        stepZoom(
+          cssScale(readout, window.devicePixelRatio),
+          direction,
+          window.devicePixelRatio
+        ) * window.devicePixelRatio,
     }));
   };
   const show = (compare: CompareMode) => {
@@ -1228,9 +1251,17 @@ export function EditorFrame({
   const pane = split
     ? { width: Math.floor((size.width - 1) / 2), height: size.height }
     : size;
-  const afterScale = isImage(after) ? paneScale(zoom, pane, after) : 1;
+  const dpr = usePixelRatio();
+  const afterScale = isImage(after) ? paneScale(zoom, pane, after, dpr) : 1;
   const beforeScale = isImage(before)
-    ? paneScale(zoom, pane, before, isImage(after) ? after : undefined)
+    ? paneScale(
+        zoom,
+        pane,
+        before,
+        dpr,
+        isImage(after) ? after : undefined,
+        split
+      )
     : 1;
   const showBefore = compare === "before" && before !== undefined;
   const readout = showBefore ? beforeScale : afterScale;
@@ -1240,7 +1271,7 @@ export function EditorFrame({
   const attach = useStageViewport({
     image: isImage(zoomed) ? zoomed : undefined,
     pane,
-    scale: cssScale(readout),
+    scale: cssScale(readout, dpr),
   });
   const stage = useCallback(
     (element: HTMLElement | null) => {

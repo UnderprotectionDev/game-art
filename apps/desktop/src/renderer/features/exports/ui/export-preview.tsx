@@ -11,6 +11,7 @@ import { useState } from "react";
 import type { ViewSettings, Zoom } from "../../image-viewer/canvas/grid-canvas";
 import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
 import { ImageViewer } from "../../image-viewer/ui/image-viewer";
+import { scaledSize, usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import type { ImageFacts, Lens, Size } from "./export-data";
 
 /** Stage chip: bold state word for pixel art, plain label for HD/history. */
@@ -57,20 +58,14 @@ export function ExportArt({
   className?: string;
   trueSize?: boolean;
 }) {
+  const dpr = usePixelRatio();
   return frame.src === undefined ? null : (
     <img
       alt=""
       className={className}
       data-pixel={!frame.hd}
       src={frame.src}
-      style={
-        trueSize
-          ? {
-              width: frame.size.width / devicePixelRatio,
-              height: frame.size.height / devicePixelRatio,
-            }
-          : undefined
-      }
+      style={trueSize ? scaledSize(frame.size, 1, dpr) : undefined}
     />
   );
 }
@@ -447,7 +442,12 @@ function zoomLabel(zoom: Zoom) {
   return zoom === "fit" ? "Fit" : `${zoom}×`;
 }
 
-function needsScroll(zoom: Zoom, size: Size, previous: Size | undefined) {
+function needsScroll(
+  zoom: Zoom,
+  size: Size,
+  previous: Size | undefined,
+  dpr: number
+) {
   return (
     zoom !== "fit" &&
     (Math.max(
@@ -457,7 +457,7 @@ function needsScroll(zoom: Zoom, size: Size, previous: Size | undefined) {
       previous?.height ?? 0
     ) *
       zoom) /
-      devicePixelRatio >
+      dpr >
       320
   );
 }
@@ -593,7 +593,8 @@ export function ExportPreview({
   });
   const [ground, setGround] = useState(frame.hd ? "checker" : "dark");
   const zoom = useSelector(view, (value) => value.zoom);
-  const large = needsScroll(zoom, frame.size, previous?.size);
+  const dpr = usePixelRatio();
+  const large = needsScroll(zoom, frame.size, previous?.size, dpr);
   const margins =
     lens === "Image" &&
     !frame.hd &&

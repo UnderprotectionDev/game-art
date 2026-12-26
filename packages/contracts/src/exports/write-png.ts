@@ -122,6 +122,10 @@ export const pngExportErrors = {
   DESTINATION_CHANGED: {
     message: "The destination changed. Choose it again to confirm replacement.",
   },
+  INVALID_REVISION_PNG: {
+    message:
+      "The approved Revision contains an invalid PNG and cannot be exported.",
+  },
   REVISION_UNAVAILABLE: { message: "The approved Revision is unavailable." },
   WRITE_FAILED: {
     message: "Could not write the PNG. Check the destination and try again.",
@@ -156,6 +160,7 @@ export const pngExportErrorSchema = z.enum([
   "DESTINATION_INSIDE_PROJECT",
   "DESTINATION_PERMISSION_DENIED",
   "DESTINATION_CHANGED",
+  "INVALID_REVISION_PNG",
   "REVISION_UNAVAILABLE",
   "WRITE_FAILED",
   "UNSUPPORTED_DESTINATION",

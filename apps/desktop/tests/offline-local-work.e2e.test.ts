@@ -15,7 +15,10 @@ import { PNG } from "pngjs";
 
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
-import { offlineCodexEnvironment } from "./offline-codex-environment";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
 
 async function choosePath(app: ElectronApplication, path: string) {
   await app.evaluate(({ dialog }, filePath) => {
@@ -93,12 +96,8 @@ async function deliverOffline(background: "chroma" | "alpha") {
   const output = test.info().outputPath("delivered.png");
   const bin = test.info().outputPath("bin");
   const marker = test.info().outputPath("provider-called");
-  const env = { ...offlineCodexEnvironment(bin), PROVIDER_MARKER: marker };
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
+  const env = offlineCodexEnvironment(bin);
+
   const args = [`--user-data-dir=${test.info().outputPath("user-data")}`];
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -115,6 +114,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    watchProvider(bin);
     const pixels = new PNG({ width: 128, height: 128 });
     for (let y = 0; y < 128; y += 1) {
       for (let x = 0; x < 128; x += 1) {

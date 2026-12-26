@@ -1193,6 +1193,7 @@
 }
 .editor-true-well {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 56px;
   height: 56px;
@@ -1202,29 +1203,23 @@
   border-radius: var(--radius-card);
   box-shadow: var(--editor-well-shadow);
 }
-.editor-true-size-row figure + figure .editor-true-well {
-  width: 88px;
-  height: 88px;
-}
-.editor-true-size-row[data-compare] figure:nth-child(2) .editor-true-well {
-  width: 56px;
-  height: 56px;
-}
-.editor-true-size-row[data-compare] figure:nth-child(3) .editor-true-well {
-  width: 120px;
-  height: 120px;
+.editor-true-size-row figure:not([data-kind]) .editor-true-well {
+  width: max-content;
+  height: max-content;
+  min-width: 56px;
+  min-height: 56px;
+  max-width: 130px;
+  max-height: 130px;
+  border-radius: 0;
 }
 .editor-true-well img {
+  max-width: none;
+  max-height: none;
   image-rendering: pixelated;
 }
 .editor-true-size-row figure[data-kind] .editor-true-well {
   width: 112px;
   height: 112px;
-}
-.editor-true-well .editor-true-crop {
-  width: 100%;
-  height: 100%;
-  object-fit: none;
 }
 .editor-true-size-row figure[data-kind="whole"] img {
   max-width: 100%;

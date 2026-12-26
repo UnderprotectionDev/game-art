@@ -364,9 +364,8 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(selectedAsset.getByText("MEDIA_MISSING")).toBeVisible();
     await captureApproval(page, "10.1-media-missing");
     writeFileSync(revisionPng, "not a PNG");
-    await selectedAsset
-      .getByRole("button", { name: "Retry image" })
-      .press("Enter");
+    // Returning from detail restores card focus on the next frame.
+    await selectedAsset.getByRole("button", { name: "Retry image" }).click();
     await expect(selectedAsset.getByText("MEDIA_DECODE_FAILED")).toBeVisible();
     await captureApproval(page, "10.1-media-invalid");
     writeFileSync(revisionPng, revisionBytes);

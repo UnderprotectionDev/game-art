@@ -94,8 +94,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     }, moved);
     // Open directly launches the native folder picker after closing.
     await expect(open).toBeEnabled();
-    await open.focus();
-    await open.press("Enter");
+    await open.click();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
       page.getByTitle(realpathSync(moved), { exact: true }).first()

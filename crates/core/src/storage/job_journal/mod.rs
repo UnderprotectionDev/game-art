@@ -735,7 +735,15 @@ impl JobJournal {
         if let Some(known) = access.pending(&key) {
             return Ok(known.rows.clone());
         }
-        let rows = Self::read_rows(&self.job_connection(&access, &key)?, project)?;
+        let mut rows = JournalRows::default();
+        Self::scan_rows(
+            &self.job_connection(&access, &key)?,
+            project,
+            |row| match row {
+                Ok(job) => rows.jobs.push(job),
+                Err(id) => rows.damaged.push(id),
+            },
+        )?;
         access.known.entry(key).or_default().rows.clone_from(&rows);
         Ok(rows)
     }
@@ -750,7 +758,11 @@ impl JobJournal {
         self.access.lock().map_err(unavailable)
     }
 
-    fn read_rows(connection: &Connection, project: &Project) -> Result<JournalRows, JournalFault> {
+    fn scan_rows(
+        connection: &Connection,
+        project: &Project,
+        mut visit: impl FnMut(Result<GenerationJob, String>),
+    ) -> Result<(), JournalFault> {
         let (project_id, folder) = scope(project).map_err(inaccessible)?;
         // Collect only rowids from the request index, then fetch snapshots in
         // reverse insertion order. Sorting full snapshots can spill to disk.
@@ -760,17 +772,10 @@ impl JobJournal {
                AND project_id = ?1 AND folder = ?2
              ORDER BY rowid DESC",
         )?;
-        let mut rows = JournalRows {
-            jobs: Vec::new(),
-            damaged: Vec::new(),
-        };
         for row in statement.query_map(params![project_id, folder], read_job)? {
-            match row? {
-                Ok(job) => rows.jobs.push(job),
-                Err(id) => rows.damaged.push(id),
-            }
+            visit(row?);
         }
-        Ok(rows)
+        Ok(())
     }
 
     /// The ids of this Project's damaged rows, or why no row can be used.
@@ -784,9 +789,14 @@ impl JobJournal {
     fn inspect(&self, project: &Project) -> Result<Vec<String>, JournalFault> {
         let mut connection = self.connect_existing()?;
         let transaction = connection.transaction()?;
-        let rows = Self::read_rows(&transaction, project)?;
+        let mut damaged = Vec::new();
+        Self::scan_rows(&transaction, project, |row| {
+            if let Err(id) = row {
+                damaged.push(id);
+            }
+        })?;
         Self::read_usage_limit(&transaction, Vec::new())?;
-        Ok(rows.damaged)
+        Ok(damaged)
     }
 
     /// Keep a damaged journal under a new name and start an empty one. Returns

@@ -35,6 +35,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      rust-only: ${{ steps.scope.outputs.rust-only }}
       # Only an explicit negative match can skip the runner.
       package: ${{ steps.filter.outputs.package != 'false' || steps.filter.outputs.desktop-ui != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
       full-package: ${{ steps.filter.outputs.package != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
@@ -50,6 +51,9 @@ jobs:
         id: filter
         with:
           filters: |
+            rust:
+              - 'crates/core/**'
+              - 'crates/node/src/**/*.rs'
             job-recovery:
               - 'apps/desktop/src/worker/**'
               - 'apps/desktop/src/main/workers/**'
@@ -112,6 +116,31 @@ jobs:
               - 'playwright.config.ts'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
+      # Compare the event's commits, even if another push has updated the PR.
+      # A missing or truncated comparison leaves the web suite enabled.
+      - id: scope
+        shell: bash
+        if: >-
+          github.event_name == 'pull_request' && inputs.force_package_smoke != true && github.event.pull_request.changed_files > 0 && github.event.pull_request.changed_files <= 300 && steps.filter.outputs.rust_count == github.event.pull_request.changed_files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD_SHA" | node -e '
+            const { files } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const rustOnly = Array.isArray(files) && files.length > 0 &&
+              files.length === Number(process.env.COUNT) &&
+              files.every(({ status, filename }) =>
+                (status === "added" || status === "modified") &&
+                !filename.endsWith("/package.json") &&
+                (filename.startsWith("crates/core/") ||
+                  (filename.startsWith("crates/node/src/") && filename.endsWith(".rs"))));
+            process.exitCode = rustOnly ? 0 : 1;
+          '; then
+            echo "rust-only=true" >> "$GITHUB_OUTPUT"
+          fi
   quality:
     name: quality (ubuntu-latest)
     runs-on: ubuntu-latest
@@ -183,9 +212,6 @@ jobs:
         run: |
           bunx --no-install vitest run --exclude 'apps/desktop/tests/*.test.tsx' --exclude 'packages/ui/tests/*.test.tsx'
           bun test scripts/check-report.test.ts
-      - name: Run Rust workspace tests including macOS pixel regressions
-        if: needs.changes.outputs.full-package == 'true'
-        run: cargo test --workspace --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -202,7 +228,21 @@ jobs:
           version="$(cat .node-version)"
           node apps/desktop/node_modules/node-gyp/bin/node-gyp.js install --target="$version" --devdir="$scratch"
           test -s "$scratch/$version/include/node/node.h"
-      - run: bun run package:smoke
+      - name: Package Electron alongside the macOS Rust tests
+        env:
+          FULL_PACKAGE: ${{ needs.changes.outputs.full-package }}
+        run: |
+          if [ "$FULL_PACKAGE" != true ]; then
+            bun run package:smoke
+            exit
+          fi
+          # Cargo serializes builds, but tests can run while Electron is packaged.
+          cargo test --workspace --locked &
+          tests=$!
+          package_status=0
+          bun run package:smoke || package_status=$?
+          wait "$tests"
+          exit "$package_status"
       - name: Check the packaged renderer and native binary
         run: bash scripts/check-macos.sh apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
       - name: Exercise the minimum window, candidate review and MVP journey
@@ -243,20 +283,12 @@ jobs:
           name: unsigned-macos-smoke
           overwrite: true
           path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
-  # Hosted macOS runners are not always available. This job runs every Electron
-  # scenario on Linux, so a desktop change is always tested before it merges.
-  desktop-e2e:
+  # Compile the release addon and Electron bundles once for all three Linux shards.
+  desktop-build:
     needs: changes
     if: needs.changes.outputs.package == 'true'
-    name: desktop-e2e (ubuntu-latest, ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,13 +308,51 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-e2e
-          save-if: ${{ matrix.shard == 1 }}
+      - run: bun run build:desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/
+            crates/node/gameartcraft-native.linux-x64-gnu.node
+  # Hosted macOS runners are not always available. This job runs every Electron
+  # scenario on Linux, so a desktop change is always tested before it merges.
+  desktop-e2e:
+    needs: [changes, desktop-build]
+    if: needs.changes.outputs.package == 'true'
+    name: desktop-e2e (ubuntu-latest, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.8.2-${{ hashFiles('bun.lock') }}
       - run: node apps/desktop/node_modules/electron/install.js
-      - run: bun run build:desktop
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux
+      - run: test -s apps/desktop/out/main/index.mjs && test -s crates/node/gameartcraft-native.linux-x64-gnu.node
       # Ubuntu blocks the user namespaces that the Chromium sandbox needs.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The runner has no GPU. The editor reads exact colors through WebGL, so
@@ -349,6 +419,25 @@ jobs:
         run: cargo deny check
       - if: always()
         run: bun run workflow:lint
+  rust-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-llvm-cov@0.9.2
+      - run: mkdir -p coverage
+      - run: cargo llvm-cov -p gameartcraft-core --locked --lcov --output-path coverage/rust-lcov.info
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-coverage
+          if-no-files-found: error
+          path: coverage/rust-lcov.info
   coverage:
     runs-on: ubuntu-latest
     steps:
@@ -367,21 +456,16 @@ jobs:
           key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
       - run: git ls-files --error-unmatch bun.lock Cargo.lock
       - run: bun install --frozen-lockfile
-      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --component llvm-tools-preview
-      - run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
-        with:
-          tool: cargo-llvm-cov@0.9.2
       - run: bun run coverage
       - run: bunx --no-install playwright install --with-deps chromium
       - run: bun run test:storybook
-      - run: cargo llvm-cov -p gameartcraft-core --locked --lcov --output-path coverage/rust-lcov.info
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage/
   accessibility:
+    needs: changes
+    if: needs.changes.outputs.rust-only != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -448,12 +532,16 @@ jobs:
       - run: cargo test -p gameartcraft-core --locked --test palette_lock --test reference_generation
       - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup --test hd_resize
   coverage-report:
-    needs: coverage
+    needs: [coverage, rust-coverage]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage
+          path: coverage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-coverage
           path: coverage
       - run: test -s coverage/lcov.info && test -s coverage/rust-lcov.info
   ci-pass:
@@ -481,6 +569,7 @@ jobs:
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}
+          RUST_ONLY: ${{ needs.changes.outputs.rust-only }}
           COVERAGE: ${{ needs.coverage.result }}
           COVERAGE_REPORT: ${{ needs.coverage-report.result }}
           MIGRATIONS: ${{ needs.migrations.result }}
@@ -495,7 +584,11 @@ jobs:
           test "$CHANGES" = success
           test "$QUALITY" = success
           test "$AUDIT" = success
-          test "$ACCESSIBILITY" = success
+          if [ "$EVENT" = pull_request ] && [ "$FORCE_PACKAGE" != true ] && [ "$RUST_ONLY" = true ]; then
+            test "$ACCESSIBILITY" = skipped
+          else
+            test "$ACCESSIBILITY" = success
+          fi
           test "$COVERAGE" = success
           test "$COVERAGE_REPORT" = success
           test "$MIGRATIONS" = success

@@ -384,7 +384,16 @@ fn read_png(
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(), ProjectError> {
-    check_png(folder, relative, hash, expected, palette, cancellation).map_err(record_error)
+    check_png(
+        folder,
+        relative,
+        hash,
+        expected,
+        palette,
+        cancellation,
+        None,
+    )
+    .map_err(record_error)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -405,6 +414,7 @@ fn check_png(
     expected: Option<(u32, u32, bool)>,
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
+    decoded: Option<&mut HashSet<String>>,
 ) -> Result<(), PngProblem> {
     if cancellation.is_cancelled() {
         return Err(PngProblem::Invalid);
@@ -423,15 +433,20 @@ fn check_png(
     let decoder = bounded_png_decoder(&bytes).map_err(png_invalid)?;
     let (width, height) = decoder.dimensions();
     let has_alpha = decoder.color_type().has_alpha();
-    if png_hash(&bytes) != hash || expected.is_some_and(|value| value != (width, height, has_alpha))
-    {
+    let digest = png_hash(&bytes);
+    if digest != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
         return Err(PngProblem::Invalid);
     }
     if let Some(palette) = palette {
         let image = DynamicImage::from_decoder(decoder).map_err(png_invalid)?;
         crate::editing::verify_membership(&image, palette, cancellation).map_err(png_invalid)?;
+    } else if decoded.as_ref().is_some_and(|seen| seen.contains(&digest)) {
+        return Ok(());
     } else {
         read_png_pixels(decoder).map_err(png_invalid)?;
+    }
+    if let Some(decoded) = decoded {
+        decoded.insert(digest);
     }
     Ok(())
 }

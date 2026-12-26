@@ -67,8 +67,11 @@ pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
             .map(|(path, record)| (folder.join(path), Rc::clone(record))),
     );
     let mut usable = Vec::new();
+    // Reuse only successful pixel decodes during this open. Every reference
+    // still checks its path, current bytes, header and any palette constraint.
+    let mut decoded = HashSet::new();
     for (relative, record) in parsed {
-        match check_record(&records, &record, &cancellation)? {
+        match check_record(&records, &record, &cancellation, &mut decoded)? {
             Err(reason) => damage.add(relative, &record, reason),
             Ok(superseded) => usable.push((relative, record, superseded)),
         }
@@ -94,6 +97,7 @@ fn check_record(
     records: &super::RecordLookup<'_>,
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
+    decoded: &mut HashSet<String>,
 ) -> Result<Result<bool, DamageReason>, ProjectError> {
     let folder = records.folder;
     let own = check_png(
@@ -103,6 +107,7 @@ fn check_record(
         Some((record.width, record.height, record.has_alpha)),
         record_palette(record).as_ref(),
         cancellation,
+        Some(decoded),
     );
     let source = if record.source_path == record.image_path {
         Ok(())
@@ -114,6 +119,7 @@ fn check_record(
             None,
             None,
             cancellation,
+            Some(decoded),
         )
     };
     let reason = match (own, source) {
@@ -321,5 +327,69 @@ impl Drop for Quarantine {
 pub(super) fn exclude_quarantined(folder: &Path, records: &mut Vec<(PathBuf, fs::FileType)>) {
     if let Some(paths) = quarantined().get(folder) {
         records.retain(|(path, _)| !paths.contains(path));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::styles::Palette;
+
+    #[test]
+    fn repeated_png_checks_still_enforce_each_reference_and_reject_corrupt_pixels() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("source.png");
+        let bytes = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/populated-project/assets/knight/source.png"
+        ));
+        fs::write(&path, bytes).unwrap();
+        let hash = super::super::png_hash(bytes);
+        let mut decoded = HashSet::new();
+        let mut check = |name: &str, digest: &str, expected, palette: Option<&Palette>| {
+            check_png(
+                folder.path(),
+                Path::new(name),
+                digest,
+                expected,
+                palette,
+                &tokio_util::sync::CancellationToken::new(),
+                Some(&mut decoded),
+            )
+        };
+        let invalid = Err(PngProblem::Invalid);
+        assert_eq!(check("source.png", &hash, None, None), Ok(()));
+        assert_eq!(
+            check("source.png", &hash, Some((3, 2, true)), None),
+            invalid
+        );
+        assert_eq!(
+            check("source.png", &hash, Some((2, 2, false)), None),
+            invalid
+        );
+        let palette = Palette {
+            id: Uuid::new_v4(),
+            name: "Unrelated".into(),
+            colors: vec!["#ff00ff".into(), "#00ff00".into()],
+        };
+        assert_eq!(check("source.png", &hash, None, Some(&palette)), invalid);
+        assert_eq!(
+            check("../source.png", &hash, None, None),
+            Err(PngProblem::Unsafe)
+        );
+        assert_eq!(
+            check("missing.png", &hash, None, None),
+            Err(PngProblem::Missing)
+        );
+
+        let mut corrupt = bytes.to_vec();
+        let idat = corrupt.windows(4).position(|w| w == b"IDAT").unwrap();
+        corrupt[idat + 4] ^= 1;
+        fs::write(path, &corrupt).unwrap();
+        assert_eq!(check("source.png", &hash, None, None), invalid);
+        let corrupt_hash = super::super::png_hash(&corrupt);
+        for _ in 0..2 {
+            assert_eq!(check("source.png", &corrupt_hash, None, None), invalid);
+        }
     }
 }

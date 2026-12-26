@@ -476,14 +476,26 @@ fn map_pixels<'a, T: Copy + Into<i64> + Eq + Default + 'a>(
 ) -> Result<bool, PaletteLockError> {
     // Check cancellation after at most this many candidate comparisons.
     let chunk = (16_384 / colors.len().max(1)).max(1);
+    // Repeated sprite colors share a nearest match for this palette. Collisions
+    // replace one entry, and only a full RGB match can reuse it (including u16).
+    let mut matches = [None; 256];
     let mut changed = false;
     for (index, pixel) in pixels.enumerate() {
         if index % chunk == 0 {
             ensure_open(cancellation)?;
         }
         if pixel[3] != T::default() {
-            let rgb = nearest([pixel[0], pixel[1], pixel[2]], colors)
-                .ok_or(PaletteLockError::WriteFailed)?;
+            let source = [pixel[0], pixel[1], pixel[2]];
+            let [r, g, b] = source.map(Into::<i64>::into);
+            let slot = &mut matches[((r * 3 + g * 5 + b * 7) & 255) as usize];
+            let rgb = match *slot {
+                Some((key, value)) if key == source => value,
+                _ => {
+                    let value = nearest(source, colors).ok_or(PaletteLockError::WriteFailed)?;
+                    *slot = Some((source, value));
+                    value
+                }
+            };
             changed |= pixel[..3] != rgb;
             pixel[..3].copy_from_slice(&rgb);
         }

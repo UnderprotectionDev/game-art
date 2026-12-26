@@ -180,13 +180,19 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     const strokes = (count: string) =>
       inspector(page).getByText(count, { exact: true });
     const drag = async () => {
+      // Undo can restore pixels before the canvas accepts the next stroke.
+      await expect(canvas).toHaveAttribute("data-interactive", "true");
       const rect = await canvas.boundingBox();
       if (!rect) {
         throw new Error("Cleanup canvas hidden");
       }
-      await page.mouse.move(rect.x + rect.width / 6, rect.y + rect.height / 4);
+      await canvas.hover({
+        position: { x: rect.width / 6, y: rect.height / 4 },
+      });
       await page.mouse.down();
-      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4);
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4, {
+        steps: 4,
+      });
       await page.mouse.up();
       await expect(strokes("1 stroke")).toBeVisible();
       await expect
@@ -221,12 +227,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     expect(readdirSync(assetDir)).toEqual(previous);
     await page.getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
-    await expect(canvas).toHaveAttribute("data-interactive", "true");
     await drag();
-    await expect(strokes("1 stroke")).toBeVisible();
-    await expect
-      .poll(pixels)
-      .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     const undo = active(page).getByRole("button", { name: "Undo stroke" });
     const apply = editor(page).getByRole("button", {
       name: "Save as new Candidate",

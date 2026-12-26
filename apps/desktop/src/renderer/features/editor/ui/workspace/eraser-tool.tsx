@@ -88,7 +88,8 @@ function brushUnit(width: number, height: number) {
 
 function brushOptions(width: number, height: number) {
   const unit = brushUnit(width, height);
-  return [1, 2, 3, 4].map((step) => String(step * unit));
+  const sizes = [1, 2, 3, 4].map((step) => String(step * unit));
+  return unit === 1 ? sizes : ["1", ...sizes];
 }
 
 function plural(count: number, word: string) {
@@ -999,7 +1000,7 @@ export function EraserTool() {
     preview: null,
     previewState: "idle",
     dragging: false,
-    brush: options[0] ?? "1",
+    brush: String(brushUnit(result.width, result.height)),
     full: false,
     frame: { status: "loading" },
   });

@@ -11,6 +11,7 @@ import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import { openJob } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 /*
  * Paper 06 · Image Editor states produced by the real Electron app at
@@ -126,7 +127,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

@@ -12,7 +12,11 @@ async function rendererDecision(
   url: string,
   impact: QuitImpact
 ): Promise<boolean | null> {
-  if (window.isDestroyed() || window.webContents.getURL() !== url) {
+  if (
+    window.isDestroyed() ||
+    window.webContents.isCrashed() ||
+    window.webContents.getURL() !== url
+  ) {
     return null;
   }
   const { port1, port2 } = new MessageChannelMain();
@@ -85,6 +89,12 @@ export function installQuitConfirmation(
   worker: Worker
 ) {
   let phase: "idle" | "checking" | "stopping" | "stopped" = "idle";
+  const keepWorking = () => {
+    phase = "idle";
+    if (!window.isDestroyed() && window.webContents.isCrashed()) {
+      window.webContents.reload();
+    }
+  };
   const request = async () => {
     if (phase !== "idle") {
       return;
@@ -96,11 +106,11 @@ export function installQuitConfirmation(
         (impact.projectName !== null || impact.activeJobIds?.length !== 0) &&
         !(await confirmQuit(window, url, impact))
       ) {
-        phase = "idle";
+        keepWorking();
         return;
       }
     } catch (error) {
-      phase = "idle";
+      keepWorking();
       console.warn("Application quit confirmation unavailable", {
         name: error instanceof Error ? error.name : "Unknown",
       });

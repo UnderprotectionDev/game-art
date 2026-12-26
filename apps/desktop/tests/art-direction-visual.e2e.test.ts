@@ -128,7 +128,17 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
             "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
           ),
         }
-      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+      : {
+          env,
+          executablePath: electronPath,
+          args: [
+            desktop,
+            userDataArg,
+            ...(process.platform === "win32"
+              ? ["--force-device-scale-factor=1"]
+              : []),
+          ],
+        }
   );
   try {
     const page = await app.firstWindow();
@@ -142,8 +152,8 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     }, paletteProject);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    if (process.platform === "linux") {
-      // The Linux menu bar takes its height from the 1440 × 900 window.
+    if (process.platform === "linux" || process.platform === "win32") {
+      // Account for the native frame and menu outside the renderer.
       await app.evaluate(({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
       });

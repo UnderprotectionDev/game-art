@@ -5,12 +5,23 @@ import type { CodexDiagnosis, contract } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  renderHook,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectionDiagnostics } from "../src/renderer/features/ai-connection/ui/connection-diagnostics";
 import { useConnection } from "../src/renderer/features/ai-connection/ui/use-connection";
+import { useOnline } from "../src/renderer/features/ai-connection/ui/use-online";
 
 function renderDiagnostics(diagnosis: CodexDiagnosis, usageError?: unknown) {
   const diagnose = vi
@@ -53,6 +64,23 @@ function renderDiagnostics(diagnosis: CodexDiagnosis, usageError?: unknown) {
 
 describe("AI Connection diagnostics", () => {
   afterEach(cleanup);
+
+  it("keeps diagnostics offline if Chromium disagrees with Query during reload", () => {
+    const initial = onlineManager.isOnline();
+    const browser = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      onlineManager.setOnline(true);
+      const view = renderHook(() => useOnline());
+      expect(view.result.current).toBeFalsy();
+      browser.mockReturnValue(true);
+      fireEvent(window, new Event("online"));
+      expect(view.result.current).toBeTruthy();
+      view.unmount();
+    } finally {
+      browser.mockRestore();
+      onlineManager.setOnline(initial);
+    }
+  });
 
   it("explains a missing CLI, allows selecting a binary and checks again", async () => {
     const { diagnose, chooseExecutable } = renderDiagnostics({

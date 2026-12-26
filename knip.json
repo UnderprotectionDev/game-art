@@ -13,7 +13,7 @@
         "*.mjs",
         ".claude/skills/verify-gameartcraft/audits/**/*.ts"
       ],
-      "ignoreBinaries": ["actionlint", "zizmor", "rustfmt"]
+      "ignoreBinaries": ["actionlint", "zizmor", "rustfmt", "icacls.exe"]
     },
     "apps/desktop": {
       "entry": [
@@ -24,6 +24,7 @@
         "tests/*.{ts,tsx}"
       ],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
+      "ignoreBinaries": ["icacls.exe", "taskkill.exe", "rustc"],
       "ignoreDependencies": ["electron-updater", "@gameartcraft/native"]
     },
     "apps/web": {

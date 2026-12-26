@@ -2,7 +2,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { AppCommand, OpenedProject } from "@gameartcraft/contracts";
-import { app, BrowserWindow, net, Notification, protocol } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  net,
+  Notification,
+  protocol,
+} from "electron";
 import type { WebContents } from "electron";
 
 import { installConnection } from "./ipc/connection";
@@ -60,6 +67,9 @@ function developmentRenderer() {
 const start = async () => {
   const desktopState = createDesktopState(app.getPath("userData"));
   const savedBounds = desktopState.windowBounds();
+  const forcedScale = app.commandLine.getSwitchValue(
+    "force-device-scale-factor"
+  );
   const window = new BrowserWindow({
     show: !backgroundTest,
     ...restoredBounds(savedBounds),
@@ -72,6 +82,13 @@ const start = async () => {
         }
       : {}),
     webPreferences: {
+      // On Windows a hidden renderer can stop producing frames for capture.
+      // Offscreen rendering fixes the device scale at 1, so leave other
+      // requested scales on the native (still hidden) rendering path.
+      offscreen:
+        backgroundTest &&
+        process.platform === "win32" &&
+        (!forcedScale || Number(forcedScale) === 1),
       backgroundThrottling: !backgroundTest,
       devTools: !app.isPackaged,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
@@ -183,6 +200,48 @@ const start = async () => {
   });
   worker.onRestart(reconnect);
   installQuitConfirmation(window, url, worker);
+  // The worker still owns the Project. Ask before retrying a crash loop.
+  let lastRecovery = -Infinity;
+  const recoverRenderer = async () => {
+    const now = performance.now();
+    if (now - lastRecovery < 60_000) {
+      const { response } = await dialog.showMessageBox(window, {
+        type: "error",
+        message: "GameArtCraft stopped responding again.",
+        detail:
+          "Reload the workspace to reconnect to the project. Unsaved edits may have been lost.",
+        buttons: ["Reload workspace", "Quit"],
+        cancelId: 0,
+      });
+      if (response === 1) {
+        app.quit();
+        return;
+      }
+      if (!window.isDestroyed()) {
+        lastRecovery = performance.now();
+        window.webContents.reload();
+      }
+      return;
+    }
+    lastRecovery = now;
+    window.webContents.reload();
+    await dialog.showMessageBox(window, {
+      type: "warning",
+      message: "GameArtCraft reloaded the workspace after a problem.",
+      detail: "Saved work is unchanged. Unsaved edits may have been lost.",
+      buttons: ["OK"],
+    });
+  };
+  window.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit" || window.isDestroyed()) {
+      return;
+    }
+    console.error("Renderer exited", {
+      reason: details.reason,
+      exitCode: details.exitCode,
+    });
+    void recoverRenderer();
+  });
   await window.loadURL(url);
 };
 // Await readiness inside an asynchronous function, not at module top level.

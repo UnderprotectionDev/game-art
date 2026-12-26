@@ -37,6 +37,7 @@ import {
   slotCard,
   slotFacts,
 } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 function providerFixture(
   home: string,
@@ -341,7 +342,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         : []
     )
   );
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -1159,7 +1160,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         : []
     )
   );
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -1590,7 +1591,7 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   env.CODEX_HOME = home;
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
@@ -1809,7 +1810,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -2382,7 +2383,7 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
   });
   const env = {
     ...process.env,
-    PATH: `${bin}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    PATH: unixProviderPath(bin, process.env.PATH),
   };
   Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;

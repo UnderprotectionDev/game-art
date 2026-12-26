@@ -9,6 +9,7 @@ import type { Page } from "@playwright/test";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider as provider } from "./fake-codex";
 import { showJobHistory, slotFacts } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 const paper = process.env.GAC_PAPER_EVIDENCE_DIR;
 const paperSprites = process.env.GAC_APPROVAL_PAPER_ASSETS;
@@ -100,7 +101,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

@@ -45,6 +45,8 @@ pub enum PngExportError {
     DestinationChanged,
     #[error("The approved Revision is unavailable")]
     RevisionUnavailable,
+    #[error("The approved Revision contains an invalid PNG stream")]
+    InvalidRevisionPng,
     #[error("Could not write the PNG")]
     WriteFailed,
     #[error("The destination does not support safe publication of a new PNG")]
@@ -583,6 +585,13 @@ fn validate_png(
     content: &project_files::ExportRevision,
     token: &CancellationToken,
 ) -> Result<(ExportDimensions, ExportValidation), PngExportError> {
+    if project_files::validate_png_stream(bytes).is_err() {
+        return Err(if bytes == content.bytes {
+            PngExportError::InvalidRevisionPng
+        } else {
+            PngExportError::ValidationFailed
+        });
+    }
     let decoder =
         project_files::bounded_png_decoder(bytes).map_err(|_| PngExportError::ValidationFailed)?;
     let image =

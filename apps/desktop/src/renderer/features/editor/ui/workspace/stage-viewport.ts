@@ -101,7 +101,7 @@ export function useStageViewport(shown: {
         event: WheelEvent
       ) => {
         const { image, pane, scale } = view.get();
-        const next = stepZoom(scale, direction);
+        const next = stepZoom(scale, direction, window.devicePixelRatio);
         if (image === undefined || next === scale) {
           return;
         }
@@ -126,7 +126,11 @@ export function useStageViewport(shown: {
           next,
           pane
         );
-        store.setState((state) => ({ ...state, zoom: next, pan }));
+        store.setState((state) => ({
+          ...state,
+          zoom: next * window.devicePixelRatio,
+          pan,
+        }));
       };
       let space = { held: false, panned: false };
       const down = (event: KeyboardEvent) => {

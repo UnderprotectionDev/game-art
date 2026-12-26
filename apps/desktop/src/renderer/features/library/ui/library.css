@@ -458,13 +458,17 @@
   border-radius: 6px;
 }
 
+.library-true-size figure div:has(img[data-fit="true"]) {
+  border-radius: 0;
+}
+
 .library-true-size img {
   background: none;
 }
 
 .library-true-size img[data-fit="true"] {
-  max-width: 76px;
-  max-height: 72px;
+  max-width: 74px;
+  max-height: 70px;
 }
 
 .library-true-size figcaption {

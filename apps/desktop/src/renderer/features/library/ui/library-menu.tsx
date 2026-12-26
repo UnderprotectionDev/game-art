@@ -42,7 +42,8 @@ function AssetMenu({
         AI edit…
       </ContextMenuItem>
       <ContextMenuItem
-        disabled={!active || !actions}
+        disabled={!actions || aiReason !== undefined}
+        title={aiReason}
         onClick={() => {
           actions?.onReference(revisionId);
         }}

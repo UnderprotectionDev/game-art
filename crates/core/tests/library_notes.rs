@@ -1,5 +1,5 @@
 //! Asset names changed after approval and Candidates set aside after review.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, Approval, ApprovalInput, ProjectAssetsInput, ResultMetadata},

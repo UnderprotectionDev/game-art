@@ -5,7 +5,6 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
-  writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -24,6 +23,10 @@ import {
   selectProfilePalette,
 } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
 
 test("Alevli with a locked sixteen-color palette and immutable Revision is available after moving and reopening offline", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -44,22 +47,8 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
   const bin = resolve(root, "bin");
   mkdirSync(bin);
   const providerMarker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = providerMarker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -76,6 +65,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
   try {
     const page = await app.firstWindow();
     await page.context().setOffline(true);
+    watchProvider(bin);
     expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>

@@ -15,6 +15,7 @@ import type { ElectronApplication, Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
+import { unixProviderPath } from "./offline-codex-environment";
 
 async function launchOwner(label: string, fixtures: string) {
   const desktop = resolve(import.meta.dirname, "..");
@@ -30,7 +31,7 @@ async function launchOwner(label: string, fixtures: string) {
     )
   );
   // Never contact a real provider, including on a developer machine.
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath(label)}`;
   return await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

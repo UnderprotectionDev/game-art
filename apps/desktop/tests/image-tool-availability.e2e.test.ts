@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { expect, _electron as electron } from "@playwright/test";
 
 import { closeApp, test } from "./close-app";
+import { unixProviderPath } from "./offline-codex-environment";
 
 function fixture(capability: boolean) {
   return `#!/bin/sh
@@ -37,7 +38,7 @@ test("diagnosis distinguishes general image capability from tool verification", 
         : []
     )
   );
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

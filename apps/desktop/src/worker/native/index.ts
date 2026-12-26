@@ -949,7 +949,11 @@ export const loadCore = (directory: string, appData: string) => {
       return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async waitForClosedProjects() {
-      await waitForClosedProjects();
+      const drained: unknown = await waitForClosedProjects();
+      if (typeof drained !== "boolean") {
+        throw new TypeError("Invalid project drain result");
+      }
+      return drained;
     },
     async currentProjectIdentity() {
       return projectIdentitySchema

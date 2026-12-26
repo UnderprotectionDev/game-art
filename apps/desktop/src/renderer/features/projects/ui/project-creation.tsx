@@ -390,16 +390,25 @@ function projectJobIndicators(
 
 function JobCompletion({
   reviewable,
+  jobs,
 }: {
   reviewable: { job: GenerationJob; count: number }[];
+  jobs: GenerationJob[] | undefined;
 }) {
   const output = useRef<HTMLOutputElement>(null);
-  const previous = useRef(new Set<string>());
+  const previous = useRef<Set<string> | undefined>(undefined);
   useEffect(() => {
-    const finished = reviewable.filter(
-      ({ job }) => !previous.current.has(job.id)
+    if (jobs === undefined) {
+      return;
+    }
+    const before = previous.current;
+    previous.current = new Set(
+      jobs.filter((job) => !job.canCancel).map((job) => job.id)
     );
-    previous.current = new Set(reviewable.map(({ job }) => job.id));
+    if (before === undefined) {
+      return;
+    }
+    const finished = reviewable.filter(({ job }) => !before.has(job.id));
     if (output.current !== null && finished.length > 0) {
       output.current.textContent = finished
         .map(
@@ -407,7 +416,7 @@ function JobCompletion({
         )
         .join(" ");
     }
-  }, [reviewable]);
+  }, [jobs, reviewable]);
   return (
     <output ref={output} aria-label="Job completion" className="sr-only" />
   );
@@ -969,7 +978,11 @@ function ProjectTitlebar({
       className="workbench-titlebar"
       data-open-project={workspaceOpen ? "true" : undefined}
     >
-      <JobCompletion key={project?.id} reviewable={reviewable} />
+      <JobCompletion
+        key={project?.id}
+        reviewable={reviewable}
+        jobs={listing.data}
+      />
       <PngDrop accepts={enabled} onDrop={importPng} />
       <ProjectSwitcher
         project={project}

@@ -1,5 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
-import { extname, isAbsolute } from "node:path";
+import { extname, isAbsolute, toNamespacedPath } from "node:path";
 
 import {
   exportDestinationInputSchema,
@@ -213,10 +213,18 @@ export function installConnection(
     }
     try {
       const stats = await lstat(receipt.path);
-      if (!stats.isFile() || (await realpath(receipt.path)) !== receipt.path) {
+      if (!stats.isFile()) {
         return false;
       }
-      shell.showItemInFolder(receipt.path);
+      // Rust canonicalize keeps the Windows namespace prefix that Node strips.
+      const canonical = await realpath(receipt.path);
+      if (
+        canonical !== receipt.path &&
+        toNamespacedPath(canonical) !== receipt.path
+      ) {
+        return false;
+      }
+      shell.showItemInFolder(canonical);
       return true;
     } catch {
       return false;

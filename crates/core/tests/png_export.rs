@@ -864,3 +864,45 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
         Err(PngExportError::DestinationChanged)
     );
 }
+
+#[test]
+fn an_old_revision_with_an_incomplete_png_checksum_cannot_be_delivered() {
+    use sha2::{Digest, Sha256};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let images = folder.join("assets/knight");
+    fs::create_dir_all(&images).unwrap();
+    let png = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
+    let hash = |bytes: &[u8]| {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let old = &png[..png.len() - 1];
+    let record = include_str!("fixtures/approved-knight/assets/knight/revision.generation.json")
+        .replace(&hash(png), &hash(old));
+    fs::write(images.join("revision.png"), old).unwrap();
+    fs::write(images.join("revision.generation.json"), record).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Legacy export").unwrap();
+    let revision = project.generation_records[0]
+        .approved_revision
+        .as_ref()
+        .unwrap();
+    let destination = root.path().join("delivery.png");
+    let export = exports::prepare_png_export(
+        &projects,
+        WritePngInput {
+            project_id: project.id,
+            revision_id: revision.revision_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        export.run(&destination, None),
+        Err(exports::PngExportError::InvalidRevisionPng)
+    );
+    assert!(!destination.exists());
+    assert_eq!(fs::read(images.join("revision.png")).unwrap(), old);
+}

@@ -1,6 +1,9 @@
 use super::{
     history::ExportHistory,
-    write_png::{PngExport, PngExportError, WrittenPng, external_destination, read_unchanged},
+    write_png::{
+        GodotFile, PngExport, PngExportError, WrittenPng, advance_modified, external_destination,
+        read_unchanged,
+    },
 };
 use crate::{
     projects::{OwnedProject, Projects},
@@ -8,6 +11,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io,
     path::{Path, PathBuf},
@@ -105,7 +109,6 @@ pub enum GodotTarget {
     },
 }
 
-/// Where an approved Revision goes, before anything is written.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotDeliveryPlan {
@@ -145,7 +148,6 @@ pub struct DeliverToGodotInput {
     pub replaces_export_id: Option<Uuid>,
 }
 
-/// A path for the Asset and, when a known delivery is there, its version.
 struct ChosenPath {
     path: PathBuf,
     state: GodotDeliveryState,
@@ -157,14 +159,6 @@ struct DeliveredFile {
     modified: SystemTime,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotDelivery {
-    pub receipt: WrittenPng,
-    pub res_path: String,
-}
-
-/// A chosen root that passed every check against the disk.
 struct CheckedTarget {
     root: PathBuf,
     delivery_folder: PathBuf,
@@ -237,6 +231,12 @@ impl CheckedTarget {
     }
 }
 
+fn modified(folder: &Path) -> Option<SystemTime> {
+    fs::metadata(folder)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+}
+
 fn root_error(error: io::Error) -> GodotTargetError {
     if error.kind() == io::ErrorKind::PermissionDenied {
         GodotTargetError::GodotRootNotWritable
@@ -289,18 +289,6 @@ fn hide_working_files(
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists && marker.is_file() => Ok(None),
         Err(_) => Err(GodotTargetError::WorkingFilesExposed),
     }
-}
-
-/// Whether a written file sits in the delivery folder of some Godot project.
-pub(super) fn is_delivery(file: &Path) -> bool {
-    file.parent()
-        .filter(|folder| {
-            folder
-                .file_name()
-                .is_some_and(|name| name.eq_ignore_ascii_case(DELIVERY_FOLDER))
-        })
-        .and_then(Path::parent)
-        .is_some_and(|root| root.join(PROJECT_FILE).is_file())
 }
 
 /// ASCII file stem that reads the same on every platform Godot exports to.
@@ -398,24 +386,24 @@ impl GodotExports {
     }
 
     pub fn save_target(&self, root: &Path) -> Result<GodotTarget, GodotTargetError> {
+        let project_id = self.project.project.id;
         let result = (|| {
             self.ensure_open()?;
             let target = CheckedTarget::check(root, self.folder())?;
             target.probe_write()?;
             let marker = hide_working_files(self.folder(), &target)?;
             if let Err(error) = project_files::save_godot_root(&self.project, &target.root) {
-                tracing::warn!(kind = ?error.kind(), "Godot target save failed");
+                tracing::warn!(%project_id, kind = ?error.kind(), "Godot target save failed");
                 if let Some(marker) = marker
                     && let Err(error) = fs::remove_file(marker)
                 {
-                    tracing::warn!(kind = ?error.kind(), "Godot ignore marker cleanup failed");
+                    tracing::warn!(%project_id, kind = ?error.kind(), "Godot ignore marker cleanup failed");
                 }
                 self.ensure_open()?;
                 return Err(GodotTargetError::TargetNotSaved);
             }
             Ok(target.describe())
         })();
-        let project_id = self.project.project.id;
         match &result {
             Ok(_) => tracing::info!(%project_id, "Godot target saved"),
             Err(error) => tracing::warn!(%project_id, ?error, "Godot target rejected"),
@@ -441,12 +429,12 @@ impl GodotExports {
         &self,
         revision_id: Uuid,
         replaces: Option<Uuid>,
-    ) -> Result<GodotDelivery, GodotDeliveryError> {
+    ) -> Result<WrittenPng, GodotDeliveryError> {
         let result = self.write(revision_id, replaces);
         let project_id = self.project.project.id;
         match &result {
-            Ok(delivery) => {
-                tracing::info!(%project_id, %revision_id, export_id = %delivery.receipt.export_id, "Godot delivery published")
+            Ok(receipt) => {
+                tracing::info!(%project_id, %revision_id, export_id = %receipt.export_id, "Godot delivery published")
             }
             Err(error) => {
                 tracing::warn!(%project_id, %revision_id, ?error, "Godot delivery failed")
@@ -459,7 +447,7 @@ impl GodotExports {
         &self,
         revision_id: Uuid,
         replaces: Option<Uuid>,
-    ) -> Result<GodotDelivery, GodotDeliveryError> {
+    ) -> Result<WrittenPng, GodotDeliveryError> {
         let target = self.checked()?;
         let export = self.export(revision_id);
         let content = export.revision()?;
@@ -482,26 +470,61 @@ impl GodotExports {
             }
         }
         hide_working_files(self.folder(), &target)?;
-        match fs::create_dir(&target.delivery_folder) {
-            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-                return Err(GodotTargetError::GodotRootNotWritable.into());
-            }
-            _ => {}
-        }
-        if external_destination(&path, self.folder())? != path {
-            return Err(GodotTargetError::DeliveryFolderConflict.into());
-        }
-        // Godot 4.8 skips a changed file whose whole-second time is the same.
-        let receipt = export.finish_write(
+        let root_seen = modified(&target.root);
+        let created = match fs::create_dir(&target.delivery_folder) {
+            Ok(()) => true,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
+            Err(_) => return Err(GodotTargetError::GodotRootNotWritable.into()),
+        };
+        let folder_seen = modified(&target.delivery_folder);
+        let result = self.publish(
+            &export,
             content,
             &path,
+            target.res_path(Some(&path)),
+            existing,
+        );
+        // The PNG may be in place even when its receipt is uncertain, and by
+        // now its staging file is gone.
+        self.show_change(&target.delivery_folder, folder_seen);
+        if created {
+            self.show_change(&target.root, root_seen);
+        }
+        result
+    }
+
+    fn publish(
+        &self,
+        export: &PngExport,
+        content: project_files::ExportRevision,
+        path: &Path,
+        res_path: String,
+        existing: Option<DeliveredFile>,
+    ) -> Result<WrittenPng, GodotDeliveryError> {
+        if external_destination(path, self.folder())? != path {
+            return Err(GodotTargetError::DeliveryFolderConflict.into());
+        }
+        Ok(export.finish_write(
+            content,
+            path,
             existing.as_ref().map(|file| file.version.as_str()),
-            existing.as_ref().map(|file| file.modified),
-        )?;
-        Ok(GodotDelivery {
-            receipt,
-            res_path: target.res_path(Some(&path)),
-        })
+            Some(GodotFile {
+                res_path,
+                later_than: existing.as_ref().map(|file| file.modified),
+            }),
+        )?)
+    }
+
+    /// Godot 4.8 lists a folder again only when its whole-second time differs
+    /// from the one it last saw. The delivery stands even if this fails.
+    fn show_change(&self, folder: &Path, seen: Option<SystemTime>) {
+        let result = project_files::open_directory(folder).and_then(|directory| {
+            let current = directory.metadata()?.modified()?;
+            advance_modified(&directory, seen.map_or(current, |seen| seen.max(current)))
+        });
+        if let Err(error) = result {
+            tracing::warn!(project_id = %self.project.project.id, kind = ?error.kind(), "Godot folder time not advanced");
+        }
     }
 
     fn export(&self, revision_id: Uuid) -> PngExport {
@@ -562,13 +585,20 @@ fn choose_path(
     if let Some(receipt) = previous {
         return match fs::symlink_metadata(&receipt.path) {
             Ok(metadata) if metadata.is_file() => {
-                Ok(inspect_delivered(view, receipt, asset_id, &metadata))
+                Ok(inspect_delivered(view, receipt, &receipt.path, |other| {
+                    (other.path == receipt.path
+                        || other.res_path.is_some() && other.res_path == receipt.res_path)
+                        && other.revision.asset_id == asset_id
+                }))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 Ok(unused(receipt.path.clone()))
             }
             _ => Err(GodotDeliveryRefusal::FileOccupied.into()),
         };
+    }
+    if let Some(moved) = find_moved(folder, view, asset_id)? {
+        return Ok(moved);
     }
     let short_id = &asset_id.simple().to_string()[..8];
     let stem = content.asset_name.as_deref().and_then(file_stem);
@@ -585,31 +615,71 @@ fn choose_path(
         .ok_or_else(|| GodotDeliveryRefusal::FileOccupied.into())
 }
 
-/// Name the delivery whose bytes are on disk. Version control can bring back
-/// an earlier one than `latest`. Every platform can compare these bytes, while
-/// a file identity is available only on Unix.
+/// A Godot project that moved with its deliveries keeps their paths. Only the
+/// bytes tell a moved delivery from another file of the same name.
+fn find_moved(
+    folder: &Path,
+    view: &ExportReceiptScan,
+    asset_id: Uuid,
+) -> Result<Option<ChosenPath>, GodotDeliveryError> {
+    let deliveries = || {
+        view.receipts
+            .iter()
+            .map(|record| &record.receipt)
+            .filter(|receipt| receipt.res_path.is_some())
+    };
+    let mut seen = HashSet::new();
+    let mut moved = None;
+    let mut changed = None;
+    for latest in deliveries().filter(|receipt| receipt.revision.asset_id == asset_id) {
+        let Some(name) = latest.path.file_name().filter(|name| seen.insert(*name)) else {
+            continue;
+        };
+        let path = folder.join(name);
+        let delivered_here = view
+            .receipts
+            .iter()
+            .any(|record| record.receipt.path == path);
+        if delivered_here || !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
+            continue;
+        }
+        let claimed_by = |own: bool| {
+            inspect_delivered(view, latest, &path, |receipt| {
+                receipt.res_path == latest.res_path
+                    && (receipt.revision.asset_id == asset_id) == own
+            })
+        };
+        let own = claimed_by(true);
+        let foreign = claimed_by(false).existing.is_some();
+        if own.existing.is_some() {
+            if foreign || moved.is_some() {
+                return Err(GodotDeliveryRefusal::FileOccupied.into());
+            }
+            moved = Some(own);
+        } else if !foreign && !latest.path.exists() {
+            changed.get_or_insert(own);
+        }
+    }
+    Ok(moved.or(changed))
+}
+
+/// Version control can bring back an earlier delivery than `latest`. Every
+/// platform can compare these bytes, a file identity is available only on Unix.
 fn inspect_delivered(
     view: &ExportReceiptScan,
     latest: &WrittenPng,
-    asset_id: Uuid,
-    metadata: &fs::Metadata,
+    path: &Path,
+    belongs: impl Fn(&WrittenPng) -> bool,
 ) -> ChosenPath {
-    let path = latest.path.clone();
-    let found = read_unchanged(&path, metadata)
-        .zip(metadata.modified().ok())
-        .and_then(|((version, bytes), modified)| {
-            let hash = project_files::png_hash(&bytes);
-            let receipt = view
-                .receipts
-                .iter()
-                .map(|record| &record.receipt)
-                .find(|receipt| {
-                    receipt.path == path
-                        && receipt.revision.asset_id == asset_id
-                        && receipt.revision.sha256 == hash
-                })?;
-            Some((receipt, DeliveredFile { version, modified }))
-        });
+    let found = read_delivered(path).and_then(|(hash, file)| {
+        let receipt = view
+            .receipts
+            .iter()
+            .map(|record| &record.receipt)
+            .find(|receipt| receipt.revision.sha256 == hash && belongs(receipt))?;
+        Some((receipt, file))
+    });
+    let path = path.to_path_buf();
     match found {
         Some((receipt, file)) => ChosenPath {
             path,
@@ -628,4 +698,14 @@ fn inspect_delivered(
             existing: None,
         },
     }
+}
+
+fn read_delivered(path: &Path) -> Option<(String, DeliveredFile)> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    let (version, bytes) = read_unchanged(path, &metadata)?;
+    let modified = metadata.modified().ok()?;
+    Some((
+        project_files::png_hash(&bytes),
+        DeliveredFile { version, modified },
+    ))
 }

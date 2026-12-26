@@ -17,7 +17,6 @@ struct GodotTargetRecord {
     godot_root: PathBuf,
 }
 
-/// The chosen Godot project root, before it is checked against the disk.
 pub(crate) fn get_godot_root(folder: &Path) -> io::Result<Option<PathBuf>> {
     let path = folder.join(FILE_NAME);
     match fs::symlink_metadata(&path) {
@@ -55,7 +54,7 @@ pub(crate) fn save_godot_root(project: &OwnedProject, root: &Path) -> io::Result
         return result;
     }
     if let Err(error) = sync_directory(folder) {
-        tracing::warn!(kind = ?error.kind(), "Godot target directory sync failed");
+        tracing::warn!(project_id = %project.project.id, kind = ?error.kind(), "Godot target directory sync failed");
     }
     Ok(())
 }

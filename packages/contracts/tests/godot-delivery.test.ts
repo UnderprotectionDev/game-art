@@ -5,6 +5,7 @@ import {
   deliverToGodotInputSchema,
   godotDeliveryErrorSchema,
   godotDeliveryPlanSchema,
+  godotDeliveryResultSchema,
   godotTargetErrorSchema,
   godotTargetSchema,
 } from "../src/index";
@@ -18,6 +19,8 @@ describe("Godot delivery contract", () => {
     for (const plan of fixture.plans) {
       expect(godotDeliveryPlanSchema.parse(plan)).toStrictEqual(plan);
     }
+    const delivery = { Ok: fixture.delivery };
+    expect(godotDeliveryResultSchema.parse(delivery)).toStrictEqual(delivery);
     for (const input of fixture.deliverInputs) {
       expect(deliverToGodotInputSchema.parse(input)).toStrictEqual(input);
     }

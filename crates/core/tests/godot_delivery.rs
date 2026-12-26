@@ -4,8 +4,8 @@ use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput, ResultMetadata},
     editing::{self, ApplyPixelGridInput, GridFit, PixelGrid},
     exports::{
-        self, GodotDelivery, GodotDeliveryError, GodotDeliveryRefusal, GodotDeliveryState,
-        GodotTarget, GodotTargetError, WritePngInput,
+        self, GodotDeliveryError, GodotDeliveryRefusal, GodotDeliveryState, GodotTarget,
+        GodotTargetError, PngExportError, WritePngInput, WrittenPng,
     },
     generation::{RevisionReference, TargetSize},
     library::{Library, RenameAssetInput},
@@ -148,23 +148,27 @@ impl Session {
         self.godot().save_target(root)
     }
 
-    fn deliver(&self, asset: &Approved) -> Result<GodotDelivery, GodotDeliveryError> {
+    fn deliver(&self, asset: &Approved) -> Result<WrittenPng, GodotDeliveryError> {
         self.godot().deliver(asset.revision_id, None)
     }
 
     fn redeliver(
         &self,
         asset: &Approved,
-        previous: &GodotDelivery,
-    ) -> Result<GodotDelivery, GodotDeliveryError> {
+        previous: &WrittenPng,
+    ) -> Result<WrittenPng, GodotDeliveryError> {
         self.godot()
-            .deliver(asset.revision_id, Some(previous.receipt.export_id))
+            .deliver(asset.revision_id, Some(previous.export_id))
     }
 
     fn reopen(&mut self) {
         self.projects.close();
         self.projects.open(&self.folder).unwrap();
     }
+}
+
+fn res_path(delivery: &WrittenPng) -> &str {
+    delivery.res_path.as_deref().unwrap()
 }
 
 fn names(folder: &Path) -> Vec<String> {
@@ -185,10 +189,10 @@ fn every_delivery_goes_to_the_same_folder_of_the_godot_project_chosen_once() {
     session.choose(&session.game).unwrap();
 
     let first = session.deliver(&knight).unwrap();
-    assert_eq!(first.res_path, "res://gameartcraft/sovalye-knight.png");
+    assert_eq!(res_path(&first), "res://gameartcraft/sovalye-knight.png");
     session.reopen();
     let second = session.deliver(&potion).unwrap();
-    assert_eq!(second.res_path, "res://gameartcraft/red-potion.png");
+    assert_eq!(res_path(&second), "res://gameartcraft/red-potion.png");
 
     let folder = session.game.join("gameartcraft");
     assert_eq!(names(&folder), ["red-potion.png", "sovalye-knight.png"]);
@@ -337,6 +341,201 @@ fn a_moved_godot_project_is_reported_and_can_be_chosen_again() {
     assert!(moved.join("gameartcraft/knight.png").is_file());
 }
 
+impl Session {
+    fn move_game(&mut self, name: &str) {
+        let moved = self.game.with_file_name(name);
+        fs::rename(&self.game, &moved).unwrap();
+        self.game = moved;
+        self.choose(&self.game).unwrap();
+    }
+
+    fn receipts(&self, asset: &Approved) -> exports::ExportHistoryList {
+        exports::list_exports(
+            &self.projects,
+            exports::ListExportsInput {
+                project_id: self.project_id,
+                asset_id: asset.asset_id,
+            },
+        )
+        .unwrap()
+    }
+}
+
+#[test]
+fn a_moved_godot_project_keeps_the_path_of_an_earlier_delivery() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    session.move_game("moved");
+    let r2 = session.correct(&r1, 64);
+    let plan = session.godot().plan(r2.revision_id).unwrap();
+    assert_eq!(plan.res_path, res_path(&first));
+    assert_eq!(
+        plan.state,
+        GodotDeliveryState::Delivered {
+            export_id: first.export_id,
+            revision_id: r1.revision_id
+        }
+    );
+    let folder = session.game.join("gameartcraft");
+    assert_eq!(
+        session.deliver(&r2),
+        Err(GodotDeliveryRefusal::AlreadyDelivered.into())
+    );
+    let second = session.redeliver(&r2, &first).unwrap();
+    assert_eq!(second.path, folder.join("knight.png"));
+    assert_eq!(names(&folder), ["knight.png"]);
+    assert_eq!(image::image_dimensions(&second.path).unwrap(), (64, 64));
+
+    // Each receipt still names its own delivery after the target changed.
+    let receipts = session.receipts(&r1).entries;
+    assert_eq!(receipts[0].receipt, second);
+    assert_eq!(receipts[1].receipt, first);
+
+    session.move_game("game");
+    let r3 = session.correct(&r2, 96);
+    let third = session.redeliver(&r3, &second).unwrap();
+    assert_eq!(third.path, first.path);
+}
+
+#[test]
+fn a_moved_file_with_other_bytes_is_refused_and_another_project_keeps_its_own_file() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+
+    // The first project still has its delivery, so this is not a move.
+    let other = session.game.with_file_name("other");
+    fs::create_dir_all(other.join("gameartcraft")).unwrap();
+    fs::write(other.join("project.godot"), GODOT_PROJECT).unwrap();
+    fs::write(other.join("gameartcraft/knight.png"), "my own file").unwrap();
+    session.choose(&other).unwrap();
+    let plan = session.godot().plan(r2.revision_id).unwrap();
+    assert_eq!(plan.state, GodotDeliveryState::New);
+    assert_ne!(plan.res_path, res_path(&first));
+
+    session.move_game("moved");
+    let file = session.game.join("gameartcraft/knight.png");
+    fs::write(&file, "painted over").unwrap();
+    assert_eq!(
+        session.redeliver(&r2, &first),
+        Err(GodotDeliveryRefusal::FileChanged.into())
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"painted over");
+    assert_eq!(names(file.parent().unwrap()), ["knight.png"]);
+}
+
+#[test]
+fn a_moved_file_that_two_assets_can_claim_is_refused() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let knight = session.approve("Knight");
+    let first = session.deliver(&knight).unwrap();
+    let other = session.game.with_file_name("other");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("project.godot"), GODOT_PROJECT).unwrap();
+    session.choose(&other).unwrap();
+    let twin = session.approve("Knight");
+    session.deliver(&twin).unwrap();
+
+    session.move_game("moved");
+    let r2 = session.correct(&knight, 64);
+    assert_eq!(
+        session.redeliver(&r2, &first),
+        Err(GodotDeliveryRefusal::FileOccupied.into())
+    );
+    assert_eq!(names(&session.game.join("gameartcraft")), ["knight.png"]);
+}
+
+impl Session {
+    /// Put the receipt back to its state before the commit, on a system that
+    /// records no file identity.
+    fn interrupt(&self, delivery: &WrittenPng) -> PathBuf {
+        let receipts = self.folder.join("png-exports");
+        let committed = receipts.join(format!("{}.json", delivery.export_id));
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&committed).unwrap()).unwrap();
+        record["identity"] = serde_json::Value::Null;
+        let intent = receipts.join(format!("{}.deferred", delivery.export_id));
+        fs::write(&intent, record.to_string()).unwrap();
+        fs::remove_file(committed).unwrap();
+        intent
+    }
+}
+
+#[test]
+fn an_interrupted_receipt_is_recovered_when_the_delivered_bytes_are_in_place() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    session.interrupt(&second);
+    session.reopen();
+    assert_eq!(
+        session.godot().plan(r2.revision_id).unwrap().state,
+        GodotDeliveryState::Delivered {
+            export_id: second.export_id,
+            revision_id: r2.revision_id
+        }
+    );
+    let history = session.receipts(&r1);
+    assert!(history.issues.is_empty());
+    assert_eq!(history.entries[0].receipt, second);
+}
+
+#[test]
+fn an_interrupted_redelivery_that_never_replaced_the_file_is_discarded() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    let folder = session.game.join("gameartcraft");
+    let staged = folder.join(format!(".gac-export-{}.tmp", second.export_id));
+    fs::rename(&second.path, &staged).unwrap();
+    fs::write(&second.path, PNG).unwrap();
+    let intent = session.interrupt(&second);
+    session.reopen();
+    assert_eq!(
+        session.godot().plan(r2.revision_id).unwrap().state,
+        GodotDeliveryState::Delivered {
+            export_id: first.export_id,
+            revision_id: r1.revision_id
+        }
+    );
+    assert!(!intent.exists());
+    session.redeliver(&r2, &first).unwrap();
+}
+
+#[test]
+fn an_interrupted_receipt_without_proof_stays_uncertain() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    let intent = session.interrupt(&second);
+    // Without the staged file, an earlier delivery at the path does not tell
+    // whether the new one was replaced later.
+    for bytes in [PNG, b"painted over".as_slice()] {
+        fs::write(&second.path, bytes).unwrap();
+        session.reopen();
+        assert_eq!(
+            session.redeliver(&r2, &first),
+            Err(PngExportError::ReceiptUncertain.into())
+        );
+        assert_eq!(fs::read(&second.path).unwrap(), bytes);
+        assert!(intent.exists());
+    }
+}
+
 #[test]
 fn a_name_in_use_is_never_overwritten_and_gets_a_distinct_path() {
     let session = Session::at("art");
@@ -347,7 +546,10 @@ fn a_name_in_use_is_never_overwritten_and_gets_a_distinct_path() {
     let knight = session.approve("Knight");
     let distinct = format!("knight-{}.png", &knight.asset_id.simple().to_string()[..8]);
     let delivery = session.deliver(&knight).unwrap();
-    assert_eq!(delivery.res_path, format!("res://gameartcraft/{distinct}"));
+    assert_eq!(
+        res_path(&delivery),
+        format!("res://gameartcraft/{distinct}")
+    );
     assert_eq!(fs::read(folder.join("knight.png")).unwrap(), b"my own file");
 
     let other = session.approve("骑士");
@@ -381,7 +583,7 @@ fn an_asset_keeps_its_path_after_a_rename_and_its_file_is_not_replaced() {
     assert_eq!(
         plan.state,
         GodotDeliveryState::Delivered {
-            export_id: first.receipt.export_id,
+            export_id: first.export_id,
             revision_id: knight.revision_id
         }
     );
@@ -398,9 +600,10 @@ fn an_asset_keeps_its_path_after_a_rename_and_its_file_is_not_replaced() {
 
     fs::remove_file(&plan.path).unwrap();
     let other = session.approve("Knight");
-    let other_path = session.deliver(&other).unwrap().res_path;
-    assert_ne!(other_path, plan.res_path);
-    assert_eq!(session.deliver(&knight).unwrap().res_path, plan.res_path);
+    let other = session.deliver(&other).unwrap();
+    assert_ne!(res_path(&other), plan.res_path);
+    let knight_again = session.deliver(&knight).unwrap();
+    assert_eq!(res_path(&knight_again), plan.res_path);
 
     fs::remove_file(&plan.path).unwrap();
     fs::create_dir(&plan.path).unwrap();
@@ -429,6 +632,25 @@ fn set_modified(path: &Path, time: SystemTime) {
         .unwrap();
 }
 
+#[cfg(unix)]
+fn set_folder_modified(path: &Path, time: SystemTime) {
+    fs::File::open(path).unwrap().set_modified(time).unwrap();
+}
+
+#[cfg(windows)]
+fn set_folder_modified(path: &Path, time: SystemTime) {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::File::options()
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
 #[test]
 fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
     let mut session = Session::at("art");
@@ -443,7 +665,7 @@ fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
     fs::write(&scene, "path=res://gameartcraft/knight.png").unwrap();
     let receipt_file = session
         .folder
-        .join(format!("png-exports/{}.json", first.receipt.export_id));
+        .join(format!("png-exports/{}.json", first.export_id));
     let first_receipt = fs::read(&receipt_file).unwrap();
 
     let r2 = session.correct(&r1, 64);
@@ -451,7 +673,7 @@ fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
     assert_eq!(
         session.godot().plan(r2.revision_id).unwrap().state,
         GodotDeliveryState::Delivered {
-            export_id: first.receipt.export_id,
+            export_id: first.export_id,
             revision_id: r1.revision_id
         }
     );
@@ -463,8 +685,8 @@ fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
 
     let second = session.redeliver(&r2, &first).unwrap();
     assert_eq!(second.res_path, first.res_path);
-    assert_eq!(second.receipt.path, first.receipt.path);
-    assert_eq!(second.receipt.revision.revision_id, r2.revision_id);
+    assert_eq!(second.path, first.path);
+    assert_eq!(second.revision.revision_id, r2.revision_id);
     assert_eq!(image::image_dimensions(&file).unwrap(), (64, 64));
     assert_eq!(fs::read(&import).unwrap(), b"mipmaps/generate=true");
     assert_eq!(
@@ -483,11 +705,11 @@ fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
     .unwrap();
     assert!(history.issues.is_empty());
     assert_eq!(history.entries.len(), 2);
-    assert_eq!(history.entries[0].receipt, second.receipt);
-    assert_eq!(history.entries[1].receipt, first.receipt);
+    assert_eq!(history.entries[0].receipt, second);
+    assert_eq!(history.entries[1].receipt, first);
     assert_eq!(
         history.entries[1].replaced_by_export_id,
-        Some(second.receipt.export_id)
+        Some(second.export_id)
     );
 
     // The same Revision again, or a stale view of the path, writes nothing.
@@ -518,7 +740,7 @@ fn a_redelivery_never_replaces_bytes_that_gameartcraft_did_not_write() {
     assert_eq!(
         session.godot().plan(r2.revision_id).unwrap().state,
         GodotDeliveryState::Changed {
-            export_id: first.receipt.export_id,
+            export_id: first.export_id,
             revision_id: r1.revision_id
         }
     );
@@ -536,13 +758,13 @@ fn a_redelivery_never_replaces_bytes_that_gameartcraft_did_not_write() {
     assert_eq!(
         session.godot().plan(r2.revision_id).unwrap().state,
         GodotDeliveryState::Delivered {
-            export_id: first.receipt.export_id,
+            export_id: first.export_id,
             revision_id: r1.revision_id
         }
     );
     let third = session.redeliver(&r2, &first).unwrap();
-    assert_ne!(third.receipt.export_id, second.receipt.export_id);
-    assert_eq!(third.receipt.revision, second.receipt.revision);
+    assert_ne!(third.export_id, second.export_id);
+    assert_eq!(third.revision, second.revision);
 }
 
 /// Godot 4.8 compares whole-second file times before it looks at the bytes.
@@ -566,6 +788,34 @@ fn each_redelivery_moves_the_file_to_a_later_whole_second() {
     session.redeliver(&r3, &second).unwrap();
     assert!(modified_second(&file) > after);
     assert_eq!(image::image_dimensions(&file).unwrap(), (96, 96));
+}
+
+/// Godot 4.8 lists a folder again only when its whole-second time changes.
+#[test]
+fn each_delivery_moves_its_folder_to_a_second_that_godot_has_not_seen() {
+    let session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let ahead = SystemTime::now() + Duration::from_secs(60);
+    set_folder_modified(&session.game, ahead);
+    let root_seen = modified_second(&session.game);
+    let knight = session.approve("Knight");
+    session.deliver(&knight).unwrap();
+    let folder = session.game.join("gameartcraft");
+    assert_eq!(names(&folder), ["knight.png"]);
+    assert!(modified_second(&session.game) > root_seen);
+    assert!(modified_second(&folder) > modified_second(&folder.join("knight.png")));
+
+    let root_time = fs::metadata(&session.game).unwrap().modified().unwrap();
+    set_folder_modified(&folder, ahead);
+    let folder_seen = modified_second(&folder);
+    let potion = session.approve("Potion");
+    session.deliver(&potion).unwrap();
+    assert!(modified_second(&folder) > folder_seen);
+    assert_eq!(names(&folder), ["knight.png", "potion.png"]);
+    assert_eq!(
+        fs::metadata(&session.game).unwrap().modified().unwrap(),
+        root_time
+    );
 }
 
 #[test]
@@ -610,6 +860,7 @@ fn godot_wire_contract_matches_the_shared_examples() {
     for plan in fixture["plans"].as_array().unwrap() {
         round_trip::<exports::GodotDeliveryPlan>(plan);
     }
+    round_trip::<WrittenPng>(&fixture["delivery"]);
     for input in fixture["deliverInputs"].as_array().unwrap() {
         round_trip::<exports::DeliverToGodotInput>(input);
     }

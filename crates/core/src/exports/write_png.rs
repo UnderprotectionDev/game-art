@@ -91,6 +91,16 @@ pub struct WrittenPng {
     pub actual_size: ExportDimensions,
     pub validation: ExportValidation,
     pub path: PathBuf,
+    /// The path Godot knows the file by, when this was a Godot delivery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub res_path: Option<String>,
+}
+
+pub(super) struct GodotFile {
+    pub(super) res_path: String,
+    /// The file being replaced. Godot 4.8 skips a changed file whose
+    /// whole-second time is the same.
+    pub(super) later_than: Option<SystemTime>,
 }
 
 #[derive(Serialize)]
@@ -186,14 +196,12 @@ impl PngExport {
         self.finish_write(content, &destination, confirmed_version, None)
     }
 
-    /// `newer_than` gives the published file a later whole-second mtime than
-    /// the file it replaces, for readers that compare times before bytes.
     pub(super) fn finish_write(
         &self,
         content: project_files::ExportRevision,
         destination: &Path,
         confirmed_version: Option<&str>,
-        newer_than: Option<SystemTime>,
+        godot: Option<GodotFile>,
     ) -> Result<WrittenPng, PngExportError> {
         let token = &self.project.cancellation;
         let parent = destination
@@ -221,7 +229,7 @@ impl PngExport {
             .write_all(&content.bytes)
             .and_then(|_| staging.file.sync_all())
             .map_err(write_error)?;
-        if let Some(previous) = newer_than {
+        if let Some(previous) = godot.as_ref().and_then(|file| file.later_than) {
             advance_modified(&staging.file, previous).map_err(publication_error)?;
         }
         let metadata = staging.file.metadata().map_err(write_error)?;
@@ -257,6 +265,7 @@ impl PngExport {
             actual_size,
             validation,
             path: destination.to_path_buf(),
+            res_path: godot.map(|file| file.res_path),
         };
         records
             .stage(
@@ -416,7 +425,7 @@ fn publication_error(error: io::Error) -> PngExportError {
 }
 
 /// Reads back what the volume stored: FAT keeps times in two-second steps.
-fn advance_modified(file: &File, previous: SystemTime) -> io::Result<()> {
+pub(super) fn advance_modified(file: &File, previous: SystemTime) -> io::Result<()> {
     let second = |time: SystemTime| {
         time.duration_since(UNIX_EPOCH)
             .unwrap_or_default()

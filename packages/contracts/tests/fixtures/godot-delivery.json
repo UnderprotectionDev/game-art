@@ -48,6 +48,38 @@
       }
     }
   ],
+  "delivery": {
+    "exportId": "e14ee790-662a-43a4-b191-6173a0753e71",
+    "exportedAt": "2026-12-12T09:00:00Z",
+    "revision": {
+      "assetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "revisionId": "ad5076db-896d-45ba-aa7d-8cf6c54c1f83",
+      "sourceId": "b85a670f-ae81-4c1d-99e9-51fe8ea47abc",
+      "sha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46"
+    },
+    "sourceSize": {
+      "width": 128,
+      "height": 128
+    },
+    "targetSize": {
+      "width": 64,
+      "height": 64
+    },
+    "actualSize": {
+      "width": 64,
+      "height": 64
+    },
+    "validation": {
+      "alpha": {
+        "hasTransparentPixels": true,
+        "hasPartialAlpha": false
+      },
+      "blockFactor": 2,
+      "paletteId": "bb4eb86a-00a4-44fb-ad09-87aae1102b9e"
+    },
+    "path": "/games/knight/gameartcraft/knight.png",
+    "resPath": "res://gameartcraft/knight.png"
+  },
   "deliverInputs": [
     {
       "projectId": "019b56f0-0000-4000-8000-000000000003",

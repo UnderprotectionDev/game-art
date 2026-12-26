@@ -16,12 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
-import {
-  fileName,
-  folderName,
-  revisionLabel,
-  useExportRevision,
-} from "./export-data";
+import { fileName, revisionLabel, useExportRevision } from "./export-data";
 import type { ExportQueries } from "./export-data";
 import { errorCode } from "./export-flow";
 import { ExportArt } from "./export-preview";
@@ -57,23 +52,6 @@ function targetOptions(exports: GodotQueries, projectId: string) {
     input: { projectId },
     ...localRead,
   });
-}
-
-/** The `res://` path of a written file, when it is in the fixed folder. */
-export function useGodotResPath(
-  exports: GodotQueries,
-  projectId: string,
-  path: string | undefined
-) {
-  const { data: target } = useQuery({
-    ...targetOptions(exports, projectId),
-    enabled: path !== undefined,
-  });
-  return path !== undefined &&
-    target?.status === "ready" &&
-    folderName(path).slice(0, -1) === target.deliveryFolder
-    ? `${target.resFolder}/${fileName(path)}`
-    : undefined;
 }
 
 function useGodotDelivery(
@@ -116,7 +94,7 @@ function useGodotDelivery(
     ...exports.deliverToGodot.mutationOptions(),
     networkMode: "always",
     gcTime: 0,
-    onSettled: async () => {
+    onSettled: async (receipt) => {
       await Promise.all(
         [exports.godotTarget, exports.planGodotDelivery, exports.list].map(
           async (query) => {
@@ -124,10 +102,9 @@ function useGodotDelivery(
           }
         )
       );
-    },
-    onSuccess: async ({ receipt }) => {
-      await queryClient.invalidateQueries({ queryKey: exports.list.key() });
-      onDelivered(receipt.exportId);
+      if (receipt) {
+        onDelivered(receipt.exportId);
+      }
     },
   });
   const ready = target.data?.status === "ready" ? target.data : undefined;
@@ -174,7 +151,6 @@ function useGodotDelivery(
   };
 }
 
-/** What the plan allows for the selected Revision. */
 function deliveryAction(
   plan: GodotDeliveryPlan | undefined,
   revisionId: string
@@ -191,7 +167,6 @@ function deliveryAction(
     : { verb: "Redeliver", blocked: false, replaces: state };
 }
 
-/** The delivery at the path beside the Revision that would replace it. */
 function RedeliveryComparison({
   orpc,
   projectId,
@@ -258,7 +233,6 @@ function RedeliveryComparison({
   );
 }
 
-/** The Project's fixed Godot folder and the delivery of one approved Revision. */
 export function GodotDeliverySection({
   orpc,
   input,

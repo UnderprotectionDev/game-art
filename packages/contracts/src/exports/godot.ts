@@ -144,12 +144,6 @@ export const deliverToGodotInputSchema = writePngInputSchema.extend({
 });
 export type DeliverToGodotInput = z.infer<typeof deliverToGodotInputSchema>;
 
-const godotDeliverySchema = z.strictObject({
-  receipt: writtenPngSchema,
-  resPath: z.string().startsWith("res://"),
-});
-export type GodotDelivery = z.infer<typeof godotDeliverySchema>;
-
 export const godotTargetResultSchema = z.union([
   z.strictObject({ Ok: godotTargetSchema }),
   z.strictObject({ Err: godotTargetErrorSchema }),
@@ -159,7 +153,7 @@ export const godotDeliveryPlanResultSchema = z.union([
   z.strictObject({ Err: godotDeliveryErrorSchema }),
 ]);
 export const godotDeliveryResultSchema = z.union([
-  z.strictObject({ Ok: godotDeliverySchema }),
+  z.strictObject({ Ok: writtenPngSchema }),
   z.strictObject({ Err: godotDeliveryErrorSchema }),
 ]);
 export type GodotTargetResult = z.infer<typeof godotTargetResultSchema>;
@@ -185,5 +179,5 @@ export const godotContract = {
   deliverToGodot: oc
     .errors(godotDeliveryErrors)
     .input(deliverToGodotInputSchema)
-    .output(godotDeliverySchema),
+    .output(writtenPngSchema),
 };

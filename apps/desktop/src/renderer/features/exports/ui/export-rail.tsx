@@ -683,7 +683,6 @@ export function ReceiptRail({
   reopened,
   matchesBytes,
   replacementId,
-  resPath,
 }: {
   entry: ExportHistoryEntry;
   frame: ExportFrame;
@@ -692,7 +691,6 @@ export function ReceiptRail({
   reopened: boolean;
   matchesBytes: boolean;
   replacementId: string | null;
-  resPath?: string;
 }) {
   const { receipt } = entry;
   const id = shortId("E", receipt.exportId);
@@ -736,9 +734,9 @@ export function ReceiptRail({
           facts={[
             ["Export", id, true],
             ["From", revisionTrail(receipt.revision, revision)],
-            ...(resPath === undefined
+            ...(receipt.resPath === undefined
               ? []
-              : [["Godot", resPath, true] satisfies Fact]),
+              : [["Godot", receipt.resPath, true] satisfies Fact]),
             ["Source size", sizeLabel(receipt.sourceSize)],
             [
               "Target size",

@@ -1,10 +1,10 @@
 use super::staging::{remove_opened, same_open_file, temp_path};
-use super::write_png::{PngExportError, external_destination, external_folder};
+use super::write_png::{PngExportError, external_destination, external_folder, read_unchanged};
 use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
     projects::{OwnedProject, Projects},
     storage::project_files::{
-        self, ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
+        self, ExportReceiptScan, ExportReceipts, ExportRecord, ExportStaging, PublicationIdentity,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -230,8 +230,9 @@ impl ExportHistory {
         let latest = match self.access(|view| view.receipts) {
             Ok(records) => records
                 .into_iter()
-                .map(|record| record.receipt.path)
-                .find(|path| !super::godot::is_delivery(path)),
+                .map(|record| record.receipt)
+                .find(|receipt| receipt.res_path.is_none())
+                .map(|receipt| receipt.path),
             Err(ExportHistoryError::HistoryUnavailable) => None,
             Err(error) => return Err(error),
         };
@@ -361,7 +362,7 @@ pub(super) fn recover_receipts(
         let result = if existing.is_some() {
             store.discard(&intent.file)
         } else {
-            match recover_publication(project, &record.receipt, record.identity)
+            match recover_publication(project, record, &view.receipts)
                 .unwrap_or(Publication::Unconfirmed)
             {
                 Publication::Confirmed => {
@@ -504,11 +505,13 @@ enum Publication {
 
 fn recover_publication(
     project: &OwnedProject,
-    receipt: &WrittenPng,
-    identity: Option<PublicationIdentity>,
+    record: &ExportRecord,
+    committed: &[ExportRecord],
 ) -> io::Result<Publication> {
     use Publication::{Confirmed, Disproved, Unconfirmed};
 
+    let receipt = &record.receipt;
+    let identity = record.identity;
     let path = &receipt.path;
     if !path.parent().is_some_and(Path::is_dir) {
         return Ok(Unconfirmed);
@@ -518,6 +521,9 @@ fn recover_publication(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Disproved),
         Err(error) => return Err(error),
     };
+    if metadata.is_file() && identity.is_none() && receipt.res_path.is_some() {
+        return Ok(recover_godot_delivery(project, receipt, committed));
+    }
     let check = |metadata: &fs::Metadata| {
         if !metadata.is_file() {
             return Some(Disproved);
@@ -552,4 +558,46 @@ fn recover_publication(
         return Ok(Unconfirmed);
     }
     Ok(check(&fs::symlink_metadata(path)?).unwrap_or(Confirmed))
+}
+
+/// Windows records no file identity, so only the bytes can settle whether an
+/// interrupted delivery reached its path. Anything else stays unconfirmed.
+fn recover_godot_delivery(
+    project: &OwnedProject,
+    receipt: &WrittenPng,
+    committed: &[ExportRecord],
+) -> Publication {
+    let path = &receipt.path;
+    let hash = |path: &Path| {
+        let metadata = fs::symlink_metadata(path).ok()?;
+        let (_, bytes) = read_unchanged(path, &metadata)?;
+        Some(project_files::png_hash(&bytes))
+    };
+    let found = hash(path).filter(|_| {
+        external_destination(path, &project.project.folder).is_ok_and(|external| external == *path)
+    });
+    let Some(found) = found else {
+        return Publication::Unconfirmed;
+    };
+    let delivered_before = committed
+        .iter()
+        .any(|record| record.receipt.path == *path && record.receipt.revision.sha256 == found);
+    let intended = &receipt.revision.sha256;
+    if found == *intended {
+        return if delivered_before {
+            Publication::Unconfirmed
+        } else {
+            Publication::Confirmed
+        };
+    }
+    // Replacing a delivery renames the staged file away.
+    let still_staged = path
+        .parent()
+        .and_then(|parent| hash(&temp_path(parent, receipt.export_id)))
+        .is_some_and(|staged| staged == *intended);
+    if delivered_before && still_staged {
+        Publication::Disproved
+    } else {
+        Publication::Unconfirmed
+    }
 }

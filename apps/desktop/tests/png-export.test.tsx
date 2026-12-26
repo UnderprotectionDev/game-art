@@ -428,6 +428,25 @@ describe("Approved Revision export", () => {
     ).toBeNull();
   });
 
+  it("keeps the Godot path of a receipt without asking for the current target", async () => {
+    const { user } = setup([
+      {
+        receipt: {
+          ...fixture.result,
+          resPath: "res://gameartcraft/knight.png",
+        },
+        replacedByExportId: null,
+        orderUnknown: false,
+      },
+    ]);
+    await user.click(
+      await screen.findByRole("button", { name: /^View receipt/u })
+    );
+    await expect(
+      screen.findByText("res://gameartcraft/knight.png")
+    ).resolves.toBeTruthy();
+  });
+
   it("stages a known path and preserves its receipt when replacement is cancelled", async () => {
     const { user, chooseDestination, writePng } = setup(
       [

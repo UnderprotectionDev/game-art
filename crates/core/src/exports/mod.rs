@@ -128,9 +128,8 @@ pub fn inspect_png(
 
 mod godot;
 pub use godot::{
-    DeliverToGodotInput, GodotDelivery, GodotDeliveryError, GodotDeliveryPlan,
-    GodotDeliveryRefusal, GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError,
-    prepare_godot,
+    DeliverToGodotInput, GodotDeliveryError, GodotDeliveryPlan, GodotDeliveryRefusal,
+    GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError, prepare_godot,
 };
 
 mod history;

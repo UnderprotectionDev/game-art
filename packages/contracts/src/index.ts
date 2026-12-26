@@ -340,7 +340,6 @@ export {
 } from "./exports/godot";
 export type {
   DeliverToGodotInput,
-  GodotDelivery,
   GodotDeliveryPlan,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,

@@ -72,7 +72,7 @@ function setup(target: GodotTarget, planned = plan) {
       .mockResolvedValue(planned),
     deliverToGodot: vi
       .fn<Exports["deliverToGodot"]>()
-      .mockResolvedValue({ receipt: fixture.result, resPath: plan.resPath }),
+      .mockResolvedValue({ ...fixture.result, resPath: plan.resPath }),
     list: vi
       .fn<Exports["list"]>()
       .mockResolvedValue({ entries: [], issues: [] }),

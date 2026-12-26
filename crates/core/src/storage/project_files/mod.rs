@@ -1,6 +1,6 @@
 mod export_receipts;
 pub(crate) use export_receipts::{
-    ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
+    ExportReceiptScan, ExportReceipts, ExportRecord, ExportStaging, PublicationIdentity,
 };
 
 mod leftovers;
@@ -27,12 +27,12 @@ pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 use crate::projects::ProjectError;
 
 #[cfg(not(windows))]
-fn open_directory(path: &Path) -> io::Result<fs::File> {
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
 }
 
 #[cfg(windows)]
-fn open_directory(path: &Path) -> io::Result<fs::File> {
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
 
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;

@@ -39,7 +39,7 @@ import {
   ReceiptRail,
 } from "./export-rail";
 import type { RailTone } from "./export-rail";
-import { GodotDeliverySection, useGodotResPath } from "./godot-delivery";
+import { GodotDeliverySection } from "./godot-delivery";
 
 interface SurfaceProps {
   props: WorkspaceProps;
@@ -399,11 +399,6 @@ function RailDetails({
   onRevision,
 }: SurfaceProps & { onRevision: (id: string) => void }) {
   const { receipt, comparison } = flow;
-  const resPath = useGodotResPath(
-    props.orpc.exports,
-    props.project.id,
-    receipt?.receipt.path
-  );
   const path = (receipt ?? comparison)?.receipt.path;
   const draft = comparison && {
     description: `${media.revision} · ${sizeLabel(props.entry.revisionResult)}`,
@@ -436,7 +431,6 @@ function RailDetails({
         reopened={flow.file.opened !== undefined}
         matchesBytes={flow.file.opened?.matchesWrittenPng === true}
         replacementId={flow.replacementId}
-        resPath={resPath}
       />
     );
   }

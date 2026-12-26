@@ -73,6 +73,8 @@ export const writtenPngSchema = z.strictObject({
     hdResize: hdResizeRecipeSchema.optional(),
   }),
   path: z.string().min(1),
+  /** The path Godot knows the file by, when this was a Godot delivery. */
+  resPath: z.string().startsWith("res://").optional(),
 });
 
 const exportHistoryEntrySchema = z.strictObject({

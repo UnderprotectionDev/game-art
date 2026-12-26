@@ -7,16 +7,24 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { z } from "zod";
 
 import { activate, launchApp, test } from "../harness";
 import type { Session } from "../harness";
-import { approve, editor, selectAsset } from "./mvp-journey-helpers";
+import {
+  activeTool,
+  approve,
+  editor,
+  selectAsset,
+  selectTool,
+} from "./mvp-journey-helpers";
 
 const repo = resolve(import.meta.dirname, "../../../..");
 const sword = resolve(
@@ -66,6 +74,56 @@ async function reviewExport(page: Page, name: string) {
   return page
     .getByRole("region", { name: "PNG export" })
     .getByRole("region", { name: "Godot project" });
+}
+
+/** Approve a 64 px correction, visibly smaller than the 128 px R1. */
+async function approveCorrection(s: Session, name: string) {
+  const { page } = s;
+  const revision = await selectAsset(page, name);
+  await activate(
+    revision.getByRole("button", { name: "Edit locally", exact: true })
+  );
+  await selectTool(page, "Grid");
+  const grid = page.getByRole("region", { name: "Pixel grid" });
+  await grid
+    .getByRole("group", { name: "Target size" })
+    .getByRole("button", { name: "64", exact: true })
+    .click();
+  await activate(grid.getByRole("button", { name: "Apply grid" }));
+  await expect(activeTool(page).getByLabel("Lineage")).toContainText(
+    "grid 64×64 · saved"
+  );
+  const approved = await approve(
+    s,
+    editor(page).getByRole("button", { name: /^Keep C-/u })
+  );
+  await activate(
+    editor(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+  );
+  return approved;
+}
+
+/**
+ * An observer that keeps a real Godot editor open writes these JSON files to
+ * GAC_VERIFY_GODOT_SESSION: `ready` (godot_root), `redeliver` once the first
+ * PNG is bound in a scene, then `passed` or `failed`.
+ */
+async function observed(session: string, name: string) {
+  const failed = resolve(session, "failed.json");
+  const path = resolve(session, `${name}.json`);
+  await expect
+    .poll(() => existsSync(path) || existsSync(failed), {
+      message: `the Godot observer writes ${path}`,
+      timeout: 90_000,
+    })
+    .toBe(true);
+  if (existsSync(failed)) {
+    throw new Error(readFileSync(failed, "utf-8"));
+  }
+  const signal: unknown = JSON.parse(readFileSync(path, "utf-8"));
+  return z.record(z.string(), z.unknown()).parse(signal);
 }
 
 /** Runs the real import, or records that it was not run. */
@@ -220,6 +278,113 @@ test("a Project inside the Godot root keeps its Candidates and staging files out
         "gameartcraft/knight.png.import",
       ]);
     }
+  } finally {
+    await s.close();
+  }
+});
+
+test("an approved correction replaces the PNG at the same Godot path only when the user redelivers", async () => {
+  test.setTimeout(240_000);
+  const s = await launchApp();
+  try {
+    const { page } = s;
+    const session = process.env.GAC_VERIFY_GODOT_SESSION ?? "";
+    const live = session !== "";
+    let game = resolve(s.root, "game");
+    if (live) {
+      const ready = await observed(session, "ready");
+      game = z.string().parse(ready.godot_root);
+    } else {
+      cpSync(sample, game, { recursive: true });
+      s.note("Live editor NOT observed: GAC_VERIFY_GODOT_SESSION is not set");
+    }
+    const file = resolve(game, "gameartcraft/knight.png");
+    const importFile = `${file}.import`;
+    const scene = resolve(game, "proof.tscn");
+    await createProject(s, s.projectFolder);
+    const r1 = await approveAsset(s, "Knight");
+    let godot = await reviewExport(page, "Knight");
+    await s.pickPath(game);
+    await activate(
+      godot.getByRole("button", { name: "Choose Godot project…" })
+    );
+    await activate(godot.getByRole("button", { name: "Deliver R1 to Godot" }));
+    const panel = page.getByRole("region", { name: "PNG export" });
+    const written = panel.getByRole("heading", { name: "Decoded from disk" });
+    await expect(written).toBeVisible();
+    await s.capture("first-delivery");
+    if (live) {
+      await observed(session, "redeliver");
+    } else if (!importWithGodot(s, game)) {
+      writeFileSync(importFile, "mipmaps/generate=true\n");
+    }
+    const importBytes = readFileSync(importFile);
+    const sceneBytes = readFileSync(scene);
+    const receipts = resolve(s.projectFolder, "png-exports");
+    const [firstReceipt = ""] = readdirSync(receipts);
+    const firstRecord = readFileSync(resolve(receipts, firstReceipt));
+
+    await activate(panel.getByRole("button", { name: "Library", exact: true }));
+    const r2 = await approveCorrection(s, "Knight");
+    expect(r2.assetId).toBe(r1.assetId);
+    expect(r2.bytes).not.toEqual(r1.bytes);
+    godot = await reviewExport(page, "Knight R2");
+    const comparison = godot.getByRole("group", { name: "Redelivery" });
+    await expect(comparison).toContainText("In Godot now");
+    await expect(comparison.locator("img")).toHaveCount(2);
+    await comparison.scrollIntoViewIfNeeded();
+    await s.capture("approved-not-redelivered");
+    expect(readFileSync(file)).toEqual(r1.bytes);
+
+    const redeliver = godot.getByRole("button", {
+      name: "Redeliver R2 to Godot",
+    });
+    if (!live) {
+      writeFileSync(file, "painted over in another tool");
+      await activate(redeliver);
+      await expect(godot.getByRole("alert")).toContainText(
+        "was changed outside GameArtCraft"
+      );
+      await expect(redeliver).toBeDisabled();
+      await s.capture("changed-file-kept");
+      expect(readFileSync(file, "utf-8")).toBe("painted over in another tool");
+      writeFileSync(file, r1.bytes);
+      await activate(godot.getByRole("button", { name: "Check again" }));
+    }
+    const previousSecond = Math.floor(statSync(file).mtimeMs / 1000);
+    await activate(redeliver);
+    await expect(written).toBeVisible();
+    await expect(
+      panel.getByText("res://gameartcraft/knight.png")
+    ).toBeVisible();
+    await s.capture("redelivery-receipt");
+    expect(readFileSync(file)).toEqual(r2.bytes);
+    expect(Math.floor(statSync(file).mtimeMs / 1000)).toBeGreaterThan(
+      previousSecond
+    );
+    if (live) {
+      const passed = await observed(session, "passed");
+      expect(passed.resource_path).toBe("res://gameartcraft/knight.png");
+      s.note(`live Godot editor reimported R2: ${String(passed.evidence_dir)}`);
+    }
+    expect(readFileSync(importFile)).toEqual(importBytes);
+    expect(readFileSync(scene)).toEqual(sceneBytes);
+    expect(readFileSync(resolve(receipts, firstReceipt))).toEqual(firstRecord);
+    expect(readdirSync(receipts)).toHaveLength(2);
+
+    const previous = panel.getByRole("button", {
+      name: /^View receipt .*Previous$/u,
+    });
+    await activate(previous);
+    await expect(
+      panel.getByRole("heading", { name: "Historical receipt" })
+    ).toBeVisible();
+    await s.capture("previous-receipt");
+    await activate(page.getByRole("button", { name: "Project switcher" }));
+    await activate(page.getByRole("menuitem", { name: "Close Project" }));
+    await expect(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    ).toBeVisible();
   } finally {
     await s.close();
   }

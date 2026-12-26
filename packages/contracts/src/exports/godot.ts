@@ -73,9 +73,17 @@ export const godotTargetErrors = {
 export const godotDeliveryErrors = {
   ...pngExportErrors,
   ...godotTargetErrors,
+  DESTINATION_CHANGED: {
+    message:
+      "The file at the Godot path changed during delivery, so it was left unchanged. Check it, then try again.",
+  },
   ALREADY_DELIVERED: {
     message:
       "This Asset already has a file at its Godot path. The file was left unchanged.",
+  },
+  FILE_CHANGED: {
+    message:
+      "The file at this Asset's Godot path was changed outside GameArtCraft, so it was left unchanged. Restore the delivered PNG or move this file away, then check again.",
   },
   FILE_OCCUPIED: {
     message:
@@ -86,6 +94,7 @@ export const godotDeliveryErrorSchema = z.enum([
   ...pngExportErrorSchema.options,
   ...godotTargetErrorSchema.options,
   "ALREADY_DELIVERED",
+  "FILE_CHANGED",
   "FILE_OCCUPIED",
 ]);
 
@@ -119,9 +128,21 @@ export const godotDeliveryPlanSchema = z.strictObject({
       exportId: z.uuid(),
       revisionId: z.uuid(),
     }),
+    /** The Asset was delivered here, but the file holds other bytes now. */
+    z.strictObject({
+      kind: z.literal("changed"),
+      exportId: z.uuid(),
+      revisionId: z.uuid(),
+    }),
   ]),
 });
 export type GodotDeliveryPlan = z.infer<typeof godotDeliveryPlanSchema>;
+
+export const deliverToGodotInputSchema = writePngInputSchema.extend({
+  /** The delivery the user chose to replace. Absent for a first delivery. */
+  replacesExportId: z.uuid().optional(),
+});
+export type DeliverToGodotInput = z.infer<typeof deliverToGodotInputSchema>;
 
 const godotDeliverySchema = z.strictObject({
   receipt: writtenPngSchema,
@@ -163,6 +184,6 @@ export const godotContract = {
     .output(godotDeliveryPlanSchema),
   deliverToGodot: oc
     .errors(godotDeliveryErrors)
-    .input(writePngInputSchema)
+    .input(deliverToGodotInputSchema)
     .output(godotDeliverySchema),
 };

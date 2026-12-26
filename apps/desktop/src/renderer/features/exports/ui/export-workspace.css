@@ -1866,6 +1866,39 @@
 .export-godot p[role="alert"] {
   color: var(--color-workbench-danger-light);
 }
+.export-godot-compare {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.export-godot-compare figure > div {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  border: 1px solid var(--color-workbench-well-edge);
+  border-radius: 8px;
+  background: var(--color-workbench-preview);
+  overflow: hidden;
+}
+.export-godot-compare img {
+  width: 80px;
+  height: 80px;
+  object-fit: contain;
+}
+.export-godot-compare img[data-pixel="true"] {
+  image-rendering: pixelated;
+}
+.export-godot-compare figcaption {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.export-godot-compare figcaption span {
+  color: var(--color-workbench-label-text);
+}
 .export-godot-error {
   display: flex;
   flex-direction: column;

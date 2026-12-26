@@ -1785,7 +1785,7 @@ pub enum GodotTask {
     Target(ProjectAssetsInput),
     SaveTarget(ProjectAssetsInput, PathBuf),
     Plan(exports::WritePngInput),
-    Deliver(exports::WritePngInput),
+    Deliver(exports::DeliverToGodotInput),
 }
 
 impl Task for GodotTask {
@@ -1795,7 +1795,8 @@ impl Task for GodotTask {
     fn compute(&mut self) -> Result<Self::Output> {
         let project_id = match self {
             Self::Target(input) | Self::SaveTarget(input, _) => input.project_id,
-            Self::Plan(input) | Self::Deliver(input) => input.project_id,
+            Self::Plan(input) => input.project_id,
+            Self::Deliver(input) => input.project_id,
         };
         let godot = with_projects(|projects| exports::prepare_godot(projects, project_id))?;
         match self {
@@ -1811,7 +1812,7 @@ impl Task for GodotTask {
             Self::Deliver(input) => serde_json::to_string(
                 &godot
                     .map_err(exports::GodotDeliveryError::from)
-                    .and_then(|godot| godot.deliver(input.revision_id)),
+                    .and_then(|godot| godot.deliver(input.revision_id, input.replaces_export_id)),
             ),
         }
         .map_err(|_| Error::from_reason("Godot delivery encoding failed"))

@@ -474,12 +474,14 @@ function RailDetails({
         onRetry={media.problem ? media.retry : undefined}
       />
       <GodotDeliverySection
-        exports={props.orpc.exports}
+        orpc={props.orpc}
         input={{
           projectId: props.project.id,
           revisionId: props.entry.approvedRevision.revisionId,
         }}
         revision={media.revision}
+        revisions={revisions}
+        frame={media.frame}
         chooseGodotRoot={props.chooseGodotRoot}
         disabled={flow.busy || !media.ready}
         onDelivered={(exportId) => {

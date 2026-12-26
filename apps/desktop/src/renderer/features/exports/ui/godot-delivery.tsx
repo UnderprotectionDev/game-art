@@ -3,16 +3,29 @@ import {
   godotDeliveryErrorSchema,
   godotTargetErrors,
 } from "@gameartcraft/contracts";
-import type { GodotTarget, WritePngInput } from "@gameartcraft/contracts";
+import type {
+  DeliverToGodotInput,
+  GodotDeliveryPlan,
+  GodotTarget,
+  WritePngInput,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
-import { fileName, folderName } from "./export-data";
+import {
+  fileName,
+  folderName,
+  revisionLabel,
+  useExportRevision,
+} from "./export-data";
 import type { ExportQueries } from "./export-data";
 import { errorCode } from "./export-flow";
+import { ExportArt } from "./export-preview";
+import type { ExportFrame } from "./export-preview";
 import { PathStatus, SavePath } from "./export-rail";
 
 type GodotQueries = ExportQueries["exports"];
@@ -130,7 +143,10 @@ function useGodotDelivery(
     godotError(deliver.error, "Could not deliver the PNG. Try again.") ??
     godotError(target.error, "Could not read the Godot project. Try again.") ??
     unavailable ??
-    godotError(plan.error, "Could not prepare the Godot path. Try again.");
+    godotError(plan.error, "Could not prepare the Godot path. Try again.") ??
+    (plan.data?.state.kind === "changed"
+      ? godotDeliveryErrors.FILE_CHANGED.message
+      : null);
   return {
     loading: target.isPending,
     root: target.data?.status === "unset" ? undefined : target.data?.root,
@@ -143,9 +159,11 @@ function useGodotDelivery(
       deliver.reset();
       choose.mutate();
     },
-    handleDeliver: () => {
+    handleDeliver: (
+      replaces: Pick<DeliverToGodotInput, "replacesExportId">
+    ) => {
       choose.reset();
-      deliver.mutate(input);
+      deliver.mutate({ ...input, ...replaces });
     },
     handleRetry: () => {
       choose.reset();
@@ -156,25 +174,121 @@ function useGodotDelivery(
   };
 }
 
+/** What the plan allows for the selected Revision. */
+function deliveryAction(
+  plan: GodotDeliveryPlan | undefined,
+  revisionId: string
+) {
+  const state = plan?.state;
+  if (state?.kind === "changed") {
+    return { verb: "Redeliver", blocked: true };
+  }
+  if (state?.kind !== "delivered") {
+    return { verb: "Deliver", blocked: plan === undefined };
+  }
+  return state.revisionId === revisionId
+    ? { verb: "Deliver", blocked: true, current: state }
+    : { verb: "Redeliver", blocked: false, replaces: state };
+}
+
+/** The delivery at the path beside the Revision that would replace it. */
+function RedeliveryComparison({
+  orpc,
+  projectId,
+  revisions,
+  delivered,
+  revision,
+  frame,
+  file,
+}: {
+  orpc: ExportQueries;
+  projectId: string;
+  revisions: RevisionEntry[];
+  delivered: { exportId: string; revisionId: string };
+  revision: string;
+  frame: ExportFrame;
+  file: string;
+}) {
+  const entry = revisions.find(
+    ({ approvedRevision }) =>
+      approvedRevision.revisionId === delivered.revisionId
+  );
+  const { prepared, preview } = useExportRevision(orpc, projectId, entry);
+  const exportId = shortId("E", delivered.exportId);
+  const previous = revisionLabel(revisions, delivered.revisionId);
+  return (
+    <>
+      <fieldset className="export-godot-compare" aria-label="Redelivery">
+        <figure>
+          <div>
+            {entry && (
+              <ExportArt
+                frame={{
+                  src: preview.data,
+                  size: entry.revisionResult,
+                  label: previous,
+                  identity: delivered.exportId,
+                  hd: prepared.data?.hd ?? false,
+                }}
+              />
+            )}
+          </div>
+          <figcaption>
+            <span>In Godot now</span>
+            <strong>
+              {previous} · {exportId}
+            </strong>
+          </figcaption>
+        </figure>
+        <figure>
+          <div>
+            <ExportArt frame={frame} />
+          </div>
+          <figcaption>
+            <span>Redeliver</span>
+            <strong>{revision} · not written</strong>
+          </figcaption>
+        </figure>
+      </fieldset>
+      <p>
+        Only {file} is replaced. Its path, .import settings and the scenes that
+        use it stay the same. Receipt {exportId} is kept.
+      </p>
+    </>
+  );
+}
+
 /** The Project's fixed Godot folder and the delivery of one approved Revision. */
 export function GodotDeliverySection({
-  exports,
+  orpc,
   input,
   revision,
+  revisions,
+  frame,
   chooseGodotRoot,
   disabled,
   onDelivered,
 }: {
-  exports: GodotQueries;
+  orpc: ExportQueries;
   input: WritePngInput;
   revision: string;
+  revisions: RevisionEntry[];
+  frame: ExportFrame;
   chooseGodotRoot: () => Promise<string | null>;
   disabled: boolean;
   onDelivered: (exportId: string) => void;
 }) {
-  const godot = useGodotDelivery(exports, input, chooseGodotRoot, onDelivered);
+  const godot = useGodotDelivery(
+    orpc.exports,
+    input,
+    chooseGodotRoot,
+    onDelivered
+  );
   const { ready, plan, root } = godot;
-  const delivered = plan?.state.kind === "delivered" ? plan.state : undefined;
+  const { verb, blocked, current, replaces } = deliveryAction(
+    plan,
+    input.revisionId
+  );
   return (
     <section className="export-godot" aria-label="Godot project">
       <header>
@@ -226,21 +340,29 @@ export function GodotDeliverySection({
             {versionLabel(ready)}
           </PathStatus>
           <SavePath path={plan?.resPath} fallback={ready.resFolder} />
-          {delivered && (
+          {plan && replaces && (
+            <RedeliveryComparison
+              orpc={orpc}
+              projectId={input.projectId}
+              revisions={revisions}
+              delivered={replaces}
+              revision={revision}
+              frame={frame}
+              file={fileName(plan.path)}
+            />
+          )}
+          {current && (
             <p>
-              Already delivered as {shortId("E", delivered.exportId)}. This file
+              Already delivered as {shortId("E", current.exportId)}. This file
               stays unchanged.
             </p>
           )}
           <Button
             aria-busy={godot.delivering}
-            disabled={
-              disabled ||
-              godot.busy ||
-              plan === undefined ||
-              delivered !== undefined
-            }
-            onClick={godot.handleDeliver}
+            disabled={disabled || godot.busy || blocked}
+            onClick={() => {
+              godot.handleDeliver({ replacesExportId: replaces?.exportId });
+            }}
           >
             {godot.delivering ? (
               <>
@@ -248,11 +370,11 @@ export function GodotDeliverySection({
                 Delivering…
               </>
             ) : (
-              `Deliver ${revision} to Godot`
+              `${verb} ${revision} to Godot`
             )}
           </Button>
           <p>
-            Godot imports new files when its editor has focus. GameArtCraft
+            Godot imports written files when its editor has focus. GameArtCraft
             verifies the written PNG, not the import.
           </p>
         </>

@@ -1,17 +1,20 @@
 #![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
-    assets::{self, ApprovalInput, ProjectAssetsInput},
+    assets::{self, ApprovalInput, ProjectAssetsInput, ResultMetadata},
+    editing::{self, ApplyPixelGridInput, GridFit, PixelGrid},
     exports::{
         self, GodotDelivery, GodotDeliveryError, GodotDeliveryRefusal, GodotDeliveryState,
         GodotTarget, GodotTargetError, WritePngInput,
     },
+    generation::{RevisionReference, TargetSize},
     library::{Library, RenameAssetInput},
     projects::Projects,
 };
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
 
@@ -30,6 +33,17 @@ struct Session {
 struct Approved {
     asset_id: Uuid,
     revision_id: Uuid,
+    revision: ResultMetadata,
+}
+
+impl From<assets::Approval> for Approved {
+    fn from(approval: assets::Approval) -> Self {
+        Self {
+            asset_id: approval.asset_id,
+            revision_id: approval.revision_id,
+            revision: approval.revision,
+        }
+    }
 }
 
 impl Session {
@@ -60,7 +74,7 @@ impl Session {
         let project_id = self.project_id;
         let candidate =
             assets::import_png(&self.projects, ProjectAssetsInput { project_id }, &source).unwrap();
-        let approval = assets::approve(
+        assets::approve(
             &self.projects,
             ApprovalInput {
                 project_id,
@@ -73,11 +87,57 @@ impl Session {
                 prepared: None,
             },
         )
-        .unwrap();
-        Approved {
-            asset_id: approval.asset_id,
-            revision_id: approval.revision_id,
-        }
+        .unwrap()
+        .into()
+    }
+
+    /// Approve a visibly different Revision of the same Asset.
+    fn correct(&self, previous: &Approved, size: u32) -> Approved {
+        let project_id = self.project_id;
+        let candidate = editing::apply_pixel_grid(
+            &self.projects,
+            ApplyPixelGridInput {
+                sampling: None,
+                guide_revision_id: None,
+                project_id,
+                result_id: previous.revision.result_id,
+                target_size: TargetSize {
+                    width: size,
+                    height: size,
+                },
+                manual_grid: Some(PixelGrid {
+                    pitch_x: 1.0,
+                    pitch_y: 1.0,
+                    phase_x: 0.0,
+                    phase_y: 0.0,
+                }),
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            },
+        )
+        .unwrap()
+        .candidate;
+        assets::approve(
+            &self.projects,
+            ApprovalInput {
+                project_id,
+                result_id: candidate.result_id,
+                expected_sha256: candidate.sha256,
+                correction_parent: Some(RevisionReference {
+                    asset_id: previous.asset_id,
+                    revision_id: previous.revision_id,
+                    source_id: previous.revision.source_id,
+                    sha256: previous.revision.sha256.clone(),
+                }),
+                name: None,
+                tags: vec![],
+                operation_id: None,
+                prepared: None,
+            },
+        )
+        .unwrap()
+        .into()
     }
 
     fn godot(&self) -> exports::GodotExports {
@@ -89,7 +149,16 @@ impl Session {
     }
 
     fn deliver(&self, asset: &Approved) -> Result<GodotDelivery, GodotDeliveryError> {
-        self.godot().deliver(asset.revision_id)
+        self.godot().deliver(asset.revision_id, None)
+    }
+
+    fn redeliver(
+        &self,
+        asset: &Approved,
+        previous: &GodotDelivery,
+    ) -> Result<GodotDelivery, GodotDeliveryError> {
+        self.godot()
+            .deliver(asset.revision_id, Some(previous.receipt.export_id))
     }
 
     fn reopen(&mut self) {
@@ -316,10 +385,14 @@ fn an_asset_keeps_its_path_after_a_rename_and_its_file_is_not_replaced() {
             revision_id: knight.revision_id
         }
     );
-    fs::write(&plan.path, "edited").unwrap();
     assert_eq!(
         session.deliver(&knight),
         Err(GodotDeliveryRefusal::AlreadyDelivered.into())
+    );
+    fs::write(&plan.path, "edited").unwrap();
+    assert_eq!(
+        session.deliver(&knight),
+        Err(GodotDeliveryRefusal::FileChanged.into())
     );
     assert_eq!(fs::read(&plan.path).unwrap(), b"edited");
 
@@ -335,6 +408,164 @@ fn an_asset_keeps_its_path_after_a_rename_and_its_file_is_not_replaced() {
         session.deliver(&knight),
         Err(GodotDeliveryRefusal::FileOccupied.into())
     );
+}
+
+fn modified_second(path: &Path) -> u64 {
+    fs::metadata(path)
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+fn set_modified(path: &Path, time: SystemTime) {
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
+#[test]
+fn an_approved_correction_reaches_the_same_path_only_by_explicit_redelivery() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let folder = session.game.join("gameartcraft");
+    let file = folder.join("knight.png");
+    let import = folder.join("knight.png.import");
+    let scene = session.game.join("level.tscn");
+    fs::write(&import, "mipmaps/generate=true").unwrap();
+    fs::write(&scene, "path=res://gameartcraft/knight.png").unwrap();
+    let receipt_file = session
+        .folder
+        .join(format!("png-exports/{}.json", first.receipt.export_id));
+    let first_receipt = fs::read(&receipt_file).unwrap();
+
+    let r2 = session.correct(&r1, 64);
+    session.reopen();
+    assert_eq!(
+        session.godot().plan(r2.revision_id).unwrap().state,
+        GodotDeliveryState::Delivered {
+            export_id: first.receipt.export_id,
+            revision_id: r1.revision_id
+        }
+    );
+    assert_eq!(
+        session.deliver(&r2),
+        Err(GodotDeliveryRefusal::AlreadyDelivered.into())
+    );
+    assert_eq!(fs::read(&file).unwrap(), PNG);
+
+    let second = session.redeliver(&r2, &first).unwrap();
+    assert_eq!(second.res_path, first.res_path);
+    assert_eq!(second.receipt.path, first.receipt.path);
+    assert_eq!(second.receipt.revision.revision_id, r2.revision_id);
+    assert_eq!(image::image_dimensions(&file).unwrap(), (64, 64));
+    assert_eq!(fs::read(&import).unwrap(), b"mipmaps/generate=true");
+    assert_eq!(
+        fs::read(&scene).unwrap(),
+        b"path=res://gameartcraft/knight.png"
+    );
+    assert_eq!(names(&folder), ["knight.png", "knight.png.import"]);
+    assert_eq!(fs::read(&receipt_file).unwrap(), first_receipt);
+    let history = exports::list_exports(
+        &session.projects,
+        exports::ListExportsInput {
+            project_id: session.project_id,
+            asset_id: r1.asset_id,
+        },
+    )
+    .unwrap();
+    assert!(history.issues.is_empty());
+    assert_eq!(history.entries.len(), 2);
+    assert_eq!(history.entries[0].receipt, second.receipt);
+    assert_eq!(history.entries[1].receipt, first.receipt);
+    assert_eq!(
+        history.entries[1].replaced_by_export_id,
+        Some(second.receipt.export_id)
+    );
+
+    // The same Revision again, or a stale view of the path, writes nothing.
+    let current = fs::read(&file).unwrap();
+    for (revision, previous) in [(&r2, &second), (&r1, &first)] {
+        assert_eq!(
+            session.redeliver(revision, previous),
+            Err(GodotDeliveryRefusal::AlreadyDelivered.into())
+        );
+    }
+    assert_eq!(fs::read(&file).unwrap(), current);
+}
+
+#[test]
+fn a_redelivery_never_replaces_bytes_that_gameartcraft_did_not_write() {
+    let session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+    let file = session.game.join("gameartcraft/knight.png");
+    // Same length and time as the delivery, so only the bytes tell.
+    let time = fs::metadata(&file).unwrap().modified().unwrap();
+    let mut edited = PNG.to_vec();
+    *edited.last_mut().unwrap() ^= 1;
+    fs::write(&file, &edited).unwrap();
+    set_modified(&file, time);
+    assert_eq!(
+        session.godot().plan(r2.revision_id).unwrap().state,
+        GodotDeliveryState::Changed {
+            export_id: first.receipt.export_id,
+            revision_id: r1.revision_id
+        }
+    );
+    assert_eq!(
+        session.redeliver(&r2, &first),
+        Err(GodotDeliveryRefusal::FileChanged.into())
+    );
+    assert_eq!(fs::read(&file).unwrap(), edited);
+    assert_eq!(names(file.parent().unwrap()), ["knight.png"]);
+
+    // Version control can bring back an earlier delivery. Its bytes are known.
+    fs::write(&file, PNG).unwrap();
+    let second = session.redeliver(&r2, &first).unwrap();
+    fs::write(&file, PNG).unwrap();
+    assert_eq!(
+        session.godot().plan(r2.revision_id).unwrap().state,
+        GodotDeliveryState::Delivered {
+            export_id: first.receipt.export_id,
+            revision_id: r1.revision_id
+        }
+    );
+    let third = session.redeliver(&r2, &first).unwrap();
+    assert_ne!(third.receipt.export_id, second.receipt.export_id);
+    assert_eq!(third.receipt.revision, second.receipt.revision);
+}
+
+/// Godot 4.8 compares whole-second file times before it looks at the bytes.
+#[test]
+fn each_redelivery_moves_the_file_to_a_later_whole_second() {
+    let session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let file = session.game.join("gameartcraft/knight.png");
+    // A previous file dated ahead of the clock covers both a shared second
+    // and a clock that moved back.
+    set_modified(&file, SystemTime::now() + Duration::from_secs(60));
+    let before = modified_second(&file);
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    let after = modified_second(&file);
+    assert!(after > before);
+    // An editor that has not scanned yet must not meet an earlier time again.
+    let r3 = session.correct(&r2, 96);
+    session.redeliver(&r3, &second).unwrap();
+    assert!(modified_second(&file) > after);
+    assert_eq!(image::image_dimensions(&file).unwrap(), (96, 96));
 }
 
 #[test]
@@ -378,6 +609,9 @@ fn godot_wire_contract_matches_the_shared_examples() {
     }
     for plan in fixture["plans"].as_array().unwrap() {
         round_trip::<exports::GodotDeliveryPlan>(plan);
+    }
+    for input in fixture["deliverInputs"].as_array().unwrap() {
+        round_trip::<exports::DeliverToGodotInput>(input);
     }
     for error in fixture["targetErrors"].as_array().unwrap() {
         round_trip::<GodotTargetError>(error);

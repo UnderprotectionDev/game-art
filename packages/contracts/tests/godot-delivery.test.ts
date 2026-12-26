@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   contract,
+  deliverToGodotInputSchema,
   godotDeliveryErrorSchema,
   godotDeliveryPlanSchema,
   godotTargetErrorSchema,
@@ -16,6 +17,9 @@ describe("Godot delivery contract", () => {
     }
     for (const plan of fixture.plans) {
       expect(godotDeliveryPlanSchema.parse(plan)).toStrictEqual(plan);
+    }
+    for (const input of fixture.deliverInputs) {
+      expect(deliverToGodotInputSchema.parse(input)).toStrictEqual(input);
     }
     expect(fixture.targetErrors).toStrictEqual(godotTargetErrorSchema.options);
     for (const error of fixture.deliveryErrors) {

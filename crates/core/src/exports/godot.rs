@@ -1,6 +1,6 @@
 use super::{
     history::ExportHistory,
-    write_png::{PngExport, PngExportError, WrittenPng, external_destination},
+    write_png::{PngExport, PngExportError, WrittenPng, external_destination, read_unchanged},
 };
 use crate::{
     projects::{OwnedProject, Projects},
@@ -12,6 +12,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
+    time::SystemTime,
 };
 use uuid::Uuid;
 
@@ -64,6 +65,8 @@ pub enum GodotTargetError {
 pub enum GodotDeliveryRefusal {
     #[error("The Asset already has a delivery at its Godot path")]
     AlreadyDelivered,
+    #[error("The file at the Asset's Godot path is not one of its deliveries")]
+    FileChanged,
     #[error("Other files occupy the Asset's names in the delivery folder")]
     FileOccupied,
 }
@@ -120,11 +123,38 @@ pub struct GodotDeliveryPlan {
 )]
 pub enum GodotDeliveryState {
     New,
-    /// The Asset's latest delivery still has a file at this path.
+    /// The file at this path holds the bytes of this delivery of the Asset.
     Delivered {
         export_id: Uuid,
         revision_id: Uuid,
     },
+    /// The Asset was last delivered here, but the file holds other bytes.
+    Changed {
+        export_id: Uuid,
+        revision_id: Uuid,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeliverToGodotInput {
+    pub project_id: Uuid,
+    pub revision_id: Uuid,
+    /// The delivery the user chose to replace. Absent for a first delivery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces_export_id: Option<Uuid>,
+}
+
+/// A path for the Asset and, when a known delivery is there, its version.
+struct ChosenPath {
+    path: PathBuf,
+    state: GodotDeliveryState,
+    existing: Option<DeliveredFile>,
+}
+
+struct DeliveredFile {
+    version: String,
+    modified: SystemTime,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -396,13 +426,23 @@ impl GodotExports {
     pub fn plan(&self, revision_id: Uuid) -> Result<GodotDeliveryPlan, GodotDeliveryError> {
         let target = self.checked()?;
         let content = self.export(revision_id).revision()?;
-        self.plan_content(&target, &content)
+        let ChosenPath { path, state, .. } = self.choose(&target, &content)?;
+        Ok(GodotDeliveryPlan {
+            res_path: target.res_path(Some(&path)),
+            path,
+            state,
+        })
     }
 
-    /// Write the approved PNG to a free path in the fixed folder. A file that
-    /// already exists there is never replaced.
-    pub fn deliver(&self, revision_id: Uuid) -> Result<GodotDelivery, GodotDeliveryError> {
-        let result = self.write(revision_id);
+    /// Write the approved PNG to the Asset's path in the fixed folder.
+    /// `replaces` names the delivery the user saw there and chose to replace.
+    /// Any other existing file stays as it is.
+    pub fn deliver(
+        &self,
+        revision_id: Uuid,
+        replaces: Option<Uuid>,
+    ) -> Result<GodotDelivery, GodotDeliveryError> {
+        let result = self.write(revision_id, replaces);
         let project_id = self.project.project.id;
         match &result {
             Ok(delivery) => {
@@ -415,13 +455,31 @@ impl GodotExports {
         result
     }
 
-    fn write(&self, revision_id: Uuid) -> Result<GodotDelivery, GodotDeliveryError> {
+    fn write(
+        &self,
+        revision_id: Uuid,
+        replaces: Option<Uuid>,
+    ) -> Result<GodotDelivery, GodotDeliveryError> {
         let target = self.checked()?;
         let export = self.export(revision_id);
         let content = export.revision()?;
-        let plan = self.plan_content(&target, &content)?;
-        if plan.state != GodotDeliveryState::New {
-            return Err(GodotDeliveryRefusal::AlreadyDelivered.into());
+        let ChosenPath {
+            path,
+            state,
+            existing,
+        } = self.choose(&target, &content)?;
+        match state {
+            GodotDeliveryState::New => {}
+            GodotDeliveryState::Delivered {
+                export_id,
+                revision_id: delivered,
+            } if replaces == Some(export_id) && delivered != revision_id => {}
+            GodotDeliveryState::Delivered { .. } => {
+                return Err(GodotDeliveryRefusal::AlreadyDelivered.into());
+            }
+            GodotDeliveryState::Changed { .. } => {
+                return Err(GodotDeliveryRefusal::FileChanged.into());
+            }
         }
         hide_working_files(self.folder(), &target)?;
         match fs::create_dir(&target.delivery_folder) {
@@ -430,13 +488,19 @@ impl GodotExports {
             }
             _ => {}
         }
-        if external_destination(&plan.path, self.folder())? != plan.path {
+        if external_destination(&path, self.folder())? != path {
             return Err(GodotTargetError::DeliveryFolderConflict.into());
         }
-        let receipt = export.finish_write(content, &plan.path, None)?;
+        // Godot 4.8 skips a changed file whose whole-second time is the same.
+        let receipt = export.finish_write(
+            content,
+            &path,
+            existing.as_ref().map(|file| file.version.as_str()),
+            existing.as_ref().map(|file| file.modified),
+        )?;
         Ok(GodotDelivery {
             receipt,
-            res_path: plan.res_path,
+            res_path: target.res_path(Some(&path)),
         })
     }
 
@@ -447,22 +511,17 @@ impl GodotExports {
         }
     }
 
-    fn plan_content(
+    fn choose(
         &self,
         target: &CheckedTarget,
         content: &project_files::ExportRevision,
-    ) -> Result<GodotDeliveryPlan, GodotDeliveryError> {
+    ) -> Result<ChosenPath, GodotDeliveryError> {
         let history = ExportHistory {
             project: Arc::clone(&self.project),
         };
-        let (path, state) = history
+        history
             .access(|view| choose_path(&target.delivery_folder, &view, content))
-            .map_err(|_| PngExportError::ReceiptUnavailable)??;
-        Ok(GodotDeliveryPlan {
-            res_path: target.res_path(Some(&path)),
-            path,
-            state,
-        })
+            .map_err(|_| PngExportError::ReceiptUnavailable)?
     }
 }
 
@@ -472,7 +531,12 @@ fn choose_path(
     folder: &Path,
     view: &ExportReceiptScan,
     content: &project_files::ExportRevision,
-) -> Result<(PathBuf, GodotDeliveryState), GodotDeliveryError> {
+) -> Result<ChosenPath, GodotDeliveryError> {
+    let unused = |path: PathBuf| ChosenPath {
+        path,
+        state: GodotDeliveryState::New,
+        existing: None,
+    };
     let asset_id = content.revision.asset_id;
     if view.intents.iter().any(|intent| {
         let receipt = &intent.record.receipt;
@@ -497,15 +561,11 @@ fn choose_path(
         });
     if let Some(receipt) = previous {
         return match fs::symlink_metadata(&receipt.path) {
-            Ok(metadata) if metadata.is_file() => Ok((
-                receipt.path.clone(),
-                GodotDeliveryState::Delivered {
-                    export_id: receipt.export_id,
-                    revision_id: receipt.revision.revision_id,
-                },
-            )),
+            Ok(metadata) if metadata.is_file() => {
+                Ok(inspect_delivered(view, receipt, asset_id, &metadata))
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                Ok((receipt.path.clone(), GodotDeliveryState::New))
+                Ok(unused(receipt.path.clone()))
             }
             _ => Err(GodotDeliveryRefusal::FileOccupied.into()),
         };
@@ -521,6 +581,51 @@ fn choose_path(
                 && fs::symlink_metadata(path)
                     .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
         })
-        .map(|path| (path, GodotDeliveryState::New))
+        .map(unused)
         .ok_or_else(|| GodotDeliveryRefusal::FileOccupied.into())
+}
+
+/// Name the delivery whose bytes are on disk. Version control can bring back
+/// an earlier one than `latest`. Every platform can compare these bytes, while
+/// a file identity is available only on Unix.
+fn inspect_delivered(
+    view: &ExportReceiptScan,
+    latest: &WrittenPng,
+    asset_id: Uuid,
+    metadata: &fs::Metadata,
+) -> ChosenPath {
+    let path = latest.path.clone();
+    let found = read_unchanged(&path, metadata)
+        .zip(metadata.modified().ok())
+        .and_then(|((version, bytes), modified)| {
+            let hash = project_files::png_hash(&bytes);
+            let receipt = view
+                .receipts
+                .iter()
+                .map(|record| &record.receipt)
+                .find(|receipt| {
+                    receipt.path == path
+                        && receipt.revision.asset_id == asset_id
+                        && receipt.revision.sha256 == hash
+                })?;
+            Some((receipt, DeliveredFile { version, modified }))
+        });
+    match found {
+        Some((receipt, file)) => ChosenPath {
+            path,
+            state: GodotDeliveryState::Delivered {
+                export_id: receipt.export_id,
+                revision_id: receipt.revision.revision_id,
+            },
+            existing: Some(file),
+        },
+        None => ChosenPath {
+            path,
+            state: GodotDeliveryState::Changed {
+                export_id: latest.export_id,
+                revision_id: latest.revision.revision_id,
+            },
+            existing: None,
+        },
+    }
 }

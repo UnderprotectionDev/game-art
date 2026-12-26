@@ -106,6 +106,7 @@ import type {
   ExportReceiptInput,
   ListExportsInput,
   ReopenWrittenPngResult,
+  DeliverToGodotInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -773,7 +774,7 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await planGodotDelivery(JSON.stringify(input)))
       );
     },
-    async deliverToGodot(input: WritePngInput) {
+    async deliverToGodot(input: DeliverToGodotInput) {
       return godotDeliveryResultSchema.parse(
         decode(await deliverToGodot(JSON.stringify(input)))
       );

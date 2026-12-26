@@ -327,6 +327,7 @@ export {
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
 export {
+  deliverToGodotInputSchema,
   godotDeliveryErrors,
   godotDeliveryErrorSchema,
   godotDeliveryPlanResultSchema,
@@ -338,6 +339,7 @@ export {
   godotTargetSchema,
 } from "./exports/godot";
 export type {
+  DeliverToGodotInput,
   GodotDelivery,
   GodotDeliveryPlan,
   GodotDeliveryPlanResult,

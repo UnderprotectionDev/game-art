@@ -37,6 +37,26 @@
         "exportId": "019b56f0-0000-4000-8000-000000000001",
         "revisionId": "019b56f0-0000-4000-8000-000000000002"
       }
+    },
+    {
+      "path": "/games/knight/gameartcraft/knight.png",
+      "resPath": "res://gameartcraft/knight.png",
+      "state": {
+        "kind": "changed",
+        "exportId": "019b56f0-0000-4000-8000-000000000001",
+        "revisionId": "019b56f0-0000-4000-8000-000000000002"
+      }
+    }
+  ],
+  "deliverInputs": [
+    {
+      "projectId": "019b56f0-0000-4000-8000-000000000003",
+      "revisionId": "019b56f0-0000-4000-8000-000000000002"
+    },
+    {
+      "projectId": "019b56f0-0000-4000-8000-000000000003",
+      "revisionId": "019b56f0-0000-4000-8000-000000000002",
+      "replacesExportId": "019b56f0-0000-4000-8000-000000000001"
     }
   ],
   "targetErrors": [
@@ -56,6 +76,7 @@
   "deliveryErrors": [
     "GODOT_ROOT_MISSING",
     "ALREADY_DELIVERED",
+    "FILE_CHANGED",
     "FILE_OCCUPIED",
     "RECEIPT_UNCERTAIN",
     "VALIDATION_FAILED"

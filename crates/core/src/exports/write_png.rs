@@ -12,6 +12,7 @@ use std::{
     io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -182,14 +183,17 @@ impl PngExport {
         let destination = external_destination(path, folder)?;
         check_destination(&destination, confirmed_version)?;
         let content = self.revision()?;
-        self.finish_write(content, &destination, confirmed_version)
+        self.finish_write(content, &destination, confirmed_version, None)
     }
 
+    /// `newer_than` gives the published file a later whole-second mtime than
+    /// the file it replaces, for readers that compare times before bytes.
     pub(super) fn finish_write(
         &self,
         content: project_files::ExportRevision,
         destination: &Path,
         confirmed_version: Option<&str>,
+        newer_than: Option<SystemTime>,
     ) -> Result<WrittenPng, PngExportError> {
         let token = &self.project.cancellation;
         let parent = destination
@@ -217,6 +221,9 @@ impl PngExport {
             .write_all(&content.bytes)
             .and_then(|_| staging.file.sync_all())
             .map_err(write_error)?;
+        if let Some(previous) = newer_than {
+            advance_modified(&staging.file, previous).map_err(publication_error)?;
+        }
         let metadata = staging.file.metadata().map_err(write_error)?;
 
         // Windows enforces the staging lock against reads through a second handle.
@@ -397,15 +404,37 @@ fn publish_destination(
     } else {
         publish_new(staged, destination)
     }
-    .map_err(|error| {
-        if error.kind() == io::ErrorKind::AlreadyExists {
-            PngExportError::DestinationChanged
-        } else if error.kind() == io::ErrorKind::Unsupported {
-            PngExportError::UnsupportedDestination
-        } else {
-            write_error(error)
+    .map_err(publication_error)
+}
+
+fn publication_error(error: io::Error) -> PngExportError {
+    match error.kind() {
+        io::ErrorKind::AlreadyExists => PngExportError::DestinationChanged,
+        io::ErrorKind::Unsupported => PngExportError::UnsupportedDestination,
+        _ => write_error(error),
+    }
+}
+
+/// Reads back what the volume stored: FAT keeps times in two-second steps.
+fn advance_modified(file: &File, previous: SystemTime) -> io::Result<()> {
+    let second = |time: SystemTime| {
+        time.duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    };
+    let previous = second(previous);
+    for step in 1..=2 {
+        if second(file.metadata()?.modified()?) > previous {
+            return Ok(());
         }
-    })
+        file.set_modified(UNIX_EPOCH + Duration::from_secs(previous + step))?;
+        file.sync_all()?;
+    }
+    if second(file.metadata()?.modified()?) > previous {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 fn publish_new(staged: &Path, destination: &Path) -> io::Result<()> {
@@ -472,15 +501,28 @@ pub(super) fn verified_destination_version(
     sha256: &str,
 ) -> Option<String> {
     let metadata = fs::symlink_metadata(path).ok()?;
-    let size = metadata.len();
-    if !metadata.is_file()
-        || size > project_files::MAX_PNG_BYTES
-        || !project_files::PublicationIdentity::of(&metadata)
-            .is_some_and(|current| identity.matches_file(current))
+    if !project_files::PublicationIdentity::of(&metadata)
+        .is_some_and(|current| identity.matches_file(current))
     {
         return None;
     }
-    let version = file_version(&metadata)?;
+    let (version, bytes) = read_unchanged(path, &metadata)?;
+    if project_files::png_hash(&bytes) != sha256
+        || project_files::bounded_png_decoder(&bytes).is_err()
+    {
+        return None;
+    }
+    Some(version)
+}
+
+/// The bytes at `path` and the version they belong to, or nothing when the
+/// file changes during the read.
+pub(super) fn read_unchanged(path: &Path, metadata: &Metadata) -> Option<(String, Vec<u8>)> {
+    let size = metadata.len();
+    if !metadata.is_file() || size > project_files::MAX_PNG_BYTES {
+        return None;
+    }
+    let version = file_version(metadata)?;
     let file = File::open(path).ok()?;
     let unchanged = || {
         file.metadata()
@@ -494,14 +536,7 @@ pub(super) fn verified_destination_version(
     }
     let mut bytes = Vec::new();
     (&file).take(size + 1).read_to_end(&mut bytes).ok()?;
-    if bytes.len() as u64 != size
-        || !unchanged()
-        || project_files::png_hash(&bytes) != sha256
-        || project_files::bounded_png_decoder(&bytes).is_err()
-    {
-        return None;
-    }
-    Some(version)
+    (bytes.len() as u64 == size && unchanged()).then_some((version, bytes))
 }
 
 // Electron Main captures the same version from lstat before asking to replace.

@@ -69,6 +69,7 @@ import type {
   ConfirmImportInput,
   ImportInspectionResult,
   InspectPngResult,
+  DeliverToGodotInput,
   GodotTargetResult,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
@@ -248,7 +249,9 @@ export function createRouter(
     planGodotDelivery: (
       input: WritePngInput
     ) => Promise<GodotDeliveryPlanResult>;
-    deliverToGodot: (input: WritePngInput) => Promise<GodotDeliveryResult>;
+    deliverToGodot: (
+      input: DeliverToGodotInput
+    ) => Promise<GodotDeliveryResult>;
   },
   library: {
     catalogNeedsRebuild: (

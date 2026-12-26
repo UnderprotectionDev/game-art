@@ -243,20 +243,12 @@ jobs:
           name: unsigned-macos-smoke
           overwrite: true
           path: apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
-  # Hosted macOS runners are not always available. This job runs every Electron
-  # scenario on Linux, so a desktop change is always tested before it merges.
-  desktop-e2e:
+  # Compile the release addon and Electron bundles once for all three Linux shards.
+  desktop-build:
     needs: changes
     if: needs.changes.outputs.package == 'true'
-    name: desktop-e2e (ubuntu-latest, ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,13 +268,51 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: desktop-e2e
-          save-if: ${{ matrix.shard == 1 }}
+      - run: bun run build:desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux
+          overwrite: true
+          if-no-files-found: error
+          path: |
+            apps/desktop/out/
+            crates/node/gameartcraft-native.linux-x64-gnu.node
+  # Hosted macOS runners are not always available. This job runs every Electron
+  # scenario on Linux, so a desktop change is always tested before it merges.
+  desktop-e2e:
+    needs: [changes, desktop-build]
+    if: needs.changes.outputs.package == 'true'
+    name: desktop-e2e (ubuntu-latest, ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.5-${{ hashFiles('bun.lock') }}
+      - run: bun install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-45.8.2-${{ hashFiles('bun.lock') }}
       - run: node apps/desktop/node_modules/electron/install.js
-      - run: bun run build:desktop
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-linux
+      - run: test -s apps/desktop/out/main/index.mjs && test -s crates/node/gameartcraft-native.linux-x64-gnu.node
       # Ubuntu blocks the user namespaces that the Chromium sandbox needs.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The runner has no GPU. The editor reads exact colors through WebGL, so

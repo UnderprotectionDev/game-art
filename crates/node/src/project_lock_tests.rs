@@ -9,6 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+// These are timing fixtures, not capacity requirements. Each operation must
+// still be running when the last query in a round returns.
 const RECORD_COPIES: usize = 4000;
 const PALETTE_COPIES: usize = 6000;
 

@@ -237,7 +237,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
     await expect(leave(page)).toBeHidden();
     await tab(page, "Jobs").click();
     await expectDraft();
-    // Let the idle Jobs listing poll again before checking the cancelled request.
+    // An idle Jobs poll must not reopen the cancelled request and lose the draft.
     await page.waitForTimeout(31_000);
     await expectDraft();
 

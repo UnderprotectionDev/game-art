@@ -129,6 +129,60 @@ describe("Library gallery", () => {
     onlineManager.setOnline(true);
   });
 
+  it("numbers interleaved revisions per Asset before filtering the gallery", async () => {
+    const user = userEvent.setup();
+    const [active] = gallery.approved;
+    if (active === undefined) {
+      throw new Error("Missing approved Revision fixture");
+    }
+    const other = {
+      ...active,
+      resultId: "other",
+      revisionResult: { ...revision, resultId: "other" },
+      approvedRevision: {
+        ...active.approvedRevision,
+        assetId: "other-asset",
+        revisionId: "other",
+      },
+    };
+    const previous = (entry: typeof active, resultId: string) => ({
+      ...entry,
+      resultId,
+      activeRevision: false as const,
+      revisionResult: { ...revision, resultId },
+      approvedRevision: { ...entry.approvedRevision, revisionId: resultId },
+    });
+    renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockResolvedValue({
+        ...gallery,
+        approved: [active, other],
+        previous: [
+          previous(active, "middle"),
+          previous(other, "unrelated"),
+          previous(active, "oldest"),
+        ],
+        matchedResults: [active.resultId, "middle"],
+      })
+    );
+
+    const activeTile = await screen.findByTitle(active.resultId);
+    expect(activeTile.textContent).toContain("R3");
+    const inspector = screen.getByRole("complementary", {
+      name: "Selected result",
+    });
+    expect(
+      within(inspector)
+        .getAllByRole("button", { name: /^R\d/u })
+        .map((button) => button.querySelector("strong")?.textContent)
+    ).toStrictEqual(["R3 · active", "R2", "R1"]);
+    await user.click(
+      screen.getByRole("button", { name: /^Previous revisions/u })
+    );
+    const previousTile = await screen.findByTitle("middle");
+    expect(previousTile.textContent).toContain("R2");
+    expect(screen.queryByTitle("oldest")).toBeNull();
+  });
+
   it("queries Library once after a burst of search input", async () => {
     const list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery);
     const client = createTanstackQueryUtils({

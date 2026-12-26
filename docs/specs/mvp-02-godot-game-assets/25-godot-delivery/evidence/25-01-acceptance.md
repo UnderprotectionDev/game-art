@@ -1,0 +1,12 @@
+# 25.01 kabul ve uyumluluk kaydı
+
+26 Aralık 2026. Ürün doğrulaması `a14500ce48ec9ff536b1744b1379f472417b175d` commit'indeki derlenmiş Windows geliştirme sürümüyle yapıldı.
+
+## Kabul sonuçları
+
+1. **Sabit klasöre ilk teslim.** GameArtCraft'ta **Deliver R1 to Godot** eylemi onaylı 128 × 128 PNG'yi `res://gameartcraft/sovalye-knight.png` yoluna yazdı. Teslim edilen dosyanın baytları onaylı Revision ile eşleşti. Açık Godot editörü PNG'yi içe aktardı ve `proof.tscn` sahnesindeki `Sprite2D` dokuyu saydam köşeleriyle gösterdi. Canlı editörle çalışan ilk teslim senaryosu geçti. Aday ve geçici dosyaların dışlandığı üçüncü maddede doğrulandı. [Godot editöründe ilk teslim](25-01-first-delivery.png)
+2. **Kök seçiminin kalıcılığı.** İlk senaryoda GameArtCraft Project kapatılıp yeniden açıldı. İkinci Asset için klasör tekrar seçilmeden aynı konuma `red-potion.png` teslim edildi. Teslim klasöründe iki onaylı PNG vardı ve ikisinin de baytları ilgili Revision ile eşleşti.
+3. **Kök içi ve dışı.** İlk senaryoda Godot kökü dışındaki GameArtCraft Project'e `.gdignore` yazılmadı. Godot yalnız iki teslim PNG'sini içe aktardı. İkinci senaryoda GameArtCraft Project Godot kökünün içindeydi. Kök seçimi Project'e boş bir `.gdignore` ekledi. Godot teslim edilen `knight.png` ile `.gdignore` kapsamı dışındaki pozitif kontrol `control/control.png` için `.import` dosyaları oluşturdu. Project içindeki Candidate PNG'leri ve PNG baytları içeren `.gac-export-*.tmp` dosyası içe aktarılmadı. Her iki Windows senaryosu da gizli Electron'da ve gerçek motorun `--headless --import` komutuyla geçti. [Otomatik kabul senaryoları](../../../../../.claude/skills/verify-gameartcraft/journeys/godot-delivery.verify.ts)
+4. **Uyumluluk.** Test gününde güncel kararlı ve desteklenen Godot 4 dalı olduğu için 4.8 seçildi. Doğrulanan hedef `4.8.stable.official.6b1d9928d` Standard, Windows x86_64 ve Compatibility (OpenGL 3.3). Kapsam, onaylı tek görsel PNG'nin ilk teslimi ve Godot'ta içe aktarılmasıdır. Diğer Godot sürümleri, platformlar, renderer profilleri ve teslim formatları doğrulanmadı. [Godot sürüm arşivi](https://godotengine.org/download/archive/) · [Sürüm politikası](https://docs.godotengine.org/en/stable/about/release_policy.html)
+
+Hazırlık deneyinde sentetik PNG'ler doğrudan dosya sistemine yazılarak Godot'un aynı yoldan yeniden içe aktarımı sınandı. Ekran görüntüsü GameArtCraft üzerinden yapılan ilk teslim koşusuna aittir. Ürün üzerinden aynı yola yeniden teslimin kabulü 25.02 kapsamındadır.

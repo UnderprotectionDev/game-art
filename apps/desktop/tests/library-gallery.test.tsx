@@ -182,6 +182,54 @@ describe("Library gallery", () => {
     onlineManager.setOnline(true);
   });
 
+  it("measures only visible shelf labels until All opens the remaining Assets", async () => {
+    const user = userEvent.setup();
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    // Six 106px tiles fit the 768px fallback viewport, including gaps and insets.
+    const approved = Array.from({ length: 7 }, (_, index) => {
+      const resultId = `result-${index}`;
+      return {
+        ...gallery.approved[0],
+        resultId,
+        assetName: `Knight ${index}`,
+        approvedRevision: {
+          ...gallery.approved[0].approvedRevision,
+          assetId: `asset-${index}`,
+          revisionId: `revision-${index}`,
+        },
+        revisionResult: {
+          ...revision,
+          resultId,
+          width: index === 6 ? 128 : 32,
+        },
+      };
+    });
+    try {
+      renderLibrary(
+        vi
+          .fn<Client["library"]["list"]>()
+          .mockResolvedValue({ ...gallery, approved })
+      );
+      const all = await screen.findByRole("button", { name: "All 7 ›" });
+      expect(screen.getAllByRole("button", { name: /^Knight /u })).toHaveLength(
+        6
+      );
+      expect(segment).not.toHaveBeenCalledWith("Knight 6");
+      Object.defineProperty(all.closest(".library-gallery"), "scrollTo", {
+        value: vi.fn<Element["scrollTo"]>(),
+      });
+      await user.click(all);
+      expect(
+        screen.getByRole("button", {
+          name: "Knight 6",
+          description: `128 × ${revision.height} px`,
+        })
+      ).toBeTruthy();
+    } finally {
+      segment.mockRestore();
+    }
+  });
+
   it("reuses a fresh journal after a delayed rebuild probe and reads the next Project separately", async () => {
     const { list, probe, waitForJournal, switchProject } = renderRecovery();
     await waitForJournal("success");

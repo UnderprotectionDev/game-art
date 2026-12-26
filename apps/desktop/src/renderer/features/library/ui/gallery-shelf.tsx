@@ -422,7 +422,8 @@ function packShelf(
   items: LibraryItem[],
   width: number,
   zoom: ShelfProps["zoom"],
-  fit: (item: LibraryItem) => number | undefined
+  fit: (item: LibraryItem) => number | undefined,
+  showAll: boolean
 ) {
   const rows: ReturnType<typeof emptyRow>[] = [];
   let row = emptyRow();
@@ -430,6 +431,9 @@ function packShelf(
     const tile = shelfDimensions(item, zoom, fit(item));
     if (row.items.length > 0 && row.width + SHELF_GAP + tile.width > width) {
       rows.push(row);
+      if (!showAll) {
+        return { rows, overflow: true };
+      }
       row = emptyRow();
     }
     row.width += (row.items.length > 0 ? SHELF_GAP : 0) + tile.width;
@@ -442,7 +446,7 @@ function packShelf(
   if (row.items.length > 0) {
     rows.push(row);
   }
-  return rows;
+  return { rows, overflow: false };
 }
 
 function shelfRows({
@@ -461,8 +465,13 @@ function shelfRows({
   const fit = fitFor(props.zoom);
   const innerWidth = Math.max(1, width - 2 * SHELF_INSET);
   return sections.flatMap((shelf) => {
-    const rows = packShelf(shelf.items, innerWidth, props.zoom, fit);
-    const visible = showAll ? rows : rows.slice(0, 1);
+    const { rows: visible, overflow } = packShelf(
+      shelf.items,
+      innerWidth,
+      props.zoom,
+      fit,
+      showAll
+    );
     const heading: TileRow = {
       key: `heading-${JSON.stringify(shelf.key)}`,
       height: 30,
@@ -473,7 +482,7 @@ function shelfRows({
             <span>{shelf.name}</span> <small>{shelf.items.length}</small>
           </h3>
           <span>{sizeRange(shelf.items)}</span>
-          {visible.length < rows.length && (
+          {overflow && (
             <Button
               variant="ghost"
               size={null}

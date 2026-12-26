@@ -1,4 +1,4 @@
-use super::{MAX_JSON_BYTES, read_bounded};
+use super::{MAX_JSON_BYTES, read_bounded, sync_directory};
 use crate::{
     projects::{OwnedProject, ProjectError},
     styles::{Palette, StyleProfile, StyleProfileError},
@@ -110,7 +110,7 @@ pub(crate) fn save_style_profile(
         tracing::warn!(kind = ?error.kind(), "Style Profile staging cleanup failed");
     }
     result?;
-    if let Err(error) = fs::File::open(folder).and_then(|dir| dir.sync_all()) {
+    if let Err(error) = sync_directory(folder) {
         tracing::warn!(style_profile_id = %profile.id, kind = ?error.kind(), "Style Profile directory sync failed");
     }
     Ok(())

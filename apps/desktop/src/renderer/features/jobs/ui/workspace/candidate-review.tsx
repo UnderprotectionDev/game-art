@@ -38,6 +38,7 @@ import { ImageViewer } from "../../../image-viewer/ui/image-viewer";
 import {
   ActualPreview,
   fitScale,
+  fitSourceScale,
   ScaledImage,
   scaledSize,
   scaleLabel,
@@ -327,7 +328,7 @@ function CompareCard({
   const { preview, query } = usePreparedPreview(ctx, candidate, target);
   const source = preview?.source ?? candidate;
   const sourceWell = usePreviewBox();
-  const sourceZoom = fitScale(sourceWell.box, source, sourceWell.dpr);
+  const sourceZoom = fitSourceScale(sourceWell.box, source, sourceWell.dpr);
   const approval = approvedCandidateLabel(
     candidate,
     ctx.approved,

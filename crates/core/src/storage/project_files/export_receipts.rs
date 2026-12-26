@@ -1,4 +1,4 @@
-use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path};
+use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path, sync_directory};
 use crate::exports::WrittenPng;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -326,14 +326,4 @@ fn torn_trace(bytes: &[u8], project_id: Uuid, export_id: Uuid) -> bool {
         "{{\"schemaVersion\":1,\"projectId\":\"{project_id}\",\"exportId\":\"{export_id}\",\"destinationFolder\":\""
     );
     leftovers::agrees_with_head(bytes, head.as_bytes())
-}
-
-#[cfg(unix)]
-pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
-}
-
-#[cfg(not(unix))]
-pub(crate) fn sync_directory(_: &Path) -> io::Result<()> {
-    Ok(())
 }

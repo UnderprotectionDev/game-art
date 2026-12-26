@@ -3,7 +3,10 @@ pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
 
-use super::{MAX_JSON_BYTES, check_schema_version, leftovers, read_bounded, relative_path};
+use super::{
+    MAX_JSON_BYTES, check_schema_version, leftovers, open_directory, read_bounded, relative_path,
+    sync_directory,
+};
 use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
@@ -3258,7 +3261,7 @@ pub(crate) fn publish_prepared_candidate(
     let image_path = folder.join(&record.image_path);
     let record_path = image_path.with_extension("generation.json");
     let parent = image_path.parent().ok_or(ProjectError::WriteFailed)?;
-    let directory = fs::File::open(parent).map_err(|_| ProjectError::WriteFailed)?;
+    let directory = open_directory(parent).map_err(|_| ProjectError::WriteFailed)?;
     let png_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let record_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let mut image_linked = false;
@@ -3529,8 +3532,8 @@ fn publish(
     }
     // Open both parent directories before publication, and persist the assets
     // directory entry before publishing an image result in it.
-    let asset_directory = fs::File::open(&assets).map_err(|_| ProjectError::WriteFailed)?;
-    let project_directory = fs::File::open(folder).map_err(|_| ProjectError::WriteFailed)?;
+    let asset_directory = open_directory(&assets).map_err(|_| ProjectError::WriteFailed)?;
+    let project_directory = open_directory(folder).map_err(|_| ProjectError::WriteFailed)?;
     project_directory
         .sync_all()
         .map_err(|_| ProjectError::WriteFailed)?;
@@ -3557,9 +3560,7 @@ fn publish(
             &temporary_png.with_extension("generation.json"),
             &record_bytes,
         )?;
-        fs::File::open(&staging)
-            .and_then(|file| file.sync_all())
-            .map_err(|_| ProjectError::WriteFailed)?;
+        sync_directory(&staging).map_err(|_| ProjectError::WriteFailed)?;
         let rename = || {
             if fs::symlink_metadata(&final_directory).is_ok() {
                 return Ok(false);
@@ -3656,9 +3657,7 @@ fn replace_record(path: &Path, record: &GenerationRecord) -> Result<(), ProjectE
         }
         write_new(&staging, &bytes)?;
         fs::rename(&staging, path).map_err(record_error)?;
-        fs::File::open(path.parent().ok_or(ProjectError::RecordInvalid)?)
-            .and_then(|file| file.sync_all())
-            .map_err(record_error)
+        sync_directory(path.parent().ok_or(ProjectError::RecordInvalid)?).map_err(record_error)
     })();
     if result.is_err() {
         let _ = fs::remove_file(staging);

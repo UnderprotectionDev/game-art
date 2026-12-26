@@ -1,6 +1,6 @@
 mod export_receipts;
 pub(crate) use export_receipts::{
-    ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity, sync_directory,
+    ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
 };
 
 mod leftovers;
@@ -22,6 +22,27 @@ pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 
 use crate::projects::ProjectError;
+
+#[cfg(not(windows))]
+fn open_directory(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+#[cfg(windows)]
+fn open_directory(path: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+}
+
+pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
+    open_directory(path)?.sync_all()
+}
 
 pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
@@ -71,7 +92,10 @@ fn generation_input_fits(
 }
 
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    let file = fs::File::open(path)?;
+    read_file_bounded(&fs::File::open(path)?, limit)
+}
+
+pub(crate) fn read_file_bounded(file: &fs::File, limit: u64) -> io::Result<Vec<u8>> {
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err(io::ErrorKind::InvalidData.into());

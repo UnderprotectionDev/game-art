@@ -157,6 +157,49 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await expect(
       compare.getByRole("img", { name: "Prepared preview", exact: true })
     ).toHaveCount(4);
+    // Reproduce a wrapped label in just one slot, independent of platform fonts.
+    const label = cards.nth(1).locator(".jobs-compare-label").first();
+    await label.evaluate((element) => {
+      element.setAttribute("style", "min-height: 54px");
+    });
+    try {
+      await expect
+        .poll(
+          async () =>
+            await cards.evaluateAll(
+              (items) =>
+                items.length === 4 &&
+                [".jobs-compare-source", ".jobs-compare-prepared"].every(
+                  (row) => {
+                    const first = items[0]
+                      ?.querySelector(row)
+                      ?.getBoundingClientRect();
+                    return items.every((item) => {
+                      const well = item.querySelector(row);
+                      const box = well?.getBoundingClientRect();
+                      const image = well
+                        ?.querySelector("img")
+                        ?.getBoundingClientRect();
+                      return (
+                        box !== undefined &&
+                        first !== undefined &&
+                        image !== undefined &&
+                        box.top === first.top &&
+                        box.height === first.height &&
+                        image.height <= box.height + 0.5 &&
+                        image.width <= box.width + 0.5
+                      );
+                    });
+                  }
+                )
+            )
+        )
+        .toBe(true);
+    } finally {
+      await label.evaluate((element) => {
+        element.removeAttribute("style");
+      });
+    }
     const enlarged = cards
       .first()
       .getByRole("img", { name: "Prepared preview", exact: true });

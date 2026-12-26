@@ -9,7 +9,7 @@ use image::{DynamicImage, ImageBuffer, Pixel};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, Metadata},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -219,7 +219,9 @@ impl PngExport {
             .map_err(write_error)?;
         let metadata = staging.file.metadata().map_err(write_error)?;
 
-        let bytes = project_files::read_bounded(&staging.path, project_files::MAX_PNG_BYTES)
+        // Windows enforces the staging lock against reads through a second handle.
+        staging.file.rewind().map_err(write_error)?;
+        let bytes = project_files::read_file_bounded(&staging.file, project_files::MAX_PNG_BYTES)
             .map_err(|error| permission_or(error, PngExportError::ValidationFailed))?;
         let (actual_size, validation) = validate_png(&bytes, &content, token)?;
         let _gate = self

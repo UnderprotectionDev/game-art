@@ -25,7 +25,7 @@ fn directory(folder: &Path, create: bool) -> io::Result<Option<PathBuf>> {
     let directory = folder.join("asset-tags");
     if create {
         match fs::create_dir(&directory) {
-            Ok(()) => fs::File::open(folder)?.sync_all()?,
+            Ok(()) => sync_directory(folder)?,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }

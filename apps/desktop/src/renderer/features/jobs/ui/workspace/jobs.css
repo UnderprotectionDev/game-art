@@ -1168,24 +1168,36 @@
 .jobs-compare ol {
   display: grid;
   flex: 1;
-  grid-auto-columns: minmax(0, 1fr);
+  /* Share header, label, image and status rows across all visible slots.
+   * A scale label wrapping in one card must not resize just its own image. */
+  grid-template-rows: auto auto clamp(80px, 16vh, 148px) auto minmax(
+      clamp(128px, 18vh, 200px),
+      max-content
+    ) auto auto;
+  align-content: start;
+  grid-auto-columns: minmax(152px, 1fr);
   grid-auto-flow: column;
-  gap: 10px;
+  gap: 9px 10px;
   min-height: 0;
   overflow-y: auto;
   padding: 4px;
 }
+.jobs-compare ol > li,
 .jobs-compare-card[data-slot="button"],
 .jobs-compare-card[data-reference],
 .jobs-compare-missing {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: normal;
+}
+.jobs-compare-card[data-slot="button"],
+.jobs-compare-card[data-reference],
+.jobs-compare-missing {
   align-items: stretch;
-  justify-content: flex-start;
-  gap: 9px;
   width: 100%;
   height: auto;
-  min-height: 100%;
   padding: 9px;
   border: 2px solid var(--color-workbench-border);
   border-radius: 8px;
@@ -1193,7 +1205,6 @@
   text-align: left;
   white-space: normal;
   min-width: 0;
-  container-type: inline-size;
 }
 .jobs-compare-card[aria-pressed="true"] {
   border-color: var(--color-workbench-selection-light);
@@ -1221,29 +1232,35 @@
   font-weight: 500;
 }
 .jobs-compare-label {
+  container-type: inline-size;
   color: var(--color-workbench-muted-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 18px;
 }
 .jobs-compare-source,
 .jobs-compare-prepared {
   display: grid;
-  flex: none;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: safe center;
   min-width: 0;
   overflow: hidden;
   background: var(--jobs-checker) 0 0 / 16px 16px;
 }
-.jobs-compare-source {
-  height: clamp(80px, 16vh, 148px);
-}
 .jobs-compare-prepared {
-  height: clamp(128px, 18vh, 200px);
+  /* The previous zoom must not dictate the next row height on resize. */
+  contain: size;
   color: var(--color-workbench-muted-text);
   font-size: 12px;
 }
-@container (width < 164px) {
+/* A newly visible page can still have the previous ResizeObserver measurement. */
+.jobs-compare-source img,
+.jobs-compare-prepared img {
+  max-inline-size: 100% !important;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+@container (width < 196px) {
   .jobs-compare-source-scale {
     display: none;
   }
@@ -1276,7 +1293,7 @@
 }
 .jobs-compare-empty {
   display: grid;
-  flex: 1;
+  grid-row: 2 / -1;
   align-content: center;
   justify-items: center;
   gap: 8px;
@@ -1297,23 +1314,20 @@
 /* Short window: both wells share the height left after the labels, so a card
  * scrolls only when a target needs more than that at 1×. */
 @media (height <= 820px) {
-  .jobs-compare ol > li {
-    display: grid;
-    min-height: 0;
+  .jobs-compare ol {
+    grid-template-rows: auto auto minmax(56px, 1fr) auto minmax(
+        min-content,
+        1fr
+      ) auto auto;
+    row-gap: 6px;
   }
   .jobs-compare-card[data-slot="button"],
   .jobs-compare-card[data-reference],
   .jobs-compare-missing {
-    gap: 6px;
-    height: 100%;
-    min-height: 0;
     padding: 8px;
   }
   .jobs-compare-source,
   .jobs-compare-prepared {
-    flex: 1 1 88px;
-    height: auto;
-    min-height: 56px;
     max-height: 148px;
   }
 }
@@ -1747,6 +1761,24 @@
   margin-top: 16px;
 }
 
+/* Keep a full 128px target visible before the job rail collapses. */
+@media (width <= 1400px) {
+  .jobs-compare-wide {
+    display: none;
+  }
+  .jobs-compare-narrow {
+    display: inline-flex;
+  }
+  .jobs-compare li:not([data-page]) {
+    display: none;
+  }
+  .jobs-compare ol[data-page="0"] li:not([data-page="0"]),
+  .jobs-compare ol[data-page="1"] li:not([data-page="1"]),
+  .jobs-compare ol[data-page="2"] li:not([data-page="2"]) {
+    display: none;
+  }
+}
+
 /* Narrow window: the selected job takes the rail's room. */
 @media (width <= 1180px) {
   .jobs-workspace[data-layout="detail"] {
@@ -1761,20 +1793,6 @@
   }
   .jobs-focus {
     padding: 16px 20px;
-  }
-  .jobs-compare-wide {
-    display: none;
-  }
-  .jobs-compare-narrow {
-    display: inline-flex;
-  }
-  .jobs-compare li:not([data-page]) {
-    display: none;
-  }
-  .jobs-compare ol[data-page="0"] li:not([data-page="0"]),
-  .jobs-compare ol[data-page="1"] li:not([data-page="1"]),
-  .jobs-compare ol[data-page="2"] li:not([data-page="2"]) {
-    display: none;
   }
   .jobs-tray-card[data-slot="button"] {
     height: 60px;

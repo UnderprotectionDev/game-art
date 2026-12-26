@@ -1,7 +1,7 @@
 use gameartcraft_core::projects::Projects;
 use std::fs;
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn creates_manifest_in_selected_existing_folder_without_touching_files() {
     let root = tempfile::tempdir().unwrap();
@@ -30,7 +30,10 @@ fn creates_manifest_in_selected_existing_folder_without_touching_files() {
         fs::read(art.join("nested/untouched.txt")).unwrap(),
         b"untouched"
     );
-    assert_eq!(fs::read_dir(art).unwrap().count(), 3);
+    assert_eq!(
+        fs::read_dir(art).unwrap().count(),
+        3 + usize::from(cfg!(windows))
+    );
 }
 
 #[cfg(unix)]
@@ -49,7 +52,7 @@ fn ownership_is_required_before_writing_any_project_files() {
     assert!(projects.current().is_none());
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn creation_does_not_replace_an_existing_manifest() {
     use gameartcraft_core::projects::ProjectError;
@@ -65,10 +68,13 @@ fn creation_does_not_replace_an_existing_manifest() {
         fs::read(root.path().join("gameartcraft.json")).unwrap(),
         original
     );
-    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_dir(root.path()).unwrap().count(),
+        1 + usize::from(cfg!(windows))
+    );
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn new_empty_selected_folder_becomes_active_project_and_retains_ownership() {
     use gameartcraft_core::projects::ProjectError;
@@ -100,7 +106,7 @@ fn invalid_inputs_leave_no_project_files() {
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn active_project_prevents_creation_in_another_folder() {
     use gameartcraft_core::projects::ProjectError;
@@ -116,27 +122,25 @@ fn active_project_prevents_creation_in_another_folder() {
     assert_eq!(fs::read_dir(second.path()).unwrap().count(), 0);
 }
 
-// Windows portability does not yet support the Unix directory-lock mechanism.
-// Until a Windows ownership strategy is verified, both commands fail closed.
 #[cfg(windows)]
 #[test]
-fn unavailable_directory_ownership_leaves_project_files_untouched() {
+fn nonempty_lock_file_is_never_truncated_or_used_for_ownership() {
     use gameartcraft_core::projects::ProjectError;
     let root = tempfile::tempdir().unwrap();
-    let existing = root.path().join("existing.png");
+    let existing = root.path().join(".gameartcraft.lock");
     fs::write(&existing, b"existing bytes").unwrap();
     let mut projects = Projects::default();
     assert_eq!(
         projects.create(root.path(), "Project"),
-        Err(ProjectError::InvalidFolder)
+        Err(ProjectError::WriteFailed)
     );
-    assert_eq!(projects.open(root.path()), Err(ProjectError::InvalidFolder));
+    assert_eq!(projects.open(root.path()), Err(ProjectError::WriteFailed));
     assert!(projects.current().is_none());
     assert_eq!(fs::read(existing).unwrap(), b"existing bytes");
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn folder_inspection_counts_real_entries_and_reads_manifest_without_write_ownership() {
     use gameartcraft_core::projects::inspect_folder;

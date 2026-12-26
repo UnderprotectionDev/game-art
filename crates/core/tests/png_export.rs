@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -291,6 +291,7 @@ fn export_wire_contract_matches_the_shared_examples() {
 }
 
 #[test]
+#[cfg(unix)]
 fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() {
     use gameartcraft_core::exports::PngExportError;
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -417,6 +418,7 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
 }
 
 #[test]
+#[cfg(unix)]
 fn save_folder_prefers_the_latest_receipt_and_skips_missing_or_project_folders() {
     use gameartcraft_core::exports::PngExportError;
     use std::os::unix::fs::symlink;
@@ -494,6 +496,7 @@ fn save_folder_prefers_the_latest_receipt_and_skips_missing_or_project_folders()
 fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserves_both_receipts() {
     use gameartcraft_core::exports::{ExportReceiptInput, ListExportsInput, PngExportError};
     use gameartcraft_core::generation::RevisionReference;
+    #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
 
     let root = tempfile::tempdir().unwrap();
@@ -622,6 +625,18 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     );
 
     let metadata = fs::metadata(&path).unwrap();
+    #[cfg(windows)]
+    let version = format!(
+        "{}:{}",
+        metadata.len(),
+        metadata
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    #[cfg(unix)]
     let version = format!(
         "{}:{}:{}:{}:{}",
         metadata.dev(),
@@ -710,6 +725,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
 }
 
 #[test]
+#[cfg(unix)]
 fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_it() {
     use gameartcraft_core::exports::{ListExportsInput, PngExportError};
     use std::os::unix::fs::{MetadataExt, symlink};

@@ -26,6 +26,19 @@ export function fitScale(box: Size, image: Size, dpr: number, hd = false) {
     : Math.max(1, Math.floor(raw * 100)) / 100;
 }
 
+/** Comparison sources may shrink below 1:1, even for small pixel art. */
+export function fitSourceScale(box: Size, image: Size, dpr: number) {
+  const scale = fitScale(box, image, dpr);
+  if (box.width <= 0 || box.height <= 0) {
+    return scale;
+  }
+  return Math.min(
+    scale,
+    (box.width * dpr) / image.width,
+    (box.height * dpr) / image.height
+  );
+}
+
 export function scaleLabel(scale: number, hd = false) {
   return !hd && Number.isInteger(scale)
     ? `${scale}×`

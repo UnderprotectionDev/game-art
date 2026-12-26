@@ -35,6 +35,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      rust-only: ${{ steps.scope.outputs.rust-only }}
       # Only an explicit negative match can skip the runner.
       package: ${{ steps.filter.outputs.package != 'false' || steps.filter.outputs.desktop-ui != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
       full-package: ${{ steps.filter.outputs.package != 'false' || github.event_name == 'workflow_dispatch' || inputs.force_package_smoke == true }}
@@ -50,6 +51,9 @@ jobs:
         id: filter
         with:
           filters: |
+            rust:
+              - 'crates/core/**'
+              - 'crates/node/src/**/*.rs'
             job-recovery:
               - 'apps/desktop/src/worker/**'
               - 'apps/desktop/src/main/workers/**'
@@ -112,6 +116,31 @@ jobs:
               - 'playwright.config.ts'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
+      # Compare the event's commits, even if another push has updated the PR.
+      # A missing or truncated comparison leaves the web suite enabled.
+      - id: scope
+        shell: bash
+        if: >-
+          github.event_name == 'pull_request' && inputs.force_package_smoke != true && github.event.pull_request.changed_files > 0 && github.event.pull_request.changed_files <= 300 && steps.filter.outputs.rust_count == github.event.pull_request.changed_files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD_SHA" | node -e '
+            const { files } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const rustOnly = Array.isArray(files) && files.length > 0 &&
+              files.length === Number(process.env.COUNT) &&
+              files.every(({ status, filename }) =>
+                (status === "added" || status === "modified") &&
+                !filename.endsWith("/package.json") &&
+                (filename.startsWith("crates/core/") ||
+                  (filename.startsWith("crates/node/src/") && filename.endsWith(".rs"))));
+            process.exitCode = rustOnly ? 0 : 1;
+          '; then
+            echo "rust-only=true" >> "$GITHUB_OUTPUT"
+          fi
   quality:
     name: quality (ubuntu-latest)
     runs-on: ubuntu-latest
@@ -412,6 +441,8 @@ jobs:
           name: coverage
           path: coverage/
   accessibility:
+    needs: changes
+    if: needs.changes.outputs.rust-only != 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -511,6 +542,7 @@ jobs:
           QUALITY: ${{ needs.quality.result }}
           AUDIT: ${{ needs.audit.result }}
           ACCESSIBILITY: ${{ needs.accessibility.result }}
+          RUST_ONLY: ${{ needs.changes.outputs.rust-only }}
           COVERAGE: ${{ needs.coverage.result }}
           COVERAGE_REPORT: ${{ needs.coverage-report.result }}
           MIGRATIONS: ${{ needs.migrations.result }}
@@ -525,7 +557,11 @@ jobs:
           test "$CHANGES" = success
           test "$QUALITY" = success
           test "$AUDIT" = success
-          test "$ACCESSIBILITY" = success
+          if [ "$EVENT" = pull_request ] && [ "$FORCE_PACKAGE" != true ] && [ "$RUST_ONLY" = true ]; then
+            test "$ACCESSIBILITY" = skipped
+          else
+            test "$ACCESSIBILITY" = success
+          fi
           test "$COVERAGE" = success
           test "$COVERAGE_REPORT" = success
           test "$MIGRATIONS" = success

@@ -205,6 +205,19 @@ export function clearedBelow(stats: PixelStats, cutoff: number) {
   };
 }
 
+/** Distinct visible colors outside a palette, without building detail rows. */
+export function offPaletteCount(stats: PixelStats, palette: readonly string[]) {
+  const { colors } = stats;
+  const matched = new Set<string>();
+  for (const entry of palette) {
+    const color = entry.toLowerCase();
+    if (colors.has(color)) {
+      matched.add(color);
+    }
+  }
+  return colors.size - matched.size;
+}
+
 /** Visible colors outside a palette, most frequent first. */
 export function offPalette(stats: PixelStats, palette: readonly string[]) {
   const allowed = new Set(palette.map((color) => color.toLowerCase()));

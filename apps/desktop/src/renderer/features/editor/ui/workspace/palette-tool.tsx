@@ -15,7 +15,7 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useCallback, useId } from "react";
+import { useCallback, useId, useMemo } from "react";
 import type { ReactNode } from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
@@ -23,6 +23,7 @@ import { drawPixelOutline } from "../../canvas/pixel-outline";
 import {
   colorChanges,
   offPalette,
+  offPaletteCount,
   offPalettePixels,
 } from "../../canvas/pixel-stats";
 import type { PixelStats } from "../../canvas/pixel-stats";
@@ -220,13 +221,20 @@ function usePaletteStats(
 ) {
   const stats = usePixelStats(input).data;
   const remapStats = usePixelStats(remapped).data;
+  const colors = palette?.colors;
+  const outside = useMemo(() => {
+    const rows =
+      stats === undefined || colors === undefined
+        ? undefined
+        : offPalette(stats, colors);
+    return rows === undefined
+      ? undefined
+      : { count: rows.length, rows: rows.slice(0, shownColors) };
+  }, [stats, colors]);
   return {
     stats,
     remapStats,
-    outside:
-      stats === undefined || palette === undefined
-        ? undefined
-        : offPalette(stats, palette.colors),
+    outside,
     changes:
       stats === undefined || remapStats === undefined
         ? null
@@ -269,7 +277,7 @@ function useAuditPalette(
       retry: false,
     })
   );
-  const snapshot = paletteSnapshot(record.data);
+  const snapshot = useMemo(() => paletteSnapshot(record.data), [record.data]);
   const available: readonly Palette[] = saved ?? [];
   const palette =
     paletteId === null
@@ -586,10 +594,10 @@ function auditStatus(c: PaletteController): StageStatus {
       detail,
     };
   }
-  if (outside.length > 0) {
+  if (outside.count > 0) {
     return {
       tone: "warning",
-      title: `${count(outside.length, "color")} outside palette`,
+      title: `${count(outside.count, "color")} outside palette`,
       detail,
     };
   }
@@ -603,7 +611,7 @@ function auditStatus(c: PaletteController): StageStatus {
 function remapOutside(c: PaletteController) {
   return c.remapStats === undefined || c.palette === undefined
     ? undefined
-    : offPalette(c.remapStats, c.palette.colors).length;
+    : offPaletteCount(c.remapStats, c.palette.colors);
 }
 
 function paletteStatus(c: PaletteController): StageStatus {
@@ -738,15 +746,13 @@ function PaletteCheck({ c }: { c: PaletteController }) {
           ],
           [
             `Outside ${palette.name}`,
-            outside === undefined
-              ? "—"
-              : outside.length.toLocaleString("en-US"),
+            outside === undefined ? "—" : outside.count.toLocaleString("en-US"),
           ],
         ]}
       />
-      {outside !== undefined && outside.length > 0 && (
+      {outside !== undefined && outside.count > 0 && (
         <ul className="editor-palette-off" aria-label="Colors outside palette">
-          {outside.slice(0, shownColors).map(({ color, pixels }) => (
+          {outside.rows.map(({ color, pixels }) => (
             <li key={color}>
               <ColorChip color={color} />
               <span>{pixels.toLocaleString("en-US")} px · outside</span>
@@ -754,14 +760,14 @@ function PaletteCheck({ c }: { c: PaletteController }) {
           ))}
         </ul>
       )}
-      {outside !== undefined && outside.length > shownColors && (
+      {outside !== undefined && outside.count > shownColors && (
         <Hint>
-          {count(outside.length - shownColors, "more color")} outside{" "}
+          {count(outside.count - shownColors, "more color")} outside{" "}
           {palette.name}
         </Hint>
       )}
       {outside !== undefined &&
-        (outside.length > 0 ? (
+        (outside.count > 0 ? (
           <Notice tone="warning" title="Palette mismatch">
             Lock is a constraint. Remap is a separate local operation.
           </Notice>
@@ -831,7 +837,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
           <ActionButton
             variant="secondary"
             aria-pressed={state.showPixels}
-            disabled={outside === undefined || outside.length === 0}
+            disabled={outside === undefined || outside.count === 0}
             onClick={c.handleShowPixels}
           >
             Show pixels
@@ -1013,7 +1019,7 @@ function dockHint({ palette, remapping, outside }: PaletteController) {
   }
   return outside === undefined
     ? count(palette.colors.length, "color")
-    : `${shortCount.format(outside.length)} off`;
+    : `${shortCount.format(outside.count)} off`;
 }
 
 export function PaletteTool() {

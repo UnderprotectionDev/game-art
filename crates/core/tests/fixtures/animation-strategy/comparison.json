@@ -1,0 +1,156 @@
+{
+  "sheet": {
+    "adjacentRgbaDifferences": [610, 634, 615],
+    "headLockTrials": {
+      "full": {
+        "coveredForegroundPixels": 453,
+        "maskPixelsOutsideForeground": 59,
+        "maskSize": [22, 28],
+        "origin": [23, 4],
+        "requiresManualReview": true,
+        "rgbaChanged": 512
+      },
+      "partial": {
+        "coveredForegroundPixels": 154,
+        "maskPixelsOutsideForeground": 6,
+        "maskSize": [16, 10],
+        "origin": [25, 19],
+        "requiresManualReview": true,
+        "rgbaChanged": 160
+      },
+      "scaled": {
+        "coveredForegroundPixels": 416,
+        "maskPixelsOutsideForeground": 85,
+        "maskSize": [25, 24],
+        "origin": [23, 4],
+        "requiresManualReview": true,
+        "rgbaChanged": 500
+      }
+    },
+    "loopGroundLastMinusFirst": 0,
+    "loopRgbaDifference": 680,
+    "loopSilhouetteDifference": 66,
+    "measurements": [
+      {
+        "alphaZeroPartialOpaque": [2729, 1364, 3],
+        "boundsInclusive": [11, 4, 50, 54],
+        "colorsOutsideApprovedPalette": 814,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 814,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2772, 1323, 1],
+        "boundsInclusive": [11, 4, 50, 54],
+        "colorsOutsideApprovedPalette": 790,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 790,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2727, 1366, 3],
+        "boundsInclusive": [11, 4, 50, 54],
+        "colorsOutsideApprovedPalette": 814,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 814,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2777, 1316, 3],
+        "boundsInclusive": [11, 4, 50, 54],
+        "colorsOutsideApprovedPalette": 800,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 800,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2906, 1183, 7],
+        "boundsInclusive": [12, 10, 51, 56],
+        "colorsOutsideApprovedPalette": 657,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 657,
+        "touchesEdge": false
+      }
+    ],
+    "playbackCells": 8,
+    "replacementRgbaDifferences": [0, 1302, 0, 0],
+    "sourceKeyposes": 4
+  },
+  "single": {
+    "adjacentRgbaDifferences": [1646, 1803, 1865],
+    "headLockTrials": {
+      "full": {
+        "coveredForegroundPixels": 469,
+        "maskPixelsOutsideForeground": 43,
+        "maskSize": [22, 28],
+        "origin": [22, 3],
+        "requiresManualReview": true,
+        "rgbaChanged": 511
+      },
+      "partial": {
+        "coveredForegroundPixels": 160,
+        "maskPixelsOutsideForeground": 0,
+        "maskSize": [16, 10],
+        "origin": [24, 20],
+        "requiresManualReview": true,
+        "rgbaChanged": 160
+      },
+      "scaled": {
+        "coveredForegroundPixels": 433,
+        "maskPixelsOutsideForeground": 32,
+        "maskSize": [21, 27],
+        "origin": [22, 3],
+        "requiresManualReview": true,
+        "rgbaChanged": 464
+      }
+    },
+    "loopGroundLastMinusFirst": 2,
+    "loopRgbaDifference": 1804,
+    "loopSilhouetteDifference": 534,
+    "measurements": [
+      {
+        "alphaZeroPartialOpaque": [2470, 1616, 10],
+        "boundsInclusive": [8, 3, 52, 60],
+        "colorsOutsideApprovedPalette": 733,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 733,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2319, 1777, 0],
+        "boundsInclusive": [7, 2, 56, 61],
+        "colorsOutsideApprovedPalette": 850,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 850,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [3007, 1085, 4],
+        "boundsInclusive": [14, 10, 50, 55],
+        "colorsOutsideApprovedPalette": 681,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 681,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2245, 1851, 0],
+        "boundsInclusive": [8, 1, 55, 62],
+        "colorsOutsideApprovedPalette": 782,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 782,
+        "touchesEdge": false
+      },
+      {
+        "alphaZeroPartialOpaque": [2715, 1375, 6],
+        "boundsInclusive": [10, 6, 51, 58],
+        "colorsOutsideApprovedPalette": 732,
+        "paletteColorsAfterRemap": 8,
+        "sourceColors": 732,
+        "touchesEdge": false
+      }
+    ],
+    "playbackCells": 8,
+    "replacementRgbaDifferences": [0, 1679, 0, 0],
+    "sourceKeyposes": 4
+  }
+}

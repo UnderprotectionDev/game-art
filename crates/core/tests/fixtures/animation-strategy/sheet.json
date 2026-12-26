@@ -1,0 +1,14 @@
+{
+  "attemptCount": 1,
+  "journalJobCount": 1,
+  "portableSourceSha256": "bc726e142ce782cac1138e96a8a4bc03109b671a6c9fdea670a17b701e156d4f",
+  "providerObservedReference": false,
+  "referenceSha256": "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46",
+  "requestCount": 1,
+  "slotStatus": "succeeded",
+  "sourceSha256": "07718af1216daeecef10e784cf286fb822d54112d9a53ca26f2213c0c73e2514",
+  "sourceSize": [1254, 1254],
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true
+}

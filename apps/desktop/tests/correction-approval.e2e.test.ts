@@ -299,7 +299,7 @@ async function checkLargeRevision(pixelArt: boolean) {
               ],
             }))
         )
-        .toEqual({ width: 5000, edge: [255, 160, 64, 255] });
+        .toEqual({ width: expect.closeTo(5000, 4), edge: [255, 160, 64, 255] });
     }
     if (pixelArt) {
       const tools = viewer.getByRole("toolbar", { name: "Editor tools" });

@@ -28,6 +28,15 @@ export default defineConfig({
       // The published build has no Lab, so its tests build their own. Vite
       // refuses a second preview of one project unless told it is meant.
       command: `vite build --mode development && ${preview} --bypass-lock --outDir dist/lab/client --port ${labPort}`,
+      // During prerender Vite listens on the first localhost address. On
+      // Windows a slow loopback connection can race a refused IPv4 fallback.
+      env:
+        process.platform === "win32"
+          ? {
+              NODE_OPTIONS:
+                `${process.env.NODE_OPTIONS ?? ""} --no-network-family-autoselection`.trim(),
+            }
+          : {},
       url: labUrl,
       reuseExistingServer: false,
       timeout: 300_000,

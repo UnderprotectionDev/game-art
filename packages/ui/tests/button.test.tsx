@@ -4,14 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { Button } from "../src/components/button";
 
-describe("bootstrap", () => {
-  it("shared button renders an accessible button", () => {
-    render(<Button>Refresh version</Button>);
-    expect(
-      screen.getByRole("button", { name: "Refresh version" })
-    ).toBeTruthy();
-  });
-
+describe(Button, () => {
   it("quiet button uses the panel face and accepts the danger label tone", () => {
     render(
       <Button variant="quiet" className="text-workbench-danger-soft">

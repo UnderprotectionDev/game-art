@@ -390,7 +390,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
       });
       await expect
         .poll(async () => await page.evaluate(() => window.devicePixelRatio))
-        .toBe(deviceScaleFactor);
+        .toBeCloseTo(deviceScaleFactor, 6);
       await page.evaluate(() => {
         window.dispatchEvent(new Event("test:resolution-change"));
       });

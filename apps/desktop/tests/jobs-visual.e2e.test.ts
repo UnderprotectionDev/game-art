@@ -30,9 +30,6 @@ const shot = async (page: Page, name: string) => {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  if (!name.startsWith("10.")) {
-    await page.waitForTimeout(150);
-  }
   // The shell itself never scrolls; columns own their scroll.
   expect(
     await page.evaluate(() => ({
@@ -41,8 +38,14 @@ const shot = async (page: Page, name: string) => {
       root: document.querySelector(".app-root")?.scrollTop ?? 0,
     }))
   ).toEqual({ x: 0, y: 0, root: 0 });
+  if (paper === undefined) {
+    return;
+  }
+  if (!name.startsWith("10.")) {
+    await page.waitForTimeout(150);
+  }
   await page.screenshot({
-    path: resolve(paper ?? test.info().outputDir, `${name}.app.png`),
+    path: resolve(paper, `${name}.app.png`),
     animations: "disabled",
     caret: "hide",
     scale: "css",

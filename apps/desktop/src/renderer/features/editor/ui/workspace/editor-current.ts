@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import type { UseMutationOptions, UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -283,8 +283,15 @@ export function usePixelStats(
   alphaOnly: boolean
 ): UseQueryResult<AlphaStats | PixelStats>;
 export function usePixelStats(src: string | undefined, alphaOnly = false) {
+  const client = useQueryClient();
+  // Query hashes even cache hits. Avoid serializing the full PNG on every render.
+  const key = useMemo(() => {
+    const queryKey = ["editor-pixel-stats", src, alphaOnly] as const;
+    const { queryHash } = client.defaultQueryOptions({ queryKey });
+    return { queryKey, queryHash };
+  }, [client, src, alphaOnly]);
   return useQuery({
-    queryKey: ["editor-pixel-stats", src, alphaOnly],
+    ...key,
     enabled: src !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,

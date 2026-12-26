@@ -288,7 +288,9 @@ export function usePixelStats(src: string | undefined, alphaOnly = false) {
   const key = useMemo(() => {
     const queryKey = ["editor-pixel-stats", src, alphaOnly] as const;
     const { queryHash } = client.defaultQueryOptions({ queryKey });
-    return { queryKey, queryHash };
+    // Share the cached string so each observer doesn't retain another PNG-sized hash.
+    const cached = client.getQueryCache().get(queryHash);
+    return { queryKey, queryHash: cached?.queryHash ?? queryHash };
   }, [client, src, alphaOnly]);
   return useQuery({
     ...key,

@@ -11,6 +11,28 @@ import { describe, expect, it, vi } from "vitest";
 import { usePixelStats } from "../src/renderer/features/editor/ui/workspace/editor-current";
 
 describe(usePixelStats, () => {
+  it("shares a cold query across readers while the PNG is unavailable", () => {
+    const client = new QueryClient();
+    const { unmount } = renderHook(
+      () => [usePixelStats(undefined), usePixelStats(undefined)],
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>{children}</QueryClientProvider>
+        ),
+      }
+    );
+    const queries = client.getQueryCache().getAll();
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.queryKey).toStrictEqual([
+      "editor-pixel-stats",
+      undefined,
+      false,
+    ]);
+    expect(queries[0]?.getObserversCount()).toBe(2);
+    unmount();
+    client.clear();
+  });
+
   it("reuses the full PNG hash and respects invalidation and garbage collection", async () => {
     const queryKeyHashFn = vi.fn<typeof hashKey>(
       (key) => `test-${hashKey(key)}`

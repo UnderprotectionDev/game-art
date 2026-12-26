@@ -126,15 +126,23 @@ test("snow falls over the village, and only lies without motion", async ({
   await open(page);
   await visit(page, "colours");
   const snow = page.getByRole("button", { name: "First snow" });
-  expect(await flakes(page)).toBeLessThan(5);
+  // The scroll itself passes through First snow. Pin a non-scrolling
+  // palette before clicking so the toggle cannot already be selected.
+  const coral = page.getByRole("button", { name: "Coral bay" });
+  await coral.click();
+  await expect(coral).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => await flakes(page)).toBeLessThan(5);
   await snow.click();
   await expect(snow).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => await flakes(page)).toBeGreaterThan(20);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await visit(page, "colours");
+  await coral.click();
+  await expect(coral).toHaveAttribute("aria-pressed", "true");
   const plain = await settled(page);
   await snow.click();
+  await expect(snow).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => await pixels(page)).not.toBe(plain);
   // The lying snow is one still picture.
   expect(await settled(page)).not.toBe(plain);

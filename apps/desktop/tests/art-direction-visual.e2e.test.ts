@@ -180,12 +180,14 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       await document.fonts.ready;
     });
     const screenshot = async (name: string) => {
-      await page.screenshot({
-        path: resolve(paper ?? test.info().outputDir, `${name}.app.png`),
-        animations: "disabled",
-        caret: name === "profile-draft" ? "initial" : "hide",
-        scale: "css",
-      });
+      if (paper !== undefined) {
+        await page.screenshot({
+          path: resolve(paper, `${name}.app.png`),
+          animations: "disabled",
+          caret: name === "profile-draft" ? "initial" : "hide",
+          scale: "css",
+        });
+      }
       if (!name.endsWith("narrow")) {
         expect(await page.locator(".ad-sidebar").boundingBox()).toMatchObject({
           x: 0,

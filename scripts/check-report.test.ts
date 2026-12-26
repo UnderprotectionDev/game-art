@@ -335,12 +335,18 @@ describe("GameArtCraft report delivery", () => {
     const cli = path.join(import.meta.dir, "check-report.ts");
     const file = path.join(dir, "implementation.md");
     const icons = path.join(dir, "icons");
-    const run = (report = file) =>
-      Bun.spawnSync([process.execPath, cli, report, "--delivery"]);
+    // Exercise the real package on disk without launching Bun and scanning
+    // every UI source again for each change to the icon directory.
+    const errors = (report = file) =>
+      checkReport(readFileSync(report, "utf-8"), {
+        delivery: true,
+        exists: existsSync,
+        reportDir: path.dirname(report),
+      })
+        .filter((finding) => finding.level === "error")
+        .map((finding) => finding.message);
     const expectInvalid = (message: string) => {
-      const result = run();
-      expect(result.exitCode).toBe(1);
-      expect(result.stdout.toString()).toContain(message);
+      expect(errors()).toContainEqual(expect.stringContaining(message));
     };
     const catalog = readFileSync(
       path.join(catalogDir, "README.md"),
@@ -374,7 +380,7 @@ describe("GameArtCraft report delivery", () => {
       )) {
         copyFileSync(path.join(catalogDir, name), path.join(icons, name));
       }
-      expect(run().exitCode).toBe(0);
+      expect(errors()).toEqual([]);
 
       const attribution = path.join(icons, "ATTRIBUTION.md");
       writeFileSync(attribution, `## Kaynak ve lisans\n${credit}`);
@@ -383,7 +389,7 @@ describe("GameArtCraft report delivery", () => {
         attribution,
         `## Kaynak ve lisans\n${credit}\n${row}\n`.replaceAll("\n", "\r\n")
       );
-      expect(run().exitCode).toBe(0);
+      expect(errors()).toEqual([]);
       copyFileSync(
         path.join(catalogDir, "cargo.png"),
         path.join(icons, "rust.png")
@@ -393,10 +399,22 @@ describe("GameArtCraft report delivery", () => {
         path.join(catalogDir, "rust.png"),
         path.join(icons, "rust.png")
       );
-      expect(run().exitCode).toBe(0);
+      expect(errors()).toEqual([]);
       const alternate = path.join(dir, "renamed.md");
       copyFileSync(file, alternate);
-      expect(run(alternate).stdout.toString()).toContain(
+      const run = (report: string) =>
+        Bun.spawnSync([
+          process.execPath,
+          cli,
+          report,
+          "--delivery",
+          "--src",
+          icons,
+        ]);
+      expect(run(file).exitCode).toBe(0);
+      const renamed = run(alternate);
+      expect(renamed.exitCode).toBe(1);
+      expect(renamed.stdout.toString()).toContain(
         "adı implementation.md olmalı"
       );
 
@@ -411,17 +429,17 @@ describe("GameArtCraft report delivery", () => {
       ).toBe(0);
       const otherReport = path.join(otherCheckout, "implementation.md");
       writeFileSync(otherReport, valid);
-      const otherRejected = run(otherReport);
-      expect(otherRejected.exitCode).toBe(1);
-      expect(otherRejected.stdout.toString()).toContain("repo dışında");
+      expect(errors(otherReport)).toContain(
+        "Teslim raporu repo dışında olmalı."
+      );
 
       const inside = mkdtempSync(path.join(repoDir, ".report-test-"));
       try {
         const internal = path.join(inside, "implementation.md");
         writeFileSync(internal, valid);
-        const rejected = run(internal);
-        expect(rejected.exitCode).toBe(1);
-        expect(rejected.stdout.toString()).toContain("repo dışında");
+        expect(errors(internal)).toContain(
+          "Teslim raporu repo dışında olmalı."
+        );
       } finally {
         rmSync(inside, { recursive: true, force: true });
       }

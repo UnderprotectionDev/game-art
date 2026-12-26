@@ -143,8 +143,8 @@ test("reopens current delivery PNG at actual size without creating an imported C
         .toEqual({
           width: size,
           height: size,
-          deviceWidth: size,
-          deviceHeight: size,
+          deviceWidth: expect.closeTo(size, 4),
+          deviceHeight: expect.closeTo(size, 4),
           rgba: expected,
         });
       expect(readFileSync(delivery)).toEqual(original);

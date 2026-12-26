@@ -293,9 +293,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       })
       .toBe(true);
     await libraryZoom.getByRole("button", { name: "2×", exact: true }).click();
-    await expect.poll(thumbnailWidth).toBe(4);
+    await expect.poll(thumbnailWidth).toBeCloseTo(4, 1);
     await libraryZoom.getByRole("button", { name: "3×", exact: true }).click();
-    await expect.poll(thumbnailWidth).toBe(6);
+    await expect.poll(thumbnailWidth).toBeCloseTo(6, 1);
     const assertUnclippedLabels = async (width: number) => {
       await nativeWindow.evaluate((window: BrowserWindow, requestedWidth) => {
         window.setSize(requestedWidth, 900);

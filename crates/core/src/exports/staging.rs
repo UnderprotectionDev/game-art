@@ -47,6 +47,9 @@ impl Drop for StagedPng {
             Ok(()) => discard_trace(&self.trace),
             Err(error) => warn(error),
         }
+        // Closing alone can leave the lock on an inherited descriptor. Release
+        // it after cleanup, tolerating destinations without lock support.
+        let _ = self.file.unlock();
     }
 }
 
@@ -91,6 +94,8 @@ mod tests {
         let trace = root.path().join("trace");
         fs::write(&trace, []).unwrap();
         let staged = StagedPng::begin(root.path(), Uuid::new_v4(), trace.clone()).unwrap();
+        // Model a descriptor inherited during a concurrent fork/exec.
+        let inherited = staged.file.try_clone().unwrap();
         let contender = File::open(&staged.path).unwrap();
         assert!(matches!(
             contender.try_lock(),
@@ -100,5 +105,6 @@ mod tests {
         drop(staged);
         assert!(!path.exists() && !trace.exists());
         contender.try_lock().unwrap();
+        drop(inherited);
     }
 }

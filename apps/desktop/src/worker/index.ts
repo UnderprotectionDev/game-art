@@ -24,7 +24,7 @@ let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
 // Each action owns a separate single-use selection. Closing a project or
 // choosing again invalidates any in-flight lookup of the previous project.
-function createPngSelection() {
+function createPathSelection() {
   let selected:
     | {
         file: string;
@@ -140,8 +140,9 @@ function reportOpened(result: ProjectResult) {
   }
   return result;
 }
-const importSelection = createPngSelection();
-const exportSelection = createPngSelection();
+const importSelection = createPathSelection();
+const exportSelection = createPathSelection();
+const godotSelection = createPathSelection();
 const destinationSelection = createExportSelection(
   async (projectId) => {
     const project = await core.currentProjectIdentity();
@@ -190,6 +191,7 @@ const handler = new RPCHandler(
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
+        godotSelection.clear();
         destinationSelection.clear();
         selectedProjectFolder = undefined;
         try {
@@ -201,6 +203,7 @@ const handler = new RPCHandler(
         } finally {
           importSelection.clear();
           exportSelection.clear();
+          godotSelection.clear();
           destinationSelection.clear();
         }
       },
@@ -409,6 +412,31 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.openWrittenPng(input);
       },
+      async godotTarget(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotTarget(input);
+      },
+      async saveGodotTarget(input) {
+        const selected = godotSelection.consume();
+        if (shuttingDown) {
+          return { Err: "PROJECT_REQUIRED" };
+        }
+        if (selected?.projectId !== input.projectId) {
+          return { Err: "GODOT_ROOT_REQUIRED" };
+        }
+        return await core.saveGodotTarget(input, selected.file);
+      },
+      async planGodotDelivery(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.planGodotDelivery(input);
+      },
+      async deliverToGodot(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.deliverToGodot(input);
+      },
     },
     {
       catalogNeedsRebuild: async (input) =>
@@ -446,6 +474,7 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
+    godotSelection.clear();
     destinationSelection.clear();
     const [reply] = event.ports;
     void (async () => {
@@ -508,11 +537,17 @@ process.parentPort.on("message", (event) => {
     })();
     return;
   }
-  const importFile = selection(message, "import:select", "file");
-  const exportFile = selection(message, "export:select", "file");
-  const selectedFile = importFile ?? exportFile;
-  if (selectedFile !== null) {
-    const slot = importFile === null ? exportSelection : importSelection;
+  const picked = (
+    [
+      ["import:select", importSelection],
+      ["export:select", exportSelection],
+      ["godot:select", godotSelection],
+    ] as const
+  )
+    .map(([type, slot]) => ({ slot, file: selection(message, type, "file") }))
+    .find(({ file }) => file !== null);
+  if (picked !== undefined && picked.file !== null) {
+    const { slot, file: selectedFile } = picked;
     const [reply] = event.ports;
     void (async () => {
       try {

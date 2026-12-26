@@ -126,6 +126,12 @@ pub fn inspect_png(
     prepare_png_inspection(projects, input)?.run_with_receipt(path)
 }
 
+mod godot;
+pub use godot::{
+    DeliverToGodotInput, GodotDeliveryError, GodotDeliveryPlan, GodotDeliveryRefusal,
+    GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError, prepare_godot,
+};
+
 mod history;
 pub use history::{
     ExportHistory, ExportHistoryError, ExportHistoryIssue, ExportHistoryIssueReason,

@@ -173,6 +173,13 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[8]["list"]>(),
       openWrittenPng:
         vi.fn<Parameters<typeof createRouter>[8]["openWrittenPng"]>(),
+      godotTarget: vi.fn<Parameters<typeof createRouter>[8]["godotTarget"]>(),
+      saveGodotTarget:
+        vi.fn<Parameters<typeof createRouter>[8]["saveGodotTarget"]>(),
+      planGodotDelivery:
+        vi.fn<Parameters<typeof createRouter>[8]["planGodotDelivery"]>(),
+      deliverToGodot:
+        vi.fn<Parameters<typeof createRouter>[8]["deliverToGodot"]>(),
     },
     {
       catalogNeedsRebuild:

@@ -39,6 +39,7 @@ import {
   ReceiptRail,
 } from "./export-rail";
 import type { RailTone } from "./export-rail";
+import { GodotDeliverySection } from "./godot-delivery";
 
 interface SurfaceProps {
   props: WorkspaceProps;
@@ -451,20 +452,37 @@ function RailDetails({
     );
   }
   return (
-    <PrepareRail
-      entry={props.entry}
-      name={assetDisplayName(props.entry)}
-      frame={media.frame}
-      preparation={media.preparation}
-      revision={media.revision}
-      revisions={revisions}
-      onRevision={onRevision}
-      writing={flow.writing}
-      error={flow.error}
-      verificationFailed={flow.verificationFailed}
-      busy={flow.busy}
-      onRetry={media.problem ? media.retry : undefined}
-    />
+    <>
+      <PrepareRail
+        entry={props.entry}
+        name={assetDisplayName(props.entry)}
+        frame={media.frame}
+        preparation={media.preparation}
+        revision={media.revision}
+        revisions={revisions}
+        onRevision={onRevision}
+        writing={flow.writing}
+        error={flow.error}
+        verificationFailed={flow.verificationFailed}
+        busy={flow.busy}
+        onRetry={media.problem ? media.retry : undefined}
+      />
+      <GodotDeliverySection
+        orpc={props.orpc}
+        input={{
+          projectId: props.project.id,
+          revisionId: props.entry.approvedRevision.revisionId,
+        }}
+        revision={media.revision}
+        revisions={revisions}
+        frame={media.frame}
+        chooseGodotRoot={props.chooseGodotRoot}
+        disabled={flow.busy || !media.ready}
+        onDelivered={(exportId) => {
+          flow.navigate({ kind: "receipt", exportId });
+        }}
+      />
+    </>
   );
 }
 

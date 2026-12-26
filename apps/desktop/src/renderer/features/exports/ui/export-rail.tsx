@@ -75,7 +75,13 @@ function ExportFacts({
   );
 }
 
-function SavePath({ path, fallback }: { path?: string; fallback?: string }) {
+export function SavePath({
+  path,
+  fallback,
+}: {
+  path?: string;
+  fallback?: string;
+}) {
   return (
     <div className="export-save-path" title={path}>
       <strong>{path === undefined ? fallback : fileName(path)}</strong>
@@ -88,7 +94,7 @@ function SavePath({ path, fallback }: { path?: string; fallback?: string }) {
   );
 }
 
-function PathStatus({
+export function PathStatus({
   tone,
   children,
 }: {
@@ -728,6 +734,9 @@ export function ReceiptRail({
           facts={[
             ["Export", id, true],
             ["From", revisionTrail(receipt.revision, revision)],
+            ...(receipt.resPath === undefined
+              ? []
+              : [["Godot", receipt.resPath, true] satisfies Fact]),
             ["Source size", sizeLabel(receipt.sourceSize)],
             [
               "Target size",

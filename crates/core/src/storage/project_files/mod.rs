@@ -1,6 +1,6 @@
 mod export_receipts;
 pub(crate) use export_receipts::{
-    ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
+    ExportReceiptScan, ExportReceipts, ExportRecord, ExportStaging, PublicationIdentity,
 };
 
 mod leftovers;
@@ -11,6 +11,9 @@ pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags}
 
 mod library_notes;
 pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_results};
+
+mod godot_target;
+pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot_root};
 
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
@@ -24,12 +27,12 @@ pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 use crate::projects::ProjectError;
 
 #[cfg(not(windows))]
-fn open_directory(path: &Path) -> io::Result<fs::File> {
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
 }
 
 #[cfg(windows)]
-fn open_directory(path: &Path) -> io::Result<fs::File> {
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
 
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;

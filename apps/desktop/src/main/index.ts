@@ -127,6 +127,7 @@ const start = async () => {
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
     async (file) => await worker.selectExportPng(file),
+    async (folder) => await worker.selectGodotRoot(folder),
     worker.currentFolder,
     createExportDestinationChooser(window, worker),
     async (input) => await worker.getExportReceipt(input),

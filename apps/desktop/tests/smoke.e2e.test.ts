@@ -276,6 +276,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["chooseCodexExecutable", "function"],
       ["chooseExportDestination", "function"],
       ["chooseExportPng", "function"],
+      ["chooseGodotRoot", "function"],
       ["chooseImportPng", "function"],
       ["chooseProjectFolder", "function"],
       ["dropImportPng", "function"],

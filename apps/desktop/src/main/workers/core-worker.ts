@@ -126,7 +126,10 @@ export const createCoreWorker = () => {
     selection:
       | { type: "codex:select"; executable: string }
       | { type: "project:select"; folder: string }
-      | { type: "import:select" | "export:select"; file: string }
+      | {
+          type: "import:select" | "export:select" | "godot:select";
+          file: string;
+        }
   ): Promise<boolean> => (await ask(selection)) === true;
   const currentFolder = async (): Promise<string | null> => {
     const folder = await ask("project:current-folder");
@@ -163,6 +166,9 @@ export const createCoreWorker = () => {
     },
     async selectImportPng(file: string): Promise<boolean> {
       return await select({ type: "import:select", file });
+    },
+    async selectGodotRoot(folder: string): Promise<boolean> {
+      return await select({ type: "godot:select", file: folder });
     },
     async reserveExport(
       input: WritePngInput,

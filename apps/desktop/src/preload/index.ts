@@ -43,6 +43,10 @@ contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
     const result: unknown = await ipcRenderer.invoke("export:choose-png");
     return typeof result === "string" ? result : null;
   },
+  chooseGodotRoot: async (): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke("godot:choose-root");
+    return typeof result === "string" ? result : null;
+  },
   chooseImportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("import:choose-png");
     return typeof result === "string" ? result : null;

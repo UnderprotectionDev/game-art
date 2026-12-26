@@ -752,7 +752,14 @@ impl JobJournal {
 
     fn read_rows(connection: &Connection, project: &Project) -> Result<JournalRows, JournalFault> {
         let (project_id, folder) = scope(project).map_err(inaccessible)?;
-        let mut statement = connection.prepare("SELECT job_id, snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 ORDER BY rowid DESC")?;
+        // Collect only rowids from the request index, then fetch snapshots in
+        // reverse insertion order. Sorting full snapshots can spill to disk.
+        let mut statement = connection.prepare(
+            "SELECT job_id, snapshot FROM jobs NOT INDEXED
+             WHERE rowid IN (SELECT rowid FROM jobs WHERE project_id = ?1 AND folder = ?2)
+               AND project_id = ?1 AND folder = ?2
+             ORDER BY rowid DESC",
+        )?;
         let mut rows = JournalRows {
             jobs: Vec::new(),
             damaged: Vec::new(),
@@ -847,4 +854,33 @@ impl JobJournal {
         }
         Ok(kept)
     }
+}
+
+#[test]
+fn list_preserves_scope_and_insertion_order_across_damaged_rows() {
+    let root = tempfile::tempdir().unwrap();
+    let journal = JobJournal::new(&root.path().join("jobs.sqlite3"));
+    let project = Project {
+        id: Uuid::new_v4(),
+        name: "Forest".into(),
+        folder: root.path().to_owned(),
+        generation_records: vec![],
+        damaged_records: vec![],
+    };
+    journal.prepare().unwrap();
+    let db = journal.connect_existing().unwrap();
+    let (id, folder) = scope(&project).unwrap();
+    db.execute(
+        "INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES
+         (?1, ?2, 'b', 'first', '{'),
+         (?1, 'copy', 'b', 'other-folder', '{'),
+         ('other', ?2, 'b', 'other-project', '{'),
+         (?1, ?2, 'a', 'second', x'FF'),
+         (?1, ?2, 'c', 'last', '{}')",
+        params![id, folder],
+    )
+    .unwrap();
+    let rows = journal.list(&project).unwrap();
+    assert!(rows.jobs.is_empty());
+    assert_eq!(rows.damaged, ["last", "second", "first"]);
 }

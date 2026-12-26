@@ -98,9 +98,9 @@ pub struct WrittenPng {
 
 pub(super) struct GodotFile {
     pub(super) res_path: String,
-    /// The file being replaced. Godot 4.8 skips a changed file whose
-    /// whole-second time is the same.
-    pub(super) later_than: Option<SystemTime>,
+    /// The delivery whose bytes are being replaced, and the time of its file.
+    /// Godot 4.8 skips a changed file whose whole-second time is the same.
+    pub(super) replaces: Option<(Uuid, SystemTime)>,
 }
 
 #[derive(Serialize)]
@@ -229,7 +229,8 @@ impl PngExport {
             .write_all(&content.bytes)
             .and_then(|_| staging.file.sync_all())
             .map_err(write_error)?;
-        if let Some(previous) = godot.as_ref().and_then(|file| file.later_than) {
+        let replaces = godot.as_ref().and_then(|file| file.replaces);
+        if let Some((_, previous)) = replaces {
             advance_modified(&staging.file, previous).map_err(publication_error)?;
         }
         let metadata = staging.file.metadata().map_err(write_error)?;
@@ -272,6 +273,7 @@ impl PngExport {
                 &receipt,
                 sequence,
                 project_files::PublicationIdentity::of(&metadata),
+                replaces.map(|(export_id, _)| export_id),
             )
             .map_err(receipt_error)?;
         let intent = records.intent_path(export_id);

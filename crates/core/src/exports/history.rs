@@ -152,7 +152,8 @@ impl ExportHistory {
             if self.project.cancellation.is_cancelled() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            let (_, view) = recover_receipts(&self.project, None)?;
+            let (_, mut view) = recover_receipts(&self.project, None)?;
+            super::godot::name_earlier_deliveries(&self.project, &mut view.receipts);
             Ok(read(view))
         };
         let result = run().map_err(|error| {
@@ -522,7 +523,7 @@ fn recover_publication(
         Err(error) => return Err(error),
     };
     if metadata.is_file() && identity.is_none() && receipt.res_path.is_some() {
-        return Ok(recover_godot_delivery(project, receipt, committed));
+        return Ok(recover_godot_delivery(project, record, committed));
     }
     let check = |metadata: &fs::Metadata| {
         if !metadata.is_file() {
@@ -564,9 +565,10 @@ fn recover_publication(
 /// interrupted delivery reached its path. Anything else stays unconfirmed.
 fn recover_godot_delivery(
     project: &OwnedProject,
-    receipt: &WrittenPng,
+    record: &ExportRecord,
     committed: &[ExportRecord],
 ) -> Publication {
+    let receipt = &record.receipt;
     let path = &receipt.path;
     let hash = |path: &Path| {
         let metadata = fs::symlink_metadata(path).ok()?;
@@ -579,23 +581,36 @@ fn recover_godot_delivery(
     let Some(found) = found else {
         return Publication::Unconfirmed;
     };
-    let delivered_before = committed
+    let mut earlier = committed
         .iter()
-        .any(|record| record.receipt.path == *path && record.receipt.revision.sha256 == found);
+        .filter(|earlier| earlier.receipt.revision.sha256 == found);
+    let delivered_before = earlier.clone().any(|earlier| earlier.receipt.path == *path);
+    let same_asset =
+        |earlier: &ExportRecord| earlier.receipt.revision.asset_id == receipt.revision.asset_id;
     let intended = &receipt.revision.sha256;
     if found == *intended {
-        return if delivered_before {
+        // A moved Godot project can bring these bytes along from its old path.
+        let may_have_moved = record.replaces_export_id.is_some()
+            && earlier.any(|earlier| {
+                same_asset(earlier)
+                    && super::godot::possible_res_path(&earlier.receipt) == receipt.res_path
+            });
+        return if delivered_before || may_have_moved {
             Publication::Unconfirmed
         } else {
             Publication::Confirmed
         };
     }
+    let still_replaceable = delivered_before
+        || earlier.any(|earlier| {
+            same_asset(earlier) && record.replaces_export_id == Some(earlier.receipt.export_id)
+        });
     // Replacing a delivery renames the staged file away.
     let still_staged = path
         .parent()
         .and_then(|parent| hash(&temp_path(parent, receipt.export_id)))
         .is_some_and(|staged| staged == *intended);
-    if delivered_before && still_staged {
+    if still_replaceable && still_staged {
         Publication::Disproved
     } else {
         Publication::Unconfirmed

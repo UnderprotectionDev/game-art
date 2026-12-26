@@ -57,6 +57,10 @@ pub(crate) struct ExportRecord {
     pub(crate) sequence: u64,
     pub(crate) receipt: WrittenPng,
     pub(crate) identity: Option<PublicationIdentity>,
+    /// The Godot delivery whose verified bytes this one replaces. It can have
+    /// another path when the Godot project moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) replaces_export_id: Option<Uuid>,
 }
 
 pub(crate) struct PendingExportRecord {
@@ -281,6 +285,7 @@ impl ExportReceipts {
         receipt: &WrittenPng,
         sequence: u64,
         identity: Option<PublicationIdentity>,
+        replaces_export_id: Option<Uuid>,
     ) -> io::Result<()> {
         self.ensure_durable_directory()?;
         let bytes = serde_json::to_vec(&ExportRecord {
@@ -289,6 +294,7 @@ impl ExportReceipts {
             sequence,
             receipt: receipt.clone(),
             identity,
+            replaces_export_id,
         })?;
         let stage = self.directory.join(format!(".{}.tmp", receipt.export_id));
         let mut file = File::create_new(&stage)?;

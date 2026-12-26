@@ -536,6 +536,231 @@ fn an_interrupted_receipt_without_proof_stays_uncertain() {
     }
 }
 
+/// The staged file is still there and the old bytes are back in place.
+fn undo_replacement(delivery: &WrittenPng, bytes: &[u8]) -> PathBuf {
+    let staged = delivery
+        .path
+        .with_file_name(format!(".gac-export-{}.tmp", delivery.export_id));
+    fs::rename(&delivery.path, &staged).unwrap();
+    fs::write(&delivery.path, bytes).unwrap();
+    staged
+}
+
+impl Session {
+    /// Rewrite the receipt as the first Godot deliveries were recorded.
+    fn omit_res_path(&self, delivery: &WrittenPng) -> (PathBuf, Vec<u8>) {
+        let file = self
+            .folder
+            .join(format!("png-exports/{}.json", delivery.export_id));
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let receipt = record["receipt"].as_object_mut().unwrap();
+        receipt.remove("resPath").unwrap();
+        let bytes = record.to_string().into_bytes();
+        fs::write(&file, &bytes).unwrap();
+        (file, bytes)
+    }
+
+    fn export_to(&self, asset: &Approved, path: &Path) -> WrittenPng {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        exports::prepare_png_export(
+            &self.projects,
+            WritePngInput {
+                project_id: self.project_id,
+                revision_id: asset.revision_id,
+            },
+        )
+        .unwrap()
+        .run(path, None)
+        .unwrap()
+    }
+
+    fn save_folder(&self) -> PathBuf {
+        exports::prepare_export_history(&self.projects, self.project_id)
+            .unwrap()
+            .save_folder(&[])
+            .unwrap()
+            .unwrap()
+            .save_folder
+    }
+}
+
+#[test]
+fn an_interrupted_redelivery_after_a_move_is_discarded_when_nothing_was_replaced() {
+    for legacy in [false, true] {
+        let mut session = Session::at("art");
+        session.choose(&session.game).unwrap();
+        let r1 = session.approve("Knight");
+        let first = session.deliver(&r1).unwrap();
+        if legacy {
+            session.omit_res_path(&first);
+        }
+        session.move_game("moved");
+        let r2 = session.correct(&r1, 64);
+        let second = session.redeliver(&r2, &first).unwrap();
+        undo_replacement(&second, PNG);
+        let intent = session.interrupt(&second);
+        session.reopen();
+        let plan = session.godot().plan(r2.revision_id).unwrap();
+        assert_eq!(plan.path, second.path);
+        assert_eq!(
+            plan.state,
+            GodotDeliveryState::Delivered {
+                export_id: first.export_id,
+                revision_id: r1.revision_id
+            }
+        );
+        assert!(!intent.exists());
+        assert!(session.receipts(&r1).issues.is_empty());
+        assert_eq!(fs::read(&second.path).unwrap(), PNG);
+        session.redeliver(&r2, &first).unwrap();
+    }
+}
+
+#[test]
+fn an_interrupted_redelivery_after_a_move_is_recovered_when_the_file_was_replaced() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    session.move_game("moved");
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    session.interrupt(&second);
+    session.reopen();
+    let history = session.receipts(&r1);
+    assert!(history.issues.is_empty());
+    assert_eq!(history.entries[0].receipt, second);
+}
+
+#[test]
+fn an_interrupted_redelivery_after_a_move_stays_uncertain_without_proof() {
+    // Without the staged file, or with bytes the replaced delivery never had.
+    for (bytes, keep_staged) in [(PNG, false), (b"painted over".as_slice(), true)] {
+        let mut session = Session::at("art");
+        session.choose(&session.game).unwrap();
+        let r1 = session.approve("Knight");
+        let first = session.deliver(&r1).unwrap();
+        session.move_game("moved");
+        let r2 = session.correct(&r1, 64);
+        let second = session.redeliver(&r2, &first).unwrap();
+        let staged = undo_replacement(&second, bytes);
+        if !keep_staged {
+            fs::remove_file(staged).unwrap();
+        }
+        let intent = session.interrupt(&second);
+        session.reopen();
+        assert_eq!(
+            session.redeliver(&r2, &first),
+            Err(PngExportError::ReceiptUncertain.into())
+        );
+        assert_eq!(fs::read(&second.path).unwrap(), bytes);
+        assert!(intent.exists());
+    }
+
+    // The new bytes were already delivered before the move, so a restored
+    // file looks the same as a finished delivery.
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    session.omit_res_path(&second);
+    fs::write(&second.path, PNG).unwrap();
+    session.move_game("moved");
+    let third = session.redeliver(&r2, &first).unwrap();
+    let intent = session.interrupt(&third);
+    session.reopen();
+    assert_eq!(
+        session.deliver(&r2),
+        Err(PngExportError::ReceiptUncertain.into())
+    );
+    assert!(intent.exists());
+}
+
+#[test]
+fn a_receipt_recorded_without_its_godot_path_still_names_the_delivery() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let ordinary = session.export_to(&r1, &session.game.with_file_name("exports").join("a.png"));
+    let first = session.deliver(&r1).unwrap();
+    let (file, recorded) = session.omit_res_path(&first);
+    session.reopen();
+    let check = |session: &Session| {
+        let entries = session.receipts(&r1).entries;
+        assert_eq!(entries[0].receipt, first);
+        assert_eq!(entries[1].receipt, ordinary);
+        assert_eq!(session.save_folder(), ordinary.path.parent().unwrap());
+    };
+    check(&session);
+
+    // The old root is gone after the move. Only the earlier choice names it.
+    session.move_game("moved");
+    session.reopen();
+    check(&session);
+    let r2 = session.correct(&r1, 64);
+    let second = session.redeliver(&r2, &first).unwrap();
+    assert_eq!(second.res_path, first.res_path);
+    assert_eq!(names(second.path.parent().unwrap()), ["knight.png"]);
+    session.move_game("again");
+    assert_eq!(session.receipts(&r1).entries[1].receipt, first);
+    assert_eq!(fs::read(&file).unwrap(), recorded);
+}
+
+#[test]
+fn a_moved_file_of_an_earlier_receipt_is_replaced_only_when_its_bytes_match() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let r1 = session.approve("Knight");
+    let first = session.deliver(&r1).unwrap();
+    session.omit_res_path(&first);
+    let r2 = session.correct(&r1, 64);
+    session.move_game("moved");
+    let file = session.game.join("gameartcraft/knight.png");
+    fs::write(&file, "painted over").unwrap();
+    assert_eq!(
+        session.redeliver(&r2, &first),
+        Err(GodotDeliveryRefusal::FileChanged.into())
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"painted over");
+}
+
+#[test]
+fn an_unproven_earlier_receipt_of_another_asset_makes_a_moved_file_ambiguous() {
+    let mut session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let knight = session.approve("Knight");
+    let first = session.deliver(&knight).unwrap();
+    let twin = session.approve("Knight");
+    let elsewhere = session.game.with_file_name("elsewhere");
+    session.export_to(&twin, &elsewhere.join("gameartcraft/knight.png"));
+    session.move_game("moved");
+    let r2 = session.correct(&knight, 64);
+    assert_eq!(
+        session.redeliver(&r2, &first),
+        Err(GodotDeliveryRefusal::FileOccupied.into())
+    );
+    assert_eq!(
+        fs::read(session.game.join("gameartcraft/knight.png")).unwrap(),
+        PNG
+    );
+}
+
+#[test]
+fn an_ordinary_folder_named_like_the_delivery_folder_stays_an_ordinary_export() {
+    let session = Session::at("art");
+    session.choose(&session.game).unwrap();
+    let knight = session.approve("Knight");
+    let folder = session.game.with_file_name("work").join("gameartcraft");
+    let export = session.export_to(&knight, &folder.join("knight.png"));
+    let entries = session.receipts(&knight).entries;
+    assert_eq!(entries[0].receipt, export);
+    assert_eq!(entries[0].receipt.res_path, None);
+    assert_eq!(session.save_folder(), folder);
+}
+
 #[test]
 fn a_name_in_use_is_never_overwritten_and_gets_a_distinct_path() {
     let session = Session::at("art");

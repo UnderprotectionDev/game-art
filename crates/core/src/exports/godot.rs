@@ -7,11 +7,11 @@ use super::{
 };
 use crate::{
     projects::{OwnedProject, Projects},
-    storage::project_files::{self, ExportReceiptScan},
+    storage::project_files::{self, ExportReceiptScan, ExportRecord},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File},
     io,
     path::{Path, PathBuf},
@@ -220,14 +220,69 @@ impl CheckedTarget {
     }
 
     fn res_path(&self, file: Option<&Path>) -> String {
-        let path = file.unwrap_or(&self.delivery_folder);
-        let parts = path
-            .strip_prefix(&self.root)
-            .unwrap_or(path)
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>();
-        format!("res://{}", parts.join("/"))
+        res_path_in(&self.root, file.unwrap_or(&self.delivery_folder))
+    }
+}
+
+fn res_path_in(root: &Path, path: &Path) -> String {
+    let parts = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>();
+    format!("res://{}", parts.join("/"))
+}
+
+/// The Godot root that `file` would belong to as a delivery. The path alone
+/// does not prove that the folder above is a Godot project.
+fn delivery_root(file: &Path) -> Option<&Path> {
+    file.parent()
+        .filter(|folder| {
+            folder
+                .file_name()
+                .is_some_and(|name| name.eq_ignore_ascii_case(DELIVERY_FOLDER))
+        })
+        .and_then(Path::parent)
+}
+
+/// The recorded `res://` path, or the one an earlier receipt may stand for.
+/// Good enough to raise a doubt, never to claim a file.
+pub(super) fn possible_res_path(receipt: &WrittenPng) -> Option<String> {
+    receipt
+        .res_path
+        .clone()
+        .or_else(|| delivery_root(&receipt.path).map(|root| res_path_in(root, &receipt.path)))
+}
+
+/// The first Godot deliveries were recorded without their `res://` path. Name
+/// it when the Project chose that root or a Godot project is still there. The
+/// receipt files stay as they are.
+pub(super) fn name_earlier_deliveries(project: &OwnedProject, records: &mut [ExportRecord]) {
+    let mut roots: Option<HashMap<PathBuf, bool>> = None;
+    for receipt in records.iter_mut().map(|record| &mut record.receipt) {
+        if receipt.res_path.is_some() {
+            continue;
+        }
+        let Some(root) = delivery_root(&receipt.path) else {
+            continue;
+        };
+        let known = roots.get_or_insert_with(|| {
+            project_files::get_chosen_godot_roots(&project.project.folder)
+                .unwrap_or_else(|error| {
+                    tracing::warn!(project_id = %project.project.id, kind = ?error.kind(), "Godot target unreadable");
+                    Vec::new()
+                })
+                .into_iter()
+                .map(|root| (root, true))
+                .collect()
+        });
+        let is_godot = *known
+            .entry(root.to_path_buf())
+            .or_insert_with(|| root.join(PROJECT_FILE).is_file());
+        if is_godot {
+            receipt.res_path = Some(res_path_in(root, &receipt.path));
+        }
     }
 }
 
@@ -482,7 +537,7 @@ impl GodotExports {
             content,
             &path,
             target.res_path(Some(&path)),
-            existing,
+            existing.zip(replaces),
         );
         // The PNG may be in place even when its receipt is uncertain, and by
         // now its staging file is gone.
@@ -499,7 +554,7 @@ impl GodotExports {
         content: project_files::ExportRevision,
         path: &Path,
         res_path: String,
-        existing: Option<DeliveredFile>,
+        replaced: Option<(DeliveredFile, Uuid)>,
     ) -> Result<WrittenPng, GodotDeliveryError> {
         if external_destination(path, self.folder())? != path {
             return Err(GodotTargetError::DeliveryFolderConflict.into());
@@ -507,10 +562,12 @@ impl GodotExports {
         Ok(export.finish_write(
             content,
             path,
-            existing.as_ref().map(|file| file.version.as_str()),
+            replaced.as_ref().map(|(file, _)| file.version.as_str()),
             Some(GodotFile {
                 res_path,
-                later_than: existing.as_ref().map(|file| file.modified),
+                replaces: replaced
+                    .as_ref()
+                    .map(|(file, export_id)| (*export_id, file.modified)),
             }),
         )?)
     }
@@ -643,14 +700,14 @@ fn find_moved(
         if delivered_here || !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
             continue;
         }
-        let claimed_by = |own: bool| {
-            inspect_delivered(view, latest, &path, |receipt| {
-                receipt.res_path == latest.res_path
-                    && (receipt.revision.asset_id == asset_id) == own
-            })
-        };
-        let own = claimed_by(true);
-        let foreign = claimed_by(false).existing.is_some();
+        let own = inspect_delivered(view, latest, &path, |receipt| {
+            receipt.revision.asset_id == asset_id && receipt.res_path == latest.res_path
+        });
+        let foreign = inspect_delivered(view, latest, &path, |receipt| {
+            receipt.revision.asset_id != asset_id && possible_res_path(receipt) == latest.res_path
+        })
+        .existing
+        .is_some();
         if own.existing.is_some() {
             if foreign || moved.is_some() {
                 return Err(GodotDeliveryRefusal::FileOccupied.into());

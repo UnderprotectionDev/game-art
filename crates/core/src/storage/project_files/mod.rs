@@ -20,7 +20,9 @@ pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_p
 
 mod palettes;
 mod records;
-pub(crate) use records::{PublishError, RecordLookup, staged_export_source};
+pub(crate) use records::{
+    MotionArtifact, PublishError, RecordLookup, motion_artifact, staged_export_source,
+};
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 

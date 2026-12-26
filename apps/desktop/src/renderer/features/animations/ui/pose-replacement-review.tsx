@@ -28,12 +28,12 @@ type ReplacementResult = NonNullable<ClipPreviewInput["replacement"]>;
 
 function ReplacementRequest({
   ctx,
-  job,
+  clip,
   identity,
   poseIndex,
 }: {
   ctx: JobsContext;
-  job: GenerationJob;
+  clip: ClipPreview;
   identity: ClipIdentity;
   poseIndex: number;
 }) {
@@ -70,8 +70,8 @@ function ReplacementRequest({
             : crypto.randomUUID(),
         candidateCount: 1,
         settings: motionSettings,
-        referenceRevisionId: job.request.referenceRevisionId,
-        paletteId: job.request.paletteId,
+        referenceRevisionId: clip.referenceRevisionId,
+        paletteId: clip.paletteId ?? undefined,
         motion: {
           replacement: {
             clipJobId: identity.jobId,
@@ -154,6 +154,7 @@ function CompareReplacement({
   previousResultId,
   editPending,
   editReview,
+  readOnly,
 }: {
   before: ClipPreview["poses"][number];
   replacement: NonNullable<ClipPreview["replacement"]>;
@@ -161,6 +162,7 @@ function CompareReplacement({
   previousResultId: string;
   editPending: boolean;
   editReview: EditReview;
+  readOnly: boolean;
 }) {
   const form = useForm({
     defaultValues: {
@@ -221,7 +223,11 @@ function CompareReplacement({
             <>
               <div className="clip-loop-pair">
                 <figure>
-                  <img alt="Current pose" src={before.png} />
+                  {before ? (
+                    <img alt="Current pose" src={before.png} />
+                  ) : (
+                    <p>Missing source pose</p>
+                  )}
                   <figcaption>Current pose</figcaption>
                 </figure>
                 <figure>
@@ -255,48 +261,52 @@ function CompareReplacement({
           );
         }}
       </form.Field>
-      <form.Field name="identity">
-        {(field) => (
-          <label className="clip-approval-check">
-            <Checkbox
-              name={field.name}
-              checked={field.state.value}
-              disabled={editPending}
-              onCheckedChange={(checked) => {
-                field.handleChange(checked);
-              }}
-            />
-            Approve character identity
-          </label>
-        )}
-      </form.Field>
-      <form.Field name="pose">
-        {(field) => (
-          <label className="clip-approval-check">
-            <Checkbox
-              name={field.name}
-              checked={field.state.value}
-              disabled={editPending}
-              onCheckedChange={(checked) => {
-                field.handleChange(checked);
-              }}
-            />
-            Approve motion pose
-          </label>
-        )}
-      </form.Field>
-      <div className="clip-head-core">
-        <form.Subscribe
-          selector={(state) => state.values.identity && state.values.pose}
-        >
-          {(approved) => (
-            <Button type="submit" disabled={!approved || editPending}>
-              Apply replacement
-            </Button>
-          )}
-        </form.Subscribe>
-        {reject}
-      </div>
+      {!readOnly && (
+        <>
+          <form.Field name="identity">
+            {(field) => (
+              <label className="clip-approval-check">
+                <Checkbox
+                  name={field.name}
+                  checked={field.state.value}
+                  disabled={editPending}
+                  onCheckedChange={(checked) => {
+                    field.handleChange(checked);
+                  }}
+                />
+                Approve character identity
+              </label>
+            )}
+          </form.Field>
+          <form.Field name="pose">
+            {(field) => (
+              <label className="clip-approval-check">
+                <Checkbox
+                  name={field.name}
+                  checked={field.state.value}
+                  disabled={editPending}
+                  onCheckedChange={(checked) => {
+                    field.handleChange(checked);
+                  }}
+                />
+                Approve motion pose
+              </label>
+            )}
+          </form.Field>
+          <div className="clip-head-core">
+            <form.Subscribe
+              selector={(state) => state.values.identity && state.values.pose}
+            >
+              {(approved) => (
+                <Button type="submit" disabled={!approved || editPending}>
+                  Apply replacement
+                </Button>
+              )}
+            </form.Subscribe>
+            {reject}
+          </div>
+        </>
+      )}
     </form>
   );
 }
@@ -308,6 +318,7 @@ function PendingReplacement({
   result,
   editPending,
   editReview,
+  readOnly,
 }: {
   ctx: JobsContext;
   identity: ClipIdentity;
@@ -315,6 +326,7 @@ function PendingReplacement({
   result: ReplacementResult;
   editPending: boolean;
   editReview: EditReview;
+  readOnly: boolean;
 }) {
   const review = useQuery(
     ctx.jobs.clipPreview.queryOptions({
@@ -329,24 +341,26 @@ function PendingReplacement({
         <p role="alert">
           {jobErrorMessage(review.error, "Could not preview the replacement.")}
         </p>
-        <div>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={editPending}
-            onClick={() => {
-              editReview({ type: "rejectReplacement", result });
-            }}
-          >
-            Keep current pose
-          </Button>
-        </div>
+        {!readOnly && (
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={editPending}
+              onClick={() => {
+                editReview({ type: "rejectReplacement", result });
+              }}
+            >
+              Keep current pose
+            </Button>
+          </div>
+        )}
       </>
     );
   }
-  const before = review.data?.poses[poseIndex];
+  const before = review.data?.poses[poseIndex] ?? null;
   const replacement = review.data?.replacement;
-  if (!replacement || !before) {
+  if (!replacement) {
     return <output>Preparing replacement preview…</output>;
   }
   return (
@@ -360,65 +374,26 @@ function PendingReplacement({
       }
       editPending={editPending}
       editReview={editReview}
+      readOnly={readOnly}
     />
   );
 }
 
-export function PoseReplacementReview({
+function ReplacementStatus({
+  child,
   clip,
   ctx,
-  job,
   identity,
-  listing,
   poseIndex,
-  editPending,
-  editReview,
+  historical,
 }: {
+  child?: GenerationJob;
   clip: ClipPreview;
   ctx: JobsContext;
-  job: GenerationJob;
   identity: ClipIdentity;
-  listing: GenerationJob[];
   poseIndex: number;
-  editPending: boolean;
-  editReview: EditReview;
+  historical: boolean;
 }) {
-  const child = listing.find(({ request }) => {
-    const target =
-      typeof request.motion === "object"
-        ? request.motion.replacement
-        : undefined;
-    return (
-      target?.clipJobId === job.id &&
-      target.clipResultId === identity.resultId &&
-      target.pose === poseIndex
-    );
-  });
-  const slot = child?.slots[0];
-  const candidate =
-    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
-  const applied = clip.appliedResults[poseIndex];
-  const rejected = clip.rejectedResults[poseIndex];
-  const result =
-    child &&
-    candidate &&
-    candidate.resultId !== applied?.resultId &&
-    candidate.resultId !== rejected?.resultId
-      ? { jobId: child.id, resultId: candidate.resultId }
-      : undefined;
-  if (result !== undefined) {
-    return (
-      <PendingReplacement
-        key={result.resultId}
-        ctx={ctx}
-        identity={identity}
-        poseIndex={poseIndex}
-        result={result}
-        editPending={editPending}
-        editReview={editReview}
-      />
-    );
-  }
   if (child?.canCancel === true) {
     return (
       <output>
@@ -427,6 +402,15 @@ export function PoseReplacementReview({
       </output>
     );
   }
+  if (historical) {
+    return (
+      <output>
+        Earlier replacement for pose {poseIndex + 1} did not produce a completed
+        candidate.
+      </output>
+    );
+  }
+  const slot = child?.slots[0];
   const attempt = slot && latestAttempt(slot);
   if (
     slot?.retryEligible === true &&
@@ -452,13 +436,92 @@ export function PoseReplacementReview({
   }
   return (
     <>
-      {applied && <output>Replacement applied to pose {poseIndex + 1}.</output>}
+      {clip.appliedResults[poseIndex] && (
+        <output>Replacement applied to pose {poseIndex + 1}.</output>
+      )}
       <ReplacementRequest
         ctx={ctx}
-        job={job}
+        clip={clip}
         identity={identity}
         poseIndex={poseIndex}
       />
     </>
+  );
+}
+
+export function PoseReplacementReview({
+  clip,
+  ctx,
+  identity,
+  listing,
+  poseIndex,
+  editPending,
+  editReview,
+  openedReplacement,
+}: {
+  clip: ClipPreview;
+  ctx: JobsContext;
+  identity: ClipIdentity;
+  listing: GenerationJob[];
+  poseIndex: number;
+  editPending: boolean;
+  editReview: EditReview;
+  openedReplacement?: GenerationJob;
+}) {
+  const latest = listing.find(({ request }) => {
+    const target =
+      typeof request.motion === "object"
+        ? request.motion.replacement
+        : undefined;
+    return (
+      target?.clipJobId === identity.jobId &&
+      target.clipResultId === identity.resultId &&
+      target.pose === poseIndex
+    );
+  });
+  const child = openedReplacement ?? latest;
+  const historical =
+    openedReplacement !== undefined && openedReplacement.id !== latest?.id;
+  const slot = child?.slots[0];
+  const candidate =
+    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
+  const applied = clip.appliedResults[poseIndex];
+  const rejected = clip.rejectedResults[poseIndex];
+  const result =
+    child &&
+    candidate &&
+    (historical ||
+      (candidate.resultId !== applied?.resultId &&
+        candidate.resultId !== rejected?.resultId))
+      ? { jobId: child.id, resultId: candidate.resultId }
+      : undefined;
+  if (result !== undefined) {
+    return (
+      <>
+        {historical && (
+          <output>Earlier replacement for pose {poseIndex + 1}.</output>
+        )}
+        <PendingReplacement
+          key={result.resultId}
+          ctx={ctx}
+          identity={identity}
+          poseIndex={poseIndex}
+          result={result}
+          editPending={editPending}
+          editReview={editReview}
+          readOnly={historical}
+        />
+      </>
+    );
+  }
+  return (
+    <ReplacementStatus
+      child={child}
+      clip={clip}
+      ctx={ctx}
+      identity={identity}
+      poseIndex={poseIndex}
+      historical={historical}
+    />
   );
 }

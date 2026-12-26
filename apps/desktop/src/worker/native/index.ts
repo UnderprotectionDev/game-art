@@ -160,24 +160,41 @@ function decodeClipPreview(result: unknown) {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid clip preview result");
   }
-  if ("Err" in result) {
-    return { Err: jobErrorSchema.parse(result.Err) };
+  const metadata: unknown = decode(Reflect.get(result, "metadata"));
+  if (typeof metadata !== "object" || metadata === null) {
+    throw new TypeError("Invalid clip preview metadata");
   }
-  if (!("Ok" in result)) {
+  if ("Err" in metadata) {
+    return { Err: jobErrorSchema.parse(metadata.Err) };
+  }
+  if (!("Ok" in metadata)) {
     throw new TypeError("Missing clip preview");
   }
-  const clip = nativeClipPreviewSchema.parse(result.Ok);
-  const pose = ({ png, groundRow }: (typeof clip.poses)[number]) => ({
-    groundRow,
-    png: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
-  });
+  const clip = nativeClipPreviewSchema.parse(metadata.Ok);
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs)) {
+    throw new TypeError("Invalid clip preview buffers");
+  }
+  let index = 0;
+  const nextPng = () => {
+    const png = pngDataUrl(pngs[index]);
+    index += 1;
+    if (png === null) {
+      throw new TypeError("Missing clip preview buffer");
+    }
+    return png;
+  };
+  const sheet = nextPng();
+  const pose = (frame: (typeof clip.poses)[number]) =>
+    frame && { ...frame, png: nextPng() };
   return {
     Ok: {
       ...clip,
+      sheet,
       poses: clip.poses.map(pose),
       replacement: clip.replacement && {
         ...clip.replacement,
-        generated: pose(clip.replacement.generated),
+        generated: { ...clip.replacement.generated, png: nextPng() },
         headCore: clip.replacement.headCore && {
           full:
             clip.replacement.headCore.full &&
@@ -890,14 +907,10 @@ export const loadCore = (directory: string, appData: string) => {
       return jobPreview(bytes);
     },
     async previewClip(input: ClipPreviewInput) {
-      return decodeClipPreview(
-        decode(await clipPreview(JSON.stringify(input)))
-      );
+      return decodeClipPreview(await clipPreview(JSON.stringify(input)));
     },
     async editClipReview(input: ClipReviewEditInput) {
-      return decodeClipPreview(
-        decode(await editClipReview(JSON.stringify(input)))
-      );
+      return decodeClipPreview(await editClipReview(JSON.stringify(input)));
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

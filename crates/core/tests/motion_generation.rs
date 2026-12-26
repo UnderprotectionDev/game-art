@@ -197,7 +197,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             .unwrap();
         assert_eq!(clip.poses.len(), 4);
         assert_eq!(clip.playback_cells, [0, 0, 1, 1, 2, 2, 3, 3]);
-        for pose in &clip.poses {
+        for pose in clip.poses.iter().flatten() {
             let rgba = image::load_from_memory(&pose.png).unwrap().into_rgba8();
             assert_eq!(rgba.dimensions(), (64, 64));
             assert_eq!(pose.ground_row, 54);
@@ -207,8 +207,15 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
                     .all(|pixel| palette.contains(&[pixel[0], pixel[1], pixel[2]]))
             );
         }
-        assert_ne!(clip.poses[0].png, clip.poses[1].png);
-        candidates.push((job.id, candidate, clip.poses[0].png.clone()));
+        assert_ne!(
+            clip.poses[0].as_ref().unwrap().png,
+            clip.poses[1].as_ref().unwrap().png
+        );
+        candidates.push((
+            job.id,
+            candidate,
+            clip.poses[0].as_ref().unwrap().png.clone(),
+        ));
     }
     assert_ne!(candidates[0].1, candidates[1].1);
     let requests = provider.requests.lock().unwrap();
@@ -266,9 +273,15 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     drop(requests);
     let pending = preview().clip_with_replacement(Some(result)).unwrap();
     let rgba = |png: &[u8]| image::load_from_memory(png).unwrap().into_rgba8();
-    assert_eq!(rgba(&pending.poses[1].png), rgba(&original.poses[1].png));
+    assert_eq!(
+        rgba(&pending.poses[1].as_ref().unwrap().png),
+        rgba(&original.poses[1].as_ref().unwrap().png)
+    );
     let proposed = pending.replacement.unwrap().generated;
-    assert_ne!(rgba(&proposed.png), rgba(&original.poses[1].png));
+    assert_ne!(
+        rgba(&proposed.png),
+        rgba(&original.poses[1].as_ref().unwrap().png)
+    );
     let approval = |identity_approved, pose_approved| ClipReviewAction::ApplyReplacement {
         result,
         previous_result_id: parent_result,
@@ -288,11 +301,14 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     assert_eq!(applied.playback_cells, original.playback_cells);
     for pose in [0, 2, 3] {
         assert_eq!(
-            rgba(&applied.poses[pose].png),
-            rgba(&original.poses[pose].png)
+            rgba(&applied.poses[pose].as_ref().unwrap().png),
+            rgba(&original.poses[pose].as_ref().unwrap().png)
         );
     }
-    assert_eq!(rgba(&applied.poses[1].png), rgba(&proposed.png));
+    assert_eq!(
+        rgba(&applied.poses[1].as_ref().unwrap().png),
+        rgba(&proposed.png)
+    );
     assert_eq!(
         preview()
             .edit_clip(approval(true, true))
@@ -301,23 +317,21 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         Some(result)
     );
 
-    // An ambiguous attempt is surfaced in Jobs. Only retrying its durable
-    // Attempt ID may submit a second provider request for that pose.
-    let mut retry_input = replacement_job.request.clone();
-    retry_input.request_id = Uuid::new_v4();
-    retry_input.prompt = "Place the foot farther forward".into();
-    retry_input.motion = Some(Motion::Replacement(ReplacementTarget {
+    let mut ambiguous_request = replacement_job.request.clone();
+    ambiguous_request.request_id = Uuid::new_v4();
+    ambiguous_request.prompt = "Place the foot farther forward".into();
+    ambiguous_request.motion = Some(Motion::Replacement(ReplacementTarget {
         clip_job_id: parent_job,
         clip_result_id: parent_result,
         pose: 3,
     }));
     provider.unknown_next.store(true, Ordering::SeqCst);
     let retry_job = jobs
-        .start(&projects, retry_input.clone(), provider.clone())
+        .start(&projects, ambiguous_request.clone(), provider.clone())
         .unwrap();
     let unknown = wait_for_status(&jobs, &projects, retry_job.id, SlotStatus::Unknown);
     assert_eq!(
-        jobs.start(&projects, retry_input.clone(), provider.clone())
+        jobs.start(&projects, ambiguous_request.clone(), provider.clone())
             .unwrap()
             .id,
         unknown.id
@@ -327,7 +341,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             &projects,
             StartJob {
                 request_id: Uuid::new_v4(),
-                ..retry_input
+                ..ambiguous_request
             },
             provider.clone()
         )
@@ -341,13 +355,36 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         slot_id: unknown.slots[0].id,
         attempt_id: unknown.slots[0].attempts[0].id,
     };
-    // Place the canonical head on an intact pose to exercise a compatible
-    // preview alongside the captured replacement with unknown geometry.
+    let parent = jobs
+        .list(&projects)
+        .unwrap()
+        .into_iter()
+        .find(|job| job.id == parent_job)
+        .unwrap();
+    let sheet_path = folder.join(
+        &parent.slots[0].attempts[0]
+            .candidate
+            .as_ref()
+            .unwrap()
+            .image_path,
+    );
+    let original_sheet = fs::read(&sheet_path).unwrap();
+    fs::write(&sheet_path, b"invalid PNG").unwrap();
+    assert_eq!(
+        jobs.retry_with_provider(&projects, retry, || panic!(
+            "invalid target reached provider admission"
+        ))
+        .unwrap_err(),
+        JobError::ArtifactUnavailable
+    );
+    assert_eq!(provider.requests.lock().unwrap().len(), 4);
+    fs::write(sheet_path, original_sheet).unwrap();
+
     let reference = rgba(KNIGHT);
     let head = image::imageops::crop_imm(&reference, 11, 1, 11, 14).to_image();
     let head = image::imageops::resize(&head, 22, 28, image::imageops::FilterType::Nearest);
-    let mut aligned = rgba(&original.poses[3].png);
-    for (x, y, pixel) in aligned.enumerate_pixels_mut() {
+    let mut pose_with_canonical_head = rgba(&original.poses[3].as_ref().unwrap().png);
+    for (x, y, pixel) in pose_with_canonical_head.enumerate_pixels_mut() {
         if y < 35 {
             *pixel = if (20..42).contains(&x) && (7..35).contains(&y) {
                 *head.get_pixel(x - 20, y - 7)
@@ -356,7 +393,9 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             };
         }
     }
-    aligned.save(provider.root.join("image.png")).unwrap();
+    pose_with_canonical_head
+        .save(provider.root.join("image.png"))
+        .unwrap();
     jobs.retry(&projects, retry, provider.clone()).unwrap();
     let retried = wait_for_status(&jobs, &projects, retry_job.id, SlotStatus::Succeeded);
     assert_eq!(
@@ -382,12 +421,18 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             .full
             .is_some()
     );
-    assert_eq!(rgba(&unlocked.poses[3].png), rgba(&original.poses[3].png));
+    assert_eq!(
+        rgba(&unlocked.poses[3].as_ref().unwrap().png),
+        rgba(&original.poses[3].as_ref().unwrap().png)
+    );
     let kept = preview()
         .edit_clip(ClipReviewAction::RejectReplacement { result: rejected })
         .unwrap();
     assert_eq!(kept.rejected_results[3], Some(rejected));
-    assert_eq!(rgba(&kept.poses[3].png), rgba(&original.poses[3].png));
+    assert_eq!(
+        rgba(&kept.poses[3].as_ref().unwrap().png),
+        rgba(&original.poses[3].as_ref().unwrap().png)
+    );
     assert_eq!(
         preview()
             .edit_clip(ClipReviewAction::ApplyReplacement {
@@ -456,7 +501,9 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .unwrap();
     jobs.close_project_session(&mut projects, Duration::from_secs(5))
         .unwrap();
+    let jobs = Jobs::new(&root.path().join("fresh-jobs.sqlite3")).unwrap();
     jobs.open_project(&mut projects, &folder).unwrap();
+    assert!(jobs.list(&projects).unwrap().is_empty());
     let reopened_clip = jobs
         .prepare_preview(
             &projects,
@@ -467,10 +514,132 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .unwrap()
         .clip()
         .unwrap();
-    assert_eq!(&reopened_clip.poses[0].png, first_pose);
+    assert_eq!(&reopened_clip.poses[0].as_ref().unwrap().png, first_pose);
     assert_eq!(reopened_clip.keyframes, [false, false, true, false]);
-    assert_eq!(rgba(&reopened_clip.poses[1].png), rgba(&proposed.png));
+    assert_eq!(
+        rgba(&reopened_clip.poses[1].as_ref().unwrap().png),
+        rgba(&proposed.png)
+    );
     assert_eq!(fs::read(knight.join("revision.png")).unwrap(), KNIGHT);
+}
+
+#[test]
+fn isolated_empty_cell_can_be_repaired_and_fixed_walk_aligns_both_axes() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    approved_knight_project(&folder);
+    let mut projects = Projects::default();
+    let project = projects.open(&folder).unwrap();
+    let examples: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/motion-generation.json"
+    ))
+    .unwrap();
+    let mut request: StartJob = serde_json::from_value(examples["request"].clone()).unwrap();
+    request.project_id = project.id;
+    let provider = Arc::new(Provider {
+        root: root.path().join("provider"),
+        requests: Mutex::new(vec![]),
+        unknown_next: AtomicBool::new(false),
+    });
+    fs::create_dir(&provider.root).unwrap();
+    let image_path = provider.root.join("image.png");
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let submit = |request| {
+        let job = jobs.start(&projects, request, provider.clone()).unwrap();
+        let result_id = wait_for_candidate(&jobs, &projects, job.id);
+        (job.id, result_id)
+    };
+    let preview = |(job, result): (Uuid, Uuid)| {
+        jobs.prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &job.to_string(),
+            &result.to_string(),
+        )
+        .unwrap()
+    };
+    let paint = |image: &mut image::RgbaImage, left, top, width, height| {
+        for y in top..top + height {
+            for x in left..left + width {
+                image.put_pixel(x, y, image::Rgba([0, 0, 0, 255]));
+            }
+        }
+    };
+    let mut sheet = image::RgbaImage::new(128, 128);
+    paint(&mut sheet, 18, 16, 16, 28);
+    paint(&mut sheet, 30, 64 + 20, 16, 28);
+    paint(&mut sheet, 64 + 22, 64 + 12, 16, 28);
+    sheet.save(&image_path).unwrap();
+    let parent = submit(request.clone());
+    let walk = preview(parent).clip().unwrap();
+    let first = &walk.poses[0].as_ref().unwrap().png;
+    assert!(walk.poses[1].is_none());
+    assert_eq!(walk.poses[0].as_ref().unwrap().ground_row, 47);
+    assert_eq!(walk.poses[2].as_ref().unwrap().png, *first);
+    assert_eq!(walk.poses[3].as_ref().unwrap().png, *first);
+    let custom = submit(StartJob {
+        motion: Some(Motion::Custom),
+        request_id: Uuid::new_v4(),
+        ..request.clone()
+    });
+    let custom = preview(custom).clip().unwrap();
+    let custom_first = image::load_from_memory(&custom.poses[0].as_ref().unwrap().png)
+        .unwrap()
+        .into_rgba8();
+    let custom_third = image::load_from_memory(&custom.poses[2].as_ref().unwrap().png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(custom_first.get_pixel(18, 16)[3], 255);
+    assert_eq!(custom_third.get_pixel(18, 16)[3], 0);
+    assert_eq!(custom_third.get_pixel(30, 20)[3], 255);
+    assert_eq!(custom.poses[2].as_ref().unwrap().ground_row, 47);
+
+    let mut mixed = sheet.clone();
+    paint(&mut mixed, 40, 16, 14, 24);
+    mixed.save(&image_path).unwrap();
+    let mixed = submit(StartJob {
+        request_id: Uuid::new_v4(),
+        ..request.clone()
+    });
+    assert_eq!(
+        preview(mixed).clip().unwrap_err(),
+        JobError::ClipSheetInvalid
+    );
+
+    let mut single = image::RgbaImage::new(64, 64);
+    paint(&mut single, 22, 18, 12, 26);
+    single.save(&image_path).unwrap();
+    request.motion = Some(Motion::Replacement(ReplacementTarget {
+        clip_job_id: parent.0,
+        clip_result_id: parent.1,
+        pose: 1,
+    }));
+    request.request_id = Uuid::new_v4();
+    let (job_id, result_id) = submit(request.clone());
+    let older = ReplacementResult { job_id, result_id };
+    request.request_id = Uuid::new_v4();
+    let (job_id, result_id) = submit(request);
+    let current = ReplacementResult { job_id, result_id };
+    let approve = |result| ClipReviewAction::ApplyReplacement {
+        result,
+        previous_result_id: parent.1,
+        choice: ReplacementChoice::Generated,
+        identity_approved: true,
+        pose_approved: true,
+    };
+    let older_preview = preview(parent).clip_with_replacement(Some(older)).unwrap();
+    assert!(older_preview.poses[1].is_none());
+    assert!(older_preview.replacement.is_some());
+    assert_eq!(
+        preview(parent).edit_clip(approve(older)).unwrap_err(),
+        JobError::InvalidRequest
+    );
+    let applied = preview(parent).edit_clip(approve(current)).unwrap();
+    assert!(applied.poses[1].is_some());
+    for index in [0, 2, 3] {
+        assert_eq!(applied.poses[index].as_ref().unwrap().png, *first);
+    }
+    assert_eq!(provider.requests.lock().unwrap().len(), 5);
 }
 
 #[test]
@@ -523,6 +692,7 @@ fn capture_real_targeted_replacement() {
     };
     let before = preview().clip().unwrap();
     for (index, pose) in before.poses.iter().enumerate() {
+        let pose = pose.as_ref().unwrap();
         fs::write(output.join(format!("before-{}.png", index + 1)), &pose.png).unwrap();
     }
     input.request_id = Uuid::new_v4();
@@ -576,7 +746,10 @@ fn capture_real_targeted_replacement() {
         }))
         .unwrap();
     assert!(pending.applied_results.iter().all(Option::is_none));
-    assert_eq!(pending.poses[1].png, before.poses[1].png);
+    assert_eq!(
+        pending.poses[1].as_ref().unwrap().png,
+        before.poses[1].as_ref().unwrap().png
+    );
     let proposed = pending.replacement.unwrap();
     assert_eq!(proposed.pose, 1);
     fs::write(

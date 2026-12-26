@@ -5,6 +5,7 @@ import {
   startJobDraftSchema,
   startJobInputSchema,
   clipPreviewInputSchema,
+  clipPreviewSchema,
   clipReviewEditInputSchema,
   retrySlotInputSchema,
 } from "@gameartcraft/contracts";
@@ -14,6 +15,28 @@ import examples from "./fixtures/jobs.json";
 import motion from "./fixtures/motion-generation.json";
 
 describe("Generation Job contract", () => {
+  it("represents a missing pose without substituting a PNG", () => {
+    const frame = { png: "data:image/png;base64,AAAA", groundRow: 47 };
+    const clip = {
+      poses: [frame, null, frame, frame],
+      playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
+      sheet: frame.png,
+      referenceRevisionId: motion.request.referenceRevisionId,
+      paletteId: null,
+      keyframes: [false, false, false, false],
+      appliedResults: [null, null, null, null],
+      rejectedResults: [null, null, null, null],
+      replacement: null,
+    };
+    expect(clipPreviewSchema.parse(clip).poses[1]).toBeNull();
+    expect(
+      clipPreviewSchema.safeParse({
+        ...clip,
+        poses: [frame, { png: [137, 80, 78, 71], groundRow: 47 }, frame, frame],
+      }).success
+    ).toBeFalsy();
+  });
+
   it("carries one sheet request with a pinned approved reference", () => {
     expect(startJobInputSchema.parse(motion.request)).toStrictEqual(
       motion.request

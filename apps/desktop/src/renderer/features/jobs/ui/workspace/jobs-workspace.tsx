@@ -4,6 +4,7 @@ import type {
   GenerationJob,
   UsageLimit,
 } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
@@ -38,6 +39,7 @@ import type { EditorRequest, JobsContext } from "./types";
 
 interface WorkspaceState {
   jobId: string | null;
+  savedClipResultId?: string;
   slotId: string | null;
   mode: "detail" | "review";
   review: Parameters<DetailProps["openReview"]>[0];
@@ -251,46 +253,27 @@ function CandidateReviewSurface({
   const candidate = slotCandidate(slot);
   const { motion } = job.request;
   const target = typeof motion === "object" ? motion.replacement : undefined;
-  const clipJob = target
-    ? listing.find(({ id }) => id === target.clipJobId)
-    : job;
-  const clipSlot = clipJob?.slots[0];
-  const clipCandidate =
-    target && clipSlot ? slotCandidate(clipSlot) : candidate;
-  if (target && (!clipJob || clipCandidate?.resultId !== target.clipResultId)) {
-    return (
-      <section className="jobs-focus" aria-label="Clip candidate review">
-        <FocusHeader
-          job={job}
-          meta="Replacement"
-          title={job.request.prompt}
-          back={back}
-        />
-        <p role="alert">
-          The original clip for this replacement is unavailable.
-        </p>
-      </section>
-    );
-  }
-  if (motion !== undefined && clipJob && clipCandidate) {
+  const resultId = target?.clipResultId ?? candidate?.resultId;
+  if (motion !== undefined && resultId !== undefined) {
     return (
       <section
         className="jobs-focus clip-review-focus"
         aria-label="Clip candidate review"
       >
         <FocusHeader
-          job={clipJob}
-          meta="Clip candidate"
-          title={clipJob.request.prompt}
+          job={job}
+          meta={target ? "Replacement" : "Clip candidate"}
+          title={job.request.prompt}
           back={back}
         />
         <PersistenceAlert job={job} />
         <ClipReview
           ctx={ctx}
-          job={clipJob}
-          candidate={clipCandidate}
+          jobId={target?.clipJobId ?? job.id}
+          resultId={resultId}
           listing={listing}
-          initialPose={target?.pose}
+          openedReplacement={target ? job : undefined}
+          sheetCandidate={target ? undefined : candidate}
         />
       </section>
     );
@@ -302,6 +285,84 @@ function CandidateReviewSurface({
     return <CompareReview {...review} />;
   }
   return <GridReview {...review} adjustGrid={adjustGrid} />;
+}
+
+function SavedClipList({
+  records,
+  open,
+}: {
+  records: JobsContext["generationRecords"];
+  open: (resultId: string) => void;
+}) {
+  const clips = records?.flatMap(({ resultId, clip }) =>
+    clip ? [{ resultId, title: clip.title }] : []
+  );
+  if (clips === undefined || clips.length === 0) {
+    return null;
+  }
+  return (
+    <section className="jobs-focus" aria-label="Saved clips">
+      <h2>Saved clips</h2>
+      {clips.map(({ resultId, title }) => (
+        <Button
+          key={resultId}
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            open(resultId);
+          }}
+        >
+          Review saved clip {title}
+        </Button>
+      ))}
+    </section>
+  );
+}
+
+function SavedClipReview({
+  ctx,
+  resultId,
+  listing,
+  back,
+}: {
+  ctx: JobsContext;
+  resultId: string;
+  listing: GenerationJob[] | undefined;
+  back: () => void;
+}) {
+  const clip = ctx.generationRecords?.find(
+    (record) => record.resultId === resultId
+  )?.clip;
+  return (
+    <section
+      className="jobs-focus clip-review-focus"
+      aria-label="Clip candidate review"
+    >
+      <header className="jobs-focus-header">
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            className="jobs-breadcrumb"
+            onClick={back}
+          >
+            ‹ Jobs
+          </Button>
+          {clip && <h2>{clip.title}</h2>}
+        </div>
+      </header>
+      {clip ? (
+        <ClipReview
+          ctx={ctx}
+          jobId={clip.jobId}
+          resultId={resultId}
+          listing={listing ?? []}
+        />
+      ) : (
+        <p role="alert">This saved clip is unavailable.</p>
+      )}
+    </section>
+  );
 }
 
 export function JobsWorkspace({
@@ -382,6 +443,7 @@ export function JobsWorkspace({
             ? request
             : current.consumedRequest,
         jobId: request.jobId,
+        savedClipResultId: undefined,
         attemptId: undefined,
         slotId: slot?.id ?? null,
         mode: requestedMode(request, job, slot),
@@ -413,6 +475,7 @@ export function JobsWorkspace({
   const openJob = (jobId: string, slotId: string | null = null) => {
     navigate(() => ({
       jobId,
+      savedClipResultId: undefined,
       attemptId: undefined,
       slotId,
       mode: "detail",
@@ -423,6 +486,7 @@ export function JobsWorkspace({
   const back = () => {
     navigate(() => ({
       jobId: null,
+      savedClipResultId: undefined,
       slotId: null,
       attemptId: undefined,
       editor: undefined,
@@ -443,6 +507,19 @@ export function JobsWorkspace({
       onOverview={back}
     />
   );
+  if (state.savedClipResultId !== undefined) {
+    return (
+      <div className="jobs-workspace" data-layout="detail">
+        {rail}
+        <SavedClipReview
+          ctx={ctx}
+          resultId={state.savedClipResultId}
+          listing={listing}
+          back={back}
+        />
+      </div>
+    );
+  }
   if (entry === undefined) {
     return (
       <div className="jobs-workspace" data-layout="overview">
@@ -455,6 +532,12 @@ export function JobsWorkspace({
               </div>
             )}
           <ListingStatus state={listingState} />
+          <SavedClipList
+            records={ctx.generationRecords}
+            open={(resultId) => {
+              navigate(() => ({ savedClipResultId: resultId, jobId: null }));
+            }}
+          />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}

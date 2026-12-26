@@ -62,6 +62,13 @@ pub struct ClipPreviewInput {
     pub replacement: Option<ReplacementResult>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedClip {
+    pub job_id: Uuid,
+    pub title: String,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReplacementTarget {
@@ -137,6 +144,7 @@ pub(crate) struct ClipReviewState {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipPose {
+    #[serde(skip)]
     pub png: Vec<u8>,
     pub ground_row: u32,
 }
@@ -144,7 +152,11 @@ pub struct ClipPose {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipPreview {
-    pub poses: [ClipPose; 4],
+    pub poses: [Option<ClipPose>; 4],
+    #[serde(skip)]
+    pub sheet: Vec<u8>,
+    pub reference_revision_id: Uuid,
+    pub palette_id: Option<Uuid>,
     pub playback_cells: [usize; 8],
     pub keyframes: [bool; 4],
     pub applied_results: [Option<ReplacementResult>; 4],
@@ -190,7 +202,7 @@ pub(crate) fn extract_clip(
     palette: Option<&Palette>,
     motion: Motion,
     cancellation: &CancellationToken,
-) -> Result<ClipPreview, JobError> {
+) -> Result<(ClipPreview, Option<Placement>), JobError> {
     let sheet = decode(sheet)?;
     let side = sheet.width();
     if side != sheet.height() || side < POSE_SIZE * 2 || side % 2 != 0 {
@@ -201,19 +213,35 @@ pub(crate) fn extract_clip(
     for (col, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
         let view = imageops::crop_imm(&sheet, col * cell, row * cell, cell, cell);
         // Check the native boundary before resizing, which can erase a thin
-        // clipped edge. The accepted strategy uses alpha >= 128 as foreground.
+        // clipped edge.
         let cell_image = view.to_image();
-        checked_ground(&cell_image)?;
+        if bounds(&cell_image)?.is_none() {
+            poses.push(None);
+            continue;
+        }
         let pose = imageops::resize(
             &cell_image,
             POSE_SIZE,
             POSE_SIZE,
             imageops::FilterType::Nearest,
         );
-        let ground = checked_ground(&pose)?;
-        poses.push((pose, ground));
+        let placement = check_pose(&pose).ok_or(JobError::ClipSheetInvalid)?;
+        poses.push(Some((pose, placement)));
+    }
+    if poses.iter().flatten().count() < 3 {
+        return Err(JobError::ClipSheetInvalid);
     }
 
+    let alignment = (motion == Motion::Walk).then(|| {
+        let mut valid = poses.iter().flatten().map(|(_, placement)| *placement);
+        let first = valid.next().expect("validated sheet has poses");
+        Placement {
+            root_column: first.root_column,
+            ground_row: valid.fold(first.ground_row, |ground, next| ground.max(next.ground_row)),
+        }
+    });
+
+    let palette_id = palette.map(|palette| palette.id);
     let reference_palette;
     let palette = match palette {
         Some(palette) => palette,
@@ -222,27 +250,33 @@ pub(crate) fn extract_clip(
             &reference_palette
         }
     };
-    let baseline = poses.iter().map(|(_, ground)| *ground).max().unwrap_or(0);
     let poses = poses
         .into_iter()
-        .map(|(mut pose, mut ground_row)| {
-            if motion == Motion::Walk && ground_row < baseline {
-                let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
-                imageops::replace(&mut aligned, &pose, 0, i64::from(baseline - ground_row));
-                pose = aligned;
-                ground_row = baseline;
-            }
-            prepare_pose(pose, ground_row, palette, cancellation)
+        .map(|pose| {
+            pose.map(|(pixels, placement)| {
+                let target = alignment.unwrap_or(placement);
+                let pixels =
+                    align_pose(pixels, placement, target).ok_or(JobError::ClipSheetInvalid)?;
+                prepare_pose(pixels, target.ground_row, palette, cancellation)
+            })
+            .transpose()
         })
         .collect::<Result<Vec<_>, JobError>>()?;
-    Ok(ClipPreview {
-        poses: poses.try_into().map_err(|_| JobError::ClipSheetInvalid)?,
-        playback_cells: [0, 0, 1, 1, 2, 2, 3, 3],
-        keyframes: [false; 4],
-        applied_results: [None; 4],
-        rejected_results: [None; 4],
-        replacement: None,
-    })
+    Ok((
+        ClipPreview {
+            poses: poses.try_into().map_err(|_| JobError::ClipSheetInvalid)?,
+            sheet: encode_preview(DynamicImage::ImageRgba8(sheet))
+                .map_err(|_| JobError::ArtifactUnavailable)?,
+            reference_revision_id: reference.identity.revision_id,
+            palette_id,
+            playback_cells: [0, 0, 1, 1, 2, 2, 3, 3],
+            keyframes: [false; 4],
+            applied_results: [None; 4],
+            rejected_results: [None; 4],
+            replacement: None,
+        },
+        alignment,
+    ))
 }
 
 pub(crate) fn replacement_preview(
@@ -250,31 +284,18 @@ pub(crate) fn replacement_preview(
     reference: &ResolvedReference,
     palette: Option<&Palette>,
     pose: usize,
-    walk_baseline: Option<u32>,
+    alignment: Option<Placement>,
     cancellation: &CancellationToken,
 ) -> Result<ReplacementPreview, JobError> {
     let image = decode(source)?;
-    if image.width() != image.height() {
+    if image.width() != image.height() || !bounds(&image).is_ok_and(|bounds| bounds.is_some()) {
         return Err(JobError::ClipFrameInvalid);
     }
-    checked_ground(&image).map_err(|_| JobError::ClipFrameInvalid)?;
-    let mut pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
-    let mut ground = checked_ground(&pixels).map_err(|_| JobError::ClipFrameInvalid)?;
-    if let Some(baseline) = walk_baseline {
-        let delta = i64::from(baseline) - i64::from(ground);
-        if pixels
-            .enumerate_pixels()
-            .any(|(_, y, pixel)| pixel[3] >= FOREGROUND_ALPHA && i64::from(y) + delta <= 0)
-        {
-            return Err(JobError::ClipFrameInvalid);
-        }
-        if delta != 0 {
-            let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
-            imageops::replace(&mut aligned, &pixels, 0, delta);
-            pixels = aligned;
-            ground = baseline;
-        }
-    }
+    let pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
+    let placement = check_pose(&pixels).ok_or(JobError::ClipFrameInvalid)?;
+    let target = alignment.unwrap_or(placement);
+    let pixels = align_pose(pixels, placement, target).ok_or(JobError::ClipFrameInvalid)?;
+    let ground = target.ground_row;
     let reference_palette;
     let palette = match palette {
         Some(palette) => palette,
@@ -286,7 +307,7 @@ pub(crate) fn replacement_preview(
     let pixels = constrain_colors(DynamicImage::ImageRgba8(pixels), palette, cancellation)
         .map_err(|_| JobError::ArtifactUnavailable)?
         .into_rgba8();
-    let head_core = if walk_baseline.is_some() {
+    let head_core = if alignment.is_some() {
         head_core::preview(&pixels, reference, palette, ground, cancellation)?
     } else {
         None
@@ -322,8 +343,8 @@ fn decode(bytes: &[u8]) -> Result<RgbaImage, JobError> {
         .map_err(|_| JobError::ArtifactUnavailable)
 }
 
-fn checked_ground(image: &RgbaImage) -> Result<u32, JobError> {
-    let mut ground = None;
+fn bounds(image: &RgbaImage) -> Result<Option<(u32, u32)>, JobError> {
+    let mut rows = None;
     for (x, y, pixel) in image.enumerate_pixels() {
         if pixel[3] < FOREGROUND_ALPHA {
             continue;
@@ -331,9 +352,96 @@ fn checked_ground(image: &RgbaImage) -> Result<u32, JobError> {
         if x == 0 || y == 0 || x + 1 == image.width() || y + 1 == image.height() {
             return Err(JobError::ClipSheetInvalid);
         }
-        ground = Some(y);
+        rows = Some((rows.map_or(y, |(top, _)| top), y));
     }
-    ground.ok_or(JobError::ClipSheetInvalid)
+    Ok(rows)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    root_column: u32,
+    ground_row: u32,
+}
+
+fn check_pose(image: &RgbaImage) -> Option<Placement> {
+    let (top, ground_row) = bounds(image).ok()??;
+    if has_separate_silhouettes(image) {
+        return None;
+    }
+    // Use the middle of the torso band so a leading foot does not drag the
+    // horizontal root with it.
+    let height = ground_row - top;
+    let middle = (top + height * 3 / 8)..=(top + height * 5 / 8);
+    let mut columns = image.enumerate_pixels().filter_map(|(x, y, pixel)| {
+        (middle.contains(&y) && pixel[3] >= FOREGROUND_ALPHA).then_some(x)
+    });
+    let first = columns.next()?;
+    let (left, right) = columns.fold((first, first), |(left, right), x| {
+        (left.min(x), right.max(x))
+    });
+    Some(Placement {
+        root_column: u32::midpoint(left, right),
+        ground_row,
+    })
+}
+
+fn has_separate_silhouettes(image: &RgbaImage) -> bool {
+    let side = POSE_SIZE as usize;
+    let mut visible: Vec<_> = image
+        .pixels()
+        .map(|pixel| pixel[3] >= FOREGROUND_ALPHA)
+        .collect();
+    let mut largest = 0;
+    let mut second = 0;
+    let mut connected = Vec::new();
+    for start in 0..visible.len() {
+        if !std::mem::take(&mut visible[start]) {
+            continue;
+        }
+        connected.push(start);
+        let mut size = 0;
+        while let Some(index) = connected.pop() {
+            size += 1;
+            let (x, y) = (index % side, index / side);
+            // Boundary validation guarantees foreground cannot touch an edge.
+            for row in y - 1..=y + 1 {
+                for col in x - 1..=x + 1 {
+                    let neighbor = row * side + col;
+                    if std::mem::take(&mut visible[neighbor]) {
+                        connected.push(neighbor);
+                    }
+                }
+            }
+        }
+        if size > largest {
+            second = largest;
+            largest = size;
+        } else {
+            second = second.max(size);
+        }
+    }
+    // Ignore detached detail. Two substantial disconnected silhouettes are
+    // ambiguous even when both fit within the cell.
+    second >= 24 && second * 3 >= largest
+}
+
+fn align_pose(pixels: RgbaImage, from: Placement, to: Placement) -> Option<RgbaImage> {
+    let dx = i64::from(to.root_column) - i64::from(from.root_column);
+    let dy = i64::from(to.ground_row) - i64::from(from.ground_row);
+    if dx == 0 && dy == 0 {
+        return Some(pixels);
+    }
+    let interior = 1..i64::from(POSE_SIZE - 1);
+    if pixels.enumerate_pixels().any(|(x, y, pixel)| {
+        pixel[3] >= FOREGROUND_ALPHA
+            && (!interior.contains(&(i64::from(x) + dx))
+                || !interior.contains(&(i64::from(y) + dy)))
+    }) {
+        return None;
+    }
+    let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
+    imageops::replace(&mut aligned, &pixels, dx, dy);
+    Some(aligned)
 }
 
 pub(crate) fn colors_from_reference(reference: &ResolvedReference) -> Result<Palette, JobError> {

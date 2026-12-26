@@ -3976,6 +3976,99 @@ fn approved_entries_with_media<'a>(
 
 /// The entry with the Asset's current name. The approval record keeps the
 /// name it was approved with.
+pub(crate) struct MotionArtifact {
+    pub(crate) motion: crate::animations::Motion,
+    pub(crate) completed: bool,
+    pub(crate) reference: RevisionReference,
+    pub(crate) direction: Option<ArtDirection>,
+    pub(crate) candidate: Candidate,
+}
+
+pub(crate) fn motion_artifact(
+    project: &OwnedProject,
+    job_id: Uuid,
+    result_id: Uuid,
+) -> Result<MotionArtifact, ProjectError> {
+    let records = RecordLookup::disk(&project.project.folder);
+    let record = records.index(Some(&project.cancellation))?.get(result_id)?;
+    let ai = record
+        .generation
+        .as_ref()
+        .ok_or(ProjectError::RecordInvalid)?;
+    let motion = serde_json::from_value(
+        ai.requested_settings
+            .get("motion")
+            .ok_or(ProjectError::RecordInvalid)?
+            .clone(),
+    )
+    .map_err(record_error)?;
+    let [reference] = ai.references.as_slice() else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    if ai.job_id != job_id
+        || record.asset_id.is_some()
+        || record.target_size != crate::animations::Motion::SETTINGS.target_size
+        || !matches!(reference.role.as_str(), "character" | "reference")
+        || record.source_path != record.image_path
+        || record.source_sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let reference = RevisionReference {
+        asset_id: reference.asset_id.ok_or(ProjectError::RecordInvalid)?,
+        revision_id: reference.revision_id.ok_or(ProjectError::RecordInvalid)?,
+        source_id: reference.source_id,
+        sha256: reference.sha256.clone(),
+    };
+    let palette = match ai.requested_settings.get("palette") {
+        Some(value) if !value.is_null() => Some(
+            ai.requested_palette()
+                .filter(|palette| {
+                    !palette.id.is_nil()
+                        && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+                })
+                .ok_or(ProjectError::RecordInvalid)?,
+        ),
+        _ => None,
+    };
+    if ai
+        .requested_settings
+        .get("styleProfile")
+        .is_some_and(|value| !value.is_null())
+        || ai
+            .requested_settings
+            .get("paletteLock")
+            .is_some_and(|value| value.as_bool() != Some(false))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    validate_record_lineage(
+        &records,
+        &record,
+        &project.cancellation,
+        RecordMedia::Required,
+    )?;
+    Ok(MotionArtifact {
+        motion,
+        completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
+        reference,
+        direction: palette.map(|palette| ArtDirection {
+            profile: None,
+            palette: Some(palette),
+            palette_lock: false,
+        }),
+        candidate: result_metadata(&record),
+    })
+}
+
+impl AiGeneration {
+    fn completed_motion(&self) -> Option<crate::animations::Motion> {
+        (self.terminal_outcome().ok().flatten() == Some(TerminalOutcome::Completed))
+            .then_some(())?;
+        serde_json::from_value(self.requested_settings.get("motion")?.clone()).ok()
+    }
+}
+
 fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntry {
     let mut entry = record_entry(record);
     if let Some(revision) = &entry.approved_revision
@@ -3996,6 +4089,18 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         approved_revision: revision,
         approved_candidate_result_id: approved_candidate_result_id(record),
         result_id: record.result_id,
+        clip: record.generation.as_ref().and_then(|ai| {
+            let motion = ai.completed_motion()?;
+            (record.asset_id.is_none()
+                && matches!(
+                    motion,
+                    crate::animations::Motion::Walk | crate::animations::Motion::Custom
+                ))
+            .then(|| crate::animations::SavedClip {
+                job_id: ai.job_id,
+                title: ai.prompt.clone(),
+            })
+        }),
         source_id: record.source_id,
         record_path: record.image_path.with_extension("generation.json"),
         image_path: record.image_path.clone(),

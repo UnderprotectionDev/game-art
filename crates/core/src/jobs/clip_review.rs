@@ -4,25 +4,31 @@ use super::{
 use crate::{
     animations::{
         self, ApprovedReplacement, ClipPreview, ClipReviewAction, ClipReviewState, Motion,
-        ReplacementPreview, ReplacementResult, ReplacementTarget,
+        Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
     },
     generation::ResolvedReference,
-    storage::project_files,
+    storage::project_files::{self, MotionArtifact},
 };
 use std::collections::HashMap;
 use uuid::Uuid;
 
 struct ClipSource {
-    job: GenerationJob,
+    artifact: MotionArtifact,
     reference: ResolvedReference,
     clip: ClipPreview,
+    alignment: Option<Placement>,
+}
+
+fn latest_replacement(jobs: &[GenerationJob], target: ReplacementTarget) -> Option<&GenerationJob> {
+    jobs.iter()
+        .find(|job| job.request.motion == Some(Motion::Replacement(target)))
 }
 
 impl ProjectJobs<'_> {
     pub(super) fn validate_replacement_target(
         &self,
         target: ReplacementTarget,
-    ) -> Result<GenerationJob, JobError> {
+    ) -> Result<MotionArtifact, JobError> {
         if target.pose >= 4 {
             return Err(JobError::InvalidRequest);
         }
@@ -32,7 +38,7 @@ impl ProjectJobs<'_> {
             job_id: target.clip_job_id,
             result_id: target.clip_result_id,
         };
-        Ok(parent.extract_clip()?.job)
+        Ok(parent.extract_clip()?.artifact)
     }
 
     pub(super) fn check_replacement_queue(
@@ -71,11 +77,7 @@ impl ProjectJobs<'_> {
         job_id: Uuid,
     ) -> Result<(), JobError> {
         let jobs = self.jobs.journal.list(&self.project.project)?.jobs;
-        if jobs
-            .iter()
-            .find(|job| job.request.motion == Some(Motion::Replacement(target)))
-            .is_some_and(|job| job.id == job_id)
-        {
+        if latest_replacement(&jobs, target).is_some_and(|job| job.id == job_id) {
             Ok(())
         } else {
             Err(JobError::RetryNotEligible)
@@ -114,6 +116,11 @@ impl CandidatePreview {
             let mut state = self.clip_review_state()?;
             match action {
                 ClipReviewAction::SetKeyframe { pose, selected } => {
+                    if !source.clip.poses.get(pose).is_some_and(Option::is_some)
+                        && state.replacements.get(pose).is_none_or(Option::is_none)
+                    {
+                        return Err(JobError::InvalidRequest);
+                    }
                     *state
                         .keyframes
                         .get_mut(pose)
@@ -140,10 +147,14 @@ impl CandidatePreview {
                     if *current != Some(reviewed) && expected != previous_result_id {
                         return Err(JobError::InvalidRequest);
                     }
+                    if *current != Some(reviewed) {
+                        self.ensure_current_candidate(result, replacement.pose)?;
+                    }
                     *current = Some(reviewed);
                 }
                 ClipReviewAction::RejectReplacement { result } => {
                     let (target, _) = self.replacement_candidate(&source, result)?;
+                    self.ensure_current_candidate(result, target.pose)?;
                     let rejected = state
                         .rejected
                         .get_mut(target.pose)
@@ -168,6 +179,31 @@ impl CandidatePreview {
             .map_err(|_| JobError::ArtifactUnavailable)
     }
 
+    fn ensure_current_candidate(
+        &self,
+        result: ReplacementResult,
+        pose: usize,
+    ) -> Result<(), JobError> {
+        let target = ReplacementTarget {
+            clip_job_id: self.job_id,
+            clip_result_id: self.result_id,
+            pose,
+        };
+        let jobs = self.journal.list(&self.project.project)?.jobs;
+        if latest_replacement(&jobs, target)
+            .filter(|job| job.id == result.job_id)
+            .and_then(|job| job.slots.first())
+            .filter(|slot| slot.status() == SlotStatus::Succeeded)
+            .and_then(|slot| slot.attempts.last())
+            .and_then(|attempt| attempt.candidate.as_ref())
+            .is_some_and(|candidate| candidate.result_id == result.result_id)
+        {
+            Ok(())
+        } else {
+            Err(JobError::InvalidRequest)
+        }
+    }
+
     fn apply_clip_state(
         &self,
         source: &mut ClipSource,
@@ -179,7 +215,7 @@ impl CandidatePreview {
                 if replacement.pose != index {
                     return Err(JobError::ArtifactUnavailable);
                 }
-                source.clip.poses[index] = replacement.choose(applied.choice)?;
+                source.clip.poses[index] = Some(replacement.choose(applied.choice)?);
                 source.clip.applied_results[index] = Some(applied.result);
             }
         }
@@ -193,32 +229,22 @@ impl CandidatePreview {
         source: &ClipSource,
         result: ReplacementResult,
     ) -> Result<(ReplacementTarget, Candidate), JobError> {
-        let preview = Self {
-            project: self.project.clone(),
-            journal: self.journal.clone(),
-            job_id: result.job_id,
-            result_id: result.result_id,
-        };
-        let (job, candidate) = preview.verified_candidate()?;
-        let Some(Motion::Replacement(target)) = job.request.motion else {
+        let artifact =
+            project_files::motion_artifact(&self.project, result.job_id, result.result_id)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+        let Motion::Replacement(target) = artifact.motion else {
             return Err(JobError::InvalidRequest);
         };
-        if target.clip_job_id != self.job_id
+        if !artifact.completed
+            || target.clip_job_id != self.job_id
             || target.clip_result_id != self.result_id
-            || job.reference != source.job.reference
-            || job.art_direction != source.job.art_direction
-            || !job.slots.first().is_some_and(|slot| {
-                slot.status() == SlotStatus::Succeeded
-                    && slot
-                        .attempts
-                        .last()
-                        .and_then(|attempt| attempt.candidate.as_ref())
-                        == Some(&candidate)
-            })
+            || target.pose >= source.clip.poses.len()
+            || artifact.reference != source.artifact.reference
+            || artifact.direction != source.artifact.direction
         {
             return Err(JobError::InvalidRequest);
         }
-        Ok((target, candidate))
+        Ok((target, artifact.candidate))
     }
 
     fn replacement(
@@ -227,11 +253,6 @@ impl CandidatePreview {
         result: ReplacementResult,
     ) -> Result<ReplacementPreview, JobError> {
         let (target, candidate) = self.replacement_candidate(source, result)?;
-        let previous = source
-            .clip
-            .poses
-            .get(target.pose)
-            .ok_or(JobError::InvalidRequest)?;
         let bytes =
             project_files::read_verified_candidate_png(&self.project.project.folder, &candidate)
                 .map_err(|_| JobError::ArtifactUnavailable)?;
@@ -239,47 +260,52 @@ impl CandidatePreview {
             &bytes,
             &source.reference,
             source
-                .job
-                .art_direction
+                .artifact
+                .direction
                 .as_ref()
                 .and_then(|direction| direction.palette.as_ref()),
             target.pose,
-            (source.job.request.motion == Some(Motion::Walk)).then_some(previous.ground_row),
+            source.alignment,
             &self.project.cancellation,
         )
     }
 
     fn extract_clip(&self) -> Result<ClipSource, JobError> {
-        let (job, candidate) = self.verified_candidate()?;
-        let motion = match job.request.motion {
-            Some(motion @ (Motion::Walk | Motion::Custom)) => motion,
+        let artifact = project_files::motion_artifact(&self.project, self.job_id, self.result_id)
+            .map_err(|_| JobError::ArtifactUnavailable)?;
+        // A PNG that arrives before its Turn finishes is still a live Job result.
+        if !artifact.completed {
+            self.verified_candidate()?;
+        }
+        let motion = match artifact.motion {
+            motion @ (Motion::Walk | Motion::Custom) => motion,
             _ => return Err(JobError::InvalidRequest),
         };
-        let expected = job
-            .reference
-            .as_ref()
-            .ok_or(JobError::ArtifactUnavailable)?;
+        let expected = &artifact.reference;
         let project = &self.project.project;
         let reference = project_files::resolve_reference(project, expected.revision_id)
             .map_err(|_| JobError::ArtifactUnavailable)?;
         if &reference.identity != expected {
             return Err(JobError::ArtifactUnavailable);
         }
-        let sheet = project_files::read_verified_candidate_png(&project.folder, &candidate)
-            .map_err(|_| JobError::ArtifactUnavailable)?;
-        let clip = animations::extract_clip(
+        let sheet =
+            project_files::read_verified_candidate_png(&project.folder, &artifact.candidate)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+        let (clip, alignment) = animations::extract_clip(
             &sheet,
             &reference,
-            job.art_direction
+            artifact
+                .direction
                 .as_ref()
                 .and_then(|direction| direction.palette.as_ref()),
             motion,
             &self.project.cancellation,
         )?;
         Ok(ClipSource {
-            job,
+            artifact,
             reference,
             clip,
+            alignment,
         })
     }
 }

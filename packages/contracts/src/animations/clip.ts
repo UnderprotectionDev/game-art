@@ -64,10 +64,15 @@ export const clipReviewEditInputSchema = z.strictObject({
 export type ClipReviewEditInput = z.infer<typeof clipReviewEditInputSchema>;
 
 const groundRow = z.number().int().min(1).max(62);
-function clipPreviewWith<Png extends z.ZodType>(png: Png) {
-  const frame = z.strictObject({ png, groundRow });
+const frameMetadata = z.strictObject({ groundRow });
+const png = z.string().startsWith("data:image/png;base64,");
+function clipPreviewWith<Frame extends z.ZodType<{ groundRow: number }>>(
+  frame: Frame
+) {
   return z.strictObject({
-    poses: z.array(frame).length(4),
+    poses: z.array(frame.nullable()).length(4),
+    referenceRevisionId: z.uuid(),
+    paletteId: z.uuid().nullable(),
     playbackCells: z.array(pose).length(8),
     keyframes: z.array(z.boolean()).length(4),
     appliedResults: z.array(replacementResult.nullable()).length(4),
@@ -88,11 +93,13 @@ function clipPreviewWith<Png extends z.ZodType>(png: Png) {
   });
 }
 
-export const clipPreviewSchema = clipPreviewWith(
-  z.string().startsWith("data:image/png;base64,")
-);
+function previewFrame() {
+  return frameMetadata.extend({ png });
+}
+
+export const clipPreviewSchema = clipPreviewWith(previewFrame()).extend({
+  sheet: png,
+});
 export type ClipPreview = z.infer<typeof clipPreviewSchema>;
 
-export const nativeClipPreviewSchema = clipPreviewWith(
-  z.array(z.number().int().min(0).max(255)).min(1)
-);
+export const nativeClipPreviewSchema = clipPreviewWith(frameMetadata);

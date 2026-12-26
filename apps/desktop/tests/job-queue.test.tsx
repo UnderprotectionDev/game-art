@@ -225,13 +225,15 @@ describe("Job Queue", () => {
 
   it("reviews a saved motion candidate offline and inspects a pose by keyboard", async () => {
     onlineManager.setOnline(false);
-    const job = jobSchema.parse({ ...examples.job, request: motion.request });
     const clip: ClipPreview = {
       poses: [0, 1, 2, 3].map((index) => ({
         png: `data:image/png;base64,pose${index + 1}`,
         groundRow: 54,
       })),
       playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
+      sheet: "data:image/png;base64,sheet",
+      referenceRevisionId: motion.request.referenceRevisionId,
+      paletteId: null,
       keyframes: [false, false, false, false],
       appliedResults: [null, null, null, null],
       rejectedResults: [null, null, null, null],
@@ -248,15 +250,29 @@ describe("Job Queue", () => {
       });
     renderJobs(
       {
-        list: async () => await Promise.resolve([job]),
         clipPreview,
         editClipReview,
       },
       motion.request.projectId,
       verifiedDiagnosis,
       emptyEditing,
-      { reviewRequest: { jobId: job.id, mode: "review" } }
+      {
+        generationRecords: [
+          {
+            resultId: motion.previewInput.resultId,
+            sourceId: motion.previewInput.resultId,
+            imagePath: "assets/clip/source.png",
+            recordPath: "assets/clip/source.generation.json",
+            clip: { jobId: motion.previewInput.jobId, title: "Walk" },
+          },
+        ],
+      }
     );
+    const saved = screen.getByRole("button", {
+      name: "Review saved clip Walk",
+    });
+    saved.focus();
+    await userEvent.keyboard("{Enter}");
     const candidate = await screen.findByRole("region", {
       name: "Clip candidate review",
     });

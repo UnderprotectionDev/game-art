@@ -71,6 +71,8 @@ pub enum DamageReason {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GenerationRecordEntry {
     pub result_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<crate::animations::SavedClip>,
     pub source_id: Uuid,
     pub image_path: PathBuf,
     pub record_path: PathBuf,

@@ -150,6 +150,14 @@ impl ProjectJobs<'_> {
         if !job.can_retry_settings() || !job.edit_source_is_active(project)? {
             return Err(JobError::RetryNotEligible);
         }
+        if let Some(Motion::Replacement(target)) = job.request.motion {
+            let parent = self.validate_replacement_target(target)?;
+            if job.reference.as_ref() != Some(&parent.reference)
+                || job.art_direction != parent.direction
+            {
+                return Err(JobError::RetryNotEligible);
+            }
+        }
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;

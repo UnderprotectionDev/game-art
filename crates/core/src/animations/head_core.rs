@@ -1,4 +1,3 @@
-//! Fixed-view profile established by the 22.03 approved-knight experiment.
 use super::*;
 
 const KNIGHT_SHA256: &str = "df3c2d652594b5c0cc3756a99cd20c101a859483fd5881abf5ea04ebcc515d46";
@@ -45,15 +44,14 @@ fn fit(pose: &RgbaImage, mask: &RgbaImage, rows: std::ops::Range<u32>) -> Option
     for top in rows.filter(|top| top + mask.height() < pose.height()) {
         for left in 1..pose.width() - mask.width() {
             let mut matching = 0;
-            let compatible = visible.iter().all(|&(x, y, pixel)| {
+            let contained_in_silhouette = visible.iter().all(|&(x, y, pixel)| {
                 let existing = pose.get_pixel(left + x, top + y);
                 matching += usize::from(existing.0[..3] == pixel.0[..3]);
                 existing[3] >= FOREGROUND_ALPHA
             });
-            // Require silhouette containment and a nearby color match before
-            // suggesting a placement. The user still reviews facing and fit.
-            if compatible
-                && matching * 3 >= visible.len()
+            let one_third_of_colors_match = matching * 3 >= visible.len();
+            if contained_in_silhouette
+                && one_third_of_colors_match
                 && best.is_none_or(|(score, _, _)| matching > score)
             {
                 best = Some((matching, left, top));

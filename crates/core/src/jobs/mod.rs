@@ -492,7 +492,6 @@ impl AttemptRequest {
         if let Some(motion) = self.motion {
             prompt.push_str("\n\n");
             if let Motion::Replacement(target) = motion {
-                // The public request is checked against the parent clip before admission.
                 prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
             } else {
                 prompt.push_str(animations::SHEET_DIRECTION);
@@ -763,12 +762,17 @@ impl ProjectJobs<'_> {
         let (art_direction, reference) = match input.motion {
             Some(Motion::Replacement(target)) => {
                 let parent = self.validate_replacement_target(target)?;
-                if input.reference_revision_id != parent.request.reference_revision_id
-                    || input.palette_id != parent.request.palette_id
+                if input.reference_revision_id != Some(parent.reference.revision_id)
+                    || input.palette_id
+                        != parent
+                            .direction
+                            .as_ref()
+                            .and_then(|direction| direction.palette.as_ref())
+                            .map(|palette| palette.id)
                 {
                     return Err(JobError::InvalidRequest);
                 }
-                (parent.art_direction, parent.reference)
+                (parent.direction, Some(parent.reference))
             }
             _ => ArtDirection::resolve(&project.project, &input)?,
         };

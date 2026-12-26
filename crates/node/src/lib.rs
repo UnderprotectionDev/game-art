@@ -535,9 +535,15 @@ pub struct ClipPreview {
     action: Option<gameartcraft_core::animations::ClipReviewAction>,
 }
 
+#[napi(object)]
+pub struct NativeClipPreview {
+    pub metadata: String,
+    pub pngs: Vec<napi::bindgen_prelude::Buffer>,
+}
+
 impl Task for ClipPreview {
     type Output = std::result::Result<gameartcraft_core::animations::ClipPreview, JobError>;
-    type JsValue = String;
+    type JsValue = NativeClipPreview;
 
     fn compute(&mut self) -> Result<Self::Output> {
         let input = &self.input;
@@ -555,9 +561,28 @@ impl Task for ClipPreview {
         }))
     }
 
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
-        serde_json::to_string(&output)
-            .map_err(|_| Error::from_reason("Clip preview encoding failed"))
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip preview encoding failed"))?;
+        let mut pngs = Vec::new();
+        if let Ok(clip) = output {
+            pngs.push(display_png(clip.sheet));
+            let replacement = clip.replacement.into_iter().flat_map(|replacement| {
+                let variants = replacement
+                    .head_core
+                    .into_iter()
+                    .flat_map(|core| [core.full, core.scaled, core.partial].into_iter().flatten());
+                std::iter::once(replacement.generated).chain(variants)
+            });
+            pngs.extend(
+                clip.poses
+                    .into_iter()
+                    .flatten()
+                    .chain(replacement)
+                    .map(|pose| display_png(pose.png)),
+            );
+        }
+        Ok(NativeClipPreview { metadata, pngs })
     }
 }
 

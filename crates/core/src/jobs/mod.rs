@@ -1,6 +1,7 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
 mod art_direction;
+mod clip_review;
 pub use art_direction::ArtDirection;
 mod usage_limit;
 pub use crate::storage::job_journal::JournalFault;
@@ -8,7 +9,7 @@ use usage_limit::UsageLimitGate;
 pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
-    animations::{self, ClipPreview, Motion},
+    animations::{self, Motion},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{job_journal::JobJournal, project_files},
@@ -59,6 +60,11 @@ pub struct StartJob {
 
 impl StartJob {
     fn valid_motion_intent(&self) -> bool {
+        if let Some(Motion::Replacement(target)) = self.motion
+            && (target.pose >= 4 || target.clip_job_id.is_nil() || target.clip_result_id.is_nil())
+        {
+            return false;
+        }
         self.motion.is_none()
             || (self.reference_revision_id.is_some()
                 && self.edit_revision_id.is_none()
@@ -91,6 +97,8 @@ pub enum JobError {
     ArtifactUnavailable,
     #[error("The sheet has an empty, clipped or overlapping pose, or does not fit a 2 by 2 grid")]
     ClipSheetInvalid,
+    #[error("The replacement needs one complete, unclipped pose on a square transparent canvas")]
+    ClipFrameInvalid,
     #[error("Choose a project Palette for this approved Revision")]
     ClipPaletteRequired,
     #[error("The generation provider is not available")]
@@ -483,8 +491,13 @@ impl AttemptRequest {
         let mut prompt = prefix;
         if let Some(motion) = self.motion {
             prompt.push_str("\n\n");
-            prompt.push_str(animations::SHEET_DIRECTION);
-            prompt.push(' ');
+            if let Motion::Replacement(target) = motion {
+                // The public request is checked against the parent clip before admission.
+                prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
+            } else {
+                prompt.push_str(animations::SHEET_DIRECTION);
+                prompt.push(' ');
+            }
             prompt.push_str(motion.direction());
         } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
@@ -747,7 +760,18 @@ impl ProjectJobs<'_> {
         if !input.valid_motion_intent() {
             return Err(JobError::InvalidRequest);
         }
-        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
+        let (art_direction, reference) = match input.motion {
+            Some(Motion::Replacement(target)) => {
+                let parent = self.validate_replacement_target(target)?;
+                if input.reference_revision_id != parent.request.reference_revision_id
+                    || input.palette_id != parent.request.palette_id
+                {
+                    return Err(JobError::InvalidRequest);
+                }
+                (parent.art_direction, parent.reference)
+            }
+            _ => ArtDirection::resolve(&project.project, &input)?,
+        };
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -769,6 +793,9 @@ impl ProjectJobs<'_> {
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
         let mut entries = self.lock_entries()?;
+        if let Some(Motion::Replacement(target)) = job.request.motion {
+            self.check_replacement_queue(target, job.request.request_id, &entries)?;
+        }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
         if inserted {
             self.jobs
@@ -874,31 +901,6 @@ impl CandidatePreview {
 
     pub fn original(self) -> Result<Vec<u8>, JobError> {
         self.preview(true)
-    }
-
-    pub fn clip(self) -> Result<ClipPreview, JobError> {
-        self.while_open(|| {
-            let (job, candidate) = self.verified_candidate()?;
-            let motion = job.request.motion.ok_or(JobError::InvalidRequest)?;
-            let expected = job.reference.ok_or(JobError::ArtifactUnavailable)?;
-            let project = &self.project.project;
-            let reference = project_files::resolve_reference(project, expected.revision_id)
-                .map_err(|_| JobError::ArtifactUnavailable)?;
-            if reference.identity != expected {
-                return Err(JobError::ArtifactUnavailable);
-            }
-            let sheet = project_files::read_verified_candidate_png(&project.folder, &candidate)
-                .map_err(|_| JobError::ArtifactUnavailable)?;
-            animations::extract_clip(
-                &sheet,
-                &reference,
-                job.art_direction
-                    .as_ref()
-                    .and_then(|direction| direction.palette.as_ref()),
-                motion,
-                &self.project.cancellation,
-            )
-        })
     }
 
     fn preview(self, original: bool) -> Result<Vec<u8>, JobError> {

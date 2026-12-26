@@ -67,7 +67,7 @@ export type Draft = Omit<
   editDirection: DirectionDraft;
   editSettingsFor?: string;
   editPrompt: string;
-  motion: NonNullable<StartJob["motion"]>;
+  motion: Extract<StartJob["motion"], string>;
   motionPrompt: string;
   motionPaletteId?: string;
 };
@@ -154,6 +154,9 @@ export function draftFromRequest(
   draft: Draft,
   request: GenerationJob["request"]
 ): Draft {
+  if (typeof request.motion === "object") {
+    return draft;
+  }
   if (request.motion) {
     return {
       ...draft,
@@ -384,7 +387,7 @@ export function useGenerationForm({
       networkMode: "always",
       retry: false,
       onSuccess: (job) => {
-        if (job.request.motion) {
+        if (job.request.motion !== undefined) {
           queries.setQueryData<GenerationJob[]>(listKey, (current = []) =>
             current.some(({ id }) => id === job.id)
               ? current

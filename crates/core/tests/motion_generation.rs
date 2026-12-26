@@ -1,9 +1,11 @@
 use gameartcraft_core::{
-    animations::Motion,
-    generation::{GenerationSettings, Grid, TargetSize},
+    animations::{
+        ClipReviewAction, Motion, ReplacementChoice, ReplacementResult, ReplacementTarget,
+    },
+    generation::{GenerationSettings, Grid, TargetSize, providers::codex::Connection},
     jobs::{
-        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, SlotStatus, StartJob,
-        TerminalOutcome,
+        AttemptRequest, GenerationJob, GenerationProvider, JobError, Jobs, ProviderEvent,
+        RetrySlot, SlotStatus, StartJob, TerminalOutcome,
     },
     projects::Projects,
 };
@@ -11,6 +13,7 @@ use std::{
     collections::BTreeSet,
     fs,
     path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -21,6 +24,22 @@ const KNIGHT: &[u8] = include_bytes!("fixtures/approved-knight/assets/knight/rev
 const SHEET: &[u8] = include_bytes!("fixtures/animation-strategy/sheet.png");
 
 fn wait_for_candidate(jobs: &Jobs, projects: &Projects, job_id: Uuid) -> Uuid {
+    wait_for_status(jobs, projects, job_id, SlotStatus::Succeeded).slots[0]
+        .attempts
+        .last()
+        .unwrap()
+        .candidate
+        .as_ref()
+        .unwrap()
+        .result_id
+}
+
+fn wait_for_status(
+    jobs: &Jobs,
+    projects: &Projects,
+    job_id: Uuid,
+    expected: SlotStatus,
+) -> GenerationJob {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let current = jobs
@@ -30,17 +49,34 @@ fn wait_for_candidate(jobs: &Jobs, projects: &Projects, job_id: Uuid) -> Uuid {
             .find(|entry| entry.id == job_id)
             .unwrap();
         let slot = &current.slots[0];
-        if slot.status() == SlotStatus::Succeeded {
-            return slot.attempts[0].candidate.as_ref().unwrap().result_id;
+        if slot.status() == expected {
+            return current;
         }
         assert!(Instant::now() < deadline, "{current:?}");
         thread::sleep(Duration::from_millis(10));
     }
 }
 
+fn approved_knight_project(folder: &std::path::Path) {
+    let knight = folder.join("assets/knight");
+    fs::create_dir_all(&knight).unwrap();
+    fs::write(
+        folder.join("gameartcraft.json"),
+        include_bytes!("fixtures/approved-knight/gameartcraft.json"),
+    )
+    .unwrap();
+    fs::write(knight.join("revision.png"), KNIGHT).unwrap();
+    fs::write(
+        knight.join("revision.generation.json"),
+        include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
+    )
+    .unwrap();
+}
+
 struct Provider {
     root: PathBuf,
     requests: Mutex<Vec<String>>,
+    unknown_next: AtomicBool,
 }
 
 impl GenerationProvider for Provider {
@@ -61,6 +97,9 @@ impl GenerationProvider for Provider {
             artifact_root: self.root.clone(),
             binary_version: "fixture".into(),
         });
+        if self.unknown_next.swap(false, Ordering::SeqCst) {
+            return TerminalOutcome::Unknown;
+        }
         observe(ProviderEvent::ImageStarted {
             thread_id: "thread".into(),
             turn_id: "turn".into(),
@@ -82,18 +121,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     let knight = folder.join("assets/knight");
-    fs::create_dir_all(&knight).unwrap();
-    fs::write(
-        folder.join("gameartcraft.json"),
-        include_bytes!("fixtures/approved-knight/gameartcraft.json"),
-    )
-    .unwrap();
-    fs::write(knight.join("revision.png"), KNIGHT).unwrap();
-    fs::write(
-        knight.join("revision.generation.json"),
-        include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
-    )
-    .unwrap();
+    approved_knight_project(&folder);
     let mut projects = Projects::default();
     let project = projects.open(&folder).unwrap();
     let revision = project.generation_records[0]
@@ -103,6 +131,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     let provider = Arc::new(Provider {
         root: root.path().join("provider"),
         requests: Mutex::new(vec![]),
+        unknown_next: AtomicBool::new(false),
     });
     fs::create_dir(&provider.root).unwrap();
     fs::write(provider.root.join("image.png"), SHEET).unwrap();
@@ -189,6 +218,189 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     assert!(requests[1].contains("Raise the shield"));
     drop(requests);
 
+    let (parent_job, parent_result, _) = candidates[0];
+    let preview = || {
+        jobs.prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &parent_job.to_string(),
+            &parent_result.to_string(),
+        )
+        .unwrap()
+    };
+    let original = preview().clip().unwrap();
+    fs::write(
+        provider.root.join("image.png"),
+        include_bytes!("fixtures/animation-strategy/sheet-replacement.png"),
+    )
+    .unwrap();
+    let mut input = jobs
+        .list(&projects)
+        .unwrap()
+        .into_iter()
+        .find(|job| job.id == parent_job)
+        .unwrap()
+        .request;
+    input.request_id = Uuid::new_v4();
+    input.motion = Some(Motion::Replacement(ReplacementTarget {
+        clip_job_id: parent_job,
+        clip_result_id: parent_result,
+        pose: 1,
+    }));
+    input.prompt = "Keep the left leg planted and lower the shield slightly".into();
+    let replacement_job = jobs
+        .start(&projects, input.clone(), provider.clone())
+        .unwrap();
+    assert_eq!(
+        jobs.start(&projects, input, provider.clone()).unwrap().id,
+        replacement_job.id
+    );
+    let result = ReplacementResult {
+        job_id: replacement_job.id,
+        result_id: wait_for_candidate(&jobs, &projects, replacement_job.id),
+    };
+    let requests = provider.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[2].contains("pose 2"));
+    assert!(!requests[2].contains("2 by 2"));
+    drop(requests);
+    let pending = preview().clip_with_replacement(Some(result)).unwrap();
+    let rgba = |png: &[u8]| image::load_from_memory(png).unwrap().into_rgba8();
+    assert_eq!(rgba(&pending.poses[1].png), rgba(&original.poses[1].png));
+    let proposed = pending.replacement.unwrap().generated;
+    assert_ne!(rgba(&proposed.png), rgba(&original.poses[1].png));
+    let approval = |identity_approved, pose_approved| ClipReviewAction::ApplyReplacement {
+        result,
+        previous_result_id: parent_result,
+        choice: ReplacementChoice::Generated,
+        identity_approved,
+        pose_approved,
+    };
+    assert_eq!(
+        preview().edit_clip(approval(true, false)).unwrap_err(),
+        JobError::InvalidRequest
+    );
+    assert_eq!(
+        preview().edit_clip(approval(false, true)).unwrap_err(),
+        JobError::InvalidRequest
+    );
+    let applied = preview().edit_clip(approval(true, true)).unwrap();
+    assert_eq!(applied.playback_cells, original.playback_cells);
+    for pose in [0, 2, 3] {
+        assert_eq!(
+            rgba(&applied.poses[pose].png),
+            rgba(&original.poses[pose].png)
+        );
+    }
+    assert_eq!(rgba(&applied.poses[1].png), rgba(&proposed.png));
+    assert_eq!(
+        preview()
+            .edit_clip(approval(true, true))
+            .unwrap()
+            .applied_results[1],
+        Some(result)
+    );
+
+    // An ambiguous attempt is surfaced in Jobs. Only retrying its durable
+    // Attempt ID may submit a second provider request for that pose.
+    let mut retry_input = replacement_job.request.clone();
+    retry_input.request_id = Uuid::new_v4();
+    retry_input.prompt = "Place the foot farther forward".into();
+    retry_input.motion = Some(Motion::Replacement(ReplacementTarget {
+        clip_job_id: parent_job,
+        clip_result_id: parent_result,
+        pose: 3,
+    }));
+    provider.unknown_next.store(true, Ordering::SeqCst);
+    let retry_job = jobs
+        .start(&projects, retry_input.clone(), provider.clone())
+        .unwrap();
+    let unknown = wait_for_status(&jobs, &projects, retry_job.id, SlotStatus::Unknown);
+    assert_eq!(
+        jobs.start(&projects, retry_input.clone(), provider.clone())
+            .unwrap()
+            .id,
+        unknown.id
+    );
+    assert_eq!(
+        jobs.start(
+            &projects,
+            StartJob {
+                request_id: Uuid::new_v4(),
+                ..retry_input
+            },
+            provider.clone()
+        )
+        .unwrap_err(),
+        JobError::InvalidRequest
+    );
+    assert_eq!(provider.requests.lock().unwrap().len(), 4);
+    let retry = RetrySlot {
+        project_id: project.id,
+        job_id: unknown.id,
+        slot_id: unknown.slots[0].id,
+        attempt_id: unknown.slots[0].attempts[0].id,
+    };
+    // Place the canonical head on an intact pose to exercise a compatible
+    // preview alongside the captured replacement with unknown geometry.
+    let reference = rgba(KNIGHT);
+    let head = image::imageops::crop_imm(&reference, 11, 1, 11, 14).to_image();
+    let head = image::imageops::resize(&head, 22, 28, image::imageops::FilterType::Nearest);
+    let mut aligned = rgba(&original.poses[3].png);
+    for (x, y, pixel) in aligned.enumerate_pixels_mut() {
+        if y < 35 {
+            *pixel = if (20..42).contains(&x) && (7..35).contains(&y) {
+                *head.get_pixel(x - 20, y - 7)
+            } else {
+                image::Rgba([0; 4])
+            };
+        }
+    }
+    aligned.save(provider.root.join("image.png")).unwrap();
+    jobs.retry(&projects, retry, provider.clone()).unwrap();
+    let retried = wait_for_status(&jobs, &projects, retry_job.id, SlotStatus::Succeeded);
+    assert_eq!(
+        jobs.retry(&projects, retry, provider.clone()).unwrap_err(),
+        JobError::RetryNotEligible
+    );
+    assert_eq!(provider.requests.lock().unwrap().len(), 5);
+    let rejected = ReplacementResult {
+        job_id: retry_job.id,
+        result_id: retried.slots[0].attempts[1]
+            .candidate
+            .as_ref()
+            .unwrap()
+            .result_id,
+    };
+    let unlocked = preview().clip_with_replacement(Some(rejected)).unwrap();
+    assert!(
+        unlocked
+            .replacement
+            .unwrap()
+            .head_core
+            .unwrap()
+            .full
+            .is_some()
+    );
+    assert_eq!(rgba(&unlocked.poses[3].png), rgba(&original.poses[3].png));
+    let kept = preview()
+        .edit_clip(ClipReviewAction::RejectReplacement { result: rejected })
+        .unwrap();
+    assert_eq!(kept.rejected_results[3], Some(rejected));
+    assert_eq!(rgba(&kept.poses[3].png), rgba(&original.poses[3].png));
+    assert_eq!(
+        preview()
+            .edit_clip(ClipReviewAction::ApplyReplacement {
+                result: rejected,
+                previous_result_id: parent_result,
+                choice: ReplacementChoice::FullHeadCore,
+                identity_approved: true,
+                pose_approved: true,
+            })
+            .unwrap_err(),
+        JobError::InvalidRequest,
+    );
+
     let mut clipped = image::load_from_memory(SHEET).unwrap().into_rgba8();
     let boundary = clipped.width() / 2;
     clipped.put_pixel(boundary, boundary / 2, image::Rgba([0, 0, 0, 255]));
@@ -210,10 +422,41 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         )
         .unwrap();
     assert_eq!(preview.clip().unwrap_err(), JobError::ClipSheetInvalid);
+    let (job, candidate, first_pose) = &candidates[0];
+    let preview = jobs
+        .prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &job.to_string(),
+            &candidate.to_string(),
+        )
+        .unwrap();
+    assert_eq!(
+        preview
+            .edit_clip(ClipReviewAction::SetKeyframe {
+                pose: 4,
+                selected: true
+            })
+            .unwrap_err(),
+        JobError::InvalidRequest
+    );
+    let preview = jobs
+        .prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &job.to_string(),
+            &candidate.to_string(),
+        )
+        .unwrap();
+    preview
+        .edit_clip(ClipReviewAction::SetKeyframe {
+            pose: 2,
+            selected: true,
+        })
+        .unwrap();
     jobs.close_project_session(&mut projects, Duration::from_secs(5))
         .unwrap();
     jobs.open_project(&mut projects, &folder).unwrap();
-    let (job, candidate, first_pose) = &candidates[0];
     let reopened_clip = jobs
         .prepare_preview(
             &projects,
@@ -225,5 +468,124 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .clip()
         .unwrap();
     assert_eq!(&reopened_clip.poses[0].png, first_pose);
+    assert_eq!(reopened_clip.keyframes, [false, false, true, false]);
+    assert_eq!(rgba(&reopened_clip.poses[1].png), rgba(&proposed.png));
     assert_eq!(fs::read(knight.join("revision.png")).unwrap(), KNIGHT);
+}
+
+#[test]
+#[ignore = "explicit local App-server verification, one live replacement request"]
+fn capture_real_targeted_replacement() {
+    assert_eq!(
+        std::env::var("GAC_TEST_REAL_GENERATION").as_deref(),
+        Ok("1")
+    );
+    let executable = PathBuf::from(std::env::var_os("GAC_TEST_CODEX").expect("Select Codex CLI"));
+    let output = PathBuf::from(std::env::var_os("GAC_ANIMATION_OUTPUT").expect("Select output"));
+    fs::create_dir(&output).expect("Use a fresh output directory");
+    let connection = Connection::default();
+    let diagnosis = connection.diagnose(Some(&executable)).unwrap();
+    eprintln!(
+        "Codex {:?}, status {:?}",
+        diagnosis.version, diagnosis.status
+    );
+    let real = connection
+        .provider()
+        .expect("No eligible App-server session");
+    let folder = output.join("project");
+    approved_knight_project(&folder);
+    let provider = Arc::new(Provider {
+        root: output.join("replay"),
+        requests: Mutex::new(vec![]),
+        unknown_next: AtomicBool::new(false),
+    });
+    fs::create_dir(&provider.root).unwrap();
+    fs::write(provider.root.join("image.png"), SHEET).unwrap();
+    let jobs = Jobs::new(&output.join("jobs.sqlite3")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.open(&folder).unwrap();
+    let example: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/motion-generation.json"
+    ))
+    .unwrap();
+    let mut input: StartJob = serde_json::from_value(example["request"].clone()).unwrap();
+    input.project_id = project.id;
+    let sheet_job = jobs.start(&projects, input.clone(), provider).unwrap();
+    let sheet_result = wait_for_candidate(&jobs, &projects, sheet_job.id);
+    let preview = || {
+        jobs.prepare_preview(
+            &projects,
+            &project.id.to_string(),
+            &sheet_job.id.to_string(),
+            &sheet_result.to_string(),
+        )
+        .unwrap()
+    };
+    let before = preview().clip().unwrap();
+    for (index, pose) in before.poses.iter().enumerate() {
+        fs::write(output.join(format!("before-{}.png", index + 1)), &pose.png).unwrap();
+    }
+    input.request_id = Uuid::new_v4();
+    input.motion = Some(Motion::Replacement(ReplacementTarget {
+        clip_job_id: sheet_job.id,
+        clip_result_id: sheet_result,
+        pose: 1,
+    }));
+    input.prompt = "Left leg planted in a walk passing pose. The right knee passes forward; lower the shield slightly so both feet are readable. Match the exact knight. Place the knight near the center with transparent margins on every side and keep the full plume, weapon and feet inside the square.".into();
+    let replacement = jobs.start(&projects, input, real).unwrap();
+    eprintln!("Replacement job {} queued. Do not resend.", replacement.id);
+    let deadline = Instant::now() + Duration::from_secs(660);
+    let finished = loop {
+        let current = jobs
+            .list(&projects)
+            .unwrap()
+            .into_iter()
+            .find(|job| job.id == replacement.id)
+            .unwrap();
+        if !matches!(
+            current.slots[0].status(),
+            SlotStatus::Waiting | SlotStatus::Running | SlotStatus::CandidateAwaitingTurn
+        ) {
+            break current;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Replacement timed out. Do not resend."
+        );
+        thread::sleep(Duration::from_millis(500));
+    };
+    let slot = &finished.slots[0];
+    assert_eq!(slot.attempts.len(), 1);
+    assert_eq!(slot.status(), SlotStatus::Succeeded);
+    let candidate = slot.attempts[0].candidate.as_ref().unwrap();
+    let source_record = fs::read(folder.join(&candidate.record_path)).unwrap();
+    fs::write(
+        output.join("replacement-source.generation.json"),
+        &source_record,
+    )
+    .unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&source_record).unwrap();
+    assert_eq!(
+        record["generation"]["references"][0]["revisionId"],
+        example["request"]["referenceRevisionId"]
+    );
+    let pending = preview()
+        .clip_with_replacement(Some(ReplacementResult {
+            job_id: finished.id,
+            result_id: candidate.result_id,
+        }))
+        .unwrap();
+    assert!(pending.applied_results.iter().all(Option::is_none));
+    assert_eq!(pending.poses[1].png, before.poses[1].png);
+    let proposed = pending.replacement.unwrap();
+    assert_eq!(proposed.pose, 1);
+    fs::write(
+        output.join("replacement-preview.png"),
+        proposed.generated.png,
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(folder.join("assets/knight/revision.png")).unwrap(),
+        KNIGHT
+    );
 }

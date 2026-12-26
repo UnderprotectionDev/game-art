@@ -269,7 +269,11 @@ export function ReuseRequest({
   job: GenerationJob;
 }) {
   const { reuseRequest } = ctx;
-  if (!reuseRequest || job.canCancel) {
+  if (
+    !reuseRequest ||
+    job.canCancel ||
+    typeof job.request.motion === "object"
+  ) {
     return null;
   }
   return (

@@ -80,6 +80,7 @@ import type {
   AlphaThresholdWriteInput,
   StartJob,
   ClipPreviewInput,
+  ClipReviewEditInput,
   ApprovalInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
@@ -153,6 +154,44 @@ function jobPreview(result: unknown) {
     throw new TypeError("Missing native job preview image");
   }
   return { Ok: png };
+}
+
+function decodeClipPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip preview result");
+  }
+  if ("Err" in result) {
+    return { Err: jobErrorSchema.parse(result.Err) };
+  }
+  if (!("Ok" in result)) {
+    throw new TypeError("Missing clip preview");
+  }
+  const clip = nativeClipPreviewSchema.parse(result.Ok);
+  const pose = ({ png, groundRow }: (typeof clip.poses)[number]) => ({
+    groundRow,
+    png: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
+  });
+  return {
+    Ok: {
+      ...clip,
+      poses: clip.poses.map(pose),
+      replacement: clip.replacement && {
+        ...clip.replacement,
+        generated: pose(clip.replacement.generated),
+        headCore: clip.replacement.headCore && {
+          full:
+            clip.replacement.headCore.full &&
+            pose(clip.replacement.headCore.full),
+          scaled:
+            clip.replacement.headCore.scaled &&
+            pose(clip.replacement.headCore.scaled),
+          partial:
+            clip.replacement.headCore.partial &&
+            pose(clip.replacement.headCore.partial),
+        },
+      },
+    },
+  };
 }
 
 const cleanupPreview = (result: unknown) => {
@@ -235,6 +274,7 @@ export const loadCore = (directory: string, appData: string) => {
       "setCodexEnabled",
       "candidatePreview",
       "clipPreview",
+      "editClipReview",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -327,6 +367,7 @@ export const loadCore = (directory: string, appData: string) => {
     retryGenerationSlot,
     candidatePreview,
     clipPreview,
+    editClipReview,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -849,26 +890,14 @@ export const loadCore = (directory: string, appData: string) => {
       return jobPreview(bytes);
     },
     async previewClip(input: ClipPreviewInput) {
-      const result = decode(await clipPreview(JSON.stringify(input)));
-      if (typeof result !== "object" || result === null) {
-        throw new TypeError("Invalid clip preview result");
-      }
-      if ("Err" in result) {
-        return { Err: jobErrorSchema.parse(result.Err) };
-      }
-      if (!("Ok" in result)) {
-        throw new TypeError("Missing clip preview");
-      }
-      const clip = nativeClipPreviewSchema.parse(result.Ok);
-      return {
-        Ok: {
-          ...clip,
-          poses: clip.poses.map(({ png, groundRow }) => ({
-            groundRow,
-            png: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
-          })),
-        },
-      };
+      return decodeClipPreview(
+        decode(await clipPreview(JSON.stringify(input)))
+      );
+    },
+    async editClipReview(input: ClipReviewEditInput) {
+      return decodeClipPreview(
+        decode(await editClipReview(JSON.stringify(input)))
+      );
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

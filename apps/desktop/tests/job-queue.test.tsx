@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type {
+  ClipPreview,
   CodexDiagnosis,
   Project,
   StyleProfile,
@@ -92,6 +93,7 @@ function generationQueue(
       retry: vi.fn<ContractRouterClient<typeof contract>["jobs"]["retry"]>(),
       referencePreview,
       clipPreview: vi.fn<JobsClient["clipPreview"]>(),
+      editClipReview: vi.fn<JobsClient["editClipReview"]>(),
       preview:
         vi.fn<ContractRouterClient<typeof contract>["jobs"]["preview"]>(),
       list: async () => await Promise.resolve([]),
@@ -147,6 +149,7 @@ function renderJobs(
       referencePreview: async () =>
         await Promise.resolve("data:image/png;base64,fixture"),
       clipPreview: vi.fn<JobsClient["clipPreview"]>(),
+      editClipReview: vi.fn<JobsClient["editClipReview"]>(),
       preview: vi
         .fn<JobsClient["preview"]>()
         .mockResolvedValue("data:image/png;base64,AAAA"),
@@ -223,15 +226,32 @@ describe("Job Queue", () => {
   it("reviews a saved motion candidate offline and inspects a pose by keyboard", async () => {
     onlineManager.setOnline(false);
     const job = jobSchema.parse({ ...examples.job, request: motion.request });
-    const clipPreview = vi.fn<JobsClient["clipPreview"]>().mockResolvedValue({
+    const clip: ClipPreview = {
       poses: [0, 1, 2, 3].map((index) => ({
         png: `data:image/png;base64,pose${index + 1}`,
         groundRow: 54,
       })),
       playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
-    });
+      keyframes: [false, false, false, false],
+      appliedResults: [null, null, null, null],
+      rejectedResults: [null, null, null, null],
+      replacement: null,
+    };
+    const clipPreview = vi
+      .fn<JobsClient["clipPreview"]>()
+      .mockResolvedValue(clip);
+    const editClipReview = vi
+      .fn<JobsClient["editClipReview"]>()
+      .mockResolvedValue({
+        ...clip,
+        keyframes: [false, false, true, false],
+      });
     renderJobs(
-      { list: async () => await Promise.resolve([job]), clipPreview },
+      {
+        list: async () => await Promise.resolve([job]),
+        clipPreview,
+        editClipReview,
+      },
       motion.request.projectId,
       verifiedDiagnosis,
       emptyEditing,
@@ -259,6 +279,19 @@ describe("Job Queue", () => {
     expect(
       within(candidate).getByRole("button", { name: "Play clip" })
     ).toBeTruthy();
+    const keyframe = within(candidate).getByRole("button", {
+      name: "Keyframe for pose 3",
+    });
+    keyframe.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(keyframe.getAttribute("aria-pressed")).toBe("true");
+    });
+    expect(editClipReview.mock.calls[0]?.[0].action).toStrictEqual({
+      type: "setKeyframe",
+      pose: 2,
+      selected: true,
+    });
   });
 
   it("shows the rejected sheet and explains why it has no playback", async () => {

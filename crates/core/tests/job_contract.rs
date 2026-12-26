@@ -1,4 +1,4 @@
-use gameartcraft_core::animations::ClipPreviewInput;
+use gameartcraft_core::animations::{ClipPreviewInput, ClipReviewEditInput};
 use gameartcraft_core::jobs::{
     CancelJobInput, CandidateSlot, GenerationJob, GenerationJobView, JobError, JournalSetAside,
     JournalStatus, RetrySlot, StartJob,
@@ -19,6 +19,13 @@ fn motion_request_and_clip_preview_ids_match_the_shared_contract() {
         serde_json::to_value(preview).unwrap(),
         examples["previewInput"]
     );
+    let mut request = examples["request"].clone();
+    request["motion"] = examples["target"].clone();
+    let parsed: StartJob = serde_json::from_value(request.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), request);
+    let edit = serde_json::json!({"clip": examples["previewInput"], "action": examples["approve"]});
+    let parsed: ClipReviewEditInput = serde_json::from_value(edit.clone()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), edit);
     for example in examples["errors"].as_array().unwrap() {
         let error: JobError = serde_json::from_value(example.clone()).unwrap();
         assert_eq!(serde_json::to_value(error).unwrap(), *example);

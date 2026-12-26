@@ -532,6 +532,7 @@ pub fn candidate_preview(
 
 pub struct ClipPreview {
     input: gameartcraft_core::animations::ClipPreviewInput,
+    action: Option<gameartcraft_core::animations::ClipReviewAction>,
 }
 
 impl Task for ClipPreview {
@@ -548,7 +549,10 @@ impl Task for ClipPreview {
                 &input.result_id.to_string(),
             )
         })?;
-        Ok(operation.and_then(|operation| operation.clip()))
+        Ok(operation.and_then(|operation| match self.action.take() {
+            Some(action) => operation.edit_clip(action),
+            None => operation.clip_with_replacement(input.replacement),
+        }))
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -561,7 +565,20 @@ impl Task for ClipPreview {
 pub fn clip_preview(input: String) -> Result<AsyncTask<ClipPreview>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid clip preview input"))?;
-    Ok(AsyncTask::new(ClipPreview { input }))
+    Ok(AsyncTask::new(ClipPreview {
+        input,
+        action: None,
+    }))
+}
+
+#[napi]
+pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input: gameartcraft_core::animations::ClipReviewEditInput = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip review edit input"))?;
+    Ok(AsyncTask::new(ClipPreview {
+        input: input.clip,
+        action: Some(input.action),
+    }))
 }
 
 pub struct ReferencePreview {

@@ -89,3 +89,30 @@
 .clip-review-focus {
   grid-column: span 2;
 }
+
+.clip-pose-form {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.clip-pose-form textarea,
+.clip-pose-form .clip-loop-pair {
+  width: 100%;
+}
+
+.clip-head-core,
+.clip-approval-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clip-approval-check {
+  min-height: 36px;
+}
+
+.clip-keyframe-marker {
+  color: var(--color-workbench-focus);
+}

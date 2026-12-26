@@ -26,10 +26,16 @@ import { styleProfileContract } from "./styles/style-profile";
 export {
   clipPreviewInputSchema,
   clipPreviewSchema,
+  clipReviewEditInputSchema,
   motionSettings,
   nativeClipPreviewSchema,
 } from "./animations/clip";
-export type { ClipPreview, ClipPreviewInput } from "./animations/clip";
+export type {
+  ClipPreview,
+  ClipPreviewInput,
+  ClipReviewEditInput,
+  ReplacementChoice,
+} from "./animations/clip";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";

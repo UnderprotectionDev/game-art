@@ -83,6 +83,10 @@ describe("Generation usage limit", () => {
             vi.fn<
               ContractRouterClient<typeof contract>["jobs"]["clipPreview"]
             >(),
+          editClipReview:
+            vi.fn<
+              ContractRouterClient<typeof contract>["jobs"]["editClipReview"]
+            >(),
           list: async () => await Promise.resolve([job]),
           journal: async () =>
             await Promise.resolve({ state: "available", damagedJobIds: [] }),

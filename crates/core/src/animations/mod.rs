@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+mod head_core;
+
 const POSE_SIZE: u32 = 64;
 const FOREGROUND_ALPHA: u8 = 128;
 
@@ -19,6 +21,7 @@ const FOREGROUND_ALPHA: u8 = 128;
 pub enum Motion {
     Walk,
     Custom,
+    Replacement(ReplacementTarget),
 }
 
 impl Motion {
@@ -40,6 +43,9 @@ impl Motion {
             Self::Custom => {
                 "Animate the described motion in four successive phases in reading order. Keep any intended vertical or horizontal movement inside the cells."
             }
+            Self::Replacement(_) => {
+                "Generate only the requested pose as one complete character on a square transparent canvas, with the logical scale and origin of a 64 by 64 animation cell. Preserve the reference character's identity, facing direction, palette and proportions. Use hard-edged pixels and transparent space around the entire silhouette. No sheet, extra poses, shadows or labels."
+            }
         }
     }
 }
@@ -52,6 +58,80 @@ pub struct ClipPreviewInput {
     pub project_id: Uuid,
     pub job_id: Uuid,
     pub result_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<ReplacementResult>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacementTarget {
+    pub clip_job_id: Uuid,
+    pub clip_result_id: Uuid,
+    pub pose: usize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacementResult {
+    pub job_id: Uuid,
+    pub result_id: Uuid,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplacementChoice {
+    Generated,
+    FullHeadCore,
+    ScaledHeadCore,
+    PartialHeadCore,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ClipReviewAction {
+    SetKeyframe {
+        pose: usize,
+        selected: bool,
+    },
+    ApplyReplacement {
+        result: ReplacementResult,
+        previous_result_id: Uuid,
+        choice: ReplacementChoice,
+        identity_approved: bool,
+        pose_approved: bool,
+    },
+    RejectReplacement {
+        result: ReplacementResult,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipReviewEditInput {
+    pub clip: ClipPreviewInput,
+    pub action: ClipReviewAction,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ApprovedReplacement {
+    pub result: ReplacementResult,
+    pub choice: ReplacementChoice,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ClipReviewState {
+    pub keyframes: [bool; 4],
+    #[serde(default)]
+    pub replacements: [Option<ApprovedReplacement>; 4],
+    #[serde(default)]
+    pub rejected: [Option<ReplacementResult>; 4],
 }
 
 #[derive(Debug, Serialize)]
@@ -66,6 +146,42 @@ pub struct ClipPose {
 pub struct ClipPreview {
     pub poses: [ClipPose; 4],
     pub playback_cells: [usize; 8],
+    pub keyframes: [bool; 4],
+    pub applied_results: [Option<ReplacementResult>; 4],
+    pub rejected_results: [Option<ReplacementResult>; 4],
+    pub replacement: Option<ReplacementPreview>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacementPreview {
+    pub pose: usize,
+    pub generated: ClipPose,
+    pub head_core: Option<HeadCorePreview>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeadCorePreview {
+    pub full: Option<ClipPose>,
+    pub scaled: Option<ClipPose>,
+    pub partial: Option<ClipPose>,
+}
+
+impl ReplacementPreview {
+    pub(crate) fn choose(self, choice: ReplacementChoice) -> Result<ClipPose, JobError> {
+        if choice == ReplacementChoice::Generated {
+            return Ok(self.generated);
+        }
+        let core = self.head_core.ok_or(JobError::InvalidRequest)?;
+        match choice {
+            ReplacementChoice::FullHeadCore => core.full,
+            ReplacementChoice::ScaledHeadCore => core.scaled,
+            ReplacementChoice::PartialHeadCore => core.partial,
+            ReplacementChoice::Generated => None,
+        }
+        .ok_or(JobError::InvalidRequest)
+    }
 }
 
 pub(crate) fn extract_clip(
@@ -116,20 +232,89 @@ pub(crate) fn extract_clip(
                 pose = aligned;
                 ground_row = baseline;
             }
-            let image = constrain_colors(DynamicImage::ImageRgba8(pose), palette, cancellation)
-                .map_err(|_| JobError::ArtifactUnavailable)?;
-            Ok(ClipPose {
-                png: encode_preview(image).map_err(|_| JobError::ArtifactUnavailable)?,
-                ground_row,
-            })
+            prepare_pose(pose, ground_row, palette, cancellation)
         })
         .collect::<Result<Vec<_>, JobError>>()?;
     Ok(ClipPreview {
         poses: poses.try_into().map_err(|_| JobError::ClipSheetInvalid)?,
         playback_cells: [0, 0, 1, 1, 2, 2, 3, 3],
+        keyframes: [false; 4],
+        applied_results: [None; 4],
+        rejected_results: [None; 4],
+        replacement: None,
     })
 }
 
+pub(crate) fn replacement_preview(
+    source: &[u8],
+    reference: &ResolvedReference,
+    palette: Option<&Palette>,
+    pose: usize,
+    walk_baseline: Option<u32>,
+    cancellation: &CancellationToken,
+) -> Result<ReplacementPreview, JobError> {
+    let image = decode(source)?;
+    if image.width() != image.height() {
+        return Err(JobError::ClipFrameInvalid);
+    }
+    checked_ground(&image).map_err(|_| JobError::ClipFrameInvalid)?;
+    let mut pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
+    let mut ground = checked_ground(&pixels).map_err(|_| JobError::ClipFrameInvalid)?;
+    if let Some(baseline) = walk_baseline {
+        let delta = i64::from(baseline) - i64::from(ground);
+        if pixels
+            .enumerate_pixels()
+            .any(|(_, y, pixel)| pixel[3] >= FOREGROUND_ALPHA && i64::from(y) + delta <= 0)
+        {
+            return Err(JobError::ClipFrameInvalid);
+        }
+        if delta != 0 {
+            let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
+            imageops::replace(&mut aligned, &pixels, 0, delta);
+            pixels = aligned;
+            ground = baseline;
+        }
+    }
+    let reference_palette;
+    let palette = match palette {
+        Some(palette) => palette,
+        None => {
+            reference_palette = colors_from_reference(reference)?;
+            &reference_palette
+        }
+    };
+    let pixels = constrain_colors(DynamicImage::ImageRgba8(pixels), palette, cancellation)
+        .map_err(|_| JobError::ArtifactUnavailable)?
+        .into_rgba8();
+    let head_core = if walk_baseline.is_some() {
+        head_core::preview(&pixels, reference, palette, ground, cancellation)?
+    } else {
+        None
+    };
+    Ok(ReplacementPreview {
+        pose,
+        generated: encode_pose(DynamicImage::ImageRgba8(pixels), ground)?,
+        head_core,
+    })
+}
+
+fn prepare_pose(
+    pixels: RgbaImage,
+    ground_row: u32,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<ClipPose, JobError> {
+    let image = constrain_colors(DynamicImage::ImageRgba8(pixels), palette, cancellation)
+        .map_err(|_| JobError::ArtifactUnavailable)?;
+    encode_pose(image, ground_row)
+}
+
+fn encode_pose(image: DynamicImage, ground_row: u32) -> Result<ClipPose, JobError> {
+    Ok(ClipPose {
+        png: encode_preview(image).map_err(|_| JobError::ArtifactUnavailable)?,
+        ground_row,
+    })
+}
 fn decode(bytes: &[u8]) -> Result<RgbaImage, JobError> {
     let decoder = bounded_png_decoder(bytes).map_err(|_| JobError::ArtifactUnavailable)?;
     DynamicImage::from_decoder(decoder)

@@ -5,6 +5,7 @@ import {
   startJobDraftSchema,
   startJobInputSchema,
   clipPreviewInputSchema,
+  clipReviewEditInputSchema,
   retrySlotInputSchema,
 } from "@gameartcraft/contracts";
 import { describe, expect, it } from "vitest";
@@ -50,6 +51,25 @@ describe("Generation Job contract", () => {
     for (const error of examples.errors) {
       expect(jobErrorSchema.parse(error)).toBe(error);
     }
+  });
+
+  it("binds a one-pose request and two approvals to saved result IDs", () => {
+    const request = { ...motion.request, motion: motion.target };
+    expect(startJobInputSchema.parse(request)).toStrictEqual(request);
+    expect(
+      startJobInputSchema.safeParse({
+        ...request,
+        motion: { replacement: { ...motion.target.replacement, pose: 4 } },
+      }).success
+    ).toBeFalsy();
+    const input = { clip: motion.previewInput, action: motion.approve };
+    expect(clipReviewEditInputSchema.parse(input)).toStrictEqual(input);
+    expect(
+      clipReviewEditInputSchema.safeParse({
+        ...input,
+        action: { ...input.action, identityApproved: false },
+      }).success
+    ).toBeFalsy();
   });
 
   it("accepts exactly one approved Revision identity, never a path", () => {

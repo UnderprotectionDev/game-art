@@ -9,6 +9,9 @@ pub(crate) use leftovers::clean as clean_leftovers;
 mod asset_tags;
 pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags};
 
+mod clip_review;
+pub(crate) use clip_review::{read_clip_review, save_clip_review};
+
 mod library_notes;
 pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_results};
 

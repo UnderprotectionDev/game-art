@@ -419,7 +419,7 @@ function SlotActions({
 }) {
   const candidate = slotCandidate(slot);
   const others = counts.unapproved.filter((other) => other.id !== slot.id);
-  if (candidate && job.request.motion) {
+  if (candidate && job.request.motion !== undefined) {
     return (
       <Button
         type="button"

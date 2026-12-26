@@ -1,23 +1,73 @@
-import type { ClipPreview, GenerationJob } from "@gameartcraft/contracts";
+import type {
+  ClipPreview,
+  ClipReviewEditInput,
+  GenerationJob,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
 import { jobErrorMessage } from "../../jobs/ui/job-queries";
 import type { Candidate } from "../../jobs/ui/job-view-model";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { PoseReplacementReview } from "./pose-replacement-review";
 
 import "./clip-review.css";
 
-function ClipPlayback({ clip }: { clip: ClipPreview }) {
+function ClipPlayback({
+  clip,
+  ctx,
+  job,
+  candidate,
+  listing,
+  initialPose,
+}: {
+  clip: ClipPreview;
+  ctx: JobsContext;
+  job: GenerationJob;
+  candidate: Candidate;
+  listing: GenerationJob[];
+  initialPose?: number;
+}) {
   const [playing, setPlaying] = useState(
-    () => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    () =>
+      initialPose === undefined &&
+      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   );
-  const [cell, setCell] = useState(0);
+  const [cell, setCell] = useState(() =>
+    initialPose === undefined ? 0 : clip.playbackCells.indexOf(initialPose)
+  );
   const { playbackCells, poses } = clip;
   const poseIndex = playbackCells[cell] ?? 0;
   const pose = poses[poseIndex];
+  const queries = useQueryClient();
+  const identity = {
+    projectId: ctx.projectId,
+    jobId: job.id,
+    resultId: candidate.resultId,
+  };
+  const previewKey = ctx.jobs.clipPreview.queryKey({ input: identity });
+  const edit = useMutation(
+    ctx.jobs.editClipReview.mutationOptions({
+      networkMode: "always",
+      retry: false,
+      onSuccess: (updated) => {
+        queries.setQueryData(previewKey, updated);
+      },
+      onError: async () => {
+        await queries.invalidateQueries({ queryKey: previewKey, exact: true });
+      },
+    })
+  );
+  const editReview = (action: ClipReviewEditInput["action"]) => {
+    edit.mutate({ clip: identity, action });
+  };
 
   useEffect(() => {
     const timer = playing
@@ -68,6 +118,11 @@ function ClipPlayback({ clip }: { clip: ClipPreview }) {
             >
               <img alt="" src={png} />
               {index + 1}
+              {clip.keyframes[index] && (
+                <span className="clip-keyframe-marker" aria-label="Keyframe">
+                  ◆
+                </span>
+              )}
             </Button>
           </li>
         ))}
@@ -85,6 +140,46 @@ function ClipPlayback({ clip }: { clip: ClipPreview }) {
           </figure>
         </div>
       </details>
+      {!playing && pose !== undefined && (
+        <>
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              aria-pressed={clip.keyframes[poseIndex] ?? false}
+              disabled={edit.isPending}
+              onClick={() => {
+                editReview({
+                  type: "setKeyframe",
+                  pose: poseIndex,
+                  selected: !clip.keyframes[poseIndex],
+                });
+              }}
+            >
+              Keyframe for pose {poseIndex + 1}
+            </Button>
+          </div>
+          <PoseReplacementReview
+            key={poseIndex}
+            clip={clip}
+            ctx={ctx}
+            job={job}
+            identity={identity}
+            listing={listing}
+            poseIndex={poseIndex}
+            editPending={edit.isPending}
+            editReview={editReview}
+          />
+        </>
+      )}
+      {edit.isError && (
+        <p role="alert">
+          {jobErrorMessage(
+            edit.error,
+            "Could not confirm the clip review change."
+          )}
+        </p>
+      )}
     </section>
   );
 }
@@ -93,10 +188,14 @@ export function ClipReview({
   ctx,
   job,
   candidate,
+  listing,
+  initialPose,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
   candidate: Candidate;
+  listing: GenerationJob[];
+  initialPose?: number;
 }) {
   const input = {
     projectId: ctx.projectId,
@@ -130,7 +229,17 @@ export function ClipReview({
           {jobErrorMessage(clip.error, "Clip preview unavailable.")}
         </p>
       )}
-      {clip.data && <ClipPlayback key={candidate.resultId} clip={clip.data} />}
+      {clip.data && (
+        <ClipPlayback
+          key={`${candidate.resultId}:${initialPose ?? "loop"}`}
+          clip={clip.data}
+          ctx={ctx}
+          job={job}
+          candidate={candidate}
+          listing={listing}
+          initialPose={initialPose}
+        />
+      )}
       <section aria-label="Character identity review">
         <h3>Character identity</h3>
         <div className="clip-review-sources">

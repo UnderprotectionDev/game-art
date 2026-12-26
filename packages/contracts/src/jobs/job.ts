@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   clipPreviewInputSchema,
   clipPreviewSchema,
+  clipReviewEditInputSchema,
   motionSchema,
   motionSettings,
 } from "../animations/clip";
@@ -234,6 +235,10 @@ export const jobErrors = {
     message:
       "The sheet could not be split into four complete poses. Look for empty cells, clipped edges or poses touching a cell boundary.",
   },
+  CLIP_FRAME_INVALID: {
+    message:
+      "The replacement needs one complete pose with transparent space on all sides.",
+  },
   CLIP_PALETTE_REQUIRED: {
     message: "Choose a project Palette for this approved Revision.",
   },
@@ -255,6 +260,7 @@ export const jobErrorSchema = z.enum([
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
   "CLIP_SHEET_INVALID",
+  "CLIP_FRAME_INVALID",
   "CLIP_PALETTE_REQUIRED",
   "PROVIDER_UNAVAILABLE",
   "USAGE_LIMIT_REACHED",
@@ -321,6 +327,10 @@ export const jobsContract = {
   clipPreview: oc
     .errors(jobErrors)
     .input(clipPreviewInputSchema)
+    .output(clipPreviewSchema),
+  editClipReview: oc
+    .errors(jobErrors)
+    .input(clipReviewEditInputSchema)
     .output(clipPreviewSchema),
   referencePreview: oc
     .errors(jobErrors)

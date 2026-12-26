@@ -18,5 +18,27 @@
     "jobId": "22222222-2222-4222-8222-222222222222",
     "resultId": "55555555-5555-4555-8555-555555555555"
   },
-  "errors": ["CLIP_SHEET_INVALID", "CLIP_PALETTE_REQUIRED"]
+  "target": {
+    "replacement": {
+      "clipJobId": "22222222-2222-4222-8222-222222222222",
+      "clipResultId": "55555555-5555-4555-8555-555555555555",
+      "pose": 1
+    }
+  },
+  "approve": {
+    "type": "applyReplacement",
+    "result": {
+      "jobId": "33333333-3333-4333-8333-333333333333",
+      "resultId": "44444444-4444-4444-8444-444444444444"
+    },
+    "previousResultId": "55555555-5555-4555-8555-555555555555",
+    "choice": "generated",
+    "identityApproved": true,
+    "poseApproved": true
+  },
+  "errors": [
+    "CLIP_SHEET_INVALID",
+    "CLIP_FRAME_INVALID",
+    "CLIP_PALETTE_REQUIRED"
+  ]
 }

@@ -240,27 +240,58 @@ function CandidateReviewSurface({
   review,
   sourceOnly,
   adjustGrid,
+  listing,
 }: {
   review: ReviewProps;
   sourceOnly: boolean;
   adjustGrid: boolean;
+  listing: GenerationJob[];
 }) {
   const { back, ctx, job, slot } = review;
   const candidate = slotCandidate(slot);
-  if (job.request.motion !== undefined && candidate !== undefined) {
+  const { motion } = job.request;
+  const target = typeof motion === "object" ? motion.replacement : undefined;
+  const clipJob = target
+    ? listing.find(({ id }) => id === target.clipJobId)
+    : job;
+  const clipSlot = clipJob?.slots[0];
+  const clipCandidate =
+    target && clipSlot ? slotCandidate(clipSlot) : candidate;
+  if (target && (!clipJob || clipCandidate?.resultId !== target.clipResultId)) {
+    return (
+      <section className="jobs-focus" aria-label="Clip candidate review">
+        <FocusHeader
+          job={job}
+          meta="Replacement"
+          title={job.request.prompt}
+          back={back}
+        />
+        <p role="alert">
+          The original clip for this replacement is unavailable.
+        </p>
+      </section>
+    );
+  }
+  if (motion !== undefined && clipJob && clipCandidate) {
     return (
       <section
         className="jobs-focus clip-review-focus"
         aria-label="Clip candidate review"
       >
         <FocusHeader
-          job={job}
+          job={clipJob}
           meta="Clip candidate"
-          title={job.request.prompt}
+          title={clipJob.request.prompt}
           back={back}
         />
         <PersistenceAlert job={job} />
-        <ClipReview ctx={ctx} job={job} candidate={candidate} />
+        <ClipReview
+          ctx={ctx}
+          job={clipJob}
+          candidate={clipCandidate}
+          listing={listing}
+          initialPose={target?.pose}
+        />
       </section>
     );
   }
@@ -546,6 +577,7 @@ export function JobsWorkspace({
         review={review}
         sourceOnly={target === undefined}
         adjustGrid={state.review === "grid"}
+        listing={listing ?? []}
       />
     );
   }

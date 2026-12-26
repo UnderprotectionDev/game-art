@@ -154,6 +154,9 @@ impl ProjectJobs<'_> {
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
         let mut entries = self.lock_entries()?;
+        if let Some(Motion::Replacement(target)) = job.request.motion {
+            self.ensure_latest_replacement(target, job.id)?;
+        }
         self.jobs.enqueue(
             &mut entries,
             project.clone(),

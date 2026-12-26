@@ -32,7 +32,7 @@ struct SetAsideRecord {
     result_id: Uuid,
 }
 
-fn directory(folder: &Path, name: &str, create: bool) -> io::Result<Option<PathBuf>> {
+pub(super) fn directory(folder: &Path, name: &str, create: bool) -> io::Result<Option<PathBuf>> {
     let directory = folder.join(name);
     if create {
         match fs::create_dir(&directory) {
@@ -51,7 +51,7 @@ fn directory(folder: &Path, name: &str, create: bool) -> io::Result<Option<PathB
 
 /// A missing note is `None`. A damaged or newer note is an error, so a save
 /// never replaces it.
-fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+pub(super) fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() => {}
         Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
@@ -63,7 +63,7 @@ fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     )?)?))
 }
 
-fn write_note(
+pub(super) fn write_note(
     project: &OwnedProject,
     directory: &Path,
     id: Uuid,

@@ -183,9 +183,6 @@ jobs:
         run: |
           bunx --no-install vitest run --exclude 'apps/desktop/tests/*.test.tsx' --exclude 'packages/ui/tests/*.test.tsx'
           bun test scripts/check-report.test.ts
-      - name: Run Rust workspace tests including macOS pixel regressions
-        if: needs.changes.outputs.full-package == 'true'
-        run: cargo test --workspace --locked
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -202,7 +199,21 @@ jobs:
           version="$(cat .node-version)"
           node apps/desktop/node_modules/node-gyp/bin/node-gyp.js install --target="$version" --devdir="$scratch"
           test -s "$scratch/$version/include/node/node.h"
-      - run: bun run package:smoke
+      - name: Package Electron alongside the macOS Rust tests
+        env:
+          FULL_PACKAGE: ${{ needs.changes.outputs.full-package }}
+        run: |
+          if [ "$FULL_PACKAGE" != true ]; then
+            bun run package:smoke
+            exit
+          fi
+          # Cargo serializes builds, but tests can run while Electron is packaged.
+          cargo test --workspace --locked &
+          tests=$!
+          package_status=0
+          bun run package:smoke || package_status=$?
+          wait "$tests"
+          exit "$package_status"
       - name: Check the packaged renderer and native binary
         run: bash scripts/check-macos.sh apps/desktop/dist/hardened/mac-arm64/GameArtCraft.app
       - name: Exercise the minimum window, candidate review and MVP journey

@@ -2,14 +2,13 @@
 
 **What to build:** Sheet-first, ortak palet/ölçek/pivot ve yalnız hatalı kareyi yenileme varsayılan yöntemdir. Onaylı şövalye ile tekli ve sheet yaklaşımı ürün akışında doğrulanır, istisnalar ve onay sınırı yazılı kaydedilir.
 
-**Blocked by:**
-
-- [06.03 Generate a Candidate from a Reference](../../../mvp-01-single-image-production/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) — onaylı karakteri referans olarak kullanan üretim.
-- [21.03 Verify the Packaged MVP in a Game](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) — paketlenmiş MVP’nin tamamlanmış kabul kaydı.
+**Blocked by:** Yok.
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Acceptance Record](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+**Teknik referans** [06.03 Generate a Candidate from a Reference](../../../mvp-01-single-image-production/06-generation/tickets/03-generate-a-candidate-from-a-reference.md) — onaylı karakteri referans olarak kullanan üretim.
+
+**Start condition:** [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) onaylandı.
 
 - [ ] Onaylı şövalyeyle yürüyüş klibi hem kare kare hem tek sheet isteğiyle üretilir ve çıktılar kaydedilir.
 - [ ] Her yol için karakterin kareler arasındaki görünüm tutarlılığı, AI istek sayısı ve tek kareyi yeniden üretebilme imkânı karşılaştırılır.

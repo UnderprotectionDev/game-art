@@ -12,7 +12,7 @@
 
 1. Oyun geliştiricisi olarak yerel araçlarla çevrimdışı teslim almak istiyorum. Böylece kayıtlı projede çalışmayı sürdürebilirim.
 2. Oyun geliştiricisi olarak bağlantı isteyen işlemleri görmek istiyorum. Böylece hangi işleri ertelemem gerektiğini anlayabilirim.
-3. Oyun geliştiricisi olarak paketlenmiş MVP’yi oyundaki çıktıya kadar sınamak istiyorum. Böylece MVP 2 kararını kabul kanıtına dayandırabilirim.
+3. Oyun geliştiricisi olarak paketlenmiş MVP’yi oyundaki çıktıya kadar sınamak istiyorum. Böylece MVP 1 kabul kararını kabul kanıtına dayandırabilirim.
 
 ## Implementation Decisions
 
@@ -32,7 +32,7 @@ AI gerektiren işlemler bağlantı yokken kullanılamaz olarak bildirilir.
 
 ### Verify the Packaged MVP in a Game
 
-MVP 2’ye geçmeden önce paketlenmiş uygulamada [MVP Acceptance Scenario](../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır.
+MVP 1 kabulü için paketlenmiş uygulamada [MVP Acceptance Scenario](../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır.
 
 MVP’nin bütünleşik başarısı ilk oyunda kullanılan şeffaf PNG’ye kadar geçen süre, harici araçsız kabul oranı, onaylı yeni AI asset’i başına gerçek AI istek sayısı, onaylı asset başına etkin yerel düzeltme süresi, ilk Generation Job’da kabul oranı ve yalnız yerel düzeltmeyle çözüm oranıyla değerlendirilir. Aynı işte başarısız aday sırasının yeni Generation Attempt’i yeni ilk iş sayılmaz fakat istek sayısına dahildir; saf yerel içe aktarım AI asset’i sayısına dahil edilmez. Sağlayıcı bekleme süresi etkin yerel düzeltme süresine girmez. Ölçüm yerel iş kayıtları ve kullanıcı gözlemiyle yapılır; boş ölçüm kümesinde oran raporlanmaz, hedef değerler ilk deneylerden sonra belirlenecektir.
 
@@ -41,7 +41,7 @@ MVP’nin bütünleşik başarısı ilk oyunda kullanılan şeffaf PNG’ye kada
 Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri ve MVP senaryosu üzerinden doğrula.
 
 - Bağlantı kesikken proje açılır, galeri kullanılır, harici PNG içe alınır; grid, chroma-key, eşik, renk, silgi/geri alma, tam sayı ölçek, onay ve dışa aktarım tamamlanır. Yeniden açıldığında kaynak ve sonuç erişilir, AI iş günlüğünde yeni gönderim yoktur.
-- MVP 2’ye geçmeden önce paketlenmiş uygulamada [MVP Acceptance Scenario](../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır.
+- MVP 1 kabulü için paketlenmiş uygulamada [MVP Acceptance Scenario](../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır.
 
 ### Test Seams
 

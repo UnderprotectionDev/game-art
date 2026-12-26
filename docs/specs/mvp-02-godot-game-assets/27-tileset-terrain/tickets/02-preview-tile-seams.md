@@ -8,7 +8,7 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Acceptance Record](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [26.02 Verify the Animation Delivery Slice](../../26-godot-clip/tickets/02-verify-the-animation-delivery-slice.md)
+**Start condition:** Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [26.02 Verify the Animation Delivery Slice](../../26-godot-clip/tickets/02-verify-the-animation-delivery-slice.md)
 
 - [ ] Tile'lar döşenmiş hâlde dikiş kusurları için önizlenir.
 - [ ] Platformer tile'ları tekrar eden görünümde döşenir; kenar dikişi yerel önizlemede fark edilir ve giderilmiş sonuç değerlendirilebilir.

@@ -8,7 +8,7 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Acceptance Record](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+**Start condition:** [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) onaylandı.
 
 - [ ] Döngü gizlenen kareyi atlar ve kalan kareleri seçilen sırada oynatır.
 - [ ] Olası takılmalar işaretlenir; son–ilk kare geçişi karşılaştırılıp son seçimi kullanıcı yapar.

@@ -10,7 +10,7 @@
 
 **Status:** ready-for-agent
 
-**Start condition:** MVP kabulünün olumlu kaydı gerekir. [21.03 Verify the Packaged MVP in a Game](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+**Start condition:** [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) onaylandı.
 
 - [ ] Şövalyenin yürüyüşünü üret, tek kareyi yenile, pivot ve basış süresini düzenle. Onaylı görünür karelerden sheet al ve Godot’ta walk klibini elle kurmadan oynat.
 - [ ] Aynı teslim yeniden yazıldığında sahne bağlantısı, gizlenen kare, göreli süre ve ayak hizası kontrol edilir.

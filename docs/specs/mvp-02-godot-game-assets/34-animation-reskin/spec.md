@@ -15,7 +15,7 @@ Kullanıcı kaynak klibin görsel kareleri ve hareket tarifiyle başka bir karak
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 3. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 3. teslim dilimindedir.
 
 Yeni klip hareket tarifi ve görsel karelerle üretilir. İki ayrı karakter/poz görseli doğrulanmış örnektir; üçüncü ve sonraki referanslar yalnız 30.02’nin doğrulanmış kapasite ve kayıt sözleşmesine göre etkinleşebilir. Hedef karakter ve seçilen hareket referansı ayrı rol ve kaynak sürümüyle iletilir; kapasite yetersizse kullanıcı gönderilecek görselleri seçer, sessiz kırpma yoktur. Kimlik ve hareket ayrı onaylanır.
 
@@ -44,7 +44,6 @@ Yeni klip hareket tarifi ve görsel karelerle üretilir. İki ayrı karakter/poz
 Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [29.02 Verify the Terrain Delivery Slice](../29-godot-tileset/tickets/02-verify-the-terrain-delivery-slice.md)
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

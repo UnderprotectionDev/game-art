@@ -1,6 +1,6 @@
 # 03 — Verify the Packaged MVP in a Game
 
-**What to build:** MVP 2’ye geçmeden önce paketlenmiş uygulamada [MVP Acceptance Scenario](../../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır. Başarı ölçütleri ölçülüp kaydedilir ama geçme şartı değildir. Çıktı, MVP 2’ye geçiş kararı kaydıdır.
+**What to build:** MVP 1 kabulü için paketlenmiş uygulamada [MVP Acceptance Scenario](../../../../prd/mvp-01-single-image-production.md#senaryo) baştan sona yürütülür. Bağlantı açıkken şövalye prompt ile düzenlenir, yerel araçlarla tamamlanıp onaylanır ve oyunda 64×64 şeffaf PNG olarak açılır. Stil kapalı HD örneği kendi hedef ölçüsünde teslim edilir. Ardından bağlantı kesilir ve çevrimdışı yerel akış aynı projede sınanır. Başarı ölçütleri ölçülüp kaydedilir ama geçme şartı değildir. Sonuç MVP 1 kabul kaydına yazılır.
 
 **Blocked by:**
 
@@ -15,6 +15,8 @@
 - [15.01 Remap Colors to a Palette](../../15-palette-color-tools/tickets/01-remap-colors-to-a-palette.md) — palete eşitlenmiş yerel görsel.
 - [03.02 Sign In with ChatGPT](../../03-codex-connection/tickets/02-sign-in-with-chatgpt.md) — ChatGPT hesabıyla çalışan giriş akışı.
 - [12.02 Adjust an Uncertain Grid Manually](../../12-target-size-candidate-review/tickets/02-adjust-an-uncertain-grid-manually.md) — kabul senaryosunda onay öncesi belirsiz grid’in elle ayarlanması.
+
+**Güncel karar (26 Aralık 2026).** MVP 1 kabulü açık kalır. [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) bu kaydın sonucunu beklemeden başlayabilir.
 
 **Status:** blocked — yerel paket kanıtı mevcut, bütünleşik MVP kabulü açık (19 Aralık 2026)
 

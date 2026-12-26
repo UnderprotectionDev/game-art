@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ProjectAssetsInput},
@@ -8,6 +8,54 @@ use gameartcraft_core::{
 };
 use std::fs;
 use uuid::Uuid;
+
+#[test]
+fn remap_repeated_rgb_preserves_full_precision_palette_order_and_each_alpha() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("tones.png");
+    // 257 is halfway between the red samples 514 and 0. Values on
+    // either side must stay distinct even when their high or low bytes match.
+    let reds = [257u16, 256, 257, 1, 257, 258, 257];
+    let alphas = [65535, 1, 33, 65535, 0, 17, 65535];
+    image::ImageBuffer::from_fn(reds.len() as u32, 1, |x, _| {
+        image::Rgba([reds[x as usize], 0, 0, alphas[x as usize]])
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Offline").unwrap().id;
+    let source =
+        assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+    for (colors, tied) in [(["#020000", "#000000"], 514), (["#000000", "#020000"], 0)] {
+        let palette = styles::save_palette(
+            &projects,
+            SavePaletteInput {
+                editing_id: None,
+                project_id,
+                name: format!("Tie {tied}"),
+                colors: colors.map(str::to_owned).to_vec(),
+            },
+        )
+        .unwrap();
+        let preview = editing::preview_palette_remap(
+            &projects,
+            editing::PaletteRemapInput {
+                project_id,
+                result_id: source.result_id,
+                palette_id: palette.id,
+            },
+        )
+        .unwrap();
+        assert!(preview.changed);
+        let decoded = image::load_from_memory(&preview.after_png).unwrap();
+        let expected = [tied, 0, tied, 0, 257, 514, tied];
+        for (x, pixel) in decoded.as_rgba16().unwrap().pixels().enumerate() {
+            assert_eq!(pixel.0, [expected[x], 0, 0, alphas[x]]);
+        }
+    }
+}
 
 #[test]
 fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
@@ -67,7 +115,10 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
         serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
             .unwrap();
     assert_eq!(record["kind"], "local");
-    assert_eq!(record["sourcePath"], serde_json::json!(source.image_path));
+    assert_eq!(
+        record["sourcePath"],
+        source.image_path.to_str().unwrap().replace('\\', "/")
+    );
     assert_eq!(record["sourceSha256"], source.sha256);
     assert_eq!(record["local"]["operation"], "paletteLock");
     assert_eq!(

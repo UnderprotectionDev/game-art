@@ -786,15 +786,15 @@ fn walk_and_jump_share_a_ground_line_without_clipping() {
 #[test]
 fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixels() {
     let studio = Studio::new();
-    let mut source = image::load_from_memory(&sheet(&JUMP.map(Some)))
+    let mut source = image::load_from_memory(&sheet(&STILL.map(Some)))
         .unwrap()
         .into_rgba8();
     let [r, g, b, _] = knight_colour().0;
-    source.put_pixel(26, 64 + 9, Rgba([r, g, b, 72]));
+    source.put_pixel(26, 64 + 29, Rgba([r, g, b, 72]));
     let clip = candidate(studio.generate(
         Motion::Clip(ClipOptions {
-            preset: ClipPreset::Custom,
-            name: "Jump".into(),
+            preset: ClipPreset::Walk,
+            name: "Walk".into(),
             frames: 4,
             plays: ClipPlays::Loop,
         }),
@@ -823,7 +823,7 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
     let approved = studio.approve(
         &studio.open(clip),
         ApproveAs::Asset {
-            name: "Jump".into(),
+            name: "Walk".into(),
         },
     );
     let opened = studio.try_open(approved.target).unwrap();
@@ -831,7 +831,7 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
     let bytes = fs::read(studio.folder().join(&sheet.file.path)).unwrap();
     assert_eq!(picture, bytes);
     assert_eq!(sheet.failure, None);
-    assert_eq!(sheet.file.name, "jump.png");
+    assert_eq!(sheet.file.name, "walk.png");
     assert_eq!(sheet.track, opened.document.base);
     assert_eq!(visible(&sheet.track), [3, 5, 1, 4]);
     assert_eq!(sheet.track.root, Point { x: 32, y: 65 });

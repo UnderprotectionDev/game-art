@@ -515,7 +515,7 @@ describe("Sprite sheet", () => {
       await user.click(select);
       const options = await screen.findAllByRole("option");
       expect(options.map(({ textContent }) => textContent)).toStrictEqual([
-        expect.stringMatching(/\/R2active$/u),
+        expect.stringMatching(/\/R2 active$/u),
         expect.stringMatching(/\/R1$/u),
       ]);
       await user.click(screen.getByRole("option", { name: /\/R1$/u }));

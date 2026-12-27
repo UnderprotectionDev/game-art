@@ -83,6 +83,8 @@ Paper’da çizilmemiş durumlar uygulamanın mevcut bileşenleriyle çözüldü
 - [x] `12.4 · Sprite Sheet · PNG on light ground · 1440`
 - [x] `12.4 · Sprite Sheet · Preparation failed · 1440`
 
+**Ek giriş (27 Aralık 2026, ürün sahibi kararı):** Jobs ve Library'deki kayıtlı klip satırlarında **Sprite sheet** düğmesi bu önizlemeyi açar. Düğme uygulamadadır, Paper'da henüz çizilmedi.
+
 ### İçerik ve eylemler
 
 Onaylı klibin kimliğini, sabit hücre düzenini, görünür kare sayısı/sırasını ve pivot hizasını göster. Gizlenen kare şeritte açıklanabilir, sheet hücresi almaz. Hazırlanan PNG’yi gerçek ölçekte ve saydamlık zemini üzerinde aç. Godot teslimi [13](13-godot-delivery.md) ile devam eder. [17](17-vfx.md) aynı paket önizlemesini kullanır.

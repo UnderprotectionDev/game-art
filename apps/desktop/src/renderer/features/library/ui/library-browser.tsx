@@ -33,6 +33,7 @@ import type { ReactNode } from "react";
 
 import { useInspectorVariant } from "#ux-audit";
 
+import { fileManager } from "../../../file-manager";
 import {
   activeRevisionOf,
   awaitsTargetSize,
@@ -378,7 +379,7 @@ function LibrarySidebar({
           <Button
             variant="ghost"
             size={null}
-            title="Show project in Finder"
+            title={`Show project in ${fileManager}`}
             focusableWhenDisabled
             disabled={reveal.isPending}
             onClick={() => {
@@ -386,7 +387,7 @@ function LibrarySidebar({
             }}
           >
             <FolderIcon />
-            <span>Show project in Finder</span>
+            <span>Show project in {fileManager}</span>
           </Button>
           {reveal.isError && (
             <p role="alert">Could not show the project folder.</p>

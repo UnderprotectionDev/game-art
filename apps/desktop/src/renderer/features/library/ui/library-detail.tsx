@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { ReactNode, Ref } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { awaitsTargetSize } from "../../candidates/ui/import-session";
 import type {
@@ -287,7 +288,7 @@ function PreviewIssue({
         </Button>
         {onShowFolder && (
           <Button variant="secondary" size="sm" onClick={onShowFolder}>
-            Show project in Finder
+            Show project in {fileManager}
           </Button>
         )}
         <Button variant="secondary" size="sm" onClick={onRecord}>
@@ -1234,7 +1235,7 @@ function RevisionActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show in Finder
+          Show in {fileManager}
         </Button>
       )}
       {ready && actions.aiUnavailableReason !== undefined && (
@@ -1298,7 +1299,7 @@ function CandidateActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show project in Finder
+          Show project in {fileManager}
         </Button>
       )}
     </>

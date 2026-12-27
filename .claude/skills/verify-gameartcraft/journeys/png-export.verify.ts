@@ -162,7 +162,9 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       };
     });
     await activate(
-      notifications.getByRole("button", { name: "Show in Finder" })
+      notifications.getByRole("button", {
+        name: /^Show in (?:Finder|File Explorer)$/u,
+      })
     );
     await expect
       .poll(

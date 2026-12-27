@@ -106,7 +106,9 @@ test("close and reopen a populated project from a moved folder", async () => {
       };
     }, revealMarker);
     await page
-      .getByRole("button", { name: "Show project in Finder" })
+      .getByRole("button", {
+        name: /^Show project in (?:Finder|File Explorer)$/u,
+      })
       .press("Enter");
     await expect.poll(() => existsSync(revealMarker)).toBe(true);
     expect(readFileSync(revealMarker, "utf-8")).toBe(
@@ -233,7 +235,9 @@ test("open a project with a missing Source and show the recovery path in a narro
       `Source · ${normalize("assets/knight/source.png")} · Record ${normalize("assets/knight/source.generation.json")}`
     );
     await expect(
-      page.getByRole("button", { name: "Show project in Finder", exact: true })
+      page.getByRole("button", {
+        name: /^Show project in (?:Finder|File Explorer)$/u,
+      })
     ).toBeInViewport();
     for (const path of files) {
       expect(readFileSync(resolve(folder, path))).toEqual(

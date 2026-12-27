@@ -20,6 +20,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, FileWarningIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { dims, shortId } from "../../editor/ui/workspace/editor-env";
 import { jobListOptions } from "../../jobs/ui/job-queries";
@@ -839,7 +840,7 @@ function RecordEvidence({
           )}
           {onShowFolder && (
             <Button variant="secondary" size="compact" onClick={onShowFolder}>
-              Show in Finder
+              Show in {fileManager}
             </Button>
           )}
         </div>
@@ -1105,7 +1106,7 @@ export function RecordPanel({
                       actions.onShowFolder?.();
                     }}
                   >
-                    Show project in Finder
+                    Show project in {fileManager}
                   </Button>
                 )}
               </div>

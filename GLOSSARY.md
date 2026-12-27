@@ -146,6 +146,17 @@ Bir animasyon klibindeki tek görsel durum; klipte kendine ait sıra ve süreye 
 **Pivot** (Pivot):
 Bir görsel veya animasyon karesinin hizalanmasında kullanılan konum referansı.
 
+**Ground Line** (Ayak çizgisi):
+Bir klipte yere basan bütün karelerin ayaklarının durduğu ortak yatay çizgi.
+_Avoid_: Baseline
+
+**Root Offset**:
+Bir karenin ayaklarının ayak çizgisinden bilerek ne kadar yukarıda duracağını söyleyen piksel değeri.
+
+**Working Edit** (Çalışma düzenlemesi):
+Bir klipte kaydedilmiş ama henüz yeni bir Revision olarak onaylanmamış değişiklikler.
+_Avoid_: Draft, Revision
+
 **Sprite Sheet**:
 Sprite'ların veya animasyon karelerinin tek görselde düzenlenmiş hâli; klibin zamanlama bilgisiyle aynı kavram değildir.
 

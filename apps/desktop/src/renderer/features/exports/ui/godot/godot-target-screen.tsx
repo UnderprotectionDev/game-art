@@ -244,6 +244,7 @@ interface RailProps {
   initial: boolean;
   onLeave: () => void;
 }
+type FolderDetails = ReturnType<typeof folderState>;
 
 function TargetActions({ state, initial, onLeave }: RailProps) {
   const { inspection, saveError, busy } = state;
@@ -295,10 +296,13 @@ function TargetActions({ state, initial, onLeave }: RailProps) {
   );
 }
 
-function TargetRail({ state, initial, onLeave }: RailProps) {
+function TargetRail({
+  state,
+  details,
+  initial,
+  onLeave,
+}: RailProps & { details?: FolderDetails }) {
   const { inspection, checking, cancelled, error } = state;
-  const details =
-    inspection === undefined ? undefined : folderState(inspection);
   const ready = inspection?.problem === null;
   return (
     <div className="godot-target-rail" aria-busy={state.busy}>
@@ -394,7 +398,7 @@ export function GodotTargetScreen(props: Props) {
       ledger={
         <TargetChecks inspection={inspection} checkedAt={state.checkedAt} />
       }
-      rail={<TargetRail state={state} initial={initial} onLeave={onLeave} />}
+      rail={<TargetRail {...{ state, details, initial, onLeave }} />}
     />
   );
 }

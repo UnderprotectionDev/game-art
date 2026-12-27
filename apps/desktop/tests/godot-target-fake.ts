@@ -21,6 +21,7 @@ export const checkedFolder: GodotTargetInspection = {
   deliveryFolder: "~/Games/Ormanci/game/gameartcraft",
   resFolder: "res://gameartcraft",
   deliveredFiles: 0,
+  workingFiles: "outside",
   inside: null,
   entries: [
     { name: "project.godot", kind: "file" },

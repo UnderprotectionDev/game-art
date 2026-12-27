@@ -9,9 +9,10 @@ import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { deliveryOf, DeliveryProvider, useDelivery } from "./delivery-env";
 import { DeliveryScreen, RailActions } from "./delivery-parts";
 import { GodotTargetScreen } from "./godot-target-screen";
-import { Stopped, Unfinished, Writing } from "./open-screens";
+import { Unfinished, Writing } from "./open-screens";
 import { EditedOutside, FirstDelivery, Redelivery } from "./prepare-screens";
 import { Checked, CheckForm, Receipt } from "./receipt-screens";
+import { Stopped, stillStopped } from "./stopped-screen";
 import {
   godotErrorMessage,
   godotTargetQuery,
@@ -26,36 +27,42 @@ function CurrentScreen() {
   /** The delivery whose check is being written down. */
   const recording = useCreateStore<string | null>(null);
   const recorded = useSelector(recording);
+  /** The stopped delivery the user has read about. */
+  const reading = useCreateStore<string | null>(null);
+  const read = useSelector(reading);
   const { disk, deliveries, clip } = view;
   const { revisionId } = clip.revision;
   if (godot.writing) {
-    return (
-      <Writing
-        delivery={deliveries.find(
-          ({ deliveryId }) => deliveryId === godot.writingId
-        )}
-      />
-    );
+    return <Writing delivery={godot.running} />;
   }
   if (disk.kind === "open") {
-    return <Unfinished delivery={deliveryOf(view, disk.deliveryId)} />;
-  }
-  if (disk.kind === "edited") {
-    return <EditedOutside disk={disk} />;
+    return <Unfinished disk={disk} />;
   }
   const [newest] = deliveries;
   if (
     newest?.status === "returned" &&
-    newest.clip.revision.revisionId === revisionId
+    newest.clip.revision.revisionId === revisionId &&
+    newest.deliveryId !== read &&
+    stillStopped(newest, view)
   ) {
-    return <Stopped delivery={newest} disk={disk} />;
+    return (
+      <Stopped
+        delivery={newest}
+        onNext={() => {
+          reading.setState(() => newest.deliveryId);
+        }}
+      />
+    );
+  }
+  if (disk.kind === "edited") {
+    return <EditedOutside disk={disk} />;
   }
   if (disk.kind === "new") {
     return <FirstDelivery />;
   }
   const delivery = deliveryOf(view, disk.deliveryId);
   if (delivery.clip.revision.revisionId !== revisionId) {
-    return <Redelivery before={delivery} />;
+    return <Redelivery before={delivery} timing={disk.timing} />;
   }
   const record = (deliveryId: string | null) => () => {
     recording.setState(() => deliveryId);
@@ -77,12 +84,15 @@ function DeliveryMessage({
   trail,
   error,
   retrying,
+  written = false,
   onRetry,
 }: {
   place: GodotPlace;
   trail: readonly [string, ...string[]];
   error: unknown;
   retrying: boolean;
+  /** A delivery just ran, so files may have changed. */
+  written?: boolean;
   onRetry: () => void;
 }) {
   const failed = error !== null;
@@ -98,7 +108,10 @@ function DeliveryMessage({
           {failed ? (
             <div role="alert">
               <h2>We can’t see what is in the Godot project</h2>
-              <p>{godotErrorMessage(error)} Nothing was written.</p>
+              <p>
+                {godotErrorMessage(error)}
+                {!written && " Nothing was written."}
+              </p>
               <Button
                 variant="secondary"
                 size="compact"
@@ -176,12 +189,13 @@ export function GodotClipDelivery({
     );
   }
   const { data: view } = godot.view;
-  if (target.data === undefined || view === undefined) {
+  if (target.data === undefined || view === undefined || godot.outdated) {
     return (
       <DeliveryMessage
         {...{ place, trail }}
         error={target.error ?? godot.view.error}
         retrying={target.isFetching || godot.view.isFetching}
+        written={godot.outdated}
         onRetry={checkTarget}
       />
     );

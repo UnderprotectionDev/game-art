@@ -138,7 +138,10 @@ const first = (options?: FakeGodotOptions) =>
 
 /** R1 was delivered on an earlier day. */
 function second(options: FakeGodotOptions = {}) {
-  const core = dated({ scenes: ["forest_level.tscn"], ...options });
+  const core = dated({
+    scenes: { names: ["forest_level.tscn"], complete: true },
+    ...options,
+  });
   core.godot.deliver(walkWithoutF5);
   return core;
 }

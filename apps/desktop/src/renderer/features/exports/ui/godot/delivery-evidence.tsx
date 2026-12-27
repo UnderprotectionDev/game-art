@@ -1,15 +1,17 @@
-import type { GodotClipContent } from "@gameartcraft/contracts";
+import type {
+  GodotClipContent,
+  GodotClipDelivery,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { ReactNode } from "react";
 
 import { share } from "../../../animations/canvas/clip-painter";
 import { onPicture } from "../../../animations/canvas/feet-view";
 import { paintCell } from "../../../animations/canvas/sheet-painter";
 import { sheetPictures } from "../../../animations/ui/sprite-sheet/sheet-env";
 import { useDelivery, useSheetPicture } from "./delivery-env";
-import { DashedBox, EvidenceTile } from "./delivery-parts";
+import { DashedBox, EvidenceTile, FileText } from "./delivery-parts";
 import type { StripsTab } from "./delivery-viewer";
 import { hiddenText, lengthMs } from "./delivery-words";
 
@@ -131,8 +133,9 @@ function InYourSceneTile({ clip }: { clip: GodotClipContent }) {
     <EvidenceTile title="In your scene" note="you do this in Godot">
       <div className="godot-scene-steps">
         <p>
-          Give {view.animation.name} to an AnimatedSprite2D, then play it from
-          code. We cannot see whether you did.
+          <FileText
+            text={`Give ${view.animation.name} to an AnimatedSprite2D, then play it from code. We cannot see whether you did.`}
+          />
         </p>
         <div className="godot-copy-line">
           <code title={line}>{line}</code>
@@ -192,15 +195,19 @@ export function MeaningTile({
 }: {
   title: string;
   note?: string;
-  rows: readonly (readonly [name: string, text: ReactNode])[];
+  rows: readonly (readonly [name: string, text: string])[];
 }) {
   return (
     <EvidenceTile title={title} note={note}>
       <dl className="godot-meanings">
         {rows.map(([name, text]) => (
           <div key={name}>
-            <dt>{name}</dt>
-            <dd>{text}</dd>
+            <dt>
+              <FileText text={name} />
+            </dt>
+            <dd>
+              <FileText text={text} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -209,17 +216,20 @@ export function MeaningTile({
 }
 
 export function CheckInGodotTile({
-  clip,
-  scenes,
+  delivery: { clip, picture, animation, replaces },
 }: {
-  clip: GodotClipContent;
-  /** Scenes already showed this clip before. */
-  scenes: boolean;
+  delivery: GodotClipDelivery;
 }) {
   const { place } = useDelivery();
   const points = [
-    "Godot imported the new picture",
-    ...(scenes ? [`Your scenes still show the ${place.names.character}`] : []),
+    ...(picture.before === "same" ? [] : ["Godot imported the new picture"]),
+    ...(picture.before === "same" && animation.before !== "same"
+      ? ["Godot read the new animation"]
+      : []),
+    // Scenes already showed this clip before.
+    ...(replaces === null
+      ? []
+      : [`Your scenes still show the ${place.names.character}`]),
     `${clip.animation} plays ${clip.frames.length} ${clip.frames.length === 1 ? "frame" : "frames"} in the game`,
   ];
   return (

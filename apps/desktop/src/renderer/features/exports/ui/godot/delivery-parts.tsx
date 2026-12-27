@@ -1,5 +1,6 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { cn } from "@gameartcraft/ui/lib/utils";
+import { Fragment } from "react";
 import type { ReactNode } from "react";
 
 import "./delivery-parts.css";
@@ -8,6 +9,24 @@ import "./delivery-parts.css";
 
 function focusHeading(heading: HTMLHeadingElement | null) {
   heading?.focus({ preventScroll: true });
+}
+
+const fileName = /(?<name>[\w./-]+\.(?:png|tres))(?!\w)/u;
+
+/** Text with its file names set apart. The UI font pulls the dot of
+ * "walk.tres" into the "k". */
+export function FileText({ text }: { text: string }) {
+  return text.split(fileName).map((part, index) =>
+    index % 2 === 1 ? (
+      // oxlint-disable-next-line react/no-array-index-key -- The parts of one text never move.
+      <span key={index} className="godot-file-name">
+        {part}
+      </span>
+    ) : (
+      // oxlint-disable-next-line react/no-array-index-key -- The parts of one text never move.
+      <Fragment key={index}>{part}</Fragment>
+    )
+  );
 }
 
 export function DeliveryScreen({
@@ -68,7 +87,9 @@ export function DeliveryScreen({
             <h1 key={focusKey} tabIndex={-1} ref={focusHeading}>
               {title}
             </h1>
-            <output>{summary}</output>
+            <output>
+              <FileText text={summary} />
+            </output>
           </div>
         </header>
         <div className="godot-inspector">
@@ -275,7 +296,11 @@ export function RailSection({
       data-grow={grow || undefined}
       data-list={overline === undefined ? undefined : true}
     >
-      {heading !== undefined && <h2>{heading}</h2>}
+      {heading !== undefined && (
+        <h2>
+          <FileText text={heading} />
+        </h2>
+      )}
       {overline !== undefined && <h3>{overline}</h3>}
       {children}
     </section>
@@ -345,7 +370,7 @@ export function RailNote({
 }: {
   title: string;
   tone?: keyof typeof noteGlyphs;
-  children: ReactNode;
+  children: string;
 }) {
   return (
     <div
@@ -359,8 +384,12 @@ export function RailNote({
         </svg>
       </span>
       <div>
-        <strong>{title}</strong>
-        <p>{children}</p>
+        <strong>
+          <FileText text={title} />
+        </strong>
+        <p>
+          <FileText text={children} />
+        </p>
       </div>
     </div>
   );

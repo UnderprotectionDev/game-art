@@ -52,38 +52,14 @@ export function godotErrorMessage(error: unknown) {
 export const isTargetError = (error: unknown) =>
   godotTargetErrorSchema.safeParse(errorCode(error)).success;
 
-/** The view with what one step returned, until the core is asked again. */
-function withDelivery(
-  view: GodotClipView,
-  delivery: GodotClipDelivery
-): GodotClipView {
-  const { deliveryId, status, replaces } = delivery;
-  const at = view.deliveries.findIndex(
-    (known) => known.deliveryId === deliveryId
-  );
-  let disk: GodotClipView["disk"] = { kind: "new" };
-  if (status !== "returned") {
-    disk = { kind: status, deliveryId };
-  } else if (replaces !== null) {
-    disk = { kind: "delivered", deliveryId: replaces };
-  }
-  return {
-    ...view,
-    disk,
-    deliveries:
-      at === -1
-        ? [delivery, ...view.deliveries]
-        : view.deliveries.with(at, delivery),
-  };
-}
-
 type Task =
   | { kind: "start"; input: StartGodotClipInput }
-  | { kind: "finish" | "return"; deliveryId: string };
+  | { kind: "finish"; delivery: GodotClipDelivery }
+  | { kind: "return"; deliveryId: string };
 
 interface Run {
   /** The delivery on its way, once it is recorded. */
-  deliveryId?: string;
+  delivery?: GodotClipDelivery;
   /** Go back after the running step. */
   stopping: boolean;
   /** The screen is gone. The next step isn't started. */
@@ -103,8 +79,9 @@ export function useGodotDelivery(
     input,
     ...localRead,
     gcTime: 0,
+    // The effect below looks again; Query only notices a hidden window.
+    refetchOnWindowFocus: false,
   });
-  const view = useQuery(options);
   const run = useCreateStore<Run>({ stopping: false, left: false });
   useEffect(() => {
     run.setState((state) => ({ ...state, left: false }));
@@ -113,9 +90,8 @@ export function useGodotDelivery(
     };
   }, [run]);
   const put = (delivery: GodotClipDelivery) => {
-    queries.setQueryData(options.queryKey, (known) =>
-      known === undefined ? known : withDelivery(known, delivery)
-    );
+    run.setState((state) => ({ ...state, delivery }));
+    return delivery;
   };
   const refresh = async () => {
     await queries.invalidateQueries({ queryKey: exports.godotClip.key() });
@@ -123,9 +99,7 @@ export function useGodotDelivery(
   const step = async (kind: "advance" | "return", deliveryId: string) => {
     const call =
       kind === "advance" ? exports.advanceGodotClip : exports.returnGodotClip;
-    const delivery = await call.call({ projectId, deliveryId });
-    put(delivery);
-    return delivery;
+    return put(await call.call({ projectId, deliveryId }));
   };
   const deliver = useMutation({
     networkMode: "always",
@@ -137,17 +111,12 @@ export function useGodotDelivery(
       run.setState((state) => ({
         ...state,
         stopping: false,
-        deliveryId: task.kind === "finish" ? task.deliveryId : undefined,
+        delivery: task.kind === "finish" ? task.delivery : undefined,
       }));
-      let delivery: GodotClipDelivery;
-      if (task.kind === "start") {
-        delivery = await exports.startGodotClip.call(task.input);
-        put(delivery);
-        const { deliveryId } = delivery;
-        run.setState((state) => ({ ...state, deliveryId }));
-      } else {
-        delivery = await step("advance", task.deliveryId);
-      }
+      let delivery =
+        task.kind === "start"
+          ? put(await exports.startGodotClip.call(task.input))
+          : await step("advance", task.delivery.deliveryId);
       while (delivery.status === "open") {
         const { stopping, left } = run.get();
         if (stopping) {
@@ -162,12 +131,26 @@ export function useGodotDelivery(
         delivery = await step("advance", delivery.deliveryId);
       }
     },
+    // Only the core's own look tells what is on the disk now.
     onSettled: refresh,
   });
+  const view = useQuery(options);
+  const { isPending } = deliver;
+  useEffect(() => {
+    const lookAgain = () => {
+      if (!isPending) {
+        void queries.invalidateQueries({ queryKey: exports.godotClip.key() });
+      }
+    };
+    window.addEventListener("focus", lookAgain);
+    return () => {
+      window.removeEventListener("focus", lookAgain);
+    };
+  }, [exports, isPending, queries]);
   const check = useMutation({
     networkMode: "always",
     mutationFn: async (checked: Omit<RecordGodotCheckInput, "projectId">) => {
-      put(await exports.recordGodotCheck.call({ projectId, ...checked }));
+      await exports.recordGodotCheck.call({ projectId, ...checked });
     },
     onSettled: refresh,
   });
@@ -179,7 +162,7 @@ export function useGodotDelivery(
       }
     },
   });
-  const { stopping, deliveryId } = useSelector(run);
+  const { stopping, delivery: running } = useSelector(run);
   const begin = (task: Task) => {
     show.reset();
     check.reset();
@@ -187,21 +170,25 @@ export function useGodotDelivery(
   };
   return {
     view,
+    /** The files moved on and the look after it failed, so `view` is old. */
+    outdated: view.isError && view.dataUpdatedAt < deliver.submittedAt,
     deliver,
     check,
     show,
     stopping,
     /** This screen moves a delivery on right now. */
-    writing: deliver.isPending && deliver.variables.kind !== "return",
-    writingId: deliveryId,
+    writing: isPending && deliver.variables.kind !== "return",
+    running,
+    /** Delivers over what the user sees in this view. */
     start: (
-      replaces: string | null,
+      { disk, seen }: Pick<GodotClipView, "disk" | "seen">,
       timing: StartGodotClipInput["timing"] = "clip"
     ) => {
-      begin({ kind: "start", input: { ...input, replaces, timing } });
+      const replaces = disk.kind === "new" ? null : disk.deliveryId;
+      begin({ kind: "start", input: { ...input, replaces, seen, timing } });
     },
-    finish: (id: string) => {
-      begin({ kind: "finish", deliveryId: id });
+    finish: (delivery: GodotClipDelivery) => {
+      begin({ kind: "finish", delivery });
     },
     goBack: (id: string) => {
       begin({ kind: "return", deliveryId: id });

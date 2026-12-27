@@ -212,6 +212,29 @@ describe("Godot target", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["outside", "GameArtCraft files · outside Godot", "does not import it"],
+    [
+      "exposed",
+      "GameArtCraft files · will be excluded from Godot",
+      "will not import it once you use this project",
+    ],
+    [
+      "excluded",
+      "GameArtCraft files · excluded from Godot",
+      "does not import it",
+    ],
+  ] as const)(
+    "says what Godot sees of working files that are %s",
+    async (workingFiles, note, evidence) => {
+      setup({ ...checkedFolder, workingFiles });
+      await expect(screen.findByText(note)).resolves.toBeTruthy();
+      expect(
+        screen.getByText(new RegExp(`Godot ${evidence}\\.$`, "u"))
+      ).toBeTruthy();
+    }
+  );
+
   it("inspects a saved target and can check it again", async () => {
     const { click, inspect } = setup({
       ...checkedFolder,

@@ -113,6 +113,15 @@ export function ChangeBar() {
       </ClipStatusBar>
     );
   }
+  if (document.editUnreadable) {
+    return (
+      <ClipStatusBar
+        tone="danger"
+        title="The working edit can’t be read"
+        detail={`Its file is kept · ${names.base} opens without it, read-only`}
+      />
+    );
+  }
   if (changes.length === 0) {
     return (
       <ClipStatusBar

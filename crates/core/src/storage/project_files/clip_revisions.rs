@@ -34,6 +34,8 @@ pub(crate) struct ClipRevision {
     pub parent_revision_id: Option<Uuid>,
     /// The approval that made this Revision, so a repeated request finds it.
     pub operation_id: Uuid,
+    /// The working edit this Revision was approved from.
+    pub edit_id: Uuid,
     pub name: String,
     pub separate: bool,
     pub origin: ClipOrigin,

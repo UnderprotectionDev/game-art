@@ -17,7 +17,8 @@ interface Pose {
   picture: string;
   /** Lowest opaque row. */
   low: number;
-  atEdge?: boolean;
+  feetX?: number;
+  edge?: ClipFrame["edge"];
 }
 
 export interface FakeClipOptions {
@@ -30,6 +31,7 @@ export interface FakeClipOptions {
   name?: string;
   /** Approved before; otherwise the base is the generated clip. */
   approved?: boolean;
+  editUnreadable?: boolean;
 }
 
 export const clipIds = {
@@ -164,7 +166,7 @@ export function fakeClip(options: FakeClipOptions) {
   };
 
   const generated = track(
-    poses.map(({ picture, atEdge = false }, index) => ({
+    poses.map(({ picture, feetX = root.x, edge = null }, index) => ({
       id: index + 1,
       picture,
       durationMs: 80,
@@ -172,8 +174,9 @@ export function fakeClip(options: FakeClipOptions) {
       pivot: root,
       rootOffset: 0,
       feet: 0,
+      feetX,
       position: { x: 0, y: 0 },
-      atEdge,
+      edge,
     }))
   );
   let base: ClipTrack =
@@ -212,6 +215,7 @@ export function fakeClip(options: FakeClipOptions) {
       unsaved === null
         ? null
         : { reason: unsaved, changes: changesBetween(saved, edit) },
+    editUnreadable: options.editUnreadable === true,
     canUndo: history.length > 0,
     canRedo: undone.length > 0,
     loopNote: null,
@@ -413,6 +417,12 @@ export function fakeClip(options: FakeClipOptions) {
 }
 export type FakeClip = ReturnType<typeof fakeClip>;
 
+/** F4 reaches the top of its picture and F5 the right side. */
+const paperEdges: Record<number, ClipFrame["edge"]> = {
+  3: { side: "top", at: 0, from: 23, to: 31 },
+  4: { side: "right", at: 96, from: 23, to: 55 },
+};
+
 /** Paper's Walk: eight 96 px frames, F4 two rows up, F4 and F5 at the edge. */
 export function paperClip(
   change: Partial<FakeClipOptions> = {},
@@ -427,7 +437,8 @@ export function paperClip(
     poses: hashes.map((picture, index) => ({
       picture,
       low: index === 3 ? 87 : 89,
-      atEdge: index === 3 || index === 4,
+      feetX: [64, 64, 47, 37, 50, 61, 48, 37][index],
+      edge: paperEdges[index],
     })),
     pictures: Object.fromEntries(
       hashes.map((hash, index) => [

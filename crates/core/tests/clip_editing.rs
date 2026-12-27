@@ -6,8 +6,8 @@ use gameartcraft_core::{
         ReplacementResult, ReplacementTarget,
         clip_editor::{
             ApproveAs, ApproveClipInput, ClipAction, ClipChange, ClipDocument, ClipError, ClipList,
-            ClipLoopNote, ClipTarget, ClipTrack, EditClipInput, OpenClipInput, OpenedClip, Point,
-            WriteFailure,
+            ClipLoopNote, ClipTarget, ClipTrack, EdgeContact, EdgeSide, EditClipInput,
+            OpenClipInput, OpenedClip, Point, WriteFailure,
         },
     },
     generation::{GenerationSettings, Grid, TargetSize},
@@ -374,7 +374,7 @@ fn a_generated_clip_opens_as_one_frame_per_playback_cell() {
         assert_eq!(frame.pivot, Point { x: 32, y: 54 });
         assert_eq!((frame.root_offset, frame.feet), (0, 0));
         assert_eq!(frame.position, Point { x: 0, y: 0 });
-        assert!(!frame.at_edge);
+        assert_eq!(frame.edge, None);
         assert!(pictures.contains_key(&frame.picture));
     }
     assert!(document.changes.is_empty() && document.previous.is_none());
@@ -719,13 +719,22 @@ fn walk_and_jump_share_a_ground_line_without_clipping() {
         track
             .frames
             .iter()
-            .map(|frame| (frame.feet, frame.root_offset, frame.at_edge))
+            .map(|frame| (frame.feet, frame.root_offset, frame.edge))
             .collect::<Vec<_>>(),
         [
-            (0, 0, false),
-            (10, 10, false),
-            (40, 40, true),
-            (0, 0, false)
+            (0, 0, None),
+            (10, 10, None),
+            (
+                40,
+                40,
+                Some(EdgeContact {
+                    side: EdgeSide::Top,
+                    at: 0,
+                    from: 26,
+                    to: 38
+                })
+            ),
+            (0, 0, None)
         ]
     );
     // Hidden Frames do not size the canvas.
@@ -737,6 +746,35 @@ fn walk_and_jump_share_a_ground_line_without_clipping() {
         },
     );
     assert_eq!(hidden.edit.canvas.height, 64);
+}
+
+#[test]
+fn a_frame_names_the_edge_of_the_clip_canvas_it_touches() {
+    let studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    for (frame, pivot) in [
+        (2, Point { x: 5, y: 54 }),
+        (3, Point { x: 60, y: 54 }),
+        (4, Point { x: 32, y: 40 }),
+    ] {
+        studio.edit(clip, ClipAction::SetPivot { frame, pivot });
+    }
+    let track = studio.open(clip).edit;
+    assert_eq!((track.canvas.width, track.canvas.height), (67, 68));
+    let contact = |side, at, from, to| Some(EdgeContact { side, at, from, to });
+    assert_eq!(
+        track
+            .frames
+            .iter()
+            .map(|frame| (frame.feet_x, frame.edge))
+            .collect::<Vec<_>>(),
+        [
+            (32, None),
+            (32, contact(EdgeSide::Right, 67, 30, 54)),
+            (32, contact(EdgeSide::Left, 0, 30, 54)),
+            (32, contact(EdgeSide::Bottom, 68, 28, 40)),
+        ]
+    );
 }
 
 #[test]
@@ -1251,6 +1289,25 @@ fn an_edit_left_behind_by_its_own_approval_is_not_offered_again() {
     assert_eq!(reopened.base, second.base);
     assert!(reopened.changes.is_empty() && !reopened.can_undo);
     assert!(!studio.list().clips[0].edited);
+
+    // A separate Asset takes the edit too, though this clip stays on R2.
+    let edited = studio.edit(walk.target, ClipAction::Delete { frame: 3 });
+    let left_behind = fs::read(&path).unwrap();
+    studio.approve(
+        &edited,
+        ApproveAs::Asset {
+            name: "Limp".into(),
+        },
+    );
+    fs::write(&path, left_behind).unwrap();
+    studio.reopen();
+    let reopened = studio.open(walk.target);
+    assert_eq!(reopened.base, second.base);
+    assert!(reopened.changes.is_empty() && !reopened.can_undo);
+    assert!(studio.list().clips.iter().all(|clip| !clip.edited));
+    let next = studio.edit(walk.target, ClipAction::Delete { frame: 4 });
+    studio.reopen();
+    assert_eq!(studio.open(walk.target).edit, next.edit);
 }
 
 #[test]
@@ -1307,7 +1364,7 @@ fn a_damaged_or_newer_revision_is_reported_and_left_alone() {
 }
 
 #[test]
-fn a_damaged_or_newer_working_edit_is_reported_and_left_alone() {
+fn a_clip_opens_read_only_while_its_working_edit_is_damaged_or_newer() {
     let mut studio = Studio::new();
     let clip = studio.clip(ClipPreset::Walk, 4, STILL);
     let walk = studio.approve(
@@ -1328,24 +1385,40 @@ fn a_damaged_or_newer_working_edit_is_reported_and_left_alone() {
     for damaged in [b"{".as_slice(), newer.as_bytes()] {
         fs::write(&path, damaged).unwrap();
         studio.reopen();
-        assert_eq!(
-            studio.try_open(walk.target).unwrap_err(),
-            ClipError::ClipUnavailable
-        );
+        // The list reads the file; the opened clip remembers what it found.
+        let listed = |studio: &Studio| {
+            let list = studio.list();
+            assert_eq!((list.clips.len(), list.damaged), (1, 0));
+            (list.clips[0].edited, list.clips[0].edit_unreadable)
+        };
+        assert_eq!(listed(&studio), (false, true));
+        let opened = studio.open(walk.target);
+        assert!(opened.edit_unreadable && opened.changes.is_empty());
+        assert_eq!(opened.base, walk.base);
+        assert_eq!(listed(&studio), (false, true));
+        for action in [ClipAction::Delete { frame: 1 }, ClipAction::Discard] {
+            assert_eq!(
+                studio.try_edit(walk.target, action).unwrap_err(),
+                ClipError::EditUnreadable
+            );
+        }
         assert_eq!(
             studio
-                .try_edit(walk.target, ClipAction::Discard)
+                .try_approve(
+                    &opened,
+                    ApproveAs::Asset {
+                        name: "Limp".into()
+                    },
+                    Uuid::new_v4()
+                )
                 .unwrap_err(),
-            ClipError::ClipUnavailable
+            ClipError::EditUnreadable
         );
-        // The approved clip itself is intact and stays listed.
-        let list = studio.list();
-        assert_eq!((list.clips.len(), list.damaged), (1, 0));
-        assert!(list.clips[0].edited);
         assert_eq!(fs::read(&path).unwrap(), damaged);
     }
+    // Opening the clip again is enough once the file is readable.
+    studio.open(walk.target);
     fs::write(&path, saved).unwrap();
-    studio.reopen();
     assert_eq!(order(&studio.open(walk.target).edit), [1, 3, 4]);
 }
 

@@ -700,6 +700,7 @@ describe("Ways into the clip editor", () => {
       },
       separate: false,
       edited: true,
+      editUnreadable: false,
       active: {
         revisionId: "77777777-7777-4777-8777-777777777777",
         number: 1,
@@ -713,6 +714,7 @@ describe("Ways into the clip editor", () => {
       name: "Heavy walk",
       separate: true,
       edited: false,
+      editUnreadable: false,
     };
     renderReview({
       openClip,

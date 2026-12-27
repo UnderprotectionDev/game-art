@@ -53,8 +53,31 @@ pub struct ClipFrame {
     pub pivot: Point,
     pub root_offset: i32,
     pub feet: i32,
+    pub feet_x: i32,
     pub position: Point,
-    pub at_edge: bool,
+    pub edge: Option<EdgeContact>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum EdgeSide {
+    Right,
+    Left,
+    Top,
+    Bottom,
+}
+
+/// Where a Frame's opaque pixels touch the edge of its picture or of the clip
+/// canvas, in clip canvas px.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeContact {
+    pub side: EdgeSide,
+    /// The column or row the edge lies on.
+    pub at: i32,
+    /// The touching span along the edge.
+    pub from: i32,
+    pub to: i32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -181,6 +204,7 @@ pub struct ClipDocument {
     pub edit: ClipTrack,
     pub changes: Vec<ClipChange>,
     pub unsaved: Option<Unsaved>,
+    pub edit_unreadable: bool,
     pub can_undo: bool,
     pub can_redo: bool,
     pub loop_note: Option<ClipLoopNote>,
@@ -267,6 +291,7 @@ pub struct ClipAsset {
     pub separate: bool,
     pub active: ActiveClipRevision,
     pub edited: bool,
+    pub edit_unreadable: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -287,6 +312,8 @@ pub enum ClipError {
     ClipUnfinished,
     #[error("That change doesn't fit this clip")]
     EditInvalid,
+    #[error("The working edit of this clip can't be read")]
+    EditUnreadable,
     #[error("The clip changed since it was reviewed")]
     EditStale,
     #[error("Nothing changed since the last approval")]

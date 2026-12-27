@@ -1,7 +1,10 @@
 //! The approved clip Assets of a Project, read from their Revisions.
 use super::model::{ClipError, ClipTarget};
 use crate::storage::project_files::{self, ClipRevision, UnreadableRevision};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::Path,
+};
 use uuid::Uuid;
 
 /// An Asset's Revisions, oldest first. The last one is active.
@@ -15,6 +18,8 @@ pub(super) struct Catalog {
     pub(super) clips: Vec<SavedClip>,
     /// Which clip an earlier approval request saved.
     operations: BTreeMap<Uuid, Uuid>,
+    /// The working edits that became Revisions.
+    approved_edits: HashSet<Uuid>,
     damaged: Vec<UnreadableRevision>,
 }
 
@@ -26,6 +31,7 @@ impl Catalog {
             .iter()
             .map(|revision| (revision.operation_id, revision.asset_id))
             .collect();
+        let approved_edits = revisions.iter().map(|revision| revision.edit_id).collect();
         let mut chains: BTreeMap<Uuid, Vec<ClipRevision>> = BTreeMap::new();
         for revision in revisions {
             chains.entry(revision.asset_id).or_default().push(revision);
@@ -69,6 +75,7 @@ impl Catalog {
         Ok(Self {
             clips,
             operations,
+            approved_edits,
             damaged: broken.into_values().collect(),
         })
     }
@@ -106,6 +113,11 @@ impl Catalog {
                 }
             }
         }
+    }
+
+    /// Whether an approval took this edit, so only removing its file is left.
+    pub(super) fn has_approved(&self, edit_id: Uuid) -> bool {
+        self.approved_edits.contains(&edit_id)
     }
 
     pub(super) fn saved_by(&self, operation_id: Uuid) -> Option<&SavedClip> {

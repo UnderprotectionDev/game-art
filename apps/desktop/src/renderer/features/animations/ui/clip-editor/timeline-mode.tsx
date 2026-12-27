@@ -7,7 +7,7 @@ import type { RefObject } from "react";
 
 import { acceptsShortcuts } from "../../../../shortcuts";
 import { dims } from "../../../editor/ui/workspace/editor-env";
-import { markEdge } from "../../canvas/clip-painter";
+import { share } from "../../canvas/clip-painter";
 import type { ClipLayer } from "../../canvas/clip-painter";
 import { movedOrder } from "../../store/clip-timeline";
 import type { FrameMove } from "../../store/clip-timeline";
@@ -61,15 +61,29 @@ function MoveNotes({ move }: { move: FrameMove }) {
   );
 }
 
-function EdgeNote({ frame }: { frame: ClipFrame }) {
-  const { document, pictures } = useClipEditor();
+function EdgeNote({
+  edge: { side, at, from, to },
+}: {
+  edge: NonNullable<ClipFrame["edge"]>;
+}) {
+  const { width, height } = useClipEditor().document.edit.canvas;
+  const upright = side === "left" || side === "right";
   return (
     <div
       className="clip-edge-mark"
-      ref={(element) =>
-        element === null
-          ? undefined
-          : markEdge(element, pictures, frame, document.edit.canvas)
+      data-side={side}
+      style={
+        upright
+          ? {
+              left: share(at, width),
+              top: share(from, height),
+              height: share(to - from, height),
+            }
+          : {
+              left: share(from, width),
+              top: share(at, height),
+              width: share(to - from, width),
+            }
       }
     >
       <p>
@@ -191,8 +205,8 @@ function TimelineStage() {
       >
         {move !== undefined && <MoveNotes move={move} />}
         <GhostNotes frame={frame} before={before} after={after} />
-        {frame.atEdge && !playing && move === undefined && !after && (
-          <EdgeNote key={frame.picture} frame={frame} />
+        {frame.edge !== null && !playing && move === undefined && !after && (
+          <EdgeNote edge={frame.edge} />
         )}
       </ClipCanvas>
     </ClipStage>

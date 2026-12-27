@@ -236,6 +236,7 @@ describe("approving", () => {
         lengthMs: 640,
       },
       edited: false,
+      editUnreadable: false,
     };
     const asked: ApproveClipInput[] = [];
     await openReview(original, {
@@ -263,6 +264,7 @@ describe("approving", () => {
             origin: rest.origin,
             active: rest.active,
             edited: rest.edited,
+            editUnreadable: false,
           })),
           damaged: 0,
         }),

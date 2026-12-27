@@ -8,6 +8,9 @@ export interface ClipLayer {
 
 export type ClipPictures = Readonly<Record<string, string>>;
 
+/** A canvas length as CSS places it over the enlarged canvas. */
+export const share = (px: number, of: number) => `${(px / of) * 100}%`;
+
 const ghostTokens = {
   before: "--color-canvas-onion-prev",
   after: "--color-canvas-onion-next",
@@ -87,90 +90,6 @@ export function paintClip(
       image.addEventListener("load", draw, { once: true });
     }
   }
-  return () => {
-    live = false;
-  };
-}
-
-interface EdgeContact {
-  side: "left" | "right" | "top" | "bottom";
-  /** The touching span along that side, in picture px. */
-  from: number;
-  to: number;
-}
-
-/** Which side of its picture a frame touches. */
-function edgeContact(
-  pictures: ClipPictures,
-  picture: string
-): EdgeContact | undefined {
-  const image = pictureImage(pictures, picture);
-  if (image?.complete !== true || image.naturalWidth === 0) {
-    return undefined;
-  }
-  const size = image.naturalWidth;
-  const context = new OffscreenCanvas(size, size).getContext("2d", {
-    willReadFrequently: true,
-  });
-  if (!context) {
-    return undefined;
-  }
-  context.drawImage(image, 0, 0);
-  const strips = {
-    right: context.getImageData(size - 1, 0, 1, size),
-    left: context.getImageData(0, 0, 1, size),
-    top: context.getImageData(0, 0, size, 1),
-    bottom: context.getImageData(0, size - 1, size, 1),
-  };
-  for (const side of ["right", "left", "top", "bottom"] as const) {
-    const { data } = strips[side];
-    const touching = Array.from({ length: size }, (_, index) => index).filter(
-      (index) => (data[index * 4 + 3] ?? 0) > 0
-    );
-    const [from] = touching;
-    if (from !== undefined) {
-      return { side, from, to: (touching.at(-1) ?? from) + 1 };
-    }
-  }
-  return undefined;
-}
-
-const share = (px: number, of: number) => `${(px / of) * 100}%`;
-
-/** Points `element` at the side a frame touches, once its picture is there.
- * The core decides whether it touches at all. */
-export function markEdge(
-  element: HTMLElement,
-  pictures: ClipPictures,
-  { picture, position }: ClipFrame,
-  canvas: { width: number; height: number }
-) {
-  let live = true;
-  const place = () => {
-    const contact = live ? edgeContact(pictures, picture) : undefined;
-    const image = pictureImage(pictures, picture);
-    if (contact === undefined || image === undefined) {
-      return;
-    }
-    const upright = contact.side === "left" || contact.side === "right";
-    const [offset, size] = upright
-      ? [position.y, canvas.height]
-      : [position.x, canvas.width];
-    const across = upright
-      ? position.x + (contact.side === "right" ? image.naturalWidth : 0)
-      : position.y + (contact.side === "bottom" ? image.naturalHeight : 0);
-    element.dataset.side = contact.side;
-    element.style.setProperty("--from", share(offset + contact.from, size));
-    element.style.setProperty("--span", share(contact.to - contact.from, size));
-    element.style.setProperty(
-      "--across",
-      share(across, upright ? canvas.width : canvas.height)
-    );
-  };
-  place();
-  pictureImage(pictures, picture)?.addEventListener("load", place, {
-    once: true,
-  });
   return () => {
     live = false;
   };

@@ -5,7 +5,13 @@ import { useId } from "react";
 
 import { dims } from "../../../editor/ui/workspace/editor-env";
 import type { ClipLayer } from "../../canvas/clip-painter";
-import { feetView, feetWell, onFeet } from "../../canvas/feet-view";
+import { share } from "../../canvas/clip-painter";
+import {
+  feetLeft,
+  feetView,
+  feetWell,
+  onPicture,
+} from "../../canvas/feet-view";
 import { feetAdvice, heightWords } from "../../store/clip-align";
 import { AlignInspector } from "./align-inspector";
 import { AlignStrip } from "./align-strip";
@@ -22,31 +28,21 @@ import { TrueSizeCard } from "./true-size";
 
 import "./align-mode.css";
 
-const share = (px: number, of: number) => `${(px / of) * 100}%`;
-
 /** Outlines the part of the stage the close-up enlarges. */
 function FeetOutline({ frame }: { frame: ClipFrame }) {
-  const { document, pictures } = useClipEditor();
+  const { document } = useClipEditor();
   const { canvas, root } = document.edit;
   const view = feetView(frame);
   return (
     <span
       className="clip-feet-outline"
       aria-hidden="true"
-      hidden
       style={{
+        left: share(feetLeft(frame, view), canvas.width),
         top: share(root.y - view.above, canvas.height),
         width: share(view.columns, canvas.width),
         height: share(view.rows, canvas.height),
       }}
-      ref={(element) =>
-        element === null
-          ? undefined
-          : onFeet(pictures, frame, view, (left) => {
-              element.hidden = false;
-              element.style.left = share(left, canvas.width);
-            })
-      }
     />
   );
 }
@@ -78,12 +74,12 @@ function FeetCloseUp({ frame }: { frame: ClipFrame }) {
           ref={(element) =>
             element === null
               ? undefined
-              : onFeet(pictures, frame, view, (left, image) => {
+              : onPicture(pictures, frame, (image) => {
                   const context = element.getContext("2d");
                   context?.clearRect(0, 0, element.width, element.height);
                   context?.drawImage(
                     image,
-                    frame.position.x - left,
+                    frame.position.x - feetLeft(frame, view),
                     frame.position.y - (root.y - above)
                   );
                 })

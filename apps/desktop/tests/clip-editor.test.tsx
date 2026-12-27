@@ -449,6 +449,25 @@ describe("Clip editor", () => {
       expect(order()).toBe("1 2 3 4 5 6 7 8");
     });
 
+    it("says when the saved edit can't be read and keeps the clip open", async () => {
+      await openEditor(paperClip({ editUnreadable: true }));
+      const bar = screen.getByRole("region", { name: "Clip changes" });
+      expect(bar.textContent).toBe(
+        "The working edit can’t be readIts file is kept · R1 opens without it, read-only"
+      );
+    });
+
+    it("marks where a frame reaches the edge", async () => {
+      await openEditor(paperClip());
+      fireEvent.click(cell(5));
+      press("Onion skin");
+      const mark = screen
+        .getByText("Drawing reaches the cell edge")
+        .closest<HTMLElement>("[data-side]");
+      expect(mark?.dataset.side).toBe("right");
+      expect(mark?.style.left).toBe("100%");
+    });
+
     it("offers another try when the clip can't be read", async () => {
       const clip = editedClip();
       let broken = true;

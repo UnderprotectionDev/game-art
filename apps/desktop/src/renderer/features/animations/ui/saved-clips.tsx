@@ -10,13 +10,14 @@ import "./saved-clips.css";
 
 const noRecords: Project["generationRecords"] = [];
 
-function assetState({ assetId, active, edited }: ClipAsset) {
+function assetState({ assetId, active, edited, editUnreadable }: ClipAsset) {
   const { number, frames, lengthMs } = active;
   return [
     `${shortId("A", assetId)}/R${number}`,
     `${frames} ${frames === 1 ? "frame" : "frames"}`,
     `${lengthMs} ms`,
     ...(edited ? ["edited since"] : []),
+    ...(editUnreadable ? ["its working edit can’t be read"] : []),
   ].join(" · ");
 }
 

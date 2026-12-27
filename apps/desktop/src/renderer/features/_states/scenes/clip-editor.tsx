@@ -128,6 +128,7 @@ const savedAsset = {
     lengthMs: 640,
   },
   edited: true,
+  editUnreadable: false,
 } satisfies ClipAsset;
 
 function SavedClipsScene() {
@@ -144,6 +145,7 @@ function SavedClipsScene() {
                 name: "Heavy walk",
                 separate: true,
                 edited: false,
+                editUnreadable: false,
               },
             ],
             damaged: 1,

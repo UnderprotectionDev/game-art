@@ -143,11 +143,17 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": {
+            "side": "right",
+            "at": 64,
+            "from": 20,
+            "to": 31
+          }
         },
         {
           "id": 2,
@@ -160,11 +166,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 3,
@@ -177,11 +184,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 4,
@@ -194,11 +202,12 @@
           },
           "rootOffset": 0,
           "feet": 2,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 5,
@@ -211,11 +220,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 6,
@@ -228,11 +238,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 7,
@@ -245,11 +256,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 8,
@@ -262,11 +274,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         }
       ],
       "groundY": 60,
@@ -308,11 +321,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 2,
@@ -325,11 +339,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 3,
@@ -342,11 +357,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 4,
@@ -359,11 +375,12 @@
           },
           "rootOffset": 0,
           "feet": 2,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 5,
@@ -376,11 +393,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 6,
@@ -393,11 +411,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 7,
@@ -410,11 +429,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 8,
@@ -427,11 +447,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         }
       ],
       "groundY": 60,
@@ -476,6 +497,7 @@
       }
     ],
     "unsaved": null,
+    "editUnreadable": false,
     "canUndo": true,
     "canRedo": false,
     "loopNote": "intended"
@@ -511,11 +533,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 2,
@@ -528,11 +551,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 3,
@@ -545,11 +569,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 4,
@@ -562,11 +587,12 @@
           },
           "rootOffset": 0,
           "feet": 2,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 5,
@@ -579,11 +605,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 6,
@@ -596,11 +623,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 7,
@@ -613,11 +641,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 8,
@@ -630,11 +659,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         }
       ],
       "groundY": 60,
@@ -676,11 +706,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 2,
@@ -693,11 +724,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 3,
@@ -710,11 +742,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 4,
@@ -727,11 +760,12 @@
           },
           "rootOffset": 0,
           "feet": 2,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 5,
@@ -744,11 +778,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 6,
@@ -761,11 +796,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 7,
@@ -778,11 +814,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         },
         {
           "id": 8,
@@ -795,11 +832,12 @@
           },
           "rootOffset": 0,
           "feet": 0,
+          "feetX": 32,
           "position": {
             "x": 0,
             "y": 0
           },
-          "atEdge": false
+          "edge": null
         }
       ],
       "groundY": 60,
@@ -854,6 +892,7 @@
         }
       ]
     },
+    "editUnreadable": false,
     "canUndo": true,
     "canRedo": false,
     "loopNote": "intended"
@@ -954,7 +993,8 @@
           "frames": 8,
           "lengthMs": 640
         },
-        "edited": true
+        "edited": true,
+        "editUnreadable": false
       }
     ],
     "damaged": 0
@@ -964,6 +1004,7 @@
     "CLIP_UNAVAILABLE",
     "CLIP_UNFINISHED",
     "EDIT_INVALID",
+    "EDIT_UNREADABLE",
     "EDIT_STALE",
     "NOTHING_TO_APPROVE",
     "NAME_INVALID",

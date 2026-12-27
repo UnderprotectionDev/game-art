@@ -32,10 +32,22 @@ const frame = z.strictObject({
   rootOffset: pixel,
   /** Measured distance from the lowest opaque row to the ground line. */
   feet: z.number().int(),
+  /** Middle column of the lowest foot, in picture px. */
+  feetX: z.number().int(),
   /** Where the picture's top left corner lands on the clip canvas. */
   position: z.strictObject({ x: z.number().int(), y: z.number().int() }),
-  /** Opaque pixels touch the edge of the picture or of the canvas. */
-  atEdge: z.boolean(),
+  /** Where opaque pixels touch the edge of the picture or of the canvas, in
+   * clip canvas px. */
+  edge: z
+    .strictObject({
+      side: z.enum(["right", "left", "top", "bottom"]),
+      /** The column or row the edge lies on. */
+      at: z.number().int(),
+      /** The touching span along the edge. */
+      from: z.number().int(),
+      to: z.number().int(),
+    })
+    .nullable(),
 });
 export type ClipFrame = z.infer<typeof frame>;
 
@@ -145,6 +157,9 @@ const clipDocumentSchema = z.strictObject({
   unsaved: z
     .strictObject({ reason: writeFailure, changes: z.array(change) })
     .nullable(),
+  /** The saved edit is damaged or newer. The clip is read-only and its file
+   * stays as it is. */
+  editUnreadable: z.boolean(),
   canUndo: z.boolean(),
   canRedo: z.boolean(),
   /** The user's judgement of the loop point, until the loop point changes. */
@@ -261,6 +276,7 @@ const clipAssetSchema = z.strictObject({
     lengthMs: z.number().int().min(1),
   }),
   edited: z.boolean(),
+  editUnreadable: z.boolean(),
 });
 export type ClipAsset = z.infer<typeof clipAssetSchema>;
 
@@ -276,6 +292,9 @@ export const clipErrors = {
   CLIP_UNAVAILABLE: { message: "This clip can't be read." },
   CLIP_UNFINISHED: { message: "A frame of this clip has no picture yet." },
   EDIT_INVALID: { message: "That change doesn't fit this clip." },
+  EDIT_UNREADABLE: {
+    message: "The saved edit of this clip can't be read. Its file is kept.",
+  },
   EDIT_STALE: { message: "The clip changed since you reviewed it." },
   NOTHING_TO_APPROVE: { message: "Nothing changed since the last approval." },
   NAME_INVALID: { message: "Enter a name with 1 to 80 characters." },
@@ -287,6 +306,7 @@ const clipErrorSchema = z.enum([
   "CLIP_UNAVAILABLE",
   "CLIP_UNFINISHED",
   "EDIT_INVALID",
+  "EDIT_UNREADABLE",
   "EDIT_STALE",
   "NOTHING_TO_APPROVE",
   "NAME_INVALID",

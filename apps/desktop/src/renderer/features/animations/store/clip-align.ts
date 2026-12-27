@@ -135,7 +135,9 @@ export function feetAdvice(frame: Feet): FeetAdvice {
 
 /** Frames whose drawing touches an edge. The canvas itself never cuts one. */
 export function edgeNote(frames: readonly ClipFrame[]) {
-  const touching = frames.filter(({ hidden, atEdge }) => !hidden && atEdge);
+  const touching = frames.filter(
+    ({ hidden, edge }) => !hidden && edge !== null
+  );
   if (touching.length === 0) {
     return "none";
   }

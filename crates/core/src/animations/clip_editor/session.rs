@@ -45,6 +45,8 @@ enum EditBase {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct WorkingEdit {
+    /// Stays the same until an approval takes the edit.
+    id: Uuid,
     version: u32,
     base: EditBase,
     state: ClipState,
@@ -95,6 +97,7 @@ impl LoopJudgement {
 impl WorkingEdit {
     fn new(version: u32, base: EditBase, state: ClipState) -> Self {
         Self {
+            id: Uuid::new_v4(),
             version,
             base,
             state,
@@ -144,6 +147,9 @@ pub(crate) struct Session {
     /// The working edit as the disk has it.
     saved: WorkingEdit,
     failure: Option<WriteFailure>,
+    /// The saved edit is damaged or newer. The clip opens without it and stays
+    /// read-only, so nothing replaces the file.
+    edit_unreadable: bool,
 }
 
 /// Where the working edit of a clip being loaded comes from.
@@ -201,6 +207,7 @@ impl Session {
                     (state, pictures),
                 ),
             }),
+            edit_unreadable: self.edit_unreadable,
             can_undo: !self.edit.undo.is_empty(),
             can_redo: !self.edit.redo.is_empty(),
             loop_note: self.edit.loop_note.as_ref().map(|judged| judged.note),
@@ -399,7 +406,7 @@ impl ClipEditor {
             let mut clips: Vec<_> = catalog
                 .clips
                 .iter()
-                .map(|clip| self.listed(clip, sessions.get(&clip.asset_id)))
+                .map(|clip| self.listed(clip, &catalog, sessions.get(&clip.asset_id)))
                 .collect();
             clips.sort_by(|a, b| (&a.name, a.asset_id).cmp(&(&b.name, b.asset_id)));
             Ok(ClipList {
@@ -409,8 +416,15 @@ impl ClipEditor {
         })
     }
 
-    fn listed(&self, clip: &SavedClip, session: Option<&Session>) -> ClipAsset {
+    fn listed(&self, clip: &SavedClip, catalog: &Catalog, session: Option<&Session>) -> ClipAsset {
         let active = &clip.active;
+        let state = match session {
+            Some(session) if session.edit_unreadable => Err(ClipError::EditUnreadable),
+            Some(session) => Ok(Some(session.edit.state.clone())),
+            None => self
+                .saved_edit(clip.asset_id, Some(active.revision_id), catalog)
+                .map(|edit| edit.map(|edit| edit.state)),
+        };
         ClipAsset {
             asset_id: clip.asset_id,
             name: active.name.clone(),
@@ -422,24 +436,16 @@ impl ClipEditor {
                 frames: u32::try_from(active.state.visible().count()).unwrap_or(u32::MAX),
                 length_ms: active.state.length_ms(),
             },
-            edited: self.has_edit(clip, session),
+            edit_unreadable: state.is_err(),
+            edited: self.differs(
+                active,
+                &state.ok().flatten().unwrap_or(active.state.clone()),
+            ),
         }
     }
 
     /// Answers without decoding the generated sheet, so a long list stays fast.
-    fn has_edit(&self, clip: &SavedClip, session: Option<&Session>) -> bool {
-        let folder = &self.project.project.folder;
-        let active = &clip.active;
-        let state = if let Some(session) = session {
-            session.edit.state.clone()
-        } else {
-            match project_files::read_clip_edit(folder, clip.asset_id) {
-                Ok(Some(edit)) if edit.base == EditBase::Revision(active.revision_id) => edit.state,
-                Ok(_) => active.state.clone(),
-                // Something is saved there, even if it cannot be read.
-                Err(_) => return true,
-            }
-        };
+    fn differs(&self, active: &ClipRevision, state: &ClipState) -> bool {
         let reviewed = !active.separate
             && self
                 .review_choices(active.origin.result_id)
@@ -450,6 +456,30 @@ impl ClipEditor {
             || state.frames != active.state.frames
             || state.ground_y != active.state.ground_y
             || state.plays != active.state.plays
+    }
+
+    /// The working edit the Project holds for a clip. An edit an approval has
+    /// taken is left out; only removing its file was interrupted.
+    fn saved_edit(
+        &self,
+        clip_id: Uuid,
+        active: Option<Uuid>,
+        catalog: &Catalog,
+    ) -> Result<Option<WorkingEdit>, ClipError> {
+        let edit = project_files::read_clip_edit(&self.project.project.folder, clip_id).map_err(
+            |error| {
+                tracing::warn!(%clip_id, kind = ?error.kind(), "Clip edit unreadable; left alone");
+                ClipError::EditUnreadable
+            },
+        )?;
+        Ok(edit.filter(|edit| {
+            !catalog.has_approved(edit.id)
+                && match (&edit.base, active) {
+                    (EditBase::Revision(edited), Some(active)) => *edited == active,
+                    (EditBase::Generated(_), Some(_)) => false,
+                    (_, None) => true,
+                }
+        }))
     }
 
     /// None when the review cannot be read.
@@ -479,8 +509,9 @@ impl ClipEditor {
         let id = saved.map_or_else(|| clip_id(target), |clip| clip.asset_id);
         let kept = sessions
             .get(&id)
+            .filter(|open| !open.edit_unreadable)
             .map_or(EditSource::Disk, EditSource::Session);
-        let session = self.load(target, saved, kept)?;
+        let session = self.load(target, &catalog, kept)?;
         sessions.remove(&id);
         Ok(sessions.entry(id).or_insert(session))
     }
@@ -509,9 +540,10 @@ impl ClipEditor {
     fn load(
         &self,
         target: ClipTarget,
-        saved: Option<&SavedClip>,
+        catalog: &Catalog,
         source: EditSource<'_>,
     ) -> Result<Session, ClipError> {
+        let saved = catalog.find(target)?;
         let (mut session, note) = match (saved, target) {
             (Some(clip), _) => (self.approved_clip(clip)?, clip.active.loop_note),
             (None, ClipTarget::Candidate { job_id, result_id }) => {
@@ -529,18 +561,11 @@ impl ClipEditor {
                 session.saved.version = version;
             }
             EditSource::Disk => {
-                let id = session.clip_id();
-                let edit = project_files::read_clip_edit(&self.project.project.folder, id)
-                    .map_err(|_| ClipError::ClipUnavailable)?;
-                // An edit of an earlier Revision has already been approved;
-                // only removing its file was interrupted.
-                if let Some(edit) = edit.filter(|edit| match (&edit.base, session.base.revision) {
-                    (EditBase::Revision(edited), Some(active)) => *edited == active.revision_id,
-                    (EditBase::Generated(_), Some(_)) => false,
-                    (_, None) => true,
-                }) {
-                    session.adopt(edit.clone(), edit)?;
-                }
+                let active = session.base.revision.map(|active| active.revision_id);
+                let adopted = self
+                    .saved_edit(session.clip_id(), active, catalog)
+                    .and_then(|edit| edit.map_or(Ok(()), |edit| session.adopt(edit.clone(), edit)));
+                session.edit_unreadable = adopted.is_err();
             }
             EditSource::Session(open) => {
                 session.adopt(open.edit.clone(), open.saved.clone())?;
@@ -590,6 +615,7 @@ impl ClipEditor {
             saved: edit.clone(),
             edit,
             failure: None,
+            edit_unreadable: false,
         })
     }
 
@@ -667,6 +693,7 @@ impl ClipEditor {
             saved: edit.clone(),
             edit,
             failure: None,
+            edit_unreadable: false,
         })
     }
 
@@ -674,6 +701,9 @@ impl ClipEditor {
     pub fn edit(&self, target: ClipTarget, action: ClipAction) -> Result<ClipDocument, ClipError> {
         self.run("edit", Some(target), |sessions| {
             let session = self.session(target, sessions)?;
+            if session.edit_unreadable {
+                return Err(ClipError::EditUnreadable);
+            }
             let changed = session.apply(action)?;
             if changed || (action == ClipAction::Save && session.failure.is_some()) {
                 self.save(session)?;
@@ -730,6 +760,9 @@ impl ClipEditor {
                 .session(ClipTarget::Asset { asset_id }, sessions)?
                 .document());
         }
+        if session.edit_unreadable {
+            return Err(ClipError::EditUnreadable);
+        }
         if session.edit.version != input.version {
             return Err(ClipError::EditStale);
         }
@@ -755,19 +788,14 @@ impl ClipEditor {
 
         let (edited, edited_target) = (session.clip_id(), session.target);
         let version = session.edit.version + 1;
-        // The approval is saved. A leftover edit file only costs the user a
-        // Discard, so it does not turn the approval into a failure.
+        // The Revision names this edit, so a file that stays is never adopted.
         if let Err(error) = project_files::clear_clip_edit(&self.project, edited) {
             tracing::warn!(clip_id = %edited, ?error, "Approved clip edit could not be cleared");
         }
         sessions.remove(&edited);
         let catalog = Catalog::read(&self.project.project.folder)?;
         let mut reopen = |target, version| -> Result<ClipDocument, ClipError> {
-            let session = self.load(
-                target,
-                catalog.find(target)?,
-                EditSource::Approved { version },
-            )?;
+            let session = self.load(target, &catalog, EditSource::Approved { version })?;
             let document = session.document();
             sessions.insert(session.clip_id(), session);
             Ok(document)
@@ -831,6 +859,7 @@ impl Session {
             number: parent.map_or(1, |parent| parent.number + 1),
             parent_revision_id: parent.map(|parent| parent.revision_id),
             operation_id,
+            edit_id: self.edit.id,
             name: new_name.unwrap_or_else(|| self.name.clone()),
             separate,
             origin: self.origin,

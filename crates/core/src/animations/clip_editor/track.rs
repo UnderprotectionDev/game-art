@@ -1,7 +1,9 @@
 //! Placement, clip canvas and loop measurement of one clip state.
 use super::{
-    model::{Canvas, ClipFrame, ClipLoopMeasure, ClipRevisionId, ClipTrack, Point},
-    picture::Pictures,
+    model::{
+        Canvas, ClipFrame, ClipLoopMeasure, ClipRevisionId, ClipTrack, EdgeContact, EdgeSide, Point,
+    },
+    picture::{Picture, Pictures},
     state::{ClipState, FrameState},
 };
 
@@ -16,6 +18,43 @@ fn stage_position(state: &ClipState, frame: &FrameState, pictures: &Pictures) ->
         x: pictures.size.cast_signed() / 2 - placement.pivot.x,
         y: state.ground_y - placement.pivot.y - placement.lift,
     }
+}
+
+/// The first edge a picture touches when its corner lies at `position`.
+fn edge_contact(picture: &Picture, position: Point, canvas: Canvas) -> Option<EdgeContact> {
+    let size = picture.size.cast_signed();
+    let (width, height) = (canvas.width.cast_signed(), canvas.height.cast_signed());
+    let (right, bottom) = (position.x + picture.right, position.y + picture.bottom);
+    let (left, top) = (position.x + picture.left, position.y + picture.top);
+    [
+        (
+            EdgeSide::Right,
+            right,
+            picture.right == size || right >= width,
+        ),
+        (EdgeSide::Left, left, picture.left == 0 || left <= 0),
+        (EdgeSide::Top, top, picture.top == 0 || top <= 0),
+        (
+            EdgeSide::Bottom,
+            bottom,
+            picture.bottom == size || bottom >= height,
+        ),
+    ]
+    .into_iter()
+    .find(|(_, _, touches)| *touches)
+    .map(|(side, at, _)| {
+        let along = match side {
+            EdgeSide::Right | EdgeSide::Left => position.y,
+            EdgeSide::Top | EdgeSide::Bottom => position.x,
+        };
+        let span = picture.outer(side);
+        EdgeContact {
+            side,
+            at,
+            from: along + span.start,
+            to: along + span.end,
+        }
+    })
 }
 
 pub(crate) fn track(
@@ -33,12 +72,20 @@ pub(crate) fn track(
         right = right.max(at.x + picture.right);
         bottom = bottom.max(at.y + picture.bottom);
     }
+    let canvas = Canvas {
+        width: (right - left).cast_unsigned(),
+        height: (bottom - top).cast_unsigned(),
+    };
     let frames = state
         .frames
         .iter()
         .map(|frame| {
             let picture = pictures.of(frame);
             let at = stage_position(state, frame, pictures);
+            let position = Point {
+                x: at.x - left,
+                y: at.y - top,
+            };
             ClipFrame {
                 id: frame.id,
                 picture: picture.sha256.clone(),
@@ -47,18 +94,9 @@ pub(crate) fn track(
                 pivot: frame.placement.pivot,
                 root_offset: frame.placement.root_offset,
                 feet: frame.placement.feet(picture),
-                position: Point {
-                    x: at.x - left,
-                    y: at.y - top,
-                },
-                at_edge: picture.left == 0
-                    || picture.top == 0
-                    || picture.right == size
-                    || picture.bottom == size
-                    || at.x + picture.left <= left
-                    || at.y + picture.top <= top
-                    || at.x + picture.right >= right
-                    || at.y + picture.bottom >= bottom,
+                feet_x: picture.feet_x(frame.placement.pivot.x),
+                position,
+                edge: edge_contact(picture, position, canvas),
             }
         })
         .collect();
@@ -71,10 +109,7 @@ pub(crate) fn track(
             x: size / 2 - left,
             y: state.ground_y - top,
         },
-        canvas: Canvas {
-            width: (right - left).cast_unsigned(),
-            height: (bottom - top).cast_unsigned(),
-        },
+        canvas,
         length_ms: state.length_ms(),
         loop_point: measure_loop(state, pictures),
     }

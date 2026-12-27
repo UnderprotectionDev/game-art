@@ -36,22 +36,16 @@
 /* Where the drawing touches the cell edge */
 .clip-edge-mark {
   position: absolute;
-  top: var(--from, 25%);
-  left: calc(var(--across, 100%) - 1px);
   width: 3px;
-  height: var(--span, 50%);
-}
-.clip-edge-mark[data-side="left"] {
-  left: calc(var(--across) - 2px);
-}
-.clip-edge-mark[data-side] {
+  margin-left: -1px;
   background: var(--color-workbench-info-soft);
 }
+.clip-edge-mark[data-side="left"] {
+  margin-left: -2px;
+}
 .clip-edge-mark:is([data-side="top"], [data-side="bottom"]) {
-  top: calc(var(--across) - 1px);
-  left: var(--from);
-  width: var(--span);
   height: 3px;
+  margin: -1px 0 0;
 }
 .clip-edge-mark > p {
   position: absolute;

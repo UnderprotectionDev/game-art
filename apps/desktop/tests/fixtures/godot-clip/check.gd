@@ -198,6 +198,9 @@ func within_byte(a: Color, b: Color) -> bool:
 	const LIMIT := 1.01 / 255.0
 	if not is_equal_approx(a.a, b.a):
 		return false
+	# Godot's default import recolours pixels below this alpha (Fix Alpha Border).
+	if b.a < 20.0 / 255.0:
+		return true
 	if b.a == 1.0:
 		return a.is_equal_approx(b)
 	return absf(a.r - b.r) <= LIMIT and absf(a.g - b.g) <= LIMIT and absf(a.b - b.b) <= LIMIT

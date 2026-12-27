@@ -27,5 +27,6 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 23 Clip editing (MVP 2) | [23-clip-editing.md](23-clip-editing.md) | `journeys/clip-editing.verify.ts` |
 | 24 Sprite sheet (MVP 2) | [24-sprite-sheet.md](24-sprite-sheet.md) | `journeys/sprite-sheet.verify.ts` |
 | 25 Godot delivery | [25-godot-delivery.md](25-godot-delivery.md) | `journeys/godot-delivery.verify.ts` |
+| 26 Godot clip delivery | [26-godot-clip.md](26-godot-clip.md) | `journeys/godot-clip.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

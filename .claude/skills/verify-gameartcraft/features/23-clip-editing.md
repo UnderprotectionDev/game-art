@@ -9,6 +9,7 @@ The [23 journey](../journeys/clip-editing.verify.ts) has one test for each part 
 - **Align.** **Pivot**, **Root offset** and **Ground line** take numbers. The close-up offers **Lower n px** or **Keep in the air**, then **Put on the line**. **Pivot to all** copies one pivot.
 - **Approval.** **Approve as R1…** names a new Asset. Later approvals offer **Approve new Revision** or **Approve separate Asset**. On the saved bar, **Show in Library** opens the character’s Asset page. **Animations** lists both the original and any separate Asset with the number of frames that play. The editor title includes hidden frames. A failed approval keeps the edit and offers **Try again** and **Copy details**.
 - **Leaving.** An edit that can't be written shows **Last change not saved** with **Save again**. Back asks **Leave without your last change?** and quitting asks **Quit GameArtCraft?**.
+- **Sprite sheet.** **Make sheet** opens the [sprite sheet preview](24-sprite-sheet.md) from an approved clip with no working changes. Saved clip rows in Jobs and the Library can also open the approved Revision while a working edit exists.
 
 ## What proves it
 

@@ -308,6 +308,10 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     await press("Choose folder…");
     await s.capture("godot-target-preview");
     await press("Use this project");
+    await expect(
+      s.page.getByRole("img", { name: "F1 on the foot line" })
+    ).toBeVisible();
+    await s.capture("first-delivery-preview");
     await press("Deliver 2 files");
     await receipt("first-delivery");
     const foot = verify("r1", r1);

@@ -14,6 +14,7 @@ import { editingContract } from "./editing/palette-lock";
 import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { godotContract } from "./exports/godot";
+import { godotClipContract } from "./exports/godot-clip";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
@@ -342,7 +343,12 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
-  exports: { ...exportsContract, ...writePngContract, ...godotContract },
+  exports: {
+    ...exportsContract,
+    ...writePngContract,
+    ...godotContract,
+    ...godotClipContract,
+  },
   library: {
     ...libraryContract,
     ...assetTagsContract,
@@ -387,16 +393,52 @@ export {
   godotDeliveryResultSchema,
   godotTargetErrors,
   godotTargetErrorSchema,
+  godotTargetInspectionResultSchema,
+  godotTargetInspectionSchema,
   godotTargetResultSchema,
   godotTargetSchema,
+  inspectGodotTargetInputSchema,
+  saveGodotTargetInputSchema,
 } from "./exports/godot";
+export {
+  godotClipCheckPoints,
+  godotClipDeliveryResultSchema,
+  godotClipDeliverySchema,
+  godotClipErrors,
+  godotClipInputSchema,
+  godotClipResultSchema,
+  godotClipViewSchema,
+  godotDeliveryInputSchema,
+  recordGodotCheckInputSchema,
+  startGodotClipInputSchema,
+} from "./exports/godot-clip";
+export type {
+  GodotClipCheckPoint,
+  GodotClipCheckResult,
+  GodotClipCheckResults,
+  GodotClipContent,
+  GodotClipDelivery,
+  GodotClipDeliveryFile,
+  GodotClipError,
+  GodotClipFileOnDisk,
+  GodotClipFrame,
+  GodotClipInput,
+  GodotClipView,
+  GodotDeliveryInput,
+  RecordGodotCheckInput,
+  StartGodotClipInput,
+} from "./exports/godot-clip";
 export type {
   DeliverToGodotInput,
   GodotDeliveryPlan,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
+  GodotFolder,
   GodotTarget,
+  GodotTargetInspection,
   GodotTargetResult,
+  InspectGodotTargetInput,
+  SaveGodotTargetInput,
 } from "./exports/godot";
 export {
   exportDestinationInputSchema,

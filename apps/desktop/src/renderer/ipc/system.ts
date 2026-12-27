@@ -7,6 +7,7 @@ import type {
   AppCommand,
   ExportDestinationInput,
   ExportReceiptInput,
+  GodotDeliveryInput,
   JobNotice,
 } from "@gameartcraft/contracts";
 import { z } from "zod";
@@ -18,6 +19,7 @@ declare global {
         input: ExportDestinationInput
       ) => Promise<unknown>;
       showExportInFolder: (input: ExportReceiptInput) => Promise<boolean>;
+      showGodotDelivery: (input: GodotDeliveryInput) => Promise<boolean>;
       chooseExportPng: () => Promise<string | null>;
       chooseGodotRoot: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
@@ -97,6 +99,10 @@ export async function chooseExportDestination(input: ExportDestinationInput) {
 
 export async function showExportInFolder(input: ExportReceiptInput) {
   return await window.gameArtCraftDesktop.showExportInFolder(input);
+}
+
+export async function showGodotDelivery(input: GodotDeliveryInput) {
+  return await window.gameArtCraftDesktop.showGodotDelivery(input);
 }
 
 export async function chooseExportPng() {

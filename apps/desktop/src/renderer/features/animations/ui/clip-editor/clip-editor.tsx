@@ -11,6 +11,7 @@ import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
+import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { BlockedApprove } from "../../../editor/ui/workspace/editor-frame";
 import { initialClock } from "../../store/clip-clock-store";
 import type { ClipClock } from "../../store/clip-clock-store";
@@ -50,6 +51,7 @@ import {
 import type { ClipsQueryUtils } from "./use-clip-document";
 
 export interface ClipEditorProps {
+  onShowInLibrary?: (entry: RevisionEntry) => void;
   clips: ClipsQueryUtils;
   projectId: string;
   records?: Project["generationRecords"];
@@ -209,7 +211,8 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
 function ClipSurface({
   from,
   onBack,
-}: Pick<ClipEditorProps, "from" | "onBack">) {
+  onShowInLibrary,
+}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary">) {
   const { document, names, store, clock } = useClipEditor();
   const mode = useClipState((state) => state.mode);
   const approving = useClipState((state) => state.approving);
@@ -248,7 +251,7 @@ function ClipSurface({
           }
         }}
         title={names.title}
-        subtitle={`Clip · ${document.edit.frames.length} frames`}
+        subtitle={`Clip · ${document.edit.frames.length} total ${document.edit.frames.length === 1 ? "frame" : "frames"}`}
         chips={clipChips(document, names)}
         primary={<PrimaryAction duration={duration} />}
       />
@@ -268,7 +271,7 @@ function ClipSurface({
             playing: next !== "loop" && state.playing,
           }));
         }}
-        bar={<ChangeBar />}
+        bar={<ChangeBar onShowInLibrary={onShowInLibrary} />}
         zoom={<ClipZoom store={store} scale={useStageScale()} />}
       />
       {approving ? <ApproveClip /> : views[mode]}
@@ -306,7 +309,7 @@ function OpenClip({
         openTarget: onOpenTarget,
       }}
     >
-      <ClipSurface from={props.from} onBack={props.onBack} />
+      <ClipSurface {...props} />
     </ClipEditorProvider>
   );
 }

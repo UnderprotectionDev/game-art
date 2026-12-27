@@ -256,6 +256,7 @@ describe("Clip editor", () => {
       await screen.findByText("8 of 8 frames play");
       press("Hidden");
       await screen.findByText("playback skips F5");
+      expect(screen.getByText("Clip · 8 total frames")).toBeTruthy();
       expect(clip.actions.map(({ type }) => type)).toStrictEqual([
         "setHidden",
         "setHidden",

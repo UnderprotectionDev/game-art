@@ -10,7 +10,9 @@ import {
 } from "../../store/clip-changes";
 import { isApproved } from "../../store/clip-editor-store";
 import { unitDuration } from "../../store/clip-timeline";
+import { clipReference } from "../clip-reference";
 import { clipDisplayName } from "../motion-presets";
+import type { ClipEditorProps } from "./clip-editor";
 import { useClipEditor } from "./clip-editor-env";
 import { ClipStatusBar } from "./clip-editor-shell";
 import { clipErrorMessage, clipListQuery } from "./use-clip-document";
@@ -69,8 +71,11 @@ function useOriginalNote() {
 }
 
 /** What changed since the base, and whether the project holds it. */
-export function ChangeBar() {
-  const { document, names, act, failure, pending, settled } = useClipEditor();
+export function ChangeBar({
+  onShowInLibrary,
+}: Pick<ClipEditorProps, "onShowInLibrary">) {
+  const { document, records, names, act, failure, pending, settled } =
+    useClipEditor();
   const { changes, unsaved, base } = document;
   const original = useOriginalNote();
   if (unsaved !== null) {
@@ -124,6 +129,9 @@ export function ChangeBar() {
     );
   }
   if (changes.length === 0) {
+    const character = isApproved(document)
+      ? clipReference(records, document.origin.referenceRevisionId)
+      : null;
     return (
       <ClipStatusBar
         tone={isApproved(document) ? "active" : "review"}
@@ -136,6 +144,17 @@ export function ChangeBar() {
             : `Plays as ${names.base} was generated`
         }
       >
+        {character && onShowInLibrary && (
+          <Button
+            variant="link"
+            disabled={pending !== undefined}
+            onClick={() => {
+              onShowInLibrary(character.entry);
+            }}
+          >
+            Show in Library
+          </Button>
+        )}
         {(document.canUndo || document.canRedo || !isApproved(document)) && (
           <HistoryButtons />
         )}

@@ -102,7 +102,7 @@ describe("Animations of an Asset", () => {
     const section = await screen.findByRole("region", { name: "Animations" });
     expect(within(section).getAllByRole("listitem")).toHaveLength(1);
     expect(
-      within(section).getByText(/^A-.*\/R2 · 8 frames · 720 ms$/u)
+      within(section).getByText(/^A-.*\/R2 · 8 frames play · 720 ms$/u)
     ).toBeTruthy();
     fireEvent.click(
       within(section).getByRole("button", { name: /^Edit clip Walk/u })

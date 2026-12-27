@@ -798,7 +798,7 @@ describe("Ways into the clip editor", () => {
     });
     const list = await screen.findByRole("region", { name: "Saved clips" });
     await within(list).findByText(
-      /^A-.*\/R1 · 8 frames · 640 ms · edited since$/u
+      /^A-.*\/R1 · 8 frames play · 640 ms · edited since$/u
     );
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).getByText("Knight march")).toBeTruthy();

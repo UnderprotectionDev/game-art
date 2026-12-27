@@ -17,7 +17,7 @@ function assetState(asset: ClipAsset) {
   const { frames, lengthMs } = active;
   return [
     approvedLabel(asset),
-    `${frames} ${frames === 1 ? "frame" : "frames"}`,
+    `${frames} ${frames === 1 ? "frame plays" : "frames play"}`,
     `${lengthMs} ms`,
     ...(edited ? ["edited since"] : []),
     ...(editUnreadable ? ["its working edit can’t be read"] : []),

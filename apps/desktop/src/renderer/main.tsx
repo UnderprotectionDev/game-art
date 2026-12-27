@@ -392,7 +392,7 @@ function OpenWorkspace({
   );
   const openApproved = (
     entry: RevisionEntry,
-    edit: boolean,
+    destination: "selection" | "editor" | "page",
     onOpen?: () => void
   ) => {
     drafts.request(() => {
@@ -406,10 +406,13 @@ function OpenWorkspace({
         shelf: undefined,
         pinned: undefined,
         selectedId: entry.revisionResult.resultId,
-        detail: undefined,
+        detail:
+          destination === "page"
+            ? { resultId: entry.revisionResult.resultId }
+            : undefined,
       }));
       setRevisionEditorRequest(
-        edit
+        destination === "editor"
           ? {
               browseVersion: nextBrowseVersion,
               editor: {
@@ -495,7 +498,7 @@ function OpenWorkspace({
                 type="button"
                 variant={secondary ? "secondary" : "default"}
                 onClick={() => {
-                  openApproved(entry, false);
+                  openApproved(entry, "selection");
                 }}
               />
             }
@@ -510,7 +513,7 @@ function OpenWorkspace({
                   variant="secondary"
                   disabled={entry.activeRevision !== true}
                   onClick={() => {
-                    openApproved(entry, true);
+                    openApproved(entry, "editor");
                   }}
                 />
               }
@@ -525,7 +528,7 @@ function OpenWorkspace({
                   disabled={quickExport.pending}
                   focusableWhenDisabled
                   onClick={() => {
-                    openApproved(entry, false, () => {
+                    openApproved(entry, "selection", () => {
                       quickExport.exportPng(entry);
                     });
                   }}
@@ -598,6 +601,12 @@ function OpenWorkspace({
           view={openedClip}
           hidden={!showClip}
           onView={setClipView}
+          onShowInLibrary={(entry) => {
+            openApproved(
+              activeRevisionOf(openProject.generationRecords, entry) ?? entry,
+              "page"
+            );
+          }}
           onBack={closeClipView}
         />
       )}
@@ -616,7 +625,7 @@ function OpenWorkspace({
               setExportRequest(undefined);
             }}
             onViewRevision={(entry) => {
-              openApproved(entry, false, () => {
+              openApproved(entry, "selection", () => {
                 setExportRequest(undefined);
               });
             }}
@@ -660,7 +669,7 @@ function OpenWorkspace({
               editorProps={editorProps}
               approvalActions={approvalActions}
               onOpenActive={(active) => {
-                openApproved(active, true);
+                openApproved(active, "editor");
               }}
               onAiEdit={() => {
                 setEditLaunch({
@@ -854,7 +863,7 @@ function OpenWorkspace({
               .filter(isRevisionEntry)
               .find((item) => item.approvedRevision.revisionId === revisionId);
             if (entry) {
-              openApproved(entry, false);
+              openApproved(entry, "selection");
             }
           }}
           projectName={openProject.name}

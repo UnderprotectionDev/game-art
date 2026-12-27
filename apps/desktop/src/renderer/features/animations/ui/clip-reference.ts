@@ -19,6 +19,7 @@ export function clipReference(
   const { assetId } = entry.approvedRevision;
   const { width, height } = entry.revisionResult;
   return {
+    entry,
     name: entry.assetName ?? referenceDisplayName(entry, undefined),
     revision: `${shortId("A", assetId)}/${revisionLabel(assetRevisions(records, assetId), revisionId)}`,
     size: `${width} × ${height}`,

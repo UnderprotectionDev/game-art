@@ -1,5 +1,6 @@
 import type { ClipTarget, Project } from "@gameartcraft/contracts";
 
+import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { ClipEditor } from "./clip-editor";
 import { CompareLoops } from "./compare-loops";
 import type { ClipsQueryUtils } from "./use-clip-document";
@@ -23,12 +24,14 @@ export function ClipSurface({
   view,
   hidden,
   onView,
+  onShowInLibrary,
   onBack,
 }: {
   clips: ClipsQueryUtils;
   project: Pick<Project, "id" | "generationRecords">;
   view: ClipView;
   hidden: boolean;
+  onShowInLibrary: (entry: RevisionEntry) => void;
   onView: (view: ClipView) => void;
   onBack: () => void;
 }) {
@@ -49,6 +52,7 @@ export function ClipSurface({
           {...shared}
           target={view.target}
           from={from === "jobs" ? "Jobs" : "Library"}
+          onShowInLibrary={onShowInLibrary}
           onOpenTarget={openTarget}
         />
       ) : (

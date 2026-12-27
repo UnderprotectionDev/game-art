@@ -591,7 +591,7 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     }
     let animations = animationsOf(s.page);
     await expect(animations).toContainText("Knight jump");
-    await expect(animations).toContainText("/R1 · 4 frames · 320 ms");
+    await expect(animations).toContainText("/R1 · 4 frames play · 320 ms");
     await animations.scrollIntoViewIfNeeded();
     await settled(s);
     await s.capture("library-animations");
@@ -657,6 +657,19 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     await editor.press("Approve new Revision");
     await expect(editor.bar).toContainText("R2 is saved");
     await s.capture("r2-saved");
+    await editor.press("Show in Library");
+    const characterClips = s.page
+      .getByRole("complementary", { name: "Result inspector" })
+      .getByRole("region", { name: "Animations" });
+    await expect(characterClips).toContainText("Knight jump");
+    await expect(characterClips).toContainText("/R2 · 4 frames play");
+    await s.capture("show-r2-in-library");
+    await activate(
+      characterClips.getByRole("button", {
+        name: /^Edit clip Knight jump, A-/u,
+      })
+    );
+    await expect(editor.bar).toContainText("R2 is saved");
     const r2 = hashFolder(clips);
     expect(r2).toMatchObject(r1);
     expect(Object.keys(r2).length).toBeGreaterThan(Object.keys(r1).length);
@@ -676,19 +689,31 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     await expect(editor.bar).toContainText("stays on R2");
     expect(await editor.order()).toBe("F1 F2 F3 (F4)");
     await s.capture("separate-asset-saved");
+    await editor.press("Show in Library");
+    await expect(characterClips).toContainText("Short jump");
+    await expect(characterClips).toContainText("/R1 · 3 frames play");
+    await s.capture("show-separate-in-library");
+    await activate(
+      characterClips.getByRole("button", { name: /^Edit clip Short jump, A-/u })
+    );
+    await expect(editor.bar).toContainText("R1 is saved");
+    expect(await editor.order()).toBe("F1 F2 F3 (F4)");
     expect(hashFolder(clips)).toMatchObject(r2);
-    await activate(s.page.getByRole("button", { name: "‹ Jobs" }).first());
+    await activate(s.page.getByRole("button", { name: "‹ Library" }).first());
+    await activate(s.page.getByRole("tab", { name: "Jobs", exact: true }));
     const saved = s.page.getByRole("region", { name: "Saved clips" });
     await expect(saved).toContainText("Short jump");
-    await expect(saved).toContainText("/R2 · 4 frames");
-    await expect(saved).toContainText("/R1 · 3 frames");
+    await expect(saved).toContainText("/R2 · 4 frames play");
+    await expect(saved).toContainText("/R1 · 3 frames play");
     await s.capture("saved-clips");
     expect
       .soft(await saved.textContent(), "the row shows the approved name")
       .toContain("Knight jump");
     // The approval says "Shown in Library and search".
     await activate(s.page.getByRole("tab", { name: "Library", exact: true }));
-    await s.page.getByLabel("Search assets").fill("jump");
+    const search = s.page.getByLabel("Search assets");
+    await search.fill("jump");
+    await search.press("Enter");
     await expect(
       s.page.getByRole("heading", { name: "Search results" })
     ).toBeVisible();

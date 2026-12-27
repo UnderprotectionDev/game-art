@@ -1,7 +1,7 @@
 // Throwaway state workbench: the clip editor on Paper's Walk clip, against a
 // stateful fake core, inside the real project shell.
 import type { ClipAction, ClipAsset, Project } from "@gameartcraft/contracts";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
   clipIds,
@@ -29,7 +29,16 @@ import type { Handlers } from "../mock-core";
 import { click, find, staticAction, tick, type } from "../play";
 import type { Scene, StateDef } from "../workbench";
 
-const art = [frame1, frame2, frame3, frame4, frame5, frame6, frame7, frame8];
+export const clipArt = [
+  frame1,
+  frame2,
+  frame3,
+  frame4,
+  frame5,
+  frame6,
+  frame7,
+  frame8,
+];
 
 const warden = candidate();
 export const clipRecords: Project["generationRecords"] = [
@@ -56,12 +65,15 @@ export function ClipScene({
   clip,
   handlers,
   online = true,
+  openSheet = false,
 }: {
   id: string;
   clip: FakeClip;
   handlers?: Handlers;
   online?: boolean;
+  openSheet?: boolean;
 }) {
+  const [sheet, setSheet] = useState(openSheet);
   const core = useMemo(
     () =>
       mockCore(
@@ -73,6 +85,7 @@ export function ClipScene({
           "clips.open": clip.open,
           "clips.edit": clip.edit,
           "clips.approve": clip.approve,
+          "clips.spriteSheet": clip.spriteSheet,
           ...handlers,
         },
         id
@@ -103,6 +116,8 @@ export function ClipScene({
                 from="Library"
                 onBack={staticAction}
                 onOpenTarget={staticAction}
+                sheet={sheet}
+                onSheet={setSheet}
               />
             </div>
           </div>
@@ -178,6 +193,7 @@ function SavedClipsScene() {
         ]}
         review={staticAction}
         openClip={staticAction}
+        openSheet={staticAction}
       />
     </main>
   );
@@ -187,7 +203,7 @@ export function sceneClip(
   steps: readonly ClipAction[] = paperEdit,
   options: Partial<FakeClipOptions> = {}
 ) {
-  const clip = paperClip(options, art);
+  const clip = paperClip(options, clipArt);
   clip.prepare(...steps);
   return clip;
 }

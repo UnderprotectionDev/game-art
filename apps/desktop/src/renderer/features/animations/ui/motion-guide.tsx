@@ -131,14 +131,17 @@ export function useMotionGuide(
 export function useGuideCell(count: number, active: boolean) {
   const [step, setStep] = useState(0);
   useEffect(() => {
-    const still =
+    if (
       !active ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = still
-      ? undefined
-      : setInterval(() => {
-          setStep((current) => current + 1);
-        }, 100);
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return () => {
+        /* The guide stands still. */
+      };
+    }
+    const timer = setInterval(() => {
+      setStep((current) => current + 1);
+    }, 100);
     return () => {
       clearInterval(timer);
     };

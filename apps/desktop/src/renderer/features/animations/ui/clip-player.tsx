@@ -478,18 +478,21 @@ export function ClipPlayer({
   };
 
   useEffect(() => {
-    const timer = playingPreview
-      ? window.setTimeout(() => {
-          if (!loop && cell === lastCell) {
-            setPlaying(false);
-            setInspectedCell((current) => current ?? cell);
-          } else {
-            setCell((cell + 1) % playbackCells.length);
-          }
-        }, 1000 / fps)
-      : undefined;
+    if (!playingPreview) {
+      return () => {
+        /* The clip stands still. */
+      };
+    }
+    const timer = setTimeout(() => {
+      if (!loop && cell === lastCell) {
+        setPlaying(false);
+        setInspectedCell((current) => current ?? cell);
+      } else {
+        setCell((cell + 1) % playbackCells.length);
+      }
+    }, 1000 / fps);
     return () => {
-      window.clearTimeout(timer);
+      clearTimeout(timer);
     };
   }, [cell, fps, lastCell, loop, playingPreview, playbackCells.length]);
 

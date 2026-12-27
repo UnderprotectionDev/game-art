@@ -25,12 +25,14 @@ function elapsedLabel(milliseconds: number) {
 export function useElapsed(startedAt: number | undefined) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer =
-      startedAt === undefined
-        ? undefined
-        : setInterval(() => {
-            setNow(Date.now());
-          }, 1000);
+    if (startedAt === undefined) {
+      return () => {
+        /* Nothing is running. */
+      };
+    }
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
     return () => {
       clearInterval(timer);
     };

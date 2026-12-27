@@ -29,7 +29,7 @@ import { Input } from "@gameartcraft/ui/components/input";
 import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { Toaster, toast } from "@gameartcraft/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import {
   useFormatForDisplay,
   useHotkey,
@@ -673,9 +673,7 @@ function ProjectSwitcher({
             <strong title={project?.name}>
               {project?.name ?? "No project"}
             </strong>
-            <span
-              title={project ? formatPath(project.folder, Infinity) : undefined}
-            >
+            <span title={project ? plainPath(project.folder) : undefined}>
               {project
                 ? formatPath(project.folder, 22)
                 : "Choose a folder to start"}

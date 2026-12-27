@@ -5,6 +5,7 @@ Spec: `docs/specs/mvp-02-godot-game-assets/25-godot-delivery/`. Journey: `journe
 ## Sub-features
 
 - **Choose Godot project…** opens the native folder dialog once per Project. The choice survives closing and reopening the Project. **Change…** picks another root.
+- The **Godot connection** status beside Project and Codex shows **Not connected** until a target is ready, then shows `res:// →` followed by its short path. The journey checks the status before choosing, after saving, and after reopening the Project.
 - **Deliver R1 to Godot** writes the approved PNG to `res://gameartcraft/<asset name>.png` without a save dialog, then opens its receipt with a **Godot** row.
 - The version line says **tested version** only for Godot versions with a recorded import. Other 4.x projects read **not a tested version**.
 - A refused or missing root shows its reason beside **Choose Godot project…** or **Change…**, and **Check again**.

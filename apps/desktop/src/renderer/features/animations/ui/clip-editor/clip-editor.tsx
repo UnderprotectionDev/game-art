@@ -262,7 +262,6 @@ function ClipSurface({
           }));
           clock.setState((state) => ({
             ...state,
-            range: null,
             playing: next !== "loop" && state.playing,
           }));
         }}

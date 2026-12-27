@@ -524,6 +524,19 @@ fn a_contact_frame_can_play_twice_as_long_as_its_neighbour() {
 }
 
 #[test]
+fn resetting_a_repeated_frame_returns_it_to_what_it_repeated() {
+    let studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    let duration = |frame, duration_ms| ClipAction::SetDuration { frame, duration_ms };
+    studio.edit(clip, duration(1, 160));
+    let repeated = studio.edit(clip, ClipAction::Repeat { frame: 1 });
+    studio.edit(clip, duration(5, 200));
+    let reset = studio.edit(clip, ClipAction::ResetFrame { frame: 5 });
+    assert_eq!(reset.edit.frames, repeated.edit.frames);
+    assert_eq!(reset.changes, repeated.changes);
+}
+
+#[test]
 fn the_neutral_first_frame_can_close_the_clip_as_the_same_picture() {
     let studio = Studio::new();
     let clip = studio.clip(ClipPreset::Custom, 4, JUMP);
@@ -788,6 +801,15 @@ fn the_loop_point_tells_a_jump_from_a_hold() {
     assert_eq!((jump.last, jump.first), (4, 1));
     assert_eq!((jump.shift_x, jump.shift_y, jump.shift), (-6, 0, 6));
     assert!(jump.jump && !jump.hold);
+    // A high step inside the clip does not hide a jump to the side.
+    let hop = studio.clip(
+        ClipPreset::Custom,
+        4,
+        [body(26, 53), body(29, 43), body(32, 33), body(34, 53)],
+    );
+    let hop = studio.open(hop).edit.loop_point.unwrap();
+    assert_eq!((hop.shift_x, hop.shift_y), (-8, 0));
+    assert!(hop.jump);
     // The same step as inside the clip is even motion.
     let (even, measured) = moving([26, 28, 30, 28]);
     assert_eq!(measured.shift, 2);
@@ -1080,6 +1102,27 @@ fn an_approved_clip_opens_without_its_generation_record_or_journal() {
     assert_eq!(studio.open(approved.target).base, approved.base);
     assert_eq!(studio.open(clip).target, approved.target);
     studio.edit(approved.target, ClipAction::Delete { frame: 2 });
+}
+
+#[test]
+fn a_picture_replaced_while_the_clip_is_open_is_never_approved_unseen() {
+    let studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Custom, 4, STILL);
+    let seen = studio.edit(clip, ClipAction::Delete { frame: 4 });
+    studio.replace_pose(clip, 1, body(30, 53));
+    let wave = || ApproveAs::Asset {
+        name: "Wave".into(),
+    };
+    assert_eq!(
+        studio
+            .try_approve(&seen, wave(), Uuid::new_v4())
+            .unwrap_err(),
+        ClipError::EditStale
+    );
+    let current = studio.open(clip);
+    assert_ne!(current.edit.frames[1].picture, seen.edit.frames[1].picture);
+    let approved = studio.approve(&current, wave());
+    assert_eq!(approved.edit.frames, current.edit.frames);
 }
 
 #[test]

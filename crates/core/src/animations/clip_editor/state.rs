@@ -228,13 +228,14 @@ impl ClipState {
             ClipAction::ResetFrame { frame } => {
                 let ground = base.lowest_row(pictures);
                 let frame = next.frame_mut(frame)?;
-                let (duration_ms, hidden, placement) = base.frame(frame.id).map_or_else(
-                    || {
+                let (duration_ms, hidden, placement) = match (base.frame(frame.id), frame.repeats) {
+                    (Some(base), _) => (base.duration_ms, base.hidden, base.placement),
+                    (None, Some(repeated)) => (repeated.duration_ms, false, repeated.placement),
+                    (None, None) => {
                         let placement = FramePlacement::standing(pictures.size, ground);
                         (DEFAULT_DURATION_MS, false, placement)
-                    },
-                    |base| (base.duration_ms, base.hidden, base.placement),
-                );
+                    }
+                };
                 frame.duration_ms = duration_ms;
                 frame.hidden = hidden;
                 frame.placement = placement;

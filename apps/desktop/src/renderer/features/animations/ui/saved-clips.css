@@ -39,3 +39,8 @@
   line-height: 18px;
   color: var(--color-workbench-warning);
 }
+.asset-clips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

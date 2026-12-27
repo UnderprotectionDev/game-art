@@ -67,6 +67,14 @@ function ClipRow({
   );
 }
 
+function ListFailed() {
+  return (
+    <p role="alert">
+      Approved clips can’t be listed right now. Nothing in the project changed.
+    </p>
+  );
+}
+
 function ClipRows({
   records,
   assets,
@@ -132,12 +140,7 @@ function ClipRows({
             : `${damaged} approved clips can’t be read, so they aren’t listed. Their files stay in the project folder.`}
         </p>
       )}
-      {failed && (
-        <p role="alert">
-          Approved clips can’t be listed right now. Nothing in the project
-          changed.
-        </p>
-      )}
+      {failed && <ListFailed />}
     </section>
   );
 }
@@ -161,6 +164,46 @@ function ListedClips({
       damaged={list.data?.damaged}
       failed={list.isError}
     />
+  );
+}
+
+/** The approved clips drawn from one Asset, for its details in the Library. */
+export function AssetClips({
+  clips,
+  projectId,
+  revisionIds,
+  openClip,
+}: {
+  clips: ClipsQueryUtils;
+  projectId: string;
+  revisionIds: readonly string[];
+  openClip: (target: ClipTarget) => void;
+}) {
+  const list = useQuery(clipListQuery(clips, projectId));
+  const drawn = (list.data?.clips ?? []).filter(({ origin }) =>
+    revisionIds.includes(origin.referenceRevisionId)
+  );
+  if (drawn.length === 0 && !list.isError) {
+    return null;
+  }
+  return (
+    <section className="asset-clips saved-clips" aria-label="Animations">
+      <h3 className="library-inspector-heading">
+        Animations
+        {drawn.length > 0 && <small>{drawn.length} approved</small>}
+      </h3>
+      <ul>
+        {drawn.map((asset) => (
+          <ClipRow
+            key={asset.assetId}
+            title={asset.name}
+            asset={asset}
+            openClip={openClip}
+          />
+        ))}
+      </ul>
+      {list.isError && <ListFailed />}
+    </section>
   );
 }
 

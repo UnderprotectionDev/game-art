@@ -74,6 +74,8 @@ export interface LibraryDetailActions {
     entry: RevisionItem["entry"],
     previous: WrittenPng
   ) => ReactNode;
+  /** The animations drawn from any of these Revisions. */
+  renderAnimations?: (revisionIds: readonly string[]) => ReactNode;
   onReviewExport: (revisionId: string) => void;
   onExportReceipts: (revisionId: string) => void;
   onExport?: (entry: RevisionItem["entry"]) => void;

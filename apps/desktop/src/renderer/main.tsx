@@ -45,6 +45,7 @@ import {
   clipListQuery,
   useClipWriteFailed,
 } from "./features/animations/ui/clip-editor/use-clip-document";
+import { AssetClips } from "./features/animations/ui/saved-clips";
 import type { SavedApproval } from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import {
@@ -718,6 +719,16 @@ function OpenWorkspace({
                 quick={quickExport}
                 entry={entry}
                 previous={previous}
+              />
+            ),
+            renderAnimations: (revisionIds) => (
+              <AssetClips
+                clips={orpc.clips}
+                projectId={openProject.id}
+                revisionIds={revisionIds}
+                openClip={(target) => {
+                  openClipView({ target });
+                }}
               />
             ),
             onReviewExport: (revisionId) => {

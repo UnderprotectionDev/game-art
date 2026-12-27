@@ -116,12 +116,13 @@ pub(crate) fn track(
 }
 
 /// How far the body moves from one Frame to the next, in whole px.
-fn body_shift(
-    state: &ClipState,
-    from: &FrameState,
-    to: &FrameState,
-    pictures: &Pictures,
-) -> (i32, i32, u32) {
+struct Shift {
+    x: i32,
+    y: i32,
+    length: u32,
+}
+
+fn body_shift(state: &ClipState, from: &FrameState, to: &FrameState, pictures: &Pictures) -> Shift {
     let body = |frame: &FrameState| {
         let at = stage_position(state, frame, pictures);
         let (x, y) = pictures.of(frame).body;
@@ -134,11 +135,19 @@ fn body_shift(
         clippy::cast_sign_loss,
         reason = "Positions are bounded to a few thousand px"
     )]
-    (
-        x.round() as i32,
-        y.round() as i32,
-        x.hypot(y).round() as u32,
-    )
+    Shift {
+        x: x.round() as i32,
+        y: y.round() as i32,
+        length: x.hypot(y).round() as u32,
+    }
+}
+
+/// Whether the loop point moves the body clearly further along one axis than
+/// any step inside the clip does. A high step must not hide a sideways jump.
+fn jumps(at_loop: i32, inside: impl Iterator<Item = i32>) -> bool {
+    let shift = at_loop.unsigned_abs();
+    let largest = inside.map(i32::unsigned_abs).max().unwrap_or_default();
+    shift >= JUMP_PX && shift * 2 > largest * 3
 }
 
 /// Compares the last and the first visible Frame. It informs the user and
@@ -148,12 +157,11 @@ fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasur
     let [first, inner @ .., last] = visible.as_slice() else {
         return None;
     };
-    let (shift_x, shift_y, shift) = body_shift(state, last, first, pictures);
-    let largest = visible
+    let shift = body_shift(state, last, first, pictures);
+    let steps: Vec<_> = visible
         .windows(2)
-        .map(|pair| body_shift(state, pair[0], pair[1], pictures).2)
-        .max()
-        .unwrap_or_default();
+        .map(|pair| body_shift(state, pair[0], pair[1], pictures))
+        .collect();
     let (held, other) = if first.duration_ms > last.duration_ms {
         (first, last)
     } else {
@@ -164,13 +172,14 @@ fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasur
     Some(ClipLoopMeasure {
         last: last.id,
         first: first.id,
-        shift_x,
-        shift_y,
-        shift,
+        shift_x: shift.x,
+        shift_y: shift.y,
+        shift: shift.length,
         held_frame: held.id,
         held_ms: held.duration_ms,
         neighbour_ms,
-        jump: shift >= JUMP_PX && shift * 2 > largest * 3,
+        jump: jumps(shift.x, steps.iter().map(|step| step.x))
+            || jumps(shift.y, steps.iter().map(|step| step.y)),
         hold: held.duration_ms >= neighbour_ms * 2,
     })
 }

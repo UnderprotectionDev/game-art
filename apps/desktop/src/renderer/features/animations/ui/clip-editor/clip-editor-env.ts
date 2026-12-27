@@ -10,7 +10,6 @@ import { createContext, useContext } from "react";
 
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import type { ClipPictures } from "../../canvas/clip-painter";
-import { clipMs } from "../../store/clip-clock-store";
 import type { ClipClock } from "../../store/clip-clock-store";
 import { selectedFrame, stageScale } from "../../store/clip-editor-store";
 import type {
@@ -98,9 +97,7 @@ export function useClipPlayback() {
   );
   const playing = useSelector(clock, (state) => state.playing);
   const playingId = useSelector(clock, (state) =>
-    state.playing
-      ? timeline.frameAt(clipMs(state, timeline.lengthMs))?.id
-      : undefined
+    state.playing ? timeline.frameAt(state.ms)?.id : undefined
   );
   const { frames } = timeline;
   const shown =
@@ -121,22 +118,12 @@ export function useClipPlayback() {
     select(id);
   };
   const stop = () => {
-    seek(Math.floor(clipMs(clock.get(), timeline.lengthMs)));
+    seek(Math.floor(clock.get().ms));
   };
   const start = () => {
-    const { ms, speed } = clock.get();
+    const { ms } = clock.get();
     const from =
       selected === undefined ? ms : restingMs(timeline, ms, selected.id);
-    if (speed === "step") {
-      const next =
-        selected === undefined
-          ? undefined
-          : timeline.neighbours(selected.id, true).after;
-      if (next !== undefined) {
-        showFrame(next.id);
-      }
-      return;
-    }
     clock.setState((state) => ({
       ...state,
       ms: from < timeline.lengthMs ? from : 0,
@@ -183,7 +170,7 @@ export function useClipPosition() {
   );
   return useSelector(clock, (state) =>
     state.playing || selected === undefined
-      ? clipMs(state, timeline.lengthMs)
+      ? state.ms
       : restingMs(timeline, state.ms, selected.id)
   );
 }

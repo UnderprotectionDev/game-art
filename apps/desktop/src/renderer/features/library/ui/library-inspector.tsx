@@ -672,6 +672,9 @@ function AssetInspector({
             })}
           </div>
         </section>
+        {actions?.renderAnimations?.(
+          revisions.map(({ entry }) => entry.approvedRevision.revisionId)
+        )}
         <AssetDetails
           item={item}
           revisions={revisions}

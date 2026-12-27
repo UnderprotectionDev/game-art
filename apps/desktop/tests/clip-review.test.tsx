@@ -27,6 +27,7 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import motion from "../../../packages/contracts/tests/fixtures/motion-generation.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 import type { JobOpenRequest } from "../src/renderer/features/jobs/ui/job-view-model";
+import { paperClip } from "./clip-editor-fake";
 
 type Client = ContractRouterClient<typeof contract>;
 type JobsClient = Client["jobs"];
@@ -135,7 +136,9 @@ function renderReview({
   clips,
   openClip,
   compareClips,
+  queries = new QueryClient(),
 }: {
+  queries?: QueryClient;
   clips?: Client["clips"]["list"];
   openClip?: (target: ClipTarget) => void;
   compareClips?: (targets: readonly ClipTarget[]) => void;
@@ -190,7 +193,7 @@ function renderReview({
   };
   const utils = createTanstackQueryUtils(fallback);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queries}>
       <JobQueue
         view={view}
         clips={utils.clips}
@@ -208,6 +211,7 @@ function renderReview({
       />
     </QueryClientProvider>
   );
+  return utils;
 }
 
 async function openSavedClip() {
@@ -367,6 +371,32 @@ describe("Clip review", () => {
     });
   });
 
+  it("has an open clip editor read its pictures again after a change", async () => {
+    const queries = new QueryClient();
+    const clip = clipPreview({ problems: [false, true, false, false] });
+    const utils = renderReview({
+      queries,
+      clip,
+      client: {
+        editClipReview: async () => await Promise.resolve(clipPreview()),
+      },
+    });
+    const opened = utils.clips.open.queryKey({
+      input: { projectId, target: saved },
+    });
+    queries.setQueryData(opened, paperClip().open());
+    const inspector = await openSavedClip();
+    fireEvent.click(
+      within(inspector).getByRole("radio", { name: "Keep F3–F4 as it is" })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Keep F3–F4 as it is" })
+    );
+    await waitFor(() => {
+      expect(queries.getQueryState(opened)?.isInvalidated).toBeTruthy();
+    });
+  });
+
   it("marks the frame before it sends one redraw request", async () => {
     const calls: string[] = [];
     const clip = clipPreview();
@@ -391,7 +421,9 @@ describe("Clip review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
     fireEvent.change(
       within(inspector).getByRole("textbox", { name: "Description for F3–F4" }),
-      { target: { value: prompt } }
+      {
+        target: { value: prompt },
+      }
     );
     fireEvent.click(
       within(inspector).getByRole("button", {
@@ -483,7 +515,9 @@ describe("Clip review", () => {
     const inspector = await openSavedClip();
     const description = within(inspector).getByRole<HTMLTextAreaElement>(
       "textbox",
-      { name: "Description for F2" }
+      {
+        name: "Description for F2",
+      }
     );
     fireEvent.change(description, { target: { value: prompt } });
     await screen.findByLabelText("Play clip", {}, { timeout: 10_000 });
@@ -538,7 +572,9 @@ describe("Clip review", () => {
       fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
       const description = within(inspector).getByRole<HTMLTextAreaElement>(
         "textbox",
-        { name: "Description for F3–F4" }
+        {
+          name: "Description for F3–F4",
+        }
       );
       fireEvent.change(description, { target: { value: "Raise the shield" } });
       fireEvent.click(

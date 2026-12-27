@@ -95,15 +95,4 @@ describe("Clip clock", () => {
       advanceClock({ ...playing, ms: 700 }, 40, { ...clip, loops: false })
     ).toMatchObject({ ms: 720, playing: false });
   });
-
-  it("plays slower and replays only the chosen range over the loop point", () => {
-    const clip = { lengthMs: 720, loops: false };
-    expect(advanceClock({ ...playing, speed: 0.25 }, 40, clip).ms).toBe(10);
-    const seam = { ...playing, range: { fromMs: 560, toMs: 880 } };
-    expect(advanceClock({ ...seam, ms: 870 }, 20, clip)).toMatchObject({
-      ms: 570,
-      playing: true,
-    });
-    expect(advanceClock({ ...seam, ms: 0 }, 10, clip).ms).toBe(730);
-  });
 });

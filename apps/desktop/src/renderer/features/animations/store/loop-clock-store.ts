@@ -1,12 +1,13 @@
 import type { ClipTrack } from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 
-import type { ClipClock } from "./clip-clock-store";
 import { lastFrames, nextChange, playedSpan } from "./loop-tracks";
 import type { LoopView } from "./loop-tracks";
 
 /** One time for every clip on screen, counted from their loop points. */
-export interface LoopClock extends Pick<ClipClock, "playing" | "speed"> {
+export interface LoopClock {
+  playing: boolean;
+  speed: 1 | 0.5 | 0.25 | "step";
   view: LoopView;
   /** Below 0 before the loop point. */
   ms: number;

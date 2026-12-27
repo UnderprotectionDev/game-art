@@ -143,6 +143,10 @@ function MotionReview({
       retry: false,
       onSuccess: (updated) => {
         queries.setQueryData(previewKey, updated);
+        // An open clip editor may show a picture this just replaced.
+        if (ctx.clips) {
+          void queries.invalidateQueries({ queryKey: ctx.clips.key() });
+        }
       },
       onError: async () => {
         await queries.invalidateQueries({ queryKey: previewKey, exact: true });

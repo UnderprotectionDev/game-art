@@ -749,7 +749,8 @@ impl ClipEditor {
                 Some(valid_asset_name(Some(name)).map_err(|_| ClipError::NameInvalid)?)
             }
         };
-        let session = self.session(input.target, sessions)?;
+        // Clip review may have replaced a picture since the clip was opened.
+        let session = self.reload(input.target, sessions)?;
         let catalog = Catalog::read(&self.project.project.folder)?;
         if let Some(saved) = catalog.saved_by(input.operation_id) {
             if saved.active.origin != session.origin {

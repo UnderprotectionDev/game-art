@@ -2,6 +2,7 @@ import type { ClipTarget, Project } from "@gameartcraft/contracts";
 
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { ClipEditor } from "./clip-editor";
+import type { RenderGodot } from "./clip-editor-env";
 import { CompareLoops } from "./compare-loops";
 import type { ClipsQueryUtils } from "./use-clip-document";
 
@@ -25,6 +26,7 @@ export function ClipSurface({
   hidden,
   onView,
   onShowInLibrary,
+  renderGodot,
   onBack,
 }: {
   clips: ClipsQueryUtils;
@@ -32,6 +34,7 @@ export function ClipSurface({
   view: ClipView;
   hidden: boolean;
   onShowInLibrary: (entry: RevisionEntry) => void;
+  renderGodot: RenderGodot;
   onView: (view: ClipView) => void;
   onBack: () => void;
 }) {
@@ -53,6 +56,7 @@ export function ClipSurface({
           target={view.target}
           from={from === "jobs" ? "Jobs" : "Library"}
           onShowInLibrary={onShowInLibrary}
+          renderGodot={renderGodot}
           onOpenTarget={openTarget}
           sheet={view.sheet}
           onSheet={(sheet) => {

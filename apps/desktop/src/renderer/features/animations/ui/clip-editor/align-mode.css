@@ -6,7 +6,7 @@
 .clip-stage:has(.clip-ground) .clip-stage-view {
   inset: 56px 0 12px;
 }
-.clip-editor svg[data-pivot] {
+:is(.clip-editor, .godot-playback) svg[data-pivot] {
   color: var(--color-canvas-pivot);
 }
 

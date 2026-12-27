@@ -193,22 +193,30 @@ function StackLegend() {
   );
 }
 
+/** One cell at a time, each for its own duration. */
+export function PlayingCell({ scale }: { scale: number }) {
+  const { store } = useSheet();
+  const ground = useSelector(store, (state) => state.ground);
+  return (
+    <section aria-label="Playing cell">
+      <CellHeading />
+      <div className="sheet-well" ref={useStageMeasure(store)}>
+        <CellBox scale={scale} ground={ground}>
+          <CellPicture />
+        </CellBox>
+      </div>
+      <SheetTransport />
+    </section>
+  );
+}
+
 /** The playing cell beside all cells on one pivot, both at one scale. */
 export function SheetStage({ scale }: { scale: number }) {
-  const { sheet, store, grid } = useSheet();
-  const ground = useSelector(store, (state) => state.ground);
+  const { sheet, grid } = useSheet();
   const { root } = sheet.track;
   return (
     <div className="sheet-stage">
-      <section aria-label="Playing cell">
-        <CellHeading />
-        <div className="sheet-well" ref={useStageMeasure(store)}>
-          <CellBox scale={scale} ground={ground}>
-            <CellPicture />
-          </CellBox>
-        </div>
-        <SheetTransport />
-      </section>
+      <PlayingCell scale={scale} />
       <section aria-label="Pivot check">
         <header>
           <h2>

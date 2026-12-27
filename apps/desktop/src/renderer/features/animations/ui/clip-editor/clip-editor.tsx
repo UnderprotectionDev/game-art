@@ -33,6 +33,7 @@ import {
   useClipState,
   useStageScale,
 } from "./clip-editor-env";
+import type { RenderGodot } from "./clip-editor-env";
 import { ClipEditorHeader, ClipModeRow, ClipZoom } from "./clip-editor-shell";
 import type { ClipChip } from "./clip-editor-shell";
 import { keepsSpace, zoomHotkeys } from "./clip-keys";
@@ -66,6 +67,8 @@ export interface ClipEditorProps {
   /** Shows the sprite sheet of an approved clip in place of the editor. */
   sheet?: boolean;
   onSheet: (open: boolean) => void;
+  /** The Godot delivery of the sheet's Revision, in place of the sheet. */
+  renderGodot: RenderGodot;
 }
 
 /** Where the clip comes from and what it is now. */
@@ -350,7 +353,8 @@ function OpenClip({
   opened,
   ...props
 }: ClipEditorProps & { opened: OpenedClip }) {
-  const { clips, projectId, records, target, onOpenTarget } = props;
+  const { clips, projectId, records, target, onOpenTarget, renderGodot } =
+    props;
   const { sheet = false } = props;
   const { document, pictures } = opened;
   const active = document.base.revision;
@@ -375,6 +379,7 @@ function OpenClip({
         store,
         clock,
         openTarget: onOpenTarget,
+        renderGodot,
       }}
     >
       {sheet && active && document.target.kind === "asset" ? (

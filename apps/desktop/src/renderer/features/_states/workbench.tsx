@@ -22,6 +22,7 @@ import { clipEditorAlignScene } from "./scenes/clip-editor-align";
 import { clipEditorLoopScene } from "./scenes/clip-editor-loop";
 import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
+import { godotClipScene } from "./scenes/godot-clip";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
 import { spriteSheetScene } from "./scenes/sprite-sheet";
@@ -56,6 +57,7 @@ const scenes: Scene[] = [
   clipEditorAlignScene,
   clipEditorLoopScene,
   spriteSheetScene,
+  godotClipScene,
 ];
 
 // The audit spec reads the state list from here.

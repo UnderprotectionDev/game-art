@@ -2,6 +2,7 @@
 // stateful fake core, inside the real project shell.
 import type { ClipAction, ClipAsset, Project } from "@gameartcraft/contracts";
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import {
   clipIds,
@@ -12,7 +13,9 @@ import type {
   FakeClip,
   FakeClipOptions,
 } from "../../../../../tests/clip-editor-fake";
+import type { CoreQueryUtils } from "../../../ipc/client";
 import { ClipEditor } from "../../animations/ui/clip-editor/clip-editor";
+import type { RenderGodot } from "../../animations/ui/clip-editor/clip-editor-env";
 import { SavedClips } from "../../animations/ui/saved-clips";
 import { ProjectCreation } from "../../projects/ui/project-creation";
 import { candidate, project } from "../fixtures";
@@ -59,40 +62,24 @@ export const clipRecords: Project["generationRecords"] = [
   },
 ];
 
+/** Answers what the project's shell asks for. */
+export const shellHandlers: Handlers = {
+  "projects.current": () => project,
+  "jobs.list": () => [],
+  "jobs.usageLimit": () => ({ state: "available" }),
+  "library.list": () => [],
+};
+
 /** The project's shell around one surface of the Library tab. */
-export function ClipScene({
-  id,
-  clip,
-  handlers,
+export function LibraryShell({
+  core,
   online = true,
-  openSheet = false,
+  children,
 }: {
-  id: string;
-  clip: FakeClip;
-  handlers?: Handlers;
+  core: CoreQueryUtils;
   online?: boolean;
-  openSheet?: boolean;
+  children: ReactNode;
 }) {
-  const [sheet, setSheet] = useState(openSheet);
-  const core = useMemo(
-    () =>
-      mockCore(
-        {
-          "projects.current": () => project,
-          "jobs.list": () => [],
-          "jobs.usageLimit": () => ({ state: "available" }),
-          "library.list": () => [],
-          "clips.open": clip.open,
-          "clips.edit": clip.edit,
-          "clips.approve": clip.approve,
-          "clips.spriteSheet": clip.spriteSheet,
-          ...handlers,
-        },
-        id
-      ),
-    [clip, handlers, id]
-  );
-  const { target } = clip.document();
   return (
     <main className="app-root">
       <ProjectCreation
@@ -107,23 +94,63 @@ export function ClipScene({
         renderConnection={() => null}
         renderWorkspace={() => (
           <div className="workspace-surfaces">
-            <div className="library-surface">
-              <ClipEditor
-                clips={core.clips}
-                projectId={project.id}
-                records={clipRecords}
-                target={target}
-                from="Library"
-                onBack={staticAction}
-                onOpenTarget={staticAction}
-                sheet={sheet}
-                onSheet={setSheet}
-              />
-            </div>
+            <div className="library-surface">{children}</div>
           </div>
         )}
       />
     </main>
+  );
+}
+
+const noGodot: RenderGodot = () => null;
+
+export function ClipScene({
+  id,
+  clip,
+  handlers,
+  online = true,
+  openSheet = false,
+  renderGodot = noGodot,
+}: {
+  id: string;
+  clip: FakeClip;
+  handlers?: Handlers;
+  online?: boolean;
+  openSheet?: boolean;
+  renderGodot?: RenderGodot;
+}) {
+  const [sheet, setSheet] = useState(openSheet);
+  const core = useMemo(
+    () =>
+      mockCore(
+        {
+          ...shellHandlers,
+          "clips.open": clip.open,
+          "clips.edit": clip.edit,
+          "clips.approve": clip.approve,
+          "clips.spriteSheet": clip.spriteSheet,
+          ...handlers,
+        },
+        id
+      ),
+    [clip, handlers, id]
+  );
+  const { target } = clip.document();
+  return (
+    <LibraryShell core={core} online={online}>
+      <ClipEditor
+        clips={core.clips}
+        projectId={project.id}
+        records={clipRecords}
+        target={target}
+        from="Library"
+        onBack={staticAction}
+        onOpenTarget={staticAction}
+        sheet={sheet}
+        onSheet={setSheet}
+        renderGodot={renderGodot}
+      />
+    </LibraryShell>
   );
 }
 

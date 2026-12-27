@@ -1,145 +1,36 @@
+import type { ClipDocument } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  RadioGroup,
-  RadioGroupItem,
-} from "@gameartcraft/ui/components/radio-group";
-import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import type { Store } from "@tanstack/react-store";
 import { useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
 
-import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
+import type { StageZoom } from "../../../editor/store/editor-store";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import { initialClock } from "../../store/clip-clock-store";
 import type { ClipClock } from "../../store/clip-clock-store";
 import { stageScale } from "../../store/clip-editor-store";
-import type { ClipMatte } from "../../store/clip-editor-store";
 import { clipTimeline } from "../../store/clip-timeline";
 import { initialSheet, pickRevision, zoomSheet } from "../../store/sheet-store";
 import type { SheetRevision, SheetState } from "../../store/sheet-store";
 import { useClipEditor } from "../clip-editor/clip-editor-env";
 import { ClipEditorName, ClipZoom } from "../clip-editor/clip-editor-shell";
-import { keepsSpace, zoomHotkeys } from "../clip-editor/clip-keys";
 import {
   clipErrorMessage,
   spriteSheetQuery,
 } from "../clip-editor/use-clip-document";
-import { SheetProvider, sheetPictures, sheetTransport } from "./sheet-env";
+import { GroundChoice } from "./ground-choice";
+import { SheetProvider, sheetPictures } from "./sheet-env";
 import { SheetFailed } from "./sheet-failed";
 import { SheetRail, SheetThumbnail } from "./sheet-rail";
+import { useSheetShortcuts } from "./sheet-shortcuts";
 import { SheetStage } from "./sheet-stage";
 import { SheetStrip } from "./sheet-strip";
 import { SheetTrueSize } from "./sheet-true-size";
 
 import "./sprite-sheet.css";
 
-const grounds = [
-  ["checker", "Checker"],
-  ["dark", "Dark"],
-  ["light", "Light"],
-  ["grass", "Grass"],
-] as const satisfies readonly (readonly [ClipMatte, string])[];
-
-function GroundChoice({ store }: { store: Store<SheetState> }) {
-  const ground = useSelector(store, (state) => state.ground);
-  return (
-    <RadioGroup
-      className="sheet-grounds"
-      aria-label="Preview ground"
-      value={ground}
-      onValueChange={(next) => {
-        const picked = grounds.find(([id]) => id === next);
-        if (picked !== undefined) {
-          store.setState((state) => ({ ...state, ground: picked[0] }));
-        }
-      }}
-    >
-      {grounds.map(([id, label]) => (
-        <RadioGroupItem
-          key={id}
-          value={id}
-          data-matte={id}
-          aria-label={label}
-          title={label}
-        />
-      ))}
-    </RadioGroup>
-  );
-}
-
-/** Zoom keys, and Space and the arrows while cells are on the stage. */
-function useSheetShortcuts(
-  surface: Store<HTMLElement | null>,
-  {
-    store,
-    clock,
-    scale,
-    timeline,
-  }: {
-    store: Store<SheetState>;
-    clock: Store<ClipClock>;
-    scale: number;
-    /** Missing while nothing is there to play. */
-    timeline?: ReturnType<typeof clipTimeline>;
-  }
-) {
-  const step = (by: 1 | -1) => (event: KeyboardEvent) => {
-    if (timeline === undefined) {
-      return;
-    }
-    event.preventDefault();
-    const index = sheetTransport(clock, timeline).step(by);
-    if (
-      event.target instanceof Element &&
-      event.target.closest("[data-cell]")
-    ) {
-      surface
-        .get()
-        ?.querySelector<HTMLElement>(`[data-cell="${index}"]`)
-        ?.focus({ preventScroll: true });
-    }
-  };
-  useHotkeys(
-    [
-      ...zoomHotkeys(scale, (zoom) => {
-        zoomSheet(store, clock, zoom);
-      }),
-      {
-        hotkey: clipShortcuts.previousCell,
-        callback: step(-1),
-        options: { preventDefault: false },
-      },
-      {
-        hotkey: clipShortcuts.nextCell,
-        callback: step(1),
-        options: { preventDefault: false },
-      },
-      {
-        hotkey: clipShortcuts.play,
-        callback: (event) => {
-          // The cell that is already shown has no use for its own Space.
-          const shown =
-            event.target instanceof Element &&
-            event.target.closest('[data-cell][aria-current="true"]') !== null;
-          if (timeline === undefined || (keepsSpace(event) && !shown)) {
-            return;
-          }
-          event.preventDefault();
-          sheetTransport(clock, timeline).toggle();
-        },
-        options: { preventDefault: false, ignoreInputs: false },
-      },
-    ],
-    {
-      enabled: () => acceptsShortcuts(surface.get()),
-      ignoreInputs: true,
-      ignoreDefaultPrevented: true,
-      conflictBehavior: "allow",
-    }
-  );
-}
+const grounds = ["checker", "dark", "light", "grass"] as const;
 
 /** The Revisions the open clip knows, for a sheet that isn't there. */
 function knownRevisions(known: readonly (SheetRevision | null | undefined)[]) {
@@ -151,6 +42,8 @@ function knownRevisions(known: readonly (SheetRevision | null | undefined)[]) {
   }
   return [...revisions.values()].toSorted((a, b) => a.number - b.number);
 }
+
+const previousRevision = ({ previous }: ClipDocument) => previous?.revision;
 
 /** The sheet of an approved clip: its real PNG as cells, on one pivot and at
  * true size. */
@@ -171,7 +64,7 @@ export function SpriteSheet({
   onBack: () => void;
   onOpenFrame: (frame: number) => void;
 }) {
-  const { clips, projectId, document, names } = useClipEditor();
+  const { clips, projectId, document, names, renderGodot } = useClipEditor();
   const surface = useCreateStore<HTMLElement | null>(null);
   const attachSurface = useCallback(
     (node: HTMLElement | null) => {
@@ -184,7 +77,7 @@ export function SpriteSheet({
   );
   const store = useCreateStore<SheetState>(initialSheet);
   const clock = useCreateStore<ClipClock>(initialClock);
-  const { picked, zoom, stageZoom, stage } = useSelector(store);
+  const { picked, zoom, stageZoom, stage, godot } = useSelector(store);
   // By its id, so a new approval never meets an older sheet.
   const revision = picked ?? active;
   const query = useQuery(
@@ -218,10 +111,13 @@ export function SpriteSheet({
     { width: 0, height: 0 }
   );
   const actual = zoom === "actual";
+  const setZoom = (next: StageZoom) => {
+    zoomSheet(store, clock, next);
+  };
   useSheetShortcuts(surface, {
-    store,
     clock,
     scale,
+    onZoom: setZoom,
     timeline: written && !actual ? content?.timeline : undefined,
   });
   const retry = async () => {
@@ -232,6 +128,23 @@ export function SpriteSheet({
     }
   };
   const name = `R${revision.number}`;
+  const previous = previousRevision(document);
+  if (godot) {
+    return (
+      <>
+        {renderGodot({
+          assetId,
+          revision,
+          names,
+          from,
+          onLeave,
+          onBack: () => {
+            store.setState((state) => ({ ...state, godot: false }));
+          },
+        })}
+      </>
+    );
+  }
 
   let main: ReactNode;
   if (sheet === undefined) {
@@ -300,14 +213,8 @@ export function SpriteSheet({
             />
             {written && (
               <>
-                {!actual && <GroundChoice store={store} />}
-                <ClipZoom
-                  zoom={zoom}
-                  scale={scale}
-                  onZoom={(next) => {
-                    zoomSheet(store, clock, next);
-                  }}
-                />
+                {!actual && <GroundChoice store={store} choices={grounds} />}
+                <ClipZoom zoom={zoom} scale={scale} onZoom={setZoom} />
               </>
             )}
           </div>
@@ -315,10 +222,13 @@ export function SpriteSheet({
         </div>
         <SheetRail
           {...{ sheet, revision, onOpenFrame, onBack }}
+          onDeliver={() => {
+            clock.setState((state) => ({ ...state, playing: false }));
+            store.setState((state) => ({ ...state, godot: true }));
+          }}
           thumbnail={sheet && <SheetThumbnail />}
           revisions={
-            sheet?.revisions ??
-            knownRevisions([picked, document.previous?.revision, active])
+            sheet?.revisions ?? knownRevisions([picked, previous, active])
           }
           onPick={(next) => {
             pickRevision(store, clock, next);

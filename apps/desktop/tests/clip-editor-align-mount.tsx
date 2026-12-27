@@ -48,6 +48,7 @@ export async function openClip(clip: FakeClip, client: Partial<Clips> = {}) {
           onBack={goBack}
           onOpenTarget={setTarget}
           onSheet={goBack}
+          renderGodot={() => null}
         />
         <output aria-label="Project">
           {writeFailed ? "Can’t write" : "Writable"}

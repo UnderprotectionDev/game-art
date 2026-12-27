@@ -66,6 +66,7 @@ function mount(clip: FakeClip, client: Partial<Clips> = {}) {
           onBack={onBack}
           onOpenTarget={vi.fn<(target: ClipTarget) => void>()}
           onSheet={vi.fn<(open: boolean) => void>()}
+          renderGodot={() => null}
         />
       </DraftBoundary>
     </QueryClientProvider>

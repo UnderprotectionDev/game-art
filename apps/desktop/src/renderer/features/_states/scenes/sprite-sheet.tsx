@@ -23,7 +23,7 @@ async function loaded(url: string) {
 }
 
 /** Packs the frames' pictures as the core would. */
-async function packed(sheet: SpriteSheet): Promise<SpriteSheet> {
+export async function packed(sheet: SpriteSheet): Promise<SpriteSheet> {
   const { frames, canvas: cell } = sheet.track;
   const visible = frames.filter(({ hidden }) => !hidden);
   const canvas = document.createElement("canvas");
@@ -50,7 +50,7 @@ const movedPivot = {
 } as const;
 
 /** R2 as Paper packs it: F4 stands on the ground line. */
-function approvedPaper(options: Partial<FakeClipOptions> = {}) {
+export function approvedPaper(options: Partial<FakeClipOptions> = {}) {
   const clip = paperClip(options, clipArt);
   clip.place(4, { x: 0, y: 2 });
   return approvePaperEdit(clip);

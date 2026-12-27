@@ -191,7 +191,9 @@ export function AnimationRail({
           <Button type="button" variant="secondary" size="compact" disabled>
             Export to Godot
           </Button>
-          <p>Godot export is not available in this version yet.</p>
+          <p>
+            Approve the clip and make its sheet. Then choose Continue to Godot….
+          </p>
         </div>
       )}
     </aside>

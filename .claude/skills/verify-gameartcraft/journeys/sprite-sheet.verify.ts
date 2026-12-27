@@ -105,6 +105,8 @@ function expectedSheet(
         id,
         picture,
         bounds,
+        // A cell also makes room for the faintest edge pixel.
+        drawn: opaqueBounds(picture, 1),
         pivot,
         rootOffset,
         x: Math.floor(picture.width / 2) - pivot.x,
@@ -112,16 +114,16 @@ function expectedSheet(
       };
     }
   );
-  const left = Math.min(0, ...cells.map(({ x, bounds }) => x + bounds.left));
-  const top = Math.min(0, ...cells.map(({ y, bounds }) => y + bounds.top));
+  const left = Math.min(0, ...cells.map(({ x, drawn }) => x + drawn.left));
+  const top = Math.min(0, ...cells.map(({ y, drawn }) => y + drawn.top));
   const right = Math.max(
-    ...cells.map(({ x, bounds, picture }) =>
-      Math.max(picture.width, x + bounds.right + 1)
+    ...cells.map(({ x, drawn, picture }) =>
+      Math.max(picture.width, x + drawn.right + 1)
     )
   );
   const bottom = Math.max(
-    ...cells.map(({ y, bounds, picture }) =>
-      Math.max(picture.height, y + bounds.bottom + 1)
+    ...cells.map(({ y, drawn, picture }) =>
+      Math.max(picture.height, y + drawn.bottom + 1)
     )
   );
   return {
@@ -156,19 +158,19 @@ function verifyPng(path: string, expected: ReturnType<typeof expectedSheet>) {
     for (let row = 0; row < picture.height; row += 1) {
       for (let column = 0; column < picture.width; column += 1) {
         const from = (row * picture.width + column) * 4;
-        if (picture.data[from + 3] === 0) {
-          continue;
-        }
         const toX = x - left + column;
         const toY = y - top + row;
         if (toX < 0 || toX >= width || toY < 0 || toY >= height) {
+          if (picture.data[from + 3] === 0) {
+            continue;
+          }
           throw new Error(`F${id} would clip a pose pixel at ${toX},${toY}`);
         }
         picture.data.copy(rgba, (toY * width + toX) * 4, from, from + 4);
       }
     }
-    // Transparent padding starts at RGBA zero. A full comparison checks both
-    // the placed artwork and the rest of each cell, including its corners.
+    // Every stored sample is kept, clear ones too. The rest of the cell is
+    // RGBA zero.
     const different = rgba.findIndex(
       (value, offset) => actual.data[offset] !== value
     );
@@ -215,7 +217,8 @@ async function nameCharacter(s: Session) {
 }
 
 async function sheetFromJobs(s: Session) {
-  await activate(button(await savedClips(s), "Sprite sheet"));
+  const saved = await savedClips(s);
+  await activate(saved.getByRole("button", { name: /^Sprite sheet of Walk/u }));
   const view = sheetView(s);
   await expect(view).toBeVisible();
   return view;
@@ -297,9 +300,8 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
     await editor.press("Make sheet");
     let view = sheetView(s);
     await assertCells(view, activeFrames);
-    await expect(
-      view.getByText(/F2.*(?:hidden|skipped)|(?:hidden|skipped).*F2/iu)
-    ).toBeVisible();
+    await expect(view.getByTitle("F2 hidden, no cell")).toBeVisible();
+    await expect(view.getByText("F2, hidden", { exact: true })).toBeVisible();
     await expect(button(view, "Continue to Godot…")).toBeDisabled();
     const png = verifyPng(r2.sheet, r2Expected);
     writeFileSync(test.info().outputPath("walk-r2.png"), png);
@@ -331,22 +333,35 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
       JSON.stringify(playback, null, 2)
     );
 
-    const zoom = view.getByRole("group", { name: "Zoom", exact: true });
-    await activate(button(zoom, "Actual pixels"));
-    await expect(button(zoom, "Actual pixels")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
     const grounds = view.getByRole("radiogroup", { name: "Preview ground" });
-    for (const ground of ["Checker", "Dark", "Light", "Grass"]) {
+    for (const ground of ["Dark", "Light", "Grass", "Checker"]) {
       const radio = grounds.getByRole("radio", { name: ground, exact: true });
       // oxlint-disable-next-line eslint/no-await-in-loop -- Each ground has its own capture.
       await radio.click();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Check the selected ground before capturing it.
       await expect(radio).toBeChecked();
       // oxlint-disable-next-line eslint/no-await-in-loop -- Capture the ground while it is selected.
-      await s.capture(`prepared-png-1x-${ground.toLowerCase()}`);
+      await s.capture(`cells-on-${ground.toLowerCase()}`);
     }
+
+    const zoom = view.getByRole("group", { name: "Zoom", exact: true });
+    await activate(button(zoom, "Actual pixels"));
+    await expect(button(zoom, "Actual pixels")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    // At true size every ground is on screen, so there is nothing to pick.
+    await expect(grounds).toBeHidden();
+    for (const ground of [
+      "Clear areas",
+      "Dark ground",
+      "Light ground",
+      "Grass green",
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Read the rows in order.
+      await expect(view.getByText(ground, { exact: true })).toBeVisible();
+    }
+    await s.capture("prepared-png-1x");
     await activate(button(zoom, "Fit to the stage"));
     await expect(button(zoom, "Fit to the stage")).toHaveAttribute(
       "aria-pressed",
@@ -358,7 +373,9 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
       name: "Revision",
       exact: true,
     });
-    await revisions.selectOption(r1.revisionId);
+    await activate(revisions);
+    await s.page.getByRole("option", { name: /\/R1$/u }).click();
+    await expect(revisions).toContainText("/R1");
     await assertCells(view, originalFrames);
     writeFileSync(
       test.info().outputPath("walk-r1.png"),
@@ -381,10 +398,14 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
     const animations = s.page
       .getByRole("complementary", { name: "Selected result" })
       .getByRole("region", { name: "Animations" });
-    await activate(button(animations, "Sprite sheet"));
+    await activate(
+      animations.getByRole("button", { name: /^Sprite sheet of Walk/u })
+    );
     await assertCells(view, activeFrames);
-    await expect(revisions).toHaveValue(r2.revisionId);
-    await expect(view.getByText(/F3 duration/iu)).toBeVisible();
+    await expect(revisions).toContainText("/R2 active");
+    const pending = view.getByRole("region", { name: "Not in this sheet" });
+    await expect(pending).toContainText("1 change");
+    await expect(pending).toContainText(/F3 .*after R2/u);
     expect(verifyPng(r2.sheet, r2Expected).equals(png)).toBe(true);
     await s.capture("active-r2-excludes-working-edit");
 

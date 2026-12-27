@@ -28,11 +28,12 @@ const feetRow = 57;
 /** How far each of the four poses is moved, in px of its 64 × 64 cell. */
 export type Moves = readonly (readonly [x: number, y: number])[];
 
-export function opaqueBounds({ data, width, height }: PNG) {
+/** The box around every pixel whose alpha is at least `from`. */
+export function opaqueBounds({ data, width, height }: PNG, from = 128) {
   const box = { left: width, right: -1, top: height, bottom: -1, count: 0 };
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      if ((data[(y * width + x) * 4 + 3] ?? 0) >= 128) {
+      if ((data[(y * width + x) * 4 + 3] ?? 0) >= from) {
         box.left = Math.min(box.left, x);
         box.right = Math.max(box.right, x);
         box.top = Math.min(box.top, y);
@@ -267,7 +268,7 @@ export async function selectKnightInLibrary(s: Session) {
   await activate(s.page.getByRole("tab", { name: "Library", exact: true }));
   const tile = s.page
     .getByRole("region", { name: /^Approved assets/u })
-    .getByRole("button", { name: /^Asset /u });
+    .getByRole("button", { name: /^(?:Asset |Knight)/u });
   // A press on the selected tile would close its details again.
   if ((await tile.getAttribute("aria-pressed")) !== "true") {
     await activate(tile);

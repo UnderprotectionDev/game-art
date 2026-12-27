@@ -71,7 +71,15 @@
   padding-bottom: 18px;
 }
 .compare-panel button.loop-thumb {
+  position: static;
+  gap: 0;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
+  box-shadow: none;
+}
+.compare-panel button.loop-thumb::after {
+  content: none;
 }
 .compare-panel button.loop-thumb:hover {
   border-color: var(--color-workbench-control-outline);

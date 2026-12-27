@@ -15,7 +15,9 @@ export type ClipTarget = z.infer<typeof clipTargetSchema>;
 const frameId = z.number().int().min(1);
 const pixel = z.number().int().min(-256).max(256);
 const point = z.strictObject({ x: pixel, y: pixel });
-const milliseconds = z.number().int().min(1).max(60_000);
+/** The longest time one frame can stay on screen. */
+export const clipFrameLongestMs = 60_000;
+const milliseconds = z.number().int().min(1).max(clipFrameLongestMs);
 const loopNote = z.enum(["intended", "stutter"]);
 export type ClipLoopNote = z.infer<typeof loopNote>;
 

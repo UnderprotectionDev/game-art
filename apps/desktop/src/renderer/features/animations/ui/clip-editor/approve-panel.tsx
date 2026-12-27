@@ -2,6 +2,7 @@ import { clipErrors, trimUnicodeWhitespace } from "@gameartcraft/contracts";
 import type { ApproveClipInput } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -164,10 +165,9 @@ function ChangeList({ review }: { review: ReviewStore }) {
             const { frame, what, value } = reviewRow(change);
             return (
               <li key={`${change.type}-${frame ?? ""}`}>
-                <button
-                  type="button"
-                  aria-pressed={index === active}
-                  onClick={() => {
+                <Toggle
+                  pressed={index === active}
+                  onPressedChange={() => {
                     review.setState((state) => ({ ...state, picked: index }));
                     const id = changedFrame(change);
                     if (edit.frames.some((other) => other.id === id)) {
@@ -178,7 +178,7 @@ function ChangeList({ review }: { review: ReviewStore }) {
                   {frame !== undefined && <b>F{frame}</b>}
                   <span>{what}</span>
                   <span>{value}</span>
-                </button>
+                </Toggle>
               </li>
             );
           })}

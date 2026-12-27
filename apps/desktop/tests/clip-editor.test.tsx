@@ -91,12 +91,14 @@ const duration = (id: number) =>
   screen.getByRole<HTMLInputElement>("textbox", {
     name: `F${id} duration in ms`,
   });
+const ruler = () =>
+  screen.getByRole("slider", { name: "Position in the clip" });
 const locked = (element: HTMLElement) =>
   element.hasAttribute("disabled") ||
   element.getAttribute("aria-disabled") === "true";
 
 /** Presses on `element` and moves by `dx`, still holding. */
-function drag(element: HTMLElement, from: number, to: number) {
+function drag(element: Element, from: number, to: number) {
   const pointer = { pointerId: 1, isPrimary: true, button: 0, clientY: 10 };
   fireEvent.pointerDown(element, { ...pointer, buttons: 1, clientX: from });
   for (const clientX of [from + (to - from) / 2, to]) {
@@ -105,6 +107,25 @@ function drag(element: HTMLElement, from: number, to: number) {
   return () => {
     fireEvent.pointerUp(element, { ...pointer, buttons: 0, clientX: to });
   };
+}
+
+/** Opens another mode while the pointer is down, then moves on and lets go. */
+async function leaveWhileDragging(release: () => void) {
+  press("Loop");
+  fireEvent.pointerMove(document.body, {
+    pointerId: 1,
+    buttons: 1,
+    clientX: 900,
+    clientY: 10,
+  });
+  // Moves are reported on the next frame.
+  const nextFrame = vi.fn<FrameRequestCallback>();
+  requestAnimationFrame(nextFrame);
+  await waitFor(() => {
+    expect(nextFrame).toHaveBeenCalledOnce();
+  });
+  release();
+  press("Timeline");
 }
 
 let frames: FrameRequestCallback[] = [];
@@ -318,6 +339,40 @@ describe("Clip editor", () => {
       expect(locked(button("Approve as R2…"))).toBeFalsy();
     });
 
+    it("frees approval once the duration is corrected", async () => {
+      await openEditor();
+      fireEvent.change(duration(1), { target: { value: "60001" } });
+      expect(screen.getByText(/^Type 60000 ms or less\./u)).toBeTruthy();
+      expect(locked(button("Approve as R2…"))).toBeTruthy();
+      fireEvent.change(duration(1), { target: { value: "60000" } });
+      expect(locked(button("Approve as R2…"))).toBeFalsy();
+    });
+
+    it("forgets an invalid duration when the frame changes", async () => {
+      const { clip } = await openEditor();
+      fireEvent.change(duration(1), { target: { value: "0" } });
+      expect(locked(button("Approve as R2…"))).toBeTruthy();
+      fireEvent.click(cell(2));
+      expect(duration(2).value).toBe("80");
+      expect(locked(button("Approve as R2…"))).toBeFalsy();
+      fireEvent.click(cell(1));
+      expect(duration(1).value).toBe("160");
+      expect(clip.actions).toStrictEqual([]);
+    });
+
+    it.each(["Loop", "Align", "Play"])(
+      "forgets an invalid duration when %s takes the field away",
+      async (name) => {
+        await openEditor();
+        fireEvent.change(duration(1), { target: { value: "0" } });
+        expect(locked(button("Approve as R2…"))).toBeTruthy();
+        press(name);
+        expect(locked(button("Approve as R2…"))).toBeFalsy();
+        press(name === "Play" ? "Stop on this frame" : "Timeline");
+        expect(duration(1).value).toBe("160");
+      }
+    );
+
     it("follows the dragged right edge and applies it on release", async () => {
       const { clip } = await openEditor();
       const handle = cell(1).querySelector<HTMLElement>(".clip-edge-handle");
@@ -335,6 +390,45 @@ describe("Clip editor", () => {
       expect(clip.actions).toStrictEqual([
         { type: "setDuration", frame: 1, durationMs: shown },
       ]);
+    });
+  });
+
+  describe("Leaving the timeline during a drag", () => {
+    it("drops a resize", async () => {
+      const { clip } = await openEditor();
+      const handle = cell(1).querySelector(".clip-edge-handle");
+      if (handle === null) {
+        throw new Error("The selected frame has no edge to drag.");
+      }
+      const release = drag(handle, 200, 300);
+      await waitFor(() => {
+        expect(Number(duration(1).value)).toBeGreaterThan(160);
+      });
+      await leaveWhileDragging(release);
+      expect(duration(1).value).toBe("160");
+      expect(cell(1).getAttribute("aria-label")).toBe("F1, 160 ms");
+      expect(clip.actions).toStrictEqual([]);
+    });
+
+    it("puts a lifted frame back", async () => {
+      const { clip } = await openEditor();
+      const release = drag(cell(7), 700, 1);
+      await screen.findByText("F7 was here");
+      await leaveWhileDragging(release);
+      expect(screen.queryByText("F7 was here")).toBeNull();
+      expect(order()).toBe("1 2 3 4 5 6 7 8");
+      expect(clip.actions).toStrictEqual([]);
+    });
+
+    it("stops scrubbing", async () => {
+      await openEditor();
+      const release = drag(ruler(), 0, 200);
+      await waitFor(() => {
+        expect(ruler().getAttribute("aria-valuenow")).not.toBe("0");
+      });
+      const position = ruler().getAttribute("aria-valuenow");
+      await leaveWhileDragging(release);
+      expect(ruler().getAttribute("aria-valuenow")).toBe(position);
     });
   });
 
@@ -385,14 +479,11 @@ describe("Clip editor", () => {
 
     it("scrubs with the ruler", async () => {
       await openEditor();
-      const ruler = screen.getByRole("slider", {
-        name: "Position in the clip",
-      });
-      fireEvent.keyDown(ruler, { key: "End" });
+      fireEvent.keyDown(ruler(), { key: "End" });
       expect(cell(8).getAttribute("aria-selected")).toBe("true");
-      fireEvent.keyDown(ruler, { key: "Home" });
-      fireEvent.keyDown(ruler, { key: "ArrowRight" });
-      expect(ruler.getAttribute("aria-valuetext")).toBe("10 of 720 ms");
+      fireEvent.keyDown(ruler(), { key: "Home" });
+      fireEvent.keyDown(ruler(), { key: "ArrowRight" });
+      expect(ruler().getAttribute("aria-valuetext")).toBe("10 of 720 ms");
     });
   });
 

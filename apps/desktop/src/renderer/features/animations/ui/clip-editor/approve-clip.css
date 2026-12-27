@@ -163,13 +163,16 @@
   list-style: none;
 }
 .clip-review-section > ul button {
+  position: static;
   display: flex;
   gap: 10px;
   align-items: center;
+  justify-content: normal;
   width: 100%;
   height: 36px;
   padding: 0 10px;
   font-size: 13px;
+  font-weight: inherit;
   line-height: 18px;
   color: var(--color-workbench-muted-text);
   text-align: start;
@@ -178,6 +181,11 @@
   background: none;
   border: 1px solid transparent;
   border-radius: var(--radius-button);
+  box-shadow: none;
+}
+/* The rows touch, so the toggle's wider hit area would cover the next one. */
+.clip-review-section > ul button::after {
+  content: none;
 }
 .clip-review-section > ul button:hover {
   background: var(--color-workbench-panel-hover);

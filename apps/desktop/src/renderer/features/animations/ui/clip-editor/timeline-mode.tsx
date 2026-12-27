@@ -20,6 +20,7 @@ import {
 import { ClipEditorLayout } from "./clip-editor-shell";
 import { ClipPlaybackBar, NoticeMark, PlaybackHint } from "./clip-playback-bar";
 import { ClipCanvas, ClipStage, StageNote } from "./clip-stage";
+import type { DurationForm } from "./duration-form";
 import { TimelineInspector } from "./timeline-inspector";
 import { TimelineLanes } from "./timeline-lanes";
 import { TrueSizeCard } from "./true-size";
@@ -343,11 +344,8 @@ function useKeyboardMove(surface: RefObject<HTMLElement | null>) {
     store.setState((state) => ({ ...state, move: undefined }));
   });
   useEffect(() => {
-    if (!lifted) {
-      return () => {
-        /* Nothing is lifted. */
-      };
-    }
+    const listeners = new AbortController();
+    const { signal } = listeners;
     const release = (event: KeyboardEvent) => {
       if (event.key === "Alt") {
         event.preventDefault();
@@ -364,13 +362,13 @@ function useKeyboardMove(surface: RefObject<HTMLElement | null>) {
     const blur = () => {
       cancel();
     };
-    window.addEventListener("keyup", release);
-    window.addEventListener("keydown", escape, true);
-    window.addEventListener("blur", blur);
+    if (lifted) {
+      window.addEventListener("keyup", release, { signal });
+      window.addEventListener("keydown", escape, { capture: true, signal });
+      window.addEventListener("blur", blur, { signal });
+    }
     return () => {
-      window.removeEventListener("keyup", release);
-      window.removeEventListener("keydown", escape, true);
-      window.removeEventListener("blur", blur);
+      listeners.abort();
     };
   }, [lifted]);
   const step = (direction: 1 | -1) => {
@@ -413,8 +411,10 @@ function useKeyboardMove(surface: RefObject<HTMLElement | null>) {
 
 export function TimelineMode({
   surface,
+  duration,
 }: {
   surface: RefObject<HTMLElement | null>;
+  duration: DurationForm;
 }) {
   useKeyboardMove(surface);
   return (
@@ -428,7 +428,7 @@ export function TimelineMode({
       }
       inspector={
         <>
-          <TimelineInspector />
+          <TimelineInspector duration={duration} />
           <TrueSizeCard />
         </>
       }

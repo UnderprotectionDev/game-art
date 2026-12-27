@@ -137,7 +137,6 @@ export function useClipPlayback() {
       }
       return;
     }
-    // A clip that ended starts over.
     clock.setState((state) => ({
       ...state,
       ms: from < timeline.lengthMs ? from : 0,

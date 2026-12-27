@@ -1,3 +1,4 @@
+import { clipFrameLongestMs } from "@gameartcraft/contracts";
 import type { ClipFrame } from "@gameartcraft/contracts";
 import {
   AlertDialog,
@@ -11,67 +12,41 @@ import {
 } from "@gameartcraft/ui/components/alert-dialog";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
-import { useForm } from "@tanstack/react-form";
-import { useId, useLayoutEffect } from "react";
+import { useId } from "react";
 
 import { changeRow } from "../../store/clip-changes";
 import { isApproved } from "../../store/clip-editor-store";
 import { heldTimes, unitDuration } from "../../store/clip-timeline";
-import {
-  useClipEditor,
-  useClipPlayback,
-  useClipState,
-} from "./clip-editor-env";
+import { useClipEditor, useClipPlayback } from "./clip-editor-env";
 import {
   ClipInspector,
   InspectorChoices,
   InspectorRows,
   InspectorSection,
 } from "./clip-inspector";
+import {
+  durationProblem,
+  useInvalidDuration,
+  useShownDuration,
+} from "./duration-form";
+import type { DurationForm } from "./duration-form";
 
-const longest = 60_000;
 const nudge = 10;
 
-/** Why a typed duration can't be applied, or nothing when it can. */
-function durationProblem(text: string) {
-  const ms = Number(text.trim());
-  if (text.trim() === "" || !Number.isFinite(ms) || ms < 1) {
-    return "Type 1 ms or more.";
-  }
-  if (ms > longest) {
-    return `Type ${longest} ms or less.`;
-  }
-  return Number.isInteger(ms) ? undefined : "Type whole ms.";
-}
-
-function DurationSection({ frame }: { frame: ClipFrame }) {
-  const { document, names, act, pending, store } = useClipEditor();
-  const resize = useClipState((state) => state.resize);
-  const invalid = useClipState((state) => state.invalidDuration);
+function DurationSection({
+  frame,
+  form,
+}: {
+  frame: ClipFrame;
+  form: DurationForm;
+}) {
+  const { document, names, act } = useClipEditor();
+  const invalid = useInvalidDuration(form);
+  const ms = useShownDuration(frame);
   const helpId = useId();
-  let ms = frame.durationMs;
-  if (resize?.frame === frame.id) {
-    ms = resize.durationMs;
-  } else if (pending?.type === "setDuration" && pending.frame === frame.id) {
-    ms = pending.durationMs;
-  }
-  const form = useForm({ defaultValues: { duration: String(ms) } });
-  const report = (next: boolean) => {
-    if (store.get().invalidDuration !== next) {
-      store.setState((state) => ({ ...state, invalidDuration: next }));
-    }
-  };
-  // The typed text goes with the field, so approval no longer waits for it.
-  useLayoutEffect(
-    () => () => {
-      store.setState((state) => ({ ...state, invalidDuration: false }));
-    },
-    [store]
-  );
   const apply = (next: number) => {
-    const durationMs = Math.min(longest, Math.max(1, next));
+    const durationMs = Math.min(clipFrameLongestMs, Math.max(1, next));
     form.reset({ duration: String(durationMs) });
-    report(false);
     if (durationMs !== ms) {
       void act({ type: "setDuration", frame: frame.id, durationMs });
     }
@@ -130,9 +105,7 @@ function DurationSection({ frame }: { frame: ClipFrame }) {
                     autoComplete="off"
                     value={field.state.value}
                     onChange={(event) => {
-                      const { value: text } = event.target;
-                      field.handleChange(text);
-                      report(durationProblem(text) !== undefined);
+                      field.handleChange(event.target.value);
                     }}
                     onBlur={(event) => {
                       submit(event.target.value);
@@ -153,7 +126,7 @@ function DurationSection({ frame }: { frame: ClipFrame }) {
                 <Button
                   variant="secondary"
                   aria-label={`Longer by ${nudge} ms`}
-                  disabled={ms >= longest}
+                  disabled={ms >= clipFrameLongestMs}
                   focusableWhenDisabled
                   onClick={() => {
                     apply(ms + nudge);
@@ -418,7 +391,7 @@ function WholeClip() {
 }
 
 /** The selected frame, or the whole clip while it plays. */
-export function TimelineInspector() {
+export function TimelineInspector({ duration }: { duration: DurationForm }) {
   const { timeline, selected, playing } = useClipPlayback();
   if (playing) {
     return <WholeClip />;
@@ -439,7 +412,7 @@ export function TimelineInspector() {
       footer={<FrameFooter frame={selected} only={only} />}
     >
       {selected.hidden && <PlaysSection frame={selected} only={only} />}
-      <DurationSection key={selected.id} frame={selected} />
+      <DurationSection key={selected.id} frame={selected} form={duration} />
       {!selected.hidden && <PlaysSection frame={selected} only={only} />}
       <OrderSection frame={selected} />
       <ChangesSection />

@@ -179,28 +179,6 @@ export function sideDetail(
   return `F${frame.id} · ${words}`;
 }
 
-/** Both tracks on one canvas, so their pivots and ground lines meet. */
-export function sharedCanvas(a: ClipTrack, b: ClipTrack) {
-  const left = Math.max(a.root.x, b.root.x);
-  const top = Math.max(a.root.y, b.root.y);
-  const right = Math.max(a.canvas.width - a.root.x, b.canvas.width - b.root.x);
-  const bottom = Math.max(
-    a.canvas.height - a.root.y,
-    b.canvas.height - b.root.y
-  );
-  return {
-    canvas: { width: left + right, height: top + bottom },
-    groundY: top,
-    place: (track: ClipTrack, frame: ClipFrame): ClipFrame => ({
-      ...frame,
-      position: {
-        x: frame.position.x + left - track.root.x,
-        y: frame.position.y + top - track.root.y,
-      },
-    }),
-  };
-}
-
 /** What the next Revision will hold, read from the edited track. */
 export function approvalFacts({ edit }: Pick<ClipDocument, "edit">) {
   const playing = edit.frames.filter(({ hidden }) => !hidden);

@@ -35,6 +35,8 @@ import {
 import type { ClipChip } from "./clip-editor-shell";
 import { clipNames } from "./clip-names";
 import type { ClipNames } from "./clip-names";
+import { useDurationForm, useInvalidDuration } from "./duration-form";
+import type { DurationForm } from "./duration-form";
 import { LeaveDialog } from "./leave-dialog";
 import { LoopMode } from "./loop-mode";
 import { TimelineMode } from "./timeline-mode";
@@ -106,9 +108,9 @@ function clipChips(
   ];
 }
 
-function PrimaryAction() {
+function PrimaryAction({ duration }: { duration: DurationForm }) {
   const { document, names, store } = useClipEditor();
-  const invalid = useClipState((state) => state.invalidDuration);
+  const invalid = useInvalidDuration(duration);
   const approving = useClipState((state) => state.approving);
   if (isApproved(document)) {
     return (
@@ -213,6 +215,7 @@ function ClipSurface({
   const approving = useClipState((state) => state.approving);
   const { timeline } = useClipPlayback();
   const surface = useRef<HTMLElement>(null);
+  const duration = useDurationForm();
   useClipShortcuts(surface);
   useClipClock(
     clock,
@@ -225,7 +228,7 @@ function ClipSurface({
     }
   );
   const views: Record<ClipEditorState["mode"], ReactNode> = {
-    timeline: <TimelineMode surface={surface} />,
+    timeline: <TimelineMode surface={surface} duration={duration} />,
     loop: <LoopMode />,
     align: <AlignMode />,
   };
@@ -247,7 +250,7 @@ function ClipSurface({
         title={names.title}
         subtitle={`Clip · ${document.edit.frames.length} frames`}
         chips={clipChips(document, names)}
-        primary={<PrimaryAction />}
+        primary={<PrimaryAction duration={duration} />}
       />
       <ClipModeRow
         mode={mode}

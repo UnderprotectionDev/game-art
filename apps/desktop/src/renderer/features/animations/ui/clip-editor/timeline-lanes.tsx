@@ -1,5 +1,6 @@
+import { clipFrameLongestMs } from "@gameartcraft/contracts";
 import type { ClipFrame } from "@gameartcraft/contracts";
-import { bindDrag, dragThreshold } from "@ui-sdk/core";
+import { dragThreshold } from "@ui-sdk/core";
 import { EyeOff } from "lucide-react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
@@ -23,6 +24,7 @@ import {
 } from "./clip-editor-env";
 import { NoticeMark } from "./clip-playback-bar";
 import { FramePicture, useLanesMeasure } from "./clip-stage";
+import { useGestureTeardown, useLaneGesture } from "./lane-gesture";
 
 /** Room a held frame needs beside its picture for the words. */
 const heldRoom = 170;
@@ -99,17 +101,18 @@ function CellBody({
  * same without a pointer. */
 function EdgeHandle({ cell, scale }: { cell: LaneCell; scale: number }) {
   const { store, act } = useClipEditor();
+  const follow = useLaneGesture();
   const { frame } = cell;
   const start = (event: PointerEvent<HTMLSpanElement>) => {
     event.stopPropagation();
     const from = event.clientX;
-    bindDrag(event.currentTarget, event.nativeEvent, {
+    follow(event, {
       cancelOnEscape: true,
       threshold: dragThreshold,
       onMove: ({ x }) => {
         const ms = frame.durationMs + (x - from) / scale;
         const durationMs = Math.min(
-          60_000,
+          clipFrameLongestMs,
           Math.max(10, Math.round(ms / 10) * 10)
         );
         store.setState((state) => ({
@@ -159,6 +162,7 @@ function FrameCell({
   review: boolean;
 }) {
   const { document, store, act } = useClipEditor();
+  const follow = useLaneGesture();
   const { shown, playing, showFrame } = useClipPlayback();
   const move = useClipState((state) => state.move);
   const { frame, width } = cell;
@@ -169,7 +173,7 @@ function FrameCell({
     }
     const from = event.clientX;
     const list = event.currentTarget.closest(".clip-lane");
-    bindDrag(event.currentTarget, event.nativeEvent, {
+    follow(event, {
       threshold: dragThreshold,
       cancelOnEscape: true,
       onStart: () => {
@@ -252,6 +256,7 @@ function FrameCell({
 
 function Ruler({ lane }: { lane: Lane }) {
   const { timeline, seek } = useClipPlayback();
+  const follow = useLaneGesture();
   const ms = useClipPosition();
   const visible = lane.cells.filter(({ frame }) => !frame.hidden);
   const last = visible.at(-1);
@@ -264,7 +269,7 @@ function Ruler({ lane }: { lane: Lane }) {
       seek(Math.round(laneTime(lane, x - left)));
     };
     show(event.clientX);
-    bindDrag(event.currentTarget, event.nativeEvent, {
+    follow(event, {
       onMove: ({ x }) => {
         show(x);
       },
@@ -407,7 +412,7 @@ export function TimelineLanes({
     }
   };
   return (
-    <div className="clip-lanes">
+    <div className="clip-lanes" ref={useGestureTeardown(store)}>
       <div className="clip-lane-names" aria-hidden="true">
         <span data-tone={approved ? "approved" : "edit"}>
           {approved ? names.base : "Edit"}

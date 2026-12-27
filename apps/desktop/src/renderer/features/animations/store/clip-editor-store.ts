@@ -28,8 +28,8 @@ export interface ClipEditorState {
   move?: FrameMove & { x?: number };
   /** A duration being dragged, on the scale the drag started with. */
   resize?: { frame: number; durationMs: number; scale: number };
-  /** A typed duration that can't be applied; approval waits for it. */
-  invalidDuration: boolean;
+  /** Stops following the pointer that drags on the timeline lanes. */
+  stopGesture?: () => void;
   /** The approval panel is open. */
   approving: boolean;
   /** Runs once the user decided what happens to an unsaved change. */
@@ -45,7 +45,6 @@ export const initialClipEditor: ClipEditorState = {
   stage: { width: 0, height: 0 },
   lanes: 972,
   matte: "checker",
-  invalidDuration: false,
   approving: false,
 };
 

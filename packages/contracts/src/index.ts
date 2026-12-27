@@ -46,6 +46,7 @@ export {
   approveClipInputSchema,
   clipDocumentResultSchema,
   clipErrors,
+  clipFrameLongestMs,
   clipListResultSchema,
   editClipInputSchema,
   nativeOpenedClipResultSchema,

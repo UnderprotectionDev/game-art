@@ -3,6 +3,7 @@ import {
   RadioGroup,
   RadioGroupItem,
 } from "@gameartcraft/ui/components/radio-group";
+import { Toggle } from "@gameartcraft/ui/components/toggle";
 
 import { choose, toggleMark } from "../../store/compare-store";
 import type { CompareStore } from "../../store/compare-store";
@@ -57,18 +58,17 @@ function OutlineToggle({
     return <span className="loop-thumb" />;
   }
   return (
-    <button
-      type="button"
+    <Toggle
       className="loop-thumb"
       aria-label={`Compare loop point, ${name}`}
-      aria-pressed={pressed}
+      pressed={pressed}
       title={outlineHint(name, pressed, partner === name ? undefined : partner)}
-      onClick={() => {
+      onPressedChange={() => {
         store.setState((state) => toggleMark(state, id));
       }}
     >
       <LoopOutline side={open.side} size={90} />
-    </button>
+    </Toggle>
   );
 }
 

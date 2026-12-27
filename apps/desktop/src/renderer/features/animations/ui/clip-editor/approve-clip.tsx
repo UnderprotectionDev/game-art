@@ -5,7 +5,9 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 
-import { sharedCanvas, sideDetail } from "../../store/clip-approval";
+import { sideDetail } from "../../store/clip-approval";
+import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
+import type { SharedCanvas } from "../../store/loop-tracks";
 import { ApprovePanel } from "./approve-panel";
 import { useReviewed } from "./approve-review";
 import type { ReviewState, ReviewStore } from "./approve-review";
@@ -43,7 +45,7 @@ function Side({
   track: ClipTrack;
   frame?: ClipFrame;
   detail: string;
-  shared: ReturnType<typeof sharedCanvas>;
+  shared: SharedCanvas;
   scale: number;
 }) {
   const { pictures } = useClipEditor();
@@ -56,9 +58,11 @@ function Side({
       </figcaption>
       <ClipCanvas
         layers={
-          frame === undefined ? [] : [{ frame: shared.place(track, frame) }]
+          frame === undefined
+            ? []
+            : [{ frame: placedFrame(frame, track, shared) }]
         }
-        canvas={shared.canvas}
+        canvas={shared}
         pictures={pictures}
         scale={scale}
         label={`${name}, ${detail}`}
@@ -76,8 +80,8 @@ function ReviewStage({ review }: { review: ReviewStore }) {
   const { base, edit } = document;
   const view = useSelector(review, (state) => state.view);
   const { change, frame: id } = useReviewed(review);
-  const shared = sharedCanvas(base, edit);
-  const scale = useStageScale(shared.canvas);
+  const shared = sharedCanvas([base, edit]);
+  const scale = useStageScale(shared);
   const inBase = base.frames.find((frame) => frame.id === id);
   const inEdit = edit.frames.find((frame) => frame.id === id);
   const ground =
@@ -118,7 +122,7 @@ function ReviewStage({ review }: { review: ReviewStore }) {
             <span
               className="clip-ground"
               style={{
-                top: `${(shared.groundY / shared.canvas.height) * 100}%`,
+                top: `${(shared.root.y / shared.height) * 100}%`,
               }}
             >
               <small>ground · {ground}</small>

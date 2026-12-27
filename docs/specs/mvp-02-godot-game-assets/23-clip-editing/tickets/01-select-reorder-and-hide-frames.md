@@ -19,6 +19,6 @@
 - Gizleme, silme ve taşımanın yalnız kalan kareleri seçilen sırada bıraktığı Rust'ta `hiding_deleting_and_moving_leave_the_chosen_visible_frames` ile doğrulandı. [Rust testleri](../../../../../crates/core/tests/clip_editing.rs)
 - Gizli kare oynatmada atlanır ve onaylı klipte işaretli kalır. Sprite Sheet teslimi 24 kapsamındadır.
 
-Paketli macOS Electron kabulü açık.
+Paketli macOS Electron kabulü açık. Kullanıcı bu denemeyi 27.12.2026 tarihinde sonraya bıraktı.
 
 [Phase Specification](../spec.md)

@@ -24,6 +24,6 @@
 - R1 ve R2 dosyalarının SHA-256 değerleri sonraki düzenleme, yeni Revision ve ayrı Asset onayından sonra aynı kaldı.
 - Yeniden açılış ve değişmezlik Rust'ta `approved_revisions_reopen_and_keep_their_bytes`, ortak çizgi ve kesilmeme `walk_and_jump_share_a_ground_line_without_clipping` ile doğrulandı. [Rust testleri](../../../../../crates/core/tests/clip_editing.rs)
 
-Paketli macOS Electron kabulü açık.
+Paketli macOS Electron kabulü açık. Kullanıcı bu denemeyi 27.12.2026 tarihinde sonraya bıraktı.
 
 [Phase Specification](../spec.md)

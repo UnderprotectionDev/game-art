@@ -19,6 +19,6 @@
 - Önceki ve sonraki görünür kare **Onion skin** ile birlikte çizilir. Gizli kare komşu sayılmaz. 0 ms reddedilir ve onayı kapatır.
 - Süre kuralı Rust'ta `a_contact_frame_can_play_twice_as_long_as_its_neighbour` ile doğrulandı. [Rust testleri](../../../../../crates/core/tests/clip_editing.rs)
 
-Paketli macOS Electron kabulü açık.
+Paketli macOS Electron kabulü açık. Kullanıcı bu denemeyi 27.12.2026 tarihinde sonraya bıraktı.
 
 [Phase Specification](../spec.md)

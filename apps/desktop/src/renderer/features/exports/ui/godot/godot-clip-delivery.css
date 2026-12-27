@@ -429,12 +429,20 @@
   display: none;
 }
 
-/* Deliveries to this path */
+/* Deliveries to this path. A long list scrolls in place, so the actions under
+ * it stay in view. */
+.godot-rail-section:has(> .godot-history) {
+  flex-shrink: 1;
+  min-height: 136px;
+}
 .godot-history {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
   padding: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   list-style: none;
 }
 .godot-history li {

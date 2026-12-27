@@ -481,6 +481,14 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     await expect(
       s.page.getByRole("row", { name: /knight_walk\.png/u })
     ).toContainText("Same");
+    // Nine deliveries later the choice is still in view, over the long list.
+    for (const name of [
+      "Deliver, keep edited timing",
+      "Deliver with our timing",
+    ]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One button at a time.
+      await expect(button(s.page, name)).toBeInViewport({ ratio: 1 });
+    }
     await s.capture("kept-timing-choice-for-a-new-revision");
     const pictureTime = statSync(picture).mtimeMs;
     await press("Deliver, keep edited timing");

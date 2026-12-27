@@ -345,7 +345,9 @@ export function PathWell({
       {status !== undefined && (
         <p>
           <i aria-hidden="true" />
-          {status}
+          <span>
+            <FileText text={status} />
+          </span>
         </p>
       )}
     </div>

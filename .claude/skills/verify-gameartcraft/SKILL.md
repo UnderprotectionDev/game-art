@@ -51,6 +51,8 @@ Put new journeys in `journeys/<area>.verify.ts`. Start from [`journeys/png-expor
 
 Selectors: use roles and accessible names (`getByRole("button", { name: "Import PNG" })`). The e2e tests in `apps/desktop/tests/*.e2e.test.ts` already use the current names; copy from them.
 
+For approved animation PNGs, use the [sprite sheet journey](journeys/sprite-sheet.verify.ts). It shares the fake walk, approval and project reopening steps with clip editing, and compares the PNG on disk with the approved pose files.
+
 ## 4. Evidence and proof standard
 
 Evidence goes to `test-results/verify-gameartcraft/<GAC_VERIFY_RUN>/<test>/`: numbered screenshots, `notes.md`, copies of files the journey wrote (the scratch root is deleted), and Playwright's failure trace. A new run never erases an older run's folder.

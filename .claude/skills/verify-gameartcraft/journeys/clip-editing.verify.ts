@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { activate, resize, test } from "../harness";
 import type { Session } from "../harness";
 import {
+  approveFirst,
   blockFolder,
   clipEditor,
   continueToEdit,
@@ -18,6 +19,8 @@ import {
   movedSheet,
   openKnight,
   restart,
+  selectKnightInLibrary,
+  setClipPixel,
   settled,
 } from "./clip-editing.steps";
 
@@ -33,17 +36,6 @@ const animationsOf = (page: Page) =>
   page
     .getByRole("complementary", { name: "Selected result" })
     .getByRole("region", { name: "Animations" });
-
-/** Approves the open clip for the first time, which names its Asset. */
-async function approveFirst(s: Session, name: string) {
-  const editor = clipEditor(s);
-  await editor.press(/^Approve as R1/u);
-  const panel = editor.surface.getByRole("region", { name: "Approve as R1" });
-  await panel.getByRole("textbox").fill(name);
-  await s.capture("approve-first");
-  await editor.press("Approve new Asset", panel);
-  await expect(editor.bar).toContainText("R1 is saved");
-}
 
 /** What the Loop inspector of the open clip says, kept with a screenshot. */
 async function loopVerdict(
@@ -503,9 +495,7 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     const field = (name: string) =>
       clipEditor(s).surface.getByRole("spinbutton", { name, exact: true });
     const setField = async (name: string, value: number) => {
-      await field(name).fill(String(value));
-      await field(name).press("Enter");
-      await expect(field(name)).toHaveValue(String(value));
+      await setClipPixel(field(name), value);
     };
     const strip = editor.surface.getByRole("region", {
       name: "Feet of every frame",
@@ -590,14 +580,7 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     expect(Object.keys(r1).length).toBeGreaterThan(1);
 
     // The character's details in the Library list the clip and open it.
-    await activate(s.page.getByRole("tab", { name: "Library", exact: true }));
-    // A press on the selected tile would close its details again.
-    const tile = s.page
-      .getByRole("region", { name: /^Approved assets/u })
-      .getByRole("button", { name: /^Asset /u });
-    if ((await tile.getAttribute("aria-pressed")) !== "true") {
-      await activate(tile);
-    }
+    await selectKnightInLibrary(s);
     let animations = animationsOf(s.page);
     await expect(animations).toContainText("Knight jump");
     await expect(animations).toContainText("/R1 · 4 frames play · 320 ms");

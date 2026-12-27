@@ -51,6 +51,9 @@ import {
   importResultSchema,
   importMetadataResultSchema,
   exportDimensionsResultSchema,
+  godotTargetResultSchema,
+  godotDeliveryPlanResultSchema,
+  godotDeliveryResultSchema,
   writePngResultSchema,
   preparePngResultSchema,
   exportHistoryResultSchema,
@@ -106,6 +109,7 @@ import type {
   ExportReceiptInput,
   ListExportsInput,
   ReopenWrittenPngResult,
+  DeliverToGodotInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -316,6 +320,10 @@ export const loadCore = (directory: string, appData: string) => {
       "getExportReceipt",
       "getExportSaveFolder",
       "checkExportDestination",
+      "getGodotTarget",
+      "saveGodotTarget",
+      "planGodotDelivery",
+      "deliverToGodot",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -408,6 +416,10 @@ export const loadCore = (directory: string, appData: string) => {
     getExportReceipt,
     getExportSaveFolder,
     checkExportDestination,
+    getGodotTarget,
+    saveGodotTarget,
+    planGodotDelivery,
+    deliverToGodot,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -809,6 +821,26 @@ export const loadCore = (directory: string, appData: string) => {
         )
       );
     },
+    async godotTarget({ projectId }: ProjectAssetsInput) {
+      return godotTargetResultSchema.parse(
+        decode(await getGodotTarget(JSON.stringify({ projectId })))
+      );
+    },
+    async saveGodotTarget({ projectId }: ProjectAssetsInput, root: string) {
+      return godotTargetResultSchema.parse(
+        decode(await saveGodotTarget(JSON.stringify({ projectId }), root))
+      );
+    },
+    async planGodotDelivery(input: WritePngInput) {
+      return godotDeliveryPlanResultSchema.parse(
+        decode(await planGodotDelivery(JSON.stringify(input)))
+      );
+    },
+    async deliverToGodot(input: DeliverToGodotInput) {
+      return godotDeliveryResultSchema.parse(
+        decode(await deliverToGodot(JSON.stringify(input)))
+      );
+    },
     async writeExportPng(
       input: WritePngInput,
       file: string,
@@ -985,7 +1017,11 @@ export const loadCore = (directory: string, appData: string) => {
       return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async waitForClosedProjects() {
-      await waitForClosedProjects();
+      const drained: unknown = await waitForClosedProjects();
+      if (typeof drained !== "boolean") {
+        throw new TypeError("Invalid project drain result");
+      }
+      return drained;
     },
     async currentProjectIdentity() {
       return projectIdentitySchema

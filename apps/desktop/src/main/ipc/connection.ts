@@ -1,5 +1,5 @@
 import { lstat, realpath } from "node:fs/promises";
-import { extname, isAbsolute } from "node:path";
+import { extname, isAbsolute, toNamespacedPath } from "node:path";
 
 import {
   exportDestinationInputSchema,
@@ -25,6 +25,7 @@ export function installConnection(
   selectProjectFolder: (folder: string) => Promise<boolean>,
   selectImportPng: (file: string) => Promise<boolean>,
   selectExportPng: (file: string) => Promise<boolean>,
+  selectGodotRoot: (folder: string) => Promise<boolean>,
   currentFolder: () => Promise<string | null>,
   chooseExportDestination: (
     input: ExportDestinationInput
@@ -176,6 +177,23 @@ export function installConnection(
     "export:choose-png",
     choosePng("Open exported PNG", selectExportPng)
   );
+  ipcMain.handle("godot:choose-root", async (event) => {
+    if (!isTrustedSender(event)) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose Godot project folder",
+      properties: ["openDirectory"],
+    });
+    const [folder] = result.filePaths;
+    if (result.canceled || folder === undefined) {
+      return null;
+    }
+    if (!(await selectGodotRoot(folder))) {
+      throw new Error("Core Godot folder selection unavailable");
+    }
+    return folder;
+  });
   ipcMain.handle("export:choose-destination", async (event, input: unknown) => {
     if (!isTrustedSender(event)) {
       return null;
@@ -195,10 +213,18 @@ export function installConnection(
     }
     try {
       const stats = await lstat(receipt.path);
-      if (!stats.isFile() || (await realpath(receipt.path)) !== receipt.path) {
+      if (!stats.isFile()) {
         return false;
       }
-      shell.showItemInFolder(receipt.path);
+      // Rust canonicalize keeps the Windows namespace prefix that Node strips.
+      const canonical = await realpath(receipt.path);
+      if (
+        canonical !== receipt.path &&
+        toNamespacedPath(canonical) !== receipt.path
+      ) {
+        return false;
+      }
+      shell.showItemInFolder(canonical);
       return true;
     } catch {
       return false;
@@ -218,6 +244,7 @@ export function installConnection(
     ipcMain.removeHandler("import:drop-png");
     ipcMain.removeHandler("export:choose-png");
     ipcMain.removeHandler("export:choose-destination");
+    ipcMain.removeHandler("godot:choose-root");
     ipcMain.removeHandler("export:show-in-folder");
   });
   return sendPort;

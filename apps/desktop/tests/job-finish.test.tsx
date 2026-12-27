@@ -151,6 +151,31 @@ describe("job finish notice", () => {
       jobId: finished.id,
     });
   });
+
+  it("recovers when the notification service fails", () => {
+    const show = vi.fn<() => void>().mockImplementationOnce(() => {
+      throw new Error("Notification service unavailable");
+    });
+    const listeners = new Map<string, () => void>();
+    const notify = createJobNotifier({
+      focused: () => false,
+      create: () => ({
+        show,
+        on: (event: string, listener: () => void) =>
+          listeners.set(event, listener),
+      }),
+      open: vi.fn<() => void>(),
+    });
+    const notice = {
+      projectId,
+      jobId: finished.id,
+      title: "Ready",
+      body: "Hero",
+    };
+    expect(notify(notice)).toBeFalsy();
+    expect(notify(notice)).toBeTruthy();
+    expect(listeners.has("failed")).toBeTruthy();
+  });
 });
 
 describe("reuse request", () => {

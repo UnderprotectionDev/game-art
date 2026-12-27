@@ -39,9 +39,10 @@ Put new journeys in `journeys/<area>.verify.ts`. Start from [`journeys/png-expor
 
 | Call | Use |
 | --- | --- |
-| `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` starts the e2e fake app-server; steer request `n` with `plan(n, mode, png)` and `release(n)` |
+| `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` starts the e2e fake app-server, compiled to `codex.exe` with `bun` on Windows; steer request `n` with `plan(n, mode, png)` and `release(n)` |
 | `launchApp({ root })` with `scratchRoot()` | launch on prepared app data (`user-data/`) or on the root an earlier session kept with `close({ keepRoot: true })`; delete that root yourself |
 | `pickPath(path)` / `saveTo(path, button)` | answer the next native open / save dialog (and the replace prompt) |
+| `answerMessages(buttons)` / `dialogLog()` | press one button index per native message box, in order / read the messages shown |
 | `activate(locator)` | focus and press Enter, the keyboard path the app supports |
 | `capture(label)` / `note(line)` | numbered screenshot / line in `notes.md`, both kept as evidence |
 | `projectFolder`, `root` | empty project folder, and scratch space removed on `close()` |
@@ -56,7 +57,7 @@ Evidence goes to `test-results/verify-gameartcraft/<GAC_VERIFY_RUN>/<test>/`: nu
 
 A proof:
 
-- drives the real user path through the UI; no IPC calls, internal setters or test-only endpoints. Native dialogs are answered only through `pickPath`/`saveTo`;
+- drives the real user path through the UI; no IPC calls, internal setters or test-only endpoints. Native dialogs are answered only through `pickPath`/`saveTo`/`answerMessages`;
 - captures the action and the resulting state, not only the last screen;
 - checks side effects on disk next to the screen: project files, sidecar JSON, exported PNG bytes (`pngSize` in the export journey reads the IHDR), originals left untouched;
 - uses AI only through `codex: "fake"`.
@@ -69,4 +70,4 @@ When the app does not do what the spec says, the journey keeps failing and the g
 
 ## 6. Keep the map honest
 
-Each spec area of `docs/specs/mvp-01-single-image-production/` has a file in [`features/`](features/README.md). When a change adds or renames a user-facing control, update the journey and the feature file in the same change. Run `/pstack:maintain-verification-skill` to re-check the map against the app.
+Each delivered spec area of `docs/specs/mvp-01-single-image-production/` and `docs/specs/mvp-02-godot-game-assets/` has a file in [`features/`](features/README.md). When a change adds or renames a user-facing control, update the journey and the feature file in the same change. Run `/pstack:maintain-verification-skill` to re-check the map against the app.

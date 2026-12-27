@@ -88,6 +88,10 @@ _Avoid_: Asset Task List
 **Target Size** (Hedef ölçü):
 Kaynak veya sağlayıcının üretim çözünürlüğünden bağımsız olarak, hazırlanacak görsel için istenen piksel boyutları.
 
+**Godot Target** (Godot hedefi):
+Bir Project için bir kez seçilen Godot projesinin kökü. Onaylı teslimler bu kökteki sabit `res://gameartcraft` klasörüne yazılır.
+_Avoid_: Export folder, Target Size
+
 **Export** (Dışa aktarım):
 Belirli bir onaylı revizyondan (bileşik teslimde seçilen onaylı revizyonlardan), belirli bir teslim hedefi ve formatı için üretilen çıktı; asset'in kendisi değildir.
 _Avoid_: Source, Revision

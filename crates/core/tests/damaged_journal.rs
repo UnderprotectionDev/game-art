@@ -1,5 +1,5 @@
 //! A damaged job row or job journal closes only the generation it affects.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},

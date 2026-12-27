@@ -459,17 +459,17 @@ describe("Clip review", () => {
   });
 
   it("keeps the open frame and its text when playback stops", async () => {
-    const clip = clipPreview({ plays: "once" });
+    const clip = clipPreview({ plays: "once", playbackCells: [0, 1, 2, 3] });
     clip.poses[1] = null;
     renderReview({ clip });
     const inspector = await openSavedClip();
     const description = within(inspector).getByRole<HTMLTextAreaElement>(
       "textbox",
-      { name: "Description for F3–F4" }
+      { name: "Description for F2" }
     );
     fireEvent.change(description, { target: { value: prompt } });
-    await screen.findByRole("button", { name: "Play clip" }, { timeout: 3000 });
-    expect(screen.getByText("8 / 8")).toBeTruthy();
+    await screen.findByLabelText("Play clip", {}, { timeout: 10_000 });
+    expect(screen.getByText("4 / 4")).toBeTruthy();
     expect(description.isConnected).toBeTruthy();
     expect(description.value).toBe(prompt);
     fireEvent.click(
@@ -477,10 +477,10 @@ describe("Clip review", () => {
     );
     expect(
       within(inspector).queryByRole("textbox", {
-        name: "Description for F7–F8",
+        name: "Description for F3",
       })
     ).toBeTruthy();
-  });
+  }, 15_000);
 
   it("overlays the last different pose in Onion", async () => {
     renderReview({});

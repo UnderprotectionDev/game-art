@@ -39,6 +39,7 @@ import {
   ReceiptRail,
 } from "./export-rail";
 import type { RailTone } from "./export-rail";
+import { GodotDeliverySection } from "./godot-delivery";
 
 interface SurfaceProps {
   props: WorkspaceProps;
@@ -451,20 +452,37 @@ function RailDetails({
     );
   }
   return (
-    <PrepareRail
-      entry={props.entry}
-      name={assetDisplayName(props.entry)}
-      frame={media.frame}
-      preparation={media.preparation}
-      revision={media.revision}
-      revisions={revisions}
-      onRevision={onRevision}
-      writing={flow.writing}
-      error={flow.error}
-      verificationFailed={flow.verificationFailed}
-      busy={flow.busy}
-      onRetry={media.problem ? media.retry : undefined}
-    />
+    <>
+      <PrepareRail
+        entry={props.entry}
+        name={assetDisplayName(props.entry)}
+        frame={media.frame}
+        preparation={media.preparation}
+        revision={media.revision}
+        revisions={revisions}
+        onRevision={onRevision}
+        writing={flow.writing}
+        error={flow.error}
+        verificationFailed={flow.verificationFailed}
+        busy={flow.busy}
+        onRetry={media.problem ? media.retry : undefined}
+      />
+      <GodotDeliverySection
+        orpc={props.orpc}
+        input={{
+          projectId: props.project.id,
+          revisionId: props.entry.approvedRevision.revisionId,
+        }}
+        revision={media.revision}
+        revisions={revisions}
+        frame={media.frame}
+        chooseGodotRoot={props.chooseGodotRoot}
+        disabled={flow.busy || !media.ready}
+        onDelivered={(exportId) => {
+          flow.navigate({ kind: "receipt", exportId });
+        }}
+      />
+    </>
   );
 }
 
@@ -613,6 +631,8 @@ const retryNotes: Record<PngExportError, string> = {
   DESTINATION_PERMISSION_DENIED:
     "Choose a writable folder when the Save dialog reopens.",
   DESTINATION_CHANGED: "Choose the file again to confirm the replacement.",
+  INVALID_REVISION_PNG:
+    "Select another Revision or edit the asset and approve a new Revision.",
   REVISION_UNAVAILABLE: "Return to the asset and select an available Revision.",
   WRITE_FAILED:
     "Retry opens the Save dialog so you can choose another location.",
@@ -633,14 +653,17 @@ function PrepareActions({
   flow,
   media,
 }: Omit<SurfaceProps, "revisions">) {
-  const disabled = flow.busy || !media.ready || flow.history.isPending;
+  const invalidRevision = flow.writeErrorCode === "INVALID_REVISION_PNG";
+  const disabled =
+    invalidRevision || flow.busy || !media.ready || flow.history.isPending;
   const saveButton = useRef<HTMLButtonElement>(null);
   const shortcut = useShortcutHint("mod+enter");
   useShortcut(disabled ? null : "mod+enter", flow.save, {
     description: "Export PNG",
     when: () => saveButton.current?.closest("[inert], [hidden]") === null,
   });
-  const label = flow.error === undefined ? "Export PNG" : "Retry export";
+  const label =
+    invalidRevision || flow.error === undefined ? "Export PNG" : "Retry export";
   let note =
     "Writes one file, then decodes it from disk and fills the verification ledger.";
   if (flow.writing) {
@@ -662,7 +685,7 @@ function PrepareActions({
         destination={flow.path}
         pathStatus={status}
         pathTone={tone}
-        busy={flow.busy}
+        busy={flow.busy || invalidRevision}
         onChoose={() => {
           flow.selectPath({ action: "choose" });
         }}

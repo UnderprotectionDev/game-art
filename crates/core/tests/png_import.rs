@@ -9,6 +9,60 @@ use std::fs;
 const PNG: &[u8] = include_bytes!("fixtures/populated-project/assets/knight/source.png");
 
 #[test]
+fn an_existing_hash_verified_source_with_a_truncated_iend_crc_still_reopens() {
+    use sha2::{Digest, Sha256};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Legacy").unwrap();
+    let input = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let external = root.path().join("original.png");
+    fs::write(&external, PNG).unwrap();
+    let source = assets::import_png(&projects, input, &external).unwrap();
+    projects.close();
+
+    // Model a pre-validation import, including the stored hash of its actual bytes.
+    // The old decoder read the IEND header but accepted a short checksum.
+    let old = &PNG[..PNG.len() - 1];
+    let record = folder.join(&source.record_path);
+    let hash = Sha256::digest(old)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let metadata = fs::read_to_string(&record)
+        .unwrap()
+        .replace(&source.sha256, &hash);
+    fs::write(&record, &metadata).unwrap();
+    fs::write(folder.join(&source.image_path), old).unwrap();
+    projects.open(&folder).unwrap();
+    let imports = assets::list_imports(&projects, input).unwrap();
+    assert_eq!(imports.len(), 1);
+    assert_eq!(imports[0].sha256, hash);
+    assert_eq!(
+        assets::approve(
+            &projects,
+            assets::ApprovalInput {
+                project_id: project.id,
+                result_id: source.result_id,
+                expected_sha256: hash,
+                prepared: None,
+                correction_parent: None,
+                name: Some("Legacy".into()),
+                tags: vec![],
+                operation_id: None,
+            },
+        ),
+        Err(assets::ApprovalError::ArtifactUnavailable)
+    );
+    assert_eq!(fs::read_to_string(record).unwrap(), metadata);
+    assert_eq!(fs::read(folder.join(source.image_path)).unwrap(), old);
+}
+
+#[test]
 fn imports_a_png_without_a_provider_and_recovers_the_same_immutable_source() {
     let root = tempfile::tempdir().unwrap();
     let external = root.path().join("fern.PNG");
@@ -90,7 +144,18 @@ fn invalid_or_missing_png_does_not_publish_a_candidate_and_project_scope_is_requ
         assets::import_png(&projects, input, &external),
         Err(ImportError::InvalidPng)
     );
-    fs::write(&external, &PNG[..30]).unwrap();
+    for length in [30, PNG.len() - 12, PNG.len() - 1] {
+        fs::write(&external, &PNG[..length]).unwrap();
+        assert_eq!(
+            assets::import_png(&projects, input, &external),
+            Err(ImportError::InvalidPng),
+            "accepted truncated PNG of length {length}"
+        );
+    }
+    let mut damaged = PNG.to_vec();
+    *damaged.last_mut().unwrap() ^= 1;
+    damaged.extend_from_slice(&PNG[PNG.len() - 12..]);
+    fs::write(&external, damaged).unwrap();
     assert_eq!(
         assets::import_png(&projects, input, &external),
         Err(ImportError::InvalidPng)
@@ -217,13 +282,19 @@ fn confirms_only_the_exact_previewed_png_without_publishing_from_inspection() {
     assert_eq!(inspection.metadata.byte_length, PNG.len() as u64);
     assert!(assets::list_imports(&projects, input).unwrap().is_empty());
     assert!(!folder.join("assets").exists());
-    image::RgbaImage::from_pixel(4, 3, image::Rgba([22, 33, 44, 255]))
-        .save(&external)
-        .unwrap();
     let confirmed = assets::ConfirmImportInput {
         project_id: input.project_id,
         art_type: None,
     };
+    fs::write(&external, b"changed after preview").unwrap();
+    assert_eq!(
+        assets::import_confirmed_png(&projects, confirmed, &external, &inspection.metadata.sha256),
+        Err(ImportError::FileChanged)
+    );
+    assert!(!folder.join("assets").exists());
+    image::RgbaImage::from_pixel(4, 3, image::Rgba([22, 33, 44, 255]))
+        .save(&external)
+        .unwrap();
     assert_eq!(
         assets::import_confirmed_png(&projects, confirmed, &external, &inspection.metadata.sha256),
         Err(ImportError::FileChanged)

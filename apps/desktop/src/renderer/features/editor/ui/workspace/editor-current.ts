@@ -103,9 +103,6 @@ export function useEditorSave<Data, Failure, Variables>(
   };
 }
 
-/** A saved result's PNG at its native size. The cleanup reader verifies
- * the saved PNG without strokes; Library previews are bounded to 256 px and
- * only list results the catalog has indexed, so they are the fallback. */
 /** Width and height from a PNG data URL's IHDR chunk. */
 function pngSize(dataUrl: string) {
   const comma = dataUrl.indexOf(",");
@@ -120,6 +117,9 @@ function pngSize(dataUrl: string) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
+/** A saved result's PNG at its native size. The cleanup reader verifies
+ * the saved PNG without strokes; Library previews are bounded to 256 px and
+ * only list results the catalog has indexed, so they are the fallback. */
 export function useSavedResultImage(
   result: Candidate,
   {

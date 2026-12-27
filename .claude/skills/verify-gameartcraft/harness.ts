@@ -8,16 +8,21 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { delimiter, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Locator, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
-import { closeApp, test } from "../../../apps/desktop/tests/close-app";
+import {
+  closeApp,
+  test,
+  trackApp,
+} from "../../../apps/desktop/tests/close-app";
 import { fakeCodexProvider } from "../../../apps/desktop/tests/fake-codex";
+import { offlineCodexEnvironment } from "../../../apps/desktop/tests/offline-codex-environment";
 
-export { test } from "../../../apps/desktop/tests/close-app";
+export { test, trackApp } from "../../../apps/desktop/tests/close-app";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const desktop = resolve(repo, "apps/desktop");
@@ -60,6 +65,11 @@ export interface Session {
    * to instead, one per dialog. Message boxes are acknowledged.
    */
   saveFromDefault: (lastUsedFolder: string, picks?: string[]) => Promise<void>;
+  /**
+   * Native message boxes press these button indexes, in order. An unexpected
+   * extra message fails. `dialogLog()` returns the messages shown.
+   */
+  answerMessages: (buttons: number[]) => Promise<void>;
   /** Folder each save dialog opened in and every message box text, in order. */
   dialogLog: () => Promise<{ opened: string[]; messages: string[] }>;
   /** Screenshot of the whole window, kept as evidence. */
@@ -101,44 +111,24 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   for (const folder of [projectFolder, bin, home]) {
     mkdirSync(folder, { recursive: true });
   }
-  const windowsFake = process.platform === "win32" && codex === "fake";
-  const codexScript = resolve(bin, windowsFake ? "codex.mjs" : "codex");
-  writeFileSync(
-    codexScript,
-    codex === "fake"
-      ? fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage)
-      : "#!/bin/sh\nexit 1\n",
-    { mode: 0o755 }
-  );
-  if (windowsFake) {
-    execFileSync(
-      "bun",
-      [
-        "build",
-        "--compile",
-        codexScript,
-        "--outfile",
-        resolve(bin, "codex.exe"),
-      ],
-      {
-        windowsHide: true,
-        timeout: 30_000,
-      }
+  const env = offlineCodexEnvironment(bin);
+  if (codex === "fake") {
+    const windows = process.platform === "win32";
+    const script = resolve(bin, windows ? "codex.mjs" : "codex");
+    writeFileSync(
+      script,
+      fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage),
+      { mode: 0o755 }
     );
+    if (windows) {
+      // Windows finds only codex.exe, so the fake replaces the offline probe.
+      execFileSync(
+        "bun",
+        ["build", "--compile", script, "--outfile", resolve(bin, "codex.exe")],
+        { windowsHide: true, timeout: 30_000 }
+      );
+    }
   }
-
-  // T3 and other Electron-hosted shells export ELECTRON_RUN_AS_NODE, which
-  // turns the Electron binary into plain Node.
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" &&
-      key.toUpperCase() !== "PATH" &&
-      value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
   env.CODEX_HOME = home;
   const userData = `--user-data-dir=${resolve(root, "user-data")}`;
 
@@ -154,6 +144,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
       ? { env, args: [userData], executablePath: packagedBinary }
       : { env, args: [desktop, userData], executablePath: electronPath }
   );
+  trackApp(app);
   const page = await app.firstWindow();
   if (codex === "offline") {
     await page.context().setOffline(true);
@@ -240,6 +231,25 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         { last: lastUsedFolder, queue: picks }
       );
     },
+    answerMessages: async (buttons) => {
+      await app.evaluate(({ dialog }, pending) => {
+        const messages: string[] = [];
+        Reflect.set(globalThis, "gacDialogLog", { opened: [], messages });
+        dialog.showMessageBox = async (...args: unknown[]) => {
+          const settings = args.at(-1);
+          messages.push(
+            typeof settings === "object" && settings !== null
+              ? String(Reflect.get(settings, "message"))
+              : ""
+          );
+          const response = pending.shift();
+          if (response === undefined) {
+            throw new Error(`Unexpected message box: ${messages.at(-1)}`);
+          }
+          return await Promise.resolve({ response, checkboxChecked: false });
+        };
+      }, buttons);
+    },
     dialogLog: async () =>
       await app.evaluate(() => {
         const log: unknown = Reflect.get(globalThis, "gacDialogLog");
@@ -258,7 +268,23 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         .info()
         .outputPath(`${String(step).padStart(2, "0")}-${label}.png`);
       await page.mouse.move(0, 0);
-      await page.screenshot({ path, animations: "disabled", caret: "hide" });
+      if (
+        process.platform === "win32" &&
+        process.env.GAC_BACKGROUND_TEST === "1"
+      ) {
+        // Playwright can wait indefinitely for a hidden Windows compositor.
+        const window = await app.browserWindow(page);
+        const png = await window.evaluate(async (native: BrowserWindow) => {
+          const image = await native.webContents.capturePage(undefined, {
+            stayHidden: true,
+          });
+          return image.toPNG().toString("base64");
+        });
+        expect(png.length).toBeGreaterThan(0);
+        writeFileSync(path, Buffer.from(png, "base64"));
+      } else {
+        await page.screenshot({ path, animations: "disabled", caret: "hide" });
+      }
       return path;
     },
     note: (line) => {
@@ -285,6 +311,24 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   };
 }
 
+/** Close the disposable audit session, including an active job or draft. */
+export async function closeAuditApp(app: ElectronApplication, page: Page) {
+  const closing = closeApp(app);
+  const confirm = page
+    .getByRole("alertdialog", { name: "Quit GameArtCraft?" })
+    .getByRole("button", {
+      name: /^(?:Stop jobs and quit|Discard and quit)$/u,
+    });
+  try {
+    await confirm.click({ timeout: 9000 });
+  } catch (error) {
+    if (!page.isClosed() && (await confirm.isVisible().catch(() => false))) {
+      expect.soft(String(error), "Audit quit confirmation failed").toBe("");
+    }
+  }
+  await closing;
+}
+
 export async function resize(
   app: ElectronApplication,
   page: Page,
@@ -297,6 +341,10 @@ export async function resize(
     },
     { width, height }
   );
+  if (process.platform === "win32") {
+    // Native frame rounding can add a CSS pixel on scaled displays.
+    await page.setViewportSize({ width, height });
+  }
   await expect
     .poll(async () => await page.evaluate(() => [innerWidth, innerHeight]))
     .toEqual([width, height]);

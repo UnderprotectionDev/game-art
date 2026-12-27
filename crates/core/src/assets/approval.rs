@@ -126,8 +126,8 @@ pub(crate) struct LocalInput(pub(crate) Vec<LocalInputStep>);
 
 impl LocalInput {
     /// A background or grid correction belongs to the Revision it consumed.
-    /// Grid can inherit that parent through background preparation; integer
-    /// scaling retains the parent of its verified grid input.
+    /// Grid can inherit that parent through background, cleanup or palette
+    /// preparation. Integer scaling retains the parent of its verified grid input.
     fn correction_parent(&self) -> Option<&RevisionReference> {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
@@ -144,7 +144,12 @@ impl LocalInput {
                     if let Some(revision) = &input.revision {
                         return Some(revision);
                     }
-                    if !matches!(input.operation, LocalOperation::Background) {
+                    if !matches!(
+                        input.operation,
+                        LocalOperation::Background
+                            | LocalOperation::Cleanup
+                            | LocalOperation::Palette
+                    ) {
                         return None;
                     }
                 }
@@ -367,6 +372,10 @@ impl ApprovalOperation {
                 Err(ApprovalError::AlreadyApproved)
             };
         }
+        // Export rejects an incomplete PNG, so a new Revision must not hold one.
+        content
+            .validate_png()
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }

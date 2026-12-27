@@ -472,6 +472,25 @@ pub(crate) fn bounded_png_decoder(bytes: &[u8]) -> Result<PngDecoder<Cursor<&[u8
     Ok(decoder)
 }
 
+// Validate new inputs and deliveries, without changing which existing
+// hash-verified Sources and Revisions can be reopened.
+pub(crate) fn validate_png_stream(bytes: &[u8]) -> Result<(), ProjectError> {
+    // image stops after the frame. Walk the actual chunks to the first
+    // IEND, including its CRC, without inflating the pixels a second time.
+    let mut stream = png::Decoder::new_with_limits(
+        Cursor::new(bytes),
+        png::Limits {
+            bytes: MAX_PNG_DECODER_BYTES as usize,
+        },
+    );
+    stream.set_ignore_text_chunk(true);
+    stream.set_ignore_iccp_chunk(true);
+    stream
+        .read_info()
+        .and_then(|mut reader| reader.finish())
+        .map_err(record_error)
+}
+
 fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
     let decoder = bounded_png_decoder(bytes)?;
     let (width, height) = decoder.dimensions();
@@ -1308,7 +1327,7 @@ pub(crate) fn imported_source_preview(
     encode_preview(image)
 }
 
-fn read_import_png(path: &Path) -> Result<Vec<u8>, ImportError> {
+fn read_import_png(path: &Path, expected_hash: Option<&str>) -> Result<Vec<u8>, ImportError> {
     if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
         return Err(ImportError::FileUnreadable);
     }
@@ -1319,13 +1338,18 @@ fn read_import_png(path: &Path) -> Result<Vec<u8>, ImportError> {
             ImportError::FileUnreadable
         }
     })?;
+    // A replacement may itself be malformed. Report the changed selection first.
+    if expected_hash.is_some_and(|hash| hash != png_hash(&bytes)) {
+        return Err(ImportError::FileChanged);
+    }
+    validate_png_stream(&bytes).map_err(|_| ImportError::InvalidPng)?;
     Ok(bytes)
 }
 
 pub(crate) fn inspect_import_png(
     path: &Path,
 ) -> Result<crate::assets::ImportInspection, ImportError> {
-    let bytes = read_import_png(path)?;
+    let bytes = read_import_png(path, None)?;
     let decoder = bounded_png_decoder(&bytes).map_err(|_| ImportError::InvalidPng)?;
     let (width, height) = decoder.dimensions();
     let image = DynamicImage::from_decoder(decoder).map_err(|_| ImportError::InvalidPng)?;
@@ -1348,11 +1372,7 @@ pub(crate) fn import_png(
     art_type: Option<ArtType>,
     action_id: ActionId,
 ) -> Result<Candidate, ImportError> {
-    let bytes = read_import_png(path)?;
-    // Validate the exact bytes that will be published, not a separate read.
-    if expected_hash.is_some_and(|hash| hash != png_hash(&bytes)) {
-        return Err(ImportError::FileChanged);
-    }
+    let bytes = read_import_png(path, expected_hash)?;
     inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
     let result_id = action_id.get();
     publish(
@@ -3143,6 +3163,7 @@ pub(crate) fn publish_candidate(
     observed_input_images: Option<Vec<ObservedInputImage>>,
     preparation: Option<Preparation>,
 ) -> Result<Candidate, ProjectError> {
+    validate_png_stream(bytes)?;
     publish_result(
         folder,
         request.attempt_id,
@@ -4315,6 +4336,10 @@ impl ApprovalContent {
         self
     }
 
+    pub(crate) fn validate_png(&self) -> Result<(), ProjectError> {
+        validate_png_stream(&self.bytes)
+    }
+
     pub(crate) fn revision_content(&self) -> RevisionContent {
         RevisionContent {
             sha256: png_hash(&self.bytes),
@@ -4598,7 +4623,15 @@ pub(crate) fn list_color_variants(
         if recipe.input_result_id != id {
             continue;
         }
-        validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
+        if let Err(error) =
+            validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)
+        {
+            if cancellation.is_cancelled() {
+                return Err(error);
+            }
+            tracing::warn!(%error, result_id = %record.result_id, "Skipped an unreadable color variant");
+            continue;
+        }
         results.push((record.created_at, path, result_metadata(&record)));
     }
     Ok(newest_first(results))
@@ -4827,6 +4860,7 @@ mod publication_tests {
 
 pub(crate) struct ExportRevision {
     pub(crate) revision: RevisionReference,
+    pub(crate) asset_name: Option<String>,
     pub(crate) source_size: crate::exports::ExportDimensions,
     pub(crate) target_size: Option<crate::exports::ExportDimensions>,
     pub(crate) approved_size: crate::exports::ExportDimensions,
@@ -4903,6 +4937,8 @@ pub(crate) fn export_revision(
     let palette = effective_palette_lock(steps.map(Rc::as_ref));
 
     Ok(ExportRevision {
+        asset_name: super::library_notes::changed_asset_name(folder, revision.asset_id)
+            .or_else(|| record.asset_name.clone()),
         revision,
         source_size: ExportDimensions {
             width: source.width,

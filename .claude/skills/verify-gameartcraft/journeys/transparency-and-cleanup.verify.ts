@@ -56,6 +56,64 @@ async function importPng(
   await expect(editor(page)).toBeVisible();
 }
 
+test("a 128 px image offers single-pixel cleanup alongside proportional brushes", async () => {
+  const s = await launchApp();
+  try {
+    const file = resolve(s.root, "detail.png");
+    const png = new PNG({ width: 128, height: 128 });
+    png.data.fill(255);
+    png.data[0] = 0;
+    writeFileSync(file, PNG.sync.write(png));
+    await importPng(s, "Detail", file);
+    await tool(s.page, "Eraser").click();
+    const brush = (name: string) =>
+      active(s.page).getByRole("button", { name, exact: true });
+    await expect(brush("4 px")).toHaveAttribute("aria-pressed", "true");
+    await s.capture("proportional-default");
+    await brush("1 px").click();
+    await expect(brush("1 px")).toHaveAttribute("aria-pressed", "true");
+    const preview = active(s.page).getByRole("img", { name: "1× preview" });
+    await expect(preview).toBeVisible();
+    const dimensions = await preview.evaluate((image) => {
+      const box = image.getBoundingClientRect();
+      const well = image.parentElement;
+      if (
+        !well ||
+        well.clientWidth + 0.5 < box.width ||
+        well.clientHeight + 0.5 < box.height
+      ) {
+        throw new Error("True size clipped an image edge");
+      }
+      return [
+        box.width * window.devicePixelRatio,
+        box.height * window.devicePixelRatio,
+      ];
+    });
+    for (const length of dimensions) {
+      expect(length).toBeCloseTo(128, 0);
+    }
+    const canvas = active(s.page).getByRole("img", {
+      name: "Eraser draft canvas",
+    });
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
+    await canvas.click();
+    await expect(
+      active(s.page).getByText("1 stroke", { exact: true })
+    ).toBeVisible();
+    await s.capture("single-pixel-brush");
+    await active(s.page).getByRole("button", { name: "Undo stroke" }).click();
+    await expect(
+      active(s.page).getByText("1 stroke", { exact: true })
+    ).toHaveCount(0);
+    expect(readFileSync(file)).toEqual(PNG.sync.write(png));
+    s.note(
+      "The 128 px image opened with a 4 px brush. A 1 px stroke left the source unchanged. The 1× image measured 128 by 128 device pixels with all edges visible."
+    );
+  } finally {
+    await s.close();
+  }
+});
+
 function savedCandidate(assets: string, previous: string[]) {
   const candidate = readdirSync(assets).find(
     (entry) => !previous.includes(entry)

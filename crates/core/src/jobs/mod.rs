@@ -12,7 +12,10 @@ use crate::{
     animations::{self, Motion},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
-    storage::{job_journal::JobJournal, project_files},
+    storage::{
+        job_journal::{JobJournal, ProjectScope, project_scope},
+        project_files,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -666,14 +669,28 @@ struct ActiveJobs {
 
 /// Names its Project so that closing can report it without the journal.
 struct JobFailure {
-    project_id: Uuid,
+    scope: ProjectScope,
     failure: PersistenceFailure,
 }
 
 struct ActiveEntry {
-    project_id: Uuid,
+    scope: ProjectScope,
     cancellation: CancellationToken,
     queued: usize,
+    finish_close: bool,
+}
+
+impl ActiveJobs {
+    fn finish_close(&self, journal: &JobJournal, project: &Project) -> bool {
+        let mut unsaved = journal.forget(project);
+        let scope = project_scope(project);
+        self.failures.lock().unwrap().retain(|_, failed| {
+            let reported = failed.scope == scope;
+            unsaved |= reported;
+            !reported
+        });
+        unsaved
+    }
 }
 
 struct QueuedJob {
@@ -738,7 +755,10 @@ impl ProjectJobs<'_> {
             return closed();
         };
         for (job_id, entry) in entries.iter() {
-            if entry.project_id == project.project.project.id && !active_job_ids.contains(job_id) {
+            if entry.scope.0 == project.project.project.id
+                && entry.scope.1 == project.project.project.folder
+                && !active_job_ids.contains(job_id)
+            {
                 active_job_ids.push(*job_id);
             }
         }
@@ -1014,6 +1034,7 @@ impl Jobs {
                     let job_id = queued.job.id;
                     let project = queued.project.clone();
                     let project_id = project.project.id;
+                    let scope = project_scope(&project.project);
                     let failed = worker_active.failures.lock().unwrap().contains_key(&job_id);
                     let result = if failed { Ok(()) } else if let Some(retry) = queued.retry {
                         Self::run_retry(
@@ -1036,7 +1057,7 @@ impl Jobs {
                     };
                     if let Err(failure) = result {
                         tracing::error!(%job_id, slot_id = ?failure.slot_id, attempt_id = ?failure.attempt_id, error = %failure.error, "Generation Job persistence failed");
-                        worker_active.failures.lock().unwrap().insert(job_id, JobFailure { project_id, failure });
+                        worker_active.failures.lock().unwrap().insert(job_id, JobFailure { scope: scope.clone(), failure });
                         if let Err(error) = Self::settle(&worker_journal, &project, job_id) {
                             tracing::warn!(%job_id, %error, "Generation Job snapshot could not be saved");
                         }
@@ -1056,11 +1077,18 @@ impl Jobs {
                             })()
                         {
                             tracing::error!(%job_id, %error, "Generation Job cancellation persistence failed");
-                            worker_active.failures.lock().unwrap().entry(job_id).or_insert(JobFailure { project_id, failure: error.into() });
+                            worker_active.failures.lock().unwrap().entry(job_id).or_insert(JobFailure { scope: scope.clone(), failure: error.into() });
                         }
                         entry.queued -= 1;
                         if entry.queued == 0 {
+                            let finish_close = entry.finish_close;
                             entries.remove(&job_id);
+                            if finish_close
+                                && !entries.values().any(|other| other.scope == scope)
+                                && worker_active.finish_close(&worker_journal, &project.project)
+                            {
+                                tracing::error!(%project_id, "Timed-out Project closed with unsaved jobs; recovery required");
+                            }
                         }
                     }
                     drop(project);
@@ -1210,16 +1238,8 @@ impl Jobs {
         })();
         let id = project.project.id;
         projects.close();
-        let drained = self.wait_for_project(id, timeout);
-        let mut unsaved = false;
-        if drained {
-            unsaved = self.journal.forget(&project.project);
-            self.active.failures.lock().unwrap().retain(|_, failed| {
-                let reported = failed.project_id == id;
-                unsaved |= reported;
-                !reported
-            });
-        }
+        let drained = self.drain_project(id, timeout, Some(&project.project.folder));
+        let unsaved = drained && self.active.finish_close(&self.journal, &project.project);
         match result {
             Err(JobError::JournalUnavailable) if !unsaved => {
                 tracing::warn!(project_id = %id, "Project closed without a usable job journal");
@@ -1235,15 +1255,27 @@ impl Jobs {
     /// Application shutdown waits for owned generation work to relinquish
     /// its leases. No new requests may start after the project token is closed.
     pub fn wait_for_project(&self, project_id: Uuid, timeout: Duration) -> bool {
+        self.drain_project(project_id, timeout, None)
+    }
+
+    fn drain_project(&self, project_id: Uuid, timeout: Duration, closing: Option<&Path>) -> bool {
+        let belongs = |entry: &ActiveEntry| {
+            entry.scope.0 == project_id && closing.is_none_or(|folder| folder == entry.scope.1)
+        };
         let entries = self.active.entries.lock().unwrap();
-        let (entries, _) = self
+        let (mut entries, _) = self
             .active
             .drained
-            .wait_timeout_while(entries, timeout, |entries| {
-                entries.values().any(|entry| entry.project_id == project_id)
-            })
+            .wait_timeout_while(entries, timeout, |entries| entries.values().any(belongs))
             .unwrap();
-        !entries.values().any(|entry| entry.project_id == project_id)
+        // Hand off cleanup under the same lock as the last worker removal.
+        // A plain wait never relinquishes a still-open Project's journal.
+        let mut drained = true;
+        for entry in entries.values_mut().filter(|entry| belongs(entry)) {
+            entry.finish_close |= closing.is_some();
+            drained = false;
+        }
+        drained
     }
     pub(crate) fn diagnose_usage_limit(
         &self,
@@ -1422,9 +1454,10 @@ impl Jobs {
     ) -> Result<(), JobError> {
         let job_id = job.id;
         let entry = entries.entry(job_id).or_insert_with(|| ActiveEntry {
-            project_id: project.project.id,
+            scope: project_scope(&project.project),
             cancellation: project.cancellation.child_token(),
             queued: 0,
+            finish_close: false,
         });
         let cancellation = entry.cancellation.clone();
         entry.queued += 1;

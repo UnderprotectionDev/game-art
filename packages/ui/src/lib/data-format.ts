@@ -9,12 +9,19 @@ export function formatClock(value: Date) {
   return format(value, "HH:mm");
 }
 
+// Resolved Windows paths carry a \\?\ prefix that the user never typed.
+export function plainPath(path: string) {
+  return path.replace(/^\\\\\?\\(?<unc>UNC\\)?/iu, (_, unc) =>
+    unc === undefined ? "" : "\\\\"
+  );
+}
+
 // Home folder reads as `~`; long paths are cut in the middle, keeping both ends.
 export function formatPath(path: string, maxLength = 24) {
-  const short = path
-    .replace(/^\\\\\?\\UNC\\/iu, "\\\\")
-    .replace(/^\\\\\?\\(?=[a-z]:\\)/iu, "")
-    .replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/u, "~");
+  const short = plainPath(path).replace(
+    /^\/(?:Users|home)\/[^/]+(?=\/|$)/u,
+    "~"
+  );
   if (short.length <= maxLength) {
     return short;
   }

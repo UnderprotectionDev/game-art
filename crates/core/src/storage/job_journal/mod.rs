@@ -19,7 +19,7 @@ use std::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-type ProjectScope = (Uuid, PathBuf);
+pub(crate) type ProjectScope = (Uuid, PathBuf);
 type AttemptIds = (Uuid, Uuid);
 const RETRY_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -185,7 +185,7 @@ fn scope(project: &Project) -> Result<(String, &str), JobError> {
     ))
 }
 
-fn project_scope(project: &Project) -> ProjectScope {
+pub(crate) fn project_scope(project: &Project) -> ProjectScope {
     (project.id, project.folder.clone())
 }
 

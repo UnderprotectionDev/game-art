@@ -187,9 +187,7 @@ async function reviewClip(s: Session, mode: string, title: string) {
     review.getByRole("img", { name: "Playback pose 2" })
   ).toBeVisible();
   await activate(review.getByRole("button", { name: "Pause clip" }));
-  if (process.platform !== "win32") {
-    await s.capture(`${mode}-review`);
-  }
+  await s.capture(`${mode}-review`);
   s.note(
     `${title}: four 64 × 64 source poses, eight playback cells, keyboard inspection and actual playback from pose 4 through the loop to poses 1 and 2.`
   );
@@ -338,9 +336,7 @@ test("an approved knight yields a Walk and a separately described clip", async (
     await expect(
       page.getByRole("button", { name: "Walk", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
-    if (process.platform !== "win32") {
-      await s.capture("walk-composer");
-    }
+    await s.capture("walk-composer");
 
     const walk = await reviewClip(s, "walk", "Walk");
     const before = await readPoses(walk);
@@ -442,9 +438,7 @@ test("an approved knight yields a Walk and a separately described clip", async (
     await pose.focus();
     await pose.press("Space");
     await expect(apply).toBeEnabled();
-    if (process.platform !== "win32") {
-      await s.capture("targeted-pose-review");
-    }
+    await s.capture("targeted-pose-review");
     await activate(apply);
     await expect(walk.getByText("F3–F4 uses the redrawn pose.")).toBeVisible();
     const after = await readPoses(walk);
@@ -584,11 +578,6 @@ test("an approved knight yields a Walk and a separately described clip", async (
     s.note(
       "Two clip Sources and two targeted Sources came from four fake provider requests. Both approvals were required and only pose 2 changed. The approved Revision PNG stayed byte-identical."
     );
-    if (process.platform === "win32") {
-      s.note(
-        "Hidden Windows Electron screenshots timed out at baseline. This run retains UI assertions, decoded pose PNGs and the on-disk Source records."
-      );
-    }
     await s.close({ keepRoot: true });
     const journal = resolve(root, "user-data", "jobs.sqlite3");
     renameSync(journal, `${journal}.previous`);

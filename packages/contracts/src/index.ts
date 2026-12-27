@@ -12,6 +12,7 @@ import { cleanupContract } from "./editing/manual-cleanup";
 import { editingContract } from "./editing/palette-lock";
 import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
+import { godotContract } from "./exports/godot";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
@@ -307,7 +308,7 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract },
-  exports: { ...exportsContract, ...writePngContract },
+  exports: { ...exportsContract, ...writePngContract, ...godotContract },
   library: {
     ...libraryContract,
     ...assetTagsContract,
@@ -342,6 +343,26 @@ export {
   exportInspectionErrorSchema,
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+export {
+  deliverToGodotInputSchema,
+  godotDeliveryErrors,
+  godotDeliveryErrorSchema,
+  godotDeliveryPlanResultSchema,
+  godotDeliveryPlanSchema,
+  godotDeliveryResultSchema,
+  godotTargetErrors,
+  godotTargetErrorSchema,
+  godotTargetResultSchema,
+  godotTargetSchema,
+} from "./exports/godot";
+export type {
+  DeliverToGodotInput,
+  GodotDeliveryPlan,
+  GodotDeliveryPlanResult,
+  GodotDeliveryResult,
+  GodotTarget,
+  GodotTargetResult,
+} from "./exports/godot";
 export {
   exportDestinationInputSchema,
   exportDestinationCheckSchema,

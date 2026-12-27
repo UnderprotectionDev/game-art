@@ -3,8 +3,9 @@
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
+import { test } from "../../harness";
 import { buildFixtures } from "./fixture";
 import { fixtures, launch, run } from "./shift";
 import type { Shift } from "./shift";

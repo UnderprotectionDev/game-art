@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
-import { activate, launchApp, scratchRoot } from "../harness";
+import { activate, test, launchApp, scratchRoot } from "../harness";
 import type { Session } from "../harness";
 
 const openConnection = async (s: Session) => {

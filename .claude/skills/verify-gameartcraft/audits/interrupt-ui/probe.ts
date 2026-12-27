@@ -9,10 +9,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { CDPSession, ElectronApplication, Page } from "@playwright/test";
 
 import { fakeCodexProvider } from "../../../../../apps/desktop/tests/fake-codex";
+import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import { closeAuditApp, test, trackApp } from "../../harness";
 
 const repo = resolve(import.meta.dirname, "../../../../..");
 const desktop = resolve(repo, "apps/desktop");
@@ -59,7 +61,7 @@ export async function launchAudit(): Promise<Audit> {
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   env.CODEX_HOME = home;
   env.GAC_BACKGROUND_TEST = "1";
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
@@ -77,6 +79,7 @@ export async function launchAudit(): Promise<Audit> {
       size: { width: 1280, height: 800 },
     },
   });
+  trackApp(app);
   const page = await app.firstWindow();
   await expect(
     page.getByRole("button", { name: "Create project", exact: true })
@@ -105,13 +108,7 @@ export async function launchAudit(): Promise<Audit> {
       }, path);
     },
     close: async () => {
-      // Active jobs make the app ask before quitting; answer it.
-      const closing = app.close().catch(() => null);
-      const confirm = page
-        .getByRole("alertdialog", { name: "Quit GameArtCraft?" })
-        .getByRole("button", { name: "Stop jobs and quit" });
-      await confirm.click({ timeout: 5000 }).catch(() => null);
-      await closing;
+      await closeAuditApp(app, page);
       rmSync(root, { recursive: true, force: true });
     },
   };

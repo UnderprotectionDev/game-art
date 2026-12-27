@@ -11,6 +11,7 @@ import { SavedVariants } from "../../editor/ui/color-variant";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
 import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
+import { scaledSize, usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import { findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
@@ -68,6 +69,7 @@ export function RevisionCorrection({
 }) {
   const identity = entry.approvedRevision;
   const revision = entry.revisionResult;
+  const dpr = usePixelRatio();
   const preview = useQuery(
     orpc.library.preview.queryOptions({
       input: { projectId: project.id, resultId: revision.resultId },
@@ -145,8 +147,7 @@ export function RevisionCorrection({
                 <img
                   src={preview.data}
                   alt=""
-                  width={revision.width}
-                  height={revision.height}
+                  style={scaledSize(revision, 1, dpr)}
                 />
                 <small>1:1</small>
               </span>

@@ -1,11 +1,4 @@
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -15,6 +8,10 @@ import type { ElectronApplication, Page } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import { closeApp, test } from "./close-app";
+import {
+  offlineCodexEnvironment,
+  watchProvider,
+} from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -32,6 +29,7 @@ async function choosePath(app: ElectronApplication, path: string) {
 async function openOffline(app: ElectronApplication, folder: string) {
   const page = await app.firstWindow();
   await page.context().setOffline(true);
+  watchProvider(test.info().outputPath("bin"));
   await choosePath(app, folder);
   await page.getByRole("button", { name: "Open Project" }).press("Enter");
   return page;
@@ -95,22 +93,8 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
   const providerMarker = test.info().outputPath("provider-called");
   cpSync(fixture, folder, { recursive: true });
   mkdirSync(fakeBin, { recursive: true });
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${fakeBin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = providerMarker;
+
+  const env = offlineCodexEnvironment(fakeBin);
   const args = [`--user-data-dir=${userData}`];
   const launch = async () =>
     await electron.launch(

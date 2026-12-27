@@ -20,4 +20,4 @@ The journey compares decoded RGBA before and after applying pose 2. It holds a n
 - The journey checks that all four **Start from** labels fit in a narrow window and that Motion opens its own preview before the first clip.
 
 - A boundary-clipped or mixed cell and a sheet with multiple empty cells fail extraction. A single empty cell is labeled **Missing** on its **Inspect pose** button. The compiled journey regenerates it in place. The Rust regression compares the three untouched poses.
-- Windows proof runs with a compiled fake App-server and keeps pose PNGs and Source records as evidence. The shared harness's hidden-window screenshots time out on this host.
+- Windows proof runs with a compiled fake App-server and keeps pose PNGs and Source records as evidence.

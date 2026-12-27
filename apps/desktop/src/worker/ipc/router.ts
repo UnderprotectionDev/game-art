@@ -72,6 +72,10 @@ import type {
   ConfirmImportInput,
   ImportInspectionResult,
   InspectPngResult,
+  DeliverToGodotInput,
+  GodotTargetResult,
+  GodotDeliveryPlanResult,
+  GodotDeliveryResult,
   WritePngRequest,
   ListExportsInput,
   ExportHistoryResult,
@@ -99,6 +103,15 @@ import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
 
 type JobPreviewResult = { Ok: string } | Extract<JobResult, { Err: string }>;
+
+// Jobs can report a persistence or drain error after releasing the session.
+export function projectWasClosed(result: ProjectCloseResult) {
+  return (
+    "Ok" in result ||
+    result.Err === "JOB_CLOSE_FAILED" ||
+    result.Err === "JOB_DRAIN_TIMEOUT"
+  );
+}
 
 export function createRouter(
   appVersion: string,
@@ -249,6 +262,14 @@ export function createRouter(
     openWrittenPng: (
       input: ExportReceiptInput
     ) => Promise<ReopenWrittenPngResult>;
+    godotTarget: (input: ProjectAssetsInput) => Promise<GodotTargetResult>;
+    saveGodotTarget: (input: ProjectAssetsInput) => Promise<GodotTargetResult>;
+    planGodotDelivery: (
+      input: WritePngInput
+    ) => Promise<GodotDeliveryPlanResult>;
+    deliverToGodot: (
+      input: DeliverToGodotInput
+    ) => Promise<GodotDeliveryResult>;
   },
   library: {
     catalogNeedsRebuild: (
@@ -296,6 +317,40 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      godotTarget: os.exports.godotTarget.handler(async ({ input, errors }) => {
+        const result = await exports.godotTarget(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveGodotTarget: os.exports.saveGodotTarget.handler(
+        async ({ input, errors }) => {
+          const result = await exports.saveGodotTarget(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      planGodotDelivery: os.exports.planGodotDelivery.handler(
+        async ({ input, errors }) => {
+          const result = await exports.planGodotDelivery(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      deliverToGodot: os.exports.deliverToGodot.handler(
+        async ({ input, errors }) => {
+          const result = await exports.deliverToGodot(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       openWrittenPng: os.exports.openWrittenPng.handler(
         async ({ input, errors }) => {
           const result = await exports.openWrittenPng(input);

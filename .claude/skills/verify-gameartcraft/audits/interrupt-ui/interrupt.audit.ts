@@ -1,7 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { openJob } from "../../../../../apps/desktop/tests/jobs-ui-helpers";
+import { test } from "../../harness";
 import {
   judge,
   launchAudit,

@@ -103,6 +103,7 @@ interface Props {
   /** Native menu items; returns the unsubscribe function. */
   subscribeToCommands?: (run: (command: AppCommand) => void) => () => void;
   codexStatus?: ConnectionStatus;
+  godotStatus?: ReactNode;
   renderConnection?: (
     project: Project | null,
     backLabel: string,
@@ -1072,6 +1073,7 @@ function StatusBar({
   project,
   status,
   codex,
+  godotStatus,
   connection,
   connectionOpen,
   connectionButton,
@@ -1086,6 +1088,7 @@ function StatusBar({
   project: Project | null;
   status: string;
   codex: ConnectionStatus;
+  godotStatus?: ReactNode;
   connection?: () => void;
   connectionOpen: boolean;
   connectionButton: RefObject<HTMLButtonElement | null>;
@@ -1151,6 +1154,7 @@ function StatusBar({
             </Button>
           ))}
       </div>
+      {godotStatus}
       <Button
         variant="ghost"
         size="sm"
@@ -1317,6 +1321,7 @@ export function ProjectCreation({
   recents,
   subscribeToCommands,
   codexStatus,
+  godotStatus,
   renderConnection,
   version,
   renderWorkspace,
@@ -1491,6 +1496,7 @@ export function ProjectCreation({
         coreStatus={coreStatus}
         writeFailed={writeFailed}
         codex={codex}
+        godotStatus={godotStatus}
         connection={renderConnection === undefined ? undefined : openConnection}
         connectionOpen={connectionOpen}
         connectionButton={connectionButton}

@@ -471,6 +471,10 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveClip(input),
+      spriteSheet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.spriteSheet(input),
     }
   )
 );

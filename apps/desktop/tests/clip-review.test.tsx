@@ -14,6 +14,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -221,6 +222,36 @@ async function openSavedClip() {
   return await screen.findByRole("complementary", { name: "Frame inspector" });
 }
 
+/** Holds the playback clock and returns the way to let it run for some ms. */
+function holdClock() {
+  let frames: FrameRequestCallback[] = [];
+  let now = 0;
+  vi.stubGlobal("requestAnimationFrame", (step: FrameRequestCallback) =>
+    frames.push(step)
+  );
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  return (ms: number) => {
+    act(() => {
+      for (const elapsed of [0, ms]) {
+        now += elapsed;
+        for (const step of frames.splice(0)) {
+          step(now);
+        }
+      }
+    });
+  };
+}
+
+function shownCell() {
+  return screen.getByText(/^\d \/ 8$/u).textContent;
+}
+
+function pressButton(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 function onionPose() {
   return screen.getByRole<HTMLImageElement>("img", {
     name: "Previous pose overlay",
@@ -228,7 +259,49 @@ function onionPose() {
 }
 
 describe("Clip review", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays at the chosen frame rate and starts again at its end", async () => {
+    const run = holdClock();
+    renderReview({});
+    const inspector = await openSavedClip();
+    const seen = [shownCell()];
+    run(250);
+    seen.push(shownCell());
+    // A new rate keeps the frame; 12 fps then takes 83 ms for each.
+    pressButton("12");
+    seen.push(shownCell());
+    for (const ms of [130, 400]) {
+      run(ms);
+      seen.push(shownCell());
+    }
+    expect(seen).toStrictEqual(["1 / 8", "3 / 8", "3 / 8", "5 / 8", "1 / 8"]);
+    expect(
+      within(inspector).getByRole("button", { name: "Inspect current frame" })
+    ).toBeTruthy();
+  });
+
+  it("stops on the last frame without a loop and plays again from the first", async () => {
+    const run = holdClock();
+    renderReview({});
+    await openSavedClip();
+    fireEvent.click(screen.getByRole("switch", { name: "Loop" }));
+    run(2000);
+    expect(shownCell()).toBe("8 / 8");
+    expect(
+      screen
+        .getByRole("button", { name: "Inspect playback frame 8" })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    pressButton("Play clip");
+    expect(shownCell()).toBe("1 / 8");
+    pressButton("Next playback frame");
+    run(500);
+    expect(shownCell()).toBe("2 / 8");
+  });
 
   it("follows a running redraw on the frame it belongs to", async () => {
     renderReview({

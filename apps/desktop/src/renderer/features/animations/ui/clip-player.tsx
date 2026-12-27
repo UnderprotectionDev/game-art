@@ -5,10 +5,14 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { Pause, Play } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { advanceClock } from "../store/clip-clock-store";
+import type { ClipClock } from "../store/clip-clock-store";
+import { usePlaybackTicks } from "./clip-editor/use-clip-clock";
 import { openPoses, poseLabel } from "./clip-frame-state";
 import type { PoseState } from "./clip-frame-state";
 import { ClipHeader } from "./clip-header";
@@ -383,6 +387,22 @@ function previousPose(
   return index === undefined ? undefined : poses[index];
 }
 
+/** The clock counts every playback cell as 100 ms. The preview frame rate only
+ * changes how fast it runs, so the frame on screen stays when it changes. */
+const cellMs = 100;
+
+/** A clip opened on one pose stands still there. */
+function openingClock(
+  playbackCells: readonly number[],
+  initialPose: number | undefined
+): ClipClock {
+  if (initialPose !== undefined) {
+    return { playing: false, ms: playbackCells.indexOf(initialPose) * cellMs };
+  }
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return { playing: !still, ms: 0 };
+}
+
 export interface InspectorControls {
   comparison: ClipStageComparison | null;
   inspect: (pose: number) => void;
@@ -416,14 +436,14 @@ export function ClipPlayer({
     controls: InspectorControls
   ) => ReactNode;
 }) {
-  const [playing, setPlaying] = useState(
-    () =>
-      initialPose === undefined &&
-      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  const lastCell = playbackCells.length - 1;
+  const cellAt = ({ ms }: ClipClock) =>
+    Math.min(lastCell, Math.floor(ms / cellMs));
+  const clock = useCreateStore<ClipClock>(
+    openingClock(playbackCells, initialPose)
   );
-  const [cell, setCell] = useState(() =>
-    initialPose === undefined ? 0 : playbackCells.indexOf(initialPose)
-  );
+  const playing = useSelector(clock, (state) => state.playing);
+  const cell = useSelector(clock, cellAt);
   const [view, setView] = useState<View>("playback");
   const [fps, setFps] = useState(10);
   const [loop, setLoop] = useState(plays === "loop");
@@ -441,7 +461,6 @@ export function ClipPlayer({
     null
   );
   const poseIndex = playbackCells[cell] ?? 0;
-  const lastCell = playbackCells.length - 1;
   const inspectorPose =
     inspectedCell === undefined ? undefined : playbackCells[inspectedCell];
   const inspectedState =
@@ -467,34 +486,26 @@ export function ClipPlayer({
   };
   /** Opens the frame the clip stops on, unless another one is open. */
   const stop = () => {
-    setPlaying(false);
-    setInspectedCell((current) => current ?? cell);
+    clock.setState((state) => ({ ...state, playing: false }));
+    setInspectedCell((current) => current ?? cellAt(clock.get()));
   };
   const inspect = (index: number) => {
     leaveSheet();
-    setPlaying(false);
     setInspectedCell(index);
-    setCell(index);
+    clock.setState(() => ({ playing: false, ms: index * cellMs }));
   };
 
-  useEffect(() => {
-    if (!playingPreview) {
-      return () => {
-        /* The clip stands still. */
-      };
+  usePlaybackTicks(playingPreview, (elapsed) => {
+    clock.setState((state) =>
+      advanceClock(state, (elapsed * fps * cellMs) / 1000, {
+        lengthMs: playbackCells.length * cellMs,
+        loops: loop,
+      })
+    );
+    if (!clock.get().playing) {
+      stop();
     }
-    const timer = setTimeout(() => {
-      if (!loop && cell === lastCell) {
-        setPlaying(false);
-        setInspectedCell((current) => current ?? cell);
-      } else {
-        setCell((cell + 1) % playbackCells.length);
-      }
-    }, 1000 / fps);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [cell, fps, lastCell, loop, playingPreview, playbackCells.length]);
+  });
 
   return (
     <div className="clip-layout">
@@ -568,13 +579,13 @@ export function ClipPlayer({
               if (view !== "checker") {
                 setView("playback");
               }
-              if (!playingPreview && !loop && cell === lastCell) {
-                setCell(0);
-              }
               if (playingPreview) {
                 stop();
               } else {
-                setPlaying(true);
+                clock.setState(({ ms }) => ({
+                  playing: true,
+                  ms: !loop && cell === lastCell ? 0 : ms,
+                }));
               }
             },
             step: (delta) => {

@@ -24,6 +24,7 @@ import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
+import { spriteSheetScene } from "./scenes/sprite-sheet";
 
 import "./switcher.css";
 
@@ -54,6 +55,7 @@ const scenes: Scene[] = [
   clipEditorScene,
   clipEditorAlignScene,
   clipEditorLoopScene,
+  spriteSheetScene,
 ];
 
 // The audit spec reads the state list from here.

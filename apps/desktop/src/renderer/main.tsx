@@ -739,6 +739,9 @@ function OpenWorkspace({
                 openClip={(target) => {
                   openClipView({ target });
                 }}
+                openSheet={(target) => {
+                  openClipView({ target, sheet: true });
+                }}
                 review={(jobId) => {
                   onNavigate("jobs", { jobId, mode: "review" });
                 }}
@@ -860,6 +863,9 @@ function OpenWorkspace({
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });
+          }}
+          openClipSheet={(target) => {
+            openClipView({ target, sheet: true });
           }}
           compareClips={(compare) => {
             openClipView({ compare });

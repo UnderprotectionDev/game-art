@@ -39,7 +39,7 @@ function mount(
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       edit: async (input) => await Promise.resolve(answers.edit(input)),
       approve: async () => await Promise.reject(new Error("not used")),
-      spriteSheet: vi.fn<Clips["spriteSheet"]>(),
+      spriteSheet: async () => await Promise.reject(new Error("not used")),
       ...client,
     },
   };

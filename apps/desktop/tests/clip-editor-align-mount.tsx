@@ -28,7 +28,8 @@ export async function openClip(clip: FakeClip, client: Partial<Clips> = {}) {
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       edit: async (input) => await Promise.resolve(clip.edit(input)),
       approve: async (input) => await Promise.resolve(clip.approve(input)),
-      spriteSheet: async () => await Promise.reject(new Error("not used")),
+      spriteSheet: async (input) =>
+        await Promise.resolve(clip.spriteSheet(input)),
       ...client,
     },
   };
@@ -46,6 +47,7 @@ export async function openClip(clip: FakeClip, client: Partial<Clips> = {}) {
           from="Library"
           onBack={goBack}
           onOpenTarget={setTarget}
+          onSheet={goBack}
         />
         <output aria-label="Project">
           {writeFailed ? "Can’t write" : "Writable"}

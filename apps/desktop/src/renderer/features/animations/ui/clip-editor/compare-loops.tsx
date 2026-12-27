@@ -227,7 +227,15 @@ export function CompareLoops({
         mode="loop"
         disabledReason="Timeline and Align open once a candidate is your clip."
         bar={<ChoiceBar store={store} chosen={chosen} />}
-        zoom={<ClipZoom store={view} scale={scale} />}
+        zoom={
+          <ClipZoom
+            zoom={zoom}
+            scale={scale}
+            onZoom={(next) => {
+              view.setState((state) => ({ ...state, zoom: next }));
+            }}
+          />
+        }
       />
       <ClipEditorLayout
         stage={

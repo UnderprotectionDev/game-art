@@ -77,7 +77,7 @@ async function openLoop(clip: NotedClip) {
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       edit: async (input) => await Promise.resolve(clip.edit(input)),
       approve: async () => await Promise.reject(new Error("not used")),
-      spriteSheet: vi.fn<Clips["spriteSheet"]>(),
+      spriteSheet: async () => await Promise.reject(new Error("not used")),
     },
   };
   render(
@@ -90,6 +90,7 @@ async function openLoop(clip: NotedClip) {
           from="Library"
           onBack={vi.fn<() => void>()}
           onOpenTarget={vi.fn<(target: ClipTarget) => void>()}
+          onSheet={vi.fn<(open: boolean) => void>()}
         />
       </DraftBoundary>
     </QueryClientProvider>

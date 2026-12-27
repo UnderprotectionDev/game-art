@@ -67,6 +67,7 @@ function renderClips(
   records?: Project["generationRecords"]
 ) {
   const openClip = vi.fn<Parameters<typeof AssetClips>[0]["openClip"]>();
+  const openSheet = vi.fn<Parameters<typeof AssetClips>[0]["openSheet"]>();
   const review = vi.fn<Parameters<typeof AssetClips>[0]["review"]>();
   const { clips } = createTanstackQueryUtils<{ clips: Clips }>({
     clips: {
@@ -85,11 +86,12 @@ function renderClips(
         records={records}
         revisionIds={[clipIds.referenceRevisionId]}
         openClip={openClip}
+        openSheet={openSheet}
         review={review}
       />
     </QueryClientProvider>
   );
-  return { openClip, review };
+  return { openClip, openSheet, review };
 }
 
 describe("Animations of an Asset", () => {
@@ -112,6 +114,30 @@ describe("Animations of an Asset", () => {
       kind: "asset",
       assetId: walk.assetId,
     });
+  });
+
+  it("opens an approved clip as its sprite sheet", async () => {
+    const { openSheet, openClip } = renderClips(
+      async () => await Promise.resolve({ clips: [walk], damaged: 0 }),
+      [
+        generated(
+          "d10d10d0-6666-4666-8666-666666666666",
+          "d11d11d0-6666-4666-8666-666666666666",
+          "Jump"
+        ),
+      ]
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Sprite sheet of Walk, A-/u })
+    );
+    expect(openSheet).toHaveBeenCalledWith({
+      kind: "asset",
+      assetId: walk.assetId,
+    });
+    expect(openClip).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: /^Sprite sheet of Jump/u })
+    ).toBeNull();
   });
 
   it("lists the generated clips that still wait for approval", async () => {

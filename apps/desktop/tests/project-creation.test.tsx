@@ -25,7 +25,7 @@ import { ProjectCreation } from "../src/renderer/features/projects/ui/project-cr
 function setup(
   surfaces?: Pick<
     Parameters<typeof ProjectCreation>[0],
-    "renderConnection" | "renderWorkspace" | "recents"
+    "renderConnection" | "renderWorkspace" | "recents" | "writeFailed"
   >
 ) {
   const create = vi
@@ -116,6 +116,18 @@ function setupConnection(disappear = false) {
     ),
   });
 }
+
+describe("project status", () => {
+  afterEach(cleanup);
+
+  it.each([
+    [false, "Writable"],
+    [true, "Can’t write"],
+  ])("with a failed write %s says %s", async (writeFailed, status) => {
+    setup({ writeFailed, renderWorkspace: () => null });
+    await expect(screen.findByText(status)).resolves.toBeTruthy();
+  });
+});
 
 describe("AI Connection focus", () => {
   afterEach(cleanup);

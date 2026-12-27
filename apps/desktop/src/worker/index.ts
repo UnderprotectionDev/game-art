@@ -461,6 +461,16 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.saveSetAside(input),
+    },
+    {
+      list: async (input) => await core.listClips(input),
+      open: async (input) => await core.openClip(input),
+      edit: async (input) =>
+        shuttingDown ? { Err: "PROJECT_REQUIRED" } : await core.editClip(input),
+      approve: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveClip(input),
     }
   )
 );

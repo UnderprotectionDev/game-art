@@ -1,0 +1,42 @@
+[
+  {
+    "label": "Idle",
+    "prompt": "Breathe gently in the ready stance. Keep both feet planted and return to the starting pose."
+  },
+  {
+    "label": "Walk",
+    "prompt": "Side-view walk cycle that loops. Keep the feet on one baseline."
+  },
+  {
+    "label": "Run",
+    "prompt": "Run in place with alternating strides, a slight forward lean and a smooth return to the first pose."
+  },
+  {
+    "label": "Jump",
+    "prompt": "Crouch, take off, tuck the legs and land back on the original ground line."
+  },
+  {
+    "label": "Fall",
+    "prompt": "Fall a short distance feet-first in a controlled descent, then recover the original stance."
+  },
+  {
+    "label": "Attack",
+    "prompt": "Wind up, swing the equipped weapon once, follow through, then recover to guard."
+  },
+  {
+    "label": "Block",
+    "prompt": "Raise the guard, absorb an impact and return to the ready position."
+  },
+  {
+    "label": "Cast",
+    "prompt": "Gather a small glow in one hand, release it with a gesture and return to the ready pose."
+  },
+  {
+    "label": "Hurt",
+    "prompt": "Recoil from a small impact, brace briefly and recover to the original pose."
+  },
+  {
+    "label": "Death",
+    "prompt": "Stagger, lose balance and collapse to the ground; keep the final pose still."
+  }
+]

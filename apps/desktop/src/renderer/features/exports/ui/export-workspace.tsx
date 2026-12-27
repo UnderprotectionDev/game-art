@@ -11,6 +11,7 @@ import { CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 
+import { fileManager } from "../../../file-manager";
 import { acceptsShortcuts, editorShortcuts } from "../../../shortcuts";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -531,7 +532,7 @@ function ReceiptActions({
             file.reveal();
           }}
         >
-          Show in Finder
+          Show in {fileManager}
         </Button>
       )}
     </>

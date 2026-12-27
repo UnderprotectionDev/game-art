@@ -9,6 +9,15 @@ pub(crate) use leftovers::clean as clean_leftovers;
 mod asset_tags;
 pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags};
 
+mod clip_edits;
+pub(crate) use clip_edits::{ClipWriteError, clear_clip_edit, read_clip_edit, save_clip_edit};
+
+mod clip_revisions;
+pub(crate) use clip_revisions::{
+    ClipRevision, SavedPicture, UnreadableRevision, publish_clip_revision, read_clip_names,
+    read_clip_revisions, read_revision_pictures,
+};
+
 mod clip_review;
 pub(crate) use clip_review::{read_clip_review, save_clip_review};
 

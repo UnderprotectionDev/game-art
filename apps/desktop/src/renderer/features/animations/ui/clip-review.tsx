@@ -5,6 +5,7 @@ import type {
   ClipReviewEditInput,
   GenerationJob,
 } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
 import {
   skipToken,
   useMutation,
@@ -19,6 +20,9 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
 import { jobErrorMessage } from "../../jobs/ui/job-queries";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { approvedLabel } from "./approved-clip";
+import { comparableClips } from "./clip-editor/comparable-clips";
+import { useApprovedClips } from "./clip-editor/use-clip-document";
 import { poseLabel, poseStates } from "./clip-frame-state";
 import type { ClipIdentity, PoseState } from "./clip-frame-state";
 import { ClipHeader } from "./clip-header";
@@ -126,6 +130,19 @@ function MotionReview({
   notices?: ReactNode;
   openDetail?: (jobId: string) => void;
 }) {
+  const { jobId, resultId } = identity;
+  const comparable = comparableClips(identity, listing, ctx.generationRecords);
+  const approved = useApprovedClips(ctx.clips, ctx.projectId).get(jobId);
+  const { openClip } = ctx;
+  const editClip =
+    openClip &&
+    (() => {
+      openClip(
+        approved
+          ? { kind: "asset", assetId: approved.assetId }
+          : { kind: "candidate", jobId, resultId }
+      );
+    });
   const queries = useQueryClient();
   const previewKey = ctx.jobs.clipPreview.queryKey({ input: identity });
   const edit = useMutation(
@@ -134,6 +151,10 @@ function MotionReview({
       retry: false,
       onSuccess: (updated) => {
         queries.setQueryData(previewKey, updated);
+        // An open clip editor may show a picture this just replaced.
+        if (ctx.clips) {
+          void queries.invalidateQueries({ queryKey: ctx.clips.key() });
+        }
       },
       onError: async () => {
         await queries.invalidateQueries({ queryKey: previewKey, exact: true });
@@ -164,7 +185,23 @@ function MotionReview({
         states={states}
         newPoses={newPoses}
         initialPose={initialPose}
-        heading={heading}
+        heading={{
+          ...heading,
+          approved:
+            approved && editClip
+              ? {
+                  label: approvedLabel(approved),
+                  edited: approved.edited,
+                  open: editClip,
+                }
+              : undefined,
+          compare:
+            ctx.compareClips && comparable.length > 1
+              ? () => {
+                  ctx.compareClips?.(comparable);
+                }
+              : undefined,
+        }}
         notices={
           <>
             {notices}
@@ -185,7 +222,18 @@ function MotionReview({
             resultId={identity.resultId}
           />
         }
-        overview={<ReferenceFigure reference={reference} />}
+        overview={
+          <>
+            <ReferenceFigure reference={reference} />
+            {editClip && states.every(({ kind }) => kind === "ready") && (
+              <div className="clip-inspector-footer">
+                <Button type="button" variant="secondary" onClick={editClip}>
+                  Continue to clip edit
+                </Button>
+              </div>
+            )}
+          </>
+        }
         renderPausedControls={(pose, controls) => (
           <PoseReplacementReview
             key={pose}
@@ -200,6 +248,7 @@ function MotionReview({
               editPending: edit.isPending,
               editReview,
               openDetail,
+              editClip,
             }}
             openedReplacement={openedReplacement}
             historical={historical}

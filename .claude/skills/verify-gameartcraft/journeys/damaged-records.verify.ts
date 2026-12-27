@@ -103,7 +103,7 @@ test("a project with damaged records opens, lists them and still edits and expor
         };
       }, marker);
       const reveal = page.getByRole("button", {
-        name: "Show project in Finder",
+        name: /^Show project in (?:Finder|File Explorer)$/u,
         exact: true,
       });
       await expect(reveal).toBeInViewport();

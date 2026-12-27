@@ -246,7 +246,8 @@ function AiRequests({
       <p className="jobs-requests">
         <b>{sent}</b>
         <span>
-          sent from this Mac · {retries} {retries === 1 ? "retry" : "retries"}
+          sent from this device · {retries}{" "}
+          {retries === 1 ? "retry" : "retries"}
         </span>
       </p>
       {message !== null && <p className="jobs-panel-text">{message}</p>}

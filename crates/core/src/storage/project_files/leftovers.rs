@@ -13,6 +13,8 @@ const GODOT_TARGET: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"godotRoot\": \"";
 const PALETTE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"palette\": {";
 const TAGS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"assetId\": \"";
 const RECORD: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"resultId\": \"";
+const CLIP_EDIT: &[u8] = b"{\"schemaVersion\":1,\"clipId\":\"";
+const CLIP_REVISION: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"revisionId\": \"";
 const EXPORT_INTENT: &[u8] = b"{\"schemaVersion\":1,\"projectId\":\"";
 
 struct TempName {
@@ -73,6 +75,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         TempName {
             prefix: ".",
             shape: TempShape::File(&[RECORD]),
+        },
+    ),
+    (
+        "clip-edits",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[CLIP_EDIT]),
         },
     ),
     (
@@ -163,6 +172,8 @@ pub(super) fn clean_publish_stage(path: &Path) -> io::Result<()> {
         let file = entry.path();
         let head = match entry.file_name().to_str() {
             Some("source.png" | "result.png" | "pre-threshold.png") => PNG,
+            Some("pose-1.png" | "pose-2.png" | "pose-3.png" | "pose-4.png") => PNG,
+            Some("clip.json") => CLIP_REVISION,
             Some("source.generation.json" | "result.generation.json") => RECORD,
             _ => return Ok(()),
         };

@@ -10,10 +10,27 @@ export interface ClipHeading {
   /** The Job the clip came from, when it is still in the journal. */
   jobLabel?: string;
   back: () => void;
+  /** The approved clip this one became, and the way to it. */
+  approved?: { label: string; edited: boolean; open: () => void };
+  /** Compares this clip with others of the same motion, when there are any. */
+  compare?: () => void;
+}
+
+function reviewHelp(
+  approved: ClipHeading["approved"],
+  isNew: boolean,
+  label: string
+) {
+  if (isNew) {
+    return `Check ${label}′ while it plays. Flip to Old ${label} to compare.`;
+  }
+  return approved
+    ? `Approved as ${approved.label}${approved.edited ? ", edited since" : ""}. This shows the generated frames, not the approved clip.`
+    : "Watch it play. Problem frames light up; click any frame to fix it.";
 }
 
 function headingCopy(
-  { title, kind }: ClipHeading,
+  { title, kind, approved }: ClipHeading,
   state: PoseState | undefined,
   label: string
 ) {
@@ -32,10 +49,7 @@ function headingCopy(
   }
   return {
     title: `${title} · ${kind}`,
-    help:
-      kindOfState === "new"
-        ? `Check ${label}′ while it plays. Flip to Old ${label} to compare.`
-        : "Watch it play. Problem frames light up; click any frame to fix it.",
+    help: reviewHelp(approved, kindOfState === "new", label),
   };
 }
 
@@ -72,6 +86,30 @@ export function ClipHeader({
           ‹ Jobs
         </Button>
         {progress !== undefined && <span>{progress}</span>}
+        {heading.approved && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="clip-header-link clip-sheet-link"
+            onClick={() => {
+              heading.approved?.open();
+            }}
+          >
+            Open {heading.approved.label}
+          </Button>
+        )}
+        {heading.compare && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="clip-header-link clip-sheet-link"
+            onClick={() => {
+              heading.compare?.();
+            }}
+          >
+            Compare loops
+          </Button>
+        )}
         {sheet && (
           <Button
             type="button"

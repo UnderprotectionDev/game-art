@@ -9,6 +9,7 @@ import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -509,7 +510,7 @@ function AssetFooter({
         <div>
           {handlers.onReveal && (
             <Button variant="quiet" onClick={handleReveal}>
-              Show in Finder
+              Show in {fileManager}
             </Button>
           )}
           <Button variant="quiet" onClick={handleRecord}>
@@ -672,6 +673,9 @@ function AssetInspector({
             })}
           </div>
         </section>
+        {actions?.renderAnimations?.(
+          revisions.map(({ entry }) => entry.approvedRevision.revisionId)
+        )}
         <AssetDetails
           item={item}
           revisions={revisions}

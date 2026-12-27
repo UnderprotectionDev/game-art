@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -75,8 +77,14 @@ export interface Session {
   answerMessages: (buttons: number[]) => Promise<void>;
   /** Folder each save dialog opened in and every message box text, in order. */
   dialogLog: () => Promise<{ opened: string[]; messages: string[] }>;
-  /** Screenshot of the whole window, kept as evidence. */
-  capture: (label: string) => Promise<string>;
+  /**
+   * Screenshot of the whole window, kept as evidence. The pointer first moves
+   * out of the way; `keepPointer` leaves it where it is, such as mid-drag.
+   */
+  capture: (
+    label: string,
+    options?: { keepPointer?: boolean }
+  ) => Promise<string>;
   /** One line in `notes.md`, next to the screenshots. */
   note: (line: string) => void;
   /**
@@ -125,11 +133,28 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
     );
     if (windows) {
       // Windows finds only codex.exe, so the fake replaces the offline probe.
-      execFileSync(
-        "bun",
-        ["build", "--compile", script, "--outfile", resolve(bin, "codex.exe")],
-        { windowsHide: true, timeout: 30_000 }
-      );
+      const compile = () => {
+        execFileSync(
+          "bun",
+          [
+            "build",
+            "--compile",
+            script,
+            "--outfile",
+            resolve(bin, "codex.exe"),
+          ],
+          { windowsHide: true, timeout: 30_000 }
+        );
+      };
+      try {
+        compile();
+      } catch (error) {
+        // Side by side, bun now and then can't size the file it just made.
+        if (!String(error).includes("ftruncate")) {
+          throw error;
+        }
+        compile();
+      }
     }
   }
   env.CODEX_HOME = home;
@@ -265,12 +290,14 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         };
         return { opened: list("opened"), messages: list("messages") };
       }),
-    capture: async (label) => {
+    capture: async (label, { keepPointer = false } = {}) => {
       step += 1;
       const path = test
         .info()
         .outputPath(`${String(step).padStart(2, "0")}-${label}.png`);
-      await page.mouse.move(0, 0);
+      if (!keepPointer) {
+        await page.mouse.move(0, 0);
+      }
       if (
         process.platform === "win32" &&
         process.env.GAC_BACKGROUND_TEST === "1"
@@ -330,6 +357,32 @@ export async function closeAuditApp(app: ElectronApplication, page: Page) {
     }
   }
   await closing;
+}
+
+/**
+ * Takes rights on a folder away, as on a read-only or removed disk. chmod
+ * cannot do that on Windows, where `denied` names the icacls rights instead.
+ * Returns the way back.
+ */
+export function denyFolder(
+  folder: string,
+  { mode, denied }: { mode: number; denied: string }
+) {
+  if (process.platform !== "win32") {
+    const before = statSync(folder).mode;
+    chmodSync(folder, mode);
+    return () => {
+      chmodSync(folder, before);
+    };
+  }
+  const everyone = "*S-1-1-0";
+  const icacls = (...change: string[]) => {
+    execFileSync("icacls.exe", [folder, ...change], { windowsHide: true });
+  };
+  icacls("/deny", `${everyone}:${denied}`);
+  return () => {
+    icacls("/remove:d", everyone);
+  };
 }
 
 export async function resize(

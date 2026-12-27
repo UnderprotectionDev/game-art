@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { ReactNode, Ref } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { awaitsTargetSize } from "../../candidates/ui/import-session";
 import type {
@@ -74,6 +75,8 @@ export interface LibraryDetailActions {
     entry: RevisionItem["entry"],
     previous: WrittenPng
   ) => ReactNode;
+  /** The animations drawn from any of these Revisions. */
+  renderAnimations?: (revisionIds: readonly string[]) => ReactNode;
   onReviewExport: (revisionId: string) => void;
   onExportReceipts: (revisionId: string) => void;
   onExport?: (entry: RevisionItem["entry"]) => void;
@@ -285,7 +288,7 @@ function PreviewIssue({
         </Button>
         {onShowFolder && (
           <Button variant="secondary" size="sm" onClick={onShowFolder}>
-            Show project in Finder
+            Show project in {fileManager}
           </Button>
         )}
         <Button variant="secondary" size="sm" onClick={onRecord}>
@@ -1232,7 +1235,7 @@ function RevisionActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show in Finder
+          Show in {fileManager}
         </Button>
       )}
       {ready && actions.aiUnavailableReason !== undefined && (
@@ -1296,7 +1299,7 @@ function CandidateActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show project in Finder
+          Show project in {fileManager}
         </Button>
       )}
     </>
@@ -1537,6 +1540,14 @@ function DetailInspector({
   );
   return (
     <aside className="library-detail-aside" aria-label="Result inspector">
+      {item.kind === "revision" &&
+        actions?.renderAnimations?.(
+          props.revisions.flatMap((revision) =>
+            revision.kind === "revision"
+              ? [revision.entry.approvedRevision.revisionId]
+              : []
+          )
+        )}
       <DetailIdentity
         item={item}
         target={target}

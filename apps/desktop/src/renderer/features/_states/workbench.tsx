@@ -17,6 +17,9 @@ import type { ReactNode } from "react";
 import { hashSnapshot, setParam, statesRequested, subscribe } from "./hash";
 import { tick } from "./play";
 import { approvalScene } from "./scenes/approval";
+import { clipEditorScene } from "./scenes/clip-editor";
+import { clipEditorAlignScene } from "./scenes/clip-editor-align";
+import { clipEditorLoopScene } from "./scenes/clip-editor-loop";
 import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
 import { jobDetailScene } from "./scenes/job-detail";
@@ -48,6 +51,9 @@ const scenes: Scene[] = [
   editorScene,
   approvalScene,
   connectionScene,
+  clipEditorScene,
+  clipEditorAlignScene,
+  clipEditorLoopScene,
 ];
 
 // The audit spec reads the state list from here.

@@ -60,6 +60,8 @@ export interface PoseInspection {
   controls: InspectorControls;
   editPending: boolean;
   editReview: EditReview;
+  /** Opens the clip in the clip editor. */
+  editClip?: () => void;
   /** Opens a redraw's own Job details. */
   openDetail?: (jobId: string) => void;
 }
@@ -386,7 +388,12 @@ function FixOptions({
           </fieldset>
         )}
       </form.Field>
-      <InspectorFooter clip={clip} states={states} pose={pose}>
+      <InspectorFooter
+        clip={clip}
+        states={states}
+        pose={pose}
+        editClip={inspection.editClip}
+      >
         {start.isError && (
           <p role="alert">
             {jobErrorMessage(
@@ -479,6 +486,7 @@ function RedrawProgress({
         heading={`Sent to the AI: ${reference.revision ?? "the reference"} and your text`}
       />
       <InspectorFooter
+        editClip={inspection.editClip}
         clip={clip}
         states={states}
         pose={pose}
@@ -558,7 +566,12 @@ function RedrawFailure({
         reference={reference}
         heading={`Sent to the AI: ${reference.revision ?? "the reference"} and your text`}
       />
-      <InspectorFooter clip={clip} states={states} pose={pose}>
+      <InspectorFooter
+        clip={clip}
+        states={states}
+        pose={pose}
+        editClip={inspection.editClip}
+      >
         {retry.isError && <p role="alert">{error}</p>}
         {slot.retryEligible && attempt !== undefined && (
           <Button
@@ -773,6 +786,7 @@ function CompareReplacement({
             ))}
           </div>
           <InspectorFooter
+            editClip={inspection.editClip}
             clip={clip}
             states={states}
             pose={pose}

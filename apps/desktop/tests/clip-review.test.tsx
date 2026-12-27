@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { jobSchema } from "@gameartcraft/contracts";
 import type {
+  ClipAsset,
   ClipPreview,
+  ClipTarget,
   CodexDiagnosis,
   GenerationJob,
   Project,
@@ -12,6 +14,7 @@ import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -25,6 +28,7 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import motion from "../../../packages/contracts/tests/fixtures/motion-generation.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 import type { JobOpenRequest } from "../src/renderer/features/jobs/ui/job-view-model";
+import { paperClip } from "./clip-editor-fake";
 
 type Client = ContractRouterClient<typeof contract>;
 type JobsClient = Client["jobs"];
@@ -130,7 +134,15 @@ function renderReview({
   diagnosis = verified,
   openJob,
   setAside,
+  clips,
+  openClip,
+  compareClips,
+  queries = new QueryClient(),
 }: {
+  queries?: QueryClient;
+  clips?: Client["clips"]["list"];
+  openClip?: (target: ClipTarget) => void;
+  compareClips?: (targets: readonly ClipTarget[]) => void;
   clip?: ClipPreview;
   jobs?: GenerationJob[];
   client?: Partial<JobsClient>;
@@ -141,10 +153,17 @@ function renderReview({
   openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   setAside?: ReadonlySet<string>;
 }) {
-  const fallback: Pick<Client, "jobs"> & {
+  const fallback: Pick<Client, "clips" | "jobs"> & {
     styles: Pick<Client["styles"], "getStyleProfile" | "listPalettes">;
     editing: Pick<Client["editing"], "previewPixelGrid" | "inspectPixelGrid">;
   } = {
+    clips: {
+      list:
+        clips ?? (async () => await Promise.resolve({ clips: [], damaged: 0 })),
+      open: vi.fn<Client["clips"]["open"]>(),
+      edit: vi.fn<Client["clips"]["edit"]>(),
+      approve: vi.fn<Client["clips"]["approve"]>(),
+    },
     jobs: {
       cancel: vi.fn<JobsClient["cancel"]>(),
       usageLimit: async () => await Promise.resolve({ state: "available" }),
@@ -175,9 +194,12 @@ function renderReview({
   };
   const utils = createTanstackQueryUtils(fallback);
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queries}>
       <JobQueue
         view={view}
+        clips={utils.clips}
+        openClip={openClip}
+        compareClips={compareClips}
         jobs={utils.jobs}
         styles={utils.styles}
         editing={utils.editing}
@@ -190,6 +212,7 @@ function renderReview({
       />
     </QueryClientProvider>
   );
+  return utils;
 }
 
 async function openSavedClip() {
@@ -199,6 +222,36 @@ async function openSavedClip() {
   return await screen.findByRole("complementary", { name: "Frame inspector" });
 }
 
+/** Holds the playback clock and returns the way to let it run for some ms. */
+function holdClock() {
+  let frames: FrameRequestCallback[] = [];
+  let now = 0;
+  vi.stubGlobal("requestAnimationFrame", (step: FrameRequestCallback) =>
+    frames.push(step)
+  );
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  return (ms: number) => {
+    act(() => {
+      for (const elapsed of [0, ms]) {
+        now += elapsed;
+        for (const step of frames.splice(0)) {
+          step(now);
+        }
+      }
+    });
+  };
+}
+
+function shownCell() {
+  return screen.getByText(/^\d \/ 8$/u).textContent;
+}
+
+function pressButton(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 function onionPose() {
   return screen.getByRole<HTMLImageElement>("img", {
     name: "Previous pose overlay",
@@ -206,7 +259,49 @@ function onionPose() {
 }
 
 describe("Clip review", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("plays at the chosen frame rate and starts again at its end", async () => {
+    const run = holdClock();
+    renderReview({});
+    const inspector = await openSavedClip();
+    const seen = [shownCell()];
+    run(250);
+    seen.push(shownCell());
+    // A new rate keeps the frame; 12 fps then takes 83 ms for each.
+    pressButton("12");
+    seen.push(shownCell());
+    for (const ms of [130, 400]) {
+      run(ms);
+      seen.push(shownCell());
+    }
+    expect(seen).toStrictEqual(["1 / 8", "3 / 8", "3 / 8", "5 / 8", "1 / 8"]);
+    expect(
+      within(inspector).getByRole("button", { name: "Inspect current frame" })
+    ).toBeTruthy();
+  });
+
+  it("stops on the last frame without a loop and plays again from the first", async () => {
+    const run = holdClock();
+    renderReview({});
+    await openSavedClip();
+    fireEvent.click(screen.getByRole("switch", { name: "Loop" }));
+    run(2000);
+    expect(shownCell()).toBe("8 / 8");
+    expect(
+      screen
+        .getByRole("button", { name: "Inspect playback frame 8" })
+        .getAttribute("aria-pressed")
+    ).toBe("true");
+    pressButton("Play clip");
+    expect(shownCell()).toBe("1 / 8");
+    pressButton("Next playback frame");
+    run(500);
+    expect(shownCell()).toBe("2 / 8");
+  });
 
   it("follows a running redraw on the frame it belongs to", async () => {
     renderReview({
@@ -349,6 +444,32 @@ describe("Clip review", () => {
     });
   });
 
+  it("has an open clip editor read its pictures again after a change", async () => {
+    const queries = new QueryClient();
+    const clip = clipPreview({ problems: [false, true, false, false] });
+    const utils = renderReview({
+      queries,
+      clip,
+      client: {
+        editClipReview: async () => await Promise.resolve(clipPreview()),
+      },
+    });
+    const opened = utils.clips.open.queryKey({
+      input: { projectId, target: saved },
+    });
+    queries.setQueryData(opened, paperClip().open());
+    const inspector = await openSavedClip();
+    fireEvent.click(
+      within(inspector).getByRole("radio", { name: "Keep F3–F4 as it is" })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Keep F3–F4 as it is" })
+    );
+    await waitFor(() => {
+      expect(queries.getQueryState(opened)?.isInvalidated).toBeTruthy();
+    });
+  });
+
   it("marks the frame before it sends one redraw request", async () => {
     const calls: string[] = [];
     const clip = clipPreview();
@@ -373,7 +494,9 @@ describe("Clip review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
     fireEvent.change(
       within(inspector).getByRole("textbox", { name: "Description for F3–F4" }),
-      { target: { value: prompt } }
+      {
+        target: { value: prompt },
+      }
     );
     fireEvent.click(
       within(inspector).getByRole("button", {
@@ -465,7 +588,9 @@ describe("Clip review", () => {
     const inspector = await openSavedClip();
     const description = within(inspector).getByRole<HTMLTextAreaElement>(
       "textbox",
-      { name: "Description for F2" }
+      {
+        name: "Description for F2",
+      }
     );
     fireEvent.change(description, { target: { value: prompt } });
     await screen.findByLabelText("Play clip", {}, { timeout: 10_000 });
@@ -520,7 +645,9 @@ describe("Clip review", () => {
       fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
       const description = within(inspector).getByRole<HTMLTextAreaElement>(
         "textbox",
-        { name: "Description for F3–F4" }
+        {
+          name: "Description for F3–F4",
+        }
       );
       fireEvent.change(description, { target: { value: "Raise the shield" } });
       fireEvent.click(
@@ -612,5 +739,180 @@ describe("Clip review", () => {
     expect(
       screen.getByRole("button", { name: "Generate Jump · AI unavailable" })
     ).toBeTruthy();
+  });
+});
+
+/** A finished Walk of its own, drawn from the same character. */
+function finishedWalk(jobId: string, resultId: string) {
+  const job = redraw("succeeded");
+  return jobSchema.parse({
+    ...job,
+    id: jobId,
+    request: { ...motion.request, motion: "walk" },
+    slots: job.slots.map((slot) => ({
+      ...slot,
+      attempts: slot.attempts.map((attempt) => ({
+        ...attempt,
+        candidate: attempt.candidate && { ...attempt.candidate, resultId },
+      })),
+    })),
+  });
+}
+
+const saved = {
+  kind: "candidate",
+  jobId: clipJob,
+  resultId: clipResult,
+} as const satisfies ClipTarget;
+
+/** The saved clip once approved, with a working edit since. */
+const march: ClipAsset = {
+  assetId: "a08a08a0-6666-4666-8666-666666666666",
+  name: "Knight march",
+  origin: {
+    jobId: clipJob,
+    resultId: clipResult,
+    referenceRevisionId: motion.request.referenceRevisionId,
+  },
+  separate: false,
+  edited: true,
+  editUnreadable: false,
+  active: {
+    revisionId: "77777777-7777-4777-8777-777777777777",
+    number: 1,
+    frames: 8,
+    lengthMs: 640,
+  },
+};
+
+describe("Ways into the clip editor", () => {
+  afterEach(cleanup);
+
+  it("continues to the clip editor once every frame is decided", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    renderReview({ openClip });
+    const inspector = await openSavedClip();
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    expect(openClip).toHaveBeenCalledWith(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    expect(openClip).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits while a frame is still marked", async () => {
+    renderReview({
+      openClip: vi.fn<(target: ClipTarget) => void>(),
+      clip: clipPreview({ problems: [false, true, false, false] }),
+    });
+    const inspector = await openSavedClip();
+    expect(
+      within(inspector)
+        .getByRole("button", { name: "Continue to clip edit" })
+        .hasAttribute("disabled")
+    ).toBeTruthy();
+    expect(within(inspector).getByText(/Decide F3–F4 first\.$/u)).toBeTruthy();
+  });
+
+  it("says that a clip is approved and opens the approved one", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    renderReview({
+      openClip,
+      clips: async () => await Promise.resolve({ clips: [march], damaged: 0 }),
+      records: savedClip.map((record) => ({
+        ...record,
+        clip: record.clip && {
+          ...record.clip,
+          referenceRevisionId: march.origin.referenceRevisionId,
+        },
+      })),
+      // Its Job left the journal; the Project still keeps the clip.
+      request: { jobId: clipJob, mode: "review" },
+    });
+    const inspector = await screen.findByRole("complementary", {
+      name: "Frame inspector",
+    });
+    await expect(
+      screen.findByText(
+        /^Approved as A-[0-9A-F]{4}\/R1, edited since\. This shows the generated frames/u
+      )
+    ).resolves.toBeTruthy();
+    const rail = screen.getByRole("region", { name: "Animations" });
+    expect(
+      within(rail).getByRole("button", { name: /Knight march.*R1$/u })
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Open A-[0-9A-F]{4}\/R1$/u })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    const target = { kind: "asset", assetId: march.assetId };
+    expect(openClip.mock.calls).toStrictEqual([[target], [target]]);
+  });
+
+  it("lists approved clips with their Revision and says what can't be read", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    const heavy = {
+      ...march,
+      assetId: "b09b09b0-6666-4666-8666-666666666666",
+      name: "Heavy walk",
+      separate: true,
+      edited: false,
+      editUnreadable: false,
+    };
+    renderReview({
+      openClip,
+      clips: async () =>
+        await Promise.resolve({ clips: [march, heavy], damaged: 1 }),
+    });
+    const list = await screen.findByRole("region", { name: "Saved clips" });
+    await within(list).findByText(
+      /^A-.*\/R1 · 8 frames play · 640 ms · edited since$/u
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByText("Knight march")).toBeTruthy();
+    expect(within(list).getByRole("alert").textContent).toMatch(
+      /^1 approved clip can’t be read/u
+    );
+    fireEvent.click(
+      within(list).getByRole("button", { name: /^Edit clip Heavy walk/u })
+    );
+    expect(openClip).toHaveBeenCalledWith({
+      kind: "asset",
+      assetId: heavy.assetId,
+    });
+  });
+
+  it("compares up to three finished walks, this one first", async () => {
+    const compareClips = vi.fn<(targets: readonly ClipTarget[]) => void>();
+    const others = [1, 2, 3].map((digit) => ({
+      kind: "candidate" as const,
+      jobId: `${digit}0000000-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
+      resultId: `${digit}0000000-bbbb-4bbb-8bbb-bbbbbbbbbbbb`,
+    }));
+    renderReview({
+      compareClips,
+      jobs: [
+        redraw("succeeded"),
+        finishedWalk(clipJob, clipResult),
+        ...others.map(({ jobId, resultId }) => finishedWalk(jobId, resultId)),
+      ],
+    });
+    await openSavedClip();
+    fireEvent.click(screen.getByRole("button", { name: "Compare loops" }));
+    expect(compareClips).toHaveBeenCalledWith([saved, ...others.slice(0, 2)]);
+  });
+
+  it("offers no comparison for a clip without a match", async () => {
+    renderReview({
+      compareClips: vi.fn<(targets: readonly ClipTarget[]) => void>(),
+      jobs: [redraw("succeeded"), finishedWalk(clipJob, clipResult)],
+    });
+    await openSavedClip();
+    expect(screen.queryByRole("button", { name: "Compare loops" })).toBeNull();
   });
 });

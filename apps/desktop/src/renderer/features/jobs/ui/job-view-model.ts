@@ -4,6 +4,7 @@ import {
 } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
+import { clipDisplayName } from "../../animations/ui/motion-presets";
 import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 
@@ -96,6 +97,10 @@ export function jobTitle(job: GenerationJob) {
   const clip = motionClipOptions(job.request.motion);
   if (clip !== undefined) {
     return clip.name;
+  }
+  const { motion, prompt } = job.request;
+  if (motion !== undefined && clipDisplayName(prompt) !== prompt) {
+    return clipDisplayName(prompt);
   }
   const [firstPart] = job.request.prompt.split(/\n|[,.](?=\s)/u);
   const title = firstPart?.trim() ?? "";

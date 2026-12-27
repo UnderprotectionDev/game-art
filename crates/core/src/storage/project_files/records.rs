@@ -1039,12 +1039,14 @@ impl GalleryRecordFiles {
 
         let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
         let name_paths = super::library_notes::name_paths(folder).ok()?;
+        let clip_paths = super::clip_revisions::clip_document_paths(folder).ok()?;
         let mut paths: Vec<_> = self
             .0
             .iter()
             .map(|(path, _)| path)
             .chain(&tag_paths)
             .chain(&name_paths)
+            .chain(&clip_paths)
             .collect();
         paths.sort_unstable();
         let mut digest = Sha256::new();
@@ -3998,6 +4000,8 @@ fn approved_entries_with_media<'a>(
 
 pub(crate) struct MotionArtifact {
     pub(crate) motion: crate::animations::Motion,
+    /// The clip's name, or what the user asked for.
+    pub(crate) title: String,
     pub(crate) completed: bool,
     pub(crate) reference: RevisionReference,
     pub(crate) direction: Option<ArtDirection>,
@@ -4015,7 +4019,7 @@ pub(crate) fn motion_artifact(
         .generation
         .as_ref()
         .ok_or(ProjectError::RecordInvalid)?;
-    let motion = serde_json::from_value(
+    let motion: crate::animations::Motion = serde_json::from_value(
         ai.requested_settings
             .get("motion")
             .ok_or(ProjectError::RecordInvalid)?
@@ -4068,8 +4072,12 @@ pub(crate) fn motion_artifact(
         &project.cancellation,
         RecordMedia::Required,
     )?;
+    let title = motion
+        .clip_options()
+        .map_or_else(|| ai.prompt.clone(), |options| options.name.clone());
     Ok(MotionArtifact {
         motion,
+        title,
         completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
         reference,
         direction: palette.map(|palette| ArtDirection {

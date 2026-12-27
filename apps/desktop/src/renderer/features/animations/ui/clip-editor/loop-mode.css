@@ -1,0 +1,287 @@
+/*
+ * Paper: Game Art Craft · 12.2 Loop. Stages side by side over one transport
+ * and a 92 row per track. Compare loops shares these parts.
+ */
+.loop-mode {
+  display: contents;
+}
+.loop-stages {
+  display: grid;
+  flex: 1 0 220px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+  min-height: 0;
+}
+.loop-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+}
+.loop-stage-name {
+  position: absolute;
+  top: 0;
+  left: 14px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: calc(100% - 28px);
+  height: 38px;
+  white-space: nowrap;
+}
+.loop-stage-name .clip-dot {
+  width: 9px;
+  height: 9px;
+}
+.loop-stage-name .clip-dot[data-tone="edit"] {
+  border-radius: 5px;
+}
+.loop-stage-name b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+}
+.loop-stage-name > span:last-child {
+  overflow: hidden;
+  font: 12px/17px var(--font-mono);
+  color: var(--color-workbench-label-text);
+  text-overflow: ellipsis;
+}
+.loop-stage-view {
+  position: absolute;
+  inset: 40px 0 2px;
+  display: grid;
+  align-items: safe center;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.loop-stage-view > div {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  min-width: 100%;
+}
+.loop-stage .clip-canvas {
+  background: none;
+}
+.loop-ground {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--color-canvas-guide);
+}
+
+/* Transport and rows */
+.loop-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 16px 14px;
+  background: var(--color-workbench-strip);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+}
+.loop-view {
+  width: 250px;
+  /* The well is 2px taller than the buttons beside it. */
+  margin-block: -1px;
+}
+.loop-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+  height: 92px;
+}
+.loop-row-name {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 64px;
+  font: 12px/17px var(--font-mono);
+  color: var(--color-workbench-label-text);
+}
+.loop-row-name b {
+  overflow: hidden;
+  font: 600 14px/17px var(--font-sans);
+  color: var(--color-workbench-text);
+  text-overflow: ellipsis;
+}
+.loop-row-name[data-tone="approved"] b {
+  color: var(--color-workbench-success);
+}
+.loop-row-name[data-tone="review"] b {
+  color: var(--color-workbench-review);
+}
+.loop-row-name[data-tone="edit"] b {
+  color: var(--color-workbench-warning);
+}
+.loop-frames {
+  position: relative;
+  flex: 0 1 576px;
+  min-width: 200px;
+  height: 92px;
+}
+.loop-frames ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.loop-frames li {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: 92px;
+  overflow: clip;
+  background: var(--color-workbench-surface-quiet);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+  container: loop-cell / inline-size;
+}
+/* A frame shorter than its picture shows the middle of it. */
+.loop-frames .clip-frame-picture {
+  margin-inline: min(0px, (100cqw - 94px) / 2);
+}
+.loop-frames small {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  font: 600 11px/13px var(--font-mono);
+  color: var(--color-workbench-label-text);
+}
+.loop-held {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+  white-space: nowrap;
+}
+.loop-held b {
+  font: 600 13px/17px var(--font-sans);
+  color: var(--color-workbench-text);
+}
+@container loop-cell (width < 160px) {
+  .loop-held {
+    display: none;
+  }
+}
+@container loop-cell (width < 24px) {
+  .loop-frames small {
+    display: none;
+  }
+}
+.loop-line {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 92px;
+  margin-left: -1px;
+  background: var(--color-workbench-info);
+}
+.loop-measured {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 118px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-workbench-muted-text);
+}
+.loop-measured small {
+  font-size: inherit;
+  color: var(--color-workbench-label-text);
+}
+.loop-measured b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--color-workbench-info-soft);
+}
+.loop-thumb {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  overflow: clip;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: var(--radius-control);
+}
+
+/* Inspector */
+.loop-compare-well {
+  display: grid;
+  place-content: center;
+  height: 188px;
+  margin-bottom: -2px;
+  overflow: hidden;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+}
+.clip-editor .loop-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+}
+.loop-legend span {
+  display: flex;
+  white-space: nowrap;
+  gap: 6px;
+  align-items: center;
+}
+.loop-legend span::before {
+  width: 10px;
+  height: 2px;
+  content: "";
+  background: var(--color-canvas-onion-prev);
+}
+.loop-legend span[data-ghost="first"]::before {
+  background: var(--color-canvas-onion-next);
+}
+.loop-question {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--color-workbench-border);
+  border-radius: var(--radius-card);
+}
+.loop-question b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--color-workbench-data);
+}
+.loop-question p {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--color-workbench-muted-text);
+}
+
+@container clip-editor (width < 1080px) {
+  .loop-stages {
+    flex: none;
+    height: 300px;
+  }
+}
+@container clip-editor (width < 860px) {
+  .loop-row {
+    gap: 10px;
+  }
+}

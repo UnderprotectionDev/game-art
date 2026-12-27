@@ -1,4 +1,9 @@
 import {
+  approveClipInputSchema,
+  clipDocumentResultSchema,
+  clipListResultSchema,
+  editClipInputSchema,
+  openClipInputSchema,
   cleanupInputSchema,
   saveCleanupInputSchema,
   cleanupErrorSchema,
@@ -24,6 +29,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
@@ -44,7 +50,8 @@ function routerWith(
     Parameters<typeof createRouter>[4],
     "preview" | "referencePreview"
   >,
-  libraryNotes?: Partial<Parameters<typeof createRouter>[10]>
+  libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
+  clips?: Partial<Parameters<typeof createRouter>[11]>
 ) {
   return createRouter(
     "0.0.0",
@@ -199,6 +206,13 @@ function routerWith(
       saveSetAside:
         vi.fn<Parameters<typeof createRouter>[10]["saveSetAside"]>(),
       ...libraryNotes,
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[11]["list"]>(),
+      open: vi.fn<Parameters<typeof createRouter>[11]["open"]>(),
+      edit: vi.fn<Parameters<typeof createRouter>[11]["edit"]>(),
+      approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
+      ...clips,
     }
   );
 }
@@ -270,6 +284,77 @@ describe("Library note oRPC commands", () => {
         setAside: false,
       })
     ).rejects.toMatchObject({ code: "NOTE_WRITE_FAILED", defined: true });
+  });
+});
+
+const withClips = (clips: Partial<Parameters<typeof createRouter>[11]>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    clips
+  );
+
+describe("Clip oRPC commands", () => {
+  const { projectId } = clipExamples.openInput;
+  const openInput = openClipInputSchema.parse(clipExamples.openInput);
+  const editInput = editClipInputSchema.parse({
+    ...clipExamples.openInput,
+    action: clipExamples.actions[0],
+  });
+  const approveInput = approveClipInputSchema.parse(
+    clipExamples.approveInputs[0]
+  );
+
+  it("passes clip requests to the core and returns its documents", async () => {
+    const saved = clipDocumentResultSchema.parse({ Ok: clipExamples.document });
+    const unsaved = clipDocumentResultSchema.parse({
+      Ok: clipExamples.unsavedDocument,
+    });
+    const edit = vi
+      .fn<Parameters<typeof createRouter>[11]["edit"]>()
+      .mockResolvedValue(unsaved);
+    const approve = vi
+      .fn<Parameters<typeof createRouter>[11]["approve"]>()
+      .mockResolvedValue(saved);
+    const router = withClips({
+      list: async () =>
+        await Promise.resolve(
+          clipListResultSchema.parse({ Ok: clipExamples.list })
+        ),
+      edit,
+      approve,
+    });
+    await expect(call(router.clips.list, { projectId })).resolves.toStrictEqual(
+      clipExamples.list
+    );
+    // A failed write is a document the user can still work with.
+    await expect(call(router.clips.edit, editInput)).resolves.toStrictEqual(
+      clipExamples.unsavedDocument
+    );
+    expect(edit).toHaveBeenCalledWith(editInput);
+    await expect(
+      call(router.clips.approve, approveInput)
+    ).resolves.toStrictEqual(clipExamples.document);
+    expect(approve).toHaveBeenCalledWith(approveInput);
+  });
+
+  it("keeps clip failures distinct", async () => {
+    const router = withClips({
+      open: async () => await Promise.resolve({ Err: "CLIP_UNFINISHED" }),
+      approve: async () => await Promise.resolve({ Err: "EDIT_STALE" }),
+    });
+    await expect(call(router.clips.open, openInput)).rejects.toMatchObject({
+      code: "CLIP_UNFINISHED",
+      defined: true,
+    });
+    await expect(
+      call(router.clips.approve, approveInput)
+    ).rejects.toMatchObject({ code: "EDIT_STALE", defined: true });
   });
 });
 

@@ -4,7 +4,6 @@ import type {
   GenerationJob,
   UsageLimit,
 } from "@gameartcraft/contracts";
-import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
@@ -12,8 +11,10 @@ import type { ReactNode } from "react";
 
 import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
+import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
+import { SavedClips } from "../../../animations/ui/saved-clips";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   canApprove,
@@ -295,8 +296,10 @@ function clipTitle(
   const parent = listing.find(({ id }) => id === parentId);
   return parent
     ? jobTitle(parent)
-    : (records?.find(({ clip }) => clip?.jobId === parentId)?.clip?.title ??
-        "Clip");
+    : clipDisplayName(
+        records?.find(({ clip }) => clip?.jobId === parentId)?.clip?.title ??
+          "Clip"
+      );
 }
 
 function CandidateReviewSurface({
@@ -447,38 +450,6 @@ function JobSurface({
   );
 }
 
-function SavedClipList({
-  records,
-  open,
-}: {
-  records: JobsContext["generationRecords"];
-  open: (resultId: string) => void;
-}) {
-  const clips = records?.flatMap(({ resultId, clip }) =>
-    clip ? [{ resultId, title: clip.title }] : []
-  );
-  if (clips === undefined || clips.length === 0) {
-    return null;
-  }
-  return (
-    <section className="jobs-focus" aria-label="Saved clips">
-      <h2>Saved clips</h2>
-      {clips.map(({ resultId, title }) => (
-        <Button
-          key={resultId}
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            open(resultId);
-          }}
-        >
-          Review saved clip {title}
-        </Button>
-      ))}
-    </section>
-  );
-}
-
 function SavedClipReview({
   ctx,
   resultId,
@@ -504,7 +475,11 @@ function SavedClipReview({
           jobId={clip.jobId}
           resultId={resultId}
           listing={listing ?? []}
-          heading={{ title: clip.title, kind: "saved clip", back }}
+          heading={{
+            title: clipDisplayName(clip.title),
+            kind: "saved clip",
+            back,
+          }}
         />
       ) : (
         <div className="clip-main">
@@ -646,6 +621,24 @@ export function JobsWorkspace({
   });
   const openRequestedJob = useEffectEvent(
     (request: JobOpenRequest, job: GenerationJob | undefined) => {
+      // The Project keeps a clip after its Job left the journal.
+      const saved =
+        request.mode === "review" && job === undefined && listing !== undefined
+          ? ctx.generationRecords?.find(
+              ({ clip }) => clip?.jobId === request.jobId
+            )
+          : undefined;
+      if (saved) {
+        setWorkspace(() => ({
+          consumedRequest: request,
+          jobId: null,
+          savedClipResultId: saved.resultId,
+          slotId: null,
+          attemptId: undefined,
+          editor: undefined,
+        }));
+        return;
+      }
       const counts =
         request.mode === "review" && job !== undefined
           ? jobCounts(job, ctx.approved, ctx.setAside)
@@ -777,7 +770,13 @@ export function JobsWorkspace({
               </div>
             )}
           <ListingStatus state={listingState} />
-          <SavedClipList records={ctx.generationRecords} open={openSaved} />
+          <SavedClips
+            clips={ctx.clips}
+            projectId={ctx.projectId}
+            records={ctx.generationRecords}
+            review={openSaved}
+            openClip={ctx.openClip}
+          />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}

@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { codexDiagnosisSchema } from "./ai-connection/codex";
+import { clipsContract } from "./animations/clip-editor";
 import { approvalContract } from "./assets/approval";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
@@ -40,6 +41,35 @@ export type {
   ClipReviewEditInput,
   ReplacementChoice,
 } from "./animations/clip";
+
+export {
+  approveClipInputSchema,
+  clipDocumentResultSchema,
+  clipErrors,
+  clipFrameLongestMs,
+  clipListResultSchema,
+  clipPixelLimit,
+  editClipInputSchema,
+  nativeOpenedClipResultSchema,
+  openClipInputSchema,
+} from "./animations/clip-editor";
+export type {
+  ApproveClipInput,
+  ClipAction,
+  ClipAsset,
+  ClipChange,
+  ClipDocument,
+  ClipError,
+  ClipFrame,
+  ClipList,
+  ClipLoopMeasure,
+  ClipLoopNote,
+  ClipTarget,
+  ClipTrack,
+  EditClipInput,
+  OpenClipInput,
+  OpenedClip,
+} from "./animations/clip-editor";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -327,6 +357,7 @@ export const contract = {
     ...cleanupContract,
   },
   jobs: jobsContract,
+  clips: clipsContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc

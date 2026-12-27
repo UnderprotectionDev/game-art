@@ -606,6 +606,128 @@ pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
     }))
 }
 
+use gameartcraft_core::animations::clip_editor::{
+    ApproveClipInput, ClipDocument, ClipEditor, ClipError, ClipList, EditClipInput, OpenClipInput,
+    OpenedClip,
+};
+
+fn clip_editor(project: ProjectAssetsInput) -> Result<std::result::Result<ClipEditor, ClipError>> {
+    let jobs = jobs().map_err(|_| Error::from_reason("Clip editor unavailable"))?;
+    with_projects(|projects| jobs.clip_editor(projects, project.project_id))
+}
+
+pub struct ListClips(ProjectAssetsInput);
+
+impl Task for ListClips {
+    type Output = std::result::Result<ClipList, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(clip_editor(self.0)?.and_then(|clips| clips.list()))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip list result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_clips(input: String) -> Result<AsyncTask<ListClips>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip list input"))?;
+    Ok(AsyncTask::new(ListClips(input)))
+}
+
+pub struct EditClip(EditClipInput);
+
+impl Task for EditClip {
+    type Output = std::result::Result<ClipDocument, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.edit(self.0.target, self.0.action)))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip edit result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn edit_clip(input: String) -> Result<AsyncTask<EditClip>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip edit input"))?;
+    Ok(AsyncTask::new(EditClip(input)))
+}
+
+pub struct ApproveClip(ApproveClipInput);
+
+impl Task for ApproveClip {
+    type Output = std::result::Result<ClipDocument, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.approve(self.0.clone())))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip approval result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn approve_clip(input: String) -> Result<AsyncTask<ApproveClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip approval input"))?;
+    Ok(AsyncTask::new(ApproveClip(input)))
+}
+
+pub struct OpenClip(OpenClipInput);
+
+impl Task for OpenClip {
+    type Output = std::result::Result<OpenedClip, ClipError>;
+    type JsValue = NativeClipPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.open(self.0.target)))
+    }
+
+    /// The metadata names each picture in the order of the PNGs.
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = output.as_ref().map(|opened| {
+            serde_json::json!({
+                "document": opened.document,
+                "pictures": opened.pictures.keys().collect::<Vec<_>>(),
+            })
+        });
+        let metadata = serde_json::to_string(&metadata)
+            .map_err(|_| Error::from_reason("Clip encoding failed"))?;
+        let pngs = output
+            .map(|opened| opened.pictures.into_values().map(display_png).collect())
+            .unwrap_or_default();
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+
+#[napi]
+pub fn open_clip(input: String) -> Result<AsyncTask<OpenClip>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip input"))?;
+    Ok(AsyncTask::new(OpenClip(input)))
+}
+
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,

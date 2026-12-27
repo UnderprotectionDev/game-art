@@ -98,9 +98,18 @@ import type {
   LibraryRecordInput,
   GalleryPreviewResult,
   LibraryRecordResult,
+  ApproveClipInput,
+  ClipDocument,
+  ClipError,
+  ClipList,
+  EditClipInput,
+  OpenClipInput,
+  OpenedClip,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
+
+type ClipResult<T> = { Ok: T } | { Err: ClipError };
 
 type JobPreviewResult = { Ok: string } | Extract<JobResult, { Err: string }>;
 
@@ -284,10 +293,46 @@ export function createRouter(
     renameAsset: (input: RenameAssetInput) => Promise<RenameAssetResult>;
     setAside: (input: ProjectAssetsInput) => Promise<SetAsideResult>;
     saveSetAside: (input: SaveSetAsideInput) => Promise<SetAsideResult>;
+  },
+  clips: {
+    list: (input: ProjectAssetsInput) => Promise<ClipResult<ClipList>>;
+    open: (input: OpenClipInput) => Promise<ClipResult<OpenedClip>>;
+    edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
+    approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    clips: {
+      list: os.clips.list.handler(async ({ input, errors }) => {
+        const result = await clips.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      open: os.clips.open.handler(async ({ input, errors }) => {
+        const result = await clips.open(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      edit: os.clips.edit.handler(async ({ input, errors }) => {
+        const result = await clips.edit(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      approve: os.clips.approve.handler(async ({ input, errors }) => {
+        const result = await clips.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     exports: {
       inspectPng: os.exports.inspectPng.handler(async ({ input, errors }) => {
         const result = await exports.inspectPng(input);

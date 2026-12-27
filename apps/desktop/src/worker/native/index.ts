@@ -19,6 +19,9 @@ import {
   backgroundListResultSchema,
   codexDiagnosisSchema,
   approvalResultSchema,
+  clipDocumentResultSchema,
+  clipListResultSchema,
+  nativeOpenedClipResultSchema,
   paletteLockResultSchema,
   paletteRemapResultSchema,
   paletteRemapListResultSchema,
@@ -85,6 +88,9 @@ import type {
   ClipPreviewInput,
   ClipReviewEditInput,
   ApprovalInput,
+  ApproveClipInput,
+  EditClipInput,
+  OpenClipInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -215,6 +221,32 @@ function decodeClipPreview(result: unknown) {
   };
 }
 
+function decodeOpenedClip(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip result");
+  }
+  const opened = nativeOpenedClipResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in opened) {
+    return opened;
+  }
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs) || pngs.length !== opened.Ok.pictures.length) {
+    throw new TypeError("Invalid clip pictures");
+  }
+  const pictures = Object.fromEntries(
+    opened.Ok.pictures.map((picture, index) => {
+      const png = pngDataUrl(pngs[index]);
+      if (png === null) {
+        throw new TypeError("Missing clip picture");
+      }
+      return [picture, png];
+    })
+  );
+  return { Ok: { document: opened.Ok.document, pictures } };
+}
+
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid native cleanup preview");
@@ -296,6 +328,10 @@ export const loadCore = (directory: string, appData: string) => {
       "candidatePreview",
       "clipPreview",
       "editClipReview",
+      "listClips",
+      "openClip",
+      "editClip",
+      "approveClip",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -393,6 +429,10 @@ export const loadCore = (directory: string, appData: string) => {
     candidatePreview,
     clipPreview,
     editClipReview,
+    listClips,
+    openClip,
+    editClip,
+    approveClip,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -943,6 +983,24 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async editClipReview(input: ClipReviewEditInput) {
       return decodeClipPreview(await editClipReview(JSON.stringify(input)));
+    },
+    async listClips(input: ProjectAssetsInput) {
+      return clipListResultSchema.parse(
+        decode(await listClips(JSON.stringify(input)))
+      );
+    },
+    async openClip(input: OpenClipInput) {
+      return decodeOpenedClip(await openClip(JSON.stringify(input)));
+    },
+    async editClip(input: EditClipInput) {
+      return clipDocumentResultSchema.parse(
+        decode(await editClip(JSON.stringify(input)))
+      );
+    },
+    async approveClip(input: ApproveClipInput) {
+      return clipDocumentResultSchema.parse(
+        decode(await approveClip(JSON.stringify(input)))
+      );
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

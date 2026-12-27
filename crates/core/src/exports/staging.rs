@@ -1,7 +1,7 @@
 use crate::storage::project_files::{ExportReceipts, PublicationIdentity};
 use std::{
     fs::{self, File, TryLockError},
-    io,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -82,6 +82,39 @@ pub(super) fn same_open_file(path: &fs::Metadata, opened: &fs::Metadata) -> bool
     PublicationIdentity::of(path)
         .zip(PublicationIdentity::of(opened))
         .is_none_or(|(path, opened)| path == opened)
+}
+
+/// Whether an open staging file holds nothing but the beginning of `bytes`.
+pub(super) fn read_prefix(mut file: &File, mut bytes: &[u8]) -> io::Result<bool> {
+    let mut buffer = [0; 8192];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            return Ok(true);
+        }
+        let Some(rest) = bytes.strip_prefix(&buffer[..read]) else {
+            return Ok(false);
+        };
+        bytes = rest;
+    }
+}
+
+pub(super) fn temp_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Opens a staging file whose writer is gone. A live one keeps its lock.
+pub(super) fn open_locked_temp(path: &Path, metadata: &fs::Metadata) -> io::Result<Option<File>> {
+    let file = File::open(path)?;
+    match file.try_lock() {
+        Ok(()) if same_open_file(metadata, &file.metadata()?) => Ok(Some(file)),
+        Ok(()) | Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 #[cfg(test)]

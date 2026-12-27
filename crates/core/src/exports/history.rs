@@ -1,4 +1,6 @@
-use super::staging::{remove_opened, same_open_file, temp_path};
+use super::staging::{
+    open_locked_temp, read_prefix, remove_opened, same_open_file, temp_metadata, temp_path,
+};
 use super::write_png::{PngExportError, external_destination, external_folder, read_unchanged};
 use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
@@ -10,7 +12,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File, TryLockError},
+    fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
@@ -461,37 +463,6 @@ fn clean_trace_temp(project: &OwnedProject, id: Uuid, trace: &ExportStaging) -> 
         return Ok(false);
     }
     Ok(true)
-}
-
-fn read_prefix(mut file: &File, mut png: &[u8]) -> io::Result<bool> {
-    let mut buffer = [0; 8192];
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            return Ok(true);
-        }
-        let Some(rest) = png.strip_prefix(&buffer[..read]) else {
-            return Ok(false);
-        };
-        png = rest;
-    }
-}
-
-fn temp_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn open_locked_temp(path: &Path, metadata: &fs::Metadata) -> io::Result<Option<File>> {
-    let file = File::open(path)?;
-    match file.try_lock() {
-        Ok(()) if same_open_file(metadata, &file.metadata()?) => Ok(Some(file)),
-        Ok(()) | Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
 }
 
 fn sync_parent(path: &Path) -> io::Result<()> {

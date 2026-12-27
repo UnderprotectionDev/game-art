@@ -47,6 +47,9 @@ export interface LaunchOptions {
   root?: string;
 }
 
+/** The native window that `app.browserWindow(page)` hands to `evaluate`. */
+export type AppWindow = BrowserWindow;
+
 export interface Session {
   app: ElectronApplication;
   page: Page;

@@ -9,11 +9,10 @@ import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
-import type { BrowserWindow } from "electron";
 import { PNG } from "pngjs";
 
 import { activate, launchApp, scratchRoot, test } from "../harness";
-import type { Session } from "../harness";
+import type { AppWindow, Session } from "../harness";
 
 const fixtures = resolve(
   import.meta.dirname,
@@ -259,10 +258,10 @@ test("an approved knight yields a Walk and a separately described clip", async (
     await activate(generate);
     const modes = page.getByRole("group", { name: "Start from" });
     const window = await s.app.browserWindow(page);
-    const originalBounds = await window.evaluate(
-      (nativeWindow: BrowserWindow) => nativeWindow.getContentBounds()
+    const originalBounds = await window.evaluate((nativeWindow: AppWindow) =>
+      nativeWindow.getContentBounds()
     );
-    await window.evaluate((nativeWindow: BrowserWindow) => {
+    await window.evaluate((nativeWindow: AppWindow) => {
       nativeWindow.setContentSize(820, 900);
     });
     await activate(modes.getByRole("button", { name: "From reference" }));
@@ -287,10 +286,7 @@ test("an approved knight yields a Walk and a separately described clip", async (
       animations.getByRole("button", { name: "New animation" })
     ).toBeInViewport();
     await window.evaluate(
-      (
-        nativeWindow: BrowserWindow,
-        bounds: { width: number; height: number }
-      ) => {
+      (nativeWindow: AppWindow, bounds: { width: number; height: number }) => {
         nativeWindow.setContentSize(bounds.width, bounds.height);
       },
       originalBounds

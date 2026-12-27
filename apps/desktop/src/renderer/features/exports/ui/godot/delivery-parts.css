@@ -14,6 +14,7 @@
 }
 .godot-file-name {
   font-kerning: none;
+  letter-spacing: 0.04em;
 }
 .godot-bench {
   display: flex;

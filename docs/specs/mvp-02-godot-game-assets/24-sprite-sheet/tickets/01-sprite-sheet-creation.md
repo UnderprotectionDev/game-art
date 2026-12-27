@@ -19,6 +19,7 @@
 - **Where the PNG goes.** `sprite-sheets/<assetId>.<revisionId>/<character>_<clip>.png` in the project folder. Only approved Revisions are packed.
 - **Open for 26.** **Continue to Godot…** is on the screen and stays blocked until [26.01](../../26-godot-clip/tickets/01-godot-4-animation-delivery.md) delivers clips.
 - **Not drawn in Paper.** The **Sprite sheet** action on saved clips, the loading and unreadable states, and the `WRITE_FAILED` text.
-- **Not checked.** macOS, the packaged build and hosted CI.
+- **Pivot outside the cell.** A pivot can lie far from the picture. The preview then says how far the ground line is from the cell instead of drawing it off screen.
+- **Not checked.** macOS, the packaged build and hosted CI. On Windows 23 Electron tests stop before launch because they need a Unix Codex fixture.
 
 [Phase Specification](../spec.md)

@@ -55,6 +55,9 @@ function setup(
         .fn<Client["jobs"]["referencePreview"]>()
         .mockResolvedValue("data:image/png;base64,approved"),
       list: vi.fn<Client["jobs"]["list"]>().mockResolvedValue([]),
+      preview: vi
+        .fn<Client["jobs"]["preview"]>()
+        .mockResolvedValue("data:image/png;base64,draft"),
     },
     styles: {
       getStyleProfile: vi
@@ -83,6 +86,7 @@ function setup(
         canGenerate
         availability="verified"
         listing={[]}
+        setAside={new Set()}
         openJob={openJob}
         renderStage={() => null}
         usageError={false}
@@ -133,7 +137,9 @@ describe("AI prompt edit", () => {
       screen.getByRole("combobox", { name: "Choose Reference" }),
       correctionParent.revisionId
     );
-    const submit = screen.getByRole("button", { name: "Generate clip" });
+    const submit = screen.getByRole("button", {
+      name: /^Generate (?:Walk|clip) · 1 AI request$/u,
+    });
     await waitFor(() => {
       expect(submit.hasAttribute("disabled")).toBeFalsy();
     });

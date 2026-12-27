@@ -6,10 +6,16 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { shortJobId } from "../../../jobs/ui/job-view-model";
+import { playbackPlans } from "../../../animations/ui/clip-frame-state";
+import {
+  MotionGuide,
+  useMotionGuide,
+} from "../../../animations/ui/motion-guide";
+import type { MotionPreset } from "../../../animations/ui/motion-presets";
+import { jobTitle, shortJobId } from "../../../jobs/ui/job-view-model";
 import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
 import type { PreparedPreviewContext } from "../../../jobs/ui/workspace/prepared-preview";
@@ -25,6 +31,7 @@ import {
   useCandidateImage,
 } from "./generation-stage-preview";
 import type { View } from "./generation-stage-preview";
+import { hasApprovedRevision, waitingDraft } from "./motion-banners";
 
 type Slot = GenerationJob["slots"][number];
 type Jobs = CoreQueryUtils["jobs"];
@@ -503,13 +510,79 @@ function targetStyle(
     : { "--target-ratio": size.width / size.height };
 }
 
+/** The generated image that has to be approved before a clip can start. */
+function WaitingDraftImage({
+  jobs,
+  projectId,
+  draft,
+}: {
+  jobs: Jobs;
+  projectId: string;
+  draft: NonNullable<ReturnType<typeof waitingDraft>>;
+}) {
+  const { job, candidate } = draft;
+  return (
+    <figure>
+      <div className="composer-motion-image" data-draft>
+        <Thumbnail
+          jobs={jobs}
+          projectId={projectId}
+          jobId={job.id}
+          candidate={candidate}
+        />
+      </div>
+      <figcaption>{jobTitle(job)} · draft · waiting for approval</figcaption>
+    </figure>
+  );
+}
+
+function MotionTiming({
+  preset,
+  figure,
+  frames,
+}: {
+  preset?: MotionPreset;
+  figure?: string;
+  frames: 4 | 6 | 8;
+}) {
+  const guide = useMotionGuide(figure, preset);
+  return (
+    <div
+      className="composer-motion-timing"
+      data-empty={preset === undefined ? true : undefined}
+    >
+      <span>
+        {guide === undefined ? (
+          figure !== undefined && <img src={figure} alt="" />
+        ) : (
+          <MotionGuide poses={guide} cells={playbackPlans[frames]} />
+        )}
+      </span>
+      <div>
+        <h4>{preset ? `${preset.label} timing` : "No timing guide"}</h4>
+        <p>
+          {preset
+            ? "A grey guide plays the preset before you spend a request. Pick another preset to see its timing."
+            : "Custom motions have no grey guide. You check the motion when the clip starts playing."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function EmptyStage({
   draft,
+  unapproved,
+  waiting,
   listingError,
   availability,
   openConnection,
 }: {
   draft: ComposerDraftState;
+  /** The project has no approved image to start from. */
+  unapproved: boolean;
+  /** The draft image that waits for approval, when there is one. */
+  waiting: ReactNode;
   listingError: boolean;
   availability: Availability;
   openConnection?: () => void;
@@ -523,20 +596,81 @@ function EmptyStage({
     >
       <header className="composer-stage-header">
         <div>
-          <h2>Stage</h2>
+          <h2 className={draft.mode === "motion" ? "sr-only" : undefined}>
+            {draft.mode === "motion" ? "Motion preview" : "Stage"}
+          </h2>
         </div>
       </header>
-      <ConnectionAlert
-        availability={availability}
-        openConnection={openConnection}
-      />
+      {draft.mode !== "motion" && (
+        <ConnectionAlert
+          availability={availability}
+          openConnection={openConnection}
+        />
+      )}
       {listingError && <p role="alert">Generation job journal unavailable.</p>}
-      <div className="composer-image-canvas" data-matte="dark">
-        <div className="composer-placeholder" style={targetStyle(targetSize)}>
-          {target}
+      {draft.mode === "motion" ? (
+        <section
+          className="composer-motion-reference"
+          aria-label="Motion reference preview"
+        >
+          <div className="composer-motion-reference-heading">
+            <h3>Starts from</h3>
+            {draft.source && !draft.source.unavailable && <span>approved</span>}
+            {unapproved && <span data-tone="warning">not approved</span>}
+          </div>
+          {draft.source ? (
+            <figure>
+              {draft.source.data !== undefined && (
+                <div className="composer-motion-image">
+                  <img
+                    alt="Approved character Revision"
+                    src={draft.source.data}
+                  />
+                </div>
+              )}
+              <figcaption>
+                {draft.source.name}
+                {draft.source.detail !== undefined &&
+                  ` · ${draft.source.detail}`}
+              </figcaption>
+            </figure>
+          ) : (
+            (waiting ?? (
+              <p className="composer-motion-reference-empty">
+                {unapproved
+                  ? "No approved image to draw from yet."
+                  : "Choose an approved Revision."}
+              </p>
+            ))
+          )}
+          <dl>
+            <div>
+              <dt>Size</dt>
+              <dd>{dimensions(targetSize)} per pose</dd>
+            </div>
+            <div>
+              <dt>Palette</dt>
+              <dd>{draft.paletteName ?? "Approved Revision colors"}</dd>
+            </div>
+            <div>
+              <dt>Background</dt>
+              <dd>Transparent</dd>
+            </div>
+          </dl>
+          <MotionTiming
+            preset={draft.motionPreset}
+            figure={draft.figure}
+            frames={draft.motionFrames ?? 8}
+          />
+        </section>
+      ) : (
+        <div className="composer-image-canvas" data-matte="dark">
+          <div className="composer-placeholder" style={targetStyle(targetSize)}>
+            {target}
+          </div>
+          <p>Candidates appear here after you generate.</p>
         </div>
-        <p>Candidates appear here after you generate.</p>
-      </div>
+      )}
     </section>
   );
 }
@@ -554,6 +688,7 @@ export function GenerationStage({
   openConnection,
   listingError,
   generationRecords,
+  setAside,
 }: {
   draft: ComposerDraftState;
   job?: GenerationJob;
@@ -567,6 +702,7 @@ export function GenerationStage({
   openConnection?: () => void;
   listingError: boolean;
   generationRecords: Project["generationRecords"];
+  setAside: ReadonlySet<string>;
 }) {
   if (draft.mode === "edit" && !draft.pending && !job) {
     return (
@@ -620,8 +756,22 @@ export function GenerationStage({
       </section>
     );
   }
+  const unapproved = !hasApprovedRevision(generationRecords);
+  const waiting = unapproved
+    ? waitingDraft(listing, generationRecords, setAside)
+    : null;
   return (
     <EmptyStage
+      unapproved={unapproved}
+      waiting={
+        waiting && (
+          <WaitingDraftImage
+            jobs={jobs}
+            projectId={projectId}
+            draft={waiting}
+          />
+        )
+      }
       draft={draft}
       listingError={listingError}
       availability={availability}

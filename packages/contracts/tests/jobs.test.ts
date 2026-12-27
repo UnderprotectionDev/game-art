@@ -24,6 +24,7 @@ describe("Generation Job contract", () => {
       referenceRevisionId: motion.request.referenceRevisionId,
       paletteId: null,
       keyframes: [false, false, false, false],
+      problems: [false, false, false, false],
       appliedResults: [null, null, null, null],
       rejectedResults: [null, null, null, null],
       replacement: null,
@@ -87,6 +88,8 @@ describe("Generation Job contract", () => {
     ).toBeFalsy();
     const input = { clip: motion.previewInput, action: motion.approve };
     expect(clipReviewEditInputSchema.parse(input)).toStrictEqual(input);
+    const mark = { clip: motion.previewInput, action: motion.markProblem };
+    expect(clipReviewEditInputSchema.parse(mark)).toStrictEqual(mark);
     expect(
       clipReviewEditInputSchema.safeParse({
         ...input,

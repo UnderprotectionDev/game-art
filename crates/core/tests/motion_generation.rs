@@ -388,7 +388,32 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         preview().edit_clip(approval(false, true)).unwrap_err(),
         JobError::InvalidRequest
     );
+    let examples: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/motion-generation.json"
+    ))
+    .unwrap();
+    let mark = serde_json::from_value(examples["markProblem"].clone()).unwrap();
+    assert_eq!(
+        preview().edit_clip(mark).unwrap().problems,
+        [false, true, false, false]
+    );
+    assert_eq!(
+        preview()
+            .edit_clip(ClipReviewAction::SetProblem {
+                pose: 0,
+                marked: true
+            })
+            .unwrap()
+            .problems,
+        [true, true, false, false]
+    );
+    // The mark outlives the session; only the repaired pose loses it.
+    assert_eq!(
+        preview().clip().unwrap().problems,
+        [true, true, false, false]
+    );
     let applied = preview().edit_clip(approval(true, true)).unwrap();
+    assert_eq!(applied.problems, [true, false, false, false]);
     assert_eq!(applied.playback_cells, original.playback_cells);
     for pose in [0, 2, 3] {
         assert_eq!(
@@ -516,9 +541,16 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         rgba(&unlocked.poses[3].as_ref().unwrap().png),
         rgba(&original.poses[3].as_ref().unwrap().png)
     );
+    preview()
+        .edit_clip(ClipReviewAction::SetProblem {
+            pose: 3,
+            marked: true,
+        })
+        .unwrap();
     let kept = preview()
         .edit_clip(ClipReviewAction::RejectReplacement { result: rejected })
         .unwrap();
+    assert!(!kept.problems[3]);
     assert_eq!(kept.rejected_results[3], Some(rejected));
     assert_eq!(
         rgba(&kept.poses[3].as_ref().unwrap().png),
@@ -606,7 +638,8 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .clip()
         .unwrap();
     assert_eq!(&reopened_clip.poses[0].as_ref().unwrap().png, first_pose);
-    assert_eq!(reopened_clip.keyframes, [false, false, true, false]);
+    // A new Walk marks its two contact poses; the edit keeps the other one.
+    assert_eq!(reopened_clip.keyframes, [true, false, true, false]);
     assert_eq!(
         rgba(&reopened_clip.poses[1].as_ref().unwrap().png),
         rgba(&proposed.png)
@@ -665,6 +698,7 @@ fn isolated_empty_cell_can_be_repaired_and_fixed_walk_aligns_both_axes() {
     let walk = preview(parent).clip().unwrap();
     let first = &walk.poses[0].as_ref().unwrap().png;
     assert!(walk.poses[1].is_none());
+    assert_eq!(walk.keyframes, [true, false, true, false]);
     assert_eq!(walk.poses[0].as_ref().unwrap().ground_row, 47);
     assert_eq!(walk.poses[2].as_ref().unwrap().png, *first);
     assert_eq!(walk.poses[3].as_ref().unwrap().png, *first);
@@ -674,6 +708,7 @@ fn isolated_empty_cell_can_be_repaired_and_fixed_walk_aligns_both_axes() {
         ..request.clone()
     });
     let custom = preview(custom).clip().unwrap();
+    assert_eq!(custom.keyframes, [false; 4]);
     let custom_first = image::load_from_memory(&custom.poses[0].as_ref().unwrap().png)
         .unwrap()
         .into_rgba8();

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { trimUnicodeWhitespace } from "../text";
+
 const pose = z.number().int().min(0).max(3);
 const replacementTarget = z.strictObject({
   clipJobId: z.uuid(),
@@ -10,10 +12,34 @@ const replacementResult = z.strictObject({
   jobId: z.uuid(),
   resultId: z.uuid(),
 });
+const clipPreset = z.enum(["walk", "custom"]);
+const clipPlays = z.enum(["loop", "once"]);
+const clipOptions = z.strictObject({
+  preset: clipPreset,
+  name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
+  frames: z.literal([4, 6, 8]),
+  plays: clipPlays,
+});
+export type ClipOptions = z.infer<typeof clipOptions>;
 export const motionSchema = z.union([
-  z.enum(["walk", "custom"]),
+  clipPreset,
+  z.strictObject({ clip: clipOptions }),
   z.strictObject({ replacement: replacementTarget }),
 ]);
+export function motionClipOptions(
+  motion: z.infer<typeof motionSchema> | undefined
+) {
+  return typeof motion === "object" && "clip" in motion
+    ? motion.clip
+    : undefined;
+}
+export function motionReplacement(
+  motion: z.infer<typeof motionSchema> | undefined
+) {
+  return typeof motion === "object" && "replacement" in motion
+    ? motion.replacement
+    : undefined;
+}
 export const motionSettings = {
   artType: "pixelArt",
   targetSize: { width: 64, height: 64 },
@@ -48,6 +74,11 @@ export const clipReviewEditInputSchema = z.strictObject({
       selected: z.boolean(),
     }),
     z.strictObject({
+      type: z.literal("setProblem"),
+      pose,
+      marked: z.boolean(),
+    }),
+    z.strictObject({
       type: z.literal("applyReplacement"),
       result: replacementResult,
       previousResultId: z.uuid(),
@@ -73,8 +104,14 @@ function clipPreviewWith<Frame extends z.ZodType<{ groundRow: number }>>(
     poses: z.array(frame.nullable()).length(4),
     referenceRevisionId: z.uuid(),
     paletteId: z.uuid().nullable(),
-    playbackCells: z.array(pose).length(8),
+    playbackCells: z.union([
+      z.array(pose).length(4),
+      z.array(pose).length(6),
+      z.array(pose).length(8),
+    ]),
+    plays: clipPlays.default("loop"),
     keyframes: z.array(z.boolean()).length(4),
+    problems: z.array(z.boolean()).length(4),
     appliedResults: z.array(replacementResult.nullable()).length(4),
     rejectedResults: z.array(replacementResult.nullable()).length(4),
     replacement: z

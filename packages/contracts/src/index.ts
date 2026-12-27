@@ -27,11 +27,14 @@ export {
   clipPreviewInputSchema,
   clipPreviewSchema,
   clipReviewEditInputSchema,
+  motionClipOptions,
+  motionReplacement,
   motionSettings,
   nativeClipPreviewSchema,
 } from "./animations/clip";
 export type {
   ClipPreview,
+  ClipOptions,
   ClipPreviewInput,
   ClipReviewEditInput,
   ReplacementChoice,

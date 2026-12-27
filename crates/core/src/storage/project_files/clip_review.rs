@@ -17,12 +17,13 @@ struct Record {
     state: ClipReviewState,
 }
 
+/// The saved review, or none while nobody has edited the clip yet.
 pub(crate) fn read_clip_review(
     folder: &Path,
     result_id: Uuid,
-) -> io::Result<(ClipReviewState, ClipRendering)> {
+) -> io::Result<(Option<ClipReviewState>, ClipRendering)> {
     let Some(directory) = library_notes::directory(folder, DIRECTORY, false)? else {
-        return Ok((ClipReviewState::default(), ClipRendering::FixedRoot));
+        return Ok((None, ClipRendering::FixedRoot));
     };
     match library_notes::read_note::<Record>(&directory.join(format!("{result_id}.json")))? {
         Some(record) if record.result_id == result_id => {
@@ -32,10 +33,10 @@ pub(crate) fn read_clip_review(
                 2 => ClipRendering::FixedRoot,
                 _ => return Err(io::ErrorKind::InvalidData.into()),
             };
-            Ok((record.state, rendering))
+            Ok((Some(record.state), rendering))
         }
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
-        None => Ok((ClipReviewState::default(), ClipRendering::FixedRoot)),
+        None => Ok((None, ClipRendering::FixedRoot)),
     }
 }
 

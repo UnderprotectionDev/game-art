@@ -372,42 +372,45 @@ function projectJobIndicators(
         : [entry.approvedCandidateResultId]
     )
   );
-  const reviewable = jobs
+  const finished = jobs
     .filter((job) => !job.canCancel)
-    .map((job) => ({
-      job,
-      count: jobCounts(job, approved, setAside).unapproved.length,
-    }))
-    .filter(({ count }) => count > 0);
+    .map((job) => {
+      const { candidates, unapproved } = jobCounts(job, approved, setAside);
+      const clip = job.request.motion !== undefined && candidates.length > 0;
+      return { job, count: unapproved.length, clip };
+    });
+  const reviewable = finished.filter(({ count }) => count > 0);
   const newest = reviewable[0]?.job;
   return {
     row: newest === undefined ? pillJobs : [newest],
-    reviewable,
+    announced: finished.filter(({ count, clip }) => clip || count > 0),
     reviewCount: reviewable.reduce((total, { count }) => total + count, 0),
     activeCount: activeJobs.length,
   };
 }
 
 function JobCompletion({
-  reviewable,
+  announced,
 }: {
-  reviewable: { job: GenerationJob; count: number }[];
+  announced: { job: GenerationJob; count: number }[];
 }) {
   const output = useRef<HTMLOutputElement>(null);
   const previous = useRef(new Set<string>());
   useEffect(() => {
-    const finished = reviewable.filter(
+    const finished = announced.filter(
       ({ job }) => !previous.current.has(job.id)
     );
-    previous.current = new Set(reviewable.map(({ job }) => job.id));
+    previous.current = new Set(announced.map(({ job }) => job.id));
     if (output.current !== null && finished.length > 0) {
       output.current.textContent = finished
-        .map(
-          ({ job, count }) => `${jobTitle(job)} finished. ${count} to review.`
+        .map(({ job, count }) =>
+          count > 0
+            ? `${jobTitle(job)} finished. ${count} to review.`
+            : `${jobTitle(job)} finished.`
         )
         .join(" ");
     }
-  }, [reviewable]);
+  }, [announced]);
   return (
     <output ref={output} aria-label="Job completion" className="sr-only" />
   );
@@ -661,7 +664,9 @@ function ProjectSwitcher({
             <strong title={project?.name}>
               {project?.name ?? "No project"}
             </strong>
-            <span title={project?.folder}>
+            <span
+              title={project ? formatPath(project.folder, Infinity) : undefined}
+            >
               {project
                 ? formatPath(project.folder, 22)
                 : "Choose a folder to start"}
@@ -945,7 +950,7 @@ function ProjectTitlebar({
     const latest = await listing.refetch();
     return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
   };
-  const { row, reviewable, reviewCount, activeCount } = projectJobIndicators(
+  const { row, announced, reviewCount, activeCount } = projectJobIndicators(
     listing.data ?? [],
     project,
     setAside
@@ -967,9 +972,12 @@ function ProjectTitlebar({
     <header
       ref={titlebar}
       className="workbench-titlebar"
+      data-inset-window-controls={
+        navigator.userAgent.includes("Macintosh") || undefined
+      }
       data-open-project={workspaceOpen ? "true" : undefined}
     >
-      <JobCompletion key={project?.id} reviewable={reviewable} />
+      <JobCompletion key={project?.id} announced={announced} />
       <PngDrop accepts={enabled} onDrop={importPng} />
       <ProjectSwitcher
         project={project}

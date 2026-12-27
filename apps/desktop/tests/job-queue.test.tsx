@@ -133,6 +133,7 @@ function renderJobs(
   options?: Pick<
     Parameters<typeof JobQueue>[0],
     | "reviewRequest"
+    | "openReference"
     | "generationRecords"
     | "renderCandidateApproval"
     | "renderCandidateTools"
@@ -231,10 +232,12 @@ describe("Job Queue", () => {
         groundRow: 54,
       })),
       playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
+      plays: "loop",
       sheet: "data:image/png;base64,sheet",
       referenceRevisionId: motion.request.referenceRevisionId,
       paletteId: null,
       keyframes: [false, false, false, false],
+      problems: [false, false, false, false],
       appliedResults: [null, null, null, null],
       rejectedResults: [null, null, null, null],
       replacement: null,
@@ -279,6 +282,11 @@ describe("Job Queue", () => {
     await expect(
       within(candidate).findByText("4 source poses · 8 playback cells")
     ).resolves.toBeTruthy();
+    const sheet = within(candidate).getByRole("button", {
+      name: "Source sheet",
+    });
+    sheet.focus();
+    await userEvent.keyboard("{Enter}");
     expect(
       within(candidate).getByRole("img", {
         name: "Source sheet with four cell boundaries",
@@ -296,7 +304,7 @@ describe("Job Queue", () => {
       within(candidate).getByRole("button", { name: "Play clip" })
     ).toBeTruthy();
     const keyframe = within(candidate).getByRole("button", {
-      name: "Keyframe for pose 3",
+      name: "Set as keyframe",
     });
     keyframe.focus();
     await userEvent.keyboard("{Enter}");
@@ -310,8 +318,128 @@ describe("Job Queue", () => {
     });
   });
 
+  it("shows a clip's real steps while drawing and confirms before cancelling", async () => {
+    const revisionId = motion.request.referenceRevisionId;
+    const [slot] = examples.job.slots;
+    const [attempt] = slot?.attempts ?? [];
+    const drawingJob = (cancelRequested: boolean) =>
+      jobSchema.parse({
+        ...examples.job,
+        request: motion.request,
+        verifiedCount: 0,
+        succeededCount: 0,
+        canCancel: true,
+        cancelRequested,
+        slots: [
+          {
+            ...slot,
+            status: "running",
+            attempts: [
+              {
+                ...attempt,
+                candidate: null,
+                terminal: null,
+                artifactInvalid: false,
+              },
+            ],
+          },
+        ],
+      });
+    let job = drawingJob(false);
+    const cancel = vi.fn<JobsClient["cancel"]>(async () => {
+      job = drawingJob(true);
+      return await Promise.resolve(job);
+    });
+    const openReference = vi.fn<(id: string) => void>();
+    renderJobs(
+      { list: async () => await Promise.resolve([job]), cancel },
+      motion.request.projectId,
+      verifiedDiagnosis,
+      emptyEditing,
+      {
+        reviewRequest: { jobId: job.id, mode: "review" },
+        openReference,
+        generationRecords: [
+          {
+            resultId: "44444444-4444-4444-8444-444444444444",
+            sourceId: "44444444-4444-4444-8444-444444444444",
+            imagePath: "assets/knight/revision.png",
+            recordPath: "assets/knight/revision.json",
+            assetName: "Knight",
+            activeRevision: true,
+            approvedRevision: {
+              assetId: "a1111111-1111-4111-8111-111111111111",
+              revisionId,
+              sourceId: "44444444-4444-4444-8444-444444444444",
+              sha256: "a".repeat(64),
+            },
+            revisionResult: {
+              resultId: "44444444-4444-4444-8444-444444444444",
+              sourceId: "44444444-4444-4444-8444-444444444444",
+              imagePath: "assets/knight/revision.png",
+              recordPath: "assets/knight/revision.json",
+              hasAlpha: true,
+              width: 64,
+              height: 64,
+              sha256: "a".repeat(64),
+            },
+          },
+        ],
+      }
+    );
+    const drawing = await screen.findByRole("region", {
+      name: "Drawing the clip",
+    });
+    const steps = within(drawing).getByRole("list", {
+      name: "Clip generation steps",
+    });
+    const shown = () => ({
+      progress: within(drawing)
+        .getByRole("progressbar")
+        .getAttribute("aria-valuenow"),
+      steps: within(steps)
+        .getAllByRole("listitem")
+        .slice(0, 2)
+        .map((item) => [item.textContent, item.getAttribute("aria-current")]),
+    });
+    expect(shown()).toStrictEqual({
+      progress: "1",
+      steps: [
+        ["Sent Knight A-A111/R1 and Walkdone", null],
+        ["Drawing the sprite sheetnow", "step"],
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(openReference).toHaveBeenCalledWith(revisionId);
+
+    fireEvent.click(within(drawing).getByRole("button", { name: "Cancel" }));
+    expect(cancel).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Cancel J-2222",
+      })
+    );
+    await expect(
+      within(drawing).findByRole("progressbar", { name: "Cancelling" })
+    ).resolves.toBeTruthy();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("shows the rejected sheet and explains why it has no playback", async () => {
-    const job = jobSchema.parse({ ...examples.job, request: motion.request });
+    const job = jobSchema.parse({
+      ...examples.job,
+      request: motion.request,
+      canCancel: false,
+      succeededCount: 1,
+      slots: examples.job.slots.map((slot) => ({
+        ...slot,
+        status: "succeeded",
+        attempts: slot.attempts.map((attempt) => ({
+          ...attempt,
+          terminal: "completed",
+        })),
+      })),
+    });
     renderJobs(
       {
         list: async () => await Promise.resolve([job]),

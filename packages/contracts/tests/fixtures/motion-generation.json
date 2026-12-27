@@ -25,6 +25,11 @@
       "pose": 1
     }
   },
+  "markProblem": {
+    "type": "setProblem",
+    "pose": 1,
+    "marked": true
+  },
   "approve": {
     "type": "applyReplacement",
     "result": {

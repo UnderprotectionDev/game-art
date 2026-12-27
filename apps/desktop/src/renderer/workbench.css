@@ -51,6 +51,7 @@ body,
   line-height: 28px;
 }
 .workbench-titlebar {
+  --workbench-titlebar-start: 16px;
   -webkit-app-region: drag;
   height: 52px;
   flex: none;
@@ -58,9 +59,12 @@ body,
   grid-template-columns: minmax(250px, 1fr) auto minmax(100px, 1fr);
   gap: 12px;
   align-items: center;
-  padding: 0 16px 0 80px;
+  padding: 0 16px 0 var(--workbench-titlebar-start);
   background: var(--color-workbench-sidebar);
   border-bottom: 1px solid var(--color-pixel-edge);
+}
+.workbench-titlebar[data-inset-window-controls="true"] {
+  --workbench-titlebar-start: 80px;
 }
 .workbench-titlebar button,
 .workbench-navigation {
@@ -883,7 +887,6 @@ body,
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-left: 80px;
 }
 .workbench-titlebar[data-open-project="true"] .project-switcher {
   flex: 0 1 216px;

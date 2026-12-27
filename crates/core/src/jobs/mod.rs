@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     sync::{Condvar, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use std::{
     path::{Path, PathBuf},
@@ -62,6 +62,14 @@ impl StartJob {
     fn valid_motion_intent(&self) -> bool {
         if let Some(Motion::Replacement(target)) = self.motion
             && (target.pose >= 4 || target.clip_job_id.is_nil() || target.clip_result_id.is_nil())
+        {
+            return false;
+        }
+        if self
+            .motion
+            .as_ref()
+            .and_then(Motion::clip_options)
+            .is_some_and(|options| !options.valid())
         {
             return false;
         }
@@ -178,6 +186,14 @@ pub struct GenerationAttempt {
     pub preparation: Option<Preparation>,
     #[serde(default)]
     pub cleanup_reason: Option<CleanupReason>,
+    /// Unix time in milliseconds. Attempts from before it was recorded have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+}
+
+fn unix_millis() -> Option<u64> {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(elapsed.as_millis()).ok()
 }
 
 impl GenerationAttempt {
@@ -489,12 +505,20 @@ impl AttemptRequest {
             prefix.to_owned()
         };
         let mut prompt = prefix;
-        if let Some(motion) = self.motion {
+        if let Some(motion) = &self.motion {
             prompt.push_str("\n\n");
             if let Motion::Replacement(target) = motion {
                 prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
             } else {
                 prompt.push_str(animations::SHEET_DIRECTION);
+                if motion
+                    .clip_options()
+                    .is_some_and(|options| options.plays == animations::ClipPlays::Once)
+                {
+                    prompt.push_str(" End in a complete final pose for single playback.");
+                } else {
+                    prompt.push_str(" Design the last pose to flow into the first.");
+                }
                 prompt.push(' ');
             }
             prompt.push_str(motion.direction());
@@ -1520,6 +1544,7 @@ impl Jobs {
                 artifact_invalid: false,
                 preparation: None,
                 cleanup_reason: None,
+                started_at: unix_millis(),
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
@@ -1553,7 +1578,7 @@ impl Jobs {
                 slot_id,
                 attempt_id,
                 prompt: job.request.prompt.clone(),
-                motion: job.request.motion,
+                motion: job.request.motion.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

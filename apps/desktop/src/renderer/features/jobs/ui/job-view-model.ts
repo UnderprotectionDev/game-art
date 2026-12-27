@@ -1,4 +1,7 @@
-import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
+import {
+  ASSET_NAME_MAX_LENGTH,
+  motionClipOptions,
+} from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
 import { graphemes } from "../../library/ui/asset-name";
@@ -90,6 +93,10 @@ export function slotNames(slots: Slot[]) {
 }
 
 export function jobTitle(job: GenerationJob) {
+  const clip = motionClipOptions(job.request.motion);
+  if (clip !== undefined) {
+    return clip.name;
+  }
   const [firstPart] = job.request.prompt.split(/\n|[,.](?=\s)/u);
   const title = firstPart?.trim() ?? "";
   return title === "" ? job.request.prompt : title;
@@ -200,7 +207,8 @@ export interface JobCounts {
   cancelled: Slot[];
   approved: Slot[];
   setAside: Slot[];
-  /** Still to review: neither approved nor set aside. */
+  /** Still to review: neither approved nor set aside. Motion results are
+   * decided in their clip's review, never approved here. */
   unapproved: Slot[];
 }
 
@@ -234,7 +242,7 @@ export function jobCounts(
     cancelled: of("cancelled"),
     approved: kept,
     setAside: aside,
-    unapproved: open,
+    unapproved: job.request.motion === undefined ? open : [],
   };
 }
 

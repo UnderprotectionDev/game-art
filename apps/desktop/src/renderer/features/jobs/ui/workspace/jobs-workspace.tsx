@@ -1,4 +1,4 @@
-import { targetSizeSchema } from "@gameartcraft/contracts";
+import { motionReplacement, targetSizeSchema } from "@gameartcraft/contracts";
 import type {
   Candidate,
   GenerationJob,
@@ -8,8 +8,12 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
+import type { ReactNode } from "react";
 
+import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
+import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
+import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   canApprove,
@@ -28,7 +32,7 @@ import type { JobOpenRequest, Slot } from "../job-view-model";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
 import type { ReviewProps } from "./candidate-review";
 import { UsageBanner } from "./job-banner";
-import { FocusHeader, JobDetail, PersistenceAlert } from "./job-detail";
+import { JobBanners, JobDetail, PersistenceAlert } from "./job-detail";
 import type { DetailProps } from "./job-detail";
 import type { StageView } from "./job-stage";
 import { JobsOverview } from "./jobs-overview";
@@ -238,36 +242,96 @@ function requestedMode(
     : "detail";
 }
 
+function isDrawingClip(job: GenerationJob | undefined, slot?: Slot) {
+  if (
+    job === undefined ||
+    !job.canCancel ||
+    job.request.motion === undefined ||
+    motionReplacement(job.request.motion) !== undefined
+  ) {
+    return false;
+  }
+  const status = (slot ?? defaultSlot(job))?.status;
+  return (
+    status === "waiting" ||
+    status === "running" ||
+    status === "candidateAwaitingTurn"
+  );
+}
+
+/** A redraw without a result yet is followed on the frame it belongs to. */
+function isOpenRedraw(job: GenerationJob | undefined, slot?: Slot) {
+  if (job === undefined || !motionReplacement(job.request.motion)) {
+    return false;
+  }
+  const current = slot ?? defaultSlot(job);
+  return current !== undefined && slotCandidate(current) === undefined;
+}
+
+function animationReviewRevision(
+  state: WorkspaceState,
+  job: GenerationJob,
+  slot: Slot
+): string | undefined {
+  return state.mode === "review" &&
+    job.request.motion !== undefined &&
+    (slotCandidate(slot) !== undefined ||
+      isDrawingClip(job, slot) ||
+      isOpenRedraw(job, slot))
+    ? job.request.referenceRevisionId
+    : undefined;
+}
+
+/** A redraw is named after the clip it repairs. */
+function clipTitle(
+  job: GenerationJob,
+  listing: readonly GenerationJob[],
+  records: JobsContext["generationRecords"]
+) {
+  const parentId = motionReplacement(job.request.motion)?.clipJobId;
+  if (parentId === undefined) {
+    return jobTitle(job);
+  }
+  const parent = listing.find(({ id }) => id === parentId);
+  return parent
+    ? jobTitle(parent)
+    : (records?.find(({ clip }) => clip?.jobId === parentId)?.clip?.title ??
+        "Clip");
+}
+
 function CandidateReviewSurface({
   review,
   sourceOnly,
   adjustGrid,
   listing,
+  openDetail,
 }: {
   review: ReviewProps;
   sourceOnly: boolean;
   adjustGrid: boolean;
   listing: GenerationJob[];
+  openDetail: (jobId: string) => void;
 }) {
   const { back, ctx, job, slot } = review;
   const candidate = slotCandidate(slot);
   const { motion } = job.request;
-  const target = typeof motion === "object" ? motion.replacement : undefined;
+  const target = motionReplacement(motion);
   const resultId = target?.clipResultId ?? candidate?.resultId;
   if (motion !== undefined && resultId !== undefined) {
     return (
       <section
-        className="jobs-focus clip-review-focus"
+        className="jobs-focus clip-review-focus clip-workspace"
         aria-label="Clip candidate review"
       >
-        <FocusHeader
-          job={job}
-          meta={target ? "Replacement" : "Clip candidate"}
-          title={job.request.prompt}
-          back={back}
-        />
-        <PersistenceAlert job={job} />
         <ClipReview
+          heading={{
+            title: clipTitle(job, listing, ctx.generationRecords),
+            kind: "new clip",
+            jobLabel: shortJobId(job),
+            back,
+          }}
+          notices={<PersistenceAlert job={job} />}
+          openDetail={openDetail}
           ctx={ctx}
           jobId={target?.clipJobId ?? job.id}
           resultId={resultId}
@@ -285,6 +349,102 @@ function CandidateReviewSurface({
     return <CompareReview {...review} />;
   }
   return <GridReview {...review} adjustGrid={adjustGrid} />;
+}
+
+function PendingClipSurface(detail: DetailProps) {
+  const { ctx, job, slot, back } = detail;
+  return (
+    <section
+      className="jobs-focus clip-review-focus clip-workspace clip-pending"
+      aria-label="Drawing the clip"
+    >
+      <PendingClipReview
+        ctx={ctx}
+        job={job}
+        slot={slot}
+        title={jobTitle(job)}
+        back={back}
+        notices={
+          <>
+            <JobBanners {...detail} />
+            <PersistenceAlert job={job} />
+          </>
+        }
+      />
+    </section>
+  );
+}
+
+function JobSurface({
+  detail,
+  store,
+  viewStore,
+  listing,
+  selectSlot,
+  navigate,
+}: {
+  detail: DetailProps;
+  store: Store<WorkspaceState>;
+  viewStore: Store<StageView>;
+  listing: GenerationJob[] | undefined;
+  selectSlot: (slotId: string, approvalSlotId?: string) => void;
+  navigate: (
+    change: (current: WorkspaceState) => Partial<WorkspaceState>
+  ) => void;
+}) {
+  const { ctx, job, slot } = detail;
+  const { state } = store;
+  if (state.mode !== "review") {
+    return <JobDetail {...detail} viewStore={viewStore} />;
+  }
+  if (isDrawingClip(job, slot)) {
+    return <PendingClipSurface {...detail} />;
+  }
+  if (slotCandidate(slot) === undefined && !isOpenRedraw(job, slot)) {
+    return <JobDetail {...detail} viewStore={viewStore} />;
+  }
+  const target = pixelTarget(job);
+  const review: ReviewProps = {
+    ...detail,
+    review:
+      state.review === "compare" && targetSizeSchema.safeParse(target).success
+        ? "compare"
+        : "single",
+    page: state.page,
+    setPage: (page: number) => {
+      store.setState((current) => ({ ...current, page }));
+    },
+    approval: reviewApproval(
+      store,
+      slot,
+      nextUnapprovedSlot(job, slot, ctx.approved.union(ctx.setAside)),
+      selectSlot
+    ),
+    showDetail: (slotId: string) => {
+      navigate(() => ({
+        slotId,
+        attemptId: undefined,
+        mode: "detail",
+      }));
+    },
+  };
+  return (
+    <CandidateReviewSurface
+      review={review}
+      sourceOnly={target === undefined}
+      adjustGrid={state.review === "grid"}
+      listing={listing ?? []}
+      openDetail={(jobId) => {
+        navigate(() => ({
+          jobId,
+          savedClipResultId: undefined,
+          slotId: null,
+          attemptId: undefined,
+          mode: "detail",
+        }));
+      }}
+    />
+  );
 }
 
 function SavedClipList({
@@ -335,34 +495,87 @@ function SavedClipReview({
   )?.clip;
   return (
     <section
-      className="jobs-focus clip-review-focus"
+      className="jobs-focus clip-review-focus clip-workspace"
       aria-label="Clip candidate review"
     >
-      <header className="jobs-focus-header">
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            className="jobs-breadcrumb"
-            onClick={back}
-          >
-            ‹ Jobs
-          </Button>
-          {clip && <h2>{clip.title}</h2>}
-        </div>
-      </header>
       {clip ? (
         <ClipReview
           ctx={ctx}
           jobId={clip.jobId}
           resultId={resultId}
           listing={listing ?? []}
+          heading={{ title: clip.title, kind: "saved clip", back }}
         />
       ) : (
-        <p role="alert">This saved clip is unavailable.</p>
+        <div className="clip-main">
+          <ClipHeader heading={{ title: "Clip", kind: "saved clip", back }} />
+          <p role="alert">This saved clip is unavailable.</p>
+        </div>
       )}
     </section>
   );
+}
+
+function JobWorkArea({
+  children,
+  rail,
+  ctx,
+  listing,
+  revisionId,
+  selectedJobId,
+  selectedResultId,
+  openJob,
+  openSaved,
+  openMotionComposer,
+  openReference,
+  hidden,
+}: {
+  children: ReactNode;
+  rail: ReactNode;
+  ctx: JobsContext;
+  listing?: GenerationJob[];
+  revisionId?: string;
+  selectedJobId?: string;
+  selectedResultId?: string;
+  openJob: (id: string) => void;
+  openSaved: (id: string) => void;
+  openMotionComposer?: (id: string) => void;
+  openReference?: (id: string) => void;
+  hidden?: boolean;
+}) {
+  return (
+    <div
+      className="jobs-workspace"
+      data-layout={revisionId === undefined ? "detail" : "animation"}
+      hidden={hidden}
+    >
+      {revisionId === undefined ? (
+        rail
+      ) : (
+        <ReviewAnimationRail
+          ctx={ctx}
+          revisionId={revisionId}
+          listing={listing}
+          selectedJobId={selectedJobId}
+          selectedResultId={selectedResultId}
+          openJob={openJob}
+          openSaved={openSaved}
+          openMotionComposer={openMotionComposer}
+          openReference={openReference}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+function savedClipRevision(ctx: JobsContext, id: string) {
+  return ctx.generationRecords?.find(({ resultId }) => resultId === id)?.clip
+    ?.referenceRevisionId;
+}
+
+function clipJobId(job: GenerationJob) {
+  return motionReplacement(job.request.motion)?.clipJobId ?? job.id;
 }
 
 export function JobsWorkspace({
@@ -373,6 +586,8 @@ export function JobsWorkspace({
   projectName,
   reviewRequest,
   openComposer,
+  openMotionComposer,
+  openReference,
   listingState,
 }: {
   active: boolean;
@@ -382,6 +597,8 @@ export function JobsWorkspace({
   projectName: string;
   reviewRequest?: JobOpenRequest;
   openComposer?: () => void;
+  openMotionComposer?: (id: string) => void;
+  openReference?: (id: string) => void;
   listingState: ListingState;
 }) {
   const store = useCreateStore<WorkspaceState>(initialState);
@@ -473,12 +690,13 @@ export function JobsWorkspace({
   const entry = entries.find(({ job }) => job.id === state.jobId);
   const waiting = waitingSummary(entries, usage);
   const openJob = (jobId: string, slotId: string | null = null) => {
+    const job = entries.find((item) => item.job.id === jobId)?.job;
     navigate(() => ({
       jobId,
       savedClipResultId: undefined,
       attemptId: undefined,
       slotId,
-      mode: "detail",
+      mode: isDrawingClip(job) || isOpenRedraw(job) ? "review" : "detail",
       page: 0,
       editor: undefined,
     }));
@@ -489,6 +707,23 @@ export function JobsWorkspace({
       savedClipResultId: undefined,
       slotId: null,
       attemptId: undefined,
+      editor: undefined,
+    }));
+  };
+  const openClipJob = (jobId: string) => {
+    navigate(() => ({
+      jobId,
+      savedClipResultId: undefined,
+      slotId: null,
+      attemptId: undefined,
+      mode: "review",
+      editor: undefined,
+    }));
+  };
+  const openSaved = (resultId: string) => {
+    navigate(() => ({
+      savedClipResultId: resultId,
+      jobId: null,
       editor: undefined,
     }));
   };
@@ -507,17 +742,27 @@ export function JobsWorkspace({
       onOverview={back}
     />
   );
-  if (state.savedClipResultId !== undefined) {
+  const savedResult = state.savedClipResultId;
+  if (savedResult !== undefined) {
     return (
-      <div className="jobs-workspace" data-layout="detail">
-        {rail}
+      <JobWorkArea
+        rail={rail}
+        ctx={ctx}
+        listing={listing}
+        revisionId={savedClipRevision(ctx, savedResult)}
+        selectedResultId={savedResult}
+        openJob={openClipJob}
+        openSaved={openSaved}
+        openMotionComposer={openMotionComposer}
+        openReference={openReference}
+      >
         <SavedClipReview
           ctx={ctx}
-          resultId={state.savedClipResultId}
+          resultId={savedResult}
           listing={listing}
           back={back}
         />
-      </div>
+      </JobWorkArea>
     );
   }
   if (entry === undefined) {
@@ -532,12 +777,7 @@ export function JobsWorkspace({
               </div>
             )}
           <ListingStatus state={listingState} />
-          <SavedClipList
-            records={ctx.generationRecords}
-            open={(resultId) => {
-              navigate(() => ({ savedClipResultId: resultId, jobId: null }));
-            }}
-          />
+          <SavedClipList records={ctx.generationRecords} open={openSaved} />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}
@@ -628,52 +868,30 @@ export function JobsWorkspace({
     openReview,
     back,
   };
-  const target = pixelTarget(job);
-  let surface = <JobDetail {...detail} viewStore={viewStore} />;
-  if (state.mode === "review" && slotCandidate(slot) !== undefined) {
-    const review = {
-      ...detail,
-      review:
-        state.review === "compare" && targetSizeSchema.safeParse(target).success
-          ? ("compare" as const)
-          : ("single" as const),
-      page: state.page,
-      setPage: (page: number) => {
-        store.setState((current) => ({ ...current, page }));
-      },
-      approval: reviewApproval(
-        store,
-        slot,
-        nextUnapprovedSlot(job, slot, ctx.approved.union(ctx.setAside)),
-        selectSlot
-      ),
-      showDetail: (slotId: string) => {
-        navigate(() => ({
-          slotId,
-          attemptId: undefined,
-          mode: "detail",
-        }));
-      },
-    };
-    surface = (
-      <CandidateReviewSurface
-        review={review}
-        sourceOnly={target === undefined}
-        adjustGrid={state.review === "grid"}
-        listing={listing ?? []}
-      />
-    );
-  }
+  const clipRevision = animationReviewRevision(state, job, slot);
   return (
     <>
-      <div
-        className="jobs-workspace"
-        data-layout="detail"
+      <JobWorkArea
+        rail={rail}
+        ctx={ctx}
+        listing={listing}
+        revisionId={clipRevision}
+        selectedJobId={clipJobId(job)}
+        openJob={openClipJob}
+        openSaved={openSaved}
+        openMotionComposer={openMotionComposer}
+        openReference={openReference}
         hidden={editor !== undefined}
       >
-        {rail}
-        {surface}
-      </div>
+        <JobSurface
+          detail={detail}
+          store={store}
+          viewStore={viewStore}
+          listing={listing}
+          selectSlot={selectSlot}
+          navigate={navigate}
+        />
+      </JobWorkArea>
       {editor !== undefined && (
         <JobsEditor
           ctx={ctx}

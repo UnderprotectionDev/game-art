@@ -16,12 +16,45 @@ mod head_core;
 const POSE_SIZE: u32 = 64;
 const FOREGROUND_ALPHA: u8 = 128;
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Motion {
     Walk,
     Custom,
+    Clip(ClipOptions),
     Replacement(ReplacementTarget),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipPreset {
+    Walk,
+    Custom,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipPlays {
+    #[default]
+    Loop,
+    Once,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipOptions {
+    pub preset: ClipPreset,
+    pub name: String,
+    pub frames: u8,
+    pub plays: ClipPlays,
+}
+
+impl ClipOptions {
+    pub(crate) fn valid(&self) -> bool {
+        !self.name.trim().is_empty()
+            && self.name.encode_utf16().count() <= 80
+            && matches!(self.frames, 4 | 6 | 8)
+    }
 }
 
 impl Motion {
@@ -35,12 +68,16 @@ impl Motion {
         transparent_background: true,
     };
 
-    pub(crate) fn direction(self) -> &'static str {
+    pub(crate) fn direction(&self) -> &'static str {
         match self {
-            Self::Walk => {
+            Self::Walk
+            | Self::Clip(ClipOptions {
+                preset: ClipPreset::Walk,
+                ..
+            }) => {
                 "Animate a walk in place. Reading order: left foot forward contact, passing with left leg planted, right foot forward contact, passing with right leg planted."
             }
-            Self::Custom => {
+            Self::Custom | Self::Clip(_) => {
                 "Animate the described motion in four successive phases in reading order. Keep any intended vertical or horizontal movement inside the cells."
             }
             Self::Replacement(_) => {
@@ -48,9 +85,16 @@ impl Motion {
             }
         }
     }
+
+    pub(crate) fn clip_options(&self) -> Option<&ClipOptions> {
+        match self {
+            Self::Clip(options) => Some(options),
+            _ => None,
+        }
+    }
 }
 
-pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap. Keep the attached character's identity, facing direction, palette, proportions and scale. Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell. Design the last pose to flow into the first.";
+pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap. Keep the attached character's identity, facing direction, palette, proportions and scale. Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell.";
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -67,6 +111,12 @@ pub struct ClipPreviewInput {
 pub struct SavedClip {
     pub job_id: Uuid,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plays: Option<ClipPlays>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -105,6 +155,10 @@ pub enum ClipReviewAction {
         pose: usize,
         selected: bool,
     },
+    SetProblem {
+        pose: usize,
+        marked: bool,
+    },
     ApplyReplacement {
         result: ReplacementResult,
         previous_result_id: Uuid,
@@ -135,10 +189,27 @@ pub(crate) struct ApprovedReplacement {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ClipReviewState {
     pub keyframes: [bool; 4],
+    /// Poses the user wants fixed. Absent from reviews saved before marks.
+    #[serde(default, skip_serializing_if = "no_problems")]
+    pub problems: [bool; 4],
     #[serde(default)]
     pub replacements: [Option<ApprovedReplacement>; 4],
     #[serde(default)]
     pub rejected: [Option<ReplacementResult>; 4],
+}
+
+impl ClipReviewState {
+    /// A clip nobody has reviewed yet keeps the keyframes its motion starts with.
+    pub(crate) fn new(clip: &ClipPreview) -> Self {
+        Self {
+            keyframes: clip.keyframes,
+            ..Self::default()
+        }
+    }
+}
+
+fn no_problems(problems: &[bool; 4]) -> bool {
+    !problems.contains(&true)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -163,8 +234,10 @@ pub struct ClipPreview {
     pub sheet: Vec<u8>,
     pub reference_revision_id: Uuid,
     pub palette_id: Option<Uuid>,
-    pub playback_cells: [usize; 8],
+    pub playback_cells: Vec<usize>,
+    pub plays: ClipPlays,
     pub keyframes: [bool; 4],
+    pub problems: [bool; 4],
     pub applied_results: [Option<ReplacementResult>; 4],
     pub rejected_results: [Option<ReplacementResult>; 4],
     pub replacement: Option<ReplacementPreview>,
@@ -242,7 +315,22 @@ pub(crate) fn extract_clip(
         return Err(JobError::ClipSheetInvalid);
     }
 
-    let alignment = (motion == Motion::Walk).then(|| {
+    let options = motion.clip_options();
+    let (playback_cells, plays) = match options {
+        Some(options) if !options.valid() => return Err(JobError::InvalidRequest),
+        Some(options) => (
+            match options.frames {
+                4 => vec![0, 1, 2, 3],
+                6 => vec![0, 0, 1, 2, 2, 3],
+                _ => vec![0, 0, 1, 1, 2, 2, 3, 3],
+            },
+            options.plays,
+        ),
+        None => (vec![0, 0, 1, 1, 2, 2, 3, 3], ClipPlays::Loop),
+    };
+    let walk =
+        motion == Motion::Walk || options.is_some_and(|options| options.preset == ClipPreset::Walk);
+    let alignment = walk.then(|| {
         let mut valid = poses.iter().flatten().map(|(_, placement)| *placement);
         let first = valid.next().expect("validated sheet has poses");
         Placement {
@@ -250,6 +338,9 @@ pub(crate) fn extract_clip(
             ground_row: valid.fold(first.ground_row, |ground, next| ground.max(next.ground_row)),
         }
     });
+
+    // The two contact poses carry a walk; other motions have no known keyframes.
+    let keyframes = [0, 1, 2, 3].map(|pose| walk && pose % 2 == 0 && poses[pose].is_some());
 
     let palette_id = palette.map(|palette| palette.id);
     let reference_palette;
@@ -279,8 +370,10 @@ pub(crate) fn extract_clip(
                 .map_err(|_| JobError::ArtifactUnavailable)?,
             reference_revision_id: reference.identity.revision_id,
             palette_id,
-            playback_cells: [0, 0, 1, 1, 2, 2, 3, 3],
-            keyframes: [false; 4],
+            playback_cells,
+            plays,
+            keyframes,
+            problems: [false; 4],
             applied_results: [None; 4],
             rejected_results: [None; 4],
             replacement: None,

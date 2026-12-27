@@ -3161,7 +3161,7 @@ pub(crate) fn publish_candidate(
                         .map_err(record_error)?;
                 requested_settings.extend(fields);
             }
-            if let Some(motion) = request.motion {
+            if let Some(motion) = &request.motion {
                 requested_settings.insert("motion".into(), serde_json::json!(motion));
             }
             if let Some(direction) = &request.art_direction {
@@ -3847,6 +3847,7 @@ pub(crate) fn recover_candidate(
             != job
                 .request
                 .motion
+                .as_ref()
                 .map(|motion| serde_json::json!(motion))
                 .as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
@@ -3974,8 +3975,6 @@ fn approved_entries_with_media<'a>(
     Ok((records, entries))
 }
 
-/// The entry with the Asset's current name. The approval record keeps the
-/// name it was approved with.
 pub(crate) struct MotionArtifact {
     pub(crate) motion: crate::animations::Motion,
     pub(crate) completed: bool,
@@ -4069,6 +4068,8 @@ impl AiGeneration {
     }
 }
 
+/// The entry with the Asset's current name. The approval record keeps the
+/// name it was approved with.
 fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntry {
     let mut entry = record_entry(record);
     if let Some(revision) = &entry.approved_revision
@@ -4091,14 +4092,23 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         result_id: record.result_id,
         clip: record.generation.as_ref().and_then(|ai| {
             let motion = ai.completed_motion()?;
+            let options = motion.clip_options().filter(|options| options.valid());
             (record.asset_id.is_none()
                 && matches!(
-                    motion,
-                    crate::animations::Motion::Walk | crate::animations::Motion::Custom
+                    &motion,
+                    crate::animations::Motion::Walk
+                        | crate::animations::Motion::Custom
+                        | crate::animations::Motion::Clip(_)
                 ))
             .then(|| crate::animations::SavedClip {
                 job_id: ai.job_id,
-                title: ai.prompt.clone(),
+                title: options.map_or_else(|| ai.prompt.clone(), |options| options.name.clone()),
+                reference_revision_id: ai
+                    .references
+                    .first()
+                    .and_then(|reference| reference.revision_id),
+                frames: options.map(|options| options.frames),
+                plays: options.map(|options| options.plays),
             })
         }),
         source_id: record.source_id,

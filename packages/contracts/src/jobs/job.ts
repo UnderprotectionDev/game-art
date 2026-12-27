@@ -165,6 +165,8 @@ const attemptSchema = z.strictObject({
     ])
     .optional(),
   cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
+  /** Unix time in milliseconds; missing on attempts from older versions. */
+  startedAt: z.number().int().positive().optional(),
 });
 const slotSchema = z.strictObject({
   id: z.uuid(),

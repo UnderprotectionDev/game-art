@@ -99,6 +99,7 @@ impl CandidatePreview {
         self.while_open(|| {
             let (state, rendering) = self.clip_review_state()?;
             let mut source = self.extract_clip(rendering)?;
+            let state = state.unwrap_or_else(|| ClipReviewState::new(&source.clip));
             self.apply_clip_state(&mut source, &state)?;
             if let Some(result) = replacement {
                 source.clip.replacement = Some(self.replacement(&source, result)?);
@@ -114,8 +115,9 @@ impl CandidatePreview {
                 .clip_review
                 .lock()
                 .map_err(|_| JobError::ArtifactUnavailable)?;
-            let (mut state, rendering) = self.clip_review_state()?;
+            let (state, rendering) = self.clip_review_state()?;
             let mut source = self.extract_clip(rendering)?;
+            let mut state = state.unwrap_or_else(|| ClipReviewState::new(&source.clip));
             match action {
                 ClipReviewAction::SetKeyframe { pose, selected } => {
                     if !source.clip.poses.get(pose).is_some_and(Option::is_some)
@@ -127,6 +129,12 @@ impl CandidatePreview {
                         .keyframes
                         .get_mut(pose)
                         .ok_or(JobError::InvalidRequest)? = selected;
+                }
+                ClipReviewAction::SetProblem { pose, marked } => {
+                    *state
+                        .problems
+                        .get_mut(pose)
+                        .ok_or(JobError::InvalidRequest)? = marked;
                 }
                 ClipReviewAction::ApplyReplacement {
                     result,
@@ -153,6 +161,8 @@ impl CandidatePreview {
                         self.ensure_current_candidate(result, replacement.pose)?;
                     }
                     *current = Some(reviewed);
+                    // An approved replacement is the fix the mark asked for.
+                    state.problems[replacement.pose] = false;
                 }
                 ClipReviewAction::RejectReplacement { result } => {
                     let (target, _) = self.replacement_candidate(&source, result)?;
@@ -167,6 +177,8 @@ impl CandidatePreview {
                         return Err(JobError::InvalidRequest);
                     }
                     *rejected = Some(result);
+                    // Keeping the current pose settles the mark as well.
+                    state.problems[target.pose] = false;
                 }
             }
             self.apply_clip_state(&mut source, &state)?;
@@ -176,7 +188,7 @@ impl CandidatePreview {
         })
     }
 
-    fn clip_review_state(&self) -> Result<(ClipReviewState, ClipRendering), JobError> {
+    fn clip_review_state(&self) -> Result<(Option<ClipReviewState>, ClipRendering), JobError> {
         project_files::read_clip_review(&self.project.project.folder, self.result_id)
             .map_err(|_| JobError::ArtifactUnavailable)
     }
@@ -222,6 +234,7 @@ impl CandidatePreview {
             }
         }
         source.clip.keyframes = state.keyframes;
+        source.clip.problems = state.problems;
         source.clip.rejected_results = state.rejected;
         Ok(())
     }
@@ -280,8 +293,8 @@ impl CandidatePreview {
         if !artifact.completed {
             self.verified_candidate()?;
         }
-        let motion = match artifact.motion {
-            motion @ (Motion::Walk | Motion::Custom) => motion,
+        let motion = match &artifact.motion {
+            motion @ (Motion::Walk | Motion::Custom | Motion::Clip(_)) => motion.clone(),
             _ => return Err(JobError::InvalidRequest),
         };
         let expected = &artifact.reference;

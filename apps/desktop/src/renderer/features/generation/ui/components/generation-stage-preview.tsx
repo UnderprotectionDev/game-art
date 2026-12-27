@@ -36,7 +36,7 @@ export const mattes = [
 ];
 
 export function useCandidateImage(
-  jobs: Jobs,
+  jobs: Pick<Jobs, "preview">,
   projectId: string,
   jobId: string,
   candidate: Candidate | undefined,

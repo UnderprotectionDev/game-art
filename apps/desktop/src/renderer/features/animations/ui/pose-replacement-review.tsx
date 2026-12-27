@@ -1,5 +1,6 @@
 import {
   motionSettings,
+  motionReplacement,
   PROMPT_MAX_UTF16_UNITS,
   startJobInputSchema,
 } from "@gameartcraft/contracts";
@@ -12,32 +13,162 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
+import { Progress } from "@gameartcraft/ui/components/progress";
+import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 
-import { jobErrorMessage } from "../../jobs/ui/job-queries";
-import { latestAttempt, slotCandidate } from "../../jobs/ui/job-view-model";
-import { RetrySlotAction } from "../../jobs/ui/retry-slot";
+import { CancelJob } from "../../jobs/ui/cancel-job";
+import { jobErrorMessage, jobRejected } from "../../jobs/ui/job-queries";
+import {
+  latestAttempt,
+  shortJobId,
+  slotCandidate,
+  slotErrorLabel,
+} from "../../jobs/ui/job-view-model";
+import { useRetrySlot } from "../../jobs/ui/retry-slot";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { clockTime, jobStartedAt, useElapsed } from "./clip-clock";
+import { poseLabel, redrawFailed, redrawUnresolved } from "./clip-frame-state";
+import type { ClipIdentity, PoseState } from "./clip-frame-state";
+import type { ClipStageComparison, InspectorControls } from "./clip-player";
+import {
+  FixSteps,
+  InspectorFooter,
+  InspectorHeading,
+  ProblemCard,
+  ProblemStepper,
+  RedrawContext,
+} from "./frame-inspector";
+import type { ClipReferenceView } from "./frame-inspector";
 
-type EditReview = (action: ClipReviewEditInput["action"]) => void;
-type ClipIdentity = Omit<ClipPreviewInput, "replacement">;
+type EditReview = (action: ClipReviewEditInput["action"]) => Promise<unknown>;
 type ReplacementResult = NonNullable<ClipPreviewInput["replacement"]>;
 
-function ReplacementRequest({
-  ctx,
-  clip,
-  identity,
-  poseIndex,
-}: {
-  ctx: JobsContext;
+/** Everything a pose's inspector reads, whichever state the pose is in. */
+export interface PoseInspection {
   clip: ClipPreview;
+  ctx: JobsContext;
   identity: ClipIdentity;
-  poseIndex: number;
+  reference: ClipReferenceView;
+  states: readonly PoseState[];
+  pose: number;
+  controls: InspectorControls;
+  editPending: boolean;
+  editReview: EditReview;
+  /** Opens a redraw's own Job details. */
+  openDetail?: (jobId: string) => void;
+}
+
+function JobLink({
+  job,
+  openDetail,
+}: {
+  job: GenerationJob;
+  openDetail?: (jobId: string) => void;
 }) {
-  const promptId = useId();
+  return openDetail === undefined ? (
+    <span className="clip-job-id">{shortJobId(job)}</span>
+  ) : (
+    <Button
+      type="button"
+      variant="ghost"
+      className="clip-header-link"
+      aria-label={`Job details ${shortJobId(job)}`}
+      onClick={() => {
+        openDetail(job.id);
+      }}
+    >
+      {shortJobId(job)}
+    </Button>
+  );
+}
+
+function ReplacementStage({
+  before,
+  proposed,
+  showCurrent,
+  setShowCurrent,
+  comparison,
+  label,
+}: {
+  before: ClipPreview["poses"][number];
+  proposed: NonNullable<ClipPreview["poses"][number]>;
+  showCurrent: boolean;
+  setShowCurrent: (value: boolean) => void;
+  comparison: ClipStageComparison;
+  label: string;
+}) {
+  const frame = showCurrent ? before : proposed;
+  return (
+    <>
+      {comparison.active && (
+        <figure
+          className="clip-preview-pose clip-comparison-pose"
+          data-state={showCurrent ? "ready" : "new"}
+        >
+          {frame ? (
+            <img
+              alt={showCurrent ? "Original on stage" : "Replacement on stage"}
+              src={frame.png}
+            />
+          ) : (
+            <p>Missing source pose</p>
+          )}
+          {!showCurrent && <figcaption>{label}′</figcaption>}
+        </figure>
+      )}
+      <fieldset
+        className="clip-stage-tabs clip-comparison-controls"
+        aria-label="Compare on stage"
+      >
+        <Button
+          type="button"
+          size="compact"
+          variant="ghost"
+          aria-pressed={!showCurrent}
+          onClick={() => {
+            setShowCurrent(false);
+          }}
+        >
+          New {label}′
+        </Button>
+        <Button
+          type="button"
+          size="compact"
+          variant="ghost"
+          aria-pressed={showCurrent}
+          onClick={() => {
+            setShowCurrent(true);
+          }}
+        >
+          Old {label}
+        </Button>
+        <Button
+          type="button"
+          size="compact"
+          variant="ghost"
+          aria-pressed={comparison.checker}
+          onClick={() => {
+            comparison.toggleChecker();
+          }}
+        >
+          Checker
+        </Button>
+      </fieldset>
+    </>
+  );
+}
+
+function useRedraw(
+  { ctx, clip, identity, pose, editReview }: PoseInspection,
+  initialPrompt: string,
+  onSubmit: () => void
+) {
   const queries = useQueryClient();
   const listKey = ctx.jobs.list.queryKey({
     input: { projectId: ctx.projectId },
@@ -51,41 +182,128 @@ function ReplacementRequest({
       },
     })
   );
+  // Only an unconfirmed request keeps its text and identity for the next try.
+  const unconfirmed =
+    start.isError && !jobRejected(start.error) ? start.variables : undefined;
+  const submit = async (value: string) => {
+    const prompt = value.trim();
+    if (
+      !ctx.canGenerate ||
+      start.isPending ||
+      (unconfirmed !== undefined && unconfirmed.prompt !== prompt)
+    ) {
+      return;
+    }
+    const parsed = startJobInputSchema.safeParse({
+      projectId: ctx.projectId,
+      requestId: unconfirmed?.requestId ?? crypto.randomUUID(),
+      candidateCount: 1,
+      settings: motionSettings,
+      referenceRevisionId: clip.referenceRevisionId,
+      paletteId: clip.paletteId ?? undefined,
+      motion: {
+        replacement: {
+          clipJobId: identity.jobId,
+          clipResultId: identity.resultId,
+          pose,
+        },
+      },
+      prompt,
+    });
+    if (!parsed.success) {
+      return;
+    }
+    onSubmit();
+    try {
+      // The mark keeps the pose open until the user decides on the result.
+      if (clip.poses[pose] !== null && !clip.problems[pose]) {
+        await editReview({ type: "setProblem", pose, marked: true });
+      }
+      await start.mutateAsync(parsed.data);
+    } catch {
+      // Both mutations show their own error.
+    }
+  };
   const form = useForm({
-    defaultValues: { prompt: "" },
+    defaultValues: {
+      fix: "redraw" as "redraw" | "decide",
+      prompt: initialPrompt,
+    },
     onSubmit: async ({ value }) => {
-      const prompt = value.prompt.trim();
-      if (
-        !ctx.canGenerate ||
-        start.isPending ||
-        (start.isError && start.variables?.prompt !== prompt)
-      ) {
+      if (value.fix === "redraw") {
+        await submit(value.prompt);
         return;
       }
-      const parsed = startJobInputSchema.safeParse({
-        projectId: ctx.projectId,
-        requestId:
-          start.isError && start.variables !== undefined
-            ? start.variables.requestId
-            : crypto.randomUUID(),
-        candidateCount: 1,
-        settings: motionSettings,
-        referenceRevisionId: clip.referenceRevisionId,
-        paletteId: clip.paletteId ?? undefined,
-        motion: {
-          replacement: {
-            clipJobId: identity.jobId,
-            clipResultId: identity.resultId,
-            pose: poseIndex,
-          },
-        },
-        prompt,
-      });
-      if (parsed.success) {
-        await start.mutateAsync(parsed.data).catch(() => null);
-      }
+      await editReview({
+        type: "setProblem",
+        pose,
+        marked: !clip.problems[pose],
+      }).catch(() => null);
+      form.setFieldValue("fix", "redraw");
     },
   });
+  return { form, start, unconfirmed: unconfirmed !== undefined };
+}
+
+function FixOption({
+  name,
+  title,
+  detail,
+  selected,
+  disabled,
+  select,
+  children,
+}: {
+  name: string;
+  title: string;
+  detail?: string;
+  selected: boolean;
+  disabled?: boolean;
+  select?: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="clip-fix-option" data-selected={selected}>
+      <label>
+        <input
+          type="radio"
+          name={name}
+          checked={selected}
+          disabled={disabled}
+          onChange={select}
+        />
+        <span>{title}</span>
+        {detail !== undefined && <small>{detail}</small>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** Choose how to fix one pose. A pose without a problem offers the same
+ * redraw and can be marked for later. */
+function FixOptions({
+  inspection,
+  initialPrompt,
+  onSubmit,
+}: {
+  inspection: PoseInspection;
+  initialPrompt: string;
+  onSubmit: () => void;
+}) {
+  const { clip, ctx, states, pose, reference, editPending } = inspection;
+  const id = useId();
+  const label = poseLabel(clip.playbackCells, pose);
+  const { form, start, unconfirmed } = useRedraw(
+    inspection,
+    initialPrompt,
+    onSubmit
+  );
+  const marked = clip.problems[pose] ?? false;
+  const missing = clip.poses[pose] === null;
+  const decideLabel = marked
+    ? `Keep ${label} as it is`
+    : `Mark ${label} as a problem`;
   return (
     <form
       className="clip-pose-form"
@@ -94,50 +312,294 @@ function ReplacementRequest({
         void form.handleSubmit();
       }}
     >
-      <form.Field name="prompt">
+      <form.Field name="fix">
         {(field) => (
-          <>
-            <label htmlFor={promptId}>
-              Description for pose {poseIndex + 1}
-            </label>
-            <Textarea
-              id={promptId}
-              maxLength={PROMPT_MAX_UTF16_UNITS}
-              value={field.state.value}
-              disabled={start.isPending || start.isError}
-              onChange={(event) => {
-                field.handleChange(event.target.value);
+          <fieldset className="clip-fix-options">
+            <legend>
+              {marked || missing
+                ? `How do you want to fix ${label}?`
+                : `Something wrong with ${label}?`}
+            </legend>
+            <FixOption
+              name={id}
+              title={`Redraw only ${label} with AI`}
+              detail="1 request"
+              selected={field.state.value === "redraw"}
+              disabled={start.isPending}
+              select={() => {
+                field.handleChange("redraw");
               }}
-              onBlur={field.handleBlur}
-              size="compact"
+            >
+              {field.state.value === "redraw" && (
+                <>
+                  <RedrawContext
+                    clip={clip}
+                    pose={pose}
+                    label={label}
+                    reference={reference}
+                    heading={`The AI sees ${reference.revision ?? "the reference"} and your text`}
+                  />
+                  <form.Field name="prompt">
+                    {(prompt) => (
+                      <div className="clip-fix-prompt">
+                        <Textarea
+                          aria-label={`Description for ${label}`}
+                          placeholder={`Describe how ${label} should look…`}
+                          maxLength={PROMPT_MAX_UTF16_UNITS}
+                          value={prompt.state.value}
+                          disabled={start.isPending || unconfirmed}
+                          onChange={(event) => {
+                            prompt.handleChange(event.target.value);
+                          }}
+                          onBlur={prompt.handleBlur}
+                          size="compact"
+                        />
+                        <small>
+                          {initialPrompt === ""
+                            ? "Say what this frame should show"
+                            : "Filled from the last try · edit if you like"}
+                        </small>
+                      </div>
+                    )}
+                  </form.Field>
+                </>
+              )}
+            </FixOption>
+            <FixOption
+              name={id}
+              title={`Repaint ${label} by hand`}
+              detail="later"
+              selected={false}
+              disabled
             />
-          </>
+            {!missing && states[pose]?.kind !== "new" && (
+              <FixOption
+                name={id}
+                title={decideLabel}
+                selected={field.state.value === "decide"}
+                disabled={start.isPending || unconfirmed}
+                select={() => {
+                  field.handleChange("decide");
+                }}
+              />
+            )}
+          </fieldset>
         )}
       </form.Field>
-      <form.Subscribe
-        selector={(state) => state.values.prompt.trim().length > 0}
+      <InspectorFooter clip={clip} states={states} pose={pose}>
+        {start.isError && (
+          <p role="alert">
+            {jobErrorMessage(
+              start.error,
+              "Could not confirm submission. Confirm the same pose request to check its status."
+            )}
+          </p>
+        )}
+        {!ctx.canGenerate && (
+          <p>AI is not available. You can still mark or keep frames.</p>
+        )}
+        <form.Subscribe selector={(state) => state.values}>
+          {({ fix, prompt }) =>
+            fix === "decide" ? (
+              <Button type="submit" disabled={editPending}>
+                {decideLabel}
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                disabled={
+                  !ctx.canGenerate ||
+                  prompt.trim() === "" ||
+                  start.isPending ||
+                  editPending
+                }
+              >
+                {unconfirmed
+                  ? "Confirm pose request"
+                  : `Redraw ${label} · 1 AI request`}
+              </Button>
+            )
+          }
+        </form.Subscribe>
+        {start.isPending && <output>Submitting one pose request…</output>}
+      </InspectorFooter>
+    </form>
+  );
+}
+
+function RedrawProgress({
+  inspection,
+  job,
+}: {
+  inspection: PoseInspection;
+  job: GenerationJob;
+}) {
+  const { clip, ctx, states, pose, reference, openDetail } = inspection;
+  const label = poseLabel(clip.playbackCells, pose);
+  const drawing = states[pose]?.kind === "drawing";
+  const startedAt = drawing ? jobStartedAt(job) : undefined;
+  const elapsed = useElapsed(startedAt);
+  let title = drawing ? `Drawing ${label}` : `${label} is waiting to be sent`;
+  if (job.cancelRequested) {
+    title = `Cancelling the redraw of ${label}`;
+  }
+  return (
+    <>
+      <FixSteps
+        steps={[
+          { label: "AI redraw chosen", tone: "done" },
+          { label: drawing ? "Drawing" : "Waiting", tone: "current" },
+        ]}
+      />
+      <div className="clip-redraw-card" data-tone="info">
+        <div>
+          <Spinner aria-hidden="true" />
+          <div>
+            <output>{title}</output>
+            <p>
+              <JobLink job={job} openDetail={openDetail} /> · Codex · 1 AI
+              request
+            </p>
+          </div>
+        </div>
+        <Progress aria-label={title} value={drawing ? 1 : 0} max={2} />
+        {elapsed !== undefined && startedAt !== undefined && (
+          <p className="clip-job-position">
+            <span>{elapsed}</span>
+            <span>started {clockTime(startedAt)}</span>
+          </p>
+        )}
+        <blockquote>“{job.request.prompt}”</blockquote>
+      </div>
+      <RedrawContext
+        clip={clip}
+        pose={pose}
+        label={label}
+        reference={reference}
+        heading={`Sent to the AI: ${reference.revision ?? "the reference"} and your text`}
+      />
+      <InspectorFooter
+        clip={clip}
+        states={states}
+        pose={pose}
+        note={`You can keep working. ${label}′ appears in the strip when it is ready.`}
       >
-        {(hasPrompt) => (
+        <CancelJob
+          jobs={ctx.jobs}
+          projectId={ctx.projectId}
+          job={job}
+          label="Cancel redraw"
+          variant="quiet"
+        />
+      </InspectorFooter>
+    </>
+  );
+}
+
+function RedrawFailure({
+  inspection,
+  job,
+  edit,
+}: {
+  inspection: PoseInspection;
+  job: GenerationJob;
+  edit: () => void;
+}) {
+  const {
+    clip,
+    ctx,
+    states,
+    pose,
+    reference,
+    editPending,
+    editReview,
+    openDetail,
+  } = inspection;
+  const { retry, error } = useRetrySlot(ctx.jobs, ctx.projectId);
+  const label = poseLabel(clip.playbackCells, pose);
+  const [slot] = job.slots;
+  const attempt = latestAttempt(slot);
+  const unresolved = redrawUnresolved(job);
+  return (
+    <>
+      <FixSteps
+        steps={[
+          { label: "AI redraw chosen", tone: "done" },
+          { label: "Redraw failed", tone: "failed" },
+        ]}
+      />
+      <div className="clip-redraw-card" data-tone="danger">
+        <div>
+          <span className="clip-alert-mark" aria-hidden="true">
+            !
+          </span>
+          <div>
+            <output>{label} was not redrawn</output>
+            <p>
+              <JobLink job={job} openDetail={openDetail} />
+              {!unresolved && ` · ${slotErrorLabel(slot)}`}
+            </p>
+          </div>
+        </div>
+        <p>
+          {unresolved
+            ? "Codex stopped before confirming a result. The earlier request may have been counted. Trying again sends a new one."
+            : "Codex did not return a usable frame."}{" "}
+          {clip.poses[pose]
+            ? `The old ${label} is still in the clip and nothing else changed.`
+            : "Nothing in the clip changed."}
+        </p>
+        <blockquote>“{job.request.prompt}”</blockquote>
+      </div>
+      <RedrawContext
+        clip={clip}
+        pose={pose}
+        label={label}
+        reference={reference}
+        heading={`Sent to the AI: ${reference.revision ?? "the reference"} and your text`}
+      />
+      <InspectorFooter clip={clip} states={states} pose={pose}>
+        {retry.isError && <p role="alert">{error}</p>}
+        {slot.retryEligible && attempt !== undefined && (
           <Button
-            type="submit"
-            disabled={!ctx.canGenerate || !hasPrompt || start.isPending}
+            type="button"
+            disabled={!ctx.canGenerate || retry.isPending}
+            onClick={() => {
+              retry.mutate({
+                projectId: ctx.projectId,
+                jobId: job.id,
+                slotId: slot.id,
+                attemptId: attempt.id,
+              });
+            }}
           >
-            {start.isError
-              ? "Confirm pose request"
-              : `Regenerate pose ${poseIndex + 1}`}
+            {retry.isPending ? "Requesting retry…" : "Try again · 1 AI request"}
           </Button>
         )}
-      </form.Subscribe>
-      {start.isPending && <output>Submitting one pose request…</output>}
-      {start.isError && (
-        <p role="alert">
-          {jobErrorMessage(
-            start.error,
-            "Could not confirm submission. Confirm the same pose request to check its status."
-          )}
-        </p>
-      )}
-    </form>
+        {!unresolved && (
+          <Button type="button" variant="quiet" size="compact" onClick={edit}>
+            Edit description
+          </Button>
+        )}
+        {clip.problems[pose] && (
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            disabled={editPending}
+            onClick={() => {
+              void editReview({
+                type: "setProblem",
+                pose,
+                marked: false,
+              }).catch(() => null);
+            }}
+          >
+            Keep {label} as it is
+          </Button>
+        )}
+      </InspectorFooter>
+    </>
   );
 }
 
@@ -148,38 +610,45 @@ const headChoices = [
 ] as const;
 
 function CompareReplacement({
+  inspection,
+  job,
   before,
   replacement,
   result,
   previousResultId,
-  editPending,
-  editReview,
   readOnly,
+  edit,
 }: {
+  inspection: PoseInspection;
+  job: GenerationJob;
   before: ClipPreview["poses"][number];
   replacement: NonNullable<ClipPreview["replacement"]>;
   result: ReplacementResult;
   previousResultId: string;
-  editPending: boolean;
-  editReview: EditReview;
   readOnly: boolean;
+  edit?: () => void;
 }) {
+  const { clip, ctx, states, pose, controls, reference } = inspection;
+  const { editPending, editReview } = inspection;
+  const { comparison } = controls;
+  const label = poseLabel(clip.playbackCells, pose);
+  const [showCurrent, setShowCurrent] = useState(false);
   const form = useForm({
     defaultValues: {
       choice: "generated" as ReplacementChoice,
       identity: false,
       pose: false,
     },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       if (value.identity && value.pose && !editPending) {
-        editReview({
+        await editReview({
           type: "applyReplacement",
           result,
           previousResultId,
           choice: value.choice,
           identityApproved: true,
           poseApproved: true,
-        });
+        }).catch(() => null);
       }
     },
   });
@@ -194,18 +663,14 @@ function CompareReplacement({
       frame: replacement.headCore?.[option.field] ?? undefined,
     })),
   ];
-  const reject = (
-    <Button
-      type="button"
-      variant="secondary"
-      disabled={editPending}
-      onClick={() => {
-        editReview({ type: "rejectReplacement", result });
-      }}
-    >
-      Keep current pose
-    </Button>
-  );
+  const approvals = [
+    { name: "pose", title: "Motion", label: "Approve motion pose" },
+    {
+      name: "identity",
+      title: "Identity",
+      label: "Approve character identity",
+    },
+  ] as const;
   return (
     <form
       className="clip-pose-form"
@@ -221,6 +686,19 @@ function CompareReplacement({
           );
           return (
             <>
+              {comparison &&
+                selected?.frame &&
+                createPortal(
+                  <ReplacementStage
+                    before={before}
+                    proposed={selected.frame}
+                    showCurrent={showCurrent}
+                    setShowCurrent={setShowCurrent}
+                    comparison={comparison}
+                    label={label}
+                  />,
+                  comparison.target
+                )}
               <div className="clip-loop-pair">
                 <figure>
                   {before ? (
@@ -228,11 +706,11 @@ function CompareReplacement({
                   ) : (
                     <p>Missing source pose</p>
                   )}
-                  <figcaption>Current pose</figcaption>
+                  <figcaption>{label} · before</figcaption>
                 </figure>
-                <figure>
+                <figure data-new>
                   <img alt="Proposed pose" src={selected?.frame?.png} />
-                  <figcaption>{selected?.label}</figcaption>
+                  <figcaption>{label}′ · new</figcaption>
                 </figure>
               </div>
               {replacement.headCore && (
@@ -243,6 +721,7 @@ function CompareReplacement({
                       key={option.type}
                       type="button"
                       variant="secondary"
+                      size="compact"
                       aria-pressed={field.state.value === option.type}
                       disabled={option.frame === undefined || editPending}
                       onClick={() => {
@@ -261,50 +740,78 @@ function CompareReplacement({
           );
         }}
       </form.Field>
+      <div className="clip-redraw-prompt">
+        <p>
+          <strong>Description for {label}</strong>
+          {reference.revision !== undefined && (
+            <span>ref {reference.revision}</span>
+          )}
+        </p>
+        <blockquote>{job.request.prompt}</blockquote>
+      </div>
       {!readOnly && (
         <>
-          <form.Field name="identity">
-            {(field) => (
-              <label className="clip-approval-check">
-                <Checkbox
-                  name={field.name}
-                  checked={field.state.value}
-                  disabled={editPending}
-                  onCheckedChange={(checked) => {
-                    field.handleChange(checked);
-                  }}
-                />
-                Approve character identity
-              </label>
-            )}
-          </form.Field>
-          <form.Field name="pose">
-            {(field) => (
-              <label className="clip-approval-check">
-                <Checkbox
-                  name={field.name}
-                  checked={field.state.value}
-                  disabled={editPending}
-                  onCheckedChange={(checked) => {
-                    field.handleChange(checked);
-                  }}
-                />
-                Approve motion pose
-              </label>
-            )}
-          </form.Field>
-          <div className="clip-head-core">
+          <div className="clip-approvals">
+            {approvals.map((approval) => (
+              <form.Field key={approval.name} name={approval.name}>
+                {(field) => (
+                  <label>
+                    <span aria-hidden="true">{approval.title}</span>
+                    <Checkbox
+                      name={field.name}
+                      aria-label={approval.label}
+                      checked={field.state.value}
+                      disabled={editPending}
+                      onCheckedChange={(checked) => {
+                        field.handleChange(checked);
+                      }}
+                    />
+                    <span>{approval.label}</span>
+                  </label>
+                )}
+              </form.Field>
+            ))}
+          </div>
+          <InspectorFooter
+            clip={clip}
+            states={states}
+            pose={pose}
+            note={`Only ${label} changes.`}
+          >
             <form.Subscribe
               selector={(state) => state.values.identity && state.values.pose}
             >
               {(approved) => (
                 <Button type="submit" disabled={!approved || editPending}>
-                  Apply replacement
+                  Accept {label}′
                 </Button>
               )}
             </form.Subscribe>
-            {reject}
-          </div>
+            <div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                disabled={editPending}
+                onClick={() => {
+                  void editReview({ type: "rejectReplacement", result }).catch(
+                    () => null
+                  );
+                }}
+              >
+                Keep old {label}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                disabled={editPending || !ctx.canGenerate}
+                onClick={edit}
+              >
+                Edit and retry
+              </Button>
+            </div>
+          </InspectorFooter>
         </>
       )}
     </form>
@@ -312,22 +819,20 @@ function CompareReplacement({
 }
 
 function PendingReplacement({
-  ctx,
-  identity,
-  poseIndex,
+  inspection,
+  job,
   result,
-  editPending,
-  editReview,
   readOnly,
+  edit,
 }: {
-  ctx: JobsContext;
-  identity: ClipIdentity;
-  poseIndex: number;
+  inspection: PoseInspection;
+  job: GenerationJob;
   result: ReplacementResult;
-  editPending: boolean;
-  editReview: EditReview;
   readOnly: boolean;
+  edit?: () => void;
 }) {
+  const { clip, ctx, identity, pose, editPending, editReview } = inspection;
+  const label = poseLabel(clip.playbackCells, pose);
   const review = useQuery(
     ctx.jobs.clipPreview.queryOptions({
       input: { ...identity, replacement: result },
@@ -335,193 +840,297 @@ function PendingReplacement({
       retry: false,
     })
   );
-  if (review.isError) {
-    return (
-      <>
-        <p role="alert">
-          {jobErrorMessage(review.error, "Could not preview the replacement.")}
-        </p>
-        {!readOnly && (
-          <div>
+  const replacement = review.data?.replacement;
+  return (
+    <>
+      {readOnly ? (
+        <output>Earlier redraw of {label}.</output>
+      ) : (
+        <FixSteps
+          steps={[
+            { label: "Redrawn by AI", tone: "done" },
+            { label: "Check the new frame", tone: "current" },
+          ]}
+        />
+      )}
+      {review.isError && (
+        <>
+          <p role="alert">
+            {jobErrorMessage(
+              review.error,
+              "Could not preview the replacement."
+            )}
+          </p>
+          {!readOnly && (
             <Button
               type="button"
               variant="secondary"
               disabled={editPending}
               onClick={() => {
-                editReview({ type: "rejectReplacement", result });
+                void editReview({ type: "rejectReplacement", result }).catch(
+                  () => null
+                );
               }}
             >
-              Keep current pose
+              Keep old {label}
             </Button>
-          </div>
-        )}
-      </>
-    );
-  }
-  const before = review.data?.poses[poseIndex] ?? null;
-  const replacement = review.data?.replacement;
-  if (!replacement) {
-    return <output>Preparing replacement preview…</output>;
-  }
-  return (
-    <CompareReplacement
+          )}
+        </>
+      )}
+      {!review.isError && !replacement && (
+        <output>Preparing replacement preview…</output>
+      )}
+      {!review.isError && replacement && (
+        <CompareReplacement
+          key={result.resultId}
+          inspection={inspection}
+          job={job}
+          before={review.data?.poses[pose] ?? null}
+          replacement={replacement}
+          result={result}
+          previousResultId={
+            review.data?.appliedResults[pose]?.resultId ?? identity.resultId
+          }
+          readOnly={readOnly}
+          edit={edit}
+        />
+      )}
+    </>
+  );
+}
+
+function KeyframeToggle({
+  clip,
+  pose,
+  editPending,
+  editReview,
+}: PoseInspection) {
+  const selected = clip.keyframes[pose] ?? false;
+  return clip.poses[pose] ? (
+    <Button
+      type="button"
+      variant="ghost"
+      className="clip-keyframe"
+      aria-pressed={selected}
+      disabled={editPending}
+      onClick={() => {
+        void editReview({
+          type: "setKeyframe",
+          pose,
+          selected: !selected,
+        }).catch(() => null);
+      }}
+    >
+      <span aria-hidden="true">{selected ? "◆" : "◇"}</span> Set as keyframe
+    </Button>
+  ) : null;
+}
+
+/** The finished pose a redraw offers. */
+export function resultOf(job: GenerationJob): ReplacementResult | undefined {
+  const [slot] = job.slots;
+  const candidate =
+    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
+  return candidate && { jobId: job.id, resultId: candidate.resultId };
+}
+
+/** An earlier redraw stays readable but can no longer change the clip. */
+function EarlierRedraw({
+  inspection,
+  job,
+}: {
+  inspection: PoseInspection;
+  job: GenerationJob;
+}) {
+  const result = resultOf(job);
+  const label = poseLabel(inspection.clip.playbackCells, inspection.pose);
+  return result === undefined ? (
+    <output>Earlier redraw of {label} did not finish.</output>
+  ) : (
+    <PendingReplacement
       key={result.resultId}
-      before={before}
-      replacement={replacement}
+      inspection={inspection}
+      job={job}
       result={result}
-      previousResultId={
-        review.data?.appliedResults[poseIndex]?.resultId ?? identity.resultId
-      }
-      editPending={editPending}
-      editReview={editReview}
-      readOnly={readOnly}
+      readOnly
     />
   );
 }
 
-function ReplacementStatus({
-  child,
-  clip,
-  ctx,
-  identity,
-  poseIndex,
-  historical,
+/** The fix still to be chosen, with the last description when there is one. */
+function ChooseFix({
+  inspection,
+  onSubmit,
+  back,
 }: {
-  child?: GenerationJob;
-  clip: ClipPreview;
-  ctx: JobsContext;
-  identity: ClipIdentity;
-  poseIndex: number;
-  historical: boolean;
+  inspection: PoseInspection;
+  onSubmit: () => void;
+  /** Returns to the redraw whose description is being edited. */
+  back?: () => void;
 }) {
-  if (child?.canCancel === true) {
-    return (
-      <output>
-        Replacement for pose {poseIndex + 1}{" "}
-        {child.paused ? "is waiting to be sent" : "is in progress"}.
-      </output>
-    );
-  }
-  if (historical) {
-    return (
-      <output>
-        Earlier replacement for pose {poseIndex + 1} did not produce a completed
-        candidate.
-      </output>
-    );
-  }
-  const slot = child?.slots[0];
-  const attempt = slot && latestAttempt(slot);
-  if (
-    slot?.retryEligible === true &&
-    attempt !== undefined &&
-    child !== undefined
-  ) {
-    return (
-      <>
-        <output>Replacement for pose {poseIndex + 1} did not finish.</output>
-        <RetrySlotAction
-          jobs={ctx.jobs}
-          input={{
-            projectId: ctx.projectId,
-            jobId: child.id,
-            slotId: slot.id,
-            attemptId: attempt.id,
-          }}
-          slot={slot}
-          canGenerate={ctx.canGenerate}
-        />
-      </>
-    );
-  }
+  const { clip, states, pose, reference } = inspection;
+  const state = states[pose];
+  const job = state?.job;
+  const label = poseLabel(clip.playbackCells, pose);
+  const retried =
+    job !== undefined &&
+    (back !== undefined ||
+      redrawFailed(job) ||
+      job.slots[0]?.status === "cancelled");
   return (
     <>
-      {clip.appliedResults[poseIndex] && (
-        <output>Replacement applied to pose {poseIndex + 1}.</output>
+      <FixSteps
+        steps={[
+          { label: "Choose a fix", tone: "current" },
+          { label: "Check the new frame", tone: "open" },
+        ]}
+      />
+      {(clip.problems[pose] || clip.poses[pose] === null) && (
+        <ProblemCard
+          clip={clip}
+          pose={pose}
+          label={label}
+          reference={reference}
+        />
       )}
-      <ReplacementRequest
-        ctx={ctx}
-        clip={clip}
-        identity={identity}
-        poseIndex={poseIndex}
+      {clip.appliedResults[pose] && (
+        <output className="clip-note">{label} uses the redrawn pose.</output>
+      )}
+      {back && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="clip-header-link"
+          onClick={back}
+        >
+          ‹ Back to the {state?.kind === "new" ? "new frame" : "failed redraw"}
+        </Button>
+      )}
+      <FixOptions
+        key={job?.id}
+        inspection={inspection}
+        initialPrompt={retried ? job.request.prompt : ""}
+        onSubmit={onSubmit}
       />
     </>
   );
 }
 
-export function PoseReplacementReview({
-  clip,
-  ctx,
-  identity,
-  listing,
-  poseIndex,
-  editPending,
-  editReview,
-  openedReplacement,
+function PoseContent({
+  inspection,
+  opened,
 }: {
-  clip: ClipPreview;
-  ctx: JobsContext;
-  identity: ClipIdentity;
-  listing: GenerationJob[];
-  poseIndex: number;
-  editPending: boolean;
-  editReview: EditReview;
-  openedReplacement?: GenerationJob;
+  inspection: PoseInspection;
+  opened: boolean;
 }) {
-  const latest = listing.find(({ request }) => {
-    const target =
-      typeof request.motion === "object"
-        ? request.motion.replacement
-        : undefined;
+  const state = inspection.states[inspection.pose];
+  const job = state?.job;
+  // The Job whose result the user set aside to write a new description.
+  const [editedJobId, setEditedJobId] = useState<string>();
+  // Submitting marks the pose, which would bring back an earlier failed redraw
+  // in place of the form that still holds this request and its error.
+  const edit = () => {
+    setEditedJobId(job?.id);
+  };
+  if (state === undefined || job === undefined) {
+    return <ChooseFix inspection={inspection} onSubmit={edit} />;
+  }
+  if (job.id === editedJobId) {
+    const covered =
+      state.kind === "new" ||
+      state.kind === "failed" ||
+      (opened && redrawFailed(job));
     return (
-      target?.clipJobId === identity.jobId &&
-      target.clipResultId === identity.resultId &&
-      target.pose === poseIndex
-    );
-  });
-  const child = openedReplacement ?? latest;
-  const historical =
-    openedReplacement !== undefined && openedReplacement.id !== latest?.id;
-  const slot = child?.slots[0];
-  const candidate =
-    slot?.status === "succeeded" ? slotCandidate(slot) : undefined;
-  const applied = clip.appliedResults[poseIndex];
-  const rejected = clip.rejectedResults[poseIndex];
-  const result =
-    child &&
-    candidate &&
-    (historical ||
-      (candidate.resultId !== applied?.resultId &&
-        candidate.resultId !== rejected?.resultId))
-      ? { jobId: child.id, resultId: candidate.resultId }
-      : undefined;
-  if (result !== undefined) {
-    return (
-      <>
-        {historical && (
-          <output>Earlier replacement for pose {poseIndex + 1}.</output>
-        )}
-        <PendingReplacement
-          key={result.resultId}
-          ctx={ctx}
-          identity={identity}
-          poseIndex={poseIndex}
-          result={result}
-          editPending={editPending}
-          editReview={editReview}
-          readOnly={historical}
-        />
-      </>
+      <ChooseFix
+        inspection={inspection}
+        onSubmit={edit}
+        back={
+          covered
+            ? () => {
+                setEditedJobId(undefined);
+              }
+            : undefined
+        }
+      />
     );
   }
+  if (state.kind === "drawing" || state.kind === "waiting") {
+    return <RedrawProgress inspection={inspection} job={job} />;
+  }
+  const result = state.kind === "new" ? resultOf(job) : undefined;
+  if (result !== undefined) {
+    return (
+      <PendingReplacement
+        key={result.resultId}
+        inspection={inspection}
+        job={job}
+        result={result}
+        readOnly={false}
+        edit={edit}
+      />
+    );
+  }
+  if (
+    state.kind === "failed" ||
+    (redrawFailed(job) && (opened || redrawUnresolved(job)))
+  ) {
+    return <RedrawFailure inspection={inspection} job={job} edit={edit} />;
+  }
+  return <ChooseFix inspection={inspection} onSubmit={edit} />;
+}
+
+export function PoseReplacementReview({
+  inspection,
+  openedReplacement,
+  historical,
+  showLatest,
+}: {
+  inspection: PoseInspection;
+  /** The redraw the user opened from Jobs, when it targets this pose. */
+  openedReplacement?: GenerationJob;
+  historical: boolean;
+  showLatest: () => void;
+}) {
+  const { clip, pose, states, controls, openDetail } = inspection;
+  const target = motionReplacement(openedReplacement?.request.motion);
+  const opened = target?.pose === pose ? openedReplacement : undefined;
+  const state = states[pose];
+  const shown = historical && opened ? opened : state?.job;
   return (
-    <ReplacementStatus
-      child={child}
-      clip={clip}
-      ctx={ctx}
-      identity={identity}
-      poseIndex={poseIndex}
-      historical={historical}
-    />
+    <>
+      <ProblemStepper
+        clip={clip}
+        states={states}
+        pose={pose}
+        inspect={controls.inspect}
+      />
+      <InspectorHeading label={poseLabel(clip.playbackCells, pose)} pose={pose}>
+        {shown !== undefined && (historical || state?.kind === "new") ? (
+          <span className="clip-job-id">
+            <JobLink job={shown} openDetail={openDetail} /> · done
+          </span>
+        ) : (
+          <KeyframeToggle {...inspection} />
+        )}
+      </InspectorHeading>
+      {historical && opened ? (
+        <>
+          <EarlierRedraw inspection={inspection} job={opened} />
+          <Button
+            type="button"
+            variant="quiet"
+            size="compact"
+            onClick={showLatest}
+          >
+            Show the latest state
+          </Button>
+        </>
+      ) : (
+        <PoseContent
+          inspection={inspection}
+          opened={opened !== undefined && opened.id === state?.job?.id}
+        />
+      )}
+    </>
   );
 }

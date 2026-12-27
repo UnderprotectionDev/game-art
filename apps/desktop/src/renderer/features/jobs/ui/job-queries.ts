@@ -15,6 +15,23 @@ export function jobErrorMessage(error: unknown, fallback: string) {
   return code.success ? jobErrors[code.data].message : fallback;
 }
 
+const rejections: ReadonlySet<string> = new Set<keyof typeof jobErrors>([
+  "INVALID_REQUEST",
+  "INPUT_TOO_LARGE",
+  "CLIP_SHEET_INVALID",
+  "CLIP_FRAME_INVALID",
+  "CLIP_PALETTE_REQUIRED",
+  "USAGE_LIMIT_REACHED",
+  "RATE_LIMIT_UNAVAILABLE",
+  "PROVIDER_UNAVAILABLE",
+]);
+
+/** The core refused the Job before saving it. Any other error, such as an
+ * unavailable journal, can hide an accepted request. */
+export function jobRejected(error: unknown) {
+  return error instanceof ORPCError && rejections.has(String(error.code));
+}
+
 export function jobListOptions(
   jobs: Pick<CoreQueryUtils["jobs"], "list">,
   projectId: string | undefined

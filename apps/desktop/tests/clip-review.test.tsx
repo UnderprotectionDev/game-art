@@ -1,0 +1,616 @@
+// @vitest-environment jsdom
+import { jobSchema } from "@gameartcraft/contracts";
+import type {
+  ClipPreview,
+  CodexDiagnosis,
+  GenerationJob,
+  Project,
+  contract,
+} from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
+import motion from "../../../packages/contracts/tests/fixtures/motion-generation.json";
+import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
+import type { JobOpenRequest } from "../src/renderer/features/jobs/ui/job-view-model";
+
+type Client = ContractRouterClient<typeof contract>;
+type JobsClient = Client["jobs"];
+type Slot = GenerationJob["slots"][number];
+
+const { projectId } = motion.request;
+const clipJob = motion.previewInput.jobId;
+const clipResult = motion.previewInput.resultId;
+const redrawId = "99999999-9999-4999-8999-999999999999";
+const prompt = "Lower the shield";
+
+const verified: CodexDiagnosis = {
+  diagnosticId: "11111111-1111-4111-8111-111111111111",
+  canSignIn: false,
+  capabilityCheckFailed: false,
+  status: "chatgptSession",
+  executable: "/fixture/codex",
+  version: "0.174.0",
+  imageGenerationCapability: true,
+  imageToolStatus: "verified",
+};
+
+const savedClip: Project["generationRecords"] = [
+  {
+    resultId: clipResult,
+    sourceId: clipResult,
+    imagePath: "assets/clip/source.png",
+    recordPath: "assets/clip/source.generation.json",
+    clip: { jobId: clipJob, title: "Walk" },
+  },
+];
+
+function clipPreview(change: Partial<ClipPreview> = {}): ClipPreview {
+  return {
+    poses: [0, 1, 2, 3].map((index) => ({
+      png: `data:image/png;base64,pose${index + 1}`,
+      groundRow: 54,
+    })),
+    playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
+    plays: "loop",
+    sheet: "data:image/png;base64,sheet",
+    referenceRevisionId: motion.request.referenceRevisionId,
+    paletteId: null,
+    keyframes: [false, false, false, false],
+    problems: [false, false, false, false],
+    appliedResults: [null, null, null, null],
+    rejectedResults: [null, null, null, null],
+    replacement: null,
+    ...change,
+  };
+}
+
+const terminals = new Map<Slot["status"], "failed" | "completed">([
+  ["failed", "failed"],
+  ["succeeded", "completed"],
+]);
+
+/** A redraw of pose 2 (F3–F4) of the saved clip. */
+function redraw(status: Slot["status"], change: Partial<GenerationJob> = {}) {
+  const [slot] = examples.job.slots;
+  const [attempt] = slot?.attempts ?? [];
+  const live = status === "running" || status === "waiting";
+  const done = status === "succeeded";
+  return jobSchema.parse({
+    ...examples.job,
+    id: redrawId,
+    request: {
+      ...motion.request,
+      prompt,
+      motion: {
+        replacement: { clipJobId: clipJob, clipResultId: clipResult, pose: 1 },
+      },
+    },
+    verifiedCount: done ? 1 : 0,
+    succeededCount: done ? 1 : 0,
+    canCancel: live,
+    slots: [
+      {
+        ...slot,
+        status,
+        retryEligible: status === "failed" || status === "unknown",
+        attempts: [
+          {
+            ...attempt,
+            candidate: done ? attempt?.candidate : null,
+            terminal: terminals.get(status) ?? null,
+            artifactInvalid: false,
+          },
+        ],
+      },
+    ],
+    ...change,
+  });
+}
+
+function renderReview({
+  clip = clipPreview(),
+  jobs = [],
+  client = {},
+  request,
+  view = "jobs",
+  records = savedClip,
+  diagnosis = verified,
+  openJob,
+  setAside,
+}: {
+  clip?: ClipPreview;
+  jobs?: GenerationJob[];
+  client?: Partial<JobsClient>;
+  request?: JobOpenRequest;
+  view?: "jobs" | "generate";
+  records?: Project["generationRecords"];
+  diagnosis?: CodexDiagnosis;
+  openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
+  setAside?: ReadonlySet<string>;
+}) {
+  const fallback: Pick<Client, "jobs"> & {
+    styles: Pick<Client["styles"], "getStyleProfile" | "listPalettes">;
+    editing: Pick<Client["editing"], "previewPixelGrid" | "inspectPixelGrid">;
+  } = {
+    jobs: {
+      cancel: vi.fn<JobsClient["cancel"]>(),
+      usageLimit: async () => await Promise.resolve({ state: "available" }),
+      recheckUsageLimit: vi.fn<JobsClient["recheckUsageLimit"]>(),
+      continueAfterLimit: vi.fn<JobsClient["continueAfterLimit"]>(),
+      start: vi.fn<JobsClient["start"]>(),
+      retry: vi.fn<JobsClient["retry"]>(),
+      referencePreview: async () =>
+        await Promise.resolve("data:image/png;base64,knight"),
+      clipPreview: async () => await Promise.resolve(clip),
+      editClipReview: vi.fn<JobsClient["editClipReview"]>(),
+      preview: async () => await Promise.resolve("data:image/png;base64,AAAA"),
+      list: async () => await Promise.resolve(jobs),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      setJournalAside: vi.fn<JobsClient["setJournalAside"]>(),
+      ...client,
+    },
+    styles: {
+      getStyleProfile: async () => await Promise.resolve(null),
+      listPalettes: async () =>
+        await Promise.resolve({ palettes: [], damaged: [] }),
+    },
+    editing: {
+      previewPixelGrid: vi.fn<Client["editing"]["previewPixelGrid"]>(),
+      inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),
+    },
+  };
+  const utils = createTanstackQueryUtils(fallback);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <JobQueue
+        view={view}
+        jobs={utils.jobs}
+        styles={utils.styles}
+        editing={utils.editing}
+        projectId={projectId}
+        diagnosis={diagnosis}
+        generationRecords={records}
+        reviewRequest={request}
+        openJob={openJob}
+        setAside={setAside}
+      />
+    </QueryClientProvider>
+  );
+}
+
+async function openSavedClip() {
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Review saved clip Walk" })
+  );
+  return await screen.findByRole("complementary", { name: "Frame inspector" });
+}
+
+function onionPose() {
+  return screen.getByRole<HTMLImageElement>("img", {
+    name: "Previous pose overlay",
+  }).src;
+}
+
+describe("Clip review", () => {
+  afterEach(cleanup);
+
+  it("follows a running redraw on the frame it belongs to", async () => {
+    renderReview({
+      jobs: [redraw("running")],
+      request: { jobId: redrawId, mode: "review" },
+    });
+    const inspector = await screen.findByRole("complementary", {
+      name: "Frame inspector",
+    });
+    expect(
+      screen.getByRole("heading", { name: "Walk · redrawing F3–F4" })
+    ).toBeTruthy();
+    expect(within(inspector).getByText("Drawing F3–F4")).toBeTruthy();
+    expect(within(inspector).getByText(`“${prompt}”`)).toBeTruthy();
+    expect(
+      within(inspector).getByRole("button", { name: "Cancel redraw" })
+    ).toBeTruthy();
+    const strip = screen.getByRole("list", { name: "Playback frames" });
+    expect(
+      within(strip)
+        .getAllByRole("listitem")
+        .map((item) => item.dataset.state)
+    ).toStrictEqual([
+      "ready",
+      "ready",
+      "drawing",
+      "drawing",
+      "ready",
+      "ready",
+      "ready",
+      "ready",
+    ]);
+  });
+
+  it("shows how long a redraw has been running once its start is recorded", async () => {
+    const running = redraw("running");
+    const [slot] = running.slots;
+    const [attempt] = slot?.attempts ?? [];
+    renderReview({
+      jobs: [
+        jobSchema.parse({
+          ...running,
+          slots: [
+            {
+              ...slot,
+              attempts: [{ ...attempt, startedAt: Date.now() - 38_500 }],
+            },
+          ],
+        }),
+      ],
+      request: { jobId: redrawId, mode: "review" },
+    });
+    await screen.findByText(/^0:3[89]$/u);
+    expect(screen.getByText(/^started \d{2}:\d{2}$/u)).toBeTruthy();
+  });
+
+  it("keeps a failed redraw on its frame with a retry and the old description", async () => {
+    const retry = vi
+      .fn<JobsClient["retry"]>()
+      .mockResolvedValue(redraw("running"));
+    renderReview({
+      clip: clipPreview({ problems: [false, true, false, false] }),
+      jobs: [redraw("failed")],
+      client: { retry },
+    });
+    const inspector = await openSavedClip();
+    expect(within(inspector).getByText("F3–F4 was not redrawn")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Walk · F3–F4 redraw failed" })
+    ).toBeTruthy();
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Edit description" })
+    );
+    expect(
+      within(inspector).getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Description for F3–F4",
+      }).value
+    ).toBe(prompt);
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: /Back to the failed/u })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", {
+        name: "Try again · 1 AI request",
+      })
+    );
+    await waitFor(() => {
+      expect(retry).toHaveBeenCalledOnce();
+    });
+    expect(retry.mock.calls[0]?.[0].jobId).toBe(redrawId);
+  });
+
+  it("says an unconfirmed request may have been counted and offers no second one", async () => {
+    renderReview({
+      clip: clipPreview({ problems: [false, true, false, false] }),
+      jobs: [redraw("unknown")],
+    });
+    const inspector = await openSavedClip();
+    expect(
+      within(inspector).getByText(/earlier request may have been counted/u)
+    ).toBeTruthy();
+    expect(
+      within(inspector).queryByRole("button", { name: "Edit description" })
+    ).toBeNull();
+  });
+
+  it("steps through missing and marked frames and can keep a marked one", async () => {
+    const clip = clipPreview({ problems: [false, false, true, false] });
+    clip.poses[1] = null;
+    const editClipReview = vi
+      .fn<JobsClient["editClipReview"]>()
+      .mockResolvedValue({
+        ...clip,
+        problems: [false, false, false, false],
+      });
+    renderReview({ clip, client: { editClipReview } });
+    const inspector = await openSavedClip();
+    expect(within(inspector).getByText("1 of 2")).toBeTruthy();
+    expect(within(inspector).getByText("F3–F4 has no drawing")).toBeTruthy();
+    expect(
+      within(inspector).queryByRole("radio", { name: /Keep F3–F4/u })
+    ).toBeNull();
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Next problem" })
+    );
+    expect(within(inspector).getByText("You marked F5–F6")).toBeTruthy();
+    fireEvent.click(
+      within(inspector).getByRole("radio", { name: "Keep F5–F6 as it is" })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Keep F5–F6 as it is" })
+    );
+    await waitFor(() => {
+      expect(within(inspector).queryByText("You marked F5–F6")).toBeNull();
+    });
+    expect(editClipReview.mock.calls[0]?.[0].action).toStrictEqual({
+      type: "setProblem",
+      pose: 2,
+      marked: false,
+    });
+  });
+
+  it("marks the frame before it sends one redraw request", async () => {
+    const calls: string[] = [];
+    const clip = clipPreview();
+    const start = vi.fn<JobsClient["start"]>(async () => {
+      calls.push("start");
+      return await Promise.resolve(redraw("running"));
+    });
+    renderReview({
+      clip,
+      client: {
+        start,
+        editClipReview: async ({ action }) => {
+          calls.push(action.type);
+          return await Promise.resolve({
+            ...clip,
+            problems: [false, true, false, false],
+          });
+        },
+      },
+    });
+    const inspector = await openSavedClip();
+    fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
+    fireEvent.change(
+      within(inspector).getByRole("textbox", { name: "Description for F3–F4" }),
+      { target: { value: prompt } }
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", {
+        name: "Redraw F3–F4 · 1 AI request",
+      })
+    );
+    await waitFor(() => {
+      expect(calls).toStrictEqual(["setProblem", "start"]);
+    });
+    expect(start.mock.calls[0]?.[0]).toMatchObject({
+      candidateCount: 1,
+      prompt,
+      motion: { replacement: { pose: 1 } },
+    });
+  });
+
+  it("accepts a new frame only after both approvals and can go back to its text", async () => {
+    const clip = clipPreview({ problems: [false, true, false, false] });
+    const editClipReview = vi
+      .fn<JobsClient["editClipReview"]>()
+      .mockResolvedValue(clip);
+    renderReview({
+      jobs: [redraw("succeeded")],
+      client: {
+        editClipReview,
+        clipPreview: async ({ replacement }) =>
+          await Promise.resolve(
+            replacement
+              ? {
+                  ...clip,
+                  replacement: {
+                    pose: 1,
+                    generated: {
+                      png: "data:image/png;base64,new",
+                      groundRow: 54,
+                    },
+                    headCore: null,
+                  },
+                }
+              : clip
+          ),
+      },
+    });
+    const inspector = await openSavedClip();
+    const accept = await within(inspector).findByRole("button", {
+      name: "Accept F3–F4′",
+    });
+    const frame = screen.getByRole("button", { name: "Inspect pose 2" });
+    expect(frame.querySelector("img")?.src).toBe("data:image/png;base64,new");
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Edit and retry" })
+    );
+    expect(
+      within(inspector).getByRole<HTMLTextAreaElement>("textbox", {
+        name: "Description for F3–F4",
+      }).value
+    ).toBe(prompt);
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: /Back to the new/u })
+    );
+    expect(accept.isConnected).toBeFalsy();
+    const again = await within(inspector).findByRole("button", {
+      name: "Accept F3–F4′",
+    });
+    fireEvent.click(
+      within(inspector).getByRole("checkbox", { name: "Approve motion pose" })
+    );
+    expect(again.hasAttribute("disabled")).toBeTruthy();
+    fireEvent.click(
+      within(inspector).getByRole("checkbox", {
+        name: "Approve character identity",
+      })
+    );
+    await waitFor(() => {
+      expect(again.hasAttribute("disabled")).toBeFalsy();
+    });
+    fireEvent.click(again);
+    await waitFor(() => {
+      expect(editClipReview.mock.calls[0]?.[0].action.type).toBe(
+        "applyReplacement"
+      );
+    });
+  });
+
+  it("keeps the open frame and its text when playback stops", async () => {
+    const clip = clipPreview({ plays: "once" });
+    clip.poses[1] = null;
+    renderReview({ clip });
+    const inspector = await openSavedClip();
+    const description = within(inspector).getByRole<HTMLTextAreaElement>(
+      "textbox",
+      { name: "Description for F3–F4" }
+    );
+    fireEvent.change(description, { target: { value: prompt } });
+    await screen.findByRole("button", { name: "Play clip" }, { timeout: 3000 });
+    expect(screen.getByText("8 / 8")).toBeTruthy();
+    expect(description.isConnected).toBeTruthy();
+    expect(description.value).toBe(prompt);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Previous playback frame" })
+    );
+    expect(
+      within(inspector).queryByRole("textbox", {
+        name: "Description for F7–F8",
+      })
+    ).toBeTruthy();
+  });
+
+  it("overlays the last different pose in Onion", async () => {
+    renderReview({});
+    await openSavedClip();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Inspect playback frame 4" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Onion" }));
+    expect(onionPose()).toBe("data:image/png;base64,pose1");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Inspect playback frame 2" })
+    );
+    expect(onionPose()).toBe("data:image/png;base64,pose4");
+  });
+
+  it.each([
+    ["a refused", new ORPCError("USAGE_LIMIT_REACHED"), false],
+    ["an unconfirmed", new Error("connection lost"), true],
+  ])(
+    "shows %s request after an earlier failed redraw and keeps its text",
+    async (_, error, locked) => {
+      const clip = clipPreview();
+      const start = vi.fn<JobsClient["start"]>().mockRejectedValue(error);
+      renderReview({
+        clip,
+        jobs: [redraw("failed")],
+        client: {
+          start,
+          editClipReview: async () =>
+            await Promise.resolve({
+              ...clip,
+              problems: [false, true, false, false],
+            }),
+        },
+      });
+      const inspector = await openSavedClip();
+      fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
+      const description = within(inspector).getByRole<HTMLTextAreaElement>(
+        "textbox",
+        { name: "Description for F3–F4" }
+      );
+      fireEvent.change(description, { target: { value: "Raise the shield" } });
+      fireEvent.click(
+        within(inspector).getByRole("button", {
+          name: "Redraw F3–F4 · 1 AI request",
+        })
+      );
+      await within(inspector).findByRole("alert");
+      within(inspector).getByText("You marked F3–F4");
+      expect(description.isConnected).toBeTruthy();
+      expect(description.disabled).toBe(locked);
+      if (!locked) {
+        fireEvent.change(description, { target: { value: "Shorter" } });
+      }
+      fireEvent.click(
+        within(inspector).getByRole("button", {
+          name: locked ? "Confirm pose request" : "Redraw F3–F4 · 1 AI request",
+        })
+      );
+      await waitFor(() => {
+        expect(start).toHaveBeenCalledTimes(2);
+      });
+      const [first, second] = start.mock.calls.map(([input]) => input);
+      expect(second?.prompt).toBe(locked ? "Raise the shield" : "Shorter");
+      expect(second?.requestId === first?.requestId).toBe(locked);
+    }
+  );
+
+  it("does not offer a set aside image for approval", async () => {
+    const draft = jobSchema.parse(examples.job);
+    renderReview({
+      view: "generate",
+      records: [],
+      jobs: [draft],
+      setAside: new Set(
+        draft.slots.flatMap(({ attempts }) =>
+          attempts.flatMap(({ candidate }) => candidate?.resultId ?? [])
+        )
+      ),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
+    await screen.findByText("This project has no approved image yet");
+    // The job list has loaded once the text mode shows its prompts.
+    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
+    await screen.findByRole("button", { name: /Recent prompts/u });
+    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
+    expect(
+      screen.queryByRole("button", { name: /^Review .* draft$/u })
+    ).toBeNull();
+  });
+
+  it("leaves motion descriptions out of the recent image prompts", async () => {
+    renderReview({
+      view: "generate",
+      jobs: [redraw("succeeded"), jobSchema.parse(examples.job)],
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Recent prompts/u })
+    );
+    await screen.findByRole("menuitem", { name: examples.job.request.prompt });
+    expect(screen.queryByRole("menuitem", { name: prompt })).toBeNull();
+  });
+
+  it("names what stops a new clip and keeps the motions usable", async () => {
+    const openJob =
+      vi.fn<(jobId: string, mode?: JobOpenRequest["mode"]) => void>();
+    const draft = jobSchema.parse(examples.job);
+    renderReview({
+      view: "generate",
+      records: [],
+      jobs: [draft],
+      diagnosis: { ...verified, status: "noSession" },
+      openJob,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
+    expect(screen.getByText("Codex is not connected")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Generate Walk · AI unavailable" })
+        .hasAttribute("disabled")
+    ).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Review .* draft$/u })
+    );
+    expect(openJob).toHaveBeenCalledWith(draft.id, "review");
+    fireEvent.click(screen.getByRole("button", { name: "Jump" }));
+    const plan = screen.getByRole("region", { name: "Planned playback" });
+    expect(within(plan).getAllByRole("listitem")).toHaveLength(6);
+    expect(
+      screen.getByRole("button", { name: "Generate Jump · AI unavailable" })
+    ).toBeTruthy();
+  });
+});

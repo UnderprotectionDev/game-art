@@ -323,6 +323,23 @@ impl Studio {
             .unwrap()
     }
 
+    fn sprite_sheet(
+        &self,
+        target: ClipTarget,
+        revision_id: Option<Uuid>,
+    ) -> Result<(SpriteSheet, Vec<u8>), ClipError> {
+        let ClipTarget::Asset { asset_id } = target else {
+            panic!("a sheet requires an approved clip");
+        };
+        self.jobs
+            .clip_editor(&self.projects, self.project_id)?
+            .sprite_sheet(SpriteSheetInput {
+                project_id: self.project_id,
+                asset_id,
+                revision_id,
+            })
+    }
+
     /// Closes the Project and opens it again with an empty journal.
     fn reopen(&mut self) {
         self.projects.close();
@@ -764,6 +781,84 @@ fn walk_and_jump_share_a_ground_line_without_clipping() {
         },
     );
     assert_eq!(hidden.edit.canvas.height, 64);
+}
+
+#[test]
+fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixels() {
+    let studio = Studio::new();
+    let mut source = image::load_from_memory(&sheet(&STILL.map(Some)))
+        .unwrap()
+        .into_rgba8();
+    let [r, g, b, _] = knight_colour().0;
+    source.put_pixel(26, 64 + 29, Rgba([r, g, b, 72]));
+    let clip = candidate(studio.generate(
+        Motion::Clip(ClipOptions {
+            preset: ClipPreset::Walk,
+            name: "Walk".into(),
+            frames: 4,
+            plays: ClipPlays::Loop,
+        }),
+        &png(&source),
+    ));
+    for action in [
+        ClipAction::SetPivot {
+            frame: 1,
+            pivot: Point { x: 30, y: 50 },
+        },
+        ClipAction::SetGround { y: 58 },
+        ClipAction::SetRootOffset {
+            frame: 3,
+            root_offset: 40,
+        },
+        ClipAction::SetHidden {
+            frame: 2,
+            hidden: true,
+        },
+        ClipAction::Move { frame: 3, to: 0 },
+        ClipAction::Repeat { frame: 3 },
+        ClipAction::Move { frame: 5, to: 1 },
+    ] {
+        studio.edit(clip, action);
+    }
+    let approved = studio.approve(
+        &studio.open(clip),
+        ApproveAs::Asset {
+            name: "Walk".into(),
+        },
+    );
+    let opened = studio.try_open(approved.target).unwrap();
+    let (sheet, picture) = studio.sprite_sheet(approved.target, None).unwrap();
+    let bytes = fs::read(studio.folder().join(&sheet.file.path)).unwrap();
+    assert_eq!(picture, bytes);
+    assert_eq!(sheet.failure, None);
+    assert_eq!(sheet.file.name, "walk.png");
+    assert_eq!(sheet.track, opened.document.base);
+    assert_eq!(visible(&sheet.track), [3, 5, 1, 4]);
+    assert_eq!(sheet.track.root, Point { x: 32, y: 65 });
+    assert_eq!((sheet.width, sheet.height), (256, 71));
+    assert_eq!((sheet.colours, sheet.hard_edges), (2, false));
+    let raster = image::load_from_memory(&bytes).unwrap().into_rgba8();
+    assert_eq!(raster.dimensions(), (256, 71));
+    assert_eq!(*raster.get_pixel(26, 0), Rgba([r, g, b, 72]));
+    assert_eq!(*raster.get_pixel(27, 0), Rgba([0; 4]));
+    assert_eq!(*raster.get_pixel(64 + 26, 1), knight_colour());
+    assert_eq!(*raster.get_pixel(128 + 28, 45), knight_colour());
+    assert_eq!(*raster.get_pixel(192 + 26, 41), knight_colour());
+    for (cell, frame) in (0..).zip(sheet.track.frames.iter().filter(|frame| !frame.hidden)) {
+        let pose = image::load_from_memory(&opened.pictures[&frame.picture])
+            .unwrap()
+            .into_rgba8();
+        let actual = image::imageops::crop_imm(&raster, cell * 64, 0, 64, 71).to_image();
+        for (x, y, pixel) in actual.enumerate_pixels() {
+            let source_x = x.cast_signed() - frame.position.x;
+            let source_y = y.cast_signed() - frame.position.y;
+            let expected = pose
+                .get_pixel_checked(source_x.cast_unsigned(), source_y.cast_unsigned())
+                .copied()
+                .unwrap_or(Rgba([0; 4]));
+            assert_eq!(*pixel, expected, "frame {} at ({x}, {y})", frame.id);
+        }
+    }
 }
 
 #[test]
@@ -1327,6 +1422,217 @@ fn unblock(folder: &Path, name: &str) {
     if moved.exists() {
         fs::rename(moved, folder.join(name)).unwrap();
     }
+}
+
+#[test]
+fn a_sprite_sheet_excludes_working_changes_even_when_the_edit_is_unsaved() {
+    let studio = Studio::new();
+    let candidate = studio.clip(ClipPreset::Custom, 4, STILL);
+    let approved = studio.approve(
+        &studio.open(candidate),
+        ApproveAs::Asset {
+            name: "Walk".into(),
+        },
+    );
+    let target = approved.target;
+    let (_, pristine) = studio.sprite_sheet(target, None).unwrap();
+    studio.replace_pose(candidate, 1, body(30, 53));
+    studio.open(target);
+    let saved = studio.edit(target, ClipAction::Move { frame: 4, to: 0 });
+    let edit_folder = studio.folder().join("clip-edits");
+    let edit_path = fs::read_dir(edit_folder)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let saved_bytes = fs::read(&edit_path).unwrap();
+    let (sheet, picture) = studio.sprite_sheet(target, None).unwrap();
+    assert_eq!(picture, pristine);
+    assert_eq!(sheet.changes, saved.changes);
+    assert!(sheet.changes.contains(&ClipChange::Picture { frame: 2 }));
+    assert_eq!(sheet.track, approved.base);
+    assert_eq!(fs::read(&edit_path).unwrap(), saved_bytes);
+
+    block(&studio.folder(), "clip-edits");
+    let unsaved = studio.edit(target, ClipAction::Delete { frame: 1 });
+    assert!(unsaved.unsaved.is_some());
+    let (sheet, picture) = studio.sprite_sheet(target, None).unwrap();
+    assert_eq!(picture, pristine);
+    assert_eq!(sheet.track, approved.base);
+    assert_eq!(sheet.changes, unsaved.changes);
+    assert_eq!(studio.open(target), unsaved);
+    unblock(&studio.folder(), "clip-edits");
+    assert_eq!(fs::read(&edit_path).unwrap(), saved_bytes);
+    assert_eq!(studio.edit(target, ClipAction::Undo).changes, saved.changes);
+}
+
+#[test]
+fn a_sprite_sheet_can_pack_the_first_of_three_approved_revisions() {
+    let mut studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Custom, 4, STILL);
+    let first = studio.approve(
+        &studio.open(clip),
+        ApproveAs::Asset {
+            name: "Walk".into(),
+        },
+    );
+    let target = first.target;
+    let (first_sheet, first_png) = studio.sprite_sheet(target, None).unwrap();
+    let cut = studio.edit(target, ClipAction::Delete { frame: 2 });
+    let second = studio.approve(&cut, ApproveAs::Revision);
+    let cut = studio.edit(target, ClipAction::Delete { frame: 3 });
+    let third = studio.approve(&cut, ApproveAs::Revision);
+    let edited = studio.edit(target, ClipAction::Move { frame: 4, to: 0 });
+    studio.reopen();
+
+    let (older, picture) = studio
+        .sprite_sheet(
+            target,
+            first.base.revision.map(|revision| revision.revision_id),
+        )
+        .unwrap();
+    assert_eq!(picture, first_png);
+    assert_eq!(older.file, first_sheet.file);
+    assert_eq!(older.track, first.base);
+    assert_eq!(older.changes, edited.changes);
+    assert_eq!(
+        older.revisions,
+        [first.base, second.base, third.base.clone()].map(|track| track.revision.unwrap())
+    );
+    let (newest, newest_png) = studio.sprite_sheet(target, None).unwrap();
+    assert_eq!(newest.track, third.base);
+    assert_eq!(newest.changes, edited.changes);
+    assert_ne!(newest.file.path, older.file.path);
+    assert_eq!(image::load_from_memory(&newest_png).unwrap().width(), 128);
+    assert_eq!(
+        studio.sprite_sheet(target, Some(Uuid::new_v4())),
+        Err(ClipError::ClipUnavailable)
+    );
+    assert_eq!(
+        studio.sprite_sheet(
+            ClipTarget::Asset {
+                asset_id: Uuid::new_v4()
+            },
+            None
+        ),
+        Err(ClipError::ClipUnavailable)
+    );
+
+    let edit = fs::read_dir(studio.folder().join("clip-edits"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::write(&edit, b"{").unwrap();
+    assert!(
+        studio
+            .sprite_sheet(target, None)
+            .unwrap()
+            .0
+            .changes
+            .is_empty()
+    );
+    assert_eq!(fs::read(edit).unwrap(), b"{");
+    studio.projects.close();
+    assert_eq!(
+        studio.sprite_sheet(target, None),
+        Err(ClipError::ProjectRequired)
+    );
+}
+
+#[test]
+fn a_sprite_sheet_retries_a_failed_write_and_leaves_matching_files_in_place() {
+    let mut studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    let approved = studio.approve(
+        &studio.open(clip),
+        ApproveAs::Asset {
+            name: "Walk".into(),
+        },
+    );
+    let folder = studio.folder();
+    block(&folder, "sprite-sheets");
+    let (failed, preview) = studio.sprite_sheet(approved.target, None).unwrap();
+    assert_eq!(failed.failure, Some(WriteFailure::WriteFailed));
+    assert_eq!((failed.hard_edges, failed.colours), (true, 1));
+    assert_eq!(
+        image::load_from_memory(&preview)
+            .unwrap()
+            .into_rgba8()
+            .get_pixel(26, 30),
+        &knight_colour()
+    );
+    assert_eq!(
+        fs::read(folder.join("sprite-sheets")).unwrap(),
+        b"in the way"
+    );
+    unblock(&folder, "sprite-sheets");
+    let (saved, picture) = studio.sprite_sheet(approved.target, None).unwrap();
+    assert_eq!(saved.failure, None);
+    assert_eq!(saved.file, failed.file);
+    let path = folder.join(&saved.file.path);
+    assert_eq!(fs::read(&path).unwrap(), preview);
+    assert_eq!(picture, preview);
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    let old_time = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    file.set_times(fs::FileTimes::new().set_modified(old_time))
+        .unwrap();
+    drop(file);
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
+    assert_eq!(
+        studio.sprite_sheet(approved.target, None).unwrap(),
+        (saved, picture)
+    );
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
+
+    let directory = path.parent().unwrap();
+    let staging = directory.join(format!(".{}.tmp", Uuid::new_v4()));
+    let user_file = directory.join(format!(".{}.tmp", Uuid::new_v4()));
+    fs::write(&staging, &preview[..5]).unwrap();
+    fs::write(&user_file, b"user's file").unwrap();
+    studio.reopen();
+    assert!(!staging.exists());
+    assert_eq!(fs::read(user_file).unwrap(), b"user's file");
+    assert_eq!(fs::read(path).unwrap(), preview);
+}
+
+#[test]
+fn a_sprite_sheet_uses_the_reference_assets_current_ascii_name() {
+    let studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    let approved = studio.approve(
+        &studio.open(clip),
+        ApproveAs::Asset {
+            name: "Köprü".into(),
+        },
+    );
+    let character = studio.projects.current().unwrap().generation_records[0]
+        .approved_revision
+        .as_ref()
+        .unwrap();
+    Library::new(&studio.root.path().join("library.sqlite3"))
+        .rename_asset(
+            &studio.projects,
+            gameartcraft_core::library::RenameAssetInput {
+                project_id: studio.project_id,
+                asset_id: character.asset_id,
+                name: "Şövalye Èğİ".into(),
+            },
+        )
+        .unwrap();
+    let (sheet, _) = studio.sprite_sheet(approved.target, None).unwrap();
+    assert_eq!(sheet.reference_revision_id, character.revision_id);
+    assert_eq!(sheet.file.name, "sovalye_egi_kopru.png");
+    let ClipTarget::Asset { asset_id } = approved.target else {
+        unreachable!()
+    };
+    let revision = approved.base.revision.unwrap().revision_id;
+    assert_eq!(
+        sheet.file.path,
+        format!("sprite-sheets/{asset_id}.{revision}/sovalye_egi_kopru.png")
+    );
 }
 
 #[test]

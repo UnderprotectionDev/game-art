@@ -22,6 +22,7 @@ import {
   clipDocumentResultSchema,
   clipListResultSchema,
   nativeOpenedClipResultSchema,
+  nativeSpriteSheetResultSchema,
   paletteLockResultSchema,
   paletteRemapResultSchema,
   paletteRemapListResultSchema,
@@ -91,6 +92,7 @@ import type {
   ApproveClipInput,
   EditClipInput,
   OpenClipInput,
+  SpriteSheetInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -247,6 +249,23 @@ function decodeOpenedClip(result: unknown) {
   return { Ok: { document: opened.Ok.document, pictures } };
 }
 
+function decodeSpriteSheet(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid sprite sheet result");
+  }
+  const sheet = nativeSpriteSheetResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in sheet) {
+    return sheet;
+  }
+  const picture = pngDataUrl(Reflect.get(result, "png"));
+  if (picture === null) {
+    throw new TypeError("Missing sprite sheet PNG");
+  }
+  return { Ok: { ...sheet.Ok, picture } };
+}
+
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid native cleanup preview");
@@ -332,6 +351,7 @@ export const loadCore = (directory: string, appData: string) => {
       "openClip",
       "editClip",
       "approveClip",
+      "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -433,6 +453,7 @@ export const loadCore = (directory: string, appData: string) => {
     openClip,
     editClip,
     approveClip,
+    spriteSheet,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -991,6 +1012,9 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async openClip(input: OpenClipInput) {
       return decodeOpenedClip(await openClip(JSON.stringify(input)));
+    },
+    async spriteSheet(input: SpriteSheetInput) {
+      return decodeSpriteSheet(await spriteSheet(JSON.stringify(input)));
     },
     async editClip(input: EditClipInput) {
       return clipDocumentResultSchema.parse(

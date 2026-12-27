@@ -1,4 +1,4 @@
-use super::{Recovery, asset_tags, records};
+use super::{Recovery, asset_tags, clip_revisions, records, sprite_sheets};
 use std::{
     fs::{self, File},
     io::{self, Read},
@@ -97,6 +97,10 @@ const PREPARED_TEMP: TempName = TempName {
     prefix: ".",
     shape: TempShape::File(&[PNG, RECORD]),
 };
+const SPRITE_SHEET_TEMP: TempName = TempName {
+    prefix: ".",
+    shape: TempShape::File(&[PNG]),
+};
 const ASSET_TEMPS: &[TempName] = &[
     PREPARED_TEMP,
     TempName {
@@ -154,6 +158,19 @@ pub(crate) fn clean(folder: &Path, recovery: &Recovery) {
     }
     if let Err(error) = entries(&folder.join("asset-tags"), |path| {
         asset_tags::recover_first_approval(&path, recovery)
+    }) {
+        warn(error);
+    }
+    if let Err(error) = entries(&folder.join(sprite_sheets::DIRECTORY), |path| {
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(clip_revisions::named_revision)
+            .is_some()
+        {
+            entries(&path, |file| clean_matching(&file, &SPRITE_SHEET_TEMP))?;
+        }
+        Ok(())
     }) {
         warn(error);
     }

@@ -49,6 +49,7 @@ function mount(clip: FakeClip, client: Partial<Clips> = {}) {
       // oxlint-disable-next-line require-await -- A refusal has to reject, not throw.
       edit: async (input) => clip.edit(input),
       approve: async (input) => await Promise.resolve(clip.approve(input)),
+      spriteSheet: vi.fn<Clips["spriteSheet"]>(),
       ...client,
     },
   };

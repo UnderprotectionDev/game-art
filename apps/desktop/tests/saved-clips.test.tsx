@@ -74,6 +74,7 @@ function renderClips(
       open: vi.fn<Clips["open"]>(),
       edit: vi.fn<Clips["edit"]>(),
       approve: vi.fn<Clips["approve"]>(),
+      spriteSheet: vi.fn<Clips["spriteSheet"]>(),
     },
   });
   render(

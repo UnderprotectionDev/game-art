@@ -3,7 +3,9 @@ import {
   clipDocumentResultSchema,
   clipListResultSchema,
   editClipInputSchema,
+  nativeSpriteSheetResultSchema,
   openClipInputSchema,
+  spriteSheetInputSchema,
   cleanupInputSchema,
   saveCleanupInputSchema,
   cleanupErrorSchema,
@@ -212,6 +214,7 @@ function routerWith(
       open: vi.fn<Parameters<typeof createRouter>[11]["open"]>(),
       edit: vi.fn<Parameters<typeof createRouter>[11]["edit"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
+      spriteSheet: vi.fn<Parameters<typeof createRouter>[11]["spriteSheet"]>(),
       ...clips,
     }
   );
@@ -355,6 +358,33 @@ describe("Clip oRPC commands", () => {
     await expect(
       call(router.clips.approve, approveInput)
     ).rejects.toMatchObject({ code: "EDIT_STALE", defined: true });
+  });
+
+  it("returns a sprite sheet with a preview on write failure and rejects an unknown revision", async () => {
+    const input = spriteSheetInputSchema.parse(
+      clipExamples.spriteSheetInputs[0]
+    );
+    const result = nativeSpriteSheetResultSchema.parse({
+      Ok: clipExamples.spriteSheets[0],
+    });
+    if ("Err" in result) {
+      throw new Error(result.Err);
+    }
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    const preview = { ...result.Ok, picture, failure: "WRITE_FAILED" } as const;
+    const spriteSheet = vi
+      .fn<Parameters<typeof createRouter>[11]["spriteSheet"]>()
+      .mockResolvedValueOnce({ Ok: preview })
+      .mockResolvedValueOnce({ Err: "CLIP_UNAVAILABLE" });
+    const router = withClips({ spriteSheet });
+    await expect(call(router.clips.spriteSheet, input)).resolves.toStrictEqual(
+      preview
+    );
+    expect(spriteSheet).toHaveBeenCalledWith(input);
+    await expect(call(router.clips.spriteSheet, input)).rejects.toMatchObject({
+      code: "CLIP_UNAVAILABLE",
+      defined: true,
+    });
   });
 });
 

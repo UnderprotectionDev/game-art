@@ -92,7 +92,7 @@ fn revision_directory(clips: &Path, asset_id: Uuid, revision_id: Uuid) -> PathBu
     clips.join(format!("{asset_id}.{revision_id}"))
 }
 
-fn named_revision(name: &str) -> Option<(Uuid, Uuid)> {
+pub(super) fn named_revision(name: &str) -> Option<(Uuid, Uuid)> {
     let (asset_id, revision_id) = name.split_once('.')?;
     Some((
         leftovers::named_id(asset_id, "", "")?,
@@ -249,6 +249,11 @@ pub(crate) fn read_revision_pictures(
         revision.asset_id,
         revision.revision_id,
     );
+    if !fs::symlink_metadata(folder.join(DIRECTORY))?.is_dir()
+        || !fs::symlink_metadata(&directory)?.is_dir()
+    {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
     read_pictures(&directory, revision)
 }
 

@@ -67,10 +67,11 @@ pub(crate) fn track(
     for frame in state.visible() {
         let picture = pictures.of(frame);
         let at = stage_position(state, frame, pictures);
-        left = left.min(at.x + picture.left);
-        top = top.min(at.y + picture.top);
-        right = right.max(at.x + picture.right);
-        bottom = bottom.max(at.y + picture.bottom);
+        let [picture_left, picture_top, picture_right, picture_bottom] = picture.visible_bounds;
+        left = left.min(at.x + picture_left);
+        top = top.min(at.y + picture_top);
+        right = right.max(at.x + picture_right);
+        bottom = bottom.max(at.y + picture_bottom);
     }
     let canvas = Canvas {
         width: (right - left).cast_unsigned(),

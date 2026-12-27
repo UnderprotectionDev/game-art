@@ -687,6 +687,13 @@ test("a missing Walk pose can be repaired in the compiled clip review", async ()
     );
     await expect(review.getByText("2 of 2", { exact: true })).toBeVisible();
     await expect(page.getByText("2 to check")).toBeVisible();
+    const toClipEdit = review.getByRole("button", {
+      name: "Continue to clip edit",
+    });
+    await expect(toClipEdit).toBeDisabled();
+    await expect(review.getByText(/^F.+ first\.$/u)).toContainText(
+      "Decide F3–F4"
+    );
     await activate(
       review.getByRole("button", { name: "Source sheet", exact: true })
     );
@@ -742,6 +749,14 @@ test("a missing Walk pose can be repaired in the compiled clip review", async ()
     ).not.toHaveAttribute("aria-description", /to review/u);
     expect(readFileSync(resolve(root, "codex-home", "count"), "utf-8")).toBe(
       "3"
+    );
+    await activate(toClipEdit.first());
+    await expect(
+      page.getByRole("region", { name: /^Clip editor, .+ · Walk$/u })
+    ).toContainText("8 of 8 frames play");
+    await s.capture("continued-to-clip-edit");
+    s.note(
+      "Continue to clip edit stayed closed while a frame waited for a decision and opened the clip editor after the last one."
     );
     s.note(
       "A vacant cell had no image or keyframe control. A failed redraw left the clip unchanged and kept its description. One retry and both approvals restored pose 2 in its original playback position. A frame marked by hand stayed listed until it was kept."

@@ -331,8 +331,6 @@ pub struct SpriteSheet {
     /// The packed Revision. Its canvas is one cell, and its visible Frames
     /// fill the cells from left to right in one row.
     pub track: ClipTrack,
-    /// What the working edit holds beyond the active Revision.
-    pub changes: Vec<ClipChange>,
     pub width: u32,
     pub height: u32,
     /// Distinct colours of the pixels that aren't fully clear.

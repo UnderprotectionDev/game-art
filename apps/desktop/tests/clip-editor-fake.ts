@@ -459,7 +459,6 @@ export function fakeClip(options: FakeClipOptions) {
         referenceRevisionId: options.origin.referenceRevisionId,
         revisions: revisions.map(({ revision }) => revision),
         track: packed,
-        changes: changesBetween(base, edit),
         width: width * packed.frames.filter(({ hidden }) => !hidden).length,
         height,
         colours: 28,

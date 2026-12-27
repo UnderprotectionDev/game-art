@@ -135,18 +135,18 @@ function RevisionSelect({
 }
 
 function PendingEdit({
-  sheet: { changes, revisions },
+  sheet: { revisions },
   onOpenFrame,
 }: {
   sheet: SpriteSheet;
   onOpenFrame: (frame: number) => void;
 }) {
-  const { document } = useClipEditor();
+  const { changes, edit } = useClipEditor().document;
   if (changes.length === 0) {
     return null;
   }
   const active = revisions.at(-1)?.number ?? 0;
-  const frame = pendingFrame(changes, document.edit);
+  const frame = pendingFrame(changes, edit);
   return (
     <section className="sheet-pending" aria-label="Not in this sheet">
       <h2>NOT IN THIS SHEET</h2>

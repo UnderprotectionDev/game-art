@@ -1,6 +1,6 @@
 import type { ClipFrame } from "@gameartcraft/contracts";
 import { useSelector } from "@tanstack/react-store";
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useId } from "react";
 
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import {
@@ -51,23 +51,22 @@ function StripCell({
 
 /** Keeps the playing cell in sight without moving the page. */
 function useFollow(index: number) {
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const cell = strip.current?.querySelector<HTMLElement>(
-      `[data-cell="${index}"]`
-    );
-    if (!strip.current || !cell) {
-      return;
-    }
-    const { scrollLeft, clientWidth } = strip.current;
-    const end = cell.offsetLeft + cell.offsetWidth;
-    if (cell.offsetLeft < scrollLeft) {
-      strip.current.scrollLeft = cell.offsetLeft;
-    } else if (end > scrollLeft + clientWidth) {
-      strip.current.scrollLeft = end - clientWidth;
-    }
-  }, [index]);
-  return strip;
+  return useCallback(
+    (strip: HTMLDivElement | null) => {
+      const cell = strip?.querySelector<HTMLElement>(`[data-cell="${index}"]`);
+      if (!strip || !cell) {
+        return;
+      }
+      const { scrollLeft, clientWidth } = strip;
+      const end = cell.offsetLeft + cell.offsetWidth;
+      if (cell.offsetLeft < scrollLeft) {
+        strip.scrollLeft = cell.offsetLeft;
+      } else if (end > scrollLeft + clientWidth) {
+        strip.scrollLeft = end - clientWidth;
+      }
+    },
+    [index]
+  );
 }
 
 /** The PNG as it is in the file, with what each cell holds. */

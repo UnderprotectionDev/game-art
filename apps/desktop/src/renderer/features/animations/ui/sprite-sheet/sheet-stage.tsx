@@ -11,6 +11,7 @@ import {
   paintCellOutline,
   paintStack,
 } from "../../canvas/sheet-painter";
+import { groundOutside } from "../../store/sheet-cells";
 import { TransportButtons } from "../clip-editor/clip-playback-bar";
 import { useStageMeasure } from "../clip-editor/clip-stage";
 import { PivotMark } from "../clip-editor/pivot-mark";
@@ -36,19 +37,23 @@ function CellBox({
       style={scaledSize(canvas, scale, usePixelRatio())}
     >
       {children}
-      <span
-        className="sheet-ground-line"
-        style={{ top: share(root.y, canvas.height) }}
-      />
-      <span
-        className="sheet-pivot"
-        style={{
-          left: share(root.x, canvas.width),
-          top: share(root.y, canvas.height),
-        }}
-      >
-        <PivotMark size={28} />
-      </span>
+      {groundOutside(sheet.track) === undefined && (
+        <>
+          <span
+            className="sheet-ground-line"
+            style={{ top: share(root.y, canvas.height) }}
+          />
+          <span
+            className="sheet-pivot"
+            style={{
+              left: share(root.x, canvas.width),
+              top: share(root.y, canvas.height),
+            }}
+          >
+            <PivotMark size={28} />
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -174,13 +179,16 @@ function CurrentOutline({ scale }: { scale: number }) {
 }
 
 function StackLegend() {
-  const { grid } = useSheet();
+  const { sheet, grid } = useSheet();
   const index = useCurrentCell();
+  const outside = groundOutside(sheet.track);
   return (
     <p className="sheet-legend">
       <span data-line="current">cell {index}</span>
       {grid.count > 1 && <span data-line="other">other {grid.count - 1}</span>}
-      <span data-line="ground">ground line</span>
+      <span data-line="ground">
+        {outside === undefined ? "ground line" : `ground line, ${outside}`}
+      </span>
     </p>
   );
 }

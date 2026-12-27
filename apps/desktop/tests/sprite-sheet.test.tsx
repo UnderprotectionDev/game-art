@@ -336,6 +336,43 @@ describe("Sprite sheet", () => {
     });
   });
 
+  it("names the only cell when frames on both sides of it are hidden", async () => {
+    const clip = paperSheet();
+    mount(clip, {
+      // oxlint-disable-next-line require-await -- The client answers with a promise.
+      spriteSheet: async (input) => {
+        const sheet = clip.spriteSheet(input);
+        const only = sheet.track.frames.map((frame) => ({
+          ...frame,
+          hidden: frame.id !== 3,
+        }));
+        return { ...sheet, track: { ...sheet.track, frames: only } };
+      },
+    });
+    await expect(
+      screen.findByText("They are hidden in R2, so F3 is the only cell.")
+    ).resolves.toBeTruthy();
+  });
+
+  it("says where the ground line is when it lies outside the cell", async () => {
+    const clip = paperSheet();
+    mount(clip, {
+      // oxlint-disable-next-line require-await -- The client answers with a promise.
+      spriteSheet: async (input) => {
+        const sheet = clip.spriteSheet(input);
+        return {
+          ...sheet,
+          track: { ...sheet.track, root: { x: 48, y: 256 } },
+        };
+      },
+    });
+    await expect(
+      screen.findByText("ground line, 160 px below the cell")
+    ).resolves.toBeTruthy();
+    expect(surface().querySelector(".sheet-ground-line")).toBeNull();
+    expect(surface().querySelector(".sheet-pivot")).toBeNull();
+  });
+
   it("keeps the ground line on the pivot when a jump makes the cells taller", async () => {
     const clip = paperSheet();
     mount(clip, {
@@ -474,7 +511,7 @@ describe("Sprite sheet", () => {
       const user = userEvent.setup();
       const { clip } = await openSheet();
       const select = screen.getByRole("combobox", { name: "Revision" });
-      expect(select.textContent).toContain("/R2active");
+      expect(select.textContent).toContain("/R2 active");
       await user.click(select);
       const options = await screen.findAllByRole("option");
       expect(options.map(({ textContent }) => textContent)).toStrictEqual([

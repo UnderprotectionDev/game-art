@@ -1220,20 +1220,6 @@
           "hold": false
         }
       },
-      "changes": [
-        {
-          "type": "pivot",
-          "frame": 4,
-          "from": {
-            "x": 32,
-            "y": 60
-          },
-          "to": {
-            "x": 32,
-            "y": 58
-          }
-        }
-      ],
       "width": 512,
       "height": 64,
       "colours": 28,
@@ -1434,7 +1420,6 @@
           "hold": false
         }
       },
-      "changes": [],
       "width": 512,
       "height": 64,
       "colours": 28,

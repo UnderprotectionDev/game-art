@@ -891,6 +891,40 @@ fn a_frame_names_the_edge_of_the_clip_canvas_it_touches() {
 }
 
 #[test]
+fn a_faint_edge_does_not_hide_the_touched_side_of_the_clip_canvas() {
+    let studio = Studio::new();
+    let mut source = image::load_from_memory(&sheet(&STILL.map(Some)))
+        .unwrap()
+        .into_rgba8();
+    let [r, g, b, _] = knight_colour().0;
+    // One soft pixel right of the second body, which ends at column 38.
+    source.put_pixel(64 + 38, 40, Rgba([r, g, b, 40]));
+    let clip = candidate(studio.generate(
+        Motion::Clip(ClipOptions {
+            preset: ClipPreset::Walk,
+            name: "Walk".into(),
+            frames: 4,
+            plays: ClipPlays::Loop,
+        }),
+        &png(&source),
+    ));
+    let pivot = Point { x: 5, y: 54 };
+    let track = studio
+        .edit(clip, ClipAction::SetPivot { frame: 2, pivot })
+        .edit;
+    assert_eq!(track.canvas.width, 66);
+    assert_eq!(
+        track.frames[1].edge,
+        Some(EdgeContact {
+            side: EdgeSide::Right,
+            at: 65,
+            from: 30,
+            to: 54
+        })
+    );
+}
+
+#[test]
 fn the_loop_point_tells_a_jump_from_a_hold() {
     let studio = Studio::new();
     let moving = |columns: [u32; 4]| {
@@ -1449,8 +1483,7 @@ fn a_sprite_sheet_excludes_working_changes_even_when_the_edit_is_unsaved() {
     let saved_bytes = fs::read(&edit_path).unwrap();
     let (sheet, picture) = studio.sprite_sheet(target, None).unwrap();
     assert_eq!(picture, pristine);
-    assert_eq!(sheet.changes, saved.changes);
-    assert!(sheet.changes.contains(&ClipChange::Picture { frame: 2 }));
+    assert!(saved.changes.contains(&ClipChange::Picture { frame: 2 }));
     assert_eq!(sheet.track, approved.base);
     assert_eq!(fs::read(&edit_path).unwrap(), saved_bytes);
 
@@ -1460,7 +1493,6 @@ fn a_sprite_sheet_excludes_working_changes_even_when_the_edit_is_unsaved() {
     let (sheet, picture) = studio.sprite_sheet(target, None).unwrap();
     assert_eq!(picture, pristine);
     assert_eq!(sheet.track, approved.base);
-    assert_eq!(sheet.changes, unsaved.changes);
     assert_eq!(studio.open(target), unsaved);
     unblock(&studio.folder(), "clip-edits");
     assert_eq!(fs::read(&edit_path).unwrap(), saved_bytes);
@@ -1483,7 +1515,7 @@ fn a_sprite_sheet_can_pack_the_first_of_three_approved_revisions() {
     let second = studio.approve(&cut, ApproveAs::Revision);
     let cut = studio.edit(target, ClipAction::Delete { frame: 3 });
     let third = studio.approve(&cut, ApproveAs::Revision);
-    let edited = studio.edit(target, ClipAction::Move { frame: 4, to: 0 });
+    studio.edit(target, ClipAction::Move { frame: 4, to: 0 });
     studio.reopen();
 
     let (older, picture) = studio
@@ -1495,14 +1527,12 @@ fn a_sprite_sheet_can_pack_the_first_of_three_approved_revisions() {
     assert_eq!(picture, first_png);
     assert_eq!(older.file, first_sheet.file);
     assert_eq!(older.track, first.base);
-    assert_eq!(older.changes, edited.changes);
     assert_eq!(
         older.revisions,
         [first.base, second.base, third.base.clone()].map(|track| track.revision.unwrap())
     );
     let (newest, newest_png) = studio.sprite_sheet(target, None).unwrap();
     assert_eq!(newest.track, third.base);
-    assert_eq!(newest.changes, edited.changes);
     assert_ne!(newest.file.path, older.file.path);
     assert_eq!(image::load_from_memory(&newest_png).unwrap().width(), 128);
     assert_eq!(
@@ -1526,14 +1556,7 @@ fn a_sprite_sheet_can_pack_the_first_of_three_approved_revisions() {
         .unwrap()
         .path();
     fs::write(&edit, b"{").unwrap();
-    assert!(
-        studio
-            .sprite_sheet(target, None)
-            .unwrap()
-            .0
-            .changes
-            .is_empty()
-    );
+    assert_eq!(studio.sprite_sheet(target, None).unwrap().1, newest_png);
     assert_eq!(fs::read(edit).unwrap(), b"{");
     studio.projects.close();
     assert_eq!(

@@ -636,7 +636,7 @@ impl ClipEditor {
         let target = ClipTarget::Asset {
             asset_id: input.asset_id,
         };
-        self.run("sprite_sheet", Some(target), |sessions| {
+        self.run("sprite_sheet", Some(target), |_| {
             if input.project_id != self.project.project.id {
                 return Err(ClipError::ProjectRequired);
             }
@@ -651,14 +651,6 @@ impl ClipEditor {
             let track = track(&base.state, &base.pictures, base.revision);
             let raster = Raster::pack(&base.state, &base.pictures, &track)?;
             let png = raster.encode()?;
-            let source = sessions
-                .get(&clip.asset_id)
-                .filter(|open| !open.edit_unreadable)
-                .map_or(EditSource::Disk, EditSource::Session);
-            let changes = self.load(target, &catalog, source)
-                .ok()
-                .filter(|session| !session.edit_unreadable)
-                .map_or_else(Vec::new, |session| session.changes(&session.edit.state));
             let reference_revision_id = revision.origin.reference_revision_id;
             let character = self.character_name(reference_revision_id);
             let name = super::super::clip_display_name(&revision.name);
@@ -687,7 +679,6 @@ impl ClipEditor {
                 reference_revision_id,
                 revisions: clip.revisions().map(revision_id).collect(),
                 track,
-                changes,
                 width: raster.pixels.width(),
                 height: raster.pixels.height(),
                 colours: raster.colours,
@@ -702,6 +693,9 @@ impl ClipEditor {
         self.project
             .known_approvals
             .read(&self.project.project.folder, &self.project.cancellation)
+            .inspect_err(|error| {
+                tracing::warn!(project_id = %self.project.project.id, %reference_revision_id, ?error, "Character name read failed; the sprite sheet is named after the clip");
+            })
             .ok()?
             .into_iter()
             .find(|entry| {

@@ -7,7 +7,7 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore } from "@tanstack/react-store";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import {
@@ -117,11 +117,9 @@ function clipChips(
 
 function PrimaryAction({
   duration,
-  makeSheet,
   onMakeSheet,
 }: {
   duration: DurationForm;
-  makeSheet: RefObject<HTMLButtonElement | null>;
   onMakeSheet: () => void;
 }) {
   const { document, names, store } = useClipEditor();
@@ -129,7 +127,16 @@ function PrimaryAction({
   const approving = useClipState((state) => state.approving);
   if (isApproved(document)) {
     return (
-      <Button ref={makeSheet} size="compact" onClick={onMakeSheet}>
+      <Button
+        ref={(button: HTMLElement | null) => {
+          if (button && store.get().sheetClosed) {
+            store.setState((state) => ({ ...state, sheetClosed: false }));
+            button.focus();
+          }
+        }}
+        size="compact"
+        onClick={onMakeSheet}
+      >
         Make sheet
       </Button>
     );
@@ -223,20 +230,10 @@ function EditorSurface({
   onBack,
   onShowInLibrary,
   onSheet,
-  fromSheet,
-}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary" | "onSheet"> & {
-  /** The sheet hands the focus back to the button that opened it. */
-  fromSheet: boolean;
-}) {
+}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary" | "onSheet">) {
   const { document, names, store, clock } = useClipEditor();
   const zoom = useClipState((state) => state.zoom);
   const leave = useLeave(onBack);
-  const makeSheet = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (fromSheet) {
-      makeSheet.current?.focus();
-    }
-  }, [fromSheet]);
   const mode = useClipState((state) => state.mode);
   const approving = useClipState((state) => state.approving);
   const { timeline } = useClipPlayback();
@@ -273,7 +270,6 @@ function EditorSurface({
         primary={
           <PrimaryAction
             duration={duration}
-            makeSheet={makeSheet}
             onMakeSheet={() => {
               clock.setState((state) => ({ ...state, playing: false }));
               onSheet(true);
@@ -319,24 +315,25 @@ function SheetSurface({
   from,
   onBack,
   onSheet,
-  onFromSheet,
 }: Pick<ClipEditorProps, "from" | "onBack" | "onSheet"> & {
   assetId: string;
   active: SheetRevision;
-  onFromSheet: (fromSheet: boolean) => void;
 }) {
-  const { store } = useClipEditor();
+  const { document, store } = useClipEditor();
   const leave = useLeave(onBack);
   return (
     <SpriteSheet
       {...{ assetId, active, from }}
       onLeave={leave}
       onBack={() => {
-        onFromSheet(true);
+        // Make sheet is there only while nothing waits for approval.
+        store.setState((state) => ({
+          ...state,
+          sheetClosed: isApproved(document),
+        }));
         onSheet(false);
       }}
       onOpenFrame={(selected) => {
-        onFromSheet(false);
         store.setState((state) => ({
           ...state,
           selected,
@@ -363,7 +360,6 @@ function OpenClip({
     selected: document.edit.frames[0]?.id,
   });
   const clock = useCreateStore<ClipClock>(initialClock);
-  const [fromSheet, setFromSheet] = useState(false);
   const editing = useClipEditing(clips, projectId, target, document);
   return (
     <ClipEditorProvider
@@ -385,11 +381,10 @@ function OpenClip({
         <SheetSurface
           {...props}
           active={active}
-          onFromSheet={setFromSheet}
           assetId={document.target.assetId}
         />
       ) : (
-        <EditorSurface {...props} fromSheet={fromSheet} />
+        <EditorSurface {...props} />
       )}
       <LeaveDialog />
     </ClipEditorProvider>

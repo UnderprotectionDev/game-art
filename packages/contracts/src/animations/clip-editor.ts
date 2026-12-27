@@ -316,8 +316,6 @@ const nativeSpriteSheetSchema = z.strictObject({
   /** The packed Revision. Its canvas is one cell, and its visible frames fill
    * the cells from left to right in one row. */
   track: track.extend({ revision }),
-  /** What the working edit holds beyond the active Revision. */
-  changes: z.array(change),
   width: z.number().int().min(1),
   height: z.number().int().min(1),
   /** Distinct colours of the pixels that aren't fully clear. */

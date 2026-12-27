@@ -83,8 +83,6 @@ jobs:
               - 'apps/desktop/src/renderer/features/exports/**'
               - 'apps/desktop/src/worker/export-selection.ts'
               - 'packages/contracts/**'
-              - 'packages/contracts/src/animations/**'
-              - 'packages/contracts/tests/fixtures/{clip-editing,motion-generation,motion-names}.json'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
             desktop-ui:

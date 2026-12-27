@@ -33,6 +33,13 @@ pub(crate) fn write_sprite_sheet(
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     };
+    let same = |bytes: Vec<u8>| {
+        if bytes == png {
+            Ok(bytes)
+        } else {
+            Err(io::Error::from(io::ErrorKind::InvalidData))
+        }
+    };
     if regular_file(&target)?
         && let Ok(existing) = read(&target)
         && existing == png
@@ -44,7 +51,9 @@ pub(crate) fn write_sprite_sheet(
     let mut file = fs::File::create_new(&staging)?;
     let written = file.write_all(png).and_then(|()| file.sync_all());
     drop(file);
-    let published = written.map_err(ClipWriteError::Io).and_then(|()| {
+    // A sheet that is already there gives way only to a complete one.
+    let prepared = written.and_then(|()| same(read(&staging)?));
+    let published = prepared.map_err(ClipWriteError::Io).and_then(|_| {
         commit(project, || {
             regular_file(&target)?;
             fs::rename(&staging, &target)
@@ -60,9 +69,5 @@ pub(crate) fn write_sprite_sheet(
     if !regular_file(&target)? {
         return Err(io::Error::from(io::ErrorKind::NotFound).into());
     }
-    let written = read(&target)?;
-    if written != png {
-        return Err(io::Error::from(io::ErrorKind::InvalidData).into());
-    }
-    Ok(written)
+    Ok(same(read(&target)?)?)
 }

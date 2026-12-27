@@ -1,6 +1,7 @@
 import type { SpriteSheet } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
+import { useClipEditor } from "../clip-editor/clip-editor-env";
 import { CopyDetails } from "../clip-editor/copy-details";
 
 const reasons = {
@@ -25,6 +26,7 @@ export function SheetFailed({
   retrying: boolean;
   onRetry: () => void;
 }) {
+  const { changes } = useClipEditor().document;
   return (
     <div className="sheet-failed">
       <div role="alert">
@@ -35,7 +37,7 @@ export function SheetFailed({
           <h2>The PNG couldn’t be written</h2>
           <p>
             {reasons[failure]}{" "}
-            {sheet.changes.length > 0
+            {changes.length > 0
               ? `${revision} and your working edit are unchanged.`
               : `${revision} is unchanged.`}
           </p>

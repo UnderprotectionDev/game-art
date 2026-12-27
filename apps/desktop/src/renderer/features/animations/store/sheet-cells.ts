@@ -57,7 +57,9 @@ export function hiddenNote(frames: readonly ClipFrame[], revision: string) {
   const one = gaps.length === 1 && gap.frames.length === 1;
   const inside = gap.at > 0 && gap.at < cells.length;
   let order = "the cells beside them follow each other";
-  if (gaps.length === 1 && inside) {
+  if (cells.length === 1) {
+    order = `F${cells[0].id} is the only cell`;
+  } else if (gaps.length === 1 && inside) {
     order = `F${cells[gap.at].id} follows F${cells[gap.at - 1].id}`;
   } else if (gaps.length === 1 && gap.at === 0) {
     order = `the sheet starts with F${cells[0].id}`;
@@ -71,6 +73,20 @@ export function hiddenNote(frames: readonly ClipFrame[], revision: string) {
 }
 
 const namedChanges = 3;
+
+/** Where the ground line is when a pivot far from the picture leaves it
+ * outside the cell. */
+export function groundOutside({
+  canvas,
+  root,
+}: Pick<ClipTrack, "canvas" | "root">) {
+  if (root.y < 0) {
+    return `${-root.y} px above the cell`;
+  }
+  return root.y > canvas.height
+    ? `${root.y - canvas.height} px below the cell`
+    : undefined;
+}
 
 /** What the working edit holds beyond the active Revision, in a sentence. */
 export function pendingNote(

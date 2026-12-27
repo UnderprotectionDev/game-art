@@ -168,6 +168,35 @@ async function stopOnceOffered(s: Session) {
   });
 }
 
+/** The window stays hidden, so it never gets the focus on its own. */
+async function comeBackToWindow(s: Session) {
+  await s.page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+}
+
+/** The rail at twice its size and otherwise unchanged, where a lost dot in a
+ * file name shows. */
+async function captureRailDoubled(s: Session, name: string) {
+  const rail = s.page.getByRole("complementary", { name: "Delivery" });
+  await rail.evaluate((element) => {
+    const { width } = element.getBoundingClientRect();
+    element.style.cssText = `position: fixed; inset: 0 0 auto auto; width: ${width}px; height: 440px; zoom: 2; z-index: 99`;
+  });
+  for (const [part, show] of [
+    ["note", rail.getByRole("alert")],
+    ["button", rail.getByRole("button", { name: /^Finish/u })],
+  ] as const) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- The rail scrolls to one part at a time.
+    await show.screenshot({
+      path: test.info().outputPath(`${name}-${part}.png`),
+    });
+  }
+  await rail.evaluate((element) => {
+    element.removeAttribute("style");
+  });
+}
+
 function expectEditedCopy(s: Session, bytes: Buffer) {
   const folder = resolve(s.projectFolder, "godot-clips");
   const files = readdirSync(folder, { recursive: true, withFileTypes: true });
@@ -355,6 +384,20 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
       expect(readFileSync(picture)).toEqual(r3.verifiedPng);
       expect(readFileSync(resource)).toEqual(stableResource);
     };
+    // Godot saves the resource while this screen is open.
+    await expect(button(s.page, "Redeliver walk")).toBeVisible();
+    const editedMeanwhile = editGodotTiming(resource);
+    await press("Redeliver walk");
+    await expect(
+      s.page.getByRole("heading", { name: "knight_walk.tres was edited" })
+    ).toBeVisible();
+    await expect(button(s.page, "Deliver, keep edited timing")).toBeVisible();
+    await s.capture("edited-while-the-screen-was-open");
+    expect(readFileSync(resource)).toEqual(editedMeanwhile);
+    expect(readFileSync(picture)).toEqual(stablePicture);
+    writeFileSync(resource, stableResource);
+    await comeBackToWindow(s);
+
     await stopOnceOffered(s);
     await press("Redeliver walk");
     await expectOldFiles("delivery-stopped");
@@ -364,10 +407,32 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     await press("Deliver again");
     await expectOneFileWritten();
     await s.capture("one-file-written");
+    await captureRailDoubled(s, "file-names-at-200");
     await activate(s.page.getByRole("button", { name: /^Go back to E-/u }));
     await expectOldFiles("went-back");
 
+    // A checkout changes both files while the delivery is unfinished.
     await press("Deliver again");
+    await expectOneFileWritten();
+    chmodSync(resource, 0o666);
+    writeFileSync(picture, r1.verifiedPng);
+    const checkedOut = editGodotTiming(resource);
+    await comeBackToWindow(s);
+    await expect(
+      s.page.getByText("This delivery can’t be finished")
+    ).toBeVisible();
+    await s.capture("both-files-changed-by-someone-else");
+    await press("Go back");
+    await expect(screen("Delivery stopped")).toBeVisible();
+    await s.capture("both-files-left-alone");
+    expect(readFileSync(picture)).toEqual(r1.verifiedPng);
+    expect(readFileSync(resource)).toEqual(checkedOut);
+    writeFileSync(picture, stablePicture);
+    writeFileSync(resource, stableResource);
+    chmodSync(resource, 0o444);
+    await comeBackToWindow(s);
+
+    await press("Redeliver walk");
     await expectOneFileWritten();
     s = await restart(s, "offline");
     chmodSync(resource, 0o666);
@@ -393,6 +458,35 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     await press("Save my check");
     await expect(screen("Checked in Godot")).toBeVisible();
     await s.capture("checked-in-godot");
+
+    // Timing kept from Godot meets a Revision that only changes a duration.
+    editGodotTiming(resource);
+    await fromJobs(s);
+    await press("Deliver, keep edited timing");
+    await receipt("kept-before-the-next-revision");
+    await activate(button(await sheetFromJobs(s), "Back to clip"));
+    editor = clipEditor(s);
+    await editor.mode("Timeline");
+    await editor.select(4);
+    await editor.setDuration(4, 100);
+    await approveEdit(s, 4);
+    await makeSheet(s);
+    const r4 = approval(s, 4, [160, 100, 80]);
+    r4.expected.anchorX = r1.expected.anchorX;
+    r4.expected.anchorY = r1.expected.anchorY;
+    await preview(s, sheetView(s));
+    await expect(
+      s.page.getByText("You kept this timing from Godot")
+    ).toBeVisible();
+    await expect(
+      s.page.getByRole("row", { name: /knight_walk\.png/u })
+    ).toContainText("Same");
+    await s.capture("kept-timing-choice-for-a-new-revision");
+    const pictureTime = statSync(picture).mtimeMs;
+    await press("Deliver, keep edited timing");
+    await receipt("kept-timing-with-the-new-revision");
+    expect(statSync(picture).mtimeMs).toBe(pictureTime);
+    expect(verify("r4-godot-timing", r4, [240, 100, 80])).toEqual(foot);
     s.note(
       `Godot 4.8 played F1, F4 and the redrawn F2 with F3 hidden. The same scene kept its foot position at ${foot?.join(", ")} through resized redelivery, timing edits and restart recovery.`
     );

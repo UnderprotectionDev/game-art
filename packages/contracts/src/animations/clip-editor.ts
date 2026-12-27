@@ -339,6 +339,7 @@ export type SpriteSheet = z.infer<typeof spriteSheetSchema>;
 export const clipErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   CLIP_UNAVAILABLE: { message: "This clip can't be read." },
+  SHEET_TOO_LARGE: { message: "This sprite sheet is too large to prepare." },
   CLIP_UNFINISHED: { message: "A frame of this clip has no picture yet." },
   EDIT_INVALID: { message: "That change doesn't fit this clip." },
   EDIT_UNREADABLE: {
@@ -353,6 +354,7 @@ export const clipErrors = {
 const clipErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "CLIP_UNAVAILABLE",
+  "SHEET_TOO_LARGE",
   "CLIP_UNFINISHED",
   "EDIT_INVALID",
   "EDIT_UNREADABLE",

@@ -77,7 +77,7 @@ impl FramePlacement {
 
     /// Height of the lowest opaque row above the ground line.
     pub(crate) fn feet(&self, picture: &Picture) -> i32 {
-        self.pivot.y + self.lift - picture.bottom
+        self.pivot.y + self.lift - picture.solid_bounds.bottom
     }
 
     fn valid(&self) -> bool {
@@ -119,7 +119,7 @@ impl ClipState {
     fn lowest_row(&self, pictures: &Pictures) -> i32 {
         self.frames
             .iter()
-            .map(|frame| pictures.of(frame).bottom)
+            .map(|frame| pictures.of(frame).solid_bounds.bottom)
             .max()
             .unwrap_or_default()
     }

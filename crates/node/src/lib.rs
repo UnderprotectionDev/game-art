@@ -749,7 +749,7 @@ impl Task for PackSpriteSheet {
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
         let (result, png) = match output {
-            Ok((sheet, bytes)) => (Ok(sheet), Some(bytes.into())),
+            Ok((sheet, bytes)) => (Ok(sheet), Some(display_png(bytes))),
             Err(error) => (Err(error), None),
         };
         let metadata = serde_json::to_string(&result)

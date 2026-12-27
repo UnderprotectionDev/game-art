@@ -7,7 +7,7 @@ import type { ClipPictures } from "../../canvas/clip-painter";
 import { onPicture } from "../../canvas/feet-view";
 import type { SheetGrid } from "../../canvas/sheet-painter";
 import type { ClipClock } from "../../store/clip-clock-store";
-import { clipTimeline } from "../../store/clip-timeline";
+import type { clipTimeline } from "../../store/clip-timeline";
 import type { SheetState } from "../../store/sheet-store";
 
 const picture = "sheet";
@@ -19,6 +19,8 @@ interface SheetEnv {
   pictures: ClipPictures;
   store: Store<SheetState>;
   clock: Store<ClipClock>;
+  timeline: ReturnType<typeof clipTimeline>;
+  grid: SheetGrid;
 }
 
 const Env = createContext<SheetEnv | null>(null);
@@ -33,16 +35,8 @@ export function useSheet() {
   if (env === null) {
     throw new Error("Sprite sheet parts must render inside the sprite sheet");
   }
-  const { track } = env.sheet;
-  const timeline = clipTimeline(track.frames);
-  const grid: SheetGrid = {
-    count: timeline.playing.length,
-    cell: track.canvas,
-  };
   return {
     ...env,
-    timeline,
-    grid,
     /** For a canvas: draws once the PNG is there. */
     painted:
       (draw: (canvas: HTMLCanvasElement, image: HTMLImageElement) => void) =>

@@ -349,6 +349,8 @@ pub enum ClipError {
     ProjectRequired,
     #[error("This clip can't be read")]
     ClipUnavailable,
+    #[error("This sprite sheet is too large to prepare")]
+    SheetTooLarge,
     #[error("A frame of this clip has no picture yet")]
     ClipUnfinished,
     #[error("That change doesn't fit this clip")]

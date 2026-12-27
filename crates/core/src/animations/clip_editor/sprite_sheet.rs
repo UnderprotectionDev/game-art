@@ -12,6 +12,9 @@ use image::{
 };
 use std::collections::HashSet;
 
+// Packing and verification each hold a full RGBA raster.
+const MAX_RASTER_BYTES: u64 = 64 * 1024 * 1024;
+
 pub(super) fn file_name(character: &str, clip: &str) -> String {
     let stem = [
         ascii_stem(character, '_', 40),
@@ -40,17 +43,24 @@ impl Raster {
         state: &ClipState,
         pictures: &Pictures,
         track: &ClipTrack,
+        check_open: impl Fn() -> Result<(), ClipError>,
     ) -> Result<Self, ClipError> {
         let canvas = track.canvas;
-        let count =
-            u32::try_from(state.visible().count()).map_err(|_| ClipError::ClipUnavailable)?;
-        let width = canvas.width * count;
-        let len = usize::try_from(u64::from(width) * u64::from(canvas.height) * 4)
-            .map_err(|_| ClipError::ClipUnavailable)?;
+        let count = u32::try_from(state.visible().count()).map_err(|_| ClipError::SheetTooLarge)?;
+        let width = canvas
+            .width
+            .checked_mul(count)
+            .ok_or(ClipError::SheetTooLarge)?;
+        let pixel_count = u64::from(width) * u64::from(canvas.height);
+        if pixel_count > MAX_RASTER_BYTES / 4 {
+            return Err(ClipError::SheetTooLarge);
+        }
+        let len = usize::try_from(pixel_count * 4).map_err(|_| ClipError::SheetTooLarge)?;
+        check_open()?;
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(len)
-            .map_err(|_| ClipError::ClipUnavailable)?;
+            .map_err(|_| ClipError::SheetTooLarge)?;
         bytes.resize(len, 0);
         let mut pixels =
             RgbaImage::from_raw(width, canvas.height, bytes).ok_or(ClipError::ClipUnavailable)?;
@@ -59,6 +69,7 @@ impl Raster {
         let mut hard_edges = true;
         let visible = track.frames.iter().filter(|frame| !frame.hidden);
         for (column, (frame, placement)) in (0..).zip(state.visible().zip(visible)) {
+            check_open()?;
             let pose = &mut poses[frame.pose];
             if pose.is_none() {
                 let image = decode(&pictures.of(frame).png)?;
@@ -96,13 +107,13 @@ impl Raster {
         Ok(png)
     }
 
-    pub(super) fn verify(&self, png: &[u8]) -> std::io::Result<()> {
+    pub(super) fn verify(&self, png: &[u8]) -> Result<(), ClipError> {
         let matches = image::load_from_memory_with_format(png, ImageFormat::Png)
             .is_ok_and(|decoded| decoded.into_rgba8() == self.pixels);
         if matches {
             Ok(())
         } else {
-            Err(std::io::ErrorKind::InvalidData.into())
+            Err(ClipError::ClipUnavailable)
         }
     }
 }

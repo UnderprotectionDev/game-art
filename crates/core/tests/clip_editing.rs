@@ -862,6 +862,51 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
 }
 
 #[test]
+fn a_sprite_sheet_over_the_raster_budget_keeps_the_approved_clip() {
+    let studio = Studio::new();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    for (frame, x, offset) in [(1, -256, 256), (2, 256, -256)] {
+        studio.edit(
+            clip,
+            ClipAction::SetPivot {
+                frame,
+                pivot: Point { x, y: x },
+            },
+        );
+        studio.edit(
+            clip,
+            ClipAction::SetRootOffset {
+                frame,
+                root_offset: offset,
+            },
+        );
+        studio.edit(
+            clip,
+            ClipAction::SetPivot {
+                frame,
+                pivot: Point { x, y: -x },
+            },
+        );
+    }
+    for _ in 0..20 {
+        studio.edit(clip, ClipAction::Repeat { frame: 1 });
+    }
+    let approved = studio.approve(
+        &studio.open(clip),
+        ApproveAs::Asset {
+            name: "Walk".into(),
+        },
+    );
+
+    assert!(matches!(
+        studio.sprite_sheet(approved.target, None),
+        Err(ClipError::SheetTooLarge)
+    ));
+    assert!(!studio.folder().join("sprite-sheets").exists());
+    assert_eq!(studio.open(approved.target).base, approved.base);
+}
+
+#[test]
 fn a_frame_names_the_edge_of_the_clip_canvas_it_touches() {
     let studio = Studio::new();
     let clip = studio.clip(ClipPreset::Walk, 4, STILL);

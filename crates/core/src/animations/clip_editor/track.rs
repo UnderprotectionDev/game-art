@@ -3,7 +3,7 @@ use super::{
     model::{
         Canvas, ClipFrame, ClipLoopMeasure, ClipRevisionId, ClipTrack, EdgeContact, EdgeSide, Point,
     },
-    picture::{Picture, Pictures},
+    picture::{Bounds, Picture, Pictures},
     state::{ClipState, FrameState},
 };
 
@@ -20,19 +20,22 @@ fn stage_position(state: &ClipState, frame: &FrameState, pictures: &Pictures) ->
     }
 }
 
-/// The box around Frames, as left, top, right and bottom.
-type Bounds = [i32; 4];
-
 /// The clip canvas around `parts`; never smaller than one picture.
-fn enclose(size: i32, parts: impl Iterator<Item = (Point, Bounds)>) -> Bounds {
-    parts.fold([0, 0, size, size], |around, (at, part)| {
-        [
-            around[0].min(at.x + part[0]),
-            around[1].min(at.y + part[1]),
-            around[2].max(at.x + part[2]),
-            around[3].max(at.y + part[3]),
-        ]
-    })
+fn enclose(size: i32, parts: impl Iterator<Item = Bounds>) -> Bounds {
+    parts.fold(
+        Bounds {
+            left: 0,
+            top: 0,
+            right: size,
+            bottom: size,
+        },
+        |around, part| Bounds {
+            left: around.left.min(part.left),
+            top: around.top.min(part.top),
+            right: around.right.max(part.right),
+            bottom: around.bottom.max(part.bottom),
+        },
+    )
 }
 
 /// The first edge a picture touches when its corner lies at `position`. The
@@ -40,20 +43,25 @@ fn enclose(size: i32, parts: impl Iterator<Item = (Point, Bounds)>) -> Bounds {
 /// contact.
 fn edge_contact(picture: &Picture, position: Point, solid: Bounds) -> Option<EdgeContact> {
     let size = picture.size.cast_signed();
-    let (right, bottom) = (position.x + picture.right, position.y + picture.bottom);
-    let (left, top) = (position.x + picture.left, position.y + picture.top);
+    let body = picture.solid_bounds;
+    let Bounds {
+        left,
+        top,
+        right,
+        bottom,
+    } = body.translated(position);
     [
         (
             EdgeSide::Right,
             right,
-            picture.right == size || right >= solid[2],
+            body.right == size || right >= solid.right,
         ),
-        (EdgeSide::Left, left, picture.left == 0 || left <= solid[0]),
-        (EdgeSide::Top, top, picture.top == 0 || top <= solid[1]),
+        (EdgeSide::Left, left, body.left == 0 || left <= solid.left),
+        (EdgeSide::Top, top, body.top == 0 || top <= solid.top),
         (
             EdgeSide::Bottom,
             bottom,
-            picture.bottom == size || bottom >= solid[3],
+            body.bottom == size || bottom >= solid.bottom,
         ),
     ]
     .into_iter()
@@ -83,21 +91,17 @@ pub(crate) fn track(
         enclose(
             size,
             state.visible().map(|frame| {
-                (
-                    stage_position(state, frame, pictures),
-                    bounds(pictures.of(frame)),
-                )
+                bounds(pictures.of(frame)).translated(stage_position(state, frame, pictures))
             }),
         )
     };
-    let [left, top, right, bottom] = around(|picture| picture.visible_bounds);
-    let solid = around(|picture| [picture.left, picture.top, picture.right, picture.bottom]);
-    let solid = [
-        solid[0] - left,
-        solid[1] - top,
-        solid[2] - left,
-        solid[3] - top,
-    ];
+    let Bounds {
+        left,
+        top,
+        right,
+        bottom,
+    } = around(|picture| picture.visible_bounds);
+    let solid = around(|picture| picture.solid_bounds).translated(Point { x: -left, y: -top });
     let canvas = Canvas {
         width: (right - left).cast_unsigned(),
         height: (bottom - top).cast_unsigned(),

@@ -23,3 +23,4 @@ The [24 journey](../journeys/sprite-sheet.verify.ts) generates a four-frame walk
 - Run on a build that includes both the sprite-sheet core and the desktop screen. The contract-only build can complete editing and approval, then stops at the disabled **Make sheet** button.
 - The RGBA check uses the saved pose pixels and placement in `clips/`. The preview ground and zoom are screen settings and leave the PNG bytes unchanged.
 - The journey denies writes on the Revision's output folder after removing its first PNG. This tests a write failure while keeping the project and its Revisions readable.
+- A sheet exceeding 64 MiB of raw RGBA displays “This sprite sheet is too large to prepare” and leaves the approved Revision available.

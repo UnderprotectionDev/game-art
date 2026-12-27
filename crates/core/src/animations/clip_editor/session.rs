@@ -649,8 +649,19 @@ impl ClipEditor {
             };
             let base = self.revision_base(revision)?;
             let track = track(&base.state, &base.pictures, base.revision);
-            let raster = Raster::pack(&base.state, &base.pictures, &track)?;
+            let check_open = || {
+                if self.project.cancellation.is_cancelled() {
+                    Err(ClipError::ProjectRequired)
+                } else {
+                    Ok(())
+                }
+            };
+            let raster = Raster::pack(&base.state, &base.pictures, &track, check_open)?;
+            check_open()?;
             let png = raster.encode()?;
+            check_open()?;
+            raster.verify(&png)?;
+            check_open()?;
             let reference_revision_id = revision.origin.reference_revision_id;
             let character = self.character_name(reference_revision_id);
             let name = super::super::clip_display_name(&revision.name);
@@ -659,10 +670,7 @@ impl ClipEditor {
             let path = project_files::sprite_sheet_path(asset_id, revision.revision_id, &file_name);
             let written = project_files::write_sprite_sheet(
                 &self.project, asset_id, revision.revision_id, &file_name, &png,
-            ).and_then(|bytes| {
-                raster.verify(&bytes)?;
-                Ok(bytes)
-            });
+            );
             let (picture, failure) = match written {
                 Ok(bytes) => (bytes, None),
                 Err(ClipWriteError::Closed) => return Err(ClipError::ProjectRequired),

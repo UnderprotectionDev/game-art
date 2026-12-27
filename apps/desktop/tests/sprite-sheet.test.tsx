@@ -580,6 +580,26 @@ describe("Sprite sheet", () => {
       );
     });
 
+    it("replaces a write failure when retry finds an unreadable clip", async () => {
+      const clip = paperSheet();
+      clip.failWrites("DISK_FULL");
+      let unreadable = false;
+      mount(clip, {
+        spriteSheet: async (input) =>
+          await (unreadable
+            ? Promise.reject(new ORPCError("CLIP_UNAVAILABLE"))
+            : Promise.resolve(clip.spriteSheet(input))),
+      });
+      const writeFailure = await screen.findByRole("alert");
+      expect(writeFailure.textContent).toContain("The disk is full.");
+      unreadable = true;
+      press("Try again");
+      await screen.findByRole("heading", { name: "This sheet can’t be made" });
+      expect(screen.getByRole("alert").textContent).toContain(
+        "This clip can't be read."
+      );
+    });
+
     it("offers another try when the sheet can't be read", async () => {
       const clip = paperSheet();
       let broken = true;

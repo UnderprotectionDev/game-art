@@ -7,8 +7,8 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useMemo, useRef } from "react";
-import type { ReactNode, RefObject } from "react";
+import { useCallback, useMemo } from "react";
+import type { ReactNode } from "react";
 
 import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
@@ -71,7 +71,7 @@ function GroundChoice({ store }: { store: Store<SheetState> }) {
 
 /** Zoom keys, and Space and the arrows while cells are on the stage. */
 function useSheetShortcuts(
-  surface: RefObject<HTMLElement | null>,
+  surface: Store<HTMLElement | null>,
   {
     store,
     clock,
@@ -95,7 +95,8 @@ function useSheetShortcuts(
       event.target instanceof Element &&
       event.target.closest("[data-cell]")
     ) {
-      surface.current
+      surface
+        .get()
         ?.querySelector<HTMLElement>(`[data-cell="${index}"]`)
         ?.focus({ preventScroll: true });
     }
@@ -106,12 +107,12 @@ function useSheetShortcuts(
         zoomSheet(store, clock, zoom);
       }),
       {
-        hotkey: "ArrowLeft",
+        hotkey: clipShortcuts.previousCell,
         callback: step(-1),
         options: { preventDefault: false },
       },
       {
-        hotkey: "ArrowRight",
+        hotkey: clipShortcuts.nextCell,
         callback: step(1),
         options: { preventDefault: false },
       },
@@ -132,7 +133,7 @@ function useSheetShortcuts(
       },
     ],
     {
-      enabled: () => acceptsShortcuts(surface.current),
+      enabled: () => acceptsShortcuts(surface.get()),
       ignoreInputs: true,
       ignoreDefaultPrevented: true,
       conflictBehavior: "allow",
@@ -171,7 +172,16 @@ export function SpriteSheet({
   onOpenFrame: (frame: number) => void;
 }) {
   const { clips, projectId, document, names } = useClipEditor();
-  const surface = useRef<HTMLElement>(null);
+  const surface = useCreateStore<HTMLElement | null>(null);
+  const attachSurface = useCallback(
+    (node: HTMLElement | null) => {
+      surface.setState(() => node);
+      return () => {
+        surface.setState(() => null);
+      };
+    },
+    [surface]
+  );
   const store = useCreateStore<SheetState>(initialSheet);
   const clock = useCreateStore<ClipClock>(initialClock);
   const { picked, zoom, stageZoom, stage } = useSelector(store);
@@ -184,9 +194,22 @@ export function SpriteSheet({
       revisionId: revision.revisionId,
     })
   );
-  const { data: sheet, isFetching, refetch } = query;
-  const pictures = useMemo(() => sheet && sheetPictures(sheet), [sheet]);
-  const written = sheet?.failure === null ? sheet : undefined;
+  const { isFetching, refetch } = query;
+  // Refetch errors retain the last data, including any earlier write failure.
+  const sheet = query.isError ? undefined : query.data;
+  const content = useMemo(() => {
+    if (sheet === undefined) {
+      return null;
+    }
+    const timeline = clipTimeline(sheet.track.frames);
+    return {
+      sheet,
+      pictures: sheetPictures(sheet),
+      timeline,
+      grid: { count: timeline.playing.length, cell: sheet.track.canvas },
+    };
+  }, [sheet]);
+  const written = sheet?.failure === null;
   const dpr = usePixelRatio();
   const scale = stageScale(
     { zoom: stageZoom, stage },
@@ -199,14 +222,13 @@ export function SpriteSheet({
     store,
     clock,
     scale,
-    timeline:
-      written && !actual ? clipTimeline(written.track.frames) : undefined,
+    timeline: written && !actual ? content?.timeline : undefined,
   });
   const retry = async () => {
-    const { data } = await refetch();
+    const { data, isError } = await refetch();
     // The button goes away with the failure it was on.
-    if (data?.failure === null) {
-      surface.current?.querySelector("h1")?.focus({ preventScroll: true });
+    if (!isError && data?.failure === null) {
+      surface.get()?.querySelector("h1")?.focus({ preventScroll: true });
     }
   };
   const name = `R${revision.number}`;
@@ -262,11 +284,9 @@ export function SpriteSheet({
     );
   }
   return (
-    <SheetProvider
-      value={sheet && pictures ? { sheet, pictures, store, clock } : null}
-    >
+    <SheetProvider value={content && { ...content, store, clock }}>
       <section
-        ref={surface}
+        ref={attachSurface}
         className="clip-editor sprite-sheet"
         aria-label="Sprite sheet"
       >

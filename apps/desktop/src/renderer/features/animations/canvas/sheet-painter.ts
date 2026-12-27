@@ -20,12 +20,14 @@ export function paintCell(
 }
 
 const masks = new WeakMap<HTMLImageElement, Mask[]>();
+// The pivot check traces the solid body, using the core's edge threshold.
+const bodyAlpha = 128;
 
 function cellMasks(image: HTMLImageElement, { count, cell }: SheetGrid) {
   const known =
     masks.get(image) ??
     Array.from({ length: count }, (_, index) =>
-      silhouette(image, { x: -index * cell.width, y: 0 }, cell)
+      silhouette(image, { x: -index * cell.width, y: 0 }, cell, bodyAlpha)
     );
   masks.set(image, known);
   return known;

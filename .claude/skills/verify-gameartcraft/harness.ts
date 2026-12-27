@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -355,6 +357,32 @@ export async function closeAuditApp(app: ElectronApplication, page: Page) {
     }
   }
   await closing;
+}
+
+/**
+ * Takes rights on a folder away, as on a read-only or removed disk. chmod
+ * cannot do that on Windows, where `denied` names the icacls rights instead.
+ * Returns the way back.
+ */
+export function denyFolder(
+  folder: string,
+  { mode, denied }: { mode: number; denied: string }
+) {
+  if (process.platform !== "win32") {
+    const before = statSync(folder).mode;
+    chmodSync(folder, mode);
+    return () => {
+      chmodSync(folder, before);
+    };
+  }
+  const everyone = "*S-1-1-0";
+  const icacls = (...change: string[]) => {
+    execFileSync("icacls.exe", [folder, ...change], { windowsHide: true });
+  };
+  icacls("/deny", `${everyone}:${denied}`);
+  return () => {
+    icacls("/remove:d", everyone);
+  };
 }
 
 export async function resize(

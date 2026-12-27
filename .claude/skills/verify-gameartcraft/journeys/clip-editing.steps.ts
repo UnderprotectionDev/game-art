@@ -1,19 +1,18 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  cpSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import { activate, launchApp, resize, scratchRoot } from "../harness";
+import {
+  activate,
+  denyFolder,
+  launchApp,
+  resize,
+  scratchRoot,
+} from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(
@@ -301,19 +300,11 @@ export function hashFolder(folder: string): Record<string, string> {
  * read-only disk. Returns the way back.
  */
 export function blockFolder(s: Session, name: "clips" | "clip-edits") {
-  const folder = resolve(s.projectFolder, name);
-  if (process.platform !== "win32") {
-    chmodSync(folder, 0o555);
-    return () => {
-      chmodSync(folder, 0o755);
-    };
-  }
-  // S-1-1-0 is everyone; WD and AD are new files and new folders.
-  const everyone = "*S-1-1-0";
-  execFileSync("icacls", [folder, "/deny", `${everyone}:(WD,AD)`]);
-  return () => {
-    execFileSync("icacls", [folder, "/remove:d", everyone]);
-  };
+  // WD and AD are new files and new folders.
+  return denyFolder(resolve(s.projectFolder, name), {
+    mode: 0o555,
+    denied: "(WD,AD)",
+  });
 }
 
 export interface ShownFrame {

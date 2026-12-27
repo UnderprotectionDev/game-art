@@ -7,7 +7,7 @@ use gameartcraft_core::{
         clip_editor::{
             ApproveAs, ApproveClipInput, ClipAction, ClipChange, ClipDocument, ClipError, ClipList,
             ClipLoopNote, ClipTarget, ClipTrack, EdgeContact, EdgeSide, EditClipInput,
-            OpenClipInput, OpenedClip, Point, WriteFailure,
+            OpenClipInput, OpenedClip, Point, SpriteSheet, SpriteSheetInput, WriteFailure,
         },
     },
     assets::{self, ApprovalInput},
@@ -56,6 +56,8 @@ fn contract_examples_round_trip() {
     round_trip::<ClipDocument>(&examples["unsavedDocument"]);
     round_trip::<Vec<ClipChange>>(&examples["changes"]);
     round_trip::<ClipList>(&examples["list"]);
+    round_trip::<Vec<SpriteSheetInput>>(&examples["spriteSheetInputs"]);
+    round_trip::<Vec<SpriteSheet>>(&examples["spriteSheets"]);
     round_trip::<Vec<ClipError>>(&examples["errors"]);
 }
 

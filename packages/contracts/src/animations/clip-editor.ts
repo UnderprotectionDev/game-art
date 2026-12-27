@@ -71,14 +71,14 @@ const loopMeasure = z.strictObject({
 });
 export type ClipLoopMeasure = z.infer<typeof loopMeasure>;
 
+const revision = z.strictObject({
+  revisionId: z.uuid(),
+  number: z.number().int().min(1),
+});
+
 const track = z.strictObject({
   /** The Revision this track was read from; null for unapproved frames. */
-  revision: z
-    .strictObject({
-      revisionId: z.uuid(),
-      number: z.number().int().min(1),
-    })
-    .nullable(),
+  revision: revision.nullable(),
   plays: z.enum(["loop", "once"]),
   /** Every frame in clip order, hidden ones included. */
   frames: z.array(frame).min(1),
@@ -297,6 +297,47 @@ const clipListSchema = z.strictObject({
 });
 export type ClipList = z.infer<typeof clipListSchema>;
 
+export const spriteSheetInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  assetId: z.uuid(),
+  /** The approved Revision to pack; null for the active one. */
+  revisionId: z.uuid().nullable(),
+});
+export type SpriteSheetInput = z.infer<typeof spriteSheetInputSchema>;
+
+const nativeSpriteSheetSchema = z.strictObject({
+  assetId: z.uuid(),
+  /** The clip's name. */
+  name: z.string().min(1),
+  /** The approved character Revision the clip is drawn from. */
+  referenceRevisionId: z.uuid(),
+  /** Every Revision of the clip, oldest first. The last one is active. */
+  revisions: z.array(revision).min(1),
+  /** The packed Revision. Its canvas is one cell, and its visible frames fill
+   * the cells from left to right in one row. */
+  track: track.extend({ revision }),
+  /** What the working edit holds beyond the active Revision. */
+  changes: z.array(change),
+  width: z.number().int().min(1),
+  height: z.number().int().min(1),
+  /** Distinct colours of the pixels that aren't fully clear. */
+  colours: z.number().int().min(0),
+  /** Whether every pixel is fully clear or fully solid. */
+  hardEdges: z.boolean(),
+  file: z.strictObject({
+    name: z.string().endsWith(".png"),
+    /** Relative to the project folder, with forward slashes. */
+    path: z.string().endsWith(".png"),
+  }),
+  /** Why the file isn't in the project folder; null once it is. */
+  failure: writeFailure.nullable(),
+});
+const spriteSheetSchema = nativeSpriteSheetSchema.extend({
+  /** The PNG: the file's own bytes, or the ones that couldn't be written. */
+  picture: z.string().startsWith("data:image/png;base64,"),
+});
+export type SpriteSheet = z.infer<typeof spriteSheetSchema>;
+
 export const clipErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   CLIP_UNAVAILABLE: { message: "This clip can't be read." },
@@ -339,6 +380,12 @@ export const nativeOpenedClipResultSchema = z.union([
   clipErrorResult,
 ]);
 
+/** The native binding returns the PNG beside the JSON. */
+export const nativeSpriteSheetResultSchema = z.union([
+  z.strictObject({ Ok: nativeSpriteSheetSchema }),
+  clipErrorResult,
+]);
+
 export const clipsContract = {
   list: oc
     .errors(clipErrors)
@@ -358,4 +405,10 @@ export const clipsContract = {
     .errors(clipErrors)
     .input(approveClipInputSchema)
     .output(clipDocumentSchema),
+  /** Packs an approved Revision and writes the PNG to the project folder. A
+   * failed write still returns the sheet, marked with its `failure`. */
+  spriteSheet: oc
+    .errors(clipErrors)
+    .input(spriteSheetInputSchema)
+    .output(spriteSheetSchema),
 };

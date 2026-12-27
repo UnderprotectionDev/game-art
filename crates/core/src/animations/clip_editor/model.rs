@@ -303,6 +303,47 @@ pub struct ClipList {
     pub damaged: u32,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpriteSheetInput {
+    pub project_id: Uuid,
+    pub asset_id: Uuid,
+    /// The approved Revision to pack; none for the active one.
+    pub revision_id: Option<Uuid>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SpriteSheetFile {
+    pub name: String,
+    /// Relative to the Project folder, with forward slashes.
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SpriteSheet {
+    pub asset_id: Uuid,
+    pub name: String,
+    pub reference_revision_id: Uuid,
+    /// Oldest first. The last one is active.
+    pub revisions: Vec<ClipRevisionId>,
+    /// The packed Revision. Its canvas is one cell, and its visible Frames
+    /// fill the cells from left to right in one row.
+    pub track: ClipTrack,
+    /// What the working edit holds beyond the active Revision.
+    pub changes: Vec<ClipChange>,
+    pub width: u32,
+    pub height: u32,
+    /// Distinct colours of the pixels that aren't fully clear.
+    pub colours: u32,
+    /// Whether every pixel is fully clear or fully solid.
+    pub hard_edges: bool,
+    pub file: SpriteSheetFile,
+    /// Why the file isn't in the Project folder.
+    pub failure: Option<WriteFailure>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ClipError {

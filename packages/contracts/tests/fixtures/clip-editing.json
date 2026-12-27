@@ -891,7 +891,12 @@
           "to": 160
         }
       ],
-      "saved": [{ "type": "hidden", "frame": 5 }]
+      "saved": [
+        {
+          "type": "hidden",
+          "frame": 5
+        }
+      ]
     },
     "editUnreadable": false,
     "canUndo": true,
@@ -1011,5 +1016,434 @@
     "NAME_INVALID",
     "DISK_FULL",
     "WRITE_FAILED"
+  ],
+  "spriteSheetInputs": [
+    {
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "assetId": "66666666-6666-4666-8666-666666666666",
+      "revisionId": "77777777-7777-4777-8777-777777777777"
+    },
+    {
+      "projectId": "11111111-1111-4111-8111-111111111111",
+      "assetId": "66666666-6666-4666-8666-666666666666",
+      "revisionId": null
+    }
+  ],
+  "spriteSheets": [
+    {
+      "assetId": "66666666-6666-4666-8666-666666666666",
+      "name": "Walk",
+      "referenceRevisionId": "44444444-4444-4444-8444-444444444444",
+      "revisions": [
+        {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        }
+      ],
+      "track": {
+        "revision": {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        },
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": {
+              "side": "right",
+              "at": 64,
+              "from": 20,
+              "to": 31
+            }
+          },
+          {
+            "id": 2,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 3,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 4,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 2,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 5,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 6,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 7,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 8,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          }
+        ],
+        "groundY": 60,
+        "root": {
+          "x": 32,
+          "y": 60
+        },
+        "canvas": {
+          "width": 64,
+          "height": 64
+        },
+        "lengthMs": 640,
+        "loop": {
+          "last": 8,
+          "first": 1,
+          "shiftX": 0,
+          "shiftY": 0,
+          "shift": 0,
+          "heldFrame": 8,
+          "heldMs": 80,
+          "neighbourMs": 80,
+          "jump": false,
+          "hold": false
+        }
+      },
+      "changes": [
+        {
+          "type": "pivot",
+          "frame": 4,
+          "from": {
+            "x": 32,
+            "y": 60
+          },
+          "to": {
+            "x": 32,
+            "y": 58
+          }
+        }
+      ],
+      "width": 512,
+      "height": 64,
+      "colours": 28,
+      "hardEdges": true,
+      "file": {
+        "name": "warden_walk.png",
+        "path": "sprite-sheets/66666666-6666-4666-8666-666666666666.77777777-7777-4777-8777-777777777777/warden_walk.png"
+      },
+      "failure": null
+    },
+    {
+      "assetId": "66666666-6666-4666-8666-666666666666",
+      "name": "Walk",
+      "referenceRevisionId": "44444444-4444-4444-8444-444444444444",
+      "revisions": [
+        {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        }
+      ],
+      "track": {
+        "revision": {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        },
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": {
+              "side": "right",
+              "at": 64,
+              "from": 20,
+              "to": 31
+            }
+          },
+          {
+            "id": 2,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 3,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 4,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 2,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 5,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 6,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 7,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 8,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          }
+        ],
+        "groundY": 60,
+        "root": {
+          "x": 32,
+          "y": 60
+        },
+        "canvas": {
+          "width": 64,
+          "height": 64
+        },
+        "lengthMs": 640,
+        "loop": {
+          "last": 8,
+          "first": 1,
+          "shiftX": 0,
+          "shiftY": 0,
+          "shift": 0,
+          "heldFrame": 8,
+          "heldMs": 80,
+          "neighbourMs": 80,
+          "jump": false,
+          "hold": false
+        }
+      },
+      "changes": [],
+      "width": 512,
+      "height": 64,
+      "colours": 28,
+      "hardEdges": false,
+      "file": {
+        "name": "warden_walk.png",
+        "path": "sprite-sheets/66666666-6666-4666-8666-666666666666.77777777-7777-4777-8777-777777777777/warden_walk.png"
+      },
+      "failure": "DISK_FULL"
+    }
   ]
 }

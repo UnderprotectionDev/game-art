@@ -2,7 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 /** A generated clip before its first approval, or an approved clip Asset. */
-export const clipTargetSchema = z.discriminatedUnion("kind", [
+const clipTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("candidate"),
     jobId: z.uuid(),
@@ -122,7 +122,7 @@ export type ClipChange = z.infer<typeof change>;
 
 const writeFailure = z.enum(["DISK_FULL", "WRITE_FAILED"]);
 
-export const clipDocumentSchema = z.strictObject({
+const clipDocumentSchema = z.strictObject({
   target: clipTargetSchema,
   name: z.string().min(1),
   /** The generated clip the frames came from. */
@@ -152,12 +152,12 @@ export const clipDocumentSchema = z.strictObject({
 });
 export type ClipDocument = z.infer<typeof clipDocumentSchema>;
 
-export const clipPicturesSchema = z.record(
+const clipPicturesSchema = z.record(
   z.string().length(64),
   z.string().startsWith("data:image/png;base64,")
 );
 
-export const openedClipSchema = z.strictObject({
+const openedClipSchema = z.strictObject({
   document: clipDocumentSchema,
   /** One PNG for every picture named by the document's tracks. */
   pictures: clipPicturesSchema,
@@ -165,12 +165,12 @@ export const openedClipSchema = z.strictObject({
 export type OpenedClip = z.infer<typeof openedClipSchema>;
 
 /** The native binding returns the PNGs in this order, beside the JSON. */
-export const nativeOpenedClipSchema = z.strictObject({
+const nativeOpenedClipSchema = z.strictObject({
   document: clipDocumentSchema,
   pictures: z.array(z.string().length(64)),
 });
 
-export const clipActionSchema = z.discriminatedUnion("type", [
+const clipActionSchema = z.discriminatedUnion("type", [
   /** `to` is the frame's index in the clip order after the move. */
   z.strictObject({
     type: z.literal("move"),
@@ -219,7 +219,7 @@ export const clipActionSchema = z.discriminatedUnion("type", [
 ]);
 export type ClipAction = z.infer<typeof clipActionSchema>;
 
-export const listClipsInputSchema = z.strictObject({ projectId: z.uuid() });
+const listClipsInputSchema = z.strictObject({ projectId: z.uuid() });
 export const openClipInputSchema = z.strictObject({
   projectId: z.uuid(),
   target: clipTargetSchema,
@@ -264,7 +264,7 @@ const clipAssetSchema = z.strictObject({
 });
 export type ClipAsset = z.infer<typeof clipAssetSchema>;
 
-export const clipListSchema = z.strictObject({
+const clipListSchema = z.strictObject({
   clips: z.array(clipAssetSchema),
   /** Clip Assets left out because a saved Revision could not be read. */
   damaged: z.number().int().min(0),
@@ -282,7 +282,7 @@ export const clipErrors = {
   DISK_FULL: { message: "The disk is full." },
   WRITE_FAILED: { message: "The project folder can't be written." },
 };
-export const clipErrorSchema = z.enum([
+const clipErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "CLIP_UNAVAILABLE",
   "CLIP_UNFINISHED",

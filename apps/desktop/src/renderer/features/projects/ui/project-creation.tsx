@@ -110,6 +110,8 @@ interface Props {
   ) => ReactNode;
   version?: { appVersion: string; coreVersion: string };
   coreStatus?: "reconnecting" | "failed";
+  /** The latest change of the open Project missed the disk. */
+  writeFailed?: boolean;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   libraryNotes?: LibraryNotes;
   renderWorkspace?: (
@@ -1077,6 +1079,7 @@ function StatusBar({
   blocked,
   closing,
   coreStatus,
+  writeFailed,
   onShortcuts,
 }: {
   onShortcuts: () => void;
@@ -1090,6 +1093,7 @@ function StatusBar({
   blocked: boolean;
   closing: boolean;
   coreStatus?: Props["coreStatus"];
+  writeFailed?: boolean;
 }) {
   let projectTone = project && !closing ? "success" : "";
   let projectStatus = status;
@@ -1101,6 +1105,9 @@ function StatusBar({
     projectStatus = "Worker unavailable";
   } else if (blocked) {
     projectTone = "warning";
+  } else if (writeFailed === true && project && !closing) {
+    projectTone = "danger";
+    projectStatus = "Can’t write";
   }
 
   return (
@@ -1316,6 +1323,7 @@ export function ProjectCreation({
   jobs,
   libraryNotes,
   coreStatus,
+  writeFailed,
 }: Props) {
   const current = useQuery(
     projects.current.queryOptions({ retry: false, networkMode: "always" })
@@ -1481,6 +1489,7 @@ export function ProjectCreation({
         project={project}
         status={status}
         coreStatus={coreStatus}
+        writeFailed={writeFailed}
         codex={codex}
         connection={renderConnection === undefined ? undefined : openConnection}
         connectionOpen={connectionOpen}

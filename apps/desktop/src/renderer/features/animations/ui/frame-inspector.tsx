@@ -227,19 +227,22 @@ export function RedrawContext({
   );
 }
 
-/** Clip editing is a later spec, so the way there stays visible but closed. */
+/** The way to the clip editor opens once every frame is decided. */
 export function InspectorFooter({
   clip,
   states,
   pose,
   children,
   note,
+  editClip,
 }: {
   clip: ClipPreview;
   states: readonly PoseState[];
   pose: number;
   children?: ReactNode;
   note?: string;
+  /** Opens this clip in the clip editor. */
+  editClip?: () => void;
 }) {
   const label = (index: number) => poseLabel(clip.playbackCells, index);
   const others = clip.poses.flatMap((_, index) =>
@@ -251,14 +254,17 @@ export function InspectorFooter({
   return (
     <div className="clip-inspector-footer">
       {children}
-      <Button type="button" variant="secondary" disabled>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={open.length > 0 || editClip === undefined}
+        onClick={editClip}
+      >
         Continue to clip edit
       </Button>
       <p>
         {note ?? `${joinLabels(others)} stay exactly as they are.`}{" "}
-        {open.length > 0
-          ? `Decide ${joinLabels(open)} first.`
-          : "Clip editing is not available in this version yet."}
+        {open.length > 0 && `Decide ${joinLabels(open)} first.`}
       </p>
     </div>
   );

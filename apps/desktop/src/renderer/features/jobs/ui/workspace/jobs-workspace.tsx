@@ -4,7 +4,6 @@ import type {
   GenerationJob,
   UsageLimit,
 } from "@gameartcraft/contracts";
-import { Button } from "@gameartcraft/ui/components/button";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
@@ -14,6 +13,7 @@ import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
+import { SavedClips } from "../../../animations/ui/saved-clips";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import {
   canApprove,
@@ -447,38 +447,6 @@ function JobSurface({
   );
 }
 
-function SavedClipList({
-  records,
-  open,
-}: {
-  records: JobsContext["generationRecords"];
-  open: (resultId: string) => void;
-}) {
-  const clips = records?.flatMap(({ resultId, clip }) =>
-    clip ? [{ resultId, title: clip.title }] : []
-  );
-  if (clips === undefined || clips.length === 0) {
-    return null;
-  }
-  return (
-    <section className="jobs-focus" aria-label="Saved clips">
-      <h2>Saved clips</h2>
-      {clips.map(({ resultId, title }) => (
-        <Button
-          key={resultId}
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            open(resultId);
-          }}
-        >
-          Review saved clip {title}
-        </Button>
-      ))}
-    </section>
-  );
-}
-
 function SavedClipReview({
   ctx,
   resultId,
@@ -777,7 +745,13 @@ export function JobsWorkspace({
               </div>
             )}
           <ListingStatus state={listingState} />
-          <SavedClipList records={ctx.generationRecords} open={openSaved} />
+          <SavedClips
+            clips={ctx.clips}
+            projectId={ctx.projectId}
+            records={ctx.generationRecords}
+            review={openSaved}
+            openClip={ctx.openClip}
+          />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}

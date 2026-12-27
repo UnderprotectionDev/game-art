@@ -36,6 +36,15 @@ import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-di
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
 import { useOnline } from "./features/ai-connection/ui/use-online";
+import { ClipSurface } from "./features/animations/ui/clip-editor/clip-surface";
+import type {
+  ClipRequest,
+  ClipView,
+} from "./features/animations/ui/clip-editor/clip-surface";
+import {
+  clipListQuery,
+  useClipWriteFailed,
+} from "./features/animations/ui/clip-editor/use-clip-document";
 import type { SavedApproval } from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import {
@@ -340,6 +349,7 @@ function OpenWorkspace({
     editor: EditorSelection;
     browseVersion: number;
   }>();
+  const [clipView, setClipView] = useState<ClipView>();
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -430,6 +440,32 @@ function OpenWorkspace({
     requestedRevision !== undefined
       ? { request: exportRequest, entry: requestedRevision }
       : undefined;
+  const openClipView = (next: ClipRequest) => {
+    drafts.request(() => {
+      setClipView({
+        ...next,
+        from: view === "jobs" ? "jobs" : "library",
+        browseVersion: library.state.browseVersion,
+      });
+      setExportRequest(undefined);
+      onNavigate("library");
+    }, "library");
+  };
+  const closeClipView = () => {
+    void queries.invalidateQueries({
+      queryKey: clipListQuery(orpc.clips, openProject.id).queryKey,
+    });
+    setClipView(undefined);
+    if (clipView?.from === "jobs") {
+      onNavigate("jobs");
+    }
+  };
+  const openedClip =
+    clipView?.browseVersion === browseVersion ? clipView : undefined;
+  const showClip =
+    view === "library" &&
+    openedClip !== undefined &&
+    exportSelection === undefined;
   const showExport = view === "library" && exportSelection !== undefined;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
@@ -545,6 +581,16 @@ function OpenWorkspace({
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
+      {openedClip && (
+        <ClipSurface
+          clips={orpc.clips}
+          project={openProject}
+          view={openedClip}
+          hidden={!showClip}
+          onView={setClipView}
+          onBack={closeClipView}
+        />
+      )}
       {exportSelection && (
         <div className="library-surface" hidden={!showExport}>
           <ExportWorkspace
@@ -568,7 +614,7 @@ function OpenWorkspace({
         </div>
       )}
       <div
-        hidden={view !== "library" || showExport}
+        hidden={view !== "library" || showExport || showClip}
         className="library-surface"
       >
         <PngImport
@@ -787,6 +833,13 @@ function OpenWorkspace({
             }
           }}
           projectName={openProject.name}
+          clips={orpc.clips}
+          openClip={(target) => {
+            openClipView({ target });
+          }}
+          compareClips={(compare) => {
+            openClipView({ compare });
+          }}
           jobs={orpc.jobs}
           editing={orpc.editing}
           styles={orpc.styles}
@@ -925,6 +978,7 @@ function ProjectWorkspace({
       select: (project) => project?.id ?? null,
     })
   );
+  const writeFailed = useClipWriteFailed(orpc.clips, projectId);
   const usageOptions = usageLimitOptions(orpc.jobs);
   const readUsage = () =>
     queries.getQueryData<UsageLimit>(usageOptions.queryKey);
@@ -989,6 +1043,7 @@ function ProjectWorkspace({
       codexStatus={codexStatus}
       version={version}
       coreStatus={coreStatus}
+      writeFailed={writeFailed}
       renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
           state={connection}

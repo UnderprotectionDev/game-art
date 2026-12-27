@@ -1,5 +1,6 @@
 import type {
   ApplyPixelGridInput,
+  ClipTarget,
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
@@ -7,6 +8,7 @@ import type { Store } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
@@ -79,6 +81,11 @@ export interface JobsContext {
   /** Opens the full-surface editor; set by the Jobs workspace. */
   openEditor?: (request: EditorRequest) => void;
   renderCandidateApproval?: RenderCandidateApproval;
+  clips?: ClipsQueryUtils;
+  /** Opens a clip in the clip editor. */
+  openClip?: (target: ClipTarget) => void;
+  /** Opens up to three clips side by side, the first one being reviewed. */
+  compareClips?: (targets: readonly ClipTarget[]) => void;
 }
 
 export interface EditorRequest {

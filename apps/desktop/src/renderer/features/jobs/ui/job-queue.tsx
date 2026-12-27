@@ -29,6 +29,7 @@ import { UsageLimitNotice } from "./usage-limit-notice";
 import { JobsWorkspace } from "./workspace/jobs-workspace";
 import type { ListingState } from "./workspace/jobs-workspace";
 import type {
+  JobsContext,
   JobsQueryUtils,
   RenderCandidateApproval,
   RenderCandidateTools,
@@ -97,7 +98,10 @@ export function JobQueue({
   editing,
   setAside = nothingSetAside,
   changeSetAside,
-}: {
+  clips,
+  openClip,
+  compareClips,
+}: Pick<JobsContext, "clips" | "openClip" | "compareClips"> & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
     Partial<Pick<CoreQueryUtils["library"], "record">>;
@@ -268,6 +272,9 @@ export function JobQueue({
               }),
             renderCandidateTools,
             renderCandidateApproval,
+            clips,
+            openClip,
+            compareClips,
           }}
           listing={listing.data}
           listingState={listingState}

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { jobSchema } from "@gameartcraft/contracts";
 import type {
+  ClipAsset,
   ClipPreview,
+  ClipTarget,
   CodexDiagnosis,
   GenerationJob,
   Project,
@@ -130,7 +132,13 @@ function renderReview({
   diagnosis = verified,
   openJob,
   setAside,
+  clips,
+  openClip,
+  compareClips,
 }: {
+  clips?: Client["clips"]["list"];
+  openClip?: (target: ClipTarget) => void;
+  compareClips?: (targets: readonly ClipTarget[]) => void;
   clip?: ClipPreview;
   jobs?: GenerationJob[];
   client?: Partial<JobsClient>;
@@ -141,10 +149,17 @@ function renderReview({
   openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   setAside?: ReadonlySet<string>;
 }) {
-  const fallback: Pick<Client, "jobs"> & {
+  const fallback: Pick<Client, "clips" | "jobs"> & {
     styles: Pick<Client["styles"], "getStyleProfile" | "listPalettes">;
     editing: Pick<Client["editing"], "previewPixelGrid" | "inspectPixelGrid">;
   } = {
+    clips: {
+      list:
+        clips ?? (async () => await Promise.resolve({ clips: [], damaged: 0 })),
+      open: vi.fn<Client["clips"]["open"]>(),
+      edit: vi.fn<Client["clips"]["edit"]>(),
+      approve: vi.fn<Client["clips"]["approve"]>(),
+    },
     jobs: {
       cancel: vi.fn<JobsClient["cancel"]>(),
       usageLimit: async () => await Promise.resolve({ state: "available" }),
@@ -178,6 +193,9 @@ function renderReview({
     <QueryClientProvider client={new QueryClient()}>
       <JobQueue
         view={view}
+        clips={utils.clips}
+        openClip={openClip}
+        compareClips={compareClips}
         jobs={utils.jobs}
         styles={utils.styles}
         editing={utils.editing}
@@ -612,5 +630,138 @@ describe("Clip review", () => {
     expect(
       screen.getByRole("button", { name: "Generate Jump · AI unavailable" })
     ).toBeTruthy();
+  });
+});
+
+/** A finished Walk of its own, drawn from the same character. */
+function finishedWalk(jobId: string, resultId: string) {
+  const job = redraw("succeeded");
+  return jobSchema.parse({
+    ...job,
+    id: jobId,
+    request: { ...motion.request, motion: "walk" },
+    slots: job.slots.map((slot) => ({
+      ...slot,
+      attempts: slot.attempts.map((attempt) => ({
+        ...attempt,
+        candidate: attempt.candidate && { ...attempt.candidate, resultId },
+      })),
+    })),
+  });
+}
+
+const saved = {
+  kind: "candidate",
+  jobId: clipJob,
+  resultId: clipResult,
+} as const satisfies ClipTarget;
+
+describe("Ways into the clip editor", () => {
+  afterEach(cleanup);
+
+  it("continues to the clip editor once every frame is decided", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    renderReview({ openClip });
+    const inspector = await openSavedClip();
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    expect(openClip).toHaveBeenCalledWith(saved);
+    fireEvent.click(screen.getByRole("button", { name: "Inspect pose 2" }));
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    expect(openClip).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits while a frame is still marked", async () => {
+    renderReview({
+      openClip: vi.fn<(target: ClipTarget) => void>(),
+      clip: clipPreview({ problems: [false, true, false, false] }),
+    });
+    const inspector = await openSavedClip();
+    expect(
+      within(inspector)
+        .getByRole("button", { name: "Continue to clip edit" })
+        .hasAttribute("disabled")
+    ).toBeTruthy();
+    expect(within(inspector).getByText(/Decide F3–F4 first\.$/u)).toBeTruthy();
+  });
+
+  it("lists approved clips with their Revision and says what can't be read", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    const asset: ClipAsset = {
+      assetId: "a08a08a0-6666-4666-8666-666666666666",
+      name: "Walk",
+      origin: {
+        jobId: clipJob,
+        resultId: clipResult,
+        referenceRevisionId: motion.request.referenceRevisionId,
+      },
+      separate: false,
+      edited: true,
+      active: {
+        revisionId: "77777777-7777-4777-8777-777777777777",
+        number: 1,
+        frames: 8,
+        lengthMs: 640,
+      },
+    };
+    const heavy = {
+      ...asset,
+      assetId: "b09b09b0-6666-4666-8666-666666666666",
+      name: "Heavy walk",
+      separate: true,
+      edited: false,
+    };
+    renderReview({
+      openClip,
+      clips: async () =>
+        await Promise.resolve({ clips: [asset, heavy], damaged: 1 }),
+    });
+    const list = await screen.findByRole("region", { name: "Saved clips" });
+    await within(list).findByText(
+      /^A-.*\/R1 · 8 frames · 640 ms · edited since$/u
+    );
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByRole("alert").textContent).toMatch(
+      /^1 approved clip can’t be read/u
+    );
+    fireEvent.click(
+      within(list).getByRole("button", { name: /^Edit clip Heavy walk/u })
+    );
+    expect(openClip).toHaveBeenCalledWith({
+      kind: "asset",
+      assetId: heavy.assetId,
+    });
+  });
+
+  it("compares up to three finished walks, this one first", async () => {
+    const compareClips = vi.fn<(targets: readonly ClipTarget[]) => void>();
+    const others = [1, 2, 3].map((digit) => ({
+      kind: "candidate" as const,
+      jobId: `${digit}0000000-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
+      resultId: `${digit}0000000-bbbb-4bbb-8bbb-bbbbbbbbbbbb`,
+    }));
+    renderReview({
+      compareClips,
+      jobs: [
+        redraw("succeeded"),
+        finishedWalk(clipJob, clipResult),
+        ...others.map(({ jobId, resultId }) => finishedWalk(jobId, resultId)),
+      ],
+    });
+    await openSavedClip();
+    fireEvent.click(screen.getByRole("button", { name: "Compare loops" }));
+    expect(compareClips).toHaveBeenCalledWith([saved, ...others.slice(0, 2)]);
+  });
+
+  it("offers no comparison for a clip without a match", async () => {
+    renderReview({
+      compareClips: vi.fn<(targets: readonly ClipTarget[]) => void>(),
+      jobs: [redraw("succeeded"), finishedWalk(clipJob, clipResult)],
+    });
+    await openSavedClip();
+    expect(screen.queryByRole("button", { name: "Compare loops" })).toBeNull();
   });
 });

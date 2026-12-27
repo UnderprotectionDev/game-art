@@ -10,6 +10,8 @@ export interface ClipHeading {
   /** The Job the clip came from, when it is still in the journal. */
   jobLabel?: string;
   back: () => void;
+  /** Compares this clip with others of the same motion, when there are any. */
+  compare?: () => void;
 }
 
 function headingCopy(
@@ -72,6 +74,18 @@ export function ClipHeader({
           ‹ Jobs
         </Button>
         {progress !== undefined && <span>{progress}</span>}
+        {heading.compare && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="clip-header-link clip-sheet-link"
+            onClick={() => {
+              heading.compare?.();
+            }}
+          >
+            Compare loops
+          </Button>
+        )}
         {sheet && (
           <Button
             type="button"

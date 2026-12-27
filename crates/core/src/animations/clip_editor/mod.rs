@@ -1,0 +1,14 @@
+//! Clip editing: the document a generated or approved clip opens as, the
+//! edits that change it, and its approval as an immutable Revision.
+mod catalog;
+mod changes;
+mod model;
+mod picture;
+mod session;
+mod state;
+mod track;
+
+pub use model::*;
+pub use session::ClipEditor;
+pub(crate) use session::{ClipSessions, WorkingEdit};
+pub(crate) use state::{ClipState, Replacements};

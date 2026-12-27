@@ -1,0 +1,152 @@
+//! Placement, clip canvas and loop measurement of one clip state.
+use super::{
+    model::{Canvas, ClipFrame, ClipLoopMeasure, ClipRevisionId, ClipTrack, Point},
+    picture::Pictures,
+    state::{ClipState, FrameState},
+};
+
+/// A movement of this many px at the loop point is visible as a jump.
+const JUMP_PX: u32 = 2;
+
+/// The top left corner of a Frame's picture, on a stage where the root stands
+/// at the middle column of the ground line.
+fn stage_position(state: &ClipState, frame: &FrameState, pictures: &Pictures) -> Point {
+    let placement = &frame.placement;
+    Point {
+        x: pictures.size.cast_signed() / 2 - placement.pivot.x,
+        y: state.ground_y - placement.pivot.y - placement.lift,
+    }
+}
+
+pub(crate) fn track(
+    state: &ClipState,
+    pictures: &Pictures,
+    revision: Option<ClipRevisionId>,
+) -> ClipTrack {
+    let size = pictures.size.cast_signed();
+    let (mut left, mut top, mut right, mut bottom) = (0, 0, size, size);
+    for frame in state.visible() {
+        let picture = pictures.of(frame);
+        let at = stage_position(state, frame, pictures);
+        left = left.min(at.x + picture.left);
+        top = top.min(at.y + picture.top);
+        right = right.max(at.x + picture.right);
+        bottom = bottom.max(at.y + picture.bottom);
+    }
+    let frames = state
+        .frames
+        .iter()
+        .map(|frame| {
+            let picture = pictures.of(frame);
+            let at = stage_position(state, frame, pictures);
+            ClipFrame {
+                id: frame.id,
+                picture: picture.sha256.clone(),
+                duration_ms: frame.duration_ms,
+                hidden: frame.hidden,
+                pivot: frame.placement.pivot,
+                root_offset: frame.placement.root_offset,
+                feet: frame.placement.feet(picture),
+                position: Point {
+                    x: at.x - left,
+                    y: at.y - top,
+                },
+                at_edge: picture.left == 0
+                    || picture.top == 0
+                    || picture.right == size
+                    || picture.bottom == size
+                    || at.x + picture.left <= left
+                    || at.y + picture.top <= top
+                    || at.x + picture.right >= right
+                    || at.y + picture.bottom >= bottom,
+            }
+        })
+        .collect();
+    ClipTrack {
+        revision,
+        plays: state.plays,
+        frames,
+        ground_y: state.ground_y,
+        root: Point {
+            x: size / 2 - left,
+            y: state.ground_y - top,
+        },
+        canvas: Canvas {
+            width: (right - left).cast_unsigned(),
+            height: (bottom - top).cast_unsigned(),
+        },
+        length_ms: state.length_ms(),
+        loop_point: measure_loop(state, pictures),
+    }
+}
+
+/// How far the body moves from one Frame to the next, in whole px.
+fn body_shift(
+    state: &ClipState,
+    from: &FrameState,
+    to: &FrameState,
+    pictures: &Pictures,
+) -> (i32, i32, u32) {
+    let body = |frame: &FrameState| {
+        let at = stage_position(state, frame, pictures);
+        let (x, y) = pictures.of(frame).body;
+        (f64::from(at.x) + x, f64::from(at.y) + y)
+    };
+    let (from, to) = (body(from), body(to));
+    let (x, y) = (to.0 - from.0, to.1 - from.1);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Positions are bounded to a few thousand px"
+    )]
+    (
+        x.round() as i32,
+        y.round() as i32,
+        x.hypot(y).round() as u32,
+    )
+}
+
+/// Compares the last and the first visible Frame. It informs the user and
+/// never decides whether the motion is right.
+fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasure> {
+    let visible: Vec<_> = state.visible().collect();
+    let [first, inner @ .., last] = visible.as_slice() else {
+        return None;
+    };
+    let (shift_x, shift_y, shift) = body_shift(state, last, first, pictures);
+    let largest = visible
+        .windows(2)
+        .map(|pair| body_shift(state, pair[0], pair[1], pictures).2)
+        .max()
+        .unwrap_or_default();
+    let (held, other) = if first.duration_ms > last.duration_ms {
+        (first, last)
+    } else {
+        (last, first)
+    };
+    let neighbour_ms =
+        median(inner.iter().map(|frame| frame.duration_ms).collect()).unwrap_or(other.duration_ms);
+    Some(ClipLoopMeasure {
+        last: last.id,
+        first: first.id,
+        shift_x,
+        shift_y,
+        shift,
+        held_frame: held.id,
+        held_ms: held.duration_ms,
+        neighbour_ms,
+        jump: shift >= JUMP_PX && shift * 2 > largest * 3,
+        hold: held.duration_ms >= neighbour_ms * 2,
+    })
+}
+
+fn median(mut values: Vec<u32>) -> Option<u32> {
+    values.sort_unstable();
+    let middle = values.len() / 2;
+    let upper = *values.get(middle)?;
+    Some(if values.len().is_multiple_of(2) {
+        u32::midpoint(values[middle - 1], upper)
+    } else {
+        upper
+    })
+}

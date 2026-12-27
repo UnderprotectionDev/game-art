@@ -1,15 +1,21 @@
 use super::{
-    ActiveEntry, Candidate, CandidatePreview, GenerationJob, JobError, ProjectJobs, SlotStatus,
+    ActiveEntry, Candidate, CandidatePreview, GenerationJob, JobError, Jobs, ProjectJobs,
+    SlotStatus,
 };
 use crate::{
     animations::{
         self, ApprovedReplacement, ClipPreview, ClipRendering, ClipReviewAction, ClipReviewState,
         Motion, Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
+        clip_editor::{ClipEditor, ClipError},
     },
     generation::ResolvedReference,
-    storage::project_files::{self, MotionArtifact},
+    projects::{OwnedProject, Projects},
+    storage::{
+        job_journal::JobJournal,
+        project_files::{self, MotionArtifact},
+    },
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
 struct ClipSource {
@@ -87,7 +93,60 @@ impl ProjectJobs<'_> {
     }
 }
 
+impl Jobs {
+    /// Leases the Project, so clips are read and written without holding the
+    /// lock around `Projects`.
+    pub fn clip_editor(
+        &self,
+        projects: &Projects,
+        project_id: Uuid,
+    ) -> Result<ClipEditor, ClipError> {
+        let project = projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .ok_or(ClipError::ProjectRequired)?;
+        Ok(ClipEditor::new(project, self.journal.clone()))
+    }
+}
+
+/// A generated clip with the pictures its review settled on.
+pub(crate) struct GeneratedClip {
+    pub title: String,
+    pub reference_revision_id: Uuid,
+    pub clip: ClipPreview,
+    pub replacements: [Option<ApprovedReplacement>; 4],
+}
+
 impl CandidatePreview {
+    pub(crate) fn new(
+        project: Arc<OwnedProject>,
+        journal: Arc<JobJournal>,
+        job_id: Uuid,
+        result_id: Uuid,
+    ) -> Self {
+        Self {
+            project,
+            journal,
+            job_id,
+            result_id,
+        }
+    }
+
+    pub(crate) fn generated_clip(self) -> Result<GeneratedClip, JobError> {
+        self.while_open(|| {
+            let (state, rendering) = self.clip_review_state()?;
+            let mut source = self.extract_clip(rendering)?;
+            let state = state.unwrap_or_else(|| ClipReviewState::new(&source.clip));
+            self.apply_clip_state(&mut source, &state)?;
+            Ok(GeneratedClip {
+                title: source.artifact.title,
+                reference_revision_id: source.artifact.reference.revision_id,
+                clip: source.clip,
+                replacements: state.replacements,
+            })
+        })
+    }
+
     pub fn clip(self) -> Result<ClipPreview, JobError> {
         self.clip_with_replacement(None)
     }

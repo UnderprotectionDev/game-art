@@ -3998,6 +3998,8 @@ fn approved_entries_with_media<'a>(
 
 pub(crate) struct MotionArtifact {
     pub(crate) motion: crate::animations::Motion,
+    /// The clip's name, or what the user asked for.
+    pub(crate) title: String,
     pub(crate) completed: bool,
     pub(crate) reference: RevisionReference,
     pub(crate) direction: Option<ArtDirection>,
@@ -4015,7 +4017,7 @@ pub(crate) fn motion_artifact(
         .generation
         .as_ref()
         .ok_or(ProjectError::RecordInvalid)?;
-    let motion = serde_json::from_value(
+    let motion: crate::animations::Motion = serde_json::from_value(
         ai.requested_settings
             .get("motion")
             .ok_or(ProjectError::RecordInvalid)?
@@ -4068,8 +4070,12 @@ pub(crate) fn motion_artifact(
         &project.cancellation,
         RecordMedia::Required,
     )?;
+    let title = motion
+        .clip_options()
+        .map_or_else(|| ai.prompt.clone(), |options| options.name.clone());
     Ok(MotionArtifact {
         motion,
+        title,
         completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
         reference,
         direction: palette.map(|palette| ArtDirection {

@@ -1,0 +1,307 @@
+//! The clip editor's transport types, shared with `packages/contracts`.
+use crate::animations::ClipPlays;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ClipTarget {
+    /// A generated clip before its first approval.
+    Candidate {
+        job_id: Uuid,
+        result_id: Uuid,
+    },
+    Asset {
+        asset_id: Uuid,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipOrigin {
+    pub job_id: Uuid,
+    pub result_id: Uuid,
+    pub reference_revision_id: Uuid,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipLoopNote {
+    Intended,
+    Stutter,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipFrame {
+    pub id: u32,
+    pub picture: String,
+    pub duration_ms: u32,
+    pub hidden: bool,
+    pub pivot: Point,
+    pub root_offset: i32,
+    pub feet: i32,
+    pub position: Point,
+    pub at_edge: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipLoopMeasure {
+    pub last: u32,
+    pub first: u32,
+    pub shift_x: i32,
+    pub shift_y: i32,
+    pub shift: u32,
+    pub held_frame: u32,
+    pub held_ms: u32,
+    pub neighbour_ms: u32,
+    pub jump: bool,
+    pub hold: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipRevisionId {
+    pub revision_id: Uuid,
+    pub number: u32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Canvas {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipTrack {
+    pub revision: Option<ClipRevisionId>,
+    pub plays: ClipPlays,
+    pub frames: Vec<ClipFrame>,
+    pub ground_y: i32,
+    pub root: Point,
+    pub canvas: Canvas,
+    pub length_ms: u32,
+    #[serde(rename = "loop")]
+    pub loop_point: Option<ClipLoopMeasure>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ClipChange {
+    Duration {
+        frame: u32,
+        from: u32,
+        to: u32,
+    },
+    Hidden {
+        frame: u32,
+    },
+    Shown {
+        frame: u32,
+    },
+    Deleted {
+        frame: u32,
+    },
+    Repeated {
+        frame: u32,
+        of: u32,
+    },
+    Moved {
+        frame: u32,
+        after: Option<u32>,
+    },
+    Pivot {
+        frame: u32,
+        from: Point,
+        to: Point,
+    },
+    Height {
+        frame: u32,
+        from: i32,
+        to: i32,
+        in_air: bool,
+    },
+    Picture {
+        frame: u32,
+    },
+    Ground {
+        from: i32,
+        to: i32,
+    },
+    Plays {
+        to: ClipPlays,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum WriteFailure {
+    DiskFull,
+    WriteFailed,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Unsaved {
+    pub reason: WriteFailure,
+    /// What closing the Project now would lose.
+    pub changes: Vec<ClipChange>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipDocument {
+    pub target: ClipTarget,
+    pub name: String,
+    pub origin: ClipOrigin,
+    pub picture_size: u32,
+    pub version: u32,
+    pub base: ClipTrack,
+    pub previous: Option<ClipTrack>,
+    pub edit: ClipTrack,
+    pub changes: Vec<ClipChange>,
+    pub unsaved: Option<Unsaved>,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub loop_note: Option<ClipLoopNote>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ClipAction {
+    Move { frame: u32, to: usize },
+    SetDuration { frame: u32, duration_ms: u32 },
+    SetHidden { frame: u32, hidden: bool },
+    Delete { frame: u32 },
+    Repeat { frame: u32 },
+    SetPivot { frame: u32, pivot: Point },
+    PivotToAll { frame: u32 },
+    SetRootOffset { frame: u32, root_offset: i32 },
+    SetGround { y: i32 },
+    ResetFrame { frame: u32 },
+    SetPlays { plays: ClipPlays },
+    SetLoopNote { note: Option<ClipLoopNote> },
+    Undo,
+    Redo,
+    Discard,
+    Save,
+    DropUnsaved,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenClipInput {
+    pub project_id: Uuid,
+    pub target: ClipTarget,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditClipInput {
+    pub project_id: Uuid,
+    pub target: ClipTarget,
+    pub action: ClipAction,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum ApproveAs {
+    /// The next Revision of an approved clip.
+    Revision,
+    /// A new Asset: the first approval, or one apart from this clip.
+    Asset { name: String },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApproveClipInput {
+    pub project_id: Uuid,
+    pub target: ClipTarget,
+    pub version: u32,
+    #[serde(rename = "as")]
+    pub approve_as: ApproveAs,
+    pub operation_id: Uuid,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActiveClipRevision {
+    pub revision_id: Uuid,
+    pub number: u32,
+    /// Visible Frames only.
+    pub frames: u32,
+    pub length_ms: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipAsset {
+    pub asset_id: Uuid,
+    pub name: String,
+    pub origin: ClipOrigin,
+    pub separate: bool,
+    pub active: ActiveClipRevision,
+    pub edited: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ClipList {
+    pub clips: Vec<ClipAsset>,
+    pub damaged: u32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ClipError {
+    #[error("Open the project first")]
+    ProjectRequired,
+    #[error("This clip can't be read")]
+    ClipUnavailable,
+    #[error("A frame of this clip has no picture yet")]
+    ClipUnfinished,
+    #[error("That change doesn't fit this clip")]
+    EditInvalid,
+    #[error("The clip changed since it was reviewed")]
+    EditStale,
+    #[error("Nothing changed since the last approval")]
+    NothingToApprove,
+    #[error("Enter a name with 1 to 80 characters")]
+    NameInvalid,
+    #[error("The disk is full")]
+    DiskFull,
+    #[error("The project folder can't be written")]
+    WriteFailed,
+}
+
+/// An opened clip and one PNG for every picture its document names.
+#[derive(Clone, Debug)]
+pub struct OpenedClip {
+    pub document: ClipDocument,
+    pub pictures: std::collections::BTreeMap<String, Vec<u8>>,
+}

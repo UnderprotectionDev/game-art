@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+pub mod clip_editor;
 mod head_core;
 
 const POSE_SIZE: u32 = 64;
@@ -178,7 +179,7 @@ pub struct ClipReviewEditInput {
     pub action: ClipReviewAction,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ApprovedReplacement {
     pub result: ReplacementResult,

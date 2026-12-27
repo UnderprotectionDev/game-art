@@ -22,18 +22,6 @@ function fullFolder(path: string) {
   return formatPath(path, 96).replace(/[/\\]*$/u, "/");
 }
 
-function normalizedPath(path: string) {
-  return plainPath(path).replaceAll("\\", "/").replace(/\/+$/u, "");
-}
-
-function isInsideFolder(path: string, root: string) {
-  const folder = normalizedPath(path);
-  const base = normalizedPath(root);
-  return /^(?:[a-z]:|\/\/)/iu.test(base)
-    ? folder.toLowerCase().startsWith(`${base.toLowerCase()}/`)
-    : folder.startsWith(`${base}/`);
-}
-
 function FileIcon({ file = false }: { file?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -113,6 +101,13 @@ function rootRow(inspection: Inspection): FolderRow {
     : { ...row, tone: "danger", note };
 }
 
+/** A folder inside the Godot project is excluded when the target is saved. */
+const workingFiles = {
+  outside: "GameArtCraft files · outside Godot",
+  excluded: "GameArtCraft files · excluded from Godot",
+  exposed: "GameArtCraft files · will be excluded from Godot",
+} as const;
+
 export function FolderTree({
   inspection,
   projectFolder,
@@ -137,9 +132,6 @@ export function FolderTree({
       });
     }
   }
-  const workingFolderNote = isInsideFolder(projectFolder, inspection.root)
-    ? "GameArtCraft files · excluded from Godot"
-    : "GameArtCraft files · outside Godot";
   return (
     <div className="godot-target-tree">
       <p title={plainPath(inspection.root)}>{parentFolder(inspection.root)}</p>
@@ -157,7 +149,7 @@ export function FolderTree({
             <span title={plainPath(projectFolder)}>
               {folderName(projectFolder)}
             </span>
-            <small>{workingFolderNote}</small>
+            <small>{workingFiles[inspection.workingFiles]}</small>
           </li>
         )}
       </ul>
@@ -367,8 +359,10 @@ export function TargetEvidence({
           <p>
             {folderName(inspection.root)}
             {folderName(deliveryFolder)} is the one Godot sees.{" "}
-            {fullFolder(projectFolder)} holds your GameArtCraft work and Godot
-            does not import it.
+            {fullFolder(projectFolder)} holds your GameArtCraft work and Godot{" "}
+            {inspection.workingFiles === "exposed"
+              ? "will not import it once you use this project."
+              : "does not import it."}
           </p>
         </EvidenceTile>
       </>

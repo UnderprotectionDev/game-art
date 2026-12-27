@@ -156,6 +156,9 @@ export const godotTargetInspectionSchema = z.strictObject({
   resFolder: z.string().startsWith("res://"),
   /** Files at their Godot paths that this project delivered. */
   deliveredFiles: z.number().int().min(0),
+  /** Whether the GameArtCraft project lies in this folder, and if so whether
+   * its `.gdignore` keeps Godot from importing it yet. */
+  workingFiles: z.enum(["outside", "excluded", "exposed"]),
   /** The first folder directly inside that holds a `project.godot`. */
   inside: z.string().min(1).nullable(),
   /** The first entries of the root, folders before files. Hidden ones are

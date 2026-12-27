@@ -31,7 +31,7 @@ pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot
 
 mod godot_clips;
 pub(crate) use godot_clips::{
-    GodotClipBytes, GodotClipRecord, keep_godot_file, kept_godot_file, read_godot_clips,
+    GodotClipBytes, GodotClipRecord, RecordOf, keep_godot_file, kept_godot_file, read_godot_clips,
     save_godot_clip,
 };
 

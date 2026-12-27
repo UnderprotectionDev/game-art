@@ -7,6 +7,7 @@ import type {
   GodotClipDelivery,
   GodotClipError,
   GodotClipFrame,
+  GodotClipOpenFile,
   GodotClipInput,
   GodotClipView,
   GodotDeliveryInput,
@@ -109,6 +110,19 @@ export interface FakeGodotOptions {
   now?: () => Date;
 }
 
+const sameFrames = (
+  some: readonly GodotClipFrame[],
+  others: readonly GodotClipFrame[]
+) =>
+  some.length === others.length &&
+  some.every(
+    ({ id, durationMs }, index) =>
+      others[index]?.id === id && others[index]?.durationMs === durationMs
+  );
+const samePicture = (one: GodotClipContent, other: GodotClipContent) =>
+  one.frames.map(({ id }) => id).join(" ") ===
+  other.frames.map(({ id }) => id).join(" ");
+
 /** The durations of `frames`, with the ones that were edited kept. */
 const keep = (
   frames: readonly GodotClipFrame[],
@@ -133,7 +147,7 @@ export function fakeGodot({
     tested: true,
   },
   nearestFilter = true,
-  scenes = [],
+  scenes = { names: [], complete: true },
   revisions = [walkWithoutF5, walkWithF5],
   now = () => new Date(),
 }: FakeGodotOptions = {}) {
@@ -141,6 +155,12 @@ export function fakeGodot({
   let deliveries: GodotClipDelivery[] = [];
   /** The delivery whose content each file holds. */
   let onDisk: Record<Part, string | null> = { picture: null, animation: null };
+  /** What an open delivery finds, when it isn't what the steps left. */
+  let found: Partial<Record<Part, GodotClipOpenFile>> = {};
+  /** Goes up with every change to the files. */
+  let seen = 0;
+  /** Files of an earlier, returned delivery hold its names. */
+  let taken = false;
   let edited: Pick<Kept, Part> & { timing: GodotClipFrame[] | null } = {
     picture: "same",
     animation: "same",
@@ -183,16 +203,35 @@ export function fakeGodot({
   const diskOf = (clip: GodotClipContent): GodotClipView["disk"] => {
     const open = deliveries.find(({ status }) => status === "open");
     if (open !== undefined) {
-      return { kind: "open", deliveryId: open.deliveryId };
+      const reads = (part: Part) =>
+        found[part] ??
+        (open[part].before === "same" || open[part].state === "written"
+          ? "after"
+          : "before");
+      return {
+        kind: "open",
+        deliveryId: open.deliveryId,
+        picture: reads("picture"),
+        animation: reads("animation"),
+      };
     }
     const { picture: deliveryId } = onDisk;
     if (deliveryId === null) {
       return { kind: "new" };
     }
+    const { frames, revision } = known(deliveryId).clip;
+    const approved = contentOf(revision.revisionId).frames;
     if (!isEdited()) {
-      return { kind: "delivered", deliveryId };
+      const kept = keep(clip.frames, approved, frames);
+      const loses = !sameFrames(kept, clip.frames);
+      return {
+        kind: "delivered",
+        deliveryId,
+        timing: loses
+          ? { onDisk: frames, kept, keptChanges: !sameFrames(kept, frames) }
+          : null,
+      };
     }
-    const { frames } = known(deliveryId).clip;
     const { timing } = edited;
     return {
       kind: "edited",
@@ -201,34 +240,61 @@ export function fakeGodot({
       animation: edited.animation,
       timing: timing && {
         onDisk: timing,
-        kept: keep(clip.frames, frames, timing),
+        kept: keep(clip.frames, approved, timing),
+        keptChanges: true,
       },
     };
+  };
+
+  const beforeOf = (part: Part, clip: GodotClipContent) => {
+    const { [part]: id } = onDisk;
+    if (id === null || edited[part] === "missing") {
+      return "nothing";
+    }
+    if (edited[part] === "edited") {
+      return "edited";
+    }
+    const { clip: was } = known(id);
+    const same =
+      part === "picture"
+        ? samePicture(was, clip)
+        : samePicture(was, clip) && sameFrames(was.frames, clip.frames);
+    return same ? "same" : "delivered";
   };
 
   const view = (revisionId: string): GodotClipView => {
     const clip = contentOf(revisionId);
+    const stem = taken ? "warden_walk_a08" : "warden_walk";
     return {
       assetId: clipIds.assetId,
       name: "Walk",
       target: {
-        root: "/games/ormanci/game",
         resFolder: "res://art",
         nearestFilter,
       },
-      picture: file("warden_walk.png"),
-      animation: file("warden_walk.tres"),
+      picture: { ...file(`${stem}.png`), before: beforeOf("picture", clip) },
+      animation: {
+        ...file(`${stem}.tres`),
+        before: beforeOf("animation", clip),
+      },
+      seen: `seen-${seen}`,
       clip,
       disk: diskOf(clip),
       deliveries,
-      scenes: [...scenes],
+      scenes,
     };
   };
 
-  const start = ({ revisionId, replaces, timing }: StartGodotClipInput) => {
-    const { disk, clip, picture, animation } = view(revisionId);
+  const start = ({
+    revisionId,
+    replaces,
+    timing,
+    seen: looked,
+  }: StartGodotClipInput) => {
+    const current = view(revisionId);
+    const { disk, clip, picture, animation } = current;
     const last = disk.kind === "new" ? null : disk.deliveryId;
-    if (disk.kind === "open" || last !== replaces) {
+    if (disk.kind === "open" || last !== replaces || current.seen !== looked) {
       throw new ORPCError("DELIVERY_CHANGED");
     }
     const at = now().toISOString();
@@ -238,7 +304,7 @@ export function fakeGodot({
       startedAt: at,
       updatedAt: at,
       clip:
-        timing === "godot" && disk.kind === "edited" && disk.timing
+        timing === "godot" && disk.kind !== "new" && disk.timing
           ? { ...clip, frames: disk.timing.kept }
           : clip,
       timing,
@@ -250,6 +316,7 @@ export function fakeGodot({
       check: null,
     };
     deliveries = [delivery, ...deliveries];
+    found = {};
     return delivery;
   };
 
@@ -264,6 +331,7 @@ export function fakeGodot({
     if (failure !== null) {
       return put({ ...delivery, updatedAt, failure });
     }
+    seen += 1;
     onDisk = { ...onDisk, [part]: deliveryId };
     edited = { ...edited, [part]: "same" };
     return put({
@@ -281,13 +349,26 @@ export function fakeGodot({
       throw new ORPCError("DELIVERY_CHANGED");
     }
     onDisk = { picture: delivery.replaces, animation: delivery.replaces };
-    const back = (part: Part) => ({
-      ...delivery[part],
-      state:
-        delivery[part].state === "written"
-          ? ("restored" as const)
-          : ("untouched" as const),
-    });
+    const back = (part: Part) => {
+      const { [part]: finds } = found;
+      if (finds === "other" || finds === "missing") {
+        edited = {
+          ...edited,
+          [part]: finds === "other" ? "edited" : "missing",
+        };
+        taken ||= delivery.replaces === null;
+        return { ...delivery[part], state: "left" as const };
+      }
+      const written =
+        delivery[part].before !== "same" &&
+        (delivery[part].state === "written" ||
+          finds === "after" ||
+          finds === "misread");
+      return {
+        ...delivery[part],
+        state: written ? ("restored" as const) : ("untouched" as const),
+      };
+    };
     return put({
       ...delivery,
       status: "returned",
@@ -313,14 +394,19 @@ export function fakeGodot({
     deliveries: () => deliveries,
     /** Delivers a Revision as an earlier visit would have. `files` stops it
      * after that many. */
-    deliver: (clip: GodotClipContent, files = 2) => {
+    deliver: (
+      clip: GodotClipContent,
+      files = 2,
+      timing: StartGodotClipInput["timing"] = "clip"
+    ) => {
       const { revisionId } = clip.revision;
       const { deliveryId } = start({
         projectId: clipIds.jobId,
         assetId: clipIds.assetId,
         revisionId,
         replaces: onDisk.picture,
-        timing: "clip",
+        seen: view(revisionId).seen,
+        timing,
       });
       for (let step = 0; step < files; step += 1) {
         advance(deliveryId);
@@ -332,7 +418,12 @@ export function fakeGodot({
     check,
     /** Changes the files the way Godot or a person would. */
     edit: (change: Partial<typeof edited>) => {
+      seen += 1;
       edited = { ...edited, ...change };
+    },
+    /** What the core finds at the paths of the open delivery. */
+    find: (files: typeof found) => {
+      found = files;
     },
     /** Makes writing one file fail, or work again. */
     failWrite: (part: Part, failure?: GodotClipError) => {

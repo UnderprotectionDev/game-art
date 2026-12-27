@@ -69,6 +69,18 @@ pub(super) fn write_note(
     id: Uuid,
     note: &impl Serialize,
 ) -> Result<(), ProjectError> {
+    write_note_by(directory, id, note, |rename| {
+        project.commit_publication(rename)
+    })
+}
+
+/// Writes a note whose rename `publish` orders against closing the Project.
+pub(super) fn write_note_by(
+    directory: &Path,
+    id: Uuid,
+    note: &impl Serialize,
+    publish: impl FnOnce(&dyn Fn() -> Result<(), ProjectError>) -> Result<(), ProjectError>,
+) -> Result<(), ProjectError> {
     let write_error = |_| ProjectError::WriteFailed;
     let bytes = serde_json::to_vec_pretty(note).map_err(|_| ProjectError::WriteFailed)?;
     let staging = directory.join(format!(".{}.tmp", Uuid::new_v4()));
@@ -76,9 +88,8 @@ pub(super) fn write_note(
         .and_then(|mut file| file.write_all(&bytes).and_then(|()| file.sync_all()))
         .map_err(write_error);
     let target = directory.join(format!("{id}.json"));
-    let result = written.and_then(|()| {
-        project.commit_publication(|| fs::rename(&staging, &target).map_err(write_error))
-    });
+    let result =
+        written.and_then(|()| publish(&|| fs::rename(&staging, &target).map_err(write_error)));
     if result.is_err() {
         let _ = fs::remove_file(staging);
     }

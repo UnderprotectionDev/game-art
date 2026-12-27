@@ -3,6 +3,7 @@ import type {
   GodotClipCheckResults,
   GodotClipContent,
   GodotClipDelivery,
+  GodotClipDeliveryFile,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
@@ -35,10 +36,13 @@ import {
   RailNote,
   ResultBadge,
 } from "./delivery-parts";
+import type { LedgerRow } from "./delivery-parts";
 import { DeliveryViewer } from "./delivery-viewer";
 import type { StripsTab } from "./delivery-viewer";
 import {
   animationText,
+  changedFiles,
+  changeText,
   checkRows,
   count,
   dateText,
@@ -59,6 +63,24 @@ function FinishedAnywayNote() {
     </RailNote>
   ) : null;
 }
+
+const writtenRow = (
+  file: GodotClipDeliveryFile,
+  written: string,
+  readBack: string
+): LedgerRow =>
+  file.before === "same"
+    ? {
+        name: ledgerPath(file),
+        cells: ["Not written · already right", readBack],
+        kind: "same",
+      }
+    : {
+        name: ledgerPath(file),
+        cells: [written, readBack],
+        kind: "pass",
+        label: "Verified",
+      };
 
 export function Receipt({
   delivery,
@@ -102,36 +124,28 @@ export function Receipt({
     "Not written",
     `${names} · same path`,
   ]);
+  const changed = changedFiles(delivery).length;
   return (
     <DeliveryFrame
       title="Delivered to Godot"
-      summary={`2 files written and read back · ${stampText(updatedAt)}`}
+      summary={`${changed === 0 ? "Both files were already right" : `${count(changed, "file")} written and read back`} · ${stampText(updatedAt)}`}
       last={`Delivery ${name}`}
       viewer={<DeliveryViewer {...{ clip, tabs }} />}
-      evidence={<CheckInGodotTile clip={clip} scenes={before !== undefined} />}
+      evidence={<CheckInGodotTile delivery={delivery} />}
       ledger={
         <DeliveryLedger
           title="What was written"
           description={`Read back from disk ${atText(updatedAt)}`}
-          count={before ? "2 replaced · 0 deleted" : "2 new files"}
+          count={changeText(delivery)}
           columns={["File", "Written", "Read back from disk", "Result"]}
           nameWidth={270}
           rows={[
-            {
-              name: ledgerPath(picture),
-              cells: [pictureText(clip), samePixels(clip)],
-              kind: "pass",
-              label: "Verified",
-            },
-            {
-              name: ledgerPath(animation),
-              cells: [
-                animationText(clip),
-                `${count(clip.frames.length, "frame")} · all pictures found`,
-              ],
-              kind: "pass",
-              label: "Verified",
-            },
+            writtenRow(picture, pictureText(clip), samePixels(clip)),
+            writtenRow(
+              animation,
+              animationText(clip),
+              `${count(clip.frames.length, "frame")} · all pictures found`
+            ),
             ...sceneRows,
           ]}
         />
@@ -144,6 +158,9 @@ export function Receipt({
             rows={[
               { label: "From", value: revision(clip) },
               { label: "Folder", value: folderPath(resFolder) },
+              ...(delivery.timing === "godot"
+                ? [{ label: "Timing", value: "Kept from Godot" }]
+                : []),
             ]}
           />
           <FinishedAnywayNote />
@@ -151,7 +168,7 @@ export function Receipt({
       }
       list={
         <DeliveryHistory>
-          {before && (
+          {before && changed > 0 && (
             <p className="godot-history-note">
               {deliveryName(before)} stays as a record. Its{" "}
               {before.clip.animation} is no longer on disk.
@@ -222,7 +239,7 @@ export function Checked({
               words={[
                 "You",
                 "in",
-                `Godot${godotVersion === null ? "" : ` ${godotVersion}`} · ${dateText(recordedAt)}`,
+                `a Godot${godotVersion === null ? "" : ` ${godotVersion}`} project · ${dateText(recordedAt)}`,
               ]}
             />
           </EvidenceTile>
@@ -309,7 +326,7 @@ export function CheckForm({
       evidence={
         <>
           <FootLineTile clip={clip} />
-          <CheckInGodotTile clip={clip} scenes={delivery.replaces !== null} />
+          <CheckInGodotTile delivery={delivery} />
         </>
       }
       ledger={

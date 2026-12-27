@@ -1,7 +1,7 @@
 import type {
   GodotClipCheckPoint,
   GodotClipContent,
-  GodotClipDelivery,
+  GodotClipDeliveryFile,
   GodotClipFrame,
   GodotClipView,
 } from "@gameartcraft/contracts";
@@ -191,5 +191,28 @@ export const stampText = (iso: string) =>
 export const atText = (iso: string) =>
   `${isToday(iso) ? "at" : "on"} ${stampText(iso)}`;
 
-export const writtenFiles = ({ picture, animation }: GodotClipDelivery) =>
-  [picture, animation].filter(({ state }) => state === "written").length;
+type Files = Record<
+  "picture" | "animation",
+  Pick<GodotClipDeliveryFile, "name" | "before">
+>;
+
+/** The files a delivery writes. It leaves one alone that is already right. */
+export const changedFiles = ({ picture, animation }: Files) =>
+  [picture, animation].filter(({ before }) => before !== "same");
+
+/** "2 new files", "1 replaced · 0 deleted" */
+export function changeText(files: Files) {
+  const changed = changedFiles(files);
+  const added = changed.filter(({ before }) => before === "nothing").length;
+  if (added > 0 && added === changed.length) {
+    return count(added, "new file");
+  }
+  return [
+    `${changed.length - added} replaced`,
+    ...(added === 0 ? [] : [`${added} new`]),
+    "0 deleted",
+  ].join(" · ");
+}
+
+export const fileNames = (files: readonly { name: string }[]) =>
+  joinLabels(files.map(({ name }) => name));

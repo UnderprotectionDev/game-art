@@ -1,6 +1,7 @@
 import type {
   GodotClipContent,
   GodotClipDelivery,
+  GodotClipView,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { ReactNode } from "react";
@@ -18,13 +19,13 @@ import {
 import type { LedgerRow, RailTone } from "./delivery-parts";
 import {
   animationText,
+  changedFiles,
   count,
   deliveryName,
   filePair,
   folderPath,
   revisionName,
   whenText,
-  writtenFiles,
 } from "./delivery-words";
 import { godotErrorMessage, isTargetError } from "./use-godot-delivery";
 
@@ -128,13 +129,22 @@ export function DeliveryFrame({
   );
 }
 
-/** Both files in one well, with what is known about them. */
-export function PairWell({ status, tone }: { status: string; tone: RailTone }) {
+/** Both files in one well, with what is known about them. A `delivery` can
+ * have other names than the next one gets. */
+export function PairWell({
+  status,
+  tone,
+  delivery,
+}: {
+  status: string;
+  tone: RailTone;
+  delivery?: GodotClipDelivery;
+}) {
   const { view } = useDelivery();
   return (
     <PathWell
-      file={filePair(view)}
-      folder={folderPath(view.target.resFolder)}
+      file={filePair(delivery ?? view)}
+      folder={folderPath(delivery?.resFolder ?? view.target.resFolder)}
       {...{ status, tone }}
     />
   );
@@ -157,15 +167,39 @@ export function GodotOpenNote({ tone }: { tone: "info" | "warning" }) {
 
 function historyText(
   delivery: GodotClipDelivery,
+  { disk }: GodotClipView,
   since?: string
 ): readonly [kind: string, what: string] {
+  const files = changedFiles(delivery).length;
   if (delivery.status === "open") {
-    return ["failed", `stopped · ${writtenFiles(delivery)} of 2`];
+    const done =
+      disk.kind === "open"
+        ? (["picture", "animation"] as const).filter(
+            (part) => delivery[part].before !== "same" && disk[part] === "after"
+          ).length
+        : 0;
+    return ["failed", `stopped · ${done} of ${files}`];
   }
   if (delivery.status === "returned") {
     return ["past", "stopped by you"];
   }
-  return ["past", since ?? `${delivery.clip.animation} · 2 files`];
+  return [
+    "past",
+    since ?? `${delivery.clip.animation} · ${count(files, "file")}`,
+  ];
+}
+
+/** How many files the next delivery writes. Keeping timing from Godot can
+ * leave the SpriteFrames as it is. */
+export function nextFiles(view: GodotClipView) {
+  const { disk, picture } = view;
+  const ours = changedFiles(view).length;
+  const timing = "timing" in disk ? disk.timing : null;
+  const kept =
+    timing === null
+      ? ours
+      : Number(picture.before !== "same") + Number(timing.keptChanges);
+  return kept === ours ? count(ours, "file") : `${kept} or ${ours} files`;
 }
 
 /** Every delivery to this path. `next` adds the one that would follow. */
@@ -180,7 +214,11 @@ export function DeliveryHistory({
   const { disk, deliveries, clip } = view;
   let current: string | null = null;
   if (disk.kind === "open") {
-    current = deliveryOf(view, disk.deliveryId).replaces;
+    const open = deliveryOf(view, disk.deliveryId);
+    const stays = (["picture", "animation"] as const).some(
+      (part) => disk[part] === "before" && open[part].before === "delivered"
+    );
+    current = stays ? open.replaces : null;
   } else if (disk.kind !== "new") {
     current = disk.deliveryId;
   }
@@ -198,7 +236,9 @@ export function DeliveryHistory({
           <li data-kind="draft">
             <i aria-hidden="true" />
             <b>New</b>
-            <span>{clip.animation} · 2 files</span>
+            <span>
+              {clip.animation} · {nextFiles(view)}
+            </span>
             <span>on deliver</span>
           </li>
         )}
@@ -207,6 +247,7 @@ export function DeliveryHistory({
           const onDisk = deliveryId === current;
           const [kind, what] = historyText(
             delivery,
+            view,
             onDisk ? since : undefined
           );
           return (
@@ -233,13 +274,15 @@ export function useSceneRows(
   cells: (scenes: string) => readonly [string, string]
 ): LedgerRow[] {
   const { scenes } = useDelivery().view;
-  const names = scenes.join(", ");
+  const { complete } = scenes;
+  const many = scenes.names.length;
+  const names = scenes.names.join(", ");
   return [
-    ...(scenes.length === 0
+    ...(many === 0
       ? []
       : [
           {
-            name: `${count(scenes.length, "scene")} ${scenes.length === 1 ? "names" : "name"} it`,
+            name: `${complete ? "" : "At least "}${count(many, "scene")} ${many === 1 ? "names" : "name"} it`,
             cells: cells(names),
             kind: "same",
             label: "Left alone",
@@ -247,7 +290,9 @@ export function useSceneRows(
           } as const,
         ]),
     {
-      name: "Code and binary scenes",
+      name: complete
+        ? "Code and binary scenes"
+        : "Code, binary and some other scenes",
       cells: ["Not read", "Not read"],
       kind: "unseen",
       quiet: true,

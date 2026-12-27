@@ -14,6 +14,7 @@ import {
   DeliveryHistory,
   FromFact,
   GodotOpenNote,
+  nextFiles,
   PairWell,
   useSceneRows,
 } from "./delivery-frame";
@@ -21,6 +22,7 @@ import {
   DashedBox,
   DeliveryLedger,
   EvidenceTile,
+  FileText,
   PathWell,
   RailNote,
 } from "./delivery-parts";
@@ -31,6 +33,8 @@ import {
   addedFrames,
   animationText,
   cellCount,
+  changedFiles,
+  changeText,
   count,
   deliveryName,
   editNote,
@@ -47,7 +51,9 @@ import {
 } from "./delivery-words";
 import type { Strip } from "./frame-strip";
 
-type Edited = Extract<GodotClipView["disk"], { kind: "edited" }>;
+type Disk<Kind> = Extract<GodotClipView["disk"], { kind: Kind }>;
+type Edited = Disk<"edited">;
+type Timing = NonNullable<Edited["timing"]>;
 
 function CancelButton() {
   const { onBack } = useDelivery().place;
@@ -130,7 +136,7 @@ export function FirstDelivery() {
               ],
               kind: "new",
             },
-            ...(scenes.length === 0
+            ...(scenes.names.length === 0
               ? [
                   {
                     name: "Your scene",
@@ -154,7 +160,7 @@ export function FirstDelivery() {
         <>
           <Button
             onClick={() => {
-              godot.start(null);
+              godot.start(view);
             }}
           >
             Deliver 2 files
@@ -167,7 +173,80 @@ export function FirstDelivery() {
   );
 }
 
-export function Redelivery({ before }: { before: GodotClipDelivery }) {
+/** Timing from Godot beside the asked Revision's own. */
+function TimingChoices({ timing: { kept } }: { timing: Timing }) {
+  const { clip } = useDelivery().view;
+  const next = revisionName(clip);
+  const same = "The timing is the same either way.";
+  const text = (
+    frames: Timing["kept"],
+    others: Timing["kept"],
+    words: readonly [string, string]
+  ) => timingText(retimed(frames, others), words) || same;
+  return (
+    <MeaningTile
+      title="What each choice writes"
+      rows={[
+        [
+          `Keep the edited timing · ${lengthMs(kept)} ms`,
+          `${next} pictures. ${text(kept, clip.frames, ["stays at", "stay at"])}`,
+        ],
+        [
+          `Use our timing · ${lengthMs(clip.frames)} ms`,
+          `${next} pictures. ${text(clip.frames, kept, ["goes back to", "go back to"])}`,
+        ],
+      ]}
+    />
+  );
+}
+
+/** The two buttons for timing that was edited in Godot. */
+function TimingButtons() {
+  const { view, godot } = useDelivery();
+  return (
+    <>
+      <Button
+        onClick={() => {
+          godot.start(view, "godot");
+        }}
+      >
+        Deliver, keep edited timing
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          godot.start(view, "clip");
+        }}
+      >
+        Deliver with our timing
+      </Button>
+    </>
+  );
+}
+
+/** What a delivery does to one file that is still as we left it. */
+function nextRow(
+  file: GodotClipView["picture"],
+  [now, after]: readonly [now: string, after: string]
+): LedgerRow {
+  const same = file.before === "same";
+  return {
+    name: ledgerPath(file),
+    cells: [now, same ? "Not written · already right" : after],
+    kind: same ? "same" : "changes",
+  };
+}
+
+const keptTitle = "You kept this timing from Godot";
+
+export function Redelivery({
+  before,
+  timing,
+}: {
+  before: GodotClipDelivery;
+  /** Kept timing that this Revision would replace. */
+  timing: Timing | null;
+}) {
   const { view, godot } = useDelivery();
   const { clip, picture, animation } = view;
   const last = deliveryName(before);
@@ -175,28 +254,43 @@ export function Redelivery({ before }: { before: GodotClipDelivery }) {
   const name = clip.animation;
   const renamed = before.clip.animation !== name;
   const sceneRows = useSceneRows((names) => [names, "Not written · same path"]);
+  const nothing = changedFiles(view).length === 0;
+  const files = nextFiles(view);
+  const stays = timing?.keptChanges === false;
   return (
     <DeliveryFrame
       title="Deliver to Godot"
-      summary={`Only ${name} changes · nothing written yet`}
+      summary={`${nothing ? "Both files are already right" : `Only ${name} changes`} · nothing written yet`}
       viewer={
         <DeliveryViewer
           clip={clip}
-          tabs={[compareTab(before, clip, { name: next })]}
+          playsHint={timing ? "With our timing" : undefined}
+          tabs={[
+            compareTab(before, clip, {
+              name: next,
+              after: timing ? "With our timing" : undefined,
+            }),
+          ]}
         />
       }
       evidence={
         <>
-          <EvidenceTile title="If it stops halfway">
-            <p>
-              We show which file is still old. You can finish, or go back to{" "}
-              {last}. The old files are kept until the end.
-            </p>
-          </EvidenceTile>
+          {timing === null ? (
+            <EvidenceTile title="If it stops halfway">
+              <p>
+                We show which file is still old. You can finish, or go back to{" "}
+                {last}. The old files are kept until the end.
+              </p>
+            </EvidenceTile>
+          ) : (
+            <TimingChoices timing={timing} />
+          )}
           <EvidenceTile title="We cannot see" note="open Godot to check">
             <DashedBox>
               <p>
-                Scenes that load {animation.name} from code.{" "}
+                <FileText
+                  text={`Scenes that load ${animation.name} from code. `}
+                />
                 {renamed
                   ? `Its path and its ID in Godot stay the same. The animation is now called “${name}”, not “${before.clip.animation}”.`
                   : "Its path, its ID in Godot and its name stay the same."}
@@ -209,26 +303,21 @@ export function Redelivery({ before }: { before: GodotClipDelivery }) {
         <DeliveryLedger
           title="What this delivery writes"
           description="Nothing written yet"
-          count="2 replaced · 0 deleted"
+          count={stays ? files : changeText(view)}
           columns={["File", "On disk now", "After this delivery", "Change"]}
           nameWidth={270}
           resultWidth={140}
           rows={[
+            nextRow(picture, [
+              `${last} · ${cellCount(before.clip)}`,
+              `${next} · ${cellCount(clip)}`,
+            ]),
             {
-              name: ledgerPath(picture),
-              cells: [
-                `${last} · ${cellCount(before.clip)}`,
-                `${next} · ${cellCount(clip)}`,
-              ],
-              kind: "changes",
-            },
-            {
-              name: ledgerPath(animation),
-              cells: [
+              ...nextRow(animation, [
                 deliveredAnimation(before),
                 `${next} · ${animationText(clip)}`,
-              ],
-              kind: "changes",
+              ]),
+              ...(stays && { label: "Your choice" }),
             },
             ...sceneRows,
           ]}
@@ -241,23 +330,36 @@ export function Redelivery({ before }: { before: GodotClipDelivery }) {
             status={`Both exist · last written here as ${last}`}
             tone="warning"
           />
-          <GodotOpenNote tone="warning" />
+          {timing !== null && (
+            <RailNote title={keptTitle} tone="warning">
+              Choose which timing stays.
+            </RailNote>
+          )}
+          <GodotOpenNote tone={timing === null ? "warning" : "info"} />
         </>
       }
       list={<DeliveryHistory next />}
       actions={
         <>
-          <Button
-            onClick={() => {
-              godot.start(before.deliveryId);
-            }}
-          >
-            Redeliver {name}
-          </Button>
+          {timing === null ? (
+            <Button
+              onClick={() => {
+                godot.start(view);
+              }}
+            >
+              Redeliver {name}
+            </Button>
+          ) : (
+            <TimingButtons />
+          )}
           <CancelButton />
         </>
       }
-      note="Writes 2 files. No other file is opened for writing."
+      note={
+        nothing
+          ? "Writes no file. It is only kept as a new delivery."
+          : `Writes ${files}. No other file is opened for writing.`
+      }
     />
   );
 }
@@ -298,7 +400,7 @@ function editedWords({ picture, animation }: Edited, view: GodotClipView) {
 /** The delivered frames over the ones that are on disk now. */
 function changedTab(
   before: GodotClipDelivery,
-  { timing }: Edited,
+  { timing, picture }: Edited,
   missing: boolean
 ): StripsTab {
   const { clip } = before;
@@ -314,17 +416,23 @@ function changedTab(
     layout: "compare",
     largest: 70,
   } as const;
-  if (timing === null) {
+  let hidden: string | undefined;
+  if (missing) {
+    hidden = "Nothing is left to compare it with.";
+  } else if (timing === null) {
+    hidden =
+      "More than the timing changed, so we can’t show the edit here or carry it over.";
+  } else if (picture !== "same") {
+    hidden =
+      picture === "missing"
+        ? "The picture is missing, so we can’t show what is there now."
+        : "The picture changed, so we can’t show what is there now.";
+  }
+  if (timing === null || hidden !== undefined) {
     return {
       ...tab,
       strips: [written],
-      children: () => (
-        <p className="godot-strip-text">
-          {missing
-            ? "Nothing is left to compare it with."
-            : "More than the timing changed, so we can’t show the edit here or carry it over."}
-        </p>
-      ),
+      children: () => <p className="godot-strip-text">{hidden}</p>,
     };
   }
   const { onDisk } = timing;
@@ -345,48 +453,20 @@ function changedTab(
 }
 
 /** What a delivery would do with the edit. */
-function EditedChoices({
-  before,
-  timing,
-  missing,
-}: {
-  before: GodotClipDelivery;
-  timing: Edited["timing"];
-  missing: boolean;
-}) {
-  const { clip } = useDelivery().view;
-  const next = revisionName(clip);
-  if (timing === null) {
-    return (
-      <MeaningTile
-        title="What this delivery writes"
-        rows={[
-          [
-            `Both files from ${next} · ${lengthMs(clip.frames)} ms`,
-            missing
-              ? "They come back under the same names."
-              : "We keep a copy of an edited file in the GameArtCraft project first.",
-          ],
-        ]}
-      />
-    );
-  }
-  const editedIds = new Set(
-    retimed(timing.onDisk, before.clip.frames).map(({ id }) => id)
-  );
-  const isEdited = ({ id }: { id: number }) => editedIds.has(id);
-  const { kept } = timing;
+function EditedMeaning({ missing }: { missing: boolean }) {
+  const { view } = useDelivery();
+  const { clip } = view;
+  const changed = changedFiles(view);
+  const files = changed.length === 1 ? changed[0].name : "Both files";
   return (
     <MeaningTile
-      title="What each choice writes"
+      title="What this delivery writes"
       rows={[
         [
-          `Keep the edited timing · ${lengthMs(kept)} ms`,
-          `${next} pictures. ${timingText(kept.filter(isEdited), ["stays at", "stay at"])}`,
-        ],
-        [
-          `Use our timing · ${lengthMs(clip.frames)} ms`,
-          `${next} pictures. ${timingText(clip.frames.filter(isEdited), ["goes back to", "go back to"])}`,
+          `${files} from ${revisionName(clip)} · ${lengthMs(clip.frames)} ms`,
+          missing
+            ? `${changed.length === 1 ? "It comes" : "They come"} back under the same ${changed.length === 1 ? "name" : "names"}.`
+            : "We keep a copy of an edited file in the GameArtCraft project first.",
         ],
       ]}
     />
@@ -417,6 +497,7 @@ export function EditedOutside({ disk }: { disk: Edited }) {
   const { view, godot } = useDelivery();
   const { clip, picture, animation, target } = view;
   const { timing } = disk;
+  const kept = timing !== null && disk.animation === "same";
   const before = deliveryOf(view, disk.deliveryId);
   const last = deliveryName(before);
   const { animation: name, frames } = before.clip;
@@ -425,9 +506,6 @@ export function EditedOutside({ disk }: { disk: Edited }) {
     view
   );
   const sceneRows = useSceneRows((names) => ["Never written by us", names]);
-  const start = (keep: "clip" | "godot") => () => {
-    godot.start(before.deliveryId, keep);
-  };
   const rows = [
     checkedRow(animation, disk.animation, {
       last,
@@ -450,7 +528,13 @@ export function EditedOutside({ disk }: { disk: Edited }) {
           tabs={[changedTab(before, disk, missing)]}
         />
       }
-      evidence={<EditedChoices {...{ before, timing, missing }} />}
+      evidence={
+        timing === null ? (
+          <EditedMeaning missing={missing} />
+        ) : (
+          <TimingChoices timing={timing} />
+        )
+      }
       ledger={
         <DeliveryLedger
           title="Checked before writing"
@@ -481,28 +565,32 @@ export function EditedOutside({ disk }: { disk: Edited }) {
           />
           {!missing && (
             <RailNote title="The edit is still there" tone="warning">
-              {timing === null
+              {timing === null || kept
                 ? "We keep a copy of the edited file, then write ours."
                 : "Choose which timing stays. We keep a copy of the edited file either way."}
             </RailNote>
           )}
-          <GodotOpenNote tone="info" />
+          {kept && (
+            <RailNote title={keptTitle} tone="warning">
+              Choose which timing stays.
+            </RailNote>
+          )}
+          {!(kept && !missing) && <GodotOpenNote tone="info" />}
         </>
       }
       list={<DeliveryHistory next />}
       actions={
         <>
           {timing === null ? (
-            <Button onClick={start("clip")}>Redeliver {clip.animation}</Button>
+            <Button
+              onClick={() => {
+                godot.start(view);
+              }}
+            >
+              Redeliver {clip.animation}
+            </Button>
           ) : (
-            <>
-              <Button onClick={start("godot")}>
-                Deliver, keep edited timing
-              </Button>
-              <Button variant="secondary" onClick={start("clip")}>
-                Deliver with our timing
-              </Button>
-            </>
+            <TimingButtons />
           )}
           <CancelButton />
         </>

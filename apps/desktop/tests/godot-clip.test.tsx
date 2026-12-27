@@ -175,7 +175,10 @@ const history = () =>
 const [e1, e2] = ["E-0E10", "E-0E12"] as const;
 /** R1 is delivered, and R2 brings F5 back. */
 function delivered(options?: FakeGodotOptions) {
-  const godot = fakeGodot({ scenes: ["forest_level.tscn"], ...options });
+  const godot = fakeGodot({
+    scenes: { names: ["forest_level.tscn"], complete: true },
+    ...options,
+  });
   godot.deliver(walkWithoutF5);
   return godot;
 }
@@ -188,12 +191,38 @@ const edited = () => {
   godot.edit({ animation: "edited", timing: longer });
   return godot;
 };
+/** R3 has the pictures of R1 and holds F2 longer. */
+const slower = {
+  ...walkWithoutF5,
+  revision: { revisionId: clipIds.referenceRevisionId, number: 3 },
+  frames: walkWithoutF5.frames.map((frame) =>
+    frame.id === 2 ? { ...frame, durationMs: 120 } : frame
+  ),
+};
+/** R1 is on disk with the durations a person set in Godot. */
+const keptTiming = () => {
+  const godot = edited();
+  godot.deliver(walkWithoutF5, 2, "godot");
+  return godot;
+};
 const answerRow = (row: string, name: string) => {
   fireEvent.click(
     within(screen.getByRole("radiogroup", { name: row })).getByRole("radio", {
       name,
     })
   );
+};
+/** R2 is on its way over R1, with `found` on the disk. */
+const stoppedWith = async (
+  found: Parameters<FakeGodot["find"]>[0],
+  files = 0
+) => {
+  const godot = delivered();
+  godot.deliver(walkWithF5, files);
+  godot.find(found);
+  mount(godot, { clip: walkWithF5 });
+  await title("Delivery not finished");
+  return godot;
 };
 const playing = () =>
   screen.getByRole("heading", { level: 2, name: /^Cell/u }).textContent;
@@ -519,13 +548,18 @@ describe("Godot clip delivery", () => {
     });
 
     it("counts several scenes and has no row without any", async () => {
-      mount(delivered({ scenes: ["a.tscn", "b.tscn"] }), { clip: walkWithF5 });
+      mount(
+        delivered({ scenes: { names: ["a.tscn", "b.tscn"], complete: true } }),
+        { clip: walkWithF5 }
+      );
       await title("Deliver to Godot");
       expect(ledger()[2]).toBe(
         "2 scenes name it | a.tscn, b.tscn | Not written · same path | Left alone"
       );
       cleanup();
-      mount(delivered({ scenes: [] }), { clip: walkWithF5 });
+      mount(delivered({ scenes: { names: [], complete: true } }), {
+        clip: walkWithF5,
+      });
       await title("Deliver to Godot");
       expect(ledger()).toHaveLength(3);
     });
@@ -603,6 +637,259 @@ describe("Godot clip delivery", () => {
     });
   });
 
+  describe("a change while the screen is open", () => {
+    it("shows the edit instead of replacing it", async () => {
+      const godot = delivered();
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      godot.edit({ animation: "edited", timing: longer });
+      press("Redeliver walk");
+      await expect(
+        screen.findByRole("button", { name: "Deliver, keep edited timing" })
+      ).resolves.toBeTruthy();
+      expect(
+        screen.getByRole("heading", { name: "warden_walk.tres was edited" })
+      ).toBeTruthy();
+      expect(
+        screen.getByText(godotClipErrors.DELIVERY_CHANGED.message)
+      ).toBeTruthy();
+      expect(godot.calls).not.toContain("advanceGodotClip");
+    });
+
+    it("looks again when the window gets focus", async () => {
+      const godot = delivered();
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      godot.edit({ animation: "edited", timing: longer });
+      fireEvent.focus(window);
+      await expect(
+        screen.findByRole("heading", { name: "warden_walk.tres was edited" })
+      ).resolves.toBeTruthy();
+    });
+
+    it("keeps a delivery on screen when it can't look", async () => {
+      const godot = delivered();
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      godot.refuse("godotClip", "GODOT_ROOT_MISSING");
+      fireEvent.focus(window);
+      await screen.findByText("The files can’t be checked now");
+      expect(button("Redeliver walk")).toBeTruthy();
+    });
+
+    it("doesn't look while files are written", async () => {
+      const step = gate();
+      const godot = delivered();
+      mount(godot, { clip: walkWithF5, step: step.pass });
+      await title("Deliver to Godot");
+      step.hold();
+      press("Redeliver walk");
+      await title("Delivering to Godot");
+      const looks = godot.calls.length;
+      fireEvent.focus(window);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(godot.calls).toHaveLength(looks);
+      await step.release();
+      await title("Delivered to Godot");
+    });
+
+    it("tells no state after a delivery that it couldn't look at", async () => {
+      const godot = delivered();
+      const { advanceGodotClip } = godot.handlers;
+      godot.handlers.advanceGodotClip = (input) => {
+        godot.refuse("godotClip", "HISTORY_UNREADABLE");
+        return advanceGodotClip(input);
+      };
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      press("Redeliver walk");
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(
+        godotClipErrors.HISTORY_UNREADABLE.message
+      );
+      expect(alert.textContent).not.toContain("Nothing was written");
+      expect(screen.queryByRole("table")).toBeNull();
+      godot.refuse("godotClip");
+      press("Try again");
+      await title("Delivered to Godot");
+    });
+  });
+
+  describe("what an unfinished delivery really left", () => {
+    it("counts a picture that was written before a crash", async () => {
+      await stoppedWith({ picture: "after" });
+      expect(
+        screen.getByText(/^1 of 2 files is new · stopped at/u)
+      ).toBeTruthy();
+      expect(ledger().slice(0, 2)).toStrictEqual([
+        `art/warden_walk.tres | ${e2} · walk 8 frames | ${e1} · walk 7 frames | Still old`,
+        `art/warden_walk.png | ${e2} · 768 × 96 · 8 cells | ${e2} · 768 × 96 · 8 cells | New`,
+      ]);
+      expect(button("Finish: write warden_walk.tres")).toBeTruthy();
+      expect(history()[0]).toContain("stopped · 1 of 2");
+    });
+
+    it("only needs its receipt when both files are there", async () => {
+      await stoppedWith({ picture: "after", animation: "after" }, 1);
+      expect(button("Finish delivery")).toBeTruthy();
+      expect(screen.getByText("Both files are as they should be")).toBeTruthy();
+    });
+
+    it("names a file that someone else changed", async () => {
+      await stoppedWith({ animation: "other" }, 1);
+      expect(ledger()[0]).toBe(
+        `art/warden_walk.tres | ${e2} · walk 8 frames | Not the file we wrote | Changed`
+      );
+      expect(screen.queryByText(/old content is still there/u)).toBeNull();
+      expect(blocked(button("Finish delivery"))).toBeTruthy();
+      expect(
+        screen.getByText("Puts the old", { exact: false }).textContent
+      ).toBe(
+        "Puts the old warden_walk.png back. Leaves warden_walk.tres as it is."
+      );
+    });
+
+    it("leaves that file alone when it goes back", async () => {
+      const godot = await stoppedWith({ animation: "other" }, 1);
+      press("Go back");
+      await title("Delivery stopped");
+      expect(ledger().slice(0, 2)).toStrictEqual([
+        `art/warden_walk.png | ${e1} · 672 × 96 · 7 cells | ${e1} · 672 × 96 · 7 cells | Put back`,
+        `art/warden_walk.tres | ${e1} · walk 7 frames | Not the file we wrote | Not ours`,
+      ]);
+      expect(godot.deliveries()[0]?.animation.state).toBe("left");
+      press("Deliver again");
+      await screen.findByRole("heading", {
+        name: "warden_walk.tres was edited",
+      });
+    });
+
+    it("ends when both files were changed", async () => {
+      await stoppedWith({ picture: "other", animation: "missing" }, 1);
+      expect(screen.getByText("One way out")).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: `Go back to ${e1}` })
+      ).toBeNull();
+      press("Go back");
+      await title("Delivery stopped");
+      expect(ledger().slice(0, 2)).toStrictEqual([
+        `art/warden_walk.png | ${e1} · 672 × 96 · 7 cells | Not the file we wrote | Not ours`,
+        `art/warden_walk.tres | ${e1} · walk 7 frames | Nothing | Not ours`,
+      ]);
+      expect(screen.queryByText(/files are as they were/u)).toBeNull();
+    });
+
+    it("says that a file read back wrong and keeps a copy", async () => {
+      await stoppedWith({ picture: "misread" });
+      expect(ledger()[0]).toBe(
+        `art/warden_walk.png | ${e2} · 768 × 96 · 8 cells | Not what we wrote | Read back wrong`
+      );
+      expect(
+        screen.getByText(/We keep a copy of what is there now\./u)
+      ).toBeTruthy();
+      expect(button("Finish: write 2 files")).toBeTruthy();
+      press(`Go back to ${e1}`);
+      await title("Delivery stopped");
+      expect(ledger()[0]).toContain("Put back");
+    });
+
+    it("still tells of a file it left when nothing was there before", async () => {
+      const godot = fakeGodot();
+      godot.deliver(walkWithoutF5, 0);
+      godot.find({ picture: "other" });
+      mount(godot);
+      await title("Delivery not finished");
+      press("Go back");
+      await title("Delivery stopped");
+      expect(ledger()[0]).toBe(
+        "art/warden_walk.png | Nothing | Not the file we wrote | Not ours"
+      );
+      press("Deliver again");
+      await title("Deliver to Godot");
+      expect(ledger()[0]).toContain("art/warden_walk_a08.png");
+    });
+  });
+
+  describe("a delivery that changes the timing only", () => {
+    const revisions = [walkWithoutF5, walkWithF5, slower];
+
+    it("says that the picture stays the same", async () => {
+      mount(delivered({ revisions }), { clip: slower });
+      await title("Deliver to Godot");
+      expect(ledger().slice(0, 2)).toStrictEqual([
+        `art/warden_walk.png | ${e1} · 7 cells | Not written · already right | Same`,
+        `art/warden_walk.tres | ${e1} · walk 7 frames | R3 · walk 7 frames | Changes`,
+      ]);
+      expect(screen.getByText("1 replaced · 0 deleted")).toBeTruthy();
+      expect(
+        screen.getByText("Writes 1 file. No other file is opened for writing.")
+      ).toBeTruthy();
+      expect(history()[0]).toBe("Newwalk · 1 fileon deliver");
+    });
+
+    it("doesn't claim the picture on the receipt", async () => {
+      mount(delivered({ revisions }), { clip: slower });
+      await title("Deliver to Godot");
+      press("Redeliver walk");
+      await title("Delivered to Godot");
+      expect(screen.getByText(/^1 file written and read back/u)).toBeTruthy();
+      expect(ledger().slice(0, 2)).toStrictEqual([
+        "art/warden_walk.png | Not written · already right | 672 × 96 · same pixels as R3 | Same",
+        "art/warden_walk.tres | walk 7 frames | 7 frames · all pictures found | Verified",
+      ]);
+      expect(screen.queryByText("Godot imported the new picture")).toBeNull();
+    });
+  });
+
+  describe("timing kept from Godot", () => {
+    it("says so on the receipt", async () => {
+      mount(keptTiming());
+      await title("Delivered to Godot");
+      expect(screen.getByText("Kept from Godot")).toBeTruthy();
+    });
+
+    it.each([
+      ["Deliver, keep edited timing", "F1 240 ms"],
+      ["Deliver with our timing", "F1 160 ms"],
+    ])("asks again for the next Revision: %s", async (name, first) => {
+      mount(keptTiming(), { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      expect(screen.getByText("You kept this timing from Godot")).toBeTruthy();
+      expect(
+        screen.getByText("R2 pictures. F1 and F6 stay at 240 ms.")
+      ).toBeTruthy();
+      expect(
+        screen.queryByRole("button", { name: "Redeliver walk" })
+      ).toBeNull();
+      press(name);
+      await title("Delivered to Godot");
+      expect(cells("walk")).toContain(first);
+    });
+  });
+
+  it("says when more scenes may name the animation", async () => {
+    const scenes = { names: ["a.tscn"], complete: false };
+    mount(delivered({ scenes }), { clip: walkWithF5 });
+    await title("Deliver to Godot");
+    expect(ledger().slice(2)).toStrictEqual([
+      "At least 1 scene names it | a.tscn | Not written · same path | Left alone",
+      "Code, binary and some other scenes | Not read | Not read | Not seen",
+    ]);
+  });
+
+  it("keeps the dot of a file name in the UI font", async () => {
+    mount(edited(), { clip: walkWithF5 });
+    await title("Deliver to Godot");
+    const heading = screen.getByRole("heading", {
+      name: "warden_walk.tres was edited",
+    });
+    expect(heading.querySelector(".godot-file-name")?.textContent).toBe(
+      "warden_walk.tres"
+    );
+  });
+
   describe("the user's own check", () => {
     it("records what the user saw", async () => {
       const godot = delivered();
@@ -618,6 +905,7 @@ describe("Godot clip delivery", () => {
       expect(screen.getByText("4 of 5 checked")).toBeTruthy();
       press("Save my check");
       await title("Checked in Godot");
+      expect(screen.getByText(/^a Godot 4\.5 project · /u)).toBeTruthy();
       expect(ledger()).toStrictEqual([
         "Import | No errors | No errors | OK",
         "Frame order | 7 frames, no F5 | 7 frames, no F5 | OK",

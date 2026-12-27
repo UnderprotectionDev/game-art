@@ -84,7 +84,8 @@ export const godotClipErrors = {
   },
   DELIVERY_UNAVAILABLE: { message: "This delivery can't be read." },
   DELIVERY_CHANGED: {
-    message: "This delivery moved on in the meantime. Look at it again.",
+    message:
+      "Something changed in the meantime, so nothing was written. Look at it again.",
   },
   HISTORY_UNREADABLE: {
     message: "The delivery record can't be read or written.",
@@ -96,12 +97,19 @@ export const godotClipErrors = {
   },
 } satisfies Record<GodotClipError, { message: string }>;
 
+/** What is at a file's path before a delivery. `same`: the very bytes the
+ * delivery wants there, so it doesn't write the file. `delivered`: what the
+ * last delivery put there. */
+const fileBefore = z.enum(["nothing", "same", "delivered", "edited"]);
+
 const deliveryFile = z.strictObject({
   name: z.string().min(1),
   resPath,
+  before: fileBefore,
   /** `waiting`: not written yet. `written`: read back and as it should be.
-   * `restored`: written, then put back. `untouched`: never written. */
-  state: z.enum(["waiting", "written", "restored", "untouched"]),
+   * `restored`: written, then put back. `untouched`: never written.
+   * `left`: someone else changed it, so going back left it alone. */
+  state: z.enum(["waiting", "written", "restored", "untouched", "left"]),
 });
 export type GodotClipDeliveryFile = z.infer<typeof deliveryFile>;
 
@@ -140,46 +148,80 @@ export type GodotClipDelivery = z.infer<typeof godotClipDeliverySchema>;
 const fileOnDisk = z.enum(["same", "edited", "missing"]);
 export type GodotClipFileOnDisk = z.infer<typeof fileOnDisk>;
 
+/** One file of an `open` delivery, read just now. `before`: as the delivery
+ * found it. `after`: as it should be. `misread`: we wrote it, but it didn't
+ * read back right. `other` and `missing`: someone else changed it. */
+const openFile = z.enum(["before", "after", "misread", "other", "missing"]);
+export type GodotClipOpenFile = z.infer<typeof openFile>;
+
+/** Durations that were edited in Godot and can be kept. */
+const godotTiming = z.strictObject({
+  /** The delivered frames with the durations on disk. */
+  onDisk: z.array(timedFrame).min(1),
+  /** The asked Revision's frames with the edited durations kept. */
+  kept: z.array(timedFrame).min(1),
+  /** Whether keeping them still changes the SpriteFrames. */
+  keptChanges: z.boolean(),
+});
+
 export const godotClipViewSchema = z.strictObject({
   assetId: z.uuid(),
   name: z.string().min(1),
   target: z.strictObject({
-    root: z.string().min(1),
     resFolder: resPath,
     /** Whether the project shows pixels with the nearest filter by default. */
     nearestFilter: z.boolean(),
   }),
-  picture: z.strictObject({ name: z.string().endsWith(".png"), resPath }),
-  animation: z.strictObject({ name: z.string().endsWith(".tres"), resPath }),
+  /** `before` compares the disk with the clip's own durations. */
+  picture: z.strictObject({
+    name: z.string().endsWith(".png"),
+    resPath,
+    before: fileBefore,
+  }),
+  animation: z.strictObject({
+    name: z.string().endsWith(".tres"),
+    resPath,
+    before: fileBefore,
+  }),
+  /** Stands for what was at both paths. A start sends it back. */
+  seen: z.string().min(1),
   /** What a delivery of the asked Revision writes. */
   clip: godotClipContent,
   disk: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("new") }),
     /** The files are the ones of the last delivery. */
-    z.strictObject({ kind: z.literal("delivered"), deliveryId: z.uuid() }),
+    z.strictObject({
+      kind: z.literal("delivered"),
+      deliveryId: z.uuid(),
+      /** Set when they hold kept timing that the asked Revision would lose. */
+      timing: godotTiming.nullable(),
+    }),
     /** At least one file isn't the one the last delivery wrote. */
     z.strictObject({
       kind: z.literal("edited"),
       deliveryId: z.uuid(),
       picture: fileOnDisk,
       animation: fileOnDisk,
-      /** Set when only durations differ, so they can be kept. */
-      timing: z
-        .strictObject({
-          /** The delivered frames with the durations on disk. */
-          onDisk: z.array(timedFrame).min(1),
-          /** The asked Revision's frames with those durations kept. */
-          kept: z.array(timedFrame).min(1),
-        })
-        .nullable(),
+      /** Set when the SpriteFrames differs in its durations only. */
+      timing: godotTiming.nullable(),
     }),
     /** An `open` delivery holds the path. */
-    z.strictObject({ kind: z.literal("open"), deliveryId: z.uuid() }),
+    z.strictObject({
+      kind: z.literal("open"),
+      deliveryId: z.uuid(),
+      picture: openFile,
+      animation: openFile,
+    }),
   ]),
-  /** Every delivery to this path, newest first. */
+  /** Every delivery to this path, newest first. While nothing is delivered,
+   * the ones that were put back. */
   deliveries: z.array(godotClipDeliverySchema),
   /** Text scenes of the Godot project that name the SpriteFrames. */
-  scenes: z.array(z.string().endsWith(".tscn")),
+  scenes: z.strictObject({
+    names: z.array(z.string().endsWith(".tscn")),
+    /** False when the search stopped at a limit, so there may be more. */
+    complete: z.boolean(),
+  }),
 });
 export type GodotClipView = z.infer<typeof godotClipViewSchema>;
 
@@ -193,6 +235,8 @@ export type GodotClipInput = z.infer<typeof godotClipInputSchema>;
 export const startGodotClipInputSchema = godotClipInputSchema.extend({
   /** The last delivery the user saw at this path; null for a first one. */
   replaces: z.uuid().nullable(),
+  /** `seen` of the view the user decided on. */
+  seen: z.string().min(1),
   timing: z.enum(["clip", "godot"]),
 });
 export type StartGodotClipInput = z.infer<typeof startGodotClipInputSchema>;
@@ -250,7 +294,8 @@ export const godotClipContract = {
     .errors(godotClipErrors)
     .input(godotDeliveryInputSchema)
     .output(godotClipDeliverySchema),
-  /** Puts every written file back as it was before an `open` delivery. */
+  /** Ends an `open` delivery. Its files are put back as they were before,
+   * except the ones someone else changed. */
   returnGodotClip: oc
     .errors(godotClipErrors)
     .input(godotDeliveryInputSchema)

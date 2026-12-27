@@ -138,7 +138,10 @@ const first = (options?: FakeGodotOptions) =>
 
 /** R1 was delivered on an earlier day. */
 function second(options: FakeGodotOptions = {}) {
-  const core = dated({ scenes: ["forest_level.tscn"], ...options });
+  const core = dated({
+    scenes: { names: ["forest_level.tscn"], complete: true },
+    ...options,
+  });
   core.godot.deliver(walkWithoutF5);
   return core;
 }
@@ -199,6 +202,11 @@ function edited(change: Parameters<FakeGodot["edit"]>[0]) {
   return godot;
 }
 
+/** Someone held F1 and F6 longer in Godot. */
+const longer = walkWithoutF5.frames.map((frame) =>
+  frame.durationMs === 160 ? { ...frame, durationMs: 240 } : frame
+);
+
 function receipt() {
   const { godot, today } = second();
   today(14, 36);
@@ -235,9 +243,7 @@ export const godotClipScene: Scene = {
     state("edited", "13.3 Edited outside", () =>
       edited({
         animation: "edited",
-        timing: walkWithoutF5.frames.map((frame) =>
-          frame.durationMs === 160 ? { ...frame, durationMs: 240 } : frame
-        ),
+        timing: longer,
       })
     ),
     state("failed", "13.3 Not finished", () => halfway()),
@@ -294,6 +300,23 @@ export const godotClipScene: Scene = {
     state("missing", "Both files missing", () =>
       edited({ animation: "missing", picture: "missing" })
     ),
+    state("kept-timing", "Kept timing, new Revision", () => {
+      const { godot } = second();
+      godot.edit({ animation: "edited", timing: longer });
+      godot.deliver(walkWithoutF5, 2, "godot");
+      return godot;
+    }),
+    state("foreign", "Both files changed while open", () => {
+      const godot = halfway();
+      godot.find({ picture: "other", animation: "missing" });
+      return godot;
+    }),
+    state("left", "Files left alone", () => {
+      const godot = halfway();
+      godot.find({ animation: "other" });
+      godot.giveBack(godot.deliveries()[0].deliveryId);
+      return godot;
+    }),
     state(
       "refused",
       "Delivery refused",

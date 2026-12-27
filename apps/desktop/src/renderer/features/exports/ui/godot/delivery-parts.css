@@ -12,6 +12,10 @@
 .godot-screen :is(h1, h2, h3, p, dl, dd, ol) {
   margin: 0;
 }
+.godot-file-name {
+  font-kerning: none;
+  letter-spacing: 0.04em;
+}
 .godot-bench {
   display: flex;
   flex-direction: column;

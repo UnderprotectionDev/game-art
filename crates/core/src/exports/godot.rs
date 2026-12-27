@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 pub(super) const DELIVERY_FOLDER: &str = "gameartcraft";
 const PROJECT_FILE: &str = "project.godot";
-const IGNORE_FILE: &str = ".gdignore";
+pub(super) const IGNORE_FILE: &str = ".gdignore";
 const MAX_PROJECT_FILE_BYTES: u64 = 8 * 1024 * 1024;
 /// Every Godot 4 release so far writes this `project.godot` format.
 const GODOT_4_CONFIG_VERSION: &str = "5";

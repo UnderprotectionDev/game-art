@@ -13,7 +13,9 @@ const clipTargetSchema = z.discriminatedUnion("kind", [
 export type ClipTarget = z.infer<typeof clipTargetSchema>;
 
 const frameId = z.number().int().min(1);
-const pixel = z.number().int().min(-256).max(256);
+/** How far a pivot, root offset or ground line can lie from the origin. */
+export const clipPixelLimit = 256;
+const pixel = z.number().int().min(-clipPixelLimit).max(clipPixelLimit);
 const point = z.strictObject({ x: pixel, y: pixel });
 /** The longest time one frame can stay on screen. */
 export const clipFrameLongestMs = 60_000;

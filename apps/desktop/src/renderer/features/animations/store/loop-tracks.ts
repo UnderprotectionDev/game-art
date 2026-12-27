@@ -1,5 +1,6 @@
 import type { ClipFrame, ClipTrack } from "@gameartcraft/contracts";
 
+import { stageScale } from "./clip-editor-store";
 import type { ClipEditorState } from "./clip-editor-store";
 import { clipTimeline, unitDuration } from "./clip-timeline";
 
@@ -191,28 +192,13 @@ export function placedFrame(
 }
 
 /** Room for a stage's name above the picture and the edge below it. */
-const labelRoom = 42;
+const loopRoom = { width: 0, height: 42 };
 
-/** Whole device pixels for one picture pixel, the same on every side. */
+/** The scale of a loop's stage, the same on every side. */
 export function loopScale(
-  { zoom, stage }: Pick<ClipEditorState, "zoom" | "stage">,
+  view: Pick<ClipEditorState, "zoom" | "stage">,
   canvas: { width: number; height: number },
   dpr: number
 ) {
-  if (zoom === "actual") {
-    return 1;
-  }
-  if (zoom !== "fit") {
-    return zoom;
-  }
-  return Math.max(
-    1,
-    Math.floor(
-      dpr *
-        Math.min(
-          stage.width / canvas.width,
-          (stage.height - labelRoom) / canvas.height
-        )
-    )
-  );
+  return stageScale(view, canvas, dpr, loopRoom);
 }

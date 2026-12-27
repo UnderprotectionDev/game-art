@@ -61,15 +61,15 @@ export function isApproved({ base, changes, unsaved }: ClipDocument) {
   return base.revision !== null && changes.length === 0 && unsaved === null;
 }
 
-/** Room above the picture for the stage's labels, and around it. */
-const labelRoom = 44;
-const margin = 24;
+/** Room beside the picture, and above and below it for the stage's labels. */
+const editorRoom = { width: 24, height: 68 };
 
 /** Whole device pixels for one picture pixel. */
 export function stageScale(
   { zoom, stage }: Pick<ClipEditorState, "zoom" | "stage">,
   canvas: { width: number; height: number },
-  dpr: number
+  dpr: number,
+  room = editorRoom
 ) {
   if (zoom === "actual") {
     return 1;
@@ -80,8 +80,8 @@ export function stageScale(
   const fit = Math.floor(
     dpr *
       Math.min(
-        (stage.width - margin) / canvas.width,
-        (stage.height - labelRoom - margin) / canvas.height
+        (stage.width - room.width) / canvas.width,
+        (stage.height - room.height) / canvas.height
       )
   );
   return Math.max(1, fit);

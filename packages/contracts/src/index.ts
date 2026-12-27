@@ -48,6 +48,7 @@ export {
   clipErrors,
   clipFrameLongestMs,
   clipListResultSchema,
+  clipPixelLimit,
   editClipInputSchema,
   nativeOpenedClipResultSchema,
   openClipInputSchema,

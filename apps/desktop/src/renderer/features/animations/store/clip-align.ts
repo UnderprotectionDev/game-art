@@ -1,3 +1,4 @@
+import { clipPixelLimit } from "@gameartcraft/contracts";
 import type { ClipFrame } from "@gameartcraft/contracts";
 
 import { joinLabels } from "./join-labels";
@@ -146,19 +147,17 @@ export function edgeNote(frames: readonly ClipFrame[]) {
     : `none, ${joinLabels(touching.map(({ id }) => `F${id}`))} at edge`;
 }
 
-const limit = 256;
-
 /** The whole number a text names, or nothing when it can't be applied. */
 export function pixelValue(text: string) {
   const value = Number(text.trim().replace("−", "-"));
   return text.trim() !== "" &&
     Number.isInteger(value) &&
-    Math.abs(value) <= limit
+    Math.abs(value) <= clipPixelLimit
     ? value
     : undefined;
 }
 
 export const clampPixel = (value: number) =>
-  Math.min(limit, Math.max(-limit, value));
+  Math.min(clipPixelLimit, Math.max(-clipPixelLimit, value));
 
-export const pixelProblem = `Type a whole number from −${limit} to ${limit}.`;
+export const pixelProblem = `Type a whole number from −${clipPixelLimit} to ${clipPixelLimit}.`;

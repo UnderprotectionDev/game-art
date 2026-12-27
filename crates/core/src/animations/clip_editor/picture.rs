@@ -17,6 +17,8 @@ pub(crate) struct Picture {
     /// The columns and rows after the last opaque ones.
     pub right: i32,
     pub bottom: i32,
+    /// Bounds of every pixel visible in playback, including faint edges.
+    pub visible_bounds: [i32; 4],
     /// Centre of the opaque pixels in the upper 60 % of the silhouette, where
     /// striding legs do not pull it sideways.
     pub body: (f64, f64),
@@ -65,6 +67,19 @@ impl Picture {
         if image.width() != image.height() {
             return Err(JobError::ArtifactUnavailable);
         }
+        let size = image.width().cast_signed();
+        let mut visible_bounds = [size, size, 0, 0];
+        for (x, y, _) in image
+            .enumerate_pixels()
+            .filter(|(_, _, pixel)| pixel[3] != 0)
+        {
+            let (x, y) = (x.cast_signed(), y.cast_signed());
+            let [left, top, right, bottom] = &mut visible_bounds;
+            *left = (*left).min(x);
+            *top = (*top).min(y);
+            *right = (*right).max(x + 1);
+            *bottom = (*bottom).max(y + 1);
+        }
         let height = bottom - top + 1;
         let (mut x_sum, mut y_sum, mut count) = (0.0, 0.0, 0.0);
         for (x, y) in &opaque {
@@ -101,6 +116,7 @@ impl Picture {
             top,
             right: right + 1,
             bottom: bottom + 1,
+            visible_bounds,
             body: (x_sum / count, y_sum / count),
         }))
     }

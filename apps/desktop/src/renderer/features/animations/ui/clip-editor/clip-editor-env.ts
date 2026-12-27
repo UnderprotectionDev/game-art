@@ -7,6 +7,7 @@ import type {
 import { useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { createContext, useContext } from "react";
+import type { ReactNode } from "react";
 
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import type { ClipPictures } from "../../canvas/clip-painter";
@@ -18,8 +19,26 @@ import type {
 } from "../../store/clip-editor-store";
 import { clipTimeline } from "../../store/clip-timeline";
 import { loopScale, sharedCanvas } from "../../store/loop-tracks";
+import type { SheetRevision } from "../../store/sheet-store";
 import type { ClipNames } from "./clip-names";
 import type { ClipEditing, ClipsQueryUtils } from "./use-clip-document";
+
+/** The approved Revision whose Godot delivery is asked for, and the ways out
+ * of it. */
+export interface GodotPlace {
+  assetId: string;
+  revision: SheetRevision;
+  names: ClipNames;
+  from: "Library" | "Jobs";
+  /** Leaves the clip for the view it was opened from. */
+  onLeave: () => void;
+  /** Returns to the sprite sheet. */
+  onBack: () => void;
+}
+/** Whether a clip shows as its sprite sheet, or as that sheet's Godot delivery. */
+export type SheetPage = boolean | "godot";
+
+export type RenderGodot = (place: GodotPlace) => ReactNode;
 
 /** What every part of one open clip reads. */
 interface ClipEditorEnv extends ClipEditing {
@@ -35,6 +54,7 @@ interface ClipEditorEnv extends ClipEditing {
   clock: Store<ClipClock>;
   /** Switches the editor to another clip, such as a separate Asset. */
   openTarget: (target: ClipTarget) => void;
+  renderGodot: RenderGodot;
 }
 
 const Env = createContext<ClipEditorEnv | null>(null);

@@ -14,6 +14,7 @@ export function DeliveryScreen({
   label,
   trail,
   onLeave,
+  onBack,
   title,
   focusKey = title,
   summary,
@@ -26,6 +27,8 @@ export function DeliveryScreen({
   /** The first part leads back. */
   trail: readonly [root: string, ...parts: string[]];
   onLeave: () => void;
+  /** Makes the second part lead back too. */
+  onBack?: () => void;
   title: string;
   focusKey?: string;
   summary: string;
@@ -43,8 +46,21 @@ export function DeliveryScreen({
             <Button variant="ghost" title={`Back to ${root}`} onClick={onLeave}>
               {root}
             </Button>
-            {parts.map((part) => (
-              <span key={part}> › {part}</span>
+            {parts.map((part, index) => (
+              <span key={part}>
+                {" › "}
+                {index === 0 && onBack !== undefined ? (
+                  <Button
+                    variant="ghost"
+                    title={`Back to ${part}`}
+                    onClick={onBack}
+                  >
+                    {part}
+                  </Button>
+                ) : (
+                  part
+                )}
+              </span>
             ))}
           </nav>
           <div>
@@ -152,6 +168,8 @@ export interface LedgerRow {
   cells: readonly string[];
   kind: ResultKind;
   label?: string;
+  /** Asks for the result in place of the badge. */
+  choice?: ReactNode;
   /** Something the delivery leaves alone or can't see. */
   quiet?: boolean;
 }
@@ -163,6 +181,7 @@ export function DeliveryLedger({
   stopped = false,
   columns,
   nameWidth = 230,
+  secondWidth,
   resultWidth = 160,
   rows,
 }: {
@@ -173,6 +192,8 @@ export function DeliveryLedger({
   /** One name for each column, the result included. */
   columns: readonly string[];
   nameWidth?: number;
+  /** Fixes the column after the name; the columns share the room without. */
+  secondWidth?: number;
   resultWidth?: number;
   rows: readonly LedgerRow[];
 }) {
@@ -190,8 +211,15 @@ export function DeliveryLedger({
       <table>
         <colgroup>
           <col style={{ width: 16 + nameWidth + 12 }} />
-          {columns.slice(1, -1).map((column) => (
-            <col key={column} />
+          {columns.slice(1, -1).map((column, index) => (
+            <col
+              key={column}
+              style={
+                index === 0 && secondWidth !== undefined
+                  ? { width: secondWidth + 12 }
+                  : undefined
+              }
+            />
           ))}
           <col style={{ width: resultWidth + 16 }} />
         </colgroup>
@@ -205,7 +233,7 @@ export function DeliveryLedger({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ name, cells, kind, label, quiet = false }) => (
+          {rows.map(({ name, cells, kind, label, choice, quiet = false }) => (
             <tr key={name} data-kind={kind} data-quiet={quiet || undefined}>
               <th
                 scope="row"
@@ -219,9 +247,7 @@ export function DeliveryLedger({
                   {cell}
                 </td>
               ))}
-              <td>
-                <ResultBadge kind={kind} label={label} />
-              </td>
+              <td>{choice ?? <ResultBadge kind={kind} label={label} />}</td>
             </tr>
           ))}
         </tbody>

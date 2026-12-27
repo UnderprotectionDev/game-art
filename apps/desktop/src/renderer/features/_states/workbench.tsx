@@ -22,6 +22,7 @@ import { clipEditorAlignScene } from "./scenes/clip-editor-align";
 import { clipEditorLoopScene } from "./scenes/clip-editor-loop";
 import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
+import { godotClipScene } from "./scenes/godot-clip";
 import { godotTargetScene } from "./scenes/godot-target";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
@@ -57,6 +58,7 @@ const scenes: Scene[] = [
   clipEditorAlignScene,
   clipEditorLoopScene,
   spriteSheetScene,
+  godotClipScene,
   godotTargetScene,
 ];
 

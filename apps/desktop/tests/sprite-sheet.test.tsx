@@ -70,12 +70,28 @@ function mount(
       browseVersion: 0,
     });
     return (
-      <ClipSurface
-        {...{ clips, project, view, onBack }}
-        hidden={false}
-        onView={setView}
-        onShowInLibrary={vi.fn<() => void>()}
-      />
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            const { target } = clip.document();
+            setView({ target, sheet: true, from: "jobs", browseVersion: 0 });
+          }}
+        >
+          Sheet from Jobs
+        </button>
+        <ClipSurface
+          {...{ clips, project, view, onBack }}
+          hidden={false}
+          onView={setView}
+          onShowInLibrary={vi.fn<() => void>()}
+          renderGodot={({ names, revision, onBack: back }) => (
+            <button type="button" onClick={back}>
+              Delivery of {names.clip} R{revision.number}
+            </button>
+          )}
+        />
+      </>
     );
   }
   render(
@@ -446,7 +462,31 @@ describe("Sprite sheet", () => {
       expect(screen.getByText("warden_walk.png").title).toBe(
         `sprite-sheets/${clipIds.assetId}.${clipIds.secondRevisionId}/warden_walk.png`
       );
-      expect(blocked(button(/^Continue to Godot…/u))).toBeTruthy();
+    });
+
+    it("goes on to Godot with the Revision it shows, and comes back", async () => {
+      const user = userEvent.setup();
+      await openSheet();
+      await user.click(screen.getByRole("combobox", { name: "Revision" }));
+      await user.click(await screen.findByRole("option", { name: /\/R1$/u }));
+      await screen.findByText("Sprite sheet from R1");
+      await user.click(
+        await screen.findByRole("button", { name: "Continue to Godot…" })
+      );
+      expect(screen.queryByRole("region", { name: "Sprite sheet" })).toBeNull();
+      await user.click(button("Delivery of Walk R1"));
+      expect(document.activeElement?.tagName).toBe("H1");
+      expect(surface().contains(document.activeElement)).toBeTruthy();
+      expect(screen.getByText("Sprite sheet from R1")).toBeTruthy();
+    });
+
+    it("shows the sheet, not its open delivery, when it is opened again", async () => {
+      const user = userEvent.setup();
+      await openSheet();
+      await user.click(button("Continue to Godot…"));
+      expect(button("Delivery of Walk R2")).toBeTruthy();
+      await user.click(button("Sheet from Jobs"));
+      expect(surface()).toBeTruthy();
     });
 
     it("says so when no frame is hidden and nothing changed since", async () => {
@@ -540,6 +580,7 @@ describe("Sprite sheet", () => {
         "The disk is full. Free up some space, then try again. R2 and your working edit are unchanged."
       );
       expect(fact("PNG")).toBe("not prepared yet");
+      expect(blocked(button(/^Continue to Godot…/u))).toBeTruthy();
       expect(screen.queryByRole("heading", { name: "The PNG" })).toBeNull();
       clip.failWrites();
       press("Try again");

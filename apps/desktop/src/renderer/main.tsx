@@ -78,6 +78,7 @@ import {
 import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
+import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import {
   ExportAgainButton,
@@ -126,6 +127,7 @@ import {
   selectProjectFolder,
   showProjectFolder,
   showExportInFolder,
+  showGodotDelivery,
   notifyJobFinished,
   subscribeToAppCommands,
 } from "./ipc/system";
@@ -599,6 +601,14 @@ function OpenWorkspace({
               "page"
             );
           }}
+          renderGodot={(place) => (
+            <GodotClipDelivery
+              key={place.revision.revisionId}
+              {...{ orpc, place, chooseGodotRoot }}
+              project={openProject}
+              showDelivery={showGodotDelivery}
+            />
+          )}
           onBack={closeClipView}
         />
       )}

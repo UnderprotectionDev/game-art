@@ -19,14 +19,14 @@
 .clip-editor :is(h1, h2, h3, p, dl, dd) {
   margin: 0;
 }
-.clip-editor svg:not([class*="lucide"]) path {
+:is(.clip-editor, .godot-playback) svg:not([class*="lucide"]) path {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.clip-editor svg path[data-filled] {
+:is(.clip-editor, .godot-playback) svg path[data-filled] {
   fill: currentColor;
   stroke: none;
 }
@@ -763,20 +763,24 @@
   border: 1px solid var(--color-pixel-edge);
   border-radius: var(--radius-card);
 }
-:is(.clip-mattes, .clip-true-size, .sprite-sheet) [data-matte="checker"] {
+:is(.clip-mattes, .clip-true-size, .sprite-sheet, .godot-viewer)
+  [data-matte="checker"] {
   background: repeating-conic-gradient(
       var(--color-neutral-800) 0 25%,
       var(--color-canvas-checker-dark) 0 50%
     )
     0 0 / 16px 16px;
 }
-:is(.clip-mattes, .clip-true-size, .sprite-sheet) [data-matte="dark"] {
+:is(.clip-mattes, .clip-true-size, .sprite-sheet, .godot-viewer)
+  [data-matte="dark"] {
   background: var(--color-workbench-preview);
 }
-:is(.clip-mattes, .clip-true-size, .sprite-sheet) [data-matte="light"] {
+:is(.clip-mattes, .clip-true-size, .sprite-sheet, .godot-viewer)
+  [data-matte="light"] {
   background: var(--color-canvas-checker-light);
 }
-:is(.clip-mattes, .clip-true-size, .sprite-sheet) [data-matte="grass"] {
+:is(.clip-mattes, .clip-true-size, .sprite-sheet, .godot-viewer)
+  [data-matte="grass"] {
   background: var(--color-canvas-matte-green);
 }
 .clip-true-well .clip-canvas {

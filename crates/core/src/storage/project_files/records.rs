@@ -1039,12 +1039,14 @@ impl GalleryRecordFiles {
 
         let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
         let name_paths = super::library_notes::name_paths(folder).ok()?;
+        let clip_paths = super::clip_revisions::clip_document_paths(folder).ok()?;
         let mut paths: Vec<_> = self
             .0
             .iter()
             .map(|(path, _)| path)
             .chain(&tag_paths)
             .chain(&name_paths)
+            .chain(&clip_paths)
             .collect();
         paths.sort_unstable();
         let mut digest = Sha256::new();

@@ -13,6 +13,9 @@ use uuid::Uuid;
 
 pub mod clip_editor;
 mod head_core;
+mod motion_names;
+
+pub(crate) use motion_names::clip_display_name;
 
 const POSE_SIZE: u32 = 64;
 const FOREGROUND_ALPHA: u8 = 128;

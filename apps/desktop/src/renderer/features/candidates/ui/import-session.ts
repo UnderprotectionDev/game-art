@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { EditorTool } from "../../editor/store/editor-store";
 import type { EditorOrigin } from "../../editor/ui/workspace/editor-env";
-import type { LibraryAnimation } from "../../library/ui/library-browser";
 import type { LibraryDetailActions } from "../../library/ui/library-detail";
 import type { ImportEditorSettings } from "./import-confirmation";
 
@@ -94,7 +93,6 @@ export interface PngImportProps {
   showFolder?: () => Promise<boolean>;
   exportInspection?: ReactNode;
   detailActions?: LibraryDetailActions;
-  animations?: readonly LibraryAnimation[];
   onGenerate?: () => void;
   onJobs?: () => void;
 }

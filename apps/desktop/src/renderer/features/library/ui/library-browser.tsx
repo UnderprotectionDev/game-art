@@ -115,8 +115,6 @@ type LibraryBrowserProps = Pick<
   onGenerate?: () => void;
   onJobs?: () => void;
   detailActions?: LibraryDetailActions;
-  /** Their names find the Asset in a search. */
-  animations?: readonly LibraryAnimation[];
 };
 type InspectorProps = Pick<
   LibraryBrowserProps,
@@ -719,37 +717,10 @@ function shownCode(item: LibraryItem) {
     : shortId("C", item.candidate.resultId);
 }
 
-/** An approved animation and the Revision it was drawn from. */
-export interface LibraryAnimation {
-  name: string;
-  revisionId: string;
-}
-
-/** Assets with an approved animation whose name holds the searched text. The
- * catalog doesn't know the animations. */
-function animatedAssets(
-  animations: readonly LibraryAnimation[],
-  records: readonly RevisionEntry[],
-  search: string
-) {
-  const text = search.trim().toLowerCase();
-  const drawnFrom = new Set(
-    animations
-      .filter(({ name }) => text !== "" && name.toLowerCase().includes(text))
-      .map(({ revisionId }) => revisionId)
-  );
-  return new Set(
-    records.flatMap(({ approvedRevision: { revisionId, assetId } }) =>
-      drawnFrom.has(revisionId) ? [assetId] : []
-    )
-  );
-}
-
 function filterGalleryGroups(
   groups: GalleryGroup[],
   filter: string,
-  { search, tag }: Pick<LibraryState, "search" | "tag">,
-  animated: ReadonlySet<string>,
+  search: string,
   matchedResults?: string[]
 ) {
   const matches = matchedResults && new Set(matchedResults);
@@ -759,10 +730,6 @@ function filterGalleryGroups(
     text.length > 0 &&
     item.kind !== "revision" &&
     item.name.toLowerCase().includes(text);
-  const matchesAnimation = (item: LibraryItem) =>
-    item.kind === "revision" &&
-    animated.has(item.entry.approvedRevision.assetId) &&
-    (tag === undefined || item.tags?.includes(tag) === true);
   return groups
     .filter((group) =>
       filter === "all" ? group.id === "approved" : filter === group.id
@@ -774,7 +741,6 @@ function filterGalleryGroups(
           !matches ||
           matches.has(item.candidate.resultId) ||
           matchesName(item) ||
-          matchesAnimation(item) ||
           shownCode(item).toLowerCase() === text
       ),
     }))
@@ -789,16 +755,11 @@ function galleryView(
     selectedId,
     pinned,
     search,
-    tag,
     sort,
-  }: Pick<
-    LibraryState,
-    "filter" | "selectedId" | "pinned" | "search" | "tag" | "sort"
-  >,
+  }: Pick<LibraryState, "filter" | "selectedId" | "pinned" | "search" | "sort">,
   approvedCandidateIds: ReadonlySet<string> | undefined,
   setAside: ReadonlySet<string> | undefined,
-  jobNames: ReadonlyMap<string, string>,
-  animations: readonly LibraryAnimation[] = []
+  jobNames: ReadonlyMap<string, string>
 ) {
   const active = saved?.approved ?? [];
   const previous = saved?.previous ?? [];
@@ -836,8 +797,7 @@ function galleryView(
   const visibleGroups = filterGalleryGroups(
     groups,
     filter,
-    { search, tag },
-    animatedAssets(animations, records, search),
+    search,
     saved?.matchedResults
   );
   const visible = visibleGroups.flatMap((group) => group.items);
@@ -1053,7 +1013,6 @@ function useLibraryBrowser({
   approvedCandidateIds,
   exportInspection,
   detailActions,
-  animations,
 }: LibraryBrowserProps) {
   const state = useSelector(library, (current) => current);
   const update = (next: Partial<LibraryState>) => {
@@ -1077,8 +1036,7 @@ function useLibraryBrowser({
     { ...state, search: text },
     approvedCandidateIds,
     detailActions?.setAside,
-    jobNames,
-    animations
+    jobNames
   );
   const { detail, pinned, tag } = state;
   const inspecting =

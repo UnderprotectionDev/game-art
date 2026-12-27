@@ -12,6 +12,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -111,21 +112,82 @@ fn read_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     }
 }
 
+struct RevisionDirectory {
+    path: PathBuf,
+    asset_id: Uuid,
+    revision_id: Uuid,
+}
+
+fn revision_directories(folder: &Path) -> io::Result<Vec<RevisionDirectory>> {
+    let mut directories = Vec::new();
+    let Some(clips) = existing_directory(folder, DIRECTORY)? else {
+        return Ok(directories);
+    };
+    for entry in fs::read_dir(clips)? {
+        let entry = entry?;
+        if let Some((asset_id, revision_id)) = entry.file_name().to_str().and_then(named_revision) {
+            directories.push(RevisionDirectory {
+                path: entry.path(),
+                asset_id,
+                revision_id,
+            });
+        }
+    }
+    Ok(directories)
+}
+
+/// The saved documents, so the Library notices a new Revision.
+pub(super) fn clip_document_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let documents = revision_directories(folder)?
+        .into_iter()
+        .map(|directory| directory.path.join(DOCUMENT));
+    Ok(documents.filter(|path| path.is_file()).collect())
+}
+
+pub(crate) struct ClipName {
+    pub name: String,
+    /// The character Revision the clip was drawn from.
+    pub reference_revision_id: Uuid,
+}
+
+/// The name each approved clip Asset has now. Like the Library's other rows
+/// it comes from saved metadata, without checking the PNGs.
+pub(crate) fn read_clip_names(folder: &Path) -> io::Result<Vec<ClipName>> {
+    let mut active: HashMap<Uuid, ClipRevision> = HashMap::new();
+    for directory in revision_directories(folder)? {
+        let Some(revision) = read_file(&directory.path.join(DOCUMENT), MAX_JSON_BYTES)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<ClipRevision>(&bytes).ok())
+            .filter(|revision| revision.valid(directory.asset_id, directory.revision_id))
+        else {
+            continue;
+        };
+        let newest = active.get(&revision.asset_id);
+        if newest.is_none_or(|newest| newest.number < revision.number) {
+            active.insert(revision.asset_id, revision);
+        }
+    }
+    Ok(active
+        .into_values()
+        .map(|revision| ClipName {
+            name: revision.name,
+            reference_revision_id: revision.origin.reference_revision_id,
+        })
+        .collect())
+}
+
 /// Reads every saved Revision and checks its PNGs against their hashes.
 pub(crate) fn read_clip_revisions(
     folder: &Path,
 ) -> io::Result<(Vec<ClipRevision>, Vec<UnreadableRevision>)> {
     let (mut revisions, mut unreadable) = (Vec::new(), Vec::new());
-    let Some(clips) = existing_directory(folder, DIRECTORY)? else {
-        return Ok((revisions, unreadable));
-    };
-    for entry in fs::read_dir(clips)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let Some((asset_id, revision_id)) = name.to_str().and_then(named_revision) else {
-            continue;
-        };
-        match read_revision(&entry.path(), asset_id, revision_id) {
+    for RevisionDirectory {
+        path,
+        asset_id,
+        revision_id,
+    } in revision_directories(folder)?
+    {
+        match read_revision(&path, asset_id, revision_id) {
             Ok(revision) => revisions.push(revision),
             Err(revision) => {
                 tracing::warn!(%revision_id, %asset_id, "Clip Revision unavailable");

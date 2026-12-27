@@ -10,8 +10,11 @@ use gameartcraft_core::{
             OpenClipInput, OpenedClip, Point, WriteFailure,
         },
     },
+    assets::{self, ApprovalInput},
+    editing::{self, ApplyPixelGridInput, GridFit},
     generation::{GenerationSettings, Grid, TargetSize},
     jobs::{AttemptRequest, GenerationProvider, Jobs, ProviderEvent, StartJob, TerminalOutcome},
+    library::{GalleryFilter, GalleryListInput, Library, SaveAssetTagsInput},
     projects::Projects,
 };
 use image::{Rgba, RgbaImage};
@@ -1053,6 +1056,96 @@ fn a_separate_asset_leaves_the_original_on_its_revision() {
             .collect::<Vec<_>>(),
         [("Limp", true, false), ("Walk", false, false)]
     );
+}
+
+#[test]
+fn a_library_search_finds_the_character_by_the_names_of_its_clips() {
+    let studio = Studio::new();
+    let library = Library::new(&studio.root.path().join("device"));
+    let project_id = studio.project_id;
+    let found = |text: &str, tag: Option<&str>| {
+        let filter = Some(GalleryFilter {
+            text: Some(text.into()),
+            tag: tag.map(Into::into),
+        });
+        library
+            .browse(&studio.projects, GalleryListInput { project_id, filter })
+            .unwrap()
+            .matched_results
+            .unwrap()
+    };
+    let knight = studio.projects.current().unwrap().generation_records[0].clone();
+    let r1 = knight.approved_revision.unwrap();
+    let clip = studio.clip(ClipPreset::Walk, 4, STILL);
+    let name = |name: &str| ApproveAs::Asset { name: name.into() };
+    assert!(found("patrol", None).is_empty());
+
+    // The same Library answers before and after, so an approval renews its index.
+    let patrol = studio.approve(&studio.open(clip), name("Night patrol"));
+    assert_eq!(found("PATROL", None), [knight.result_id]);
+    assert!(found("limp", None).is_empty());
+    let edited = studio.edit(patrol.target, ClipAction::Delete { frame: 2 });
+    studio.approve(&edited, name("Limp"));
+    assert_eq!(found("limp", None), [knight.result_id]);
+
+    // A clip named after a preset's description is shown under the preset.
+    let described =
+        "Wind up, swing the equipped weapon once, follow through, then recover to guard.";
+    let clip = studio.clip(ClipPreset::Custom, 4, STILL);
+    studio.approve(&studio.open(clip), name(described));
+    assert_eq!(found("attack", None), [knight.result_id]);
+    assert!(found("wind up", None).is_empty());
+
+    assert!(found("patrol", Some("Hero")).is_empty());
+    library
+        .save_asset_tags(
+            &studio.projects,
+            SaveAssetTagsInput {
+                project_id,
+                asset_id: r1.asset_id,
+                tags: vec!["Hero".into()],
+            },
+        )
+        .unwrap();
+    assert_eq!(found("patrol", Some("Hero")), [knight.result_id]);
+
+    // The clip was drawn from R1; the Asset's next Revision is found as well.
+    let correction = editing::apply_pixel_grid(
+        &studio.projects,
+        ApplyPixelGridInput {
+            project_id,
+            result_id: knight.result_id,
+            target_size: TargetSize {
+                width: 64,
+                height: 64,
+            },
+            manual_grid: None,
+            sampling: None,
+            guide_revision_id: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let r2 = assets::approve(
+        &studio.projects,
+        ApprovalInput {
+            project_id,
+            result_id: correction.result_id,
+            expected_sha256: correction.sha256,
+            correction_parent: Some(r1),
+            prepared: None,
+            name: None,
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    let both = found("patrol", None);
+    assert_eq!(both.len(), 2);
+    assert!(both.contains(&knight.result_id) && both.contains(&r2.revision.result_id));
 }
 
 #[test]

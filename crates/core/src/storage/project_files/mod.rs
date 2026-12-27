@@ -14,8 +14,8 @@ pub(crate) use clip_edits::{ClipWriteError, clear_clip_edit, read_clip_edit, sav
 
 mod clip_revisions;
 pub(crate) use clip_revisions::{
-    ClipRevision, SavedPicture, UnreadableRevision, publish_clip_revision, read_clip_revisions,
-    read_revision_pictures,
+    ClipRevision, SavedPicture, UnreadableRevision, publish_clip_revision, read_clip_names,
+    read_clip_revisions, read_revision_pictures,
 };
 
 mod clip_review;

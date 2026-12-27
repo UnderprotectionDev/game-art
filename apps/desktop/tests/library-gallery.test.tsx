@@ -18,7 +18,6 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import approval from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
@@ -93,8 +92,7 @@ function libraryClient(
 }
 
 function renderLibrary(
-  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
-  animations?: ComponentProps<typeof PngImport>["animations"]
+  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
 ) {
   // jsdom does not lay out, so returning to a card cannot scroll to it.
   Object.defineProperty(Element.prototype, "scrollIntoView", {
@@ -111,7 +109,6 @@ function renderLibrary(
         catalog={client.library}
         projectId={examples.input.projectId}
         choosePng={async () => await Promise.resolve(null)}
-        animations={animations}
       />
     </QueryClientProvider>
   );
@@ -606,33 +603,6 @@ describe("Library gallery", () => {
     await expect(
       screen.findByRole("button", { name: /AI Candidate 33333333/u })
     ).resolves.toBeTruthy();
-  });
-
-  it("finds an Asset by the name of its approved animation", async () => {
-    const library = renderLibrary(
-      vi.fn<Client["library"]["list"]>().mockImplementation(
-        async (input) =>
-          await Promise.resolve({
-            ...gallery,
-            ...(input.filter?.text === undefined ? {} : { matchedResults: [] }),
-          })
-      ),
-      [{ name: "Knight jump", revisionId: approval.approval.revisionId }]
-    );
-    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
-    act(() => {
-      library.actions.search("jump");
-    });
-    await expect(
-      screen.findByRole("heading", { name: "Search results" })
-    ).resolves.toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /^Asset baaaaaaa/u })
-    ).toBeTruthy();
-    act(() => {
-      library.actions.search("swim");
-    });
-    await expect(screen.findByText("No matching Assets")).resolves.toBeTruthy();
   });
 
   it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {

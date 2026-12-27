@@ -464,6 +464,8 @@ describe("Sprite sheet", () => {
       );
       expect(screen.queryByRole("region", { name: "Sprite sheet" })).toBeNull();
       await user.click(button("Delivery of Walk R1"));
+      expect(document.activeElement?.tagName).toBe("H1");
+      expect(surface().contains(document.activeElement)).toBeTruthy();
       expect(screen.getByText("Sprite sheet from R1")).toBeTruthy();
     });
 

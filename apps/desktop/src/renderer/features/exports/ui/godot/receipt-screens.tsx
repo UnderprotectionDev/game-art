@@ -6,9 +6,9 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@gameartcraft/ui/components/toggle-group";
+  RadioGroup,
+  RadioGroupItem,
+} from "@gameartcraft/ui/components/radio-group";
 import { useForm, useSelector } from "@tanstack/react-form";
 
 import { replacedBy, useDelivery } from "./delivery-env";
@@ -326,28 +326,25 @@ export function CheckForm({
             choice: (
               <form.Field name={point}>
                 {(field) => (
-                  <ToggleGroup
+                  <RadioGroup
                     aria-label={row}
                     className="godot-answers"
-                    value={[field.state.value]}
+                    value={field.state.value}
                     disabled={saving}
-                    onValueChange={(next: unknown[]) => {
-                      const answer = answers.find((each) => each === next[0]);
+                    onValueChange={(next) => {
+                      const answer = answers.find((each) => each === next);
                       if (answer !== undefined) {
                         field.handleChange(answer);
                       }
                     }}
                   >
                     {answers.map((answer) => (
-                      <ToggleGroupItem
-                        key={answer}
-                        value={answer}
-                        data-kind={saw[answer].kind}
-                      >
+                      <label key={answer} data-answer={answer}>
+                        <RadioGroupItem value={answer} />
                         {saw[answer].label}
-                      </ToggleGroupItem>
+                      </label>
                     ))}
-                  </ToggleGroup>
+                  </RadioGroup>
                 )}
               </form.Field>
             ),

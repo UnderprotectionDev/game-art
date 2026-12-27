@@ -190,7 +190,7 @@ const edited = () => {
 };
 const answerRow = (row: string, name: string) => {
   fireEvent.click(
-    within(screen.getByRole("group", { name: row })).getByRole("button", {
+    within(screen.getByRole("radiogroup", { name: row })).getByRole("radio", {
       name,
     })
   );

@@ -29,6 +29,12 @@ pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_result
 mod godot_target;
 pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot_root};
 
+mod godot_clips;
+pub(crate) use godot_clips::{
+    GodotClipBytes, GodotClipRecord, keep_godot_file, kept_godot_file, read_godot_clips,
+    save_godot_clip,
+};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 

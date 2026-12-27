@@ -79,6 +79,7 @@ import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
 import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
+import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import {
   ExportAgainButton,
   QuickExportButton,
@@ -1081,6 +1082,15 @@ function ProjectWorkspace({
       recents={recents}
       subscribeToCommands={subscribeToAppCommands}
       codexStatus={codexStatus}
+      godotStatus={
+        projectId === undefined || projectId === null ? undefined : (
+          <GodotTargetStatus
+            key={projectId}
+            exports={orpc.exports}
+            projectId={projectId}
+          />
+        )
+      }
       version={version}
       coreStatus={coreStatus}
       writeFailed={writeFailed}

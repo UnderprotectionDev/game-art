@@ -182,6 +182,7 @@ pub(crate) struct OwnedProject {
     pub(crate) clip_edits: std::sync::Mutex<crate::animations::clip_editor::ClipSessions>,
     pub(crate) style_writes: std::sync::Mutex<()>,
     pub(crate) export_receipts: std::sync::Mutex<()>,
+    pub(crate) godot_clips: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
     // Signal drain only after the ownership lock has been released.
@@ -508,6 +509,7 @@ impl Projects {
             approval: std::sync::Mutex::new(()),
             style_writes: std::sync::Mutex::new(()),
             export_receipts: std::sync::Mutex::new(()),
+            godot_clips: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
             _lease: self.live.track(),

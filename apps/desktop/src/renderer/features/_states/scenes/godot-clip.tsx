@@ -106,6 +106,10 @@ const fromSheet: StateDef = {
       id="from-sheet"
       clip={sheetClip}
       openSheet
+      handlers={{
+        "clips.spriteSheet": async (input: SpriteSheetInput) =>
+          await packed(sheetClip.spriteSheet(input)),
+      }}
       renderGodot={(place) => (
         <Delivery id="from-sheet-godot" godot={sheetGodot} place={place} />
       )}
@@ -249,7 +253,7 @@ export const godotClipScene: Scene = {
       receipt,
       async (root: HTMLElement) => {
         await click(root, "button", "Record my check");
-        await click(root, 'button[data-kind="pass"]');
+        await click(root, '[data-answer="ok"] [role="radio"]');
       }
     ),
     state("playback", "Playback", () => second().godot, openTab("Playback")),

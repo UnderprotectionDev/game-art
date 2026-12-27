@@ -16,6 +16,7 @@ export function DeliveryScreen({
   onLeave,
   onBack,
   title,
+  focusKey = title,
   summary,
   viewer,
   evidence,
@@ -29,6 +30,7 @@ export function DeliveryScreen({
   /** Makes the second part lead back too. */
   onBack?: () => void;
   title: string;
+  focusKey?: string;
   summary: string;
   viewer: ReactNode;
   evidence: ReactNode;
@@ -63,7 +65,7 @@ export function DeliveryScreen({
           </nav>
           <div>
             {/* A new state starts at its name, for keyboards and readers. */}
-            <h1 key={title} tabIndex={-1} ref={focusHeading}>
+            <h1 key={focusKey} tabIndex={-1} ref={focusHeading}>
               {title}
             </h1>
             <output>{summary}</output>

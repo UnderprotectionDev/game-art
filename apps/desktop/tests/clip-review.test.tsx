@@ -163,6 +163,7 @@ function renderReview({
       open: vi.fn<Client["clips"]["open"]>(),
       edit: vi.fn<Client["clips"]["edit"]>(),
       approve: vi.fn<Client["clips"]["approve"]>(),
+      spriteSheet: vi.fn<Client["clips"]["spriteSheet"]>(),
     },
     jobs: {
       cancel: vi.fn<JobsClient["cancel"]>(),

@@ -22,6 +22,7 @@ import {
 import { useReviewed } from "./approve-review";
 import type { ReviewStore } from "./approve-review";
 import { useClipEditor, useClipPlayback } from "./clip-editor-env";
+import { CopyDetails } from "./copy-details";
 import { clipQuery, targetId, useClipApproval } from "./use-clip-document";
 
 type ClipError = keyof typeof clipErrors;
@@ -214,44 +215,26 @@ function Facts() {
 }
 
 /** IDs and the error code; no names and no folders. */
-function CopyDetails({ approval }: { approval: ReviewApproval["approval"] }) {
+function ApprovalDetails({
+  approval: { variables, error },
+}: {
+  approval: ReviewApproval["approval"];
+}) {
   const { projectId } = useClipEditor();
-  const copy = useMutation({
-    networkMode: "always",
-    mutationFn: async () => {
-      const { variables, error } = approval;
-      await navigator.clipboard.writeText(
-        [
-          `Clip approval · ${errorCode(error) ?? "UNCONFIRMED"}`,
-          `Project ${projectId}`,
-          ...(variables === undefined
-            ? []
-            : [
-                `Clip ${targetId(variables.target)}`,
-                `Version ${variables.version}`,
-                `Operation ${variables.operationId}`,
-              ]),
-        ].join("\n")
-      );
-    },
-  });
-  let label = "Copy details";
-  if (copy.isSuccess) {
-    label = "Details copied";
-  } else if (copy.isError) {
-    label = "Couldn’t copy";
-  }
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      aria-live="polite"
-      onClick={() => {
-        copy.mutate();
-      }}
-    >
-      {label}
-    </Button>
+    <CopyDetails
+      lines={[
+        `Clip approval · ${errorCode(error) ?? "UNCONFIRMED"}`,
+        `Project ${projectId}`,
+        ...(variables === undefined
+          ? []
+          : [
+              `Clip ${targetId(variables.target)}`,
+              `Version ${variables.version}`,
+              `Operation ${variables.operationId}`,
+            ]),
+      ]}
+    />
   );
 }
 
@@ -322,7 +305,7 @@ function OtherButtons({
     review.setState((current) => ({ ...current, separate: next }));
   };
   if (failed) {
-    return <CopyDetails approval={approval} />;
+    return <ApprovalDetails approval={approval} />;
   }
   if (separate) {
     return (

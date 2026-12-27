@@ -3,14 +3,14 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
-import { useSelector } from "@tanstack/react-store";
 import { Fragment, useId } from "react";
 import type { ReactNode } from "react";
 
 import { ariaShortcut, editorShortcuts } from "../../../../shortcuts";
 import { stepZoom, zoomLabel } from "../../../editor/store/editor-store";
+import type { StageZoom } from "../../../editor/store/editor-store";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
-import type { ClipEditorStore, ClipMode } from "../../store/clip-editor-store";
+import type { ClipMode } from "../../store/clip-editor-store";
 
 import "./clip-editor.css";
 
@@ -38,42 +38,49 @@ function focusHeading(heading: HTMLHeadingElement | null) {
   heading?.focus({ preventScroll: true });
 }
 
-/** Breadcrumb, name, where the clip comes from and becomes, main action. */
-export function ClipEditorHeader({
-  trail,
-  onBack,
-  title,
-  subtitle,
-  chips,
-  primary,
-}: {
+interface ClipPlace {
   /** The first part leads back. */
   trail: readonly [root: string, ...parts: string[]];
   onBack: () => void;
   title: string;
   subtitle: string;
+}
+
+/** Breadcrumb over the name of the surface, which takes the focus. */
+export function ClipEditorName({ trail, onBack, title, subtitle }: ClipPlace) {
+  const [root, ...parts] = trail;
+  return (
+    <div className="clip-editor-name">
+      <nav aria-label="Clip location" className="clip-editor-trail">
+        <Button variant="ghost" title={`Back to ${root}`} onClick={onBack}>
+          ‹ {root}
+        </Button>
+        {parts.map((part) => (
+          <span key={part}> › {part}</span>
+        ))}
+      </nav>
+      <div>
+        <h1 tabIndex={-1} title={title} ref={focusHeading}>
+          {title}
+        </h1>
+        <span>{subtitle}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Breadcrumb, name, where the clip comes from and becomes, main action. */
+export function ClipEditorHeader({
+  chips,
+  primary,
+  ...place
+}: ClipPlace & {
   chips?: readonly [from: ClipChip, to: ClipChip];
   primary?: ReactNode;
 }) {
-  const [root, ...parts] = trail;
   return (
     <header className="clip-editor-header">
-      <div className="clip-editor-name">
-        <nav aria-label="Clip location" className="clip-editor-trail">
-          <Button variant="ghost" title={`Back to ${root}`} onClick={onBack}>
-            ‹ {root}
-          </Button>
-          {parts.map((part) => (
-            <span key={part}> › {part}</span>
-          ))}
-        </nav>
-        <div>
-          <h1 tabIndex={-1} title={title} ref={focusHeading}>
-            {title}
-          </h1>
-          <span>{subtitle}</span>
-        </div>
-      </div>
+      <ClipEditorName {...place} />
       {chips && (
         <fieldset className="clip-editor-flow" aria-label="Clip state">
           {chips.map(({ tone, title: name, detail }, index) => (
@@ -198,18 +205,16 @@ export function zoomStep(scale: number, direction: 1 | -1, dpr: number) {
 }
 
 export function ClipZoom({
-  store,
+  zoom,
   scale,
+  onZoom: set,
 }: {
-  store: ClipEditorStore;
+  zoom: StageZoom;
   /** Device pixels for one picture pixel now. */
   scale: number;
+  onZoom: (zoom: StageZoom) => void;
 }) {
-  const zoom = useSelector(store, (state) => state.zoom);
   const dpr = usePixelRatio();
-  const set = (next: typeof zoom) => {
-    store.setState((state) => ({ ...state, zoom: next }));
-  };
   return (
     <fieldset className="clip-zoom" aria-label="Zoom">
       <Button

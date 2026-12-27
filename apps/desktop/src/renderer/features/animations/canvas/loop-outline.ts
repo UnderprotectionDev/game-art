@@ -3,12 +3,13 @@ import type { ClipFrame, ClipTrack } from "@gameartcraft/contracts";
 import { pictureImage } from "./clip-painter";
 import type { ClipPictures } from "./clip-painter";
 
-type Mask = (x: number, y: number) => boolean;
+/** Whether a canvas pixel is covered; nothing outside the canvas is. */
+export type Mask = (x: number, y: number) => boolean;
 
-/** Which canvas pixels a frame covers. */
-function silhouette(
+/** Which canvas pixels a picture covers when it is placed at `position`. */
+export function silhouette(
   image: HTMLImageElement,
-  { position }: ClipFrame,
+  position: ClipFrame["position"],
   { width, height }: { width: number; height: number }
 ): Mask {
   const context = new OffscreenCanvas(width, height).getContext("2d", {
@@ -63,8 +64,8 @@ export function paintLoopOutline(
       return;
     }
     const style = getComputedStyle(canvas);
-    const from = silhouette(lastImage, last, size);
-    const to = silhouette(firstImage, first, size);
+    const from = silhouette(lastImage, last.position, size);
+    const to = silhouette(firstImage, first.position, size);
     context.clearRect(0, 0, canvas.width, canvas.height);
     const fill = (token: string, covers: Mask) => {
       context.fillStyle = style.getPropertyValue(token);

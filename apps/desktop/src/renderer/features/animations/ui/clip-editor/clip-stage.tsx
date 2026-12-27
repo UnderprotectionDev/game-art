@@ -1,4 +1,5 @@
 import type { ClipFrame } from "@gameartcraft/contracts";
+import type { Store } from "@tanstack/react-store";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
 
@@ -8,7 +9,10 @@ import {
 } from "../../../image-viewer/ui/preview-scale";
 import { hiddenBleed, paintClip, share } from "../../canvas/clip-painter";
 import type { ClipLayer, ClipPictures } from "../../canvas/clip-painter";
-import type { ClipEditorStore } from "../../store/clip-editor-store";
+import type {
+  ClipEditorState,
+  ClipEditorStore,
+} from "../../store/clip-editor-store";
 
 function observeSize(
   element: HTMLElement | null,
@@ -31,7 +35,10 @@ function observeSize(
 
 /** Keeps the size "fit" zoom follows. Attach to the stage's element.
  * Pictures side by side share the width. */
-export function useStageMeasure(store: ClipEditorStore, columns = 1) {
+export function useStageMeasure<S extends Pick<ClipEditorState, "stage">>(
+  store: Store<S>,
+  columns = 1
+) {
   return useCallback(
     (element: HTMLElement | null) =>
       observeSize(element, ({ clientWidth, clientHeight: height }) => {

@@ -34,7 +34,7 @@ export function feetLeft(
 /** Calls `draw` with the frame's picture once it is there. Returns a cleanup. */
 export function onPicture(
   pictures: ClipPictures,
-  { picture }: ClipFrame,
+  { picture }: Pick<ClipFrame, "picture">,
   draw: (image: HTMLImageElement) => void
 ) {
   const image = pictureImage(pictures, picture);

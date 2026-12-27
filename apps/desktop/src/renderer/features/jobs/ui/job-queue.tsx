@@ -100,8 +100,12 @@ export function JobQueue({
   changeSetAside,
   clips,
   openClip,
+  openClipSheet,
   compareClips,
-}: Pick<JobsContext, "clips" | "openClip" | "compareClips"> & {
+}: Pick<
+  JobsContext,
+  "clips" | "openClip" | "openClipSheet" | "compareClips"
+> & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
     Partial<Pick<CoreQueryUtils["library"], "record">>;
@@ -274,6 +278,7 @@ export function JobQueue({
             renderCandidateApproval,
             clips,
             openClip,
+            openClipSheet,
             compareClips,
           }}
           listing={listing.data}

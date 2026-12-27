@@ -84,6 +84,8 @@ export interface JobsContext {
   clips?: ClipsQueryUtils;
   /** Opens a clip in the clip editor. */
   openClip?: (target: ClipTarget) => void;
+  /** Opens an approved clip as its sprite sheet. */
+  openClipSheet?: (target: ClipTarget) => void;
   /** Opens up to three clips side by side, the first one being reviewed. */
   compareClips?: (targets: readonly ClipTarget[]) => void;
 }

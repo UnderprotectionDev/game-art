@@ -5,9 +5,9 @@ import { ClipEditor } from "./clip-editor";
 import { CompareLoops } from "./compare-loops";
 import type { ClipsQueryUtils } from "./use-clip-document";
 
-/** One clip to edit, or up to three to compare. */
+/** One clip to edit or to see as its sprite sheet, or up to three to compare. */
 export type ClipRequest =
-  | { target: ClipTarget }
+  | { target: ClipTarget; sheet?: boolean }
   | { compare: readonly ClipTarget[] };
 
 /** The clip page the Library tab shows in place of the gallery. */
@@ -54,6 +54,10 @@ export function ClipSurface({
           from={from === "jobs" ? "Jobs" : "Library"}
           onShowInLibrary={onShowInLibrary}
           onOpenTarget={openTarget}
+          sheet={view.sheet}
+          onSheet={(sheet) => {
+            onView({ ...view, sheet });
+          }}
         />
       ) : (
         <CompareLoops {...shared} targets={view.compare} onEdit={openTarget} />

@@ -7,6 +7,7 @@ import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import { advanceLoopClock, loopTransport } from "../../store/loop-clock-store";
 import type { LoopClock, LoopClockStore } from "../../store/loop-clock-store";
 import { playedSpan } from "../../store/loop-tracks";
+import { keepsSpace } from "./clip-keys";
 import { usePlaybackTicks } from "./use-clip-clock";
 
 /** Plays by itself, slowly around the loop point, unless motion is unwanted. */
@@ -37,13 +38,7 @@ export function useLoopSpace(
       {
         hotkey: clipShortcuts.play,
         callback: (event) => {
-          // A focused control keeps its own Space.
-          if (
-            event.target instanceof Element &&
-            event.target.closest(
-              'button, a, input, textarea, select, [role="radio"]'
-            ) !== null
-          ) {
+          if (keepsSpace(event)) {
             return;
           }
           event.preventDefault();

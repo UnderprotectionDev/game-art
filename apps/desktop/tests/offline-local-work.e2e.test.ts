@@ -16,8 +16,8 @@ import { PNG } from "pngjs";
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 async function choosePath(app: ElectronApplication, path: string) {
@@ -113,8 +113,7 @@ async function deliverOffline(background: "chroma" | "alpha") {
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     const pixels = new PNG({ width: 128, height: 128 });
     for (let y = 0; y < 128; y += 1) {
       for (let x = 0; x < 128; x += 1) {

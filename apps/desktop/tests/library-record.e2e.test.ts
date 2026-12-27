@@ -20,8 +20,9 @@ import savedAi from "../../../crates/core/tests/fixtures/populated-project/asset
 import examples from "../../../packages/contracts/tests/fixtures/library-record.json" with { type: "json" };
 import { closeApp, test } from "./close-app";
 import {
+  allowStartupCheck,
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
@@ -149,8 +150,7 @@ function writeVariantProject(folder: string) {
 
 async function openProject(app: ElectronApplication, folder: string) {
   const page = await app.firstWindow();
-  await page.context().setOffline(true);
-  watchProvider(test.info().outputPath("bin"));
+  await goOffline(page, test.info().outputPath("bin"));
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () =>
       await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -188,8 +188,9 @@ test("reopens an approved variant's saved AI Record and verified reference offli
 
   const env = offlineCodexEnvironment(bin);
   const dataArg = `--user-data-dir=${data}`;
-  const launch = async () =>
-    await electron.launch(
+  const launch = async () => {
+    allowStartupCheck(bin);
+    return await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
         ? {
             env,
@@ -201,6 +202,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
           }
         : { env, executablePath: electronPath, args: [desktop, dataArg] }
     );
+  };
 
   const first = await launch();
   try {

@@ -23,8 +23,9 @@ import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
 import {
+  allowStartupCheck,
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
@@ -113,8 +114,9 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
 
   const env = offlineCodexEnvironment(fakeBin);
   const userDataArg = `--user-data-dir=${userData}`;
-  const launch = async () =>
-    await electron.launch(
+  const launch = async () => {
+    allowStartupCheck(fakeBin);
+    return await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
         ? {
             env,
@@ -126,6 +128,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
           }
         : { env, executablePath: electronPath, args: [desktop, userDataArg] }
     );
+  };
 
   const catalog = resolve(
     userData,
@@ -135,8 +138,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
   const first = await launch();
   try {
     const page = await first.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(fakeBin);
+    await goOffline(page, fakeBin);
     await selectFolderOrPng(first, folder);
     const openProject = page.getByRole("button", { name: "Open Project" });
     const candidates = page.getByRole("button", { name: /^Candidates 2$/u });
@@ -246,7 +248,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, fakeBin);
     await selectFolderOrPng(reopened, moved);
     const window = await reopened.browserWindow(page);
     await window.evaluate((appWindow: BrowserWindow) => {

@@ -1,6 +1,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { delimiter, resolve } from "node:path";
+
+import { expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 // A shell script named "codex" cannot intercept a Windows codex.exe lookup.
 export function unixProviderPath(directory: string, path: string | undefined) {
@@ -80,8 +90,29 @@ exit 1
   unlinkSync(marker);
 }
 
-// Once offline, even a local version check must trip the probe.
-export function watchProvider(directory: string) {
+const startupCheck = (directory: string) =>
+  resolve(directory, "../version-checked");
+
+/** Before a relaunch: the new app starts online and checks the version again. */
+export function allowStartupCheck(directory: string) {
+  rmSync(resolve(directory, "watch"), { force: true });
+  rmSync(startupCheck(directory), { force: true });
+}
+
+/** Go offline and let every later provider call trip the probe, even a local
+ * version check. The app starts one while it is still online, so that one must
+ * finish first or the probe would count it as an offline call. */
+export async function goOffline(page: Page, directory: string) {
+  await expect
+    .poll(
+      async () =>
+        existsSync(startupCheck(directory)) ||
+        // Without a network the app never starts the check.
+        !(await page.evaluate(() => navigator.onLine)),
+      { timeout: 15_000 }
+    )
+    .toBe(true);
+  await page.context().setOffline(true);
   writeFileSync(resolve(directory, "watch"), "");
 }
 

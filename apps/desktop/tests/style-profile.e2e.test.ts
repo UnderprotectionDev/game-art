@@ -24,8 +24,8 @@ import {
 } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 test("Alevli with a locked sixteen-color palette and immutable Revision is available after moving and reopening offline", async () => {
@@ -64,8 +64,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>

@@ -9,8 +9,8 @@ import { expect, _electron as electron } from "@playwright/test";
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const fixture = resolve(
@@ -130,8 +130,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(
       page.getByRole("textbox", { name: "Project name" })
     ).toBeVisible();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

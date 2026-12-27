@@ -9,8 +9,9 @@ import type { BrowserWindow } from "electron";
 
 import { closeApp, test } from "./close-app";
 import {
+  allowStartupCheck,
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
@@ -28,8 +29,7 @@ async function choosePath(app: ElectronApplication, path: string) {
 
 async function openOffline(app: ElectronApplication, folder: string) {
   const page = await app.firstWindow();
-  await page.context().setOffline(true);
-  watchProvider(test.info().outputPath("bin"));
+  await goOffline(page, test.info().outputPath("bin"));
   await choosePath(app, folder);
   await page.getByRole("button", { name: "Open Project" }).press("Enter");
   return page;
@@ -96,8 +96,9 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
 
   const env = offlineCodexEnvironment(fakeBin);
   const args = [`--user-data-dir=${userData}`];
-  const launch = async () =>
-    await electron.launch(
+  const launch = async () => {
+    allowStartupCheck(fakeBin);
+    return await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
         ? {
             env,
@@ -109,6 +110,7 @@ test("searches and filters an Asset by its saved tag after an offline Project mo
           }
         : { env, executablePath: electronPath, args: [desktop, ...args] }
     );
+  };
 
   let knightId: string | null = null;
   const first = await launch();

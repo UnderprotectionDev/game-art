@@ -1,6 +1,7 @@
 /* Paper 12.3-a and -b · Align mode: stage 452, strip of 130 px cells. */
 .clip-stage:has(.clip-ground) {
   flex-basis: 372px;
+  min-height: 330px;
 }
 .clip-stage:has(.clip-ground) .clip-stage-view {
   inset: 56px 0 12px;

@@ -8,8 +8,10 @@ import {
   animationJobEntry,
   animationRailJobs,
 } from "./animation-rail";
+import { useApprovedClips } from "./clip-editor/use-clip-document";
 import { clipStatus, poseStates } from "./clip-frame-state";
 import { clipReference } from "./clip-reference";
+import { clipDisplayName } from "./motion-presets";
 
 /** What the open clip still needs. Its frames are already loaded for review. */
 function useOpenClipStatus(
@@ -73,7 +75,7 @@ export function ReviewAnimationRail({
       ? [
           {
             id: resultId,
-            name: clip.title,
+            name: clipDisplayName(clip.title),
             detail: `${clip.plays ?? "loop"} · ${clip.frames ?? 8} frames`,
             status: "Saved",
             ready: true,
@@ -89,14 +91,25 @@ export function ReviewAnimationRail({
     selectedJobId ?? saved.find(({ id }) => id === selectedResultId)?.jobId,
     selectedResultId
   );
+  const approved = useApprovedClips(ctx.clips, ctx.projectId);
   const entries = [
-    ...jobs.filter(({ id }) => !savedIds.has(id)).map(animationJobEntry),
+    ...jobs
+      .filter(({ id }) => !savedIds.has(id))
+      .map((job) => ({ ...animationJobEntry(job), jobId: job.id })),
     ...saved,
-  ].map((entry) =>
-    status && entry.id === (selectedResultId ?? selectedJobId)
-      ? { ...entry, status: status.label, tone: status.tone }
-      : entry
-  );
+  ].map(({ jobId, ...entry }) => {
+    if (status && entry.id === (selectedResultId ?? selectedJobId)) {
+      return { ...entry, status: status.label, tone: status.tone };
+    }
+    const asset = approved.get(jobId);
+    return asset
+      ? {
+          ...entry,
+          name: clipDisplayName(asset.name),
+          status: `R${asset.active.number}`,
+        }
+      : entry;
+  });
   return (
     <AnimationRail
       reference={{

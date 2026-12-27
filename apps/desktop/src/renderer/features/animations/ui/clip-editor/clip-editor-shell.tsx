@@ -136,7 +136,8 @@ export function ClipModeRow({
           aria-label="Clip editor mode"
           value={[mode]}
           onValueChange={(next: unknown[]) => {
-            const picked = modes.find(([id]) => id === next[0]);
+            // A press on the active mode leaves the approval review for it.
+            const picked = modes.find(([id]) => id === (next[0] ?? mode));
             if (picked !== undefined && !closed) {
               onMode?.(picked[0]);
             }

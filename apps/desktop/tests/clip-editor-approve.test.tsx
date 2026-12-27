@@ -127,6 +127,14 @@ describe("reviewing an approval", () => {
     expect(screen.queryByRole("img", { name: /^Working edit/u })).toBeNull();
   });
 
+  it("goes back to the open mode when it is pressed", async () => {
+    await openReview();
+
+    press("Timeline");
+    expect(screen.queryByRole("region", { name: /^Approve as/u })).toBeNull();
+    expect(screen.getByRole("region", { name: "Clip stage" })).toBeTruthy();
+  });
+
   it("shows a deleted frame only where it exists", async () => {
     const clip = paperClip();
     clip.prepare({ type: "delete", frame: 3 });

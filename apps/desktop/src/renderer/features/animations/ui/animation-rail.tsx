@@ -5,6 +5,7 @@ import type { MouseEventHandler } from "react";
 
 import { jobStartedAt, useElapsed } from "./clip-clock";
 import type { ClipStatus } from "./clip-frame-state";
+import { clipDisplayName } from "./motion-presets";
 
 export interface AnimationRailEntry {
   id: string;
@@ -54,7 +55,7 @@ export function animationJobEntry(job: GenerationJob): AnimationRailEntry {
   }
   return {
     id: job.id,
-    name: options?.name ?? job.request.prompt,
+    name: options?.name ?? clipDisplayName(job.request.prompt),
     detail: `${detail} · ${options?.frames ?? 8} frames`,
     status,
     ready,

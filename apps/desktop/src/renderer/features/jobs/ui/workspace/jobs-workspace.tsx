@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
+import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
@@ -295,8 +296,10 @@ function clipTitle(
   const parent = listing.find(({ id }) => id === parentId);
   return parent
     ? jobTitle(parent)
-    : (records?.find(({ clip }) => clip?.jobId === parentId)?.clip?.title ??
-        "Clip");
+    : clipDisplayName(
+        records?.find(({ clip }) => clip?.jobId === parentId)?.clip?.title ??
+          "Clip"
+      );
 }
 
 function CandidateReviewSurface({
@@ -472,7 +475,11 @@ function SavedClipReview({
           jobId={clip.jobId}
           resultId={resultId}
           listing={listing ?? []}
-          heading={{ title: clip.title, kind: "saved clip", back }}
+          heading={{
+            title: clipDisplayName(clip.title),
+            kind: "saved clip",
+            back,
+          }}
         />
       ) : (
         <div className="clip-main">
@@ -614,6 +621,24 @@ export function JobsWorkspace({
   });
   const openRequestedJob = useEffectEvent(
     (request: JobOpenRequest, job: GenerationJob | undefined) => {
+      // The Project keeps a clip after its Job left the journal.
+      const saved =
+        request.mode === "review" && job === undefined && listing !== undefined
+          ? ctx.generationRecords?.find(
+              ({ clip }) => clip?.jobId === request.jobId
+            )
+          : undefined;
+      if (saved) {
+        setWorkspace(() => ({
+          consumedRequest: request,
+          jobId: null,
+          savedClipResultId: saved.resultId,
+          slotId: null,
+          attemptId: undefined,
+          editor: undefined,
+        }));
+        return;
+      }
       const counts =
         request.mode === "review" && job !== undefined
           ? jobCounts(job, ctx.approved, ctx.setAside)

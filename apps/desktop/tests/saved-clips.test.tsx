@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ClipAsset, contract } from "@gameartcraft/contracts";
+import type { ClipAsset, contract, Project } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -46,8 +46,28 @@ const otherCharacter: ClipAsset = {
   },
 };
 
-function renderClips(list: Clips["list"]) {
+/** A generated clip as the Project keeps it. */
+function generated(
+  jobId: string,
+  resultId: string,
+  title: string,
+  referenceRevisionId: string = clipIds.referenceRevisionId
+): Project["generationRecords"][number] {
+  return {
+    resultId,
+    sourceId: resultId,
+    recordPath: `${title}.generation.json`,
+    imagePath: `${title}.png`,
+    clip: { jobId, title, referenceRevisionId, frames: 8, plays: "loop" },
+  };
+}
+
+function renderClips(
+  list: Clips["list"],
+  records?: Project["generationRecords"]
+) {
   const openClip = vi.fn<Parameters<typeof AssetClips>[0]["openClip"]>();
+  const review = vi.fn<Parameters<typeof AssetClips>[0]["review"]>();
   const { clips } = createTanstackQueryUtils<{ clips: Clips }>({
     clips: {
       list,
@@ -61,19 +81,21 @@ function renderClips(list: Clips["list"]) {
       <AssetClips
         clips={clips}
         projectId={projectId}
+        records={records}
         revisionIds={[clipIds.referenceRevisionId]}
         openClip={openClip}
+        review={review}
       />
     </QueryClientProvider>
   );
-  return openClip;
+  return { openClip, review };
 }
 
 describe("Animations of an Asset", () => {
   afterEach(cleanup);
 
   it("lists the approved clips drawn from the Asset and opens one", async () => {
-    const openClip = renderClips(
+    const { openClip } = renderClips(
       async () =>
         await Promise.resolve({ clips: [walk, otherCharacter], damaged: 0 })
     );
@@ -89,6 +111,43 @@ describe("Animations of an Asset", () => {
       kind: "asset",
       assetId: walk.assetId,
     });
+  });
+
+  it("lists the generated clips that still wait for approval", async () => {
+    const jumpJob = "d10d10d0-6666-4666-8666-666666666666";
+    const { review } = renderClips(
+      async () => await Promise.resolve({ clips: [walk], damaged: 0 }),
+      [
+        generated(clipIds.jobId, clipIds.resultId, "Walk"),
+        generated(jumpJob, "d11d11d0-6666-4666-8666-666666666666", "Jump"),
+        generated(
+          "e10e10e0-6666-4666-8666-666666666666",
+          "e11e11e0-6666-4666-8666-666666666666",
+          "Slime hop",
+          otherCharacter.origin.referenceRevisionId
+        ),
+      ]
+    );
+    const section = await screen.findByRole("region", { name: "Animations" });
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(section).getByText("1 approved · 1 to approve")).toBeTruthy();
+    fireEvent.click(
+      within(section).getByRole("button", { name: "Review saved clip Jump" })
+    );
+    expect(review).toHaveBeenCalledWith(jumpJob);
+  });
+
+  it("calls an old clip named after a preset's description by the preset", async () => {
+    const attack = {
+      ...walk,
+      name: "Wind up, swing the equipped weapon once, follow through, then recover to guard.",
+    };
+    renderClips(
+      async () => await Promise.resolve({ clips: [attack], damaged: 0 })
+    );
+    await expect(
+      screen.findByRole("button", { name: /^Edit clip Attack, A-/u })
+    ).resolves.toBeTruthy();
   });
 
   it("says when the clips can't be listed", async () => {

@@ -1539,6 +1539,14 @@ function DetailInspector({
   );
   return (
     <aside className="library-detail-aside" aria-label="Result inspector">
+      {item.kind === "revision" &&
+        actions?.renderAnimations?.(
+          props.revisions.flatMap((revision) =>
+            revision.kind === "revision"
+              ? [revision.entry.approvedRevision.revisionId]
+              : []
+          )
+        )}
       <DetailIdentity
         item={item}
         target={target}

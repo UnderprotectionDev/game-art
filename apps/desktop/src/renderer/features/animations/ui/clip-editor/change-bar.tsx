@@ -10,6 +10,7 @@ import {
 } from "../../store/clip-changes";
 import { isApproved } from "../../store/clip-editor-store";
 import { unitDuration } from "../../store/clip-timeline";
+import { clipDisplayName } from "../motion-presets";
 import { useClipEditor } from "./clip-editor-env";
 import { ClipStatusBar } from "./clip-editor-shell";
 import { clipErrorMessage, clipListQuery } from "./use-clip-document";
@@ -63,7 +64,7 @@ function useOriginalNote() {
     (clip) => !clip.separate && clip.origin.resultId === origin.resultId
   );
   return own?.separate === true && original !== undefined
-    ? `A separate Asset · ${original.name} stays on R${original.active.number}`
+    ? `A separate Asset · ${clipDisplayName(original.name)} stays on R${original.active.number}`
     : undefined;
 }
 

@@ -692,6 +692,26 @@ const saved = {
   resultId: clipResult,
 } as const satisfies ClipTarget;
 
+/** The saved clip once approved, with a working edit since. */
+const march: ClipAsset = {
+  assetId: "a08a08a0-6666-4666-8666-666666666666",
+  name: "Knight march",
+  origin: {
+    jobId: clipJob,
+    resultId: clipResult,
+    referenceRevisionId: motion.request.referenceRevisionId,
+  },
+  separate: false,
+  edited: true,
+  editUnreadable: false,
+  active: {
+    revisionId: "77777777-7777-4777-8777-777777777777",
+    number: 1,
+    frames: 8,
+    lengthMs: 640,
+  },
+};
+
 describe("Ways into the clip editor", () => {
   afterEach(cleanup);
 
@@ -724,28 +744,47 @@ describe("Ways into the clip editor", () => {
     expect(within(inspector).getByText(/Decide F3–F4 first\.$/u)).toBeTruthy();
   });
 
+  it("says that a clip is approved and opens the approved one", async () => {
+    const openClip = vi.fn<(target: ClipTarget) => void>();
+    renderReview({
+      openClip,
+      clips: async () => await Promise.resolve({ clips: [march], damaged: 0 }),
+      records: savedClip.map((record) => ({
+        ...record,
+        clip: record.clip && {
+          ...record.clip,
+          referenceRevisionId: march.origin.referenceRevisionId,
+        },
+      })),
+      // Its Job left the journal; the Project still keeps the clip.
+      request: { jobId: clipJob, mode: "review" },
+    });
+    const inspector = await screen.findByRole("complementary", {
+      name: "Frame inspector",
+    });
+    await expect(
+      screen.findByText(
+        /^Approved as A-[0-9A-F]{4}\/R1, edited since\. This shows the generated frames/u
+      )
+    ).resolves.toBeTruthy();
+    const rail = screen.getByRole("region", { name: "Animations" });
+    expect(
+      within(rail).getByRole("button", { name: /Knight march.*R1$/u })
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Open A-[0-9A-F]{4}\/R1$/u })
+    );
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+    );
+    const target = { kind: "asset", assetId: march.assetId };
+    expect(openClip.mock.calls).toStrictEqual([[target], [target]]);
+  });
+
   it("lists approved clips with their Revision and says what can't be read", async () => {
     const openClip = vi.fn<(target: ClipTarget) => void>();
-    const asset: ClipAsset = {
-      assetId: "a08a08a0-6666-4666-8666-666666666666",
-      name: "Knight march",
-      origin: {
-        jobId: clipJob,
-        resultId: clipResult,
-        referenceRevisionId: motion.request.referenceRevisionId,
-      },
-      separate: false,
-      edited: true,
-      editUnreadable: false,
-      active: {
-        revisionId: "77777777-7777-4777-8777-777777777777",
-        number: 1,
-        frames: 8,
-        lengthMs: 640,
-      },
-    };
     const heavy = {
-      ...asset,
+      ...march,
       assetId: "b09b09b0-6666-4666-8666-666666666666",
       name: "Heavy walk",
       separate: true,
@@ -755,7 +794,7 @@ describe("Ways into the clip editor", () => {
     renderReview({
       openClip,
       clips: async () =>
-        await Promise.resolve({ clips: [asset, heavy], damaged: 1 }),
+        await Promise.resolve({ clips: [march, heavy], damaged: 1 }),
     });
     const list = await screen.findByRole("region", { name: "Saved clips" });
     await within(list).findByText(

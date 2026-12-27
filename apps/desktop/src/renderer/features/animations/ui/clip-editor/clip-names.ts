@@ -2,6 +2,7 @@ import type { ClipDocument, Project } from "@gameartcraft/contracts";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { clipReference } from "../clip-reference";
+import { clipDisplayName } from "../motion-presets";
 
 /** How this clip and its states are called on screen. */
 export interface ClipNames {
@@ -23,11 +24,12 @@ export interface ClipNames {
 }
 
 export function clipNames(
-  { name, origin, base, previous, target }: ClipDocument,
+  { name: saved, origin, base, previous, target }: ClipDocument,
   records: Project["generationRecords"] | undefined
 ): ClipNames {
   const character =
     clipReference(records, origin.referenceRevisionId)?.name ?? "Character";
+  const name = clipDisplayName(saved);
   const number = base.revision?.number;
   const candidate = shortId("C", origin.resultId);
   return {

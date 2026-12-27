@@ -735,9 +735,13 @@ function OpenWorkspace({
               <AssetClips
                 clips={orpc.clips}
                 projectId={openProject.id}
+                records={openProject.generationRecords}
                 revisionIds={revisionIds}
                 openClip={(target) => {
                   openClipView({ target });
+                }}
+                review={(jobId) => {
+                  onNavigate("jobs", { jobId, mode: "review" });
                 }}
               />
             ),

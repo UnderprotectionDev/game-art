@@ -20,7 +20,9 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
 import { jobErrorMessage } from "../../jobs/ui/job-queries";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { approvedLabel } from "./approved-clip";
 import { comparableClips } from "./clip-editor/comparable-clips";
+import { useApprovedClips } from "./clip-editor/use-clip-document";
 import { poseLabel, poseStates } from "./clip-frame-state";
 import type { ClipIdentity, PoseState } from "./clip-frame-state";
 import { ClipHeader } from "./clip-header";
@@ -130,10 +132,16 @@ function MotionReview({
 }) {
   const { jobId, resultId } = identity;
   const comparable = comparableClips(identity, listing, ctx.generationRecords);
+  const approved = useApprovedClips(ctx.clips, ctx.projectId).get(jobId);
+  const { openClip } = ctx;
   const editClip =
-    ctx.openClip &&
+    openClip &&
     (() => {
-      ctx.openClip?.({ kind: "candidate", jobId, resultId });
+      openClip(
+        approved
+          ? { kind: "asset", assetId: approved.assetId }
+          : { kind: "candidate", jobId, resultId }
+      );
     });
   const queries = useQueryClient();
   const previewKey = ctx.jobs.clipPreview.queryKey({ input: identity });
@@ -179,6 +187,14 @@ function MotionReview({
         initialPose={initialPose}
         heading={{
           ...heading,
+          approved:
+            approved && editClip
+              ? {
+                  label: approvedLabel(approved),
+                  edited: approved.edited,
+                  open: editClip,
+                }
+              : undefined,
           compare:
             ctx.compareClips && comparable.length > 1
               ? () => {

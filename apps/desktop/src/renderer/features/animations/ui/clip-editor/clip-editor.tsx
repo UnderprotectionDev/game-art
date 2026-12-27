@@ -255,6 +255,9 @@ function ClipSurface({
       <ClipModeRow
         mode={mode}
         onMode={(next) => {
+          if (next === mode && !approving) {
+            return;
+          }
           store.setState((state) => ({
             ...state,
             mode: next,

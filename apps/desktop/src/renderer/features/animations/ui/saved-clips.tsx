@@ -3,17 +3,20 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { approvedLabel } from "./approved-clip";
 import { clipListQuery } from "./clip-editor/use-clip-document";
 import type { ClipsQueryUtils } from "./clip-editor/use-clip-document";
+import { clipDisplayName } from "./motion-presets";
 
 import "./saved-clips.css";
 
 const noRecords: Project["generationRecords"] = [];
 
-function assetState({ assetId, active, edited, editUnreadable }: ClipAsset) {
-  const { number, frames, lengthMs } = active;
+function assetState(asset: ClipAsset) {
+  const { active, edited, editUnreadable } = asset;
+  const { frames, lengthMs } = active;
   return [
-    `${shortId("A", assetId)}/R${number}`,
+    approvedLabel(asset),
     `${frames} ${frames === 1 ? "frame" : "frames"}`,
     `${lengthMs} ms`,
     ...(edited ? ["edited since"] : []),
@@ -22,20 +25,21 @@ function assetState({ assetId, active, edited, editUnreadable }: ClipAsset) {
 }
 
 function ClipRow({
-  title,
+  name,
   asset,
   review,
   openClip,
 }: {
-  title: string;
+  name: string;
   asset?: ClipAsset;
   review?: () => void;
   openClip?: (target: ClipTarget) => void;
 }) {
+  const title = clipDisplayName(name);
   return (
     <li>
       <div>
-        <strong>{title}</strong>
+        <strong title={title}>{title}</strong>
         <small>{asset ? assetState(asset) : "not approved"}</small>
       </div>
       {review && (
@@ -43,11 +47,12 @@ function ClipRow({
           type="button"
           size="sm"
           variant="secondary"
+          aria-label={`Review saved clip ${title}`}
           onClick={() => {
             review();
           }}
         >
-          Review saved clip {title}
+          Review clip
         </Button>
       )}
       {asset && openClip && (
@@ -116,7 +121,7 @@ function ClipRows({
         {saved.map(({ resultId, title, asset }) => (
           <ClipRow
             key={resultId}
-            title={asset?.name ?? title}
+            name={asset?.name ?? title}
             asset={asset}
             review={() => {
               review(resultId);
@@ -127,7 +132,7 @@ function ClipRows({
         {apart.map((asset) => (
           <ClipRow
             key={asset.assetId}
-            title={asset.name}
+            name={asset.name}
             asset={asset}
             openClip={openClip}
           />
@@ -167,38 +172,69 @@ function ListedClips({
   );
 }
 
-/** The approved clips drawn from one Asset, for its details in the Library. */
+/** The clips drawn from one Asset, for its details in the Library: the
+ * approved ones, then those that still wait for approval. */
 export function AssetClips({
   clips,
   projectId,
+  records = noRecords,
   revisionIds,
   openClip,
+  review,
 }: {
   clips: ClipsQueryUtils;
   projectId: string;
+  records?: Project["generationRecords"];
   revisionIds: readonly string[];
   openClip: (target: ClipTarget) => void;
+  /** Opens a generated clip in clip review, by its Job. */
+  review: (jobId: string) => void;
 }) {
   const list = useQuery(clipListQuery(clips, projectId));
-  const drawn = (list.data?.clips ?? []).filter(({ origin }) =>
+  const all = list.data?.clips ?? [];
+  const drawn = all.filter(({ origin }) =>
     revisionIds.includes(origin.referenceRevisionId)
   );
-  if (drawn.length === 0 && !list.isError) {
+  const approved = new Set(all.map(({ origin }) => origin.resultId));
+  // Until the list is there, nothing tells an approved clip from a new one.
+  const waiting = list.isSuccess
+    ? records.flatMap(({ resultId, clip }) =>
+        clip?.referenceRevisionId !== undefined &&
+        revisionIds.includes(clip.referenceRevisionId) &&
+        !approved.has(resultId)
+          ? [{ resultId, ...clip }]
+          : []
+      )
+    : [];
+  if (drawn.length + waiting.length === 0 && !list.isError) {
     return null;
   }
+  const counts = [
+    ...(drawn.length > 0 ? [`${drawn.length} approved`] : []),
+    ...(waiting.length > 0 ? [`${waiting.length} to approve`] : []),
+  ].join(" · ");
   return (
     <section className="asset-clips saved-clips" aria-label="Animations">
       <h3 className="library-inspector-heading">
         Animations
-        {drawn.length > 0 && <small>{drawn.length} approved</small>}
+        {counts !== "" && <small>{counts}</small>}
       </h3>
       <ul>
         {drawn.map((asset) => (
           <ClipRow
             key={asset.assetId}
-            title={asset.name}
+            name={asset.name}
             asset={asset}
             openClip={openClip}
+          />
+        ))}
+        {waiting.map(({ resultId, title, jobId }) => (
+          <ClipRow
+            key={resultId}
+            name={title}
+            review={() => {
+              review(jobId);
+            }}
           />
         ))}
       </ul>

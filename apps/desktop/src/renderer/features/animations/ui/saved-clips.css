@@ -44,3 +44,18 @@
   flex-direction: column;
   gap: 8px;
 }
+.asset-clips li > div {
+  flex-basis: 140px;
+}
+.asset-clips li small {
+  font-size: 11px;
+}
+/* On the Asset's page the list is a card of its own. */
+.library-detail-aside > .asset-clips {
+  gap: 10px;
+  padding: 12px 14px 14px;
+  background: var(--color-workbench-background);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
+}

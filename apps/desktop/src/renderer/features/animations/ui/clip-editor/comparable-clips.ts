@@ -7,6 +7,7 @@ import type {
 
 import { isRevisionEntry } from "../../../candidates/ui/import-session";
 import { jobTitle, slotCandidate } from "../../../jobs/ui/job-view-model";
+import { clipDisplayName } from "../motion-presets";
 
 /** The most clips one comparison holds. */
 const most = 3;
@@ -66,7 +67,7 @@ export function comparableClips(
           {
             jobId: clip.jobId,
             resultId,
-            motion: clip.title,
+            motion: clipDisplayName(clip.title),
             character: character(clip.referenceRevisionId),
           },
         ]

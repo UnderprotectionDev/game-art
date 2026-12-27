@@ -362,8 +362,10 @@
 /* Stage */
 .clip-stage {
   position: relative;
-  flex: 1 0 220px;
+  /* A short window takes height from the picture before the timeline. */
+  flex: 1 1 220px;
   min-width: 0;
+  min-height: 220px;
   overflow: hidden;
   background: var(--color-workbench-preview);
   border: 1px solid var(--color-pixel-edge);

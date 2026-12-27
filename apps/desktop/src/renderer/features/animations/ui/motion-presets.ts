@@ -128,6 +128,12 @@ export const motionPresets: readonly MotionPreset[] = [
   },
 ];
 
+/** A clip from before clips had names is called after its whole description.
+ * When that is a preset's, the preset's name says the same. */
+export function clipDisplayName(name: string) {
+  return motionPresets.find(({ prompt }) => prompt === name)?.label ?? name;
+}
+
 /** The preset a motion still follows; edited words are no longer a preset. */
 export function motionPreset(motion: "walk" | "custom", prompt: string) {
   return motionPresets.find((preset) =>

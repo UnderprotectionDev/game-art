@@ -2,13 +2,16 @@ import { clipErrors } from "@gameartcraft/contracts";
 import type {
   ApproveClipInput,
   ClipAction,
+  ClipAsset,
   ClipDocument,
+  ClipList,
   ClipTarget,
   EditClipInput,
   OpenedClip,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import {
+  skipToken,
   useMutation,
   useMutationState,
   useQuery,
@@ -54,6 +57,26 @@ export function clipListQuery(clips: ClipsQueryUtils, projectId: string) {
     networkMode: "always",
     retry: false,
   });
+}
+
+const noClips: readonly ClipAsset[] = [];
+
+/** The approved clip each generated clip became, by the generated clip's Job.
+ * Assets approved apart from one are clips of their own. */
+export function useApprovedClips(
+  clips: ClipsQueryUtils | undefined,
+  projectId: string
+): ReadonlyMap<string, ClipAsset> {
+  const { data } = useQuery<ClipList>(
+    clips
+      ? clipListQuery(clips, projectId)
+      : { queryKey: ["approved-clips", projectId], queryFn: skipToken }
+  );
+  return new Map(
+    (data?.clips ?? noClips)
+      .filter(({ separate }) => !separate)
+      .map((clip) => [clip.origin.jobId, clip])
+  );
 }
 
 function missesPicture(
@@ -113,6 +136,7 @@ export function useClipEditing(
   opened: ClipTarget,
   document: ClipDocument
 ): ClipEditing {
+  const queries = useQueryClient();
   const write = useWriteDocument(clips, projectId, opened);
   const edit = useMutation(
     clips.edit.mutationOptions({
@@ -121,6 +145,15 @@ export function useClipEditing(
       scope: { id: `clip-${targetId(opened)}` },
       onSuccess: (next) => {
         write(next);
+        // Lists elsewhere say whether an approved clip was edited since.
+        if (
+          next.target.kind === "asset" &&
+          next.changes.length > 0 !== document.changes.length > 0
+        ) {
+          void queries.invalidateQueries({
+            queryKey: clipListQuery(clips, projectId).queryKey,
+          });
+        }
       },
     })
   );

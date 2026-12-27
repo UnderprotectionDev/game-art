@@ -388,7 +388,7 @@ export function ApprovePanel({ review }: { review: ReviewStore }) {
   const named = first || separate;
   const form = useForm({
     defaultValues: {
-      name: first ? document.name : `${document.name} 2`,
+      name: first ? names.clip : `${names.clip} 2`,
     },
     onSubmit: ({ value }) => {
       submit(

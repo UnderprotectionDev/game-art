@@ -533,6 +533,15 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
       `F2 at 20 px: canvas ${high.width}×${high.height}, ${high.count} opaque px drawn as at 4 px on 64×64.`
     );
     await setField("F2 root offset", 4);
+    // Every frame is painted again on the 64 px canvas.
+    await expect
+      .poll(async () => {
+        const frames = await Promise.all(
+          [1, 2, 3, 4].map(async (id) => await drawn(editor.frame(id)))
+        );
+        return frames.map(({ height }) => height);
+      })
+      .toEqual([64, 64, 64, 64]);
 
     const lineOf = async (id: number) => {
       const { bottom } = await drawn(editor.frame(id));
@@ -597,6 +606,28 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     await expect(animations).toBeVisible();
     await s.capture("back-in-library");
 
+    // The Asset's own page lists it too.
+    await activate(exact(s.page, "Open Asset"));
+    const onPage = s.page
+      .getByRole("complementary", { name: "Result inspector" })
+      .getByRole("region", { name: "Animations" });
+    await expect(onPage).toContainText("Knight jump");
+    await expect(onPage).toBeInViewport({ ratio: 1 });
+    await settled(s);
+    await s.capture("asset-page-animations");
+
+    // Clip review keeps the generated frames and leads to the approved ones.
+    await activate(s.page.getByRole("tab", { name: "Jobs", exact: true }));
+    const generated = s.page.getByRole("region", {
+      name: "Clip candidate review",
+    });
+    await expect(generated).toContainText(/Approved as A-[0-9A-F]{4}\/R1\. /u);
+    await s.capture("review-of-approved");
+    await activate(
+      generated.getByRole("button", { name: /^Open A-[0-9A-F]{4}\/R1$/u })
+    );
+    await expect(editor.bar).toContainText("R1 is saved");
+
     s = await restart(s);
     editor = await editSavedClip(s, /^Edit clip .*jump, A-/iu);
     await expect(editor.bar).toContainText("R1 is saved");
@@ -613,6 +644,16 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
     await expect(editor.bar).toContainText("1 change since R1");
     expect(hashFolder(clips), "editing leaves R1 alone").toEqual(r1);
     await editor.press(/^Approve as R2/u);
+    // A maximized window at 120 % display scale: both lanes stay on screen.
+    await resize(s.app, s.page, [1587, 800]);
+    await settled(s);
+    expect(
+      await s.page
+        .locator(".clip-editor-work")
+        .evaluate((work) => work.scrollHeight - work.clientHeight)
+    ).toBeLessThanOrEqual(0);
+    await s.capture("approve-short-window");
+    await resize(s.app, s.page, [1440, 900]);
     await editor.press("Approve new Revision");
     await expect(editor.bar).toContainText("R2 is saved");
     await s.capture("r2-saved");

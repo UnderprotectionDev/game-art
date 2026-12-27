@@ -1,6 +1,7 @@
 //! Generation Job state and execution. Provider I/O, file storage and device
 //! persistence are adapters; only this module derives slot/job outcomes.
 mod art_direction;
+mod clip_review;
 pub use art_direction::ArtDirection;
 mod usage_limit;
 pub use crate::storage::job_journal::JournalFault;
@@ -8,6 +9,7 @@ use usage_limit::UsageLimitGate;
 pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
+    animations::{self, Motion},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{
@@ -19,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     sync::{Condvar, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use std::{
     path::{Path, PathBuf},
@@ -45,6 +47,8 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
     /// An explicit full-image correction of an approved Revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_revision_id: Option<Uuid>,
@@ -55,6 +59,31 @@ pub struct StartJob {
     pub palette_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub palette_lock: bool,
+}
+
+impl StartJob {
+    fn valid_motion_intent(&self) -> bool {
+        if let Some(Motion::Replacement(target)) = self.motion
+            && (target.pose >= 4 || target.clip_job_id.is_nil() || target.clip_result_id.is_nil())
+        {
+            return false;
+        }
+        if self
+            .motion
+            .as_ref()
+            .and_then(Motion::clip_options)
+            .is_some_and(|options| !options.valid())
+        {
+            return false;
+        }
+        self.motion.is_none()
+            || (self.reference_revision_id.is_some()
+                && self.edit_revision_id.is_none()
+                && self.style_profile_id.is_none()
+                && !self.palette_lock
+                && self.candidate_count == 1
+                && self.settings == Some(Motion::SETTINGS))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -77,6 +106,12 @@ pub enum JobError {
     JournalUnavailable,
     #[error("Could not read or save a generation artifact")]
     ArtifactUnavailable,
+    #[error("The sheet has an empty, clipped or overlapping pose, or does not fit a 2 by 2 grid")]
+    ClipSheetInvalid,
+    #[error("The replacement needs one complete, unclipped pose on a square transparent canvas")]
+    ClipFrameInvalid,
+    #[error("Choose a project Palette for this approved Revision")]
+    ClipPaletteRequired,
     #[error("The generation provider is not available")]
     ProviderUnavailable,
     #[error("Usage limit reached or continuation not confirmed")]
@@ -154,6 +189,14 @@ pub struct GenerationAttempt {
     pub preparation: Option<Preparation>,
     #[serde(default)]
     pub cleanup_reason: Option<CleanupReason>,
+    /// Unix time in milliseconds. Attempts from before it was recorded have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+}
+
+fn unix_millis() -> Option<u64> {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(elapsed.as_millis()).ok()
 }
 
 impl GenerationAttempt {
@@ -284,14 +327,15 @@ pub struct CandidateSlotView {
 
 impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
-        ArtDirection::matches_request(
-            &self.request,
-            self.art_direction.as_ref(),
-            self.reference.as_ref(),
-        )
+        self.request.valid_motion_intent()
+            && ArtDirection::matches_request(
+                &self.request,
+                self.art_direction.as_ref(),
+                self.reference.as_ref(),
+            )
     }
 
-    fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
+    pub(crate) fn reference_evidence(&self) -> Option<(&RevisionReference, bool)> {
         self.reference
             .as_ref()
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
@@ -385,6 +429,7 @@ pub struct AttemptRequest {
     pub slot_id: Uuid,
     pub attempt_id: Uuid,
     pub prompt: String,
+    pub motion: Option<Motion>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
@@ -463,7 +508,24 @@ impl AttemptRequest {
             prefix.to_owned()
         };
         let mut prompt = prefix;
-        if let Some(settings) = self.settings {
+        if let Some(motion) = &self.motion {
+            prompt.push_str("\n\n");
+            if let Motion::Replacement(target) = motion {
+                prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
+            } else {
+                prompt.push_str(animations::SHEET_DIRECTION);
+                if motion
+                    .clip_options()
+                    .is_some_and(|options| options.plays == animations::ClipPlays::Once)
+                {
+                    prompt.push_str(" End in a complete final pose for single playback.");
+                } else {
+                    prompt.push_str(" Design the last pose to flow into the first.");
+                }
+                prompt.push(' ');
+            }
+            prompt.push_str(motion.direction());
+        } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
         if let Some(profile) = profile {
@@ -738,7 +800,26 @@ impl ProjectJobs<'_> {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
-        let (art_direction, reference) = ArtDirection::resolve(&project.project, &input)?;
+        if !input.valid_motion_intent() {
+            return Err(JobError::InvalidRequest);
+        }
+        let (art_direction, reference) = match input.motion {
+            Some(Motion::Replacement(target)) => {
+                let parent = self.validate_replacement_target(target)?;
+                if input.reference_revision_id != Some(parent.reference.revision_id)
+                    || input.palette_id
+                        != parent
+                            .direction
+                            .as_ref()
+                            .and_then(|direction| direction.palette.as_ref())
+                            .map(|palette| palette.id)
+                {
+                    return Err(JobError::InvalidRequest);
+                }
+                (parent.direction, Some(parent.reference))
+            }
+            _ => ArtDirection::resolve(&project.project, &input)?,
+        };
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -760,6 +841,9 @@ impl ProjectJobs<'_> {
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
         let mut entries = self.lock_entries()?;
+        if let Some(Motion::Replacement(target)) = job.request.motion {
+            self.check_replacement_queue(target, job.request.request_id, &entries)?;
+        }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
         if inserted {
             self.jobs
@@ -868,17 +952,30 @@ impl CandidatePreview {
     }
 
     fn preview(self, original: bool) -> Result<Vec<u8>, JobError> {
+        self.while_open(|| {
+            let (_, candidate) = self.verified_candidate()?;
+            let folder = &self.project.project.folder;
+            if original {
+                project_files::generation_source_preview(folder, &candidate)
+            } else {
+                project_files::candidate_preview(folder, &candidate)
+            }
+            .map_err(|_| JobError::ArtifactUnavailable)
+        })
+    }
+
+    fn while_open<T>(&self, read: impl FnOnce() -> Result<T, JobError>) -> Result<T, JobError> {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        let result = self.verify_and_preview(original);
+        let result = read();
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
         result
     }
 
-    fn verify_and_preview(&self, original: bool) -> Result<Vec<u8>, JobError> {
+    fn verified_candidate(&self) -> Result<(GenerationJob, Candidate), JobError> {
         let project = &self.project.project;
         let job = self
             .journal
@@ -897,11 +994,9 @@ impl CandidatePreview {
             .ok_or(JobError::ArtifactUnavailable)?;
         let recovered = project_files::recover_candidate(
             &project.folder,
-            job.id,
+            &job,
             slot.id,
             attempt,
-            job.reference_evidence(),
-            job.art_direction.as_ref(),
             &self.project.cancellation,
         )
         .map_err(|_| JobError::ArtifactUnavailable)?;
@@ -916,12 +1011,8 @@ impl CandidatePreview {
         if self.project.cancellation.is_cancelled() {
             return Err(JobError::ProjectRequired);
         }
-        let preview = if original {
-            project_files::generation_source_preview(&project.folder, candidate)
-        } else {
-            project_files::candidate_preview(&project.folder, candidate)
-        };
-        preview.map_err(|_| JobError::ArtifactUnavailable)
+        let candidate = candidate.clone();
+        Ok((job, candidate))
     }
 }
 
@@ -1486,6 +1577,7 @@ impl Jobs {
                 artifact_invalid: false,
                 preparation: None,
                 cleanup_reason: None,
+                started_at: unix_millis(),
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
@@ -1519,6 +1611,7 @@ impl Jobs {
                 slot_id,
                 attempt_id,
                 prompt: job.request.prompt.clone(),
+                motion: job.request.motion.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

@@ -334,7 +334,7 @@ function OpenWorkspace({
   }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
-    mode?: "reference";
+    mode?: "reference" | "motion";
   }>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
@@ -773,6 +773,18 @@ function OpenWorkspace({
           openConnection={openConnection}
           openComposer={() => {
             onNavigate("generate");
+          }}
+          openMotionComposer={(revisionId) => {
+            setEditLaunch({ revisionId, mode: "motion" });
+            onNavigate("generate");
+          }}
+          openReference={(revisionId) => {
+            const entry = openProject.generationRecords
+              .filter(isRevisionEntry)
+              .find((item) => item.approvedRevision.revisionId === revisionId);
+            if (entry) {
+              openApproved(entry, false);
+            }
           }}
           projectName={openProject.name}
           jobs={orpc.jobs}

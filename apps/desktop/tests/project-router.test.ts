@@ -75,6 +75,9 @@ function routerWith(
       preview: vi.fn<Parameters<typeof createRouter>[4]["preview"]>(),
       referencePreview:
         vi.fn<Parameters<typeof createRouter>[4]["referencePreview"]>(),
+      clipPreview: vi.fn<Parameters<typeof createRouter>[4]["clipPreview"]>(),
+      editClipReview:
+        vi.fn<Parameters<typeof createRouter>[4]["editClipReview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[4]["list"]>(),
       journal: vi.fn<Parameters<typeof createRouter>[4]["journal"]>(),
       setJournalAside:

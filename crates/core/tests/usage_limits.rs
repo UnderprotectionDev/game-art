@@ -54,6 +54,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         settings: Some(Default::default()),
         reference_revision_id: None,
         edit_revision_id: None,
+        motion: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -421,6 +422,7 @@ done
         let connection = Connection::default();
         connection.diagnose(Some(&executable(home.path()))).unwrap();
         let request = AttemptRequest {
+            motion: None,
             job_id: Uuid::new_v4(),
             slot_id: Uuid::new_v4(),
             attempt_id: Uuid::new_v4(),

@@ -1,3 +1,4 @@
+import { motionReplacement } from "@gameartcraft/contracts";
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useRef } from "react";
@@ -269,7 +270,7 @@ export function ReuseRequest({
   job: GenerationJob;
 }) {
   const { reuseRequest } = ctx;
-  if (!reuseRequest || job.canCancel) {
+  if (!reuseRequest || job.canCancel || motionReplacement(job.request.motion)) {
     return null;
   }
   return (

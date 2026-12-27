@@ -1,4 +1,5 @@
 import type {
+  ClipOptions,
   GenerationJob,
   GenerationSettings,
   LibraryRecord,
@@ -8,10 +9,14 @@ import type {
   StyleProfile,
 } from "@gameartcraft/contracts";
 import {
+  motionClipOptions,
+  motionReplacement,
+  motionSettings,
   hdTargetSizeSchema,
   startJobDraftSchema,
   startJobInputSchema,
   targetSizeSchema,
+  trimUnicodeWhitespace,
 } from "@gameartcraft/contracts";
 import { toast } from "@gameartcraft/ui/components/sonner";
 import { useForm, useSelector } from "@tanstack/react-form";
@@ -25,6 +30,9 @@ import {
 import { useEffect, useEffectEvent } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { clipReference } from "../../../animations/ui/clip-reference";
+import { walkPrompt as walkDescription } from "../../../animations/ui/motion-presets";
+import type { MotionPreset } from "../../../animations/ui/motion-presets";
 import {
   isProfileReferenceApproved,
   referenceDisplayName,
@@ -35,17 +43,21 @@ import {
   pixelArtTargetSize,
 } from "../components/generation-settings-fields";
 
-export type Mode = "text" | "reference" | "edit";
+export type Mode = "text" | "reference" | "edit" | "motion";
 
 export interface DraftProps {
-  jobs: Pick<CoreQueryUtils["jobs"], "start" | "list" | "referencePreview">;
+  jobs: Pick<
+    CoreQueryUtils["jobs"],
+    "start" | "list" | "referencePreview" | "preview"
+  >;
   revisionRecord?: CoreQueryUtils["library"]["record"];
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
-  editLaunch?: { revisionId: string; mode?: "reference" };
+  editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
   /** A saved job whose request fills the draft again. */
   reuse?: { job: GenerationJob };
+  openMotionJob?: (jobId: string) => void;
 }
 
 type DirectionDraft = Pick<
@@ -58,13 +70,20 @@ type DirectionDraft = Pick<
 };
 export type Draft = Omit<
   StartJob,
-  "requestId" | "projectId" | keyof DirectionDraft
+  "requestId" | "projectId" | "motion" | keyof DirectionDraft
 > & {
   mode: Mode;
   direction: DirectionDraft;
   editDirection: DirectionDraft;
   editSettingsFor?: string;
   editPrompt: string;
+  motion: Extract<StartJob["motion"], string>;
+  walkPrompt: string;
+  motionPrompt: string;
+  motionName?: string;
+  motionFrames?: ClipOptions["frames"];
+  motionPlays?: ClipOptions["plays"];
+  motionPaletteId?: string;
 };
 
 export function directionField(mode: Mode) {
@@ -87,12 +106,25 @@ const defaultValues: Draft = {
   mode: "text",
   prompt: "",
   editPrompt: "",
+  motion: "walk",
+  walkPrompt: walkDescription,
+  motionPrompt: "",
   candidateCount: 4,
   direction: defaultDirection,
   editDirection: defaultDirection,
 };
 
-function jobInput(draft: Draft) {
+/** The filled-in Walk description says what the core's own walk direction
+ * already asks for, so only changed words are sent. */
+export function draftMotionPrompt(draft: Draft) {
+  if (draft.motion !== "walk") {
+    return draft.motionPrompt;
+  }
+  const prompt = trimUnicodeWhitespace(draft.walkPrompt);
+  return prompt === "" || prompt === walkDescription ? "Walk" : prompt;
+}
+
+function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
   const {
     mode,
     editPrompt,
@@ -101,8 +133,37 @@ function jobInput(draft: Draft) {
     direction: _direction,
     editDirection: _editDirection,
     referenceRevisionId,
+    motion,
+    walkPrompt: _walkPrompt,
+    motionPrompt: _motionPrompt,
+    motionPaletteId,
+    motionName,
+    motionFrames = 8,
+    motionPlays = "loop",
     ...fields
   } = draft;
+  if (mode === "motion") {
+    const name = trimUnicodeWhitespace(motionName ?? "");
+    const configured =
+      name !== "" || motionFrames !== 8 || motionPlays !== "loop";
+    return {
+      motion: configured
+        ? {
+            clip: {
+              preset: motion,
+              name: name || (motion === "walk" ? "Walk" : "Custom motion"),
+              frames: motionFrames,
+              plays: motionPlays,
+            },
+          }
+        : motion,
+      prompt: draftMotionPrompt(draft),
+      candidateCount: 1,
+      settings: motionSettings,
+      ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
+      ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
+    };
+  }
   const { profileSettings, settings, styleProfileId, paletteId, paletteLock } =
     draft[directionField(mode)];
   return {
@@ -130,6 +191,30 @@ export function draftFromRequest(
   draft: Draft,
   request: GenerationJob["request"]
 ): Draft {
+  if (motionReplacement(request.motion)) {
+    return draft;
+  }
+  const options = motionClipOptions(request.motion);
+  const motion =
+    options?.preset ??
+    (typeof request.motion === "string" ? request.motion : undefined);
+  if (motion) {
+    return {
+      ...draft,
+      mode: "motion",
+      motion,
+      walkPrompt:
+        motion === "walk" && request.prompt !== "Walk"
+          ? request.prompt
+          : walkDescription,
+      motionPrompt: motion === "custom" ? request.prompt : draft.motionPrompt,
+      motionName: options?.name,
+      motionFrames: options?.frames,
+      motionPlays: options?.plays,
+      motionPaletteId: request.paletteId,
+      referenceRevisionId: request.referenceRevisionId,
+    };
+  }
   const edit = request.editRevisionId !== undefined;
   const previous = draft[edit ? "editDirection" : "direction"];
   const settings = request.settings ?? previous.settings;
@@ -297,6 +382,12 @@ export interface ComposerDraftState {
   settings: GenerationSettings;
   count: number;
   source?: ComposerReference;
+  paletteName?: string;
+  motion?: Draft["motion"];
+  motionPreset?: MotionPreset;
+  motionFrames?: Draft["motionFrames"];
+  /** The image the motion guide is traced from. */
+  figure?: string;
   pending: boolean;
   submittedJobId?: string;
 }
@@ -336,6 +427,7 @@ export function useGenerationForm({
   generationRecords,
   editLaunch,
   reuse,
+  openMotionJob,
 }: DraftProps) {
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
@@ -347,6 +439,16 @@ export function useGenerationForm({
     jobs.start.mutationOptions({
       networkMode: "always",
       retry: false,
+      onSuccess: (job) => {
+        if (job.request.motion !== undefined) {
+          queries.setQueryData<GenerationJob[]>(listKey, (current = []) =>
+            current.some(({ id }) => id === job.id)
+              ? current
+              : [...current, job]
+          );
+          openMotionJob?.(job.id);
+        }
+      },
       onSettled: async () => {
         await queries.invalidateQueries({ queryKey: listKey });
       },
@@ -412,6 +514,7 @@ export function useGenerationForm({
         .catch(() => null);
     },
   });
+  const resetStart = start.reset;
   useEffect(() => {
     if (editLaunch) {
       const mode = editLaunch.mode ?? "edit";
@@ -421,13 +524,22 @@ export function useGenerationForm({
       ) {
         form.setFieldValue("editPrompt", "");
       }
+      if (mode === "motion") {
+        resetStart();
+        form.setFieldValue("motion", "walk");
+        form.setFieldValue("walkPrompt", walkDescription);
+        form.setFieldValue("motionPrompt", "");
+        form.setFieldValue("motionName", undefined);
+        form.setFieldValue("motionFrames", undefined);
+        form.setFieldValue("motionPlays", undefined);
+      }
       form.setFieldValue(
         mode === "edit" ? "editRevisionId" : "referenceRevisionId",
         editLaunch.revisionId
       );
       form.setFieldValue("mode", mode);
     }
-  }, [editLaunch, form]);
+  }, [editLaunch, form, resetStart]);
   const fillFrom = useEffectEvent((request: GenerationJob["request"]) => {
     const previous = form.state.values;
     const next = draftFromRequest(previous, request);
@@ -534,6 +646,17 @@ function referenceDetails(
   };
 }
 
+/** Clip surfaces name the exact Revision, as clip review does. */
+function motionReferenceDetail(
+  draft: Draft,
+  records: Project["generationRecords"],
+  revisionId: string
+) {
+  const clip =
+    draft.mode === "motion" ? clipReference(records, revisionId) : null;
+  return clip ? { detail: `${clip.revision} · ${clip.size}` } : {};
+}
+
 export function useComposerReference(
   { jobs, projectId, generationRecords }: DraftProps,
   draft: Draft,
@@ -572,6 +695,7 @@ export function useComposerReference(
   const reference: ComposerReference = {
     revisionId,
     ...referenceDetails(revision, savedProfile?.referenceNames),
+    ...motionReferenceDetail(draft, generationRecords, revisionId),
     data: referenceReady ? preview.data : undefined,
     inactive: edit && revision?.activeRevision === false,
     unavailable:
@@ -607,8 +731,9 @@ export function acceptedJob(
     listing.find((entry) => entry.request.requestId === requestId) ?? response;
   const matches =
     job !== undefined &&
-    (draft.mode === "edit"
+    (draft.mode === "edit" || draft.mode === "motion"
       ? matchesSubmittedDraft(draft, job)
-      : job.request.editRevisionId === undefined);
+      : job.request.editRevisionId === undefined &&
+        job.request.motion === undefined);
   return matches ? job : undefined;
 }

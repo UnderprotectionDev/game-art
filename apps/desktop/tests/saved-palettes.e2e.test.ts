@@ -19,8 +19,8 @@ import {
 } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 test("a named sixteen-color palette is saved and selectable after moving and reopening an offline project", async () => {
@@ -52,8 +52,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>

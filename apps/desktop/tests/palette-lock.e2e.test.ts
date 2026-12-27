@@ -11,8 +11,8 @@ import examples from "../../../packages/contracts/tests/fixtures/palette-lock.js
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const editor = (page: Page) =>
@@ -60,8 +60,7 @@ test("an offline imported PNG uses a reopened named palette and publishes a lock
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

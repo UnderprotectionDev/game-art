@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   mkdirSync,
@@ -45,6 +46,9 @@ export interface LaunchOptions {
    */
   root?: string;
 }
+
+/** The native window that `app.browserWindow(page)` hands to `evaluate`. */
+export type AppWindow = BrowserWindow;
 
 export interface Session {
   app: ElectronApplication;
@@ -103,11 +107,6 @@ export const scratchRoot = () => mkdtempSync(resolve(tmpdir(), "gac-verify-"));
 
 export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   const codex = options.codex ?? "offline";
-  if (codex === "fake" && process.platform === "win32") {
-    throw new Error(
-      "Fake Codex requires a Unix executable. Electron was not launched."
-    );
-  }
   const root = options.root ?? scratchRoot();
   const projectFolder = resolve(root, "project");
   const bin = resolve(root, "bin");
@@ -117,11 +116,21 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   }
   const env = offlineCodexEnvironment(bin);
   if (codex === "fake") {
+    const windows = process.platform === "win32";
+    const script = resolve(bin, windows ? "codex.mjs" : "codex");
     writeFileSync(
-      resolve(bin, "codex"),
+      script,
       fakeCodexProvider(home, options.fakeImage ?? defaultFakeImage),
       { mode: 0o755 }
     );
+    if (windows) {
+      // Windows finds only codex.exe, so the fake replaces the offline probe.
+      execFileSync(
+        "bun",
+        ["build", "--compile", script, "--outfile", resolve(bin, "codex.exe")],
+        { windowsHide: true, timeout: 30_000 }
+      );
+    }
   }
   env.CODEX_HOME = home;
   const userData = `--user-data-dir=${resolve(root, "user-data")}`;

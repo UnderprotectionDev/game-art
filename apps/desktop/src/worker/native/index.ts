@@ -39,6 +39,7 @@ import {
   listPalettesResultSchema,
   jobResultSchema,
   jobErrorSchema,
+  nativeClipPreviewSchema,
   catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
@@ -81,6 +82,8 @@ import type {
   AlphaThresholdInput,
   AlphaThresholdWriteInput,
   StartJob,
+  ClipPreviewInput,
+  ClipReviewEditInput,
   ApprovalInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
@@ -155,6 +158,61 @@ function jobPreview(result: unknown) {
     throw new TypeError("Missing native job preview image");
   }
   return { Ok: png };
+}
+
+function decodeClipPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip preview result");
+  }
+  const metadata: unknown = decode(Reflect.get(result, "metadata"));
+  if (typeof metadata !== "object" || metadata === null) {
+    throw new TypeError("Invalid clip preview metadata");
+  }
+  if ("Err" in metadata) {
+    return { Err: jobErrorSchema.parse(metadata.Err) };
+  }
+  if (!("Ok" in metadata)) {
+    throw new TypeError("Missing clip preview");
+  }
+  const clip = nativeClipPreviewSchema.parse(metadata.Ok);
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs)) {
+    throw new TypeError("Invalid clip preview buffers");
+  }
+  let index = 0;
+  const nextPng = () => {
+    const png = pngDataUrl(pngs[index]);
+    index += 1;
+    if (png === null) {
+      throw new TypeError("Missing clip preview buffer");
+    }
+    return png;
+  };
+  const sheet = nextPng();
+  const pose = (frame: (typeof clip.poses)[number]) =>
+    frame && { ...frame, png: nextPng() };
+  return {
+    Ok: {
+      ...clip,
+      sheet,
+      poses: clip.poses.map(pose),
+      replacement: clip.replacement && {
+        ...clip.replacement,
+        generated: { ...clip.replacement.generated, png: nextPng() },
+        headCore: clip.replacement.headCore && {
+          full:
+            clip.replacement.headCore.full &&
+            pose(clip.replacement.headCore.full),
+          scaled:
+            clip.replacement.headCore.scaled &&
+            pose(clip.replacement.headCore.scaled),
+          partial:
+            clip.replacement.headCore.partial &&
+            pose(clip.replacement.headCore.partial),
+        },
+      },
+    },
+  };
 }
 
 const cleanupPreview = (result: unknown) => {
@@ -236,6 +294,8 @@ export const loadCore = (directory: string, appData: string) => {
       "codexEnabled",
       "setCodexEnabled",
       "candidatePreview",
+      "clipPreview",
+      "editClipReview",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -331,6 +391,8 @@ export const loadCore = (directory: string, appData: string) => {
     startGenerationJob,
     retryGenerationSlot,
     candidatePreview,
+    clipPreview,
+    editClipReview,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -875,6 +937,12 @@ export const loadCore = (directory: string, appData: string) => {
         input.original
       );
       return jobPreview(bytes);
+    },
+    async previewClip(input: ClipPreviewInput) {
+      return decodeClipPreview(await clipPreview(JSON.stringify(input)));
+    },
+    async editClipReview(input: ClipReviewEditInput) {
+      return decodeClipPreview(await editClipReview(JSON.stringify(input)));
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

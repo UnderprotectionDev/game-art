@@ -14,6 +14,15 @@ export const approvedRevisionSchema = z.strictObject({
 });
 export const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
+  clip: z
+    .strictObject({
+      jobId: z.uuid(),
+      title: z.string().min(1),
+      referenceRevisionId: z.uuid().optional(),
+      frames: z.literal([4, 6, 8]).optional(),
+      plays: z.enum(["loop", "once"]).optional(),
+    })
+    .optional(),
   sourceId: z.uuid(),
   imagePath: z.string().min(1),
   recordPath: z.string().min(1),

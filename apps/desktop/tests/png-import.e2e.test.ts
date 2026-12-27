@@ -18,8 +18,8 @@ import type { BrowserWindow } from "electron";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json" with { type: "json" };
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 async function activate(control: Locator) {
@@ -100,8 +100,7 @@ async function createOfflineProject(
   fakeBin: string
 ) {
   const page = await desktopApp.firstWindow();
-  await page.context().setOffline(true);
-  watchProvider(fakeBin);
+  await goOffline(page, fakeBin);
   expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
   await desktopApp.evaluate(({ dialog }, filePath) => {
     dialog.showOpenDialog = async () =>

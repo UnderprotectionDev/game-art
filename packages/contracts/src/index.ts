@@ -24,6 +24,23 @@ import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 
+export {
+  clipPreviewInputSchema,
+  clipPreviewSchema,
+  clipReviewEditInputSchema,
+  motionClipOptions,
+  motionReplacement,
+  motionSettings,
+  nativeClipPreviewSchema,
+} from "./animations/clip";
+export type {
+  ClipPreview,
+  ClipOptions,
+  ClipPreviewInput,
+  ClipReviewEditInput,
+  ReplacementChoice,
+} from "./animations/clip";
+
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
 export type { ProjectChange } from "./projects/project";

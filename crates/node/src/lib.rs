@@ -530,6 +530,82 @@ pub fn candidate_preview(
     })
 }
 
+pub struct ClipPreview {
+    input: gameartcraft_core::animations::ClipPreviewInput,
+    action: Option<gameartcraft_core::animations::ClipReviewAction>,
+}
+
+#[napi(object)]
+pub struct NativeClipPreview {
+    pub metadata: String,
+    pub pngs: Vec<napi::bindgen_prelude::Buffer>,
+}
+
+impl Task for ClipPreview {
+    type Output = std::result::Result<gameartcraft_core::animations::ClipPreview, JobError>;
+    type JsValue = NativeClipPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let input = &self.input;
+        let operation = with_projects(|projects| {
+            jobs()?.prepare_preview(
+                projects,
+                &input.project_id.to_string(),
+                &input.job_id.to_string(),
+                &input.result_id.to_string(),
+            )
+        })?;
+        Ok(operation.and_then(|operation| match self.action.take() {
+            Some(action) => operation.edit_clip(action),
+            None => operation.clip_with_replacement(input.replacement),
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip preview encoding failed"))?;
+        let mut pngs = Vec::new();
+        if let Ok(clip) = output {
+            pngs.push(display_png(clip.sheet));
+            let replacement = clip.replacement.into_iter().flat_map(|replacement| {
+                let variants = replacement
+                    .head_core
+                    .into_iter()
+                    .flat_map(|core| [core.full, core.scaled, core.partial].into_iter().flatten());
+                std::iter::once(replacement.generated).chain(variants)
+            });
+            pngs.extend(
+                clip.poses
+                    .into_iter()
+                    .flatten()
+                    .chain(replacement)
+                    .map(|pose| display_png(pose.png)),
+            );
+        }
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+
+#[napi]
+pub fn clip_preview(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip preview input"))?;
+    Ok(AsyncTask::new(ClipPreview {
+        input,
+        action: None,
+    }))
+}
+
+#[napi]
+pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input: gameartcraft_core::animations::ClipReviewEditInput = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip review edit input"))?;
+    Ok(AsyncTask::new(ClipPreview {
+        input: input.clip,
+        action: Some(input.action),
+    }))
+}
+
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,

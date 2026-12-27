@@ -29,7 +29,7 @@ import { Input } from "@gameartcraft/ui/components/input";
 import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { Toaster, toast } from "@gameartcraft/ui/components/sonner";
 import { Tabs, TabsList, TabsTrigger } from "@gameartcraft/ui/components/tabs";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import {
   useFormatForDisplay,
   useHotkey,
@@ -372,27 +372,28 @@ function projectJobIndicators(
         : [entry.approvedCandidateResultId]
     )
   );
-  const reviewable = jobs
+  const finished = jobs
     .filter((job) => !job.canCancel)
-    .map((job) => ({
-      job,
-      count: jobCounts(job, approved, setAside).unapproved.length,
-    }))
-    .filter(({ count }) => count > 0);
+    .map((job) => {
+      const { candidates, unapproved } = jobCounts(job, approved, setAside);
+      const clip = job.request.motion !== undefined && candidates.length > 0;
+      return { job, count: unapproved.length, clip };
+    });
+  const reviewable = finished.filter(({ count }) => count > 0);
   const newest = reviewable[0]?.job;
   return {
     row: newest === undefined ? pillJobs : [newest],
-    reviewable,
+    announced: finished.filter(({ count, clip }) => clip || count > 0),
     reviewCount: reviewable.reduce((total, { count }) => total + count, 0),
     activeCount: activeJobs.length,
   };
 }
 
 function JobCompletion({
-  reviewable,
+  announced,
   jobs,
 }: {
-  reviewable: { job: GenerationJob; count: number }[];
+  announced: { job: GenerationJob; count: number }[];
   jobs: GenerationJob[] | undefined;
 }) {
   const output = useRef<HTMLOutputElement>(null);
@@ -408,15 +409,17 @@ function JobCompletion({
     if (before === undefined) {
       return;
     }
-    const finished = reviewable.filter(({ job }) => !before.has(job.id));
+    const finished = announced.filter(({ job }) => !before.has(job.id));
     if (output.current !== null && finished.length > 0) {
       output.current.textContent = finished
-        .map(
-          ({ job, count }) => `${jobTitle(job)} finished. ${count} to review.`
+        .map(({ job, count }) =>
+          count > 0
+            ? `${jobTitle(job)} finished. ${count} to review.`
+            : `${jobTitle(job)} finished.`
         )
         .join(" ");
     }
-  }, [jobs, reviewable]);
+  }, [jobs, announced]);
   return (
     <output ref={output} aria-label="Job completion" className="sr-only" />
   );
@@ -670,7 +673,7 @@ function ProjectSwitcher({
             <strong title={project?.name}>
               {project?.name ?? "No project"}
             </strong>
-            <span title={project?.folder}>
+            <span title={project ? plainPath(project.folder) : undefined}>
               {project
                 ? formatPath(project.folder, 22)
                 : "Choose a folder to start"}
@@ -954,7 +957,7 @@ function ProjectTitlebar({
     const latest = await listing.refetch();
     return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
   };
-  const { row, reviewable, reviewCount, activeCount } = projectJobIndicators(
+  const { row, announced, reviewCount, activeCount } = projectJobIndicators(
     listing.data ?? [],
     project,
     setAside
@@ -976,11 +979,14 @@ function ProjectTitlebar({
     <header
       ref={titlebar}
       className="workbench-titlebar"
+      data-inset-window-controls={
+        navigator.userAgent.includes("Macintosh") || undefined
+      }
       data-open-project={workspaceOpen ? "true" : undefined}
     >
       <JobCompletion
         key={project?.id}
-        reviewable={reviewable}
+        announced={announced}
         jobs={listing.data}
       />
       <PngDrop accepts={enabled} onDrop={importPng} />

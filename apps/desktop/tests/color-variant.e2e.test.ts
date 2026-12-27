@@ -15,8 +15,8 @@ import type { Locator, Page } from "@playwright/test";
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
@@ -97,8 +97,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(fakeBin);
+    await goOffline(page, fakeBin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

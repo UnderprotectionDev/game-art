@@ -88,6 +88,8 @@ export function JobQueue({
   openJob,
   openConnection,
   openComposer,
+  openMotionComposer,
+  openReference,
   reviewRequest,
   editLaunch,
   renderCandidateTools,
@@ -109,8 +111,10 @@ export function JobQueue({
   openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   openComposer?: () => void;
+  openMotionComposer?: (revisionId: string) => void;
+  openReference?: (revisionId: string) => void;
   reviewRequest?: JobOpenRequest;
-  editLaunch?: { revisionId: string; mode?: "reference" };
+  editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   setAside?: ReadonlySet<string>;
@@ -202,18 +206,22 @@ export function JobQueue({
           generationRecords={generationRecords}
           availability={availability}
           listing={jobList}
+          setAside={setAside}
           openJob={reviewJob}
           openConnection={openConnection}
+          openReference={openReference}
           usageError={usageError}
           journalUnavailable={journal.unavailable}
           renderStage={(draft, accepted) => (
             <GenerationStage
               draft={draft}
               job={
-                draft.mode === "edit"
+                draft.mode === "edit" || draft.mode === "motion"
                   ? accepted
                   : (jobList.find(
-                      (item) => item.request.editRevisionId === undefined
+                      (item) =>
+                        item.request.editRevisionId === undefined &&
+                        item.request.motion === undefined
                     ) ?? accepted)
               }
               listing={jobList}
@@ -226,6 +234,7 @@ export function JobQueue({
               openConnection={openConnection}
               listingError={listingState === "failed"}
               generationRecords={generationRecords}
+              setAside={setAside}
             />
           )}
         />
@@ -266,6 +275,8 @@ export function JobQueue({
           projectName={projectName}
           reviewRequest={reviewRequest}
           openComposer={openComposer}
+          openMotionComposer={openMotionComposer}
+          openReference={openReference}
         />
       </div>
     </div>

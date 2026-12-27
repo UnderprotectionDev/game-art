@@ -8,6 +8,7 @@ import {
   trimUnicodeWhitespace,
   jobErrorSchema,
   jobErrors,
+  motionSettings,
   PROMPT_MAX_UTF16_UNITS as promptLimit,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -18,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
+import { Input } from "@gameartcraft/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -29,6 +31,20 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
+import {
+  AnimationRail,
+  animationJobEntry,
+  animationRailJobs,
+} from "../../../animations/ui/animation-rail";
+import { playbackPlans } from "../../../animations/ui/clip-frame-state";
+import { useMotionGuide } from "../../../animations/ui/motion-guide";
+import {
+  motionPreset,
+  motionPresets,
+  walkKeyframes,
+  walkPrompt,
+} from "../../../animations/ui/motion-presets";
+import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
 import {
   GenerationCapabilities,
   sessionMessages,
@@ -42,11 +58,19 @@ import {
   dimensions,
   GenerationSettingsFields,
 } from "../components/generation-settings-fields";
+import { useCandidateImage } from "../components/generation-stage-preview";
+import {
+  hasApprovedRevision,
+  motionBlocked,
+  MotionBanners,
+  waitingDraft,
+} from "../components/motion-banners";
 import type { generationAvailability } from "../generation-availability";
 import {
   acceptedJob,
   changedSince,
   directionField,
+  draftMotionPrompt,
   matchesSubmittedDraft,
   settingsForProfile,
   useComposerReference,
@@ -65,13 +89,16 @@ const modes = [
   { value: "text", label: "Text only" },
   { value: "reference", label: "From reference" },
   { value: "edit", label: "AI edit" },
+  { value: "motion", label: "Motion" },
 ] as const satisfies readonly { value: Mode; label: string }[];
 interface ComposerProps extends DraftProps {
   canGenerate: boolean;
   availability: ReturnType<typeof generationAvailability>;
   listing: readonly GenerationJob[];
-  openJob: (jobId: string) => void;
+  setAside: ReadonlySet<string>;
+  openJob: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
+  openReference?: (revisionId: string) => void;
   renderStage: (
     state: ComposerDraftState,
     accepted?: GenerationJob
@@ -80,11 +107,24 @@ interface ComposerProps extends DraftProps {
   journalUnavailable: boolean;
 }
 
+/** The name the finished clip gets, shortened to fit the Generate button. */
+function motionClipName({
+  motion,
+  motionName,
+}: Pick<Draft, "motion" | "motionName">) {
+  const name = trimUnicodeWhitespace(motionName ?? "");
+  if (name === "") {
+    return motion === "walk" ? "Walk" : undefined;
+  }
+  return name.length > 20 ? `${name.slice(0, 19)}…` : name;
+}
+
 function submitLabel(
   disabled: boolean,
   accepted: boolean,
   count: number,
-  edit: boolean
+  { mode, motion, motionName }: Pick<Draft, "mode" | "motion" | "motionName">,
+  blocked: boolean
 ) {
   if (disabled) {
     return "Starting generation…";
@@ -92,7 +132,11 @@ function submitLabel(
   if (accepted) {
     return "Generate again";
   }
-  if (edit) {
+  if (mode === "motion") {
+    const name = motionClipName({ motion, motionName }) ?? "clip";
+    return `Generate ${name} · ${blocked ? "AI unavailable" : "1 AI request"}`;
+  }
+  if (mode === "edit") {
     return "Generate 1 edit";
   }
   const action = count === 1 ? "candidate" : "candidates";
@@ -113,8 +157,11 @@ function submitHint(
   verifying: boolean,
   journalUnavailable: boolean,
   missing: string | null,
-  openConnection?: () => void
+  openConnection: (() => void) | undefined,
+  draft: Draft
 ) {
+  const motion =
+    draft.mode === "motion" ? (motionClipName(draft) ?? "The clip") : undefined;
   // Fixing the connection would not turn generation back on.
   if (journalUnavailable) {
     return "Generation is off: the job journal can't be read. Draft kept.";
@@ -128,6 +175,9 @@ function submitHint(
     availability === "notVerified" ||
     availability === "unavailable"
   ) {
+    if (motion !== undefined) {
+      return "Connect Codex to draw. Nothing is sent and no request is used.";
+    }
     if (openConnection === undefined) {
       return sessionMessages[availability];
     }
@@ -149,6 +199,9 @@ function submitHint(
   if (availability === "firstGeneration") {
     return sessionMessages.firstGeneration;
   }
+  if (motion !== undefined) {
+    return `Runs in the background. ${motion} appears in the list on the left when it is ready.`;
+  }
   return "Runs in the background. Results wait in Jobs › Review.";
 }
 
@@ -157,10 +210,14 @@ function missingInput(
   draft: Draft,
   prompt: string,
   referenceConflict: boolean,
-  hasReference: boolean
+  hasReference: boolean,
+  hasApproved: boolean
 ) {
   if (referenceConflict) {
     return "Choose which reference to use.";
+  }
+  if (draft.mode === "motion" && !hasApproved) {
+    return "Approve an image first. Your motion choice stays here.";
   }
   if (draft.mode !== "text" && !hasReference) {
     return draft.mode === "edit"
@@ -168,6 +225,9 @@ function missingInput(
       : "Choose a reference image.";
   }
   if (prompt === "") {
+    if (draft.mode === "motion") {
+      return "Describe the motion to turn on Generate.";
+    }
     return draft.mode === "edit"
       ? "Describe the change to turn on Generate."
       : "Write a prompt to turn on Generate.";
@@ -231,7 +291,12 @@ function SubmitSummary({
   );
 }
 
-function intentCopy(mode: Mode) {
+function intentCopy(mode: Mode, reference?: ComposerReference) {
+  if (mode === "motion") {
+    return reference
+      ? `Pick a motion for ${reference.name}. The clip is made from the approved image and appears in this list.`
+      : "Pick a motion. Generating waits until you have an approved image.";
+  }
   if (mode === "edit") {
     return "AI can change the entire image. Review the Candidate before approving it as a new Revision of the same Asset.";
   }
@@ -239,6 +304,52 @@ function intentCopy(mode: Mode) {
     return "Generate an independent Variant for separate approval. The reference stays unchanged.";
   }
   return "Makes a new Asset candidate. Your approved Assets stay as they are.";
+}
+
+function ComposerReferencePicker({
+  form,
+  draft,
+  selection,
+  savedProfile,
+  records,
+  reference,
+  disabled,
+  pinnedEditRevisionId,
+}: Omit<Parameters<typeof ComposerIntent>[0], "listing" | "onModeChange">) {
+  const edit = draft.mode === "edit";
+  if (draft.mode === "text" && selection.profile?.reference === undefined) {
+    return null;
+  }
+  return (
+    <form.Field
+      key={edit ? "editRevisionId" : "referenceRevisionId"}
+      name={edit ? "editRevisionId" : "referenceRevisionId"}
+    >
+      {(field) => (
+        <ReferenceField
+          records={records}
+          names={savedProfile?.referenceNames}
+          profileRevisionId={
+            edit ? undefined : selection.profile?.reference?.revisionId
+          }
+          disabled={disabled}
+          value={draft.mode === "text" ? undefined : field.state.value}
+          onSelect={(id) => {
+            if (id !== undefined && draft.mode === "text") {
+              form.setFieldValue("mode", "reference");
+            }
+            field.handleChange(id);
+          }}
+          onBlur={field.handleBlur}
+          reference={reference}
+          required={draft.mode === "motion"}
+          edit={edit}
+          pinned={edit && pinnedEditRevisionId !== undefined}
+          showPreview={draft.mode !== "motion"}
+        />
+      )}
+    </form.Field>
+  );
 }
 
 function ComposerIntent({
@@ -265,12 +376,17 @@ function ComposerIntent({
   onModeChange: () => void;
 }) {
   const edit = draft.mode === "edit";
-  const heading =
-    edit && reference
-      ? `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`
-      : "Generate";
+  let heading = "Generate";
+  if (edit && reference) {
+    heading = `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`;
+  }
+  if (draft.mode === "motion") {
+    heading = "New animation";
+  }
   const sameIntent = listing.filter(
-    (job) => (job.request.editRevisionId !== undefined) === edit
+    ({ request }) =>
+      request.motion === undefined &&
+      (request.editRevisionId !== undefined) === edit
   );
   const prompts = [
     ...new Set(sameIntent.map((job) => job.request.prompt)),
@@ -281,14 +397,14 @@ function ComposerIntent({
       ? [
           { value: "text", label: "Text + profile reference" },
           modes[1],
-          modes[2],
+          ...modes.slice(2),
         ]
       : modes;
   return (
     <section className="composer-section composer-intent">
       <div className="composer-section-heading">
         <h2>{heading}</h2>
-        {prompts.length > 0 && (
+        {draft.mode !== "motion" && prompts.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -335,36 +451,20 @@ function ComposerIntent({
           }
         }}
       />
-      <p className="composer-intent-copy">{intentCopy(draft.mode)}</p>
-      {(draft.mode !== "text" || Boolean(selection.profile?.reference)) && (
-        <form.Field
-          key={edit ? "editRevisionId" : "referenceRevisionId"}
-          name={edit ? "editRevisionId" : "referenceRevisionId"}
-        >
-          {(field) => (
-            <ReferenceField
-              records={records}
-              names={savedProfile?.referenceNames}
-              profileRevisionId={
-                edit ? undefined : selection.profile?.reference?.revisionId
-              }
-              disabled={disabled}
-              value={
-                !edit && draft.mode === "text" ? undefined : field.state.value
-              }
-              onSelect={(id) => {
-                if (id !== undefined && draft.mode === "text") {
-                  form.setFieldValue("mode", "reference");
-                }
-                field.handleChange(id);
-              }}
-              onBlur={field.handleBlur}
-              reference={reference}
-              edit={edit}
-              pinned={edit && pinnedEditRevisionId !== undefined}
-            />
-          )}
-        </form.Field>
+      <p className="composer-intent-copy">
+        {intentCopy(draft.mode, reference)}
+      </p>
+      {draft.mode !== "motion" && (
+        <ComposerReferencePicker
+          form={form}
+          draft={draft}
+          selection={selection}
+          savedProfile={savedProfile}
+          records={records}
+          reference={reference}
+          disabled={disabled}
+          pinnedEditRevisionId={pinnedEditRevisionId}
+        />
       )}
       {selection.referenceConflict && (
         <p role="alert">
@@ -377,20 +477,51 @@ function ComposerIntent({
   );
 }
 
+function promptNote(value: string, motion?: Draft["motion"], preset?: string) {
+  const filled = motion === "custom" || value === "" || value === walkPrompt;
+  if (preset !== undefined && filled) {
+    return `filled by ${preset} · edit or write your own`;
+  }
+  const count = `${value.length} / ${promptLimit}`;
+  return motion ? `your own words · ${count}` : count;
+}
+
 function ComposerPrompt({
   form,
   changePrompt,
   edit,
+  motion,
+  preset,
   disabled,
 }: {
   form: Form;
   changePrompt: boolean;
   edit: boolean;
+  motion?: Draft["motion"];
+  /** The motion card that filled the description. */
+  preset?: string;
   disabled: boolean;
 }) {
+  let name: "prompt" | "editPrompt" | "motionPrompt" | "walkPrompt" = edit
+    ? "editPrompt"
+    : "prompt";
+  let label = changePrompt ? "What should change?" : "Describe it";
+  let placeholder = changePrompt
+    ? "Describe the change you want…"
+    : "Describe the asset you want…";
+  if (motion) {
+    name = "motionPrompt";
+    label = preset === undefined ? "Describe the motion" : "Description";
+    placeholder = "Describe the pose changes through the loop…";
+  }
+  if (motion === "walk") {
+    name = "walkPrompt";
+    label = "Description";
+    placeholder = walkPrompt;
+  }
   return (
     <section className="composer-section">
-      <form.Field name={edit ? "editPrompt" : "prompt"}>
+      <form.Field name={name}>
         {(field) => {
           const invalid =
             field.state.meta.isTouched &&
@@ -398,22 +529,16 @@ function ComposerPrompt({
             trimUnicodeWhitespace(field.state.value) === "";
           return (
             <Field className="composer-prompt-field">
-              <FieldLabel htmlFor="generation-prompt">
-                {changePrompt ? "What should change?" : "Describe it"}
-              </FieldLabel>
+              <FieldLabel htmlFor="generation-prompt">{label}</FieldLabel>
               <div className="composer-prompt" data-invalid={invalid}>
                 <Textarea
                   id="generation-prompt"
-                  aria-label="Prompt"
+                  aria-label={motion ? "Motion description" : "Prompt"}
                   aria-invalid={invalid}
                   aria-describedby={
                     invalid ? "generation-prompt-error" : undefined
                   }
-                  placeholder={
-                    changePrompt
-                      ? "Describe the change you want…"
-                      : "Describe the asset you want…"
-                  }
+                  placeholder={placeholder}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => {
@@ -425,7 +550,7 @@ function ComposerPrompt({
                 <span data-full={field.state.value.length >= promptLimit}>
                   {field.state.value.length >= promptLimit
                     ? `Limit reached · ${promptLimit} / ${promptLimit}`
-                    : `${field.state.value.length} / ${promptLimit}`}
+                    : promptNote(field.state.value, motion, preset)}
                 </span>
               </div>
               {invalid && (
@@ -438,6 +563,286 @@ function ComposerPrompt({
         }}
       </form.Field>
     </section>
+  );
+}
+
+const walkFramePhases = [
+  "Left contact",
+  "Left passing",
+  "Right contact",
+  "Right passing",
+] as const;
+function MotionOutputPlan({
+  form,
+  draft,
+  disabled,
+  figure,
+}: {
+  form: Form;
+  draft: Draft;
+  disabled: boolean;
+  /** The image the grey figures are traced from. */
+  figure?: string;
+}) {
+  const preset = motionPreset(draft.motion, draft.motionPrompt);
+  const guide = useMotionGuide(figure, preset);
+  const frames = draft.motionFrames ?? 8;
+  const plays = draft.motionPlays ?? "loop";
+  return (
+    <section
+      className="composer-section composer-motion-plan"
+      aria-label="Planned playback"
+    >
+      <div className="composer-motion-facts">
+        <form.Field name="motionName">
+          {(field) => (
+            <Field className="composer-motion-setting composer-motion-name">
+              <FieldLabel htmlFor="motion-name">Name</FieldLabel>
+              <Input
+                id="motion-name"
+                maxLength={80}
+                disabled={disabled}
+                placeholder={draft.motion === "walk" ? "Walk" : "Custom motion"}
+                value={field.state.value ?? ""}
+                onChange={(event) => {
+                  field.handleChange(event.target.value || undefined);
+                }}
+              />
+            </Field>
+          )}
+        </form.Field>
+        <div className="composer-motion-setting composer-motion-frame-count">
+          <span>Frames</span>
+          <ComposerSegments
+            label="Frames"
+            options={[
+              { value: "4", label: "4" },
+              { value: "6", label: "6" },
+              { value: "8", label: "8" },
+            ]}
+            value={String(frames)}
+            disabled={disabled}
+            onChange={(value) => {
+              const count = Number(value);
+              if (count === 4 || count === 6 || count === 8) {
+                form.setFieldValue("motionFrames", count);
+              }
+            }}
+          />
+        </div>
+        <div className="composer-motion-setting">
+          <span>Plays</span>
+          <ComposerSegments
+            label="Plays"
+            options={[
+              { value: "loop", label: "Loop" },
+              { value: "once", label: "Once" },
+            ]}
+            value={plays}
+            disabled={disabled}
+            onChange={(value) => {
+              form.setFieldValue(
+                "motionPlays",
+                value === "once" ? "once" : "loop"
+              );
+            }}
+          />
+        </div>
+        <div className="composer-motion-setting composer-motion-facing">
+          <span>Facing</span>
+          <p>From reference</p>
+        </div>
+      </div>
+      <div className="composer-section-heading">
+        <h3>What you will get</h3>
+        <span>
+          One sheet · 4 source poses · {frames} frames · {plays} · 10 fps ·{" "}
+          {(frames / 10).toFixed(1)} s
+        </span>
+      </div>
+      <ol data-frames={frames}>
+        {playbackPlans[frames].map((pose, index, cells) => (
+          <li key={index}>
+            <div>
+              {figure !== undefined && (
+                <img
+                  alt=""
+                  src={guide?.[pose] ?? figure}
+                  data-guide={guide !== undefined}
+                />
+              )}
+            </div>
+            <strong>
+              F{index + 1}
+              {draft.motion === "walk" &&
+                walkKeyframes[pose] &&
+                cells[index - 1] !== pose &&
+                " ◆"}
+            </strong>
+            {draft.motion === "walk" && <span>{walkFramePhases[pose]}</span>}
+          </li>
+        ))}
+      </ol>
+      <p className="composer-motion-plan-note">
+        {draft.motion === "custom"
+          ? `Your description decides the poses. The grey figures only show ${preset ? "the timing" : "how many frames you get"}.`
+          : "Dashed frames are drawn by the AI in one sprite sheet of 4 poses. ◆ marks keyframes."}
+      </p>
+    </section>
+  );
+}
+
+function MotionPalette({
+  form,
+  palettes,
+  disabled,
+}: {
+  form: Form;
+  palettes: Palette[];
+  disabled: boolean;
+}) {
+  return (
+    <ComposerRow label={<label htmlFor="motion-palette">Palette</label>}>
+      <form.Field name="motionPaletteId">
+        {(field) => (
+          <NativeSelect
+            id="motion-palette"
+            value={field.state.value ?? ""}
+            disabled={disabled}
+            onChange={(event) => {
+              field.handleChange(event.target.value || undefined);
+            }}
+          >
+            <NativeSelectOption value="">
+              Use approved Revision colors
+            </NativeSelectOption>
+            {field.state.value !== undefined &&
+              !palettes.some(({ id }) => id === field.state.value) && (
+                <NativeSelectOption value={field.state.value}>
+                  Unavailable palette
+                </NativeSelectOption>
+              )}
+            {palettes.map((palette) => (
+              <NativeSelectOption key={palette.id} value={palette.id}>
+                {palette.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </form.Field>
+    </ComposerRow>
+  );
+}
+
+function MotionFields({
+  form,
+  banners,
+  listing,
+  draft,
+  disabled,
+  reference,
+  figure,
+}: {
+  form: Form;
+  figure?: string;
+  banners: ReactNode;
+  listing: readonly GenerationJob[];
+  draft: Draft;
+  disabled: boolean;
+  reference?: ComposerReference;
+}) {
+  // The clips this character already has, by name.
+  const existing = new Set(
+    animationRailJobs(listing, reference?.revisionId).map(
+      (job) => animationJobEntry(job).name
+    )
+  );
+  const inList = motionPresets.filter(({ label }) => existing.has(label));
+  const chosen = motionPreset(draft.motion, draft.motionPrompt)?.label;
+  let presetNote = `${motionPresets.length} presets`;
+  if (chosen === undefined) {
+    presetNote = "no preset picked · describe it below";
+  } else if (inList.length > 0) {
+    presetNote += ` · ${inList.map(({ label }) => label).join(", ")} already ${inList.length === 1 ? "exists" : "exist"}`;
+  }
+  return (
+    <>
+      {banners}
+      <section className="composer-section">
+        <div className="composer-section-heading">
+          <h3>Motion</h3>
+          <span className="composer-motion-preset-note">{presetNote} ·</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
+            className="composer-motion-custom"
+            aria-pressed={chosen === undefined}
+            disabled={disabled}
+            onClick={() => {
+              form.setFieldValue("motion", "custom");
+              if (
+                motionPresets.some(
+                  ({ prompt }) => prompt === draft.motionPrompt
+                )
+              ) {
+                form.setFieldValue("motionPrompt", "");
+                form.setFieldValue("motionName", undefined);
+                form.setFieldValue("motionFrames", undefined);
+                form.setFieldValue("motionPlays", undefined);
+              }
+            }}
+          >
+            Custom motion
+          </Button>
+        </div>
+        <div className="composer-motion-presets">
+          {motionPresets.map(({ label, frames, plays, prompt }) => (
+            <Button
+              key={label}
+              type="button"
+              variant="secondary"
+              aria-label={label}
+              aria-pressed={label === chosen}
+              disabled={disabled}
+              onClick={() => {
+                const walk = label === "Walk";
+                form.setFieldValue("motion", walk ? "walk" : "custom");
+                form.setFieldValue(
+                  walk ? "walkPrompt" : "motionPrompt",
+                  prompt
+                );
+                form.setFieldValue("motionName", walk ? undefined : label);
+                form.setFieldValue("motionFrames", walk ? undefined : frames);
+                form.setFieldValue("motionPlays", walk ? undefined : plays);
+              }}
+            >
+              <strong>{label}</strong>
+              <span>
+                {plays} · {frames} frames
+              </span>
+              {existing.has(label) && (
+                <span className="composer-motion-existing">✓ in list</span>
+              )}
+            </Button>
+          ))}
+        </div>
+      </section>
+      <ComposerPrompt
+        form={form}
+        changePrompt
+        edit={false}
+        motion={draft.motion}
+        preset={chosen}
+        disabled={disabled}
+      />
+      <MotionOutputPlan
+        form={form}
+        draft={draft}
+        disabled={disabled}
+        figure={figure}
+      />
+    </>
   );
 }
 
@@ -733,7 +1138,7 @@ function useLaunchPin(launch: ComposerProps["editLaunch"]) {
   const [released, setReleased] = useState<typeof launch>();
   return {
     revisionId:
-      launch === released || launch?.mode === "reference"
+      launch === released || launch?.mode !== undefined
         ? undefined
         : launch?.revisionId,
     handleRelease: () => {
@@ -810,6 +1215,119 @@ function submissionStatus(
   };
 }
 
+function draftPrompt(draft: Draft) {
+  if (draft.mode === "motion") {
+    return draftMotionPrompt(draft);
+  }
+  return draft.mode === "edit" ? draft.editPrompt : draft.prompt;
+}
+
+function draftOutput(draft: Draft, selection: ComposerSelection) {
+  const settingsField = selection.profile ? "profileSettings" : "settings";
+  const direction = directionField(draft.mode);
+  if (draft.mode === "motion") {
+    return {
+      settings: motionSettings,
+      count: 1,
+      direction,
+      settingsField,
+    } as const;
+  }
+  return {
+    settings: draft[direction][settingsField],
+    count: draft.mode === "edit" ? 1 : requestedCount(draft.candidateCount),
+    direction,
+    settingsField,
+  } as const;
+}
+
+function MotionCharacter({
+  active,
+  reference,
+  jobs,
+  openJob,
+  openReference,
+  newAnimation,
+  disabled,
+  verifying,
+}: {
+  active: boolean;
+  reference?: ComposerReference;
+  jobs: readonly GenerationJob[];
+  openJob: ComposerProps["openJob"];
+  openReference: ComposerProps["openReference"];
+  newAnimation: () => void;
+  disabled: boolean;
+  verifying: boolean;
+}) {
+  if (!active) {
+    return null;
+  }
+  return (
+    <AnimationRail
+      reference={reference}
+      character={{
+        openOverview:
+          reference && openReference
+            ? () => {
+                openReference(reference.revisionId);
+              }
+            : undefined,
+      }}
+      entries={animationRailJobs(jobs, reference?.revisionId).map(
+        animationJobEntry
+      )}
+      open={(id) => {
+        openJob(id, "review");
+      }}
+      disabled={disabled || verifying}
+      newAnimation={(event) => {
+        newAnimation();
+        event.currentTarget.form
+          ?.querySelector<HTMLTextAreaElement>("#generation-prompt")
+          ?.focus();
+      }}
+    />
+  );
+}
+
+/** Before anything is approved the figures trace the draft that waits. */
+function useMotionFigure(
+  { jobs, projectId, listing, generationRecords, setAside }: ComposerProps,
+  active: boolean,
+  reference: ComposerReference | undefined
+) {
+  const waiting =
+    active && !hasApprovedRevision(generationRecords)
+      ? waitingDraft(listing, generationRecords, setAside)
+      : null;
+  const draft = useCandidateImage(
+    jobs,
+    projectId,
+    waiting?.job.id ?? "",
+    waiting?.candidate
+  );
+  return reference?.data ?? draft.data;
+}
+
+function stageContext(
+  draft: Draft,
+  reference: ComposerReference | undefined,
+  palettes: readonly Palette[]
+) {
+  if (draft.mode === "motion") {
+    return {
+      source: reference,
+      motion: draft.motion,
+      motionPreset: motionPreset(draft.motion, draft.motionPrompt),
+      motionFrames: draft.motionFrames,
+      paletteName: palettes.find(({ id }) => id === draft.motionPaletteId)
+        ?.name,
+    };
+  }
+  return { source: draft.mode === "edit" ? reference : undefined };
+}
+
 export function GenerateForm(props: ComposerProps) {
   const {
     canGenerate,
@@ -834,7 +1352,12 @@ export function GenerateForm(props: ComposerProps) {
     editSettingsPending,
     editSettingsError,
     retryEditSettings,
-  } = useGenerationForm(props);
+  } = useGenerationForm({
+    ...props,
+    openMotionJob: (jobId) => {
+      openJob(jobId, "review");
+    },
+  });
   const { reference, ready } = useComposerReference(
     props,
     draft,
@@ -844,12 +1367,14 @@ export function GenerateForm(props: ComposerProps) {
   );
   const outputDisabled = start.isPending || editSettingsPending;
   const launchPin = useLaunchPin(editLaunch);
-  const settingsField = selection.profile ? "profileSettings" : "settings";
-  const direction = directionField(draft.mode);
-  const settings = draft[direction][settingsField];
+  const { settings, count, direction, settingsField } = draftOutput(
+    draft,
+    selection
+  );
+  const isMotion = draft.mode === "motion";
+  const figure = useMotionFigure(props, isMotion, reference);
   const edit = draft.mode === "edit";
-  const prompt = trimUnicodeWhitespace(edit ? draft.editPrompt : draft.prompt);
-  const count = edit ? 1 : requestedCount(draft.candidateCount);
+  const prompt = trimUnicodeWhitespace(draftPrompt(draft));
   const accepted = acceptedJob(
     draft,
     listing,
@@ -866,8 +1391,21 @@ export function GenerateForm(props: ComposerProps) {
   const submitError =
     start.isError && accepted === undefined ? start.error : null;
   const hintId = useId();
+  const stage = renderStage(
+    {
+      mode: draft.mode,
+      prompt,
+      settings,
+      count,
+      ...stageContext(draft, reference, palettes),
+      figure,
+      pending: start.isPending,
+      submittedJobId,
+    },
+    accepted
+  );
   return (
-    <div className="generation-composer">
+    <div className="generation-composer" data-motion={isMotion}>
       <form
         className="composer-panel"
         noValidate
@@ -878,6 +1416,24 @@ export function GenerateForm(props: ComposerProps) {
           }
         }}
       >
+        <MotionCharacter
+          active={isMotion}
+          reference={reference}
+          jobs={listing}
+          openJob={openJob}
+          openReference={props.openReference}
+          disabled={start.isPending}
+          verifying={verifying}
+          newAnimation={() => {
+            start.reset();
+            form.setFieldValue("motion", "walk");
+            form.setFieldValue("walkPrompt", walkPrompt);
+            form.setFieldValue("motionPrompt", "");
+            form.setFieldValue("motionName", undefined);
+            form.setFieldValue("motionFrames", undefined);
+            form.setFieldValue("motionPlays", undefined);
+          }}
+        />
         <div className="composer-scroll">
           <ComposerIntent
             form={form}
@@ -897,120 +1453,166 @@ export function GenerateForm(props: ComposerProps) {
               launchPin.handleRelease();
             }}
           />
-          <ComposerPrompt
-            form={form}
-            changePrompt={draft.mode !== "text"}
-            edit={edit}
-            disabled={start.isPending}
-          />
-          <ComposerOutput
-            form={form}
-            draft={draft}
-            profile={selection.profile}
-            disabled={outputDisabled}
-            editSettingsPending={editSettingsPending}
-            editSettingsError={editSettingsError}
-            retryEditSettings={retryEditSettings}
-          />
-          <ComposerDirection
-            form={form}
-            draft={draft}
-            selection={selection}
-            savedProfile={savedProfile}
-            palettes={palettes}
-            readFailed={readFailed}
-            disabled={outputDisabled}
-          />
-        </div>
-        <div className="composer-submit">
-          <SubmitError error={submitError} />
-          <DraftRequest
-            settings={settings}
-            reference={reference?.name}
-            edit={edit}
-            referenceConflict={selection.referenceConflict}
-          />
-          <ChangedSince job={props.reuse?.job} selection={selection} />
-          <div className="composer-section-heading">
-            <SubmitSummary
-              job={edit || waiting || verifying ? accepted : undefined}
-              count={count}
-              openJob={openJob}
-            >
-              <GenerationCapabilities
-                availability={availability}
-                settings={settings}
-                count={count}
-                promptLength={prompt.length}
-                profile={selection.profile?.name}
-                reference={reference?.name}
-                referenceConflict={selection.referenceConflict}
+          {isMotion ? (
+            <MotionFields
+              banners={
+                <MotionBanners
+                  availability={availability}
+                  records={generationRecords}
+                  listing={listing}
+                  setAside={props.setAside}
+                  openConnection={openConnection}
+                  openJob={openJob}
+                />
+              }
+              form={form}
+              listing={listing}
+              draft={draft}
+              disabled={outputDisabled}
+              reference={reference}
+              figure={figure}
+            />
+          ) : (
+            <>
+              <ComposerPrompt
+                form={form}
+                changePrompt={draft.mode !== "text"}
                 edit={edit}
-                palette={selection.palette?.name}
-                paletteLock={selection.paletteLock}
-                disabled={outputDisabled}
-                onGridChange={(grid) => {
-                  form.setFieldValue(`${direction}.${settingsField}`, {
-                    ...settings,
-                    grid,
-                  });
-                }}
+                disabled={start.isPending}
               />
-            </SubmitSummary>
-          </div>
-          <form.Subscribe selector={(state) => state.canSubmit}>
-            {(canSubmit) => (
-              <Button
-                type="submit"
-                className="composer-generate"
-                disabled={
-                  !canSubmit ||
-                  !canGenerate ||
-                  start.isPending ||
-                  verifying ||
-                  !ready
+              <ComposerOutput
+                form={form}
+                draft={draft}
+                profile={selection.profile}
+                disabled={outputDisabled}
+                editSettingsPending={editSettingsPending}
+                editSettingsError={editSettingsError}
+                retryEditSettings={retryEditSettings}
+              />
+              <ComposerDirection
+                form={form}
+                draft={draft}
+                selection={selection}
+                savedProfile={savedProfile}
+                palettes={palettes}
+                readFailed={readFailed}
+                disabled={outputDisabled}
+              />
+            </>
+          )}
+        </div>
+        <div className="composer-inspector">
+          {isMotion && (
+            <div className="composer-motion-inspector-body">
+              {stage}
+              <div className="composer-motion-picker">
+                <ComposerReferencePicker
+                  form={form}
+                  draft={draft}
+                  selection={selection}
+                  savedProfile={savedProfile}
+                  records={generationRecords}
+                  reference={reference}
+                  disabled={start.isPending}
+                />
+                <MotionPalette
+                  form={form}
+                  palettes={palettes}
+                  disabled={outputDisabled}
+                />
+              </div>
+            </div>
+          )}
+          <div className="composer-submit">
+            <SubmitError error={submitError} />
+            {!isMotion && (
+              <DraftRequest
+                settings={settings}
+                reference={reference?.name}
+                edit={edit}
+                referenceConflict={selection.referenceConflict}
+              />
+            )}
+            <ChangedSince job={props.reuse?.job} selection={selection} />
+            <div className="composer-section-heading">
+              <SubmitSummary
+                job={
+                  edit || isMotion || waiting || verifying
+                    ? accepted
+                    : undefined
                 }
-                aria-describedby={hintId}
+                count={count}
+                openJob={openJob}
               >
-                {submitLabel(
-                  start.isPending,
-                  waiting || verifying,
-                  count,
-                  edit
+                {!isMotion && (
+                  <GenerationCapabilities
+                    availability={availability}
+                    settings={settings}
+                    count={count}
+                    promptLength={prompt.length}
+                    profile={selection.profile?.name}
+                    reference={reference?.name}
+                    referenceConflict={selection.referenceConflict}
+                    edit={edit}
+                    palette={selection.palette?.name}
+                    paletteLock={selection.paletteLock}
+                    disabled={outputDisabled}
+                    onGridChange={(grid) => {
+                      form.setFieldValue(`${direction}.${settingsField}`, {
+                        ...settings,
+                        grid,
+                      });
+                    }}
+                  />
                 )}
-              </Button>
-            )}
-          </form.Subscribe>
-          <p id={hintId}>
-            {submitHint(
-              availability,
-              usageError,
-              canGenerate,
-              verifying,
-              journalUnavailable,
-              missingInput(
-                draft,
-                prompt,
-                selection.referenceConflict,
-                reference !== undefined
-              ),
-              openConnection
-            )}
-          </p>
+              </SubmitSummary>
+            </div>
+            <form.Subscribe selector={(state) => state.canSubmit}>
+              {(canSubmit) => (
+                <Button
+                  type="submit"
+                  className="composer-generate"
+                  disabled={
+                    !canSubmit ||
+                    !canGenerate ||
+                    start.isPending ||
+                    verifying ||
+                    !ready
+                  }
+                  aria-describedby={hintId}
+                >
+                  {submitLabel(
+                    start.isPending,
+                    waiting || verifying,
+                    count,
+                    draft,
+                    motionBlocked(availability)
+                  )}
+                </Button>
+              )}
+            </form.Subscribe>
+            <p id={hintId}>
+              {submitHint(
+                availability,
+                usageError,
+                canGenerate,
+                verifying,
+                journalUnavailable,
+                missingInput(
+                  draft,
+                  prompt,
+                  selection.referenceConflict,
+                  reference !== undefined,
+                  hasApprovedRevision(generationRecords)
+                ),
+                openConnection,
+                draft
+              )}
+            </p>
+          </div>
         </div>
       </form>
-      {renderStage(
-        {
-          mode: draft.mode,
-          prompt,
-          settings,
-          count,
-          source: edit ? reference : undefined,
-          pending: start.isPending,
-          submittedJobId,
-        },
-        accepted
-      )}
+      {!isMotion && stage}
     </div>
   );
 }

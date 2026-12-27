@@ -1,6 +1,13 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import {
+  clipPreviewInputSchema,
+  clipPreviewSchema,
+  clipReviewEditInputSchema,
+  motionSchema,
+  motionSettings,
+} from "../animations/clip";
 import { resultMetadataSchema } from "../assets/candidate";
 import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { targetSizeSchema } from "../editing/pixel-grid";
@@ -55,6 +62,7 @@ const startJobFields = z.strictObject({
   candidateCount: z.number().int().min(1).max(4),
   settings: newGenerationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  motion: motionSchema.optional(),
   editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
   paletteId: z.uuid().optional(),
@@ -83,13 +91,42 @@ function validEditIntent({
 const editIntentError = {
   message: "AI Edit requires one candidate and one approved source Revision.",
 };
+
+function validMotionIntent({
+  motion,
+  candidateCount,
+  referenceRevisionId,
+  editRevisionId,
+  styleProfileId,
+  paletteLock,
+  settings,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  return (
+    motion === undefined ||
+    (candidateCount === 1 &&
+      referenceRevisionId !== undefined &&
+      editRevisionId === undefined &&
+      styleProfileId === undefined &&
+      paletteLock !== true &&
+      settings?.artType === motionSettings.artType &&
+      settings.targetSize?.width === motionSettings.targetSize.width &&
+      settings.targetSize.height === motionSettings.targetSize.height &&
+      settings.grid === motionSettings.grid &&
+      settings.transparentBackground)
+  );
+}
+
+const motionIntentError = {
+  message:
+    "Motion requires one approved reference and one transparent 64 × 64 pixel art clip.",
+};
 export const startJobDraftSchema = startJobFields
   .omit({ projectId: true, requestId: true })
-  .refine(validEditIntent, editIntentError);
-export const startJobInputSchema = startJobFields.refine(
-  validEditIntent,
-  editIntentError
-);
+  .refine(validEditIntent, editIntentError)
+  .refine(validMotionIntent, motionIntentError);
+export const startJobInputSchema = startJobFields
+  .refine(validEditIntent, editIntentError)
+  .refine(validMotionIntent, motionIntentError);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -128,6 +165,8 @@ const attemptSchema = z.strictObject({
     ])
     .optional(),
   cleanupReason: z.enum(["cancellation", "timeout"]).nullable(),
+  /** Unix time in milliseconds; missing on attempts from older versions. */
+  startedAt: z.number().int().positive().optional(),
 });
 const slotSchema = z.strictObject({
   id: z.uuid(),
@@ -148,7 +187,9 @@ const slotSchema = z.strictObject({
 });
 export const jobSchema = z.strictObject({
   id: z.uuid(),
-  request: savedJobFields.refine(validEditIntent, editIntentError),
+  request: savedJobFields
+    .refine(validEditIntent, editIntentError)
+    .refine(validMotionIntent, motionIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),
@@ -192,6 +233,17 @@ export const jobErrors = {
   ARTIFACT_UNAVAILABLE: {
     message: "Could not read or save a generation image or its record.",
   },
+  CLIP_SHEET_INVALID: {
+    message:
+      "The sheet could not be split into four complete poses. Look for empty cells, clipped edges or poses touching a cell boundary.",
+  },
+  CLIP_FRAME_INVALID: {
+    message:
+      "The replacement needs one complete pose with transparent space on all sides.",
+  },
+  CLIP_PALETTE_REQUIRED: {
+    message: "Choose a project Palette for this approved Revision.",
+  },
   USAGE_LIMIT_REACHED: {
     message: "Usage limit reached. Recheck and confirm continuation.",
   },
@@ -209,6 +261,9 @@ export const jobErrorSchema = z.enum([
   "INPUT_TOO_LARGE",
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
+  "CLIP_SHEET_INVALID",
+  "CLIP_FRAME_INVALID",
+  "CLIP_PALETTE_REQUIRED",
   "PROVIDER_UNAVAILABLE",
   "USAGE_LIMIT_REACHED",
   "RATE_LIMIT_UNAVAILABLE",
@@ -271,6 +326,14 @@ export const jobsContract = {
     .errors(jobErrors)
     .input(candidatePreviewInputSchema)
     .output(z.string().startsWith("data:image/png;base64,")),
+  clipPreview: oc
+    .errors(jobErrors)
+    .input(clipPreviewInputSchema)
+    .output(clipPreviewSchema),
+  editClipReview: oc
+    .errors(jobErrors)
+    .input(clipReviewEditInputSchema)
+    .output(clipPreviewSchema),
   referencePreview: oc
     .errors(jobErrors)
     .input(referencePreviewInputSchema)

@@ -29,8 +29,8 @@ use crate::{
     },
     generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
-        ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
-        StartJob, TerminalOutcome,
+        ArtDirection, AttemptRequest, GenerationAttempt, GenerationJob, JobError,
+        ObservedInputImage, Preparation, StartJob, TerminalOutcome,
     },
     library::record::RecordHdDelivery,
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
@@ -3182,6 +3182,9 @@ pub(crate) fn publish_candidate(
                         .map_err(record_error)?;
                 requested_settings.extend(fields);
             }
+            if let Some(motion) = &request.motion {
+                requested_settings.insert("motion".into(), serde_json::json!(motion));
+            }
             if let Some(direction) = &request.art_direction {
                 requested_settings
                     .insert("styleProfile".into(), serde_json::json!(direction.profile));
@@ -3724,7 +3727,7 @@ pub(crate) fn candidate_preview(
     encode_preview(image)
 }
 
-fn read_verified_candidate_png(
+pub(crate) fn read_verified_candidate_png(
     folder: &Path,
     candidate: &Candidate,
 ) -> Result<Vec<u8>, ProjectError> {
@@ -3797,13 +3800,12 @@ pub(crate) struct RecoveredCandidate {
 /// A record published before the journal update is recoverable by attempt ID.
 pub(crate) fn recover_candidate(
     folder: &Path,
-    job_id: Uuid,
+    job: &GenerationJob,
     slot_id: Uuid,
     attempt: &GenerationAttempt,
-    reference: Option<(&RevisionReference, bool)>,
-    direction: Option<&ArtDirection>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
+    let direction = job.art_direction.as_ref();
     let locked = direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
@@ -3832,7 +3834,7 @@ pub(crate) fn recover_candidate(
     };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
-    if let Some((reference, edit)) = reference {
+    if let Some((reference, edit)) = job.reference_evidence() {
         let mut expected = Reference::sent(reference, edit);
         // Earlier records used the character role for the same Revision identity.
         if !edit
@@ -3859,9 +3861,16 @@ pub(crate) fn recover_candidate(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    if ai.job_id != job_id
+    if ai.job_id != job.id
         || ai.slot_id != slot_id
         || ai.attempt_id != attempt.id
+        || ai.requested_settings.get("motion")
+            != job
+                .request
+                .motion
+                .as_ref()
+                .map(|motion| serde_json::json!(motion))
+                .as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
         || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
         || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
@@ -3987,6 +3996,99 @@ fn approved_entries_with_media<'a>(
     Ok((records, entries))
 }
 
+pub(crate) struct MotionArtifact {
+    pub(crate) motion: crate::animations::Motion,
+    pub(crate) completed: bool,
+    pub(crate) reference: RevisionReference,
+    pub(crate) direction: Option<ArtDirection>,
+    pub(crate) candidate: Candidate,
+}
+
+pub(crate) fn motion_artifact(
+    project: &OwnedProject,
+    job_id: Uuid,
+    result_id: Uuid,
+) -> Result<MotionArtifact, ProjectError> {
+    let records = RecordLookup::disk(&project.project.folder);
+    let record = records.index(Some(&project.cancellation))?.get(result_id)?;
+    let ai = record
+        .generation
+        .as_ref()
+        .ok_or(ProjectError::RecordInvalid)?;
+    let motion = serde_json::from_value(
+        ai.requested_settings
+            .get("motion")
+            .ok_or(ProjectError::RecordInvalid)?
+            .clone(),
+    )
+    .map_err(record_error)?;
+    let [reference] = ai.references.as_slice() else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    if ai.job_id != job_id
+        || record.asset_id.is_some()
+        || record.target_size != crate::animations::Motion::SETTINGS.target_size
+        || !matches!(reference.role.as_str(), "character" | "reference")
+        || record.source_path != record.image_path
+        || record.source_sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let reference = RevisionReference {
+        asset_id: reference.asset_id.ok_or(ProjectError::RecordInvalid)?,
+        revision_id: reference.revision_id.ok_or(ProjectError::RecordInvalid)?,
+        source_id: reference.source_id,
+        sha256: reference.sha256.clone(),
+    };
+    let palette = match ai.requested_settings.get("palette") {
+        Some(value) if !value.is_null() => Some(
+            ai.requested_palette()
+                .filter(|palette| {
+                    !palette.id.is_nil()
+                        && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+                })
+                .ok_or(ProjectError::RecordInvalid)?,
+        ),
+        _ => None,
+    };
+    if ai
+        .requested_settings
+        .get("styleProfile")
+        .is_some_and(|value| !value.is_null())
+        || ai
+            .requested_settings
+            .get("paletteLock")
+            .is_some_and(|value| value.as_bool() != Some(false))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    validate_record_lineage(
+        &records,
+        &record,
+        &project.cancellation,
+        RecordMedia::Required,
+    )?;
+    Ok(MotionArtifact {
+        motion,
+        completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
+        reference,
+        direction: palette.map(|palette| ArtDirection {
+            profile: None,
+            palette: Some(palette),
+            palette_lock: false,
+        }),
+        candidate: result_metadata(&record),
+    })
+}
+
+impl AiGeneration {
+    fn completed_motion(&self) -> Option<crate::animations::Motion> {
+        (self.terminal_outcome().ok().flatten() == Some(TerminalOutcome::Completed))
+            .then_some(())?;
+        serde_json::from_value(self.requested_settings.get("motion")?.clone()).ok()
+    }
+}
+
 /// The entry with the Asset's current name. The approval record keeps the
 /// name it was approved with.
 fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntry {
@@ -4009,6 +4111,27 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         approved_revision: revision,
         approved_candidate_result_id: approved_candidate_result_id(record),
         result_id: record.result_id,
+        clip: record.generation.as_ref().and_then(|ai| {
+            let motion = ai.completed_motion()?;
+            let options = motion.clip_options().filter(|options| options.valid());
+            (record.asset_id.is_none()
+                && matches!(
+                    &motion,
+                    crate::animations::Motion::Walk
+                        | crate::animations::Motion::Custom
+                        | crate::animations::Motion::Clip(_)
+                ))
+            .then(|| crate::animations::SavedClip {
+                job_id: ai.job_id,
+                title: options.map_or_else(|| ai.prompt.clone(), |options| options.name.clone()),
+                reference_revision_id: ai
+                    .references
+                    .first()
+                    .and_then(|reference| reference.revision_id),
+                frames: options.map(|options| options.frames),
+                plays: options.map(|options| options.plays),
+            })
+        }),
         source_id: record.source_id,
         record_path: record.image_path.with_extension("generation.json"),
         image_path: record.image_path.clone(),
@@ -4162,6 +4285,13 @@ pub(crate) fn prepare_approval_content(
     correction_parent: Option<RevisionReference>,
 ) -> Result<ApprovalContent, ProjectError> {
     let record = candidate.record;
+    if record
+        .generation
+        .as_ref()
+        .is_some_and(|generation| generation.requested_settings.contains_key("motion"))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
     let (bytes, target, local) = if let Some(preview) = preview {
         (
             preview.target_png,

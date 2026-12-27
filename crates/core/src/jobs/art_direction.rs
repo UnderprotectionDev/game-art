@@ -3,6 +3,7 @@
 //! the caller's explicit selection.
 use super::{JobError, StartJob};
 use crate::{
+    animations,
     generation::RevisionReference,
     projects::Project,
     storage::project_files,
@@ -108,8 +109,13 @@ impl ArtDirection {
             .reference_id
             .map(|id| {
                 project_files::resolve_reference(project, id)
-                    .map(|reference| reference.identity)
                     .map_err(|_| JobError::InvalidRequest)
+                    .and_then(|reference| {
+                        if input.motion.is_some() && selection.palette_id.is_none() {
+                            animations::colors_from_reference(&reference)?;
+                        }
+                        Ok(reference.identity)
+                    })
             })
             .transpose()?;
         let palette = selection

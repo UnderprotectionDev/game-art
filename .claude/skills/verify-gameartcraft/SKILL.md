@@ -39,7 +39,7 @@ Put new journeys in `journeys/<area>.verify.ts`. Start from [`journeys/png-expor
 
 | Call | Use |
 | --- | --- |
-| `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` needs a Unix executable and fails before launch on Windows. On Unix it starts the e2e fake app-server; steer request `n` with `plan(n, mode, png)` and `release(n)` |
+| `launchApp({ codex })` | `codex: "offline"` (default) makes Codex unavailable. `"fake"` starts the e2e fake app-server, compiled to `codex.exe` with `bun` on Windows; steer request `n` with `plan(n, mode, png)` and `release(n)` |
 | `launchApp({ root })` with `scratchRoot()` | launch on prepared app data (`user-data/`) or on the root an earlier session kept with `close({ keepRoot: true })`; delete that root yourself |
 | `pickPath(path)` / `saveTo(path, button)` | answer the next native open / save dialog (and the replace prompt) |
 | `answerMessages(buttons)` / `dialogLog()` | press one button index per native message box, in order / read the messages shown |

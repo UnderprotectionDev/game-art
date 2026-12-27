@@ -15,8 +15,8 @@ import type { Page } from "@playwright/test";
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
@@ -75,8 +75,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(fakeBin);
+    await goOffline(page, fakeBin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

@@ -11,8 +11,8 @@ import examples from "../../../packages/contracts/tests/fixtures/palette-remap.j
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import {
+  goOffline,
   offlineCodexEnvironment,
-  watchProvider,
 } from "./offline-codex-environment";
 
 const editor = (page: Page) =>
@@ -61,8 +61,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
-    watchProvider(bin);
+    await goOffline(page, bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

@@ -519,7 +519,7 @@ export function PaletteEditor({
           <Input
             id="palette-name"
             value={values.name}
-            placeholder="Palette name"
+            placeholder="e.g. Forest"
             disabled={disabled}
             onChange={(event) => {
               if (editing) {

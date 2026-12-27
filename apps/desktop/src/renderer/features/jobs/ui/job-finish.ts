@@ -16,7 +16,9 @@ function noticeTitle(
     setAside
   );
   const total = job.slots.length;
-  const open = unapproved.length;
+  // A motion result has no approval to count, but it has just arrived.
+  const open =
+    job.request.motion === undefined ? unapproved.length : candidates.length;
   if (waiting.length > 0) {
     return `Generation paused · ${candidates.length} of ${total} ready`;
   }

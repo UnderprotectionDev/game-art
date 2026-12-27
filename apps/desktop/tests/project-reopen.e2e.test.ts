@@ -87,9 +87,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     await open.click();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
-      page
-        .getByTitle(toNamespacedPath(realpathSync(moved)), { exact: true })
-        .first()
+      page.getByTitle(realpathSync(moved), { exact: true }).first()
     ).toBeVisible();
     await page.reload();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();

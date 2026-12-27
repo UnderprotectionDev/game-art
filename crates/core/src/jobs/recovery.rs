@@ -74,11 +74,9 @@ fn reconcile_attempt(
     }
     let recovered = project_files::recover_candidate(
         &project.folder,
-        job.id,
+        job,
         slot_id,
         attempt,
-        job.reference_evidence(),
-        job.art_direction.as_ref(),
         &CancellationToken::new(),
     )
     .map_err(|_| JobError::ArtifactUnavailable)?;

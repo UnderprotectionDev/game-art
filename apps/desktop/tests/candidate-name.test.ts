@@ -145,4 +145,14 @@ describe("Job counts", () => {
     expect(ordinals(setAside)).toStrictEqual([3]);
     expect(ordinals(unapproved)).toStrictEqual([4]);
   });
+
+  it("leaves a motion result to its clip's review", () => {
+    const job = jobOf(1);
+    const { candidates, unapproved } = jobCounts(
+      { ...job, request: { ...job.request, motion: "walk" } },
+      new Set()
+    );
+    expect(ordinals(candidates)).toStrictEqual([1]);
+    expect(unapproved).toStrictEqual([]);
+  });
 });

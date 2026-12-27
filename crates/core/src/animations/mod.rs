@@ -1,0 +1,577 @@
+use crate::{
+    editing::constrain_colors,
+    generation::{ArtType, GenerationSettings, Grid, ResolvedReference, TargetSize},
+    jobs::JobError,
+    storage::project_files::{bounded_png_decoder, encode_preview},
+    styles::Palette,
+};
+use image::{DynamicImage, RgbaImage, imageops};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+mod head_core;
+
+const POSE_SIZE: u32 = 64;
+const FOREGROUND_ALPHA: u8 = 128;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Motion {
+    Walk,
+    Custom,
+    Clip(ClipOptions),
+    Replacement(ReplacementTarget),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipPreset {
+    Walk,
+    Custom,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipPlays {
+    #[default]
+    Loop,
+    Once,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipOptions {
+    pub preset: ClipPreset,
+    pub name: String,
+    pub frames: u8,
+    pub plays: ClipPlays,
+}
+
+impl ClipOptions {
+    pub(crate) fn valid(&self) -> bool {
+        !self.name.trim().is_empty()
+            && self.name.encode_utf16().count() <= 80
+            && matches!(self.frames, 4 | 6 | 8)
+    }
+}
+
+impl Motion {
+    pub(crate) const SETTINGS: GenerationSettings = GenerationSettings {
+        art_type: ArtType::PixelArt,
+        target_size: Some(TargetSize {
+            width: POSE_SIZE,
+            height: POSE_SIZE,
+        }),
+        grid: Grid::None,
+        transparent_background: true,
+    };
+
+    pub(crate) fn direction(&self) -> &'static str {
+        match self {
+            Self::Walk
+            | Self::Clip(ClipOptions {
+                preset: ClipPreset::Walk,
+                ..
+            }) => {
+                "Animate a walk in place. Reading order: left foot forward contact, passing with left leg planted, right foot forward contact, passing with right leg planted."
+            }
+            Self::Custom | Self::Clip(_) => {
+                "Animate the described motion in four successive phases in reading order. Keep any intended vertical or horizontal movement inside the cells."
+            }
+            Self::Replacement(_) => {
+                "Generate only the requested pose as one complete character on a square transparent canvas, with the logical scale and origin of a 64 by 64 animation cell. Preserve the reference character's identity, facing direction, palette and proportions. Use hard-edged pixels and transparent space around the entire silhouette. No sheet, extra poses, shadows or labels."
+            }
+        }
+    }
+
+    pub(crate) fn clip_options(&self) -> Option<&ClipOptions> {
+        match self {
+            Self::Clip(options) => Some(options),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap. Keep the attached character's identity, facing direction, palette, proportions and scale. Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell.";
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipPreviewInput {
+    pub project_id: Uuid,
+    pub job_id: Uuid,
+    pub result_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<ReplacementResult>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedClip {
+    pub job_id: Uuid,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plays: Option<ClipPlays>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacementTarget {
+    pub clip_job_id: Uuid,
+    pub clip_result_id: Uuid,
+    pub pose: usize,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacementResult {
+    pub job_id: Uuid,
+    pub result_id: Uuid,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReplacementChoice {
+    Generated,
+    FullHeadCore,
+    ScaledHeadCore,
+    PartialHeadCore,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ClipReviewAction {
+    SetKeyframe {
+        pose: usize,
+        selected: bool,
+    },
+    SetProblem {
+        pose: usize,
+        marked: bool,
+    },
+    ApplyReplacement {
+        result: ReplacementResult,
+        previous_result_id: Uuid,
+        choice: ReplacementChoice,
+        identity_approved: bool,
+        pose_approved: bool,
+    },
+    RejectReplacement {
+        result: ReplacementResult,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipReviewEditInput {
+    pub clip: ClipPreviewInput,
+    pub action: ClipReviewAction,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ApprovedReplacement {
+    pub result: ReplacementResult,
+    pub choice: ReplacementChoice,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ClipReviewState {
+    pub keyframes: [bool; 4],
+    /// Poses the user wants fixed. Absent from reviews saved before marks.
+    #[serde(default, skip_serializing_if = "no_problems")]
+    pub problems: [bool; 4],
+    #[serde(default)]
+    pub replacements: [Option<ApprovedReplacement>; 4],
+    #[serde(default)]
+    pub rejected: [Option<ReplacementResult>; 4],
+}
+
+impl ClipReviewState {
+    /// A clip nobody has reviewed yet keeps the keyframes its motion starts with.
+    pub(crate) fn new(clip: &ClipPreview) -> Self {
+        Self {
+            keyframes: clip.keyframes,
+            ..Self::default()
+        }
+    }
+}
+
+fn no_problems(problems: &[bool; 4]) -> bool {
+    !problems.contains(&true)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClipRendering {
+    BaselineOnly,
+    FixedRoot,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPose {
+    #[serde(skip)]
+    pub png: Vec<u8>,
+    pub ground_row: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPreview {
+    pub poses: [Option<ClipPose>; 4],
+    #[serde(skip)]
+    pub sheet: Vec<u8>,
+    pub reference_revision_id: Uuid,
+    pub palette_id: Option<Uuid>,
+    pub playback_cells: Vec<usize>,
+    pub plays: ClipPlays,
+    pub keyframes: [bool; 4],
+    pub problems: [bool; 4],
+    pub applied_results: [Option<ReplacementResult>; 4],
+    pub rejected_results: [Option<ReplacementResult>; 4],
+    pub replacement: Option<ReplacementPreview>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacementPreview {
+    pub pose: usize,
+    pub generated: ClipPose,
+    pub head_core: Option<HeadCorePreview>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeadCorePreview {
+    pub full: Option<ClipPose>,
+    pub scaled: Option<ClipPose>,
+    pub partial: Option<ClipPose>,
+}
+
+impl ReplacementPreview {
+    pub(crate) fn choose(self, choice: ReplacementChoice) -> Result<ClipPose, JobError> {
+        if choice == ReplacementChoice::Generated {
+            return Ok(self.generated);
+        }
+        let core = self.head_core.ok_or(JobError::InvalidRequest)?;
+        match choice {
+            ReplacementChoice::FullHeadCore => core.full,
+            ReplacementChoice::ScaledHeadCore => core.scaled,
+            ReplacementChoice::PartialHeadCore => core.partial,
+            ReplacementChoice::Generated => None,
+        }
+        .ok_or(JobError::InvalidRequest)
+    }
+}
+
+pub(crate) fn extract_clip(
+    sheet: &[u8],
+    reference: &ResolvedReference,
+    palette: Option<&Palette>,
+    motion: Motion,
+    rendering: ClipRendering,
+    cancellation: &CancellationToken,
+) -> Result<(ClipPreview, Option<Placement>), JobError> {
+    let sheet = decode(sheet)?;
+    let side = sheet.width();
+    if side != sheet.height() || side < POSE_SIZE * 2 || side % 2 != 0 {
+        return Err(JobError::ClipSheetInvalid);
+    }
+    let cell = side / 2;
+    let mut poses = Vec::with_capacity(4);
+    for (col, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let view = imageops::crop_imm(&sheet, col * cell, row * cell, cell, cell);
+        // Check the native boundary before resizing, which can erase a thin
+        // clipped edge.
+        let cell_image = view.to_image();
+        if bounds(&cell_image)?.is_none() {
+            if rendering == ClipRendering::BaselineOnly {
+                return Err(JobError::ClipSheetInvalid);
+            }
+            poses.push(None);
+            continue;
+        }
+        let pose = imageops::resize(
+            &cell_image,
+            POSE_SIZE,
+            POSE_SIZE,
+            imageops::FilterType::Nearest,
+        );
+        let placement = check_pose(&pose, rendering).ok_or(JobError::ClipSheetInvalid)?;
+        poses.push(Some((pose, placement)));
+    }
+    if poses.iter().flatten().count() < 3 {
+        return Err(JobError::ClipSheetInvalid);
+    }
+
+    let options = motion.clip_options();
+    let (playback_cells, plays) = match options {
+        Some(options) if !options.valid() => return Err(JobError::InvalidRequest),
+        Some(options) => (
+            match options.frames {
+                4 => vec![0, 1, 2, 3],
+                6 => vec![0, 0, 1, 2, 2, 3],
+                _ => vec![0, 0, 1, 1, 2, 2, 3, 3],
+            },
+            options.plays,
+        ),
+        None => (vec![0, 0, 1, 1, 2, 2, 3, 3], ClipPlays::Loop),
+    };
+    let walk =
+        motion == Motion::Walk || options.is_some_and(|options| options.preset == ClipPreset::Walk);
+    let alignment = walk.then(|| {
+        let mut valid = poses.iter().flatten().map(|(_, placement)| *placement);
+        let first = valid.next().expect("validated sheet has poses");
+        Placement {
+            root_column: first.root_column,
+            ground_row: valid.fold(first.ground_row, |ground, next| ground.max(next.ground_row)),
+        }
+    });
+
+    // The two contact poses carry a walk; other motions have no known keyframes.
+    let keyframes = [0, 1, 2, 3].map(|pose| walk && pose % 2 == 0 && poses[pose].is_some());
+
+    let palette_id = palette.map(|palette| palette.id);
+    let reference_palette;
+    let palette = match palette {
+        Some(palette) => palette,
+        None => {
+            reference_palette = colors_from_reference(reference)?;
+            &reference_palette
+        }
+    };
+    let poses = poses
+        .into_iter()
+        .map(|pose| {
+            pose.map(|(pixels, placement)| {
+                let target = alignment.unwrap_or(placement);
+                let pixels =
+                    align_pose(pixels, placement, target).ok_or(JobError::ClipSheetInvalid)?;
+                prepare_pose(pixels, target.ground_row, palette, cancellation)
+            })
+            .transpose()
+        })
+        .collect::<Result<Vec<_>, JobError>>()?;
+    Ok((
+        ClipPreview {
+            poses: poses.try_into().map_err(|_| JobError::ClipSheetInvalid)?,
+            sheet: encode_preview(DynamicImage::ImageRgba8(sheet))
+                .map_err(|_| JobError::ArtifactUnavailable)?,
+            reference_revision_id: reference.identity.revision_id,
+            palette_id,
+            playback_cells,
+            plays,
+            keyframes,
+            problems: [false; 4],
+            applied_results: [None; 4],
+            rejected_results: [None; 4],
+            replacement: None,
+        },
+        alignment,
+    ))
+}
+
+pub(crate) fn replacement_preview(
+    source: &[u8],
+    reference: &ResolvedReference,
+    palette: Option<&Palette>,
+    pose: usize,
+    alignment: Option<Placement>,
+    rendering: ClipRendering,
+    cancellation: &CancellationToken,
+) -> Result<ReplacementPreview, JobError> {
+    let image = decode(source)?;
+    if image.width() != image.height() || !bounds(&image).is_ok_and(|bounds| bounds.is_some()) {
+        return Err(JobError::ClipFrameInvalid);
+    }
+    let pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
+    let placement = check_pose(&pixels, rendering).ok_or(JobError::ClipFrameInvalid)?;
+    let target = alignment.unwrap_or(placement);
+    let pixels = align_pose(pixels, placement, target).ok_or(JobError::ClipFrameInvalid)?;
+    let ground = target.ground_row;
+    let reference_palette;
+    let palette = match palette {
+        Some(palette) => palette,
+        None => {
+            reference_palette = colors_from_reference(reference)?;
+            &reference_palette
+        }
+    };
+    let pixels = constrain_colors(DynamicImage::ImageRgba8(pixels), palette, cancellation)
+        .map_err(|_| JobError::ArtifactUnavailable)?
+        .into_rgba8();
+    let head_core = if alignment.is_some() {
+        head_core::preview(&pixels, reference, palette, ground, cancellation)?
+    } else {
+        None
+    };
+    Ok(ReplacementPreview {
+        pose,
+        generated: encode_pose(DynamicImage::ImageRgba8(pixels), ground)?,
+        head_core,
+    })
+}
+
+fn prepare_pose(
+    pixels: RgbaImage,
+    ground_row: u32,
+    palette: &Palette,
+    cancellation: &CancellationToken,
+) -> Result<ClipPose, JobError> {
+    let image = constrain_colors(DynamicImage::ImageRgba8(pixels), palette, cancellation)
+        .map_err(|_| JobError::ArtifactUnavailable)?;
+    encode_pose(image, ground_row)
+}
+
+fn encode_pose(image: DynamicImage, ground_row: u32) -> Result<ClipPose, JobError> {
+    Ok(ClipPose {
+        png: encode_preview(image).map_err(|_| JobError::ArtifactUnavailable)?,
+        ground_row,
+    })
+}
+fn decode(bytes: &[u8]) -> Result<RgbaImage, JobError> {
+    let decoder = bounded_png_decoder(bytes).map_err(|_| JobError::ArtifactUnavailable)?;
+    DynamicImage::from_decoder(decoder)
+        .map(|image| image.into_rgba8())
+        .map_err(|_| JobError::ArtifactUnavailable)
+}
+
+fn bounds(image: &RgbaImage) -> Result<Option<(u32, u32)>, JobError> {
+    let mut rows = None;
+    for (x, y, pixel) in image.enumerate_pixels() {
+        if pixel[3] < FOREGROUND_ALPHA {
+            continue;
+        }
+        if x == 0 || y == 0 || x + 1 == image.width() || y + 1 == image.height() {
+            return Err(JobError::ClipSheetInvalid);
+        }
+        rows = Some((rows.map_or(y, |(top, _)| top), y));
+    }
+    Ok(rows)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    root_column: u32,
+    ground_row: u32,
+}
+
+fn check_pose(image: &RgbaImage, rendering: ClipRendering) -> Option<Placement> {
+    let (top, ground_row) = bounds(image).ok()??;
+    if rendering == ClipRendering::BaselineOnly {
+        return Some(Placement {
+            root_column: 0,
+            ground_row,
+        });
+    }
+    if has_separate_silhouettes(image) {
+        return None;
+    }
+    // Use the middle of the torso band so a leading foot does not drag the
+    // horizontal root with it.
+    let height = ground_row - top;
+    let middle = (top + height * 3 / 8)..=(top + height * 5 / 8);
+    let mut columns = image.enumerate_pixels().filter_map(|(x, y, pixel)| {
+        (middle.contains(&y) && pixel[3] >= FOREGROUND_ALPHA).then_some(x)
+    });
+    let first = columns.next()?;
+    let (left, right) = columns.fold((first, first), |(left, right), x| {
+        (left.min(x), right.max(x))
+    });
+    Some(Placement {
+        root_column: u32::midpoint(left, right),
+        ground_row,
+    })
+}
+
+fn has_separate_silhouettes(image: &RgbaImage) -> bool {
+    let side = POSE_SIZE as usize;
+    let mut visible: Vec<_> = image
+        .pixels()
+        .map(|pixel| pixel[3] >= FOREGROUND_ALPHA)
+        .collect();
+    let mut largest = 0;
+    let mut second = 0;
+    let mut connected = Vec::new();
+    for start in 0..visible.len() {
+        if !std::mem::take(&mut visible[start]) {
+            continue;
+        }
+        connected.push(start);
+        let mut size = 0;
+        while let Some(index) = connected.pop() {
+            size += 1;
+            let (x, y) = (index % side, index / side);
+            // Boundary validation guarantees foreground cannot touch an edge.
+            for row in y - 1..=y + 1 {
+                for col in x - 1..=x + 1 {
+                    let neighbor = row * side + col;
+                    if std::mem::take(&mut visible[neighbor]) {
+                        connected.push(neighbor);
+                    }
+                }
+            }
+        }
+        if size > largest {
+            second = largest;
+            largest = size;
+        } else {
+            second = second.max(size);
+        }
+    }
+    // Ignore detached detail. Two substantial disconnected silhouettes are
+    // ambiguous even when both fit within the cell.
+    second >= 24 && second * 3 >= largest
+}
+
+fn align_pose(pixels: RgbaImage, from: Placement, to: Placement) -> Option<RgbaImage> {
+    let dx = i64::from(to.root_column) - i64::from(from.root_column);
+    let dy = i64::from(to.ground_row) - i64::from(from.ground_row);
+    if dx == 0 && dy == 0 {
+        return Some(pixels);
+    }
+    let interior = 1..i64::from(POSE_SIZE - 1);
+    if pixels.enumerate_pixels().any(|(x, y, pixel)| {
+        pixel[3] >= FOREGROUND_ALPHA
+            && (!interior.contains(&(i64::from(x) + dx))
+                || !interior.contains(&(i64::from(y) + dy)))
+    }) {
+        return None;
+    }
+    let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
+    imageops::replace(&mut aligned, &pixels, dx, dy);
+    Some(aligned)
+}
+
+pub(crate) fn colors_from_reference(reference: &ResolvedReference) -> Result<Palette, JobError> {
+    let image = decode(&reference.bytes)?;
+    let mut colors = BTreeSet::new();
+    for pixel in image.pixels().filter(|pixel| pixel[3] >= FOREGROUND_ALPHA) {
+        colors.insert([pixel[0], pixel[1], pixel[2]]);
+        if colors.len() > 256 {
+            return Err(JobError::ClipPaletteRequired);
+        }
+    }
+    if colors.is_empty() {
+        return Err(JobError::ClipPaletteRequired);
+    }
+    Ok(Palette {
+        id: reference.identity.revision_id,
+        name: "Approved Revision".into(),
+        colors: colors
+            .into_iter()
+            .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+            .collect(),
+    })
+}

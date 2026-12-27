@@ -71,6 +71,8 @@ pub enum DamageReason {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GenerationRecordEntry {
     pub result_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<crate::animations::SavedClip>,
     pub source_id: Uuid,
     pub image_path: PathBuf,
     pub record_path: PathBuf,
@@ -176,6 +178,7 @@ pub(crate) struct OwnedProject {
     // A token check alone cannot order cancellation against the publishing rename.
     publication: std::sync::Mutex<()>,
     pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) clip_review: std::sync::Mutex<()>,
     pub(crate) style_writes: std::sync::Mutex<()>,
     pub(crate) export_receipts: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
@@ -499,6 +502,7 @@ impl Projects {
             _ownership: ownership,
             cancellation: CancellationToken::new(),
             publication: std::sync::Mutex::new(()),
+            clip_review: std::sync::Mutex::new(()),
             approval: std::sync::Mutex::new(()),
             style_writes: std::sync::Mutex::new(()),
             export_receipts: std::sync::Mutex::new(()),

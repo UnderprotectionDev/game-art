@@ -2018,9 +2018,16 @@ pub fn write_export_png(
 
 pub enum GodotTask {
     Target(ProjectAssetsInput),
-    SaveTarget(ProjectAssetsInput, PathBuf),
+    InspectTarget(exports::InspectGodotTargetInput, Option<PathBuf>),
+    SaveTarget(exports::SaveGodotTargetInput, PathBuf),
     Plan(exports::WritePngInput),
     Deliver(exports::DeliverToGodotInput),
+    Clip(exports::GodotClipInput),
+    StartClip(exports::StartGodotClipInput),
+    AdvanceClip(exports::GodotDeliveryInput),
+    ReturnClip(exports::GodotDeliveryInput),
+    CheckClip(exports::RecordGodotCheckInput),
+    ClipPath(exports::GodotDeliveryInput),
 }
 
 impl Task for GodotTask {
@@ -2029,16 +2036,28 @@ impl Task for GodotTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         let project_id = match self {
-            Self::Target(input) | Self::SaveTarget(input, _) => input.project_id,
+            Self::Target(input) => input.project_id,
+            Self::InspectTarget(input, _) => input.project_id,
+            Self::SaveTarget(input, _) => input.project_id,
             Self::Plan(input) => input.project_id,
             Self::Deliver(input) => input.project_id,
+            Self::Clip(input) => input.project_id,
+            Self::StartClip(input) => input.project_id,
+            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::ClipPath(input) => {
+                input.project_id
+            }
+            Self::CheckClip(input) => input.project_id,
         };
         let godot = with_projects(|projects| exports::prepare_godot(projects, project_id))?;
+        let clips = godot.as_ref().map_err(|error| (*error).into());
         match self {
             Self::Target(_) => serde_json::to_string(&godot.and_then(|godot| godot.target())),
-            Self::SaveTarget(_, root) => {
-                serde_json::to_string(&godot.and_then(|godot| godot.save_target(root)))
-            }
+            Self::InspectTarget(input, picked) => serde_json::to_string(
+                &godot.and_then(|godot| godot.inspect(input.folder, picked.as_deref())),
+            ),
+            Self::SaveTarget(input, picked) => serde_json::to_string(
+                &godot.and_then(|godot| godot.save_picked(picked, input.folder)),
+            ),
             Self::Plan(input) => serde_json::to_string(
                 &godot
                     .map_err(exports::GodotDeliveryError::from)
@@ -2048,6 +2067,24 @@ impl Task for GodotTask {
                 &godot
                     .map_err(exports::GodotDeliveryError::from)
                     .and_then(|godot| godot.deliver(input.revision_id, input.replaces_export_id)),
+            ),
+            Self::Clip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.clip(input.asset_id, input.revision_id)),
+            ),
+            Self::StartClip(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.start_clip(input)))
+            }
+            Self::AdvanceClip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.advance_clip(input.delivery_id)),
+            ),
+            Self::ReturnClip(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.return_clip(input.delivery_id)))
+            }
+            Self::CheckClip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.record_clip_check(input.delivery_id, input.results)),
+            ),
+            Self::ClipPath(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.clip_delivery_path(input.delivery_id)),
             ),
         }
         .map_err(|_| Error::from_reason("Godot delivery encoding failed"))
@@ -2070,6 +2107,14 @@ pub fn get_godot_target(input: String) -> Result<AsyncTask<GodotTask>> {
 }
 
 #[napi]
+pub fn inspect_godot_target(input: String, picked: Option<String>) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::InspectTarget(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+        picked.map(PathBuf::from),
+    )))
+}
+
+#[napi]
 pub fn save_godot_target(input: String, root: String) -> Result<AsyncTask<GodotTask>> {
     Ok(AsyncTask::new(GodotTask::SaveTarget(
         serde_json::from_str(&input).map_err(godot_input_error)?,
@@ -2087,6 +2132,48 @@ pub fn plan_godot_delivery(input: String) -> Result<AsyncTask<GodotTask>> {
 #[napi]
 pub fn deliver_to_godot(input: String) -> Result<AsyncTask<GodotTask>> {
     Ok(AsyncTask::new(GodotTask::Deliver(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Clip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn start_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::StartClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn advance_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::AdvanceClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn return_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ReturnClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn record_godot_check(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::CheckClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_delivery_path(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ClipPath(
         serde_json::from_str(&input).map_err(godot_input_error)?,
     )))
 }

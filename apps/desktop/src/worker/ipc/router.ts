@@ -74,6 +74,15 @@ import type {
   InspectPngResult,
   DeliverToGodotInput,
   GodotTargetResult,
+  GodotTargetInspectionResult,
+  GodotClipDeliveryResult,
+  GodotClipInput,
+  GodotClipResult,
+  GodotDeliveryInput,
+  InspectGodotTargetInput,
+  RecordGodotCheckInput,
+  SaveGodotTargetInput,
+  StartGodotClipInput,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
   WritePngRequest,
@@ -274,7 +283,25 @@ export function createRouter(
       input: ExportReceiptInput
     ) => Promise<ReopenWrittenPngResult>;
     godotTarget: (input: ProjectAssetsInput) => Promise<GodotTargetResult>;
-    saveGodotTarget: (input: ProjectAssetsInput) => Promise<GodotTargetResult>;
+    inspectGodotTarget: (
+      input: InspectGodotTargetInput
+    ) => Promise<GodotTargetInspectionResult>;
+    saveGodotTarget: (
+      input: SaveGodotTargetInput
+    ) => Promise<GodotTargetResult>;
+    godotClip: (input: GodotClipInput) => Promise<GodotClipResult>;
+    startGodotClip: (
+      input: StartGodotClipInput
+    ) => Promise<GodotClipDeliveryResult>;
+    advanceGodotClip: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipDeliveryResult>;
+    returnGodotClip: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipDeliveryResult>;
+    recordGodotCheck: (
+      input: RecordGodotCheckInput
+    ) => Promise<GodotClipDeliveryResult>;
     planGodotDelivery: (
       input: WritePngInput
     ) => Promise<GodotDeliveryPlanResult>;
@@ -379,6 +406,58 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      inspectGodotTarget: os.exports.inspectGodotTarget.handler(
+        async ({ input, errors }) => {
+          const result = await exports.inspectGodotTarget(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotClip: os.exports.godotClip.handler(async ({ input, errors }) => {
+        const result = await exports.godotClip(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      startGodotClip: os.exports.startGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.startGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      advanceGodotClip: os.exports.advanceGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.advanceGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      returnGodotClip: os.exports.returnGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.returnGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      recordGodotCheck: os.exports.recordGodotCheck.handler(
+        async ({ input, errors }) => {
+          const result = await exports.recordGodotCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       saveGodotTarget: os.exports.saveGodotTarget.handler(
         async ({ input, errors }) => {
           const result = await exports.saveGodotTarget(input);

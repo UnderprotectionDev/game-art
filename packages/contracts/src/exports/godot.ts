@@ -211,6 +211,9 @@ export const godotDeliveryResultSchema = z.union([
   z.strictObject({ Ok: writtenPngSchema }),
   z.strictObject({ Err: godotDeliveryErrorSchema }),
 ]);
+export type GodotTargetInspectionResult = z.infer<
+  typeof godotTargetInspectionResultSchema
+>;
 export type GodotTargetResult = z.infer<typeof godotTargetResultSchema>;
 export type GodotDeliveryPlanResult = z.infer<
   typeof godotDeliveryPlanResultSchema

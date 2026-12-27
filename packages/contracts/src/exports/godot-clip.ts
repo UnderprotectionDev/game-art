@@ -218,6 +218,20 @@ export const godotClipDeliveryResultSchema = z.union([
   clipErrorResult,
 ]);
 
+/** Main asks the worker for the file to show; the renderer never sees it. */
+export const godotDeliveryPathRequestSchema = z.strictObject({
+  type: z.literal("godot:delivery-path"),
+  input: godotDeliveryInputSchema,
+});
+export const godotDeliveryPathResultSchema = z.union([
+  z.strictObject({ Ok: z.string().min(1).nullable() }),
+  clipErrorResult,
+]);
+export type GodotClipResult = z.infer<typeof godotClipResultSchema>;
+export type GodotClipDeliveryResult = z.infer<
+  typeof godotClipDeliveryResultSchema
+>;
+
 export const godotClipContract = {
   /** What is at the clip's Godot path, and what a delivery would write. */
   godotClip: oc

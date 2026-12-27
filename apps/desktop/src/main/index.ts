@@ -148,6 +148,7 @@ const start = async () => {
     worker.currentFolder,
     createExportDestinationChooser(window, worker),
     async (input) => await worker.getExportReceipt(input),
+    async (input) => await worker.getGodotDeliveryPath(input),
     desktopState,
     createJobNotifier({
       focused: () => window.isDestroyed() || window.isFocused(),

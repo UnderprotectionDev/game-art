@@ -12,4 +12,5 @@ mod track;
 pub use model::*;
 pub use session::ClipEditor;
 pub(crate) use session::{ClipSessions, WorkingEdit};
+pub(crate) use sprite_sheet::ApprovedSheet;
 pub(crate) use state::{ClipState, Replacements};

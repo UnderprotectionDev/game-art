@@ -1,21 +1,27 @@
 use super::{
-    model::{ClipError, ClipTrack},
+    catalog::Catalog,
+    model::{ClipError, ClipRevisionId, ClipTarget, ClipTrack},
     picture::Pictures,
+    session::{read_poses, revision_id},
     state::ClipState,
+    track::track,
 };
 use crate::{
     animations::{clip_display_name, decode},
     exports::file_name::{ascii_stem, reserved_stem},
+    projects::OwnedProject,
+    storage::project_files,
 };
 use image::{
     GenericImage, ImageEncoder, ImageFormat, RgbaImage, codecs::png::PngEncoder, imageops,
 };
 use std::collections::HashSet;
+use uuid::Uuid;
 
 // Packing and verification each hold a full RGBA raster.
 const MAX_RASTER_BYTES: u64 = 64 * 1024 * 1024;
 
-pub(super) fn file_name(character: &str, clip: &str) -> String {
+fn file_name(character: &str, clip: &str) -> String {
     let stem = [
         ascii_stem(character, '_', 40),
         ascii_stem(clip_display_name(clip), '_', 40),
@@ -32,14 +38,97 @@ pub(super) fn file_name(character: &str, clip: &str) -> String {
     format!("{stem}.png")
 }
 
-pub(super) struct Raster {
-    pub(super) pixels: RgbaImage,
+/// One approved Revision as its sprite sheet, checked by decoding it again.
+pub(crate) struct ApprovedSheet {
+    /// The clip's name as the user reads it.
+    pub(crate) name: String,
+    pub(crate) file_name: String,
+    pub(crate) revision: ClipRevisionId,
+    /// Oldest first.
+    pub(super) revisions: Vec<ClipRevisionId>,
+    pub(super) reference_revision_id: Uuid,
+    pub(crate) track: ClipTrack,
+    pub(crate) raster: Raster,
+    pub(crate) png: Vec<u8>,
+}
+
+impl ApprovedSheet {
+    /// Packs `wanted`, or the active Revision.
+    pub(crate) fn pack(
+        project: &OwnedProject,
+        asset_id: Uuid,
+        wanted: Option<Uuid>,
+    ) -> Result<Self, ClipError> {
+        let folder = &project.project.folder;
+        let check_open = || {
+            if project.cancellation.is_cancelled() {
+                Err(ClipError::ProjectRequired)
+            } else {
+                Ok(())
+            }
+        };
+        let catalog = Catalog::read(folder)?;
+        let clip = catalog
+            .find(ClipTarget::Asset { asset_id })?
+            .ok_or(ClipError::ClipUnavailable)?;
+        let revision = match wanted {
+            None => &clip.active,
+            Some(id) => clip
+                .revisions()
+                .find(|revision| revision.revision_id == id)
+                .ok_or(ClipError::ClipUnavailable)?,
+        };
+        let poses = project_files::read_revision_pictures(folder, revision)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        let pictures = read_poses(poses)?;
+        let track = track(&revision.state, &pictures, Some(revision_id(revision)));
+        let raster = Raster::pack(&revision.state, &pictures, &track, check_open)?;
+        check_open()?;
+        let png = raster.encode()?;
+        check_open()?;
+        raster.verify(&png)?;
+        check_open()?;
+        let reference_revision_id = revision.origin.reference_revision_id;
+        let character = character_name(project, reference_revision_id);
+        Ok(Self {
+            name: clip_display_name(&revision.name).to_owned(),
+            file_name: file_name(character.as_deref().unwrap_or_default(), &revision.name),
+            revision: revision_id(revision),
+            revisions: clip.revisions().map(revision_id).collect(),
+            reference_revision_id,
+            track,
+            raster,
+            png,
+        })
+    }
+}
+
+fn character_name(project: &OwnedProject, reference_revision_id: Uuid) -> Option<String> {
+    project
+        .known_approvals
+        .read(&project.project.folder, &project.cancellation)
+        .inspect_err(|error| {
+            tracing::warn!(project_id = %project.project.id, %reference_revision_id, ?error, "Character name read failed; the sprite sheet is named after the clip");
+        })
+        .ok()?
+        .into_iter()
+        .find(|entry| {
+            entry
+                .approved_revision
+                .as_ref()
+                .is_some_and(|revision| revision.revision_id == reference_revision_id)
+        })?
+        .asset_name
+}
+
+pub(crate) struct Raster {
+    pub(crate) pixels: RgbaImage,
     pub(super) colours: u32,
-    pub(super) hard_edges: bool,
+    pub(crate) hard_edges: bool,
 }
 
 impl Raster {
-    pub(super) fn pack(
+    fn pack(
         state: &ClipState,
         pictures: &Pictures,
         track: &ClipTrack,
@@ -94,7 +183,7 @@ impl Raster {
         })
     }
 
-    pub(super) fn encode(&self) -> Result<Vec<u8>, ClipError> {
+    fn encode(&self) -> Result<Vec<u8>, ClipError> {
         let mut png = Vec::new();
         PngEncoder::new(&mut png)
             .write_image(
@@ -107,7 +196,7 @@ impl Raster {
         Ok(png)
     }
 
-    pub(super) fn verify(&self, png: &[u8]) -> Result<(), ClipError> {
+    fn verify(&self, png: &[u8]) -> Result<(), ClipError> {
         let matches = image::load_from_memory_with_format(png, ImageFormat::Png)
             .is_ok_and(|decoded| decoded.into_rgba8() == self.pixels);
         if matches {

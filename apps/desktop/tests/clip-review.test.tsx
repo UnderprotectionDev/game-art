@@ -728,7 +728,7 @@ describe("Ways into the clip editor", () => {
     const openClip = vi.fn<(target: ClipTarget) => void>();
     const asset: ClipAsset = {
       assetId: "a08a08a0-6666-4666-8666-666666666666",
-      name: "Walk",
+      name: "Knight march",
       origin: {
         jobId: clipJob,
         resultId: clipResult,
@@ -762,6 +762,7 @@ describe("Ways into the clip editor", () => {
       /^A-.*\/R1 · 8 frames · 640 ms · edited since$/u
     );
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByText("Knight march")).toBeTruthy();
     expect(within(list).getByRole("alert").textContent).toMatch(
       /^1 approved clip can’t be read/u
     );

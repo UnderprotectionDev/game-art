@@ -116,7 +116,7 @@ function ClipRows({
         {saved.map(({ resultId, title, asset }) => (
           <ClipRow
             key={resultId}
-            title={title}
+            title={asset?.name ?? title}
             asset={asset}
             review={() => {
               review(resultId);

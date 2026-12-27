@@ -112,12 +112,13 @@ export function changeSummary(changes: readonly ClipChange[], unitMs: number) {
     .join(" · ");
 }
 
+/** Short enough for the change bar at the smallest window. */
 export function failureReason(
   reason: NonNullable<ClipDocument["unsaved"]>["reason"]
 ) {
   return reason === "DISK_FULL"
     ? "the disk is full"
-    : "the project folder can’t be written";
+    : "the folder can’t be written";
 }
 
 /** The changes that did reach the disk. */

@@ -354,6 +354,15 @@ function OpenWorkspace({
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const { data: animations } = useQuery({
+    ...clipListQuery(orpc.clips, openProject.id),
+    enabled: view === "library",
+    select: ({ clips }) =>
+      clips.map(({ name, origin }) => ({
+        name,
+        revisionId: origin.referenceRevisionId,
+      })),
+  });
   const [renaming, setRenaming] = useState<RenameTarget>();
   const online = useOnline();
   // The palette an editor asked for, and the view that editor is in.
@@ -689,6 +698,7 @@ function OpenWorkspace({
           onJobs={() => {
             onNavigate("jobs");
           }}
+          animations={animations}
           detailActions={{
             exports: orpc.exports,
             editing: orpc.editing,

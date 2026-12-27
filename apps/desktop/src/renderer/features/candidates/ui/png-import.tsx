@@ -32,6 +32,7 @@ export function PngImport({
   showFolder,
   exportInspection,
   detailActions,
+  animations,
   onGenerate,
   onJobs,
   library,
@@ -264,6 +265,7 @@ export function PngImport({
       renderCandidateApproval={renderCandidateApproval}
       exportInspection={exportInspection}
       detailActions={detailActions}
+      animations={animations}
       onGenerate={onGenerate}
       onJobs={onJobs}
       showFolder={showFolder}

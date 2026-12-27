@@ -19,12 +19,12 @@ export interface Candidate {
   retry: () => void;
 }
 
-/** What the user would edit, and whether it was approved before. */
+/** What the user would edit. Only an approved clip tells its edit apart. */
 export function clipState({ base, changes }: OpenedClip["document"]) {
-  const approved =
-    base.revision === null
-      ? "not approved"
-      : `R${base.revision.number} approved`;
+  if (base.revision === null) {
+    return "not approved";
+  }
+  const approved = `R${base.revision.number} approved`;
   return changes.length === 0 ? approved : `${approved}, edited`;
 }
 
@@ -34,8 +34,6 @@ function openCandidate(
   target: ClipTarget,
   { document, pictures }: OpenedClip
 ): OpenCandidate {
-  const touched =
-    document.base.revision !== null || document.changes.length > 0;
   return {
     id,
     target,
@@ -43,7 +41,7 @@ function openCandidate(
     side: {
       id,
       name,
-      detail: `${trackFacts(document.edit)}${touched ? ` · ${clipState(document)}` : ""}`,
+      detail: `${trackFacts(document.edit)}${document.base.revision === null ? "" : ` · ${clipState(document)}`}`,
       track: document.edit,
       pictures,
     },

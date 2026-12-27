@@ -3,7 +3,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
-import { Repeat2 } from "lucide-react";
+import { Repeat } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -41,7 +41,7 @@ function RepeatChoice() {
       }}
     >
       <ToggleGroupItem value="loop">
-        <Repeat2 aria-hidden="true" />
+        <Repeat aria-hidden="true" />
         Repeat
       </ToggleGroupItem>
       <ToggleGroupItem value="once">Once</ToggleGroupItem>

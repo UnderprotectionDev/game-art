@@ -336,6 +336,31 @@ describe("Sprite sheet", () => {
     });
   });
 
+  it("keeps the ground line on the pivot when a jump makes the cells taller", async () => {
+    const clip = paperSheet();
+    mount(clip, {
+      // oxlint-disable-next-line require-await -- The client answers with a promise.
+      spriteSheet: async (input) => {
+        const sheet = clip.spriteSheet(input);
+        // 14 rows above the picture: the ground line moves down with them.
+        const track = {
+          ...sheet.track,
+          canvas: { width: 96, height: 110 },
+          root: { x: 48, y: 104 },
+        };
+        return { ...sheet, track, height: 110 };
+      },
+    });
+    await screen.findByRole("heading", { name: "The PNG" });
+    const lines = surface().querySelectorAll<HTMLElement>(".sheet-ground-line");
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(Number(line.style.top.replace("%", ""))).toBeCloseTo(
+        (104 / 110) * 100
+      );
+    }
+  });
+
   it("changes the ground behind the cell", async () => {
     const user = userEvent.setup();
     await openSheet();

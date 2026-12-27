@@ -106,7 +106,7 @@ function RevisionSelect({
       <b>
         {names.asset}/R{revision.number}
       </b>
-      {revision === active && <span>active</span>}
+      {revision === active && <span> active</span>}
     </span>
   );
   const selected = revisions.find(({ revisionId }) => revisionId === value);

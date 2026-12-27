@@ -11,11 +11,7 @@ const grounds = [
     "Clear areas",
     "The checker shows where the PNG is see-through. It is not in the file.",
   ],
-  [
-    "dark",
-    "Dark ground",
-    "Look for a pale edge around the character and what it holds.",
-  ],
+  ["dark", "Dark ground", "Look for a pale edge around the character."],
   [
     "light",
     "Light ground",

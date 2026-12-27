@@ -6,6 +6,10 @@ import type { ClipPictures } from "./clip-painter";
 /** Whether a canvas pixel is covered; nothing outside the canvas is. */
 export type Mask = (x: number, y: number) => boolean;
 
+/** The core counts a pixel from this alpha on as part of the body. Generated
+ * pictures have far fainter ones that no eye sees. */
+const opaqueFrom = 128;
+
 /** Which canvas pixels a picture covers when it is placed at `position`. */
 export function silhouette(
   image: HTMLImageElement,
@@ -22,7 +26,7 @@ export function silhouette(
     y >= 0 &&
     x < width &&
     y < height &&
-    (data?.[(y * width + x) * 4 + 3] ?? 0) > 0;
+    (data?.[(y * width + x) * 4 + 3] ?? 0) >= opaqueFrom;
 }
 
 function onEdge(mask: Mask, x: number, y: number) {

@@ -28,7 +28,7 @@ function CellBox({
   children: ReactNode;
 }) {
   const { sheet } = useSheet();
-  const { canvas, groundY, root } = sheet.track;
+  const { canvas, root } = sheet.track;
   return (
     <div
       className="clip-canvas sheet-cell"
@@ -38,7 +38,7 @@ function CellBox({
       {children}
       <span
         className="sheet-ground-line"
-        style={{ top: share(groundY, canvas.height) }}
+        style={{ top: share(root.y, canvas.height) }}
       />
       <span
         className="sheet-pivot"

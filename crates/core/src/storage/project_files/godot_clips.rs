@@ -2,12 +2,12 @@
 //! of every file a delivery writes or replaces.
 use super::{
     MAX_JSON_BYTES, MAX_PNG_BYTES,
-    library_notes::{directory, write_note},
+    library_notes::{directory, write_note, write_note_by},
     png_hash, read_bounded, sync_directory,
 };
 use crate::{
     animations::clip_editor::Point,
-    exports::{GodotClipDelivery, GodotClipFailure},
+    exports::{GodotClipDelivery, GodotClipFailure, GodotClipFrame},
     projects::OwnedProject,
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,8 @@ const SCHEMA_VERSION: u32 = 1;
 pub(crate) struct GodotClipBytes {
     pub(crate) before: Option<String>,
     pub(crate) after: String,
+    /// We put a file there that did not read back as `after`.
+    pub(crate) unconfirmed: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -45,7 +47,19 @@ pub(crate) struct GodotClipRecord {
     pub(crate) anchor: Point,
     pub(crate) picture: GodotClipBytes,
     pub(crate) animation: GodotClipBytes,
+    /// The delivered frames with the durations of their Revision. The delivery
+    /// may hold others that were kept from Godot.
+    pub(crate) approved: Vec<GodotClipFrame>,
     pub(crate) delivery: GodotClipDelivery,
+}
+
+/// Whether closing the Project may still refuse a record.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecordOf {
+    /// Nothing in the Godot project changed, so a closed Project refuses it.
+    Plan,
+    /// A file was published. Its record follows under the lease still held.
+    Publication,
 }
 
 impl GodotClipRecord {
@@ -55,6 +69,7 @@ impl GodotClipRecord {
         root: PathBuf,
         anchor: Point,
         [picture, animation]: [GodotClipBytes; 2],
+        approved: Vec<GodotClipFrame>,
         delivery: GodotClipDelivery,
     ) -> Self {
         Self {
@@ -66,6 +81,7 @@ impl GodotClipRecord {
             anchor,
             picture,
             animation,
+            approved,
             delivery,
         }
     }
@@ -135,12 +151,17 @@ pub(crate) fn read_godot_clips(
 pub(crate) fn save_godot_clip(
     project: &OwnedProject,
     record: &GodotClipRecord,
+    of: RecordOf,
 ) -> Result<(), GodotClipFailure> {
     let directory = directory(&project.project.folder, DIRECTORY, true)
         .and_then(|directory| directory.ok_or_else(|| io::ErrorKind::NotFound.into()))
         .map_err(unreadable)?;
-    write_note(project, &directory, record.delivery.delivery_id, record)
-        .map_err(|_| GodotClipFailure::HistoryUnreadable)?;
+    let id = record.delivery.delivery_id;
+    match of {
+        RecordOf::Plan => write_note(project, &directory, id, record),
+        RecordOf::Publication => write_note_by(&directory, id, record, |rename| rename()),
+    }
+    .map_err(|_| GodotClipFailure::HistoryUnreadable)?;
     sync_directory(&directory).map_err(unreadable)
 }
 

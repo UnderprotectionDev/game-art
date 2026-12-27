@@ -9,11 +9,12 @@ use gameartcraft_core::{
     },
     exports::{
         self, GodotCheckResult, GodotCheckResults, GodotClipDelivery, GodotClipDisk,
-        GodotClipEditedTiming, GodotClipError, GodotClipFailure, GodotClipFileOnDisk,
-        GodotClipFileState, GodotClipFrame, GodotClipInput, GodotClipStatus, GodotClipTiming,
-        GodotClipView, GodotDeliveryInput, GodotExports, GodotFolder, GodotTargetCheck,
-        GodotTargetError, GodotTargetInspection, InspectGodotTargetInput, RecordGodotCheckInput,
-        SaveGodotTargetInput, StartGodotClipInput,
+        GodotClipEditedTiming, GodotClipError, GodotClipFailure, GodotClipFileBefore,
+        GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame, GodotClipInput, GodotClipOpenFile,
+        GodotClipScenes, GodotClipStatus, GodotClipTiming, GodotClipView, GodotDeliveryInput,
+        GodotExports, GodotFolder, GodotTargetCheck, GodotTargetError, GodotTargetInspection,
+        GodotWorkingFiles, InspectGodotTargetInput, RecordGodotCheckInput, SaveGodotTargetInput,
+        StartGodotClipInput,
     },
     library::{Library, RenameAssetInput},
 };
@@ -143,11 +144,22 @@ impl Game {
         replaces: Option<Uuid>,
         timing: GodotClipTiming,
     ) -> Result<GodotClipDelivery, GodotClipError> {
+        self.start_seen(&self.view(walk).seen, walk, replaces, timing)
+    }
+
+    fn start_seen(
+        &self,
+        seen: &str,
+        walk: Walk,
+        replaces: Option<Uuid>,
+        timing: GodotClipTiming,
+    ) -> Result<GodotClipDelivery, GodotClipError> {
         self.godot().start_clip(&StartGodotClipInput {
             project_id: self.studio.project_id,
             asset_id: walk.asset_id,
             revision_id: walk.revision_id,
             replaces,
+            seen: seen.into(),
             timing,
         })
     }
@@ -235,6 +247,36 @@ fn states(delivery: &GodotClipDelivery) -> [GodotClipFileState; 2] {
     [delivery.picture.state, delivery.animation.state]
 }
 
+fn before(delivery: &GodotClipDelivery) -> [GodotClipFileBefore; 2] {
+    [delivery.picture.before, delivery.animation.before]
+}
+
+/// The disk of a delivery whose files are still as we wrote them.
+fn delivered_disk(delivery_id: Uuid) -> GodotClipDisk {
+    GodotClipDisk::Delivered {
+        delivery_id,
+        timing: None,
+    }
+}
+
+fn open_disk(
+    delivery: &GodotClipDelivery,
+    [picture, animation]: [GodotClipOpenFile; 2],
+) -> GodotClipDisk {
+    GodotClipDisk::Open {
+        delivery_id: delivery.delivery_id,
+        picture,
+        animation,
+    }
+}
+
+fn found(names: &[&str]) -> GodotClipScenes {
+    GodotClipScenes {
+        names: names.iter().map(|name| (*name).to_owned()).collect(),
+        complete: true,
+    }
+}
+
 fn frames(frames: &[(u32, u32)]) -> Vec<GodotClipFrame> {
     frames
         .iter()
@@ -280,7 +322,8 @@ fn a_walk_arrives_as_its_sheet_and_the_exact_sprite_frames() {
     assert_eq!(view.picture.res_path, "res://gameartcraft/walk.png");
     assert_eq!(view.animation.res_path, "res://gameartcraft/walk.tres");
     assert_eq!(view.disk, GodotClipDisk::New);
-    assert!(view.deliveries.is_empty() && view.scenes.is_empty());
+    assert!(view.deliveries.is_empty());
+    assert_eq!(view.scenes, found(&[]));
     assert_eq!(view.clip.frames, frames(&[(1, 160), (2, 80), (4, 80)]));
     assert_eq!(view.clip.hidden, [3]);
     assert_eq!((view.clip.cell.width, view.clip.cell.height), (64, 64));
@@ -346,7 +389,7 @@ metadata/gameartcraft_pivot = Vector2(32, 54)
     assert_eq!(game.files().len(), 2, "no staging file stays behind");
     let view = game.view(walk);
     let delivery_id = delivered.delivery_id;
-    assert_eq!(view.disk, GodotClipDisk::Delivered { delivery_id });
+    assert_eq!(view.disk, delivered_disk(delivery_id));
     assert_eq!(view.deliveries, std::slice::from_ref(&delivered));
     assert_eq!(game.advance(&started), delivered, "advancing again is safe");
 }
@@ -427,10 +470,7 @@ fn awkward_durations_come_back_as_the_same_milliseconds() {
             .collect()
     });
     let delivery_id = delivery.delivery_id;
-    assert_eq!(
-        game.view(walk).disk,
-        GodotClipDisk::Delivered { delivery_id }
-    );
+    assert_eq!(game.view(walk).disk, delivered_disk(delivery_id));
 }
 
 #[test]
@@ -601,7 +641,7 @@ fn a_resave_with_the_same_meaning_is_no_edit() {
     let delivery_id = delivery.delivery_id;
     game.edit_tres(resaved);
     let view = game.view(walk);
-    assert_eq!(view.disk, GodotClipDisk::Delivered { delivery_id });
+    assert_eq!(view.disk, delivered_disk(delivery_id));
     game.deliver(walk, Some(&delivery));
     assert!(game.tres().contains("format=3 uid=\"uid://b7walk\"]"));
 }
@@ -635,6 +675,7 @@ fn durations_changed_in_godot_can_be_kept_or_replaced() {
         let expected = GodotClipEditedTiming {
             on_disk: frames(&[(1, 240), (2, 80), (4, 80)]),
             kept: kept.clone(),
+            kept_changes: true,
         };
         assert_eq!(
             game.view(next).disk,
@@ -722,23 +763,28 @@ fn every_other_change_outside_is_reported_and_its_file_kept() {
         let walk = game.walk();
         let delivery = game.deliver(walk, None);
         change(&game);
-        let disk = edited_disk(&delivery, picture, animation, None);
+        // Only the last change leaves a timing to keep.
+        let retimed = picture == Missing;
+        let timing = retimed.then(|| GodotClipEditedTiming {
+            on_disk: frames(&[(1, 200), (2, 100), (4, 100)]),
+            kept: frames(&[(1, 200), (2, 100), (4, 100)]),
+            kept_changes: false,
+        });
+        let disk = edited_disk(&delivery, picture, animation, timing);
         assert_eq!(game.view(walk).disk, disk);
         let changed = game.files();
-        // There is no single timing to keep.
-        assert_eq!(
-            game.try_start(walk, Some(delivery.delivery_id), GodotClipTiming::Godot),
-            Err(GodotClipFailure::DeliveryChanged.into())
-        );
+        if !retimed {
+            assert_eq!(
+                game.try_start(walk, Some(delivery.delivery_id), GodotClipTiming::Godot),
+                Err(GodotClipFailure::DeliveryChanged.into())
+            );
+        }
         let next = game.deliver(walk, Some(&delivery));
         for bytes in changed.values() {
             assert!(game.keeps(bytes));
         }
         let delivery_id = next.delivery_id;
-        assert_eq!(
-            game.view(walk).disk,
-            GodotClipDisk::Delivered { delivery_id }
-        );
+        assert_eq!(game.view(walk).disk, delivered_disk(delivery_id));
     }
 }
 
@@ -763,8 +809,8 @@ fn starting_checks_what_the_user_saw_and_an_open_delivery_blocks_another() {
     let start = |replaces| game.try_start(walk, replaces, GodotClipTiming::Clip);
     assert_eq!(start(Some(Uuid::new_v4())), changed);
     let open = game.start(walk, None);
-    let delivery_id = open.delivery_id;
-    assert_eq!(game.view(walk).disk, GodotClipDisk::Open { delivery_id });
+    let waiting = [GodotClipOpenFile::Before; 2];
+    assert_eq!(game.view(walk).disk, open_disk(&open, waiting));
     assert_eq!(start(None), changed);
     assert_eq!(start(Some(open.delivery_id)), changed);
     game.finish(&open);
@@ -854,9 +900,7 @@ fn going_back_after_each_stage_leaves_the_files_as_they_were() {
             assert_eq!(
                 view.disk,
                 first.as_ref().map_or(GodotClipDisk::New, |first| {
-                    GodotClipDisk::Delivered {
-                        delivery_id: first.delivery_id,
-                    }
+                    delivered_disk(first.delivery_id)
                 })
             );
             game.deliver(next, first.as_ref());
@@ -876,7 +920,9 @@ fn a_crash_between_a_file_and_its_record_changes_nothing_for_the_user() {
         game.crash_after(&open, || game.advance(&open));
         let written = game.files();
         // The staging file of a write that was cut short.
-        fs::write(game.staging(&open), "partial").unwrap();
+        let name = ["walk.png", "walk.tres"][part];
+        let pending = &written[name];
+        fs::write(game.staging(&open), &pending[..pending.len() / 2]).unwrap();
         let resumed = game.advance(&open);
         assert_eq!(states(&resumed)[part], GodotClipFileState::Written);
         assert_eq!(game.files(), written);
@@ -919,18 +965,11 @@ fn a_file_changed_after_the_plan_is_never_overwritten() {
     assert_eq!(game.advance(&open).failure, changed);
     assert_eq!(game.tres(), edited);
     // The picture we wrote is put back; their animation stays theirs.
-    let written = fs::read(&picture).unwrap();
-    fs::write(&picture, KNIGHT).unwrap();
-    assert_eq!(
-        game.put_back(&open),
-        Err(GodotClipFailure::FilesChanged.into())
-    );
-    assert_eq!(fs::read(&picture).unwrap(), KNIGHT);
-    fs::write(&picture, written).unwrap();
     let returned = game.put_back(&open).unwrap();
+    assert_eq!(returned.status, GodotClipStatus::Returned);
     assert_eq!(
         states(&returned),
-        [GodotClipFileState::Restored, GodotClipFileState::Untouched]
+        [GodotClipFileState::Restored, GodotClipFileState::Left]
     );
     assert_eq!(fs::read(&picture).unwrap(), original);
     assert_eq!(game.tres(), edited);
@@ -945,8 +984,16 @@ fn a_file_that_appears_at_a_new_path_after_the_plan_is_kept() {
     fs::write(game.folder().join("walk.png"), "theirs").unwrap();
     let failed = game.advance(&open);
     assert_eq!(failed.failure, Some(GodotClipFailure::FilesChanged.into()));
-    game.put_back(&open).unwrap();
+    let returned = game.put_back(&open).unwrap();
+    assert_eq!(
+        states(&returned),
+        [GodotClipFileState::Left, GodotClipFileState::Untouched]
+    );
     assert_eq!(game.files()["walk.png"], b"theirs");
+    // The next delivery takes other names, and this one is still told.
+    let view = game.view(walk);
+    assert_ne!(view.picture.name, "walk.png");
+    assert_eq!(view.deliveries, [returned]);
 }
 
 #[test]
@@ -967,8 +1014,8 @@ fn a_closed_project_ends_every_step() {
     drop(godot);
 
     game.studio.reopen();
-    let delivery_id = open.delivery_id;
-    assert_eq!(game.view(walk).disk, GodotClipDisk::Open { delivery_id });
+    let waiting = [GodotClipOpenFile::Before; 2];
+    assert_eq!(game.view(walk).disk, open_disk(&open, waiting));
     game.finish(&open);
 }
 
@@ -1016,17 +1063,11 @@ fn an_open_delivery_can_be_settled_after_the_godot_project_moved() {
             game.put_back(&open).unwrap();
             assert_eq!(game.files(), before);
             let delivery_id = first.delivery_id;
-            assert_eq!(
-                game.view(next).disk,
-                GodotClipDisk::Delivered { delivery_id }
-            );
+            assert_eq!(game.view(next).disk, delivered_disk(delivery_id));
         } else {
             game.advance(&open);
             let delivery_id = open.delivery_id;
-            assert_eq!(
-                game.view(next).disk,
-                GodotClipDisk::Delivered { delivery_id }
-            );
+            assert_eq!(game.view(next).disk, delivered_disk(delivery_id));
         }
     }
 }
@@ -1066,9 +1107,360 @@ fn scenes_that_name_the_animation_are_found_by_path_or_uid() {
         fs::write(file, text).unwrap();
     }
     game.deliver(walk, None);
-    assert_eq!(game.view(walk).scenes, ["forest.tscn"]);
+    assert_eq!(game.view(walk).scenes, found(&["forest.tscn"]));
     game.edit_tres(resaved);
-    assert_eq!(game.view(walk).scenes, ["by_uid.tscn", "forest.tscn"]);
+    let both = ["by_uid.tscn", "forest.tscn"];
+    assert_eq!(game.view(walk).scenes, found(&both));
+
+    // A scene too large to read leaves the count open.
+    let large = fs::File::create(game.root.join("large.tscn")).unwrap();
+    large.set_len(8 * 1024 * 1024 + 1).unwrap();
+    let scenes = game.view(walk).scenes;
+    assert_eq!(
+        (scenes.names.as_slice(), scenes.complete),
+        (&both.map(String::from)[..], false)
+    );
+}
+
+#[test]
+fn a_change_since_the_user_looked_stops_the_delivery() {
+    let game = Game::new();
+    let walk = game.walk();
+    let looked = game.view(walk).seen;
+    fs::create_dir(game.folder()).unwrap();
+    fs::write(game.folder().join("notes.txt"), "theirs").unwrap();
+    assert_eq!(game.view(walk).seen, looked, "only our two files count");
+    let delivery = game.deliver(walk, None);
+
+    let next = game.correct(walk, &[RAISED]);
+    let replaces = Some(delivery.delivery_id);
+    type Change = fn(&Game);
+    let changes: [Change; 3] = [
+        |game| game.edit_tres(|text| text.replace("12.5", "10.0")),
+        |game| fs::write(game.folder().join("walk.png"), KNIGHT).unwrap(),
+        |game| fs::remove_file(game.folder().join("walk.tres")).unwrap(),
+    ];
+    for change in changes {
+        let looked = game.view(next).seen;
+        change(&game);
+        let changed = game.files();
+        let kept = files_in(&game.studio.folder().join("godot-clips"));
+        for timing in [GodotClipTiming::Clip, GodotClipTiming::Godot] {
+            assert_eq!(
+                game.start_seen(&looked, next, replaces, timing),
+                Err(GodotClipFailure::DeliveryChanged.into())
+            );
+        }
+        assert_eq!(game.files(), changed);
+        assert_eq!(files_in(&game.studio.folder().join("godot-clips")), kept);
+        assert_ne!(game.view(next).seen, looked);
+    }
+}
+
+#[test]
+fn an_open_delivery_shows_what_is_really_at_its_paths() {
+    use GodotClipOpenFile::{After, Before, Missing, Other};
+    let game = Game::new();
+    let walk = game.walk();
+    let first = game.deliver(walk, None);
+    let next = game.correct(walk, &[RAISED]);
+    let open = game.start(next, Some(&first));
+    let disk = || game.view(next).disk;
+    assert_eq!(disk(), open_disk(&open, [Before, Before]));
+    game.crash_after(&open, || game.advance(&open));
+    assert_eq!(
+        states(&game.view(next).deliveries[0]),
+        [GodotClipFileState::Waiting; 2]
+    );
+    assert_eq!(disk(), open_disk(&open, [After, Before]));
+    game.edit_tres(|text| text.replace("12.5", "10.0"));
+    assert_eq!(disk(), open_disk(&open, [After, Other]));
+    fs::remove_file(game.folder().join("walk.png")).unwrap();
+    assert_eq!(disk(), open_disk(&open, [Missing, Other]));
+}
+
+#[test]
+fn a_file_that_reads_back_wrong_is_known_as_ours() {
+    // Someone writes into the file right after it was published. The race is
+    // tried again until the write falls before our look.
+    for back in [true, false] {
+        let game = Game::new();
+        let walk = game.walk();
+        let picture = game.folder().join("walk.png");
+        let misread = (0..200).find_map(|_| {
+            let open = game.start(walk, None);
+            let advanced = std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let started = std::time::Instant::now();
+                    while started.elapsed().as_secs() < 10 {
+                        if let Ok(file) = fs::File::options().write(true).open(&picture) {
+                            file.set_len(3).unwrap();
+                            return;
+                        }
+                        std::hint::spin_loop();
+                    }
+                });
+                game.advance(&open)
+            });
+            if advanced.failure == Some(GodotClipFailure::ReadBackFailed.into()) {
+                return Some(open);
+            }
+            game.put_back(&open).unwrap();
+            fs::remove_file(&picture).unwrap();
+            None
+        });
+        let open = misread.expect("a write between publishing and reading back");
+        let broken = fs::read(&picture).unwrap();
+        assert_eq!(broken.len(), 3);
+        assert_eq!(
+            game.view(walk).disk,
+            open_disk(
+                &open,
+                [GodotClipOpenFile::Misread, GodotClipOpenFile::Before]
+            )
+        );
+        if back {
+            let returned = game.put_back(&open).unwrap();
+            assert_eq!(
+                states(&returned),
+                [GodotClipFileState::Restored, GodotClipFileState::Untouched]
+            );
+            assert!(game.files().is_empty());
+        } else {
+            game.finish(&open);
+        }
+        assert!(game.keeps(&broken), "a copy of what was there stays");
+    }
+}
+
+#[test]
+fn going_back_ends_a_delivery_whose_files_both_changed() {
+    let game = Game::new();
+    let walk = game.walk();
+    let first = game.deliver(walk, None);
+    let next = game.correct(walk, &[RAISED]);
+    let open = game.start(next, Some(&first));
+    game.advance(&open);
+    fs::write(game.folder().join("walk.png"), KNIGHT).unwrap();
+    game.edit_tres(|text| text.replace("12.5", "10.0"));
+    let changed = game.files();
+    let returned = game.put_back(&open).unwrap();
+    assert_eq!(returned.status, GodotClipStatus::Returned);
+    assert_eq!(returned.failure, None);
+    assert_eq!(states(&returned), [GodotClipFileState::Left; 2]);
+    assert_eq!(game.files(), changed);
+    // The next look compares with the last delivery, as always.
+    let GodotClipDisk::Edited {
+        delivery_id,
+        picture,
+        animation,
+        ..
+    } = game.view(next).disk
+    else {
+        panic!("both files differ from the last delivery")
+    };
+    assert_eq!(delivery_id, first.delivery_id);
+    assert_eq!([picture, animation], [GodotClipFileOnDisk::Edited; 2]);
+    game.deliver(next, Some(&first));
+}
+
+#[test]
+fn a_delivery_tells_which_files_it_changes() {
+    use GodotClipFileBefore::{Delivered, Edited, Nothing, Same};
+    let game = Game::new();
+    let walk = game.walk();
+    let expect =
+        |walk, replaces: Option<&GodotClipDelivery>, expected: [GodotClipFileBefore; 2]| {
+            let view = game.view(walk);
+            assert_eq!([view.picture.before, view.animation.before], expected);
+            let delivery = game.deliver(walk, replaces);
+            assert_eq!(before(&delivery), expected);
+            delivery
+        };
+    let first = expect(walk, None, [Nothing, Nothing]);
+    let again = expect(walk, Some(&first), [Same, Same]);
+    let retimed = game.correct(walk, &[duration(2, 90)]);
+    let second = expect(retimed, Some(&again), [Same, Delivered]);
+    let raised = game.correct(walk, &[RAISED]);
+    fs::write(game.folder().join("walk.png"), KNIGHT).unwrap();
+    expect(raised, Some(&second), [Edited, Delivered]);
+}
+
+#[test]
+fn timing_kept_from_godot_is_never_replaced_silently() {
+    let game = Game::new();
+    let walk = game.walk();
+    let first = game.deliver(walk, None);
+    // Frame 1 is held for 240 ms in Godot.
+    game.edit_tres(|text| text.replacen("\"duration\": 2.0", "\"duration\": 3.0", 1));
+    let godot = GodotClipTiming::Godot;
+    let started = game
+        .try_start(walk, Some(first.delivery_id), godot)
+        .unwrap();
+    let kept = game.finish(&started);
+    let held = frames(&[(1, 240), (2, 80), (4, 80)]);
+    assert_eq!(kept.clip.frames, held);
+
+    // Another approved Revision would write 160 ms again.
+    let next = game.correct(walk, &[RAISED]);
+    let offered = |on_disk: &[GodotClipFrame], kept: &[GodotClipFrame], kept_changes| {
+        Some(GodotClipEditedTiming {
+            on_disk: on_disk.to_vec(),
+            kept: kept.to_vec(),
+            kept_changes,
+        })
+    };
+    let kept_four = frames(&[(1, 240), (2, 80), (4, 80)]);
+    assert_eq!(
+        game.view(next).disk,
+        GodotClipDisk::Delivered {
+            delivery_id: kept.delivery_id,
+            timing: offered(&held, &kept_four, true),
+        }
+    );
+    // So would the same one, whose animation already has the kept timing.
+    assert_eq!(
+        game.view(walk).disk,
+        GodotClipDisk::Delivered {
+            delivery_id: kept.delivery_id,
+            timing: offered(&held, &held, false),
+        }
+    );
+
+    // A second edit, of frame 2, does not lose the first one.
+    game.edit_tres(|text| text.replacen("\"duration\": 1.0", "\"duration\": 2.0", 1));
+    let both = frames(&[(1, 240), (2, 160), (4, 80)]);
+    let edited = edited_disk(
+        &kept,
+        GodotClipFileOnDisk::Same,
+        GodotClipFileOnDisk::Edited,
+        offered(&both, &both, true),
+    );
+    assert_eq!(game.view(next).disk, edited);
+    let started = game.try_start(next, Some(kept.delivery_id), godot).unwrap();
+    let second = game.finish(&started);
+    assert_eq!(second.clip.frames, both);
+
+    // Asking for our timing ends it.
+    let ours = game.deliver(next, Some(&second));
+    assert_eq!(ours.clip.frames, frames(&[(1, 160), (2, 80), (4, 80)]));
+    assert_eq!(game.view(next).disk, delivered_disk(ours.delivery_id));
+}
+
+#[test]
+fn staging_that_is_in_use_or_not_ours_is_left_alone() {
+    let game = Game::new();
+    let walk = game.walk();
+    let open = game.start(walk, None);
+    fs::create_dir(game.folder()).unwrap();
+    let staging = game.staging(&open);
+    let (_, sheet) = game.studio.sprite_sheet(walk.target(), None).unwrap();
+    let refused = Some(GodotClipFailure::WriteFailed.into());
+
+    // A copy of the Project may be writing the same delivery.
+    fs::write(&staging, &sheet[..20]).unwrap();
+    let writer = fs::File::options()
+        .read(true)
+        .write(true)
+        .open(&staging)
+        .unwrap();
+    writer.lock().unwrap();
+    assert_eq!(game.advance(&open).failure, refused);
+    assert!(staging.exists());
+    drop(writer);
+
+    fs::write(&staging, "theirs").unwrap();
+    assert_eq!(game.advance(&open).failure, refused);
+    assert_eq!(fs::read(&staging).unwrap(), b"theirs");
+
+    fs::write(&staging, &sheet[..20]).unwrap();
+    game.finish(&open);
+    assert!(!staging.exists());
+}
+
+#[test]
+fn closing_right_after_a_file_is_published_still_records_it() {
+    // Closing lands before or after the record; the result is the same.
+    let refused = (0..8).any(|_| {
+        let mut game = Game::new();
+        let walk = game.walk();
+        let open = game.start(walk, None);
+        let picture = game.folder().join("walk.png");
+        let godot = game.godot();
+        let projects = &mut game.studio.projects;
+        let (advanced, next) = std::thread::scope(|scope| {
+            let step = scope.spawn(|| {
+                let advanced = godot.advance_clip(open.delivery_id);
+                (advanced, godot.advance_clip(open.delivery_id))
+            });
+            while !picture.exists() && !step.is_finished() {
+                std::hint::spin_loop();
+            }
+            projects.close();
+            step.join().unwrap()
+        });
+        assert_eq!(advanced.unwrap().picture.state, GodotClipFileState::Written);
+        drop(godot);
+        game.studio.reopen();
+        let recorded = game.view(walk).deliveries.remove(0);
+        assert_eq!(recorded.picture.state, GodotClipFileState::Written);
+        let refused = next == Err(GodotTargetError::ProjectRequired.into());
+        let animation = game.folder().join("walk.tres");
+        assert_eq!(animation.exists(), !refused);
+        assert_eq!(
+            recorded.animation.state == GodotClipFileState::Written,
+            !refused
+        );
+        refused
+    });
+    assert!(refused, "no file is published after closing");
+}
+
+#[test]
+fn closing_right_after_a_file_is_put_back_still_ends_the_delivery() {
+    for _ in 0..4 {
+        let mut game = Game::new();
+        let walk = game.walk();
+        let open = game.start(walk, None);
+        game.advance(&open);
+        let picture = game.folder().join("walk.png");
+        let godot = game.godot();
+        let projects = &mut game.studio.projects;
+        let returned = std::thread::scope(|scope| {
+            let step = scope.spawn(|| godot.return_clip(open.delivery_id));
+            while picture.exists() && !step.is_finished() {
+                std::hint::spin_loop();
+            }
+            projects.close();
+            step.join().unwrap()
+        });
+        assert_eq!(returned.unwrap().status, GodotClipStatus::Returned);
+        drop(godot);
+        game.studio.reopen();
+        let recorded = game.view(walk).deliveries.remove(0);
+        assert_eq!(recorded.status, GodotClipStatus::Returned);
+        assert_eq!(recorded.picture.state, GodotClipFileState::Restored);
+    }
+}
+
+#[test]
+fn an_inspection_tells_whether_godot_skips_our_working_files() {
+    let mut game = Game::new();
+    let look = |game: &Game| {
+        let inspection = game.godot().inspect(GodotFolder::Saved, None).unwrap();
+        inspection.working_files
+    };
+    assert_eq!(look(&game), GodotWorkingFiles::Outside);
+    // The Project folder lies inside this Godot project.
+    game.root = game.studio.root.path().canonicalize().unwrap();
+    fs::write(game.root.join("project.godot"), GODOT_PROJECT).unwrap();
+    let picked = game
+        .godot()
+        .inspect(GodotFolder::Picked, Some(&game.root))
+        .unwrap();
+    assert_eq!(picked.working_files, GodotWorkingFiles::Exposed);
+    game.godot().save_target(&game.root).unwrap();
+    assert_eq!(look(&game), GodotWorkingFiles::Excluded);
 }
 
 #[test]

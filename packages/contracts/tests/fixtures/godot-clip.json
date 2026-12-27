@@ -15,6 +15,7 @@
       "deliveryFolder": "/games/knight/gameartcraft",
       "resFolder": "res://gameartcraft",
       "deliveredFiles": 0,
+      "workingFiles": "outside",
       "inside": null,
       "entries": [
         {
@@ -42,6 +43,7 @@
       "deliveryFolder": "/games/knight/gameartcraft",
       "resFolder": "res://gameartcraft",
       "deliveredFiles": 0,
+      "workingFiles": "outside",
       "inside": "game",
       "entries": [
         {
@@ -69,6 +71,7 @@
       "deliveryFolder": "/games/knight/gameartcraft",
       "resFolder": "res://gameartcraft",
       "deliveredFiles": 0,
+      "workingFiles": "exposed",
       "inside": null,
       "entries": [
         {
@@ -96,6 +99,7 @@
       "deliveryFolder": "/games/knight/gameartcraft",
       "resFolder": "res://gameartcraft",
       "deliveredFiles": 0,
+      "workingFiles": "excluded",
       "inside": null,
       "entries": [
         {
@@ -137,18 +141,20 @@
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "name": "Walk",
       "target": {
-        "root": "/games/knight",
         "resFolder": "res://gameartcraft",
         "nearestFilter": false
       },
       "picture": {
         "name": "knight_walk.png",
-        "resPath": "res://gameartcraft/knight_walk.png"
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "nothing"
       },
       "animation": {
         "name": "knight_walk.tres",
-        "resPath": "res://gameartcraft/knight_walk.tres"
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "nothing"
       },
+      "seen": "5f2c",
       "clip": {
         "revision": {
           "revisionId": "019b56f0-0000-4000-8000-000000000101",
@@ -185,24 +191,29 @@
         "kind": "new"
       },
       "deliveries": [],
-      "scenes": []
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
     },
     {
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "name": "Walk",
       "target": {
-        "root": "/games/knight",
         "resFolder": "res://gameartcraft",
         "nearestFilter": false
       },
       "picture": {
         "name": "knight_walk.png",
-        "resPath": "res://gameartcraft/knight_walk.png"
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered"
       },
       "animation": {
         "name": "knight_walk.tres",
-        "resPath": "res://gameartcraft/knight_walk.tres"
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered"
       },
+      "seen": "5f2c",
       "clip": {
         "revision": {
           "revisionId": "019b56f0-0000-4000-8000-000000000102",
@@ -241,7 +252,8 @@
       },
       "disk": {
         "kind": "delivered",
-        "deliveryId": "019b56f0-0000-4000-8000-000000000011"
+        "deliveryId": "019b56f0-0000-4000-8000-000000000011",
+        "timing": null
       },
       "deliveries": [
         {
@@ -287,35 +299,42 @@
           "picture": {
             "name": "knight_walk.png",
             "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
             "state": "written"
           },
           "animation": {
             "name": "knight_walk.tres",
             "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
             "state": "written"
           },
           "failure": null,
           "check": null
         }
       ],
-      "scenes": ["forest_level.tscn"]
+      "scenes": {
+        "names": ["forest_level.tscn"],
+        "complete": false
+      }
     },
     {
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "name": "Walk",
       "target": {
-        "root": "/games/knight",
         "resFolder": "res://gameartcraft",
         "nearestFilter": false
       },
       "picture": {
         "name": "knight_walk.png",
-        "resPath": "res://gameartcraft/knight_walk.png"
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "same"
       },
       "animation": {
         "name": "knight_walk.tres",
-        "resPath": "res://gameartcraft/knight_walk.tres"
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "edited"
       },
+      "seen": "5f2c",
       "clip": {
         "revision": {
           "revisionId": "019b56f0-0000-4000-8000-000000000102",
@@ -389,7 +408,8 @@
               "id": 4,
               "durationMs": 80
             }
-          ]
+          ],
+          "keptChanges": true
         }
       },
       "deliveries": [
@@ -436,35 +456,42 @@
           "picture": {
             "name": "knight_walk.png",
             "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
             "state": "written"
           },
           "animation": {
             "name": "knight_walk.tres",
             "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
             "state": "written"
           },
           "failure": null,
           "check": null
         }
       ],
-      "scenes": []
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
     },
     {
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "name": "Walk",
       "target": {
-        "root": "/games/knight",
         "resFolder": "res://gameartcraft",
         "nearestFilter": false
       },
       "picture": {
         "name": "knight_walk.png",
-        "resPath": "res://gameartcraft/knight_walk.png"
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "nothing"
       },
       "animation": {
         "name": "knight_walk.tres",
-        "resPath": "res://gameartcraft/knight_walk.tres"
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "edited"
       },
+      "seen": "5f2c",
       "clip": {
         "revision": {
           "revisionId": "019b56f0-0000-4000-8000-000000000102",
@@ -552,35 +579,42 @@
           "picture": {
             "name": "knight_walk.png",
             "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
             "state": "written"
           },
           "animation": {
             "name": "knight_walk.tres",
             "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
             "state": "written"
           },
           "failure": null,
           "check": null
         }
       ],
-      "scenes": []
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
     },
     {
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "name": "Walk",
       "target": {
-        "root": "/games/knight",
         "resFolder": "res://gameartcraft",
         "nearestFilter": false
       },
       "picture": {
         "name": "knight_walk.png",
-        "resPath": "res://gameartcraft/knight_walk.png"
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered"
       },
       "animation": {
         "name": "knight_walk.tres",
-        "resPath": "res://gameartcraft/knight_walk.tres"
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered"
       },
+      "seen": "5f2c",
       "clip": {
         "revision": {
           "revisionId": "019b56f0-0000-4000-8000-000000000102",
@@ -619,7 +653,9 @@
       },
       "disk": {
         "kind": "open",
-        "deliveryId": "019b56f0-0000-4000-8000-000000000012"
+        "deliveryId": "019b56f0-0000-4000-8000-000000000012",
+        "picture": "after",
+        "animation": "before"
       },
       "deliveries": [
         {
@@ -669,11 +705,13 @@
           "picture": {
             "name": "knight_walk.png",
             "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "delivered",
             "state": "written"
           },
           "animation": {
             "name": "knight_walk.tres",
             "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "delivered",
             "state": "waiting"
           },
           "failure": "DISK_FULL",
@@ -722,18 +760,540 @@
           "picture": {
             "name": "knight_walk.png",
             "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
             "state": "written"
           },
           "animation": {
             "name": "knight_walk.tres",
             "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
             "state": "written"
           },
           "failure": null,
           "check": null
         }
       ],
-      "scenes": []
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019b56f0-0000-4000-8000-000000000050",
+      "name": "Walk",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": false
+      },
+      "picture": {
+        "name": "knight_walk.png",
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "same"
+      },
+      "animation": {
+        "name": "knight_walk.tres",
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered"
+      },
+      "seen": "5f2c",
+      "clip": {
+        "revision": {
+          "revisionId": "019b56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "animation": "walk",
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "durationMs": 160
+          },
+          {
+            "id": 2,
+            "durationMs": 80
+          },
+          {
+            "id": 3,
+            "durationMs": 80
+          },
+          {
+            "id": 4,
+            "durationMs": 80
+          }
+        ],
+        "hidden": [],
+        "cell": {
+          "width": 64,
+          "height": 64
+        },
+        "pivot": {
+          "x": 32,
+          "y": 60
+        },
+        "hardEdges": true
+      },
+      "disk": {
+        "kind": "delivered",
+        "deliveryId": "019b56f0-0000-4000-8000-000000000011",
+        "timing": {
+          "onDisk": [
+            {
+              "id": 1,
+              "durationMs": 240
+            },
+            {
+              "id": 2,
+              "durationMs": 80
+            },
+            {
+              "id": 4,
+              "durationMs": 80
+            }
+          ],
+          "kept": [
+            {
+              "id": 1,
+              "durationMs": 240
+            },
+            {
+              "id": 2,
+              "durationMs": 80
+            },
+            {
+              "id": 3,
+              "durationMs": 80
+            },
+            {
+              "id": 4,
+              "durationMs": 80
+            }
+          ],
+          "keptChanges": false
+        }
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019b56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-18T14:20:00Z",
+          "updatedAt": "2026-12-18T14:20:01Z",
+          "clip": {
+            "revision": {
+              "revisionId": "019b56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "animation": "walk",
+            "plays": "loop",
+            "frames": [
+              {
+                "id": 1,
+                "durationMs": 240
+              },
+              {
+                "id": 2,
+                "durationMs": 80
+              },
+              {
+                "id": 4,
+                "durationMs": 80
+              }
+            ],
+            "hidden": [3],
+            "cell": {
+              "width": 64,
+              "height": 64
+            },
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "hardEdges": true
+          },
+          "timing": "godot",
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "knight_walk.png",
+            "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "animation": {
+            "name": "knight_walk.tres",
+            "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": ["forest_level.tscn"],
+        "complete": false
+      }
+    },
+    {
+      "assetId": "019b56f0-0000-4000-8000-000000000050",
+      "name": "Walk",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": false
+      },
+      "picture": {
+        "name": "knight_walk.png",
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered"
+      },
+      "animation": {
+        "name": "knight_walk.tres",
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered"
+      },
+      "seen": "5f2c",
+      "clip": {
+        "revision": {
+          "revisionId": "019b56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "animation": "walk",
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "durationMs": 160
+          },
+          {
+            "id": 2,
+            "durationMs": 80
+          },
+          {
+            "id": 3,
+            "durationMs": 80
+          },
+          {
+            "id": 4,
+            "durationMs": 80
+          }
+        ],
+        "hidden": [],
+        "cell": {
+          "width": 64,
+          "height": 64
+        },
+        "pivot": {
+          "x": 32,
+          "y": 60
+        },
+        "hardEdges": true
+      },
+      "disk": {
+        "kind": "open",
+        "deliveryId": "019b56f0-0000-4000-8000-000000000012",
+        "picture": "misread",
+        "animation": "other"
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019b56f0-0000-4000-8000-000000000012",
+          "status": "open",
+          "startedAt": "2026-12-19T14:32:00Z",
+          "updatedAt": "2026-12-19T14:32:01Z",
+          "clip": {
+            "revision": {
+              "revisionId": "019b56f0-0000-4000-8000-000000000102",
+              "number": 2
+            },
+            "animation": "walk",
+            "plays": "loop",
+            "frames": [
+              {
+                "id": 1,
+                "durationMs": 160
+              },
+              {
+                "id": 2,
+                "durationMs": 80
+              },
+              {
+                "id": 3,
+                "durationMs": 80
+              },
+              {
+                "id": 4,
+                "durationMs": 80
+              }
+            ],
+            "hidden": [],
+            "cell": {
+              "width": 64,
+              "height": 64
+            },
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "hardEdges": true
+          },
+          "timing": "clip",
+          "replaces": "019b56f0-0000-4000-8000-000000000011",
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "knight_walk.png",
+            "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "delivered",
+            "state": "written"
+          },
+          "animation": {
+            "name": "knight_walk.tres",
+            "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "delivered",
+            "state": "waiting"
+          },
+          "failure": "DISK_FULL",
+          "check": null
+        },
+        {
+          "deliveryId": "019b56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-18T14:20:00Z",
+          "updatedAt": "2026-12-18T14:20:01Z",
+          "clip": {
+            "revision": {
+              "revisionId": "019b56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "animation": "walk",
+            "plays": "loop",
+            "frames": [
+              {
+                "id": 1,
+                "durationMs": 160
+              },
+              {
+                "id": 2,
+                "durationMs": 80
+              },
+              {
+                "id": 4,
+                "durationMs": 80
+              }
+            ],
+            "hidden": [3],
+            "cell": {
+              "width": 64,
+              "height": 64
+            },
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "hardEdges": true
+          },
+          "timing": "clip",
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "knight_walk.png",
+            "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "animation": {
+            "name": "knight_walk.tres",
+            "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019b56f0-0000-4000-8000-000000000050",
+      "name": "Walk",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": false
+      },
+      "picture": {
+        "name": "knight_walk.png",
+        "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered"
+      },
+      "animation": {
+        "name": "knight_walk.tres",
+        "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered"
+      },
+      "seen": "5f2c",
+      "clip": {
+        "revision": {
+          "revisionId": "019b56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "animation": "walk",
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "durationMs": 160
+          },
+          {
+            "id": 2,
+            "durationMs": 80
+          },
+          {
+            "id": 3,
+            "durationMs": 80
+          },
+          {
+            "id": 4,
+            "durationMs": 80
+          }
+        ],
+        "hidden": [],
+        "cell": {
+          "width": 64,
+          "height": 64
+        },
+        "pivot": {
+          "x": 32,
+          "y": 60
+        },
+        "hardEdges": true
+      },
+      "disk": {
+        "kind": "open",
+        "deliveryId": "019b56f0-0000-4000-8000-000000000012",
+        "picture": "missing",
+        "animation": "before"
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019b56f0-0000-4000-8000-000000000012",
+          "status": "open",
+          "startedAt": "2026-12-19T14:32:00Z",
+          "updatedAt": "2026-12-19T14:32:01Z",
+          "clip": {
+            "revision": {
+              "revisionId": "019b56f0-0000-4000-8000-000000000102",
+              "number": 2
+            },
+            "animation": "walk",
+            "plays": "loop",
+            "frames": [
+              {
+                "id": 1,
+                "durationMs": 160
+              },
+              {
+                "id": 2,
+                "durationMs": 80
+              },
+              {
+                "id": 3,
+                "durationMs": 80
+              },
+              {
+                "id": 4,
+                "durationMs": 80
+              }
+            ],
+            "hidden": [],
+            "cell": {
+              "width": 64,
+              "height": 64
+            },
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "hardEdges": true
+          },
+          "timing": "clip",
+          "replaces": "019b56f0-0000-4000-8000-000000000011",
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "knight_walk.png",
+            "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "delivered",
+            "state": "written"
+          },
+          "animation": {
+            "name": "knight_walk.tres",
+            "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "delivered",
+            "state": "waiting"
+          },
+          "failure": "DISK_FULL",
+          "check": null
+        },
+        {
+          "deliveryId": "019b56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-18T14:20:00Z",
+          "updatedAt": "2026-12-18T14:20:01Z",
+          "clip": {
+            "revision": {
+              "revisionId": "019b56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "animation": "walk",
+            "plays": "loop",
+            "frames": [
+              {
+                "id": 1,
+                "durationMs": 160
+              },
+              {
+                "id": 2,
+                "durationMs": 80
+              },
+              {
+                "id": 4,
+                "durationMs": 80
+              }
+            ],
+            "hidden": [3],
+            "cell": {
+              "width": 64,
+              "height": 64
+            },
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "hardEdges": true
+          },
+          "timing": "clip",
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "knight_walk.png",
+            "resPath": "res://gameartcraft/knight_walk.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "animation": {
+            "name": "knight_walk.tres",
+            "resPath": "res://gameartcraft/knight_walk.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
     }
   ],
   "deliveries": [
@@ -780,11 +1340,13 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "nothing",
         "state": "written"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "nothing",
         "state": "written"
       },
       "failure": null,
@@ -833,11 +1395,13 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "nothing",
         "state": "written"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "nothing",
         "state": "written"
       },
       "failure": null,
@@ -900,11 +1464,13 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered",
         "state": "waiting"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered",
         "state": "waiting"
       },
       "failure": null,
@@ -957,11 +1523,13 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered",
         "state": "written"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "delivered",
         "state": "waiting"
       },
       "failure": "DISK_FULL",
@@ -1014,12 +1582,14 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "delivered",
         "state": "restored"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
-        "state": "untouched"
+        "before": "delivered",
+        "state": "left"
       },
       "failure": null,
       "check": null
@@ -1071,11 +1641,13 @@
       "picture": {
         "name": "knight_walk.png",
         "resPath": "res://gameartcraft/knight_walk.png",
+        "before": "same",
         "state": "written"
       },
       "animation": {
         "name": "knight_walk.tres",
         "resPath": "res://gameartcraft/knight_walk.tres",
+        "before": "edited",
         "state": "written"
       },
       "failure": null,
@@ -1093,6 +1665,7 @@
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "revisionId": "019b56f0-0000-4000-8000-000000000101",
       "replaces": null,
+      "seen": "5f2c",
       "timing": "clip"
     },
     {
@@ -1100,6 +1673,7 @@
       "assetId": "019b56f0-0000-4000-8000-000000000050",
       "revisionId": "019b56f0-0000-4000-8000-000000000102",
       "replaces": "019b56f0-0000-4000-8000-000000000011",
+      "seen": "5f2c",
       "timing": "godot"
     }
   ],

@@ -68,6 +68,17 @@ pub struct GodotTargetChecks {
     pub version: GodotTargetCheck,
 }
 
+/// Where the files of this Project are, seen from the Godot project.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GodotWorkingFiles {
+    Outside,
+    /// Inside it, where a `.gdignore` keeps Godot from importing them.
+    Excluded,
+    /// Inside it. Saving the target adds the `.gdignore`.
+    Exposed,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum GodotEntryKind {
@@ -95,6 +106,7 @@ pub struct GodotTargetInspection {
     pub delivery_folder: PathBuf,
     pub res_folder: String,
     pub delivered_files: usize,
+    pub working_files: GodotWorkingFiles,
     pub inside: Option<String>,
     pub entries: Vec<GodotEntry>,
 }
@@ -191,6 +203,13 @@ impl GodotExports {
             res_folder: res_path_in(&root, &fixed_folder),
             delivery_folder: fixed_folder,
             delivered_files: 0,
+            working_files: if !self.folder().starts_with(&root) {
+                GodotWorkingFiles::Outside
+            } else if self.folder().join(super::godot::IGNORE_FILE).is_file() {
+                GodotWorkingFiles::Excluded
+            } else {
+                GodotWorkingFiles::Exposed
+            },
             inside: None,
             entries: Vec::new(),
             root,

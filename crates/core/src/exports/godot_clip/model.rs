@@ -7,7 +7,6 @@ use crate::{
     exports::GodotTargetError,
 };
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -68,6 +67,20 @@ pub enum GodotClipFileState {
     Written,
     Restored,
     Untouched,
+    /// Someone else changed it, so going back left it alone.
+    Left,
+}
+
+/// What is at a file's path before a delivery.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GodotClipFileBefore {
+    Nothing,
+    /// The very bytes the delivery wants there, so it does not write them.
+    Same,
+    /// What the last delivery put there.
+    Delivered,
+    Edited,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -75,6 +88,7 @@ pub enum GodotClipFileState {
 pub struct GodotClipDeliveryFile {
     pub name: String,
     pub res_path: String,
+    pub before: GodotClipFileBefore,
     pub state: GodotClipFileState,
 }
 
@@ -121,13 +135,32 @@ pub enum GodotClipFileOnDisk {
     Missing,
 }
 
+/// One file of an open delivery, read just now.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GodotClipOpenFile {
+    /// As the delivery found it.
+    Before,
+    /// As it should be.
+    After,
+    /// We wrote it, but it did not read back right.
+    Misread,
+    /// Someone else changed it.
+    Other,
+    /// Someone else removed it.
+    Missing,
+}
+
+/// Durations that were edited in Godot and can be kept.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotClipEditedTiming {
     /// The delivered frames with the durations on disk.
     pub on_disk: Vec<GodotClipFrame>,
-    /// The asked Revision's frames with those durations kept.
+    /// The asked Revision's frames with the edited durations kept.
     pub kept: Vec<GodotClipFrame>,
+    /// Whether keeping them still changes the `SpriteFrames`.
+    pub kept_changes: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -141,6 +174,8 @@ pub enum GodotClipDisk {
     New,
     Delivered {
         delivery_id: Uuid,
+        /// Set when the files hold kept timing the asked Revision would lose.
+        timing: Option<GodotClipEditedTiming>,
     },
     Edited {
         delivery_id: Uuid,
@@ -150,13 +185,14 @@ pub enum GodotClipDisk {
     },
     Open {
         delivery_id: Uuid,
+        picture: GodotClipOpenFile,
+        animation: GodotClipOpenFile,
     },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotClipTarget {
-    pub root: PathBuf,
     pub res_folder: String,
     pub nearest_filter: bool,
 }
@@ -166,6 +202,16 @@ pub struct GodotClipTarget {
 pub struct GodotClipFile {
     pub name: String,
     pub res_path: String,
+    pub before: GodotClipFileBefore,
+}
+
+/// Text scenes that name the `SpriteFrames`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct GodotClipScenes {
+    pub names: Vec<String>,
+    /// False when the search stopped at a limit.
+    pub complete: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -176,11 +222,13 @@ pub struct GodotClipView {
     pub target: GodotClipTarget,
     pub picture: GodotClipFile,
     pub animation: GodotClipFile,
+    /// Stands for what was at both paths. A start sends it back.
+    pub seen: String,
     pub clip: GodotClipContent,
     pub disk: GodotClipDisk,
     /// Newest first.
     pub deliveries: Vec<GodotClipDelivery>,
-    pub scenes: Vec<String>,
+    pub scenes: GodotClipScenes,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -191,7 +239,7 @@ pub struct GodotClipInput {
     pub revision_id: Uuid,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartGodotClipInput {
     pub project_id: Uuid,
@@ -199,6 +247,8 @@ pub struct StartGodotClipInput {
     pub revision_id: Uuid,
     /// The last delivery the user saw at this path.
     pub replaces: Option<Uuid>,
+    /// `seen` of the view the user decided on.
+    pub seen: String,
     pub timing: GodotClipTiming,
 }
 

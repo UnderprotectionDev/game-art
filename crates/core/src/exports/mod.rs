@@ -138,15 +138,15 @@ mod godot_clip;
 pub use godot_clip::{
     GodotCheck, GodotCheckResult, GodotCheckResults, GodotClipContent, GodotClipDelivery,
     GodotClipDeliveryFile, GodotClipDisk, GodotClipEditedTiming, GodotClipError, GodotClipFailure,
-    GodotClipFile, GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame, GodotClipInput,
-    GodotClipStatus, GodotClipTarget, GodotClipTiming, GodotClipView, GodotDeliveryInput,
-    RecordGodotCheckInput, StartGodotClipInput,
+    GodotClipFile, GodotClipFileBefore, GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame,
+    GodotClipInput, GodotClipOpenFile, GodotClipScenes, GodotClipStatus, GodotClipTarget,
+    GodotClipTiming, GodotClipView, GodotDeliveryInput, RecordGodotCheckInput, StartGodotClipInput,
 };
 
 mod godot_inspection;
 pub use godot_inspection::{
     GodotEntry, GodotEntryKind, GodotFolder, GodotTargetCheck, GodotTargetChecks,
-    GodotTargetInspection, InspectGodotTargetInput, SaveGodotTargetInput,
+    GodotTargetInspection, GodotWorkingFiles, InspectGodotTargetInput, SaveGodotTargetInput,
 };
 
 mod history;

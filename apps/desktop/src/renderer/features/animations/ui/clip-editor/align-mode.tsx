@@ -204,6 +204,7 @@ function AlignStage() {
       <ClipCanvas
         layers={layers}
         canvas={canvas}
+        pictureSize={document.pictureSize}
         pictures={pictures}
         scale={scale}
         label={`F${shown.id}, feet ${heightWords(shown)}`}

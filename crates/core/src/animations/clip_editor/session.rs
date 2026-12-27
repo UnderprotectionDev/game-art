@@ -179,10 +179,10 @@ impl Session {
             .map_or(&self.base.pictures, |reviewed| &reviewed.pictures)
     }
 
-    fn changes(&self) -> Vec<ClipChange> {
+    fn changes(&self, state: &ClipState) -> Vec<ClipChange> {
         changes(
             (&self.base.state, &self.base.pictures),
-            (&self.edit.state, self.pictures(&self.edit.state)),
+            (state, self.pictures(state)),
         )
     }
 
@@ -199,13 +199,14 @@ impl Session {
             base: base(&self.base),
             previous: self.previous.as_ref().map(base),
             edit: track(state, pictures, None),
-            changes: self.changes(),
+            changes: self.changes(state),
             unsaved: self.failure.map(|reason| Unsaved {
                 reason,
                 changes: changes(
                     (&self.saved.state, self.pictures(&self.saved.state)),
                     (state, pictures),
                 ),
+                saved: self.changes(&self.saved.state),
             }),
             edit_unreadable: self.edit_unreadable,
             can_undo: !self.edit.undo.is_empty(),
@@ -282,7 +283,7 @@ impl Session {
                 None
             }
             ClipAction::Discard => {
-                if self.changes().is_empty() {
+                if self.changes(&self.edit.state).is_empty() {
                     return Ok(false);
                 }
                 Some(ClipState {
@@ -771,7 +772,7 @@ impl ClipEditor {
         if new_name.is_none() && approved.is_none() {
             return Err(ClipError::EditInvalid);
         }
-        if approved.is_some() && session.changes().is_empty() {
+        if approved.is_some() && session.changes(&session.edit.state).is_empty() {
             return Err(ClipError::NothingToApprove);
         }
         let separate = new_name.is_some() && approved.is_some();

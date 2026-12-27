@@ -8,7 +8,9 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
+import type { RefObject } from "react";
 
+import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
 import { ApprovalOutcome } from "../../../candidates/ui/approval-panel";
 import { AssetNameField } from "../../../candidates/ui/asset-name-field";
 import { nameProblem } from "../../../library/ui/asset-name";
@@ -378,7 +380,13 @@ function refusedName(
 }
 
 /** Changes, what the Revision will hold, and the decision. */
-export function ApprovePanel({ review }: { review: ReviewStore }) {
+export function ApprovePanel({
+  surface,
+  review,
+}: {
+  surface: RefObject<HTMLElement | null>;
+  review: ReviewStore;
+}) {
   const { document, names } = useClipEditor();
   const titleId = useId();
   const state = useReviewApproval();
@@ -403,8 +411,8 @@ export function ApprovePanel({ review }: { review: ReviewStore }) {
   const problem = named ? refusedName(name, approval) : undefined;
   const unchanged = !first && document.changes.length === 0;
   const notice = failure?.code === "NAME_INVALID" ? null : failure;
-  useHotkeys([{ hotkey: "Escape", callback: close }], {
-    enabled: !busy,
+  useHotkeys([{ hotkey: editorShortcuts.back, callback: close }], {
+    enabled: () => !busy && acceptsShortcuts(surface.current),
     ignoreDefaultPrevented: true,
     conflictBehavior: "allow",
   });

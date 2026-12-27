@@ -120,6 +120,15 @@ test("timeline: hide, hold, reorder, delete, repeat and play a walk", async () =
     await expect(editor.bar).toContainText("Not approved yet");
     await expect(editor.surface.getByText("8 of 8 frames play")).toBeVisible();
     await s.capture("opened-from-review");
+    await activate(page.getByRole("button", { name: "Shortcuts" }));
+    const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(
+      shortcuts.getByRole("region", { name: "Clip editor" })
+    ).toContainText("Play or pause");
+    await settled(s);
+    await s.capture("keyboard-shortcuts");
+    await page.keyboard.press("Escape");
+    await expect(shortcuts).toHaveCount(0);
 
     await editor.select(5);
     await editor.press("Hidden");
@@ -414,7 +423,7 @@ test("loops: a real jump, an intended hold and an even walk", async () => {
   }
 });
 
-test("loops: warnings that miss a fault or mark a wanted pose", async () => {
+test("loops: one pose out of line, and a wanted pose that is marked", async () => {
   const s = await openKnight();
   try {
     const pop = movedSheet(s.root, "pop", [
@@ -434,9 +443,9 @@ test("loops: warnings that miss a fault or mark a wanted pose", async () => {
     await s.capture("one-pose-6-px-off");
     const measured = (await edit.textContent()) ?? "";
     s.note(
-      `Only the last pose is 6 px off: "${measured.replaceAll(/\s+/gu, " ")}". The frame before it moves as far, so the step back is not called a jump.`
+      `Only the last pose is 6 px off: "${measured.replaceAll(/\s+/gu, " ")}". The step into it is as long, and the step back is still marked. Right.`
     );
-    await expect(edit).toContainText("6 px, even timing");
+    await expect(edit).toContainText("Body moves 6 px");
     await editor.mode("Timeline");
     await editor.select(1);
     await editor.press("2× 160");

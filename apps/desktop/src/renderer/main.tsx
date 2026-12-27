@@ -45,6 +45,7 @@ import {
   clipListQuery,
   useClipWriteFailed,
 } from "./features/animations/ui/clip-editor/use-clip-document";
+import { clipDisplayName } from "./features/animations/ui/motion-presets";
 import { AssetClips } from "./features/animations/ui/saved-clips";
 import type { SavedApproval } from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
@@ -359,7 +360,7 @@ function OpenWorkspace({
     enabled: view === "library",
     select: ({ clips }) =>
       clips.map(({ name, origin }) => ({
-        name,
+        name: clipDisplayName(name),
         revisionId: origin.referenceRevisionId,
       })),
   });

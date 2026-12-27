@@ -5,7 +5,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useEffect, useEffectEvent } from "react";
 import type { RefObject } from "react";
 
-import { acceptsShortcuts } from "../../../../shortcuts";
+import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import { dims } from "../../../editor/ui/workspace/editor-env";
 import { share } from "../../canvas/clip-painter";
 import type { ClipLayer } from "../../canvas/clip-painter";
@@ -200,6 +200,7 @@ function TimelineStage() {
       <ClipCanvas
         layers={layers}
         canvas={canvas}
+        pictureSize={document.pictureSize}
         pictures={pictures}
         scale={scale}
         label={`F${frame.id}${frame.hidden ? ", hidden" : ""}`}
@@ -250,8 +251,12 @@ function HeightHint() {
   );
 }
 
-/** Plays the first frame once more at the end, so the clip closes on the
- * pose it opened with. */
+/** Frames keep their numbers, so this is the pose the generated clip opened
+ * with, wherever it plays now. */
+const openingFrame = 1;
+
+/** Plays the first frame, or the one the generated clip opened with, once more
+ * at the end. */
 function RepeatAtEnd() {
   const { document, act, store } = useClipEditor();
   const { selected, playing, timeline } = useClipPlayback();
@@ -259,7 +264,9 @@ function RepeatAtEnd() {
   if (
     playing ||
     first === undefined ||
-    selected?.id !== first.id ||
+    selected === undefined ||
+    selected.hidden ||
+    (selected.id !== first.id && selected.id !== openingFrame) ||
     timeline.playing.length < 2
   ) {
     return null;
@@ -268,12 +275,12 @@ function RepeatAtEnd() {
     <Button
       variant="ghost"
       className="clip-repeat-end"
-      aria-label={`Play F${first.id} again at the end`}
-      title={`Play F${first.id} again at the end`}
+      aria-label={`Play F${selected.id} again at the end`}
+      title={`Play F${selected.id} again at the end`}
       onClick={() => {
         void (async () => {
           const known = new Set(document.edit.frames.map(({ id }) => id));
-          const next = await act({ type: "repeat", frame: first.id });
+          const next = await act({ type: "repeat", frame: selected.id });
           const added = next?.edit.frames.find(({ id }) => !known.has(id));
           if (added) {
             store.setState((state) => ({ ...state, selected: added.id }));
@@ -281,7 +288,7 @@ function RepeatAtEnd() {
         })();
       }}
     >
-      + F{first.id} at end
+      + F{selected.id} at end
     </Button>
   );
 }
@@ -389,13 +396,13 @@ function useKeyboardMove(surface: RefObject<HTMLElement | null>) {
   useHotkeys(
     [
       {
-        hotkey: "Alt+ArrowLeft",
+        hotkey: clipShortcuts.earlier,
         callback: () => {
           step(-1);
         },
       },
       {
-        hotkey: "Alt+ArrowRight",
+        hotkey: clipShortcuts.later,
         callback: () => {
           step(1);
         },

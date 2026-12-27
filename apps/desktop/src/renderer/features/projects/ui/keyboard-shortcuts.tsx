@@ -8,6 +8,7 @@ import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 
 import {
+  clipShortcuts,
   editorShortcuts,
   toolShortcuts,
   workspaceShortcuts,
@@ -55,6 +56,17 @@ const groups = [
       ["Variant", toolShortcuts.variant],
     ],
   },
+  {
+    name: "Clip editor",
+    rows: [
+      ["Play or pause", clipShortcuts.play],
+      ["Move frame earlier", clipShortcuts.earlier],
+      ["Move frame later", clipShortcuts.later],
+      ["Undo", editorShortcuts.undo],
+      ["Redo", editorShortcuts.redo],
+      ["Close approval", editorShortcuts.back],
+    ],
+  },
 ] as const;
 
 export function KeyboardShortcuts({
@@ -82,7 +94,7 @@ export function KeyboardShortcuts({
                   <div key={label}>
                     <dt>{label}</dt>
                     <dd>
-                      <Kbd>{display(hotkey)}</Kbd>
+                      <Kbd>{display(hotkey).replace("␣", "Space")}</Kbd>
                     </dd>
                   </div>
                 ))}

@@ -6,7 +6,7 @@ import {
   scaledSize,
   usePixelRatio,
 } from "../../../image-viewer/ui/preview-scale";
-import { paintClip } from "../../canvas/clip-painter";
+import { hiddenBleed, paintClip, share } from "../../canvas/clip-painter";
 import type { ClipLayer, ClipPictures } from "../../canvas/clip-painter";
 import type { ClipEditorStore } from "../../store/clip-editor-store";
 
@@ -101,6 +101,7 @@ export function ClipStage({
 export function ClipCanvas({
   layers,
   canvas,
+  pictureSize,
   pictures,
   scale,
   label,
@@ -108,6 +109,8 @@ export function ClipCanvas({
 }: {
   layers: readonly ClipLayer[];
   canvas: { width: number; height: number };
+  /** Lets a hidden frame show whole where it reaches past the canvas. */
+  pictureSize?: number;
   pictures: ClipPictures;
   /** Device pixels for one picture pixel. */
   scale: number;
@@ -116,16 +119,27 @@ export function ClipCanvas({
   children?: ReactNode;
 }) {
   const size = scaledSize(canvas, scale, usePixelRatio());
+  const bleed = hiddenBleed(layers, canvas, pictureSize ?? 0);
+  const width = canvas.width + bleed.left + bleed.right;
+  const height = canvas.height + bleed.top + bleed.bottom;
   return (
     <div className="clip-canvas" style={size}>
       <canvas
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The picture is composed on this canvas.
         role="img"
         aria-label={label}
-        width={canvas.width}
-        height={canvas.height}
+        width={width}
+        height={height}
+        style={{
+          left: share(-bleed.left, canvas.width),
+          top: share(-bleed.top, canvas.height),
+          width: share(width, canvas.width),
+          height: share(height, canvas.height),
+        }}
         ref={(element) =>
-          element === null ? undefined : paintClip(element, layers, pictures)
+          element === null
+            ? undefined
+            : paintClip(element, layers, pictures, bleed)
         }
       />
       {children}

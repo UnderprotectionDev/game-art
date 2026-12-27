@@ -3,7 +3,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { RefObject } from "react";
 
-import { acceptsShortcuts } from "../../../../shortcuts";
+import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import { advanceLoopClock, loopTransport } from "../../store/loop-clock-store";
 import type { LoopClock, LoopClockStore } from "../../store/loop-clock-store";
 import { playedSpan } from "../../store/loop-tracks";
@@ -35,7 +35,7 @@ export function useLoopSpace(
   useHotkeys(
     [
       {
-        hotkey: "Space",
+        hotkey: clipShortcuts.play,
         callback: (event) => {
           // A focused control keeps its own Space.
           if (

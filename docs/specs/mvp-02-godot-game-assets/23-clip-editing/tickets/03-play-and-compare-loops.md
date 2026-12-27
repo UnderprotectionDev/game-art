@@ -27,7 +27,7 @@
 | İçinde 5 px yükselen, döngüde 6 px yana sıçrayan yürüyüş | **A move or a mistake?** | Doğru |
 | F8'i bilerek 240 ms bekleyen yürüyüş | **F8 stays 240 ms** | Kusur sayılırsa yanlış uyarı |
 | Basış karesi 160 ms süren yürüyüş | **F1 stays 160 ms** | Yanlış uyarı |
-| Yalnız son pozu 6 px kayık yürüyüş | **6 px, even timing**, işaret yok | Kaçan kusur |
+| Yalnız son pozu 6 px kayık yürüyüş | **Body moves 6 px** | Doğru. İlk sürüm bu sıçramayı kaçırıyordu |
 
 - Ölçüm onayı engellemez ve aday sıralamaz. Kullanıcı notunu **Intended** veya **Stutter** olarak bırakır.
 - Görüntüler: [sıçrama ve bekleme](../evidence/23-03-jump-and-hold.png) · [üç yürüyüş](../evidence/23-03-three-walks.png). `C-A352` sıçrayan, `C-F5C4` bekleyen, `C-D520` düzgün yürüyüştür.

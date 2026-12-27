@@ -10,7 +10,11 @@ import { useCreateStore } from "@tanstack/react-store";
 import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
+import {
+  acceptsShortcuts,
+  clipShortcuts,
+  editorShortcuts,
+} from "../../../../shortcuts";
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { BlockedApprove } from "../../../editor/ui/workspace/editor-frame";
 import { initialClock } from "../../store/clip-clock-store";
@@ -180,7 +184,7 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
       { hotkey: editorShortcuts.fit, callback: zoom("fit") },
       { hotkey: editorShortcuts.actual, callback: zoom("actual") },
       {
-        hotkey: "Space",
+        hotkey: clipShortcuts.play,
         callback: (event) => {
           // Loop mode plays both sides on its own clock.
           if (store.get().mode === "loop") {
@@ -208,7 +212,7 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
   );
 }
 
-function ClipSurface({
+function EditorSurface({
   from,
   onBack,
   onShowInLibrary,
@@ -274,7 +278,7 @@ function ClipSurface({
         bar={<ChangeBar onShowInLibrary={onShowInLibrary} />}
         zoom={<ClipZoom store={store} scale={useStageScale()} />}
       />
-      {approving ? <ApproveClip /> : views[mode]}
+      {approving ? <ApproveClip surface={surface} /> : views[mode]}
       <LeaveDialog />
     </section>
   );
@@ -309,7 +313,7 @@ function OpenClip({
         openTarget: onOpenTarget,
       }}
     >
-      <ClipSurface {...props} />
+      <EditorSurface {...props} />
     </ClipEditorProvider>
   );
 }

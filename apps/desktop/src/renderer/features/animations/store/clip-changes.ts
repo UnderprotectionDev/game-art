@@ -1,7 +1,7 @@
 import type { ClipChange, ClipDocument } from "@gameartcraft/contracts";
 
-import { joinLabels } from "../ui/clip-frame-state";
 import { heldTimes } from "./clip-timeline";
+import { joinLabels } from "./join-labels";
 
 const at = ({ x, y }: { x: number; y: number }) => `${x}, ${y}`;
 
@@ -119,12 +119,4 @@ export function failureReason(
   return reason === "DISK_FULL"
     ? "the disk is full"
     : "the folder can’t be written";
-}
-
-/** The changes that did reach the disk. */
-export function savedChanges({ changes, unsaved }: ClipDocument) {
-  const lost = new Set(
-    unsaved?.changes.map((change) => JSON.stringify(change))
-  );
-  return changes.filter((change) => !lost.has(JSON.stringify(change)));
 }

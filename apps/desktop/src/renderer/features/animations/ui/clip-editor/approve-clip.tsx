@@ -4,6 +4,7 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import type { RefObject } from "react";
 
 import { sideDetail } from "../../store/clip-approval";
 import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
@@ -175,7 +176,11 @@ function ReviewNote({ review }: { review: ReviewStore }) {
 
 /** The approval review of the open clip; fills the editor's body while
  * `approving` is set. */
-export function ApproveClip() {
+export function ApproveClip({
+  surface,
+}: {
+  surface: RefObject<HTMLElement | null>;
+}) {
   const review = useCreateStore<ReviewState>({
     view: "split",
     separate: false,
@@ -189,7 +194,7 @@ export function ApproveClip() {
           <TimelineLanes review />
         </section>
       }
-      inspector={<ApprovePanel review={review} />}
+      inspector={<ApprovePanel surface={surface} review={review} />}
     />
   );
 }

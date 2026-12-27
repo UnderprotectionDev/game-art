@@ -1,6 +1,6 @@
 import type { ClipFrame } from "@gameartcraft/contracts";
 
-import { joinLabels } from "../ui/clip-frame-state";
+import { joinLabels } from "./join-labels";
 
 type Feet = Pick<ClipFrame, "id" | "hidden" | "feet" | "rootOffset">;
 

@@ -24,6 +24,12 @@ export const editorShortcuts = {
   back: "Escape",
 } as const;
 
+export const clipShortcuts = {
+  play: "Space",
+  earlier: "Alt+ArrowLeft",
+  later: "Alt+ArrowRight",
+} as const;
+
 export const toolShortcuts = {
   inspect: "V",
   grid: "G",

@@ -23,12 +23,6 @@ export function poseLabel(playbackCells: readonly number[], pose: number) {
   return first === last ? `F${first}` : `F${first}–F${last}`;
 }
 
-export function joinLabels(labels: readonly string[]) {
-  return labels.length < 2
-    ? (labels[0] ?? "")
-    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
-}
-
 export interface PoseState {
   kind:
     | "ready"

@@ -140,7 +140,7 @@ export function ChangeBar({
         }
         detail={
           isApproved(document)
-            ? (original ?? "Order, times and pivots are as you approved them")
+            ? (original ?? "Order, times and pivots as you approved them")
             : `Plays as ${names.base} was generated`
         }
       >

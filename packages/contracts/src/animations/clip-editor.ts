@@ -157,7 +157,13 @@ const clipDocumentSchema = z.strictObject({
   changes: z.array(change),
   /** Set while the last write failed. The edit lives only in memory then. */
   unsaved: z
-    .strictObject({ reason: writeFailure, changes: z.array(change) })
+    .strictObject({
+      reason: writeFailure,
+      /** What closing the project now would lose. */
+      changes: z.array(change),
+      /** What the last written edit holds, measured from the base. */
+      saved: z.array(change),
+    })
     .nullable(),
   /** The saved edit is damaged or newer. The clip is read-only and its file
    * stays as it is. */

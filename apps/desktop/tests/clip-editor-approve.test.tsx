@@ -163,6 +163,16 @@ describe("reviewing an approval", () => {
       expect(clip.approvals).toStrictEqual([]);
     }
   );
+
+  it("ignores Escape while another workspace is open", async () => {
+    await openReview();
+    const editor = screen.getByRole("region", { name: /^Clip editor,/u });
+    const workspace = editor.parentElement;
+    workspace?.setAttribute("hidden", "");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    workspace?.removeAttribute("hidden");
+    expect(screen.getByRole("heading", { name: "Approve as R2" })).toBeTruthy();
+  });
 });
 
 describe("approving", () => {

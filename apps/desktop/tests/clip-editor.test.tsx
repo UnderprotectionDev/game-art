@@ -97,6 +97,13 @@ const locked = (element: HTMLElement) =>
   element.hasAttribute("disabled") ||
   element.getAttribute("aria-disabled") === "true";
 
+const pictureSize = (name: string) => {
+  const { width, height } = screen.getByRole<HTMLCanvasElement>("img", {
+    name,
+  });
+  return { width, height };
+};
+
 /** Presses on `element` and moves by `dx`, still holding. */
 function drag(element: Element, from: number, to: number) {
   const pointer = { pointerId: 1, isPrimary: true, button: 0, clientY: 10 };
@@ -299,6 +306,35 @@ describe("Clip editor", () => {
         expect(order()).toBe("1 2 3 4 5 6 7 8 9");
       });
       expect(cell(9).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("closes on the generated opening frame after a move", async () => {
+      const clip = editedClip();
+      clip.prepare({ type: "move", frame: 1, to: 2 });
+      await openEditor(clip);
+      expect(order()).toBe("2 3 1 4 5 6 7 8");
+      fireEvent.click(cell(3));
+      expect(
+        screen.queryByRole("button", { name: /again at the end$/u })
+      ).toBeNull();
+      fireEvent.click(cell(1));
+      press("Play F1 again at the end");
+      await waitFor(() => {
+        expect(clip.actions).toStrictEqual([{ type: "repeat", frame: 1 }]);
+      });
+    });
+
+    it("shows a hidden frame whole where it leaves the clip canvas", async () => {
+      const clip = editedClip();
+      clip.place(5, { x: -6, y: 4 });
+      await openEditor(clip);
+      fireEvent.click(cell(2));
+      const { width, height } = pictureSize("F2");
+      fireEvent.click(cell(5));
+      expect(pictureSize("F5, hidden")).toStrictEqual({
+        width: width + 6,
+        height: height + 4,
+      });
     });
 
     it("resets a changed frame only", async () => {
@@ -602,6 +638,19 @@ describe("Clip editor", () => {
         expect(onBack).toHaveBeenCalledOnce();
       });
       expect(clip.document().edit.frames[1]?.durationMs).toBe(80);
+    });
+
+    it("names the edit the disk still holds after a failed discard", async () => {
+      const clip = editedClip();
+      clip.failWrites("WRITE_FAILED");
+      await openEditor(clip);
+      press("Discard edit");
+      await screen.findByText("Last change not saved");
+      const dialog = await ask();
+      const saved = within(dialog)
+        .getAllByRole("listitem")
+        .find(({ textContent }) => textContent?.endsWith("saved"));
+      expect(saved?.textContent).toContain("F5 hidden");
     });
 
     it("leaves after saving again works, and stays while it doesn't", async () => {

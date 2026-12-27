@@ -189,6 +189,8 @@ pub struct Unsaved {
     pub reason: WriteFailure,
     /// What closing the Project now would lose.
     pub changes: Vec<ClipChange>,
+    /// What the last written edit holds, measured from the base.
+    pub saved: Vec<ClipChange>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

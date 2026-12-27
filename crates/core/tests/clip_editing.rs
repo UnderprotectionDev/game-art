@@ -810,6 +810,21 @@ fn the_loop_point_tells_a_jump_from_a_hold() {
     let hop = studio.open(hop).edit.loop_point.unwrap();
     assert_eq!((hop.shift_x, hop.shift_y), (-8, 0));
     assert!(hop.jump);
+    // One pose out of line snaps back, though the step into it is as long.
+    for (length, columns) in [
+        (4, [26, 26, 26, 32]),
+        (4, [32, 26, 26, 26]),
+        (8, [26, 26, 26, 32]),
+    ] {
+        let lone = studio.clip(ClipPreset::Custom, length, columns.map(|x| body(x, 53)));
+        let lone = studio.open(lone).edit.loop_point.unwrap();
+        assert_eq!(lone.shift, 6);
+        assert!(lone.jump, "{length} Frames, {columns:?}");
+    }
+    // Two even halves, and a clip that slows down before it returns.
+    for columns in [[26, 26, 32, 32], [26, 30, 30, 28]] {
+        assert!(!moving(columns).1.jump, "{columns:?}");
+    }
     // The same step as inside the clip is even motion.
     let (even, measured) = moving([26, 28, 30, 28]);
     assert_eq!(measured.shift, 2);
@@ -1230,9 +1245,15 @@ fn an_edit_the_disk_refuses_stays_in_memory_until_saved_or_dropped() {
     let failure = unsaved.unsaved.clone().unwrap();
     assert_eq!(failure.reason, WriteFailure::WriteFailed);
     assert_eq!(failure.changes, [ClipChange::Deleted { frame: 3 }]);
+    assert_eq!(failure.saved, saved.changes);
     assert_eq!(unsaved.changes.len(), 2);
     assert_eq!(studio.open(clip), unsaved);
     assert_eq!(studio.edit(clip, ClipAction::Save), unsaved);
+    // Going back to the base loses nothing that the disk still holds.
+    let discarded = studio.edit(clip, ClipAction::Discard);
+    assert_eq!(discarded.changes, []);
+    assert_eq!(discarded.unsaved.unwrap().saved, saved.changes);
+    studio.edit(clip, ClipAction::Undo);
 
     unblock(&studio.folder(), "clip-edits");
     let retried = studio.edit(clip, ClipAction::Save);

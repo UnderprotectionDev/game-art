@@ -2,7 +2,8 @@ import type { ClipPreview } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { ReactNode } from "react";
 
-import { joinLabels, poseLabel } from "./clip-frame-state";
+import { joinLabels } from "../store/join-labels";
+import { poseLabel } from "./clip-frame-state";
 import type { PoseState } from "./clip-frame-state";
 
 /** The approved Revision every frame of the clip is drawn from. */

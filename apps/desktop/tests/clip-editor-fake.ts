@@ -214,7 +214,11 @@ export function fakeClip(options: FakeClipOptions) {
     unsaved:
       unsaved === null
         ? null
-        : { reason: unsaved, changes: changesBetween(saved, edit) },
+        : {
+            reason: unsaved,
+            changes: changesBetween(saved, edit),
+            saved: changesBetween(base, saved),
+          },
     editUnreadable: options.editUnreadable === true,
     canUndo: history.length > 0,
     canRedo: undone.length > 0,
@@ -372,6 +376,15 @@ export function fakeClip(options: FakeClipOptions) {
         apply(step);
       }
       return document();
+    },
+    /** Puts a frame's picture where the core would place it. */
+    place: (id: number, position: ClipFrame["position"]) => {
+      edit = {
+        ...edit,
+        frames: edit.frames.map((frame) =>
+          frame.id === id ? { ...frame, position } : frame
+        ),
+      };
     },
     /** Makes the next writes fail, or work again. */
     failWrites: (reason?: WriteFailure) => {

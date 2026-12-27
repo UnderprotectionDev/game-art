@@ -5,9 +5,9 @@ import type {
   ClipTrack,
 } from "@gameartcraft/contracts";
 
-import { joinLabels } from "../ui/clip-frame-state";
 import { standing } from "./clip-align";
 import { clipTimeline } from "./clip-timeline";
+import { joinLabels } from "./join-labels";
 
 export interface ReviewRow {
   /** F4, or nothing when the change is about the whole clip. */

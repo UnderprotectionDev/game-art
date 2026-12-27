@@ -10,11 +10,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useLayoutEffect } from "react";
 
 import { useDraftBoundary } from "../../../editor/ui/workspace/draft-guard";
-import {
-  changeRow,
-  failureReason,
-  savedChanges,
-} from "../../store/clip-changes";
+import { changeRow, failureReason } from "../../store/clip-changes";
 import { useClipEditor, useClipState } from "./clip-editor-env";
 import { ClipDot } from "./clip-editor-shell";
 
@@ -38,7 +34,7 @@ export function LeaveDialog() {
   const close = () => {
     store.setState((state) => ({ ...state, leave: undefined }));
   };
-  const saved = savedChanges(document);
+  const saved = unsaved?.saved ?? [];
   const lost = unsaved?.changes ?? [];
   const settle = async (type: "save" | "dropUnsaved") => {
     const next = await act({ type });

@@ -890,7 +890,8 @@
           "from": 80,
           "to": 160
         }
-      ]
+      ],
+      "saved": [{ "type": "hidden", "frame": 5 }]
     },
     "editUnreadable": false,
     "canUndo": true,

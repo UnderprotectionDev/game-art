@@ -52,12 +52,34 @@ function tinted(image: HTMLImageElement, color: string) {
   return buffer;
 }
 
+/** How far a hidden frame's picture reaches past the clip canvas on each side.
+ * Only frames that play size the canvas. */
+export function hiddenBleed(
+  layers: readonly ClipLayer[],
+  canvas: { width: number; height: number },
+  pictureSize: number
+) {
+  const bleed = { left: 0, top: 0, right: 0, bottom: 0 };
+  for (const { frame } of layers) {
+    if (frame.hidden) {
+      const { x, y } = frame.position;
+      bleed.left = Math.max(bleed.left, -x);
+      bleed.top = Math.max(bleed.top, -y);
+      bleed.right = Math.max(bleed.right, x + pictureSize - canvas.width);
+      bleed.bottom = Math.max(bleed.bottom, y + pictureSize - canvas.height);
+    }
+  }
+  return bleed;
+}
+
 /** Draws the layers at one canvas pixel per picture pixel; CSS enlarges the
  * canvas in whole steps. Returns a cleanup that stops a late redraw. */
 export function paintClip(
   canvas: HTMLCanvasElement,
   layers: readonly ClipLayer[],
-  pictures: ClipPictures
+  pictures: ClipPictures,
+  /** Where the clip canvas starts on this one. */
+  start: { left: number; top: number }
 ) {
   let live = true;
   const draw = () => {
@@ -69,7 +91,8 @@ export function paintClip(
     for (const { frame, ghost } of layers) {
       const image = pictureImage(pictures, frame.picture);
       if (image !== undefined && image.complete && image.naturalWidth > 0) {
-        const { x, y } = frame.position;
+        const x = frame.position.x + start.left;
+        const y = frame.position.y + start.top;
         if (ghost === undefined) {
           context.drawImage(image, x, y);
         } else {

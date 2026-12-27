@@ -150,6 +150,19 @@ fn jumps(at_loop: i32, inside: impl Iterator<Item = i32>) -> bool {
     shift >= JUMP_PX && shift * 2 > largest * 3
 }
 
+/// Whether the loop point takes back one step inside the clip, so that less than
+/// half of the Frames stand out of line at its start or end. That step is as
+/// long as the jump, so only the other steps tell the jump from even motion.
+fn jumps_back(at_loop: i32, steps: &[i32]) -> bool {
+    steps.iter().enumerate().any(|(index, step)| {
+        let out_of_line = (index + 1).min(steps.len() - index);
+        let others = steps[..index].iter().chain(&steps[index + 1..]);
+        (at_loop + step).unsigned_abs() < JUMP_PX
+            && out_of_line * 2 < steps.len() + 1
+            && jumps(at_loop, others.copied())
+    })
+}
+
 /// Compares the last and the first visible Frame. It informs the user and
 /// never decides whether the motion is right.
 fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasure> {
@@ -158,10 +171,11 @@ fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasur
         return None;
     };
     let shift = body_shift(state, last, first, pictures);
-    let steps: Vec<_> = visible
+    let (across, up): (Vec<_>, Vec<_>) = visible
         .windows(2)
         .map(|pair| body_shift(state, pair[0], pair[1], pictures))
-        .collect();
+        .map(|step| (step.x, step.y))
+        .unzip();
     let (held, other) = if first.duration_ms > last.duration_ms {
         (first, last)
     } else {
@@ -178,8 +192,11 @@ fn measure_loop(state: &ClipState, pictures: &Pictures) -> Option<ClipLoopMeasur
         held_frame: held.id,
         held_ms: held.duration_ms,
         neighbour_ms,
-        jump: jumps(shift.x, steps.iter().map(|step| step.x))
-            || jumps(shift.y, steps.iter().map(|step| step.y)),
+        jump: [(shift.x, across), (shift.y, up)]
+            .iter()
+            .any(|(at_loop, steps)| {
+                jumps(*at_loop, steps.iter().copied()) || jumps_back(*at_loop, steps)
+            }),
         hold: held.duration_ms >= neighbour_ms * 2,
     })
 }

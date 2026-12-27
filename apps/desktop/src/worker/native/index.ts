@@ -56,6 +56,10 @@ import {
   importMetadataResultSchema,
   exportDimensionsResultSchema,
   godotTargetResultSchema,
+  godotTargetInspectionResultSchema,
+  godotClipResultSchema,
+  godotClipDeliveryResultSchema,
+  godotDeliveryPathResultSchema,
   godotDeliveryPlanResultSchema,
   godotDeliveryResultSchema,
   writePngResultSchema,
@@ -118,6 +122,12 @@ import type {
   ListExportsInput,
   ReopenWrittenPngResult,
   DeliverToGodotInput,
+  GodotClipInput,
+  GodotDeliveryInput,
+  InspectGodotTargetInput,
+  RecordGodotCheckInput,
+  SaveGodotTargetInput,
+  StartGodotClipInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -380,6 +390,13 @@ export const loadCore = (directory: string, appData: string) => {
       "saveGodotTarget",
       "planGodotDelivery",
       "deliverToGodot",
+      "inspectGodotTarget",
+      "godotClip",
+      "startGodotClip",
+      "advanceGodotClip",
+      "returnGodotClip",
+      "recordGodotCheck",
+      "godotDeliveryPath",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -481,6 +498,13 @@ export const loadCore = (directory: string, appData: string) => {
     saveGodotTarget,
     planGodotDelivery,
     deliverToGodot,
+    inspectGodotTarget,
+    godotClip,
+    startGodotClip,
+    advanceGodotClip,
+    returnGodotClip,
+    recordGodotCheck,
+    godotDeliveryPath,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -887,10 +911,46 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await getGodotTarget(JSON.stringify({ projectId })))
       );
     },
-    async saveGodotTarget({ projectId }: ProjectAssetsInput, root: string) {
-      return godotTargetResultSchema.parse(
-        decode(await saveGodotTarget(JSON.stringify({ projectId }), root))
+    async inspectGodotTarget(input: InspectGodotTargetInput, picked?: string) {
+      return godotTargetInspectionResultSchema.parse(
+        decode(await inspectGodotTarget(JSON.stringify(input), picked))
       );
+    },
+    async saveGodotTarget(input: SaveGodotTargetInput, picked: string) {
+      return godotTargetResultSchema.parse(
+        decode(await saveGodotTarget(JSON.stringify(input), picked))
+      );
+    },
+    async godotClip(input: GodotClipInput) {
+      return godotClipResultSchema.parse(
+        decode(await godotClip(JSON.stringify(input)))
+      );
+    },
+    async startGodotClip(input: StartGodotClipInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await startGodotClip(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotClip(input: GodotDeliveryInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await advanceGodotClip(JSON.stringify(input)))
+      );
+    },
+    async returnGodotClip(input: GodotDeliveryInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await returnGodotClip(JSON.stringify(input)))
+      );
+    },
+    async recordGodotCheck(input: RecordGodotCheckInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await recordGodotCheck(JSON.stringify(input)))
+      );
+    },
+    async godotDeliveryPath(input: GodotDeliveryInput) {
+      const result = godotDeliveryPathResultSchema.parse(
+        decode(await godotDeliveryPath(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
     },
     async planGodotDelivery(input: WritePngInput) {
       return godotDeliveryPlanResultSchema.parse(

@@ -4,17 +4,38 @@ import { extname, isAbsolute, toNamespacedPath } from "node:path";
 import {
   exportDestinationInputSchema,
   exportReceiptInputSchema,
+  godotDeliveryInputSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
   ExportReceiptDestination,
+  GodotDeliveryInput,
 } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
 
 import type { DesktopStateStore } from "../state/desktop-state";
+
+/** Only an ordinary file whose own path the core named is shown. */
+async function showFileInFolder(file: string) {
+  try {
+    const stats = await lstat(file);
+    if (!stats.isFile()) {
+      return false;
+    }
+    // Rust canonicalize keeps the Windows namespace prefix that Node strips.
+    const canonical = await realpath(file);
+    if (canonical !== file && toNamespacedPath(canonical) !== file) {
+      return false;
+    }
+    shell.showItemInFolder(canonical);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function installConnection(
   window: BrowserWindow,
@@ -33,6 +54,7 @@ export function installConnection(
   getExportReceipt: (
     input: ExportReceiptInput
   ) => Promise<ExportReceiptDestination | null>,
+  getGodotDeliveryPath: (input: GodotDeliveryInput) => Promise<string | null>,
   desktopState: DesktopStateStore,
   notifyJobFinished: (notice: unknown) => boolean
 ) {
@@ -208,27 +230,16 @@ export function installConnection(
     const receipt = await getExportReceipt(
       exportReceiptInputSchema.parse(input)
     );
-    if (receipt === null) {
+    return receipt !== null && (await showFileInFolder(receipt.path));
+  });
+  ipcMain.handle("godot:show-delivery", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
       return false;
     }
-    try {
-      const stats = await lstat(receipt.path);
-      if (!stats.isFile()) {
-        return false;
-      }
-      // Rust canonicalize keeps the Windows namespace prefix that Node strips.
-      const canonical = await realpath(receipt.path);
-      if (
-        canonical !== receipt.path &&
-        toNamespacedPath(canonical) !== receipt.path
-      ) {
-        return false;
-      }
-      shell.showItemInFolder(canonical);
-      return true;
-    } catch {
-      return false;
-    }
+    const path = await getGodotDeliveryPath(
+      godotDeliveryInputSchema.parse(input)
+    );
+    return path !== null && (await showFileInFolder(path));
   });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
@@ -246,6 +257,7 @@ export function installConnection(
     ipcMain.removeHandler("export:choose-destination");
     ipcMain.removeHandler("godot:choose-root");
     ipcMain.removeHandler("export:show-in-folder");
+    ipcMain.removeHandler("godot:show-delivery");
   });
   return sendPort;
 }

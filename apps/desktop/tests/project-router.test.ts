@@ -25,6 +25,14 @@ import {
   savePixelGridInputSchema,
   integerScaleResultSchema,
   integerScaleErrorSchema,
+  godotClipDeliveryResultSchema,
+  godotClipInputSchema,
+  godotClipResultSchema,
+  godotDeliveryInputSchema,
+  godotTargetInspectionResultSchema,
+  inspectGodotTargetInputSchema,
+  recordGodotCheckInputSchema,
+  startGodotClipInputSchema,
 } from "@gameartcraft/contracts";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
@@ -33,6 +41,7 @@ import backgroundExamples from "../../../packages/contracts/tests/fixtures/backg
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
+import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
@@ -53,7 +62,8 @@ function routerWith(
     "preview" | "referencePreview"
   >,
   libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
-  clips?: Partial<Parameters<typeof createRouter>[11]>
+  clips?: Partial<Parameters<typeof createRouter>[11]>,
+  exports?: Partial<Parameters<typeof createRouter>[8]>
 ) {
   return createRouter(
     "0.0.0",
@@ -192,6 +202,18 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["planGodotDelivery"]>(),
       deliverToGodot:
         vi.fn<Parameters<typeof createRouter>[8]["deliverToGodot"]>(),
+      inspectGodotTarget:
+        vi.fn<Parameters<typeof createRouter>[8]["inspectGodotTarget"]>(),
+      godotClip: vi.fn<Parameters<typeof createRouter>[8]["godotClip"]>(),
+      startGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotClip"]>(),
+      advanceGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotClip"]>(),
+      returnGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotClip"]>(),
+      recordGodotCheck:
+        vi.fn<Parameters<typeof createRouter>[8]["recordGodotCheck"]>(),
+      ...exports,
     },
     {
       catalogNeedsRebuild:
@@ -357,7 +379,10 @@ describe("Clip oRPC commands", () => {
     });
     await expect(
       call(router.clips.approve, approveInput)
-    ).rejects.toMatchObject({ code: "EDIT_STALE", defined: true });
+    ).rejects.toMatchObject({
+      code: "EDIT_STALE",
+      defined: true,
+    });
   });
 
   it("returns a sprite sheet with a preview on write failure and rejects an unknown revision", async () => {
@@ -385,6 +410,125 @@ describe("Clip oRPC commands", () => {
       code: "CLIP_UNAVAILABLE",
       defined: true,
     });
+  });
+});
+
+describe("Godot clip oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotClipInputSchema.parse(godotClipExamples.input);
+  const start = startGodotClipInputSchema.parse(
+    godotClipExamples.startInputs[0]
+  );
+  const delivery = godotDeliveryInputSchema.parse(
+    godotClipExamples.deliveryInput
+  );
+  const check = recordGodotCheckInputSchema.parse(godotClipExamples.checkInput);
+
+  it("returns the folder's inspection and the clip's state", async () => {
+    const [inspection] = godotClipExamples.inspections;
+    const [view] = godotClipExamples.views;
+    const inspect = inspectGodotTargetInputSchema.parse(
+      godotClipExamples.inspectInputs[0]
+    );
+    const inspectGodotTarget = vi
+      .fn<Exports["inspectGodotTarget"]>()
+      .mockResolvedValue(
+        godotTargetInspectionResultSchema.parse({ Ok: inspection })
+      );
+    const godotClip = vi
+      .fn<Exports["godotClip"]>()
+      .mockResolvedValue(godotClipResultSchema.parse({ Ok: view }));
+    const router = exportsRouter({ inspectGodotTarget, godotClip });
+    await expect(
+      call(router.exports.inspectGodotTarget, inspect)
+    ).resolves.toStrictEqual(inspection);
+    await expect(call(router.exports.godotClip, input)).resolves.toStrictEqual(
+      view
+    );
+    expect(inspectGodotTarget).toHaveBeenCalledWith(inspect);
+    expect(godotClip).toHaveBeenCalledWith(input);
+  });
+
+  it("sends each delivery step to its own command", async () => {
+    const [answer] = godotClipExamples.deliveries;
+    const result = godotClipDeliveryResultSchema.parse({ Ok: answer });
+    const startGodotClip = vi
+      .fn<Exports["startGodotClip"]>()
+      .mockResolvedValue(result);
+    const advanceGodotClip = vi
+      .fn<Exports["advanceGodotClip"]>()
+      .mockResolvedValue(result);
+    const returnGodotClip = vi
+      .fn<Exports["returnGodotClip"]>()
+      .mockResolvedValue(result);
+    const recordGodotCheck = vi
+      .fn<Exports["recordGodotCheck"]>()
+      .mockResolvedValue(result);
+    const { exports } = exportsRouter({
+      startGodotClip,
+      advanceGodotClip,
+      returnGodotClip,
+      recordGodotCheck,
+    });
+    const answers = await Promise.all([
+      call(exports.startGodotClip, start),
+      call(exports.advanceGodotClip, delivery),
+      call(exports.returnGodotClip, delivery),
+      call(exports.recordGodotCheck, check),
+    ]);
+    expect(answers).toStrictEqual([answer, answer, answer, answer]);
+    expect(startGodotClip.mock.calls).toStrictEqual([[start]]);
+    expect(advanceGodotClip.mock.calls).toStrictEqual([[delivery]]);
+    expect(returnGodotClip.mock.calls).toStrictEqual([[delivery]]);
+    expect(recordGodotCheck.mock.calls).toStrictEqual([[check]]);
+  });
+
+  it.each(godotClipExamples.errors)("preserves %s", async (code) => {
+    const view = godotClipResultSchema.parse({ Err: code });
+    const step = godotClipDeliveryResultSchema.parse({ Err: code });
+    const { exports } = exportsRouter({
+      godotClip: vi.fn<Exports["godotClip"]>().mockResolvedValue(view),
+      startGodotClip: vi
+        .fn<Exports["startGodotClip"]>()
+        .mockResolvedValue(step),
+      advanceGodotClip: vi
+        .fn<Exports["advanceGodotClip"]>()
+        .mockResolvedValue(step),
+      returnGodotClip: vi
+        .fn<Exports["returnGodotClip"]>()
+        .mockResolvedValue(step),
+      recordGodotCheck: vi
+        .fn<Exports["recordGodotCheck"]>()
+        .mockResolvedValue(step),
+    });
+    const expected = { code, defined: true };
+    await expect(call(exports.godotClip, input)).rejects.toMatchObject(
+      expected
+    );
+    await expect(call(exports.startGodotClip, start)).rejects.toMatchObject(
+      expected
+    );
+    await expect(
+      call(exports.advanceGodotClip, delivery)
+    ).rejects.toMatchObject(expected);
+    await expect(call(exports.returnGodotClip, delivery)).rejects.toMatchObject(
+      expected
+    );
+    await expect(call(exports.recordGodotCheck, check)).rejects.toMatchObject(
+      expected
+    );
   });
 });
 
@@ -897,7 +1041,9 @@ describe("Manual cleanup oRPC commands", () => {
     expect(preview).toHaveBeenCalledWith(input);
     await expect(
       call(router.editing.undoCleanup, input)
-    ).resolves.toMatchObject({ strokeCount: 0 });
+    ).resolves.toMatchObject({
+      strokeCount: 0,
+    });
     await expect(
       call(
         router.editing.applyCleanup,
@@ -929,10 +1075,16 @@ describe("Manual cleanup oRPC commands", () => {
       });
       await expect(
         call(router.editing.previewCleanup, cleanupExamples.input)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(router.editing.undoCleanup, cleanupExamples.input)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(router.editing.applyCleanup, cleanupExamples.applyInput)
       ).rejects.toMatchObject({ code, defined: true });

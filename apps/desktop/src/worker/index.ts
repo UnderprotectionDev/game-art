@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { exportDialogRequestSchema } from "@gameartcraft/contracts";
+import {
+  exportDialogRequestSchema,
+  godotDeliveryPathRequestSchema,
+} from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
   ImportResult,
@@ -11,6 +14,7 @@ import type {
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { createExportSelection } from "./export-selection";
+import { createGodotTarget } from "./godot-target";
 import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
 
@@ -102,6 +106,7 @@ function createPathSelection() {
         current.busy = false;
       }
     },
+    current: () => selected,
     consume() {
       const value = selected;
       clear();
@@ -419,15 +424,31 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.godotTarget(input);
       },
-      async saveGodotTarget(input) {
-        const selected = godotSelection.consume();
-        if (shuttingDown) {
-          return { Err: "PROJECT_REQUIRED" };
-        }
-        if (selected?.projectId !== input.projectId) {
-          return { Err: "GODOT_ROOT_REQUIRED" };
-        }
-        return await core.saveGodotTarget(input, selected.file);
+      ...createGodotTarget(godotSelection, core, () => shuttingDown),
+      async godotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotClip(input);
+      },
+      async startGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.startGodotClip(input);
+      },
+      async advanceGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.advanceGodotClip(input);
+      },
+      async returnGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.returnGodotClip(input);
+      },
+      async recordGodotCheck(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.recordGodotCheck(input);
       },
       async planGodotDelivery(input) {
         return shuttingDown
@@ -562,6 +583,21 @@ process.parentPort.on("message", (event) => {
     void (async () => {
       try {
         reply?.postMessage(await exportReply, []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const shownDelivery = godotDeliveryPathRequestSchema.safeParse(message);
+  if (shownDelivery.success) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const path = await core.godotDeliveryPath(shownDelivery.data.input);
+        reply?.postMessage(path, []);
       } catch {
         reply?.postMessage(null, []);
       } finally {

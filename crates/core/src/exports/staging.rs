@@ -1,4 +1,3 @@
-use super::{PngExportError, write_png::write_error};
 use crate::storage::project_files::{ExportReceipts, PublicationIdentity};
 use std::{
     fs::{self, File, TryLockError},
@@ -11,40 +10,40 @@ pub(super) fn temp_path(parent: &Path, export_id: Uuid) -> PathBuf {
     parent.join(format!(".gac-export-{export_id}.tmp"))
 }
 
-pub(super) struct StagedPng {
+pub(super) struct StagedFile {
     pub(super) path: PathBuf,
     pub(super) file: File,
-    trace: PathBuf,
+    trace: Option<PathBuf>,
 }
 
-impl StagedPng {
+impl StagedFile {
     pub(super) fn begin(
         parent: &Path,
         export_id: Uuid,
-        trace: PathBuf,
-    ) -> Result<Self, PngExportError> {
+        trace: Option<PathBuf>,
+    ) -> io::Result<Self> {
         let path = temp_path(parent, export_id);
         let file = match File::create_new(&path) {
             Ok(file) => file,
             Err(error) => {
-                discard_trace(&trace);
-                return Err(write_error(error));
+                discard_trace(trace.as_deref());
+                return Err(error);
             }
         };
         // A copied Project may be recovering this file in another process. A
         // destination without lock support still exports; recovery then keeps
         // its temp because it cannot prove that the writer is gone.
         if let Err(TryLockError::WouldBlock) = file.try_lock() {
-            return Err(PngExportError::WriteFailed);
+            return Err(io::ErrorKind::WouldBlock.into());
         }
         Ok(Self { path, file, trace })
     }
 }
 
-impl Drop for StagedPng {
+impl Drop for StagedFile {
     fn drop(&mut self) {
         match remove_opened(&self.path, &self.file) {
-            Ok(()) => discard_trace(&self.trace),
+            Ok(()) => discard_trace(self.trace.as_deref()),
             Err(error) => warn(error),
         }
         // Closing alone can leave the lock on an inherited descriptor. Release
@@ -53,8 +52,9 @@ impl Drop for StagedPng {
     }
 }
 
-fn discard_trace(trace: &Path) {
-    if let Err(error) = ExportReceipts::discard_trace(trace)
+fn discard_trace(trace: Option<&Path>) {
+    if let Some(trace) = trace
+        && let Err(error) = ExportReceipts::discard_trace(trace)
         && error.kind() != io::ErrorKind::NotFound
     {
         warn(error);
@@ -93,7 +93,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let trace = root.path().join("trace");
         fs::write(&trace, []).unwrap();
-        let staged = StagedPng::begin(root.path(), Uuid::new_v4(), trace.clone()).unwrap();
+        let staged = StagedFile::begin(root.path(), Uuid::new_v4(), Some(trace.clone())).unwrap();
         // Model a descriptor inherited during a concurrent fork/exec.
         let inherited = staged.file.try_clone().unwrap();
         let contender = File::open(&staged.path).unwrap();

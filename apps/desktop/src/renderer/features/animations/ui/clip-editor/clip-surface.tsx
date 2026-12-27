@@ -2,13 +2,13 @@ import type { ClipTarget, Project } from "@gameartcraft/contracts";
 
 import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import { ClipEditor } from "./clip-editor";
-import type { RenderGodot } from "./clip-editor-env";
+import type { RenderGodot, SheetPage } from "./clip-editor-env";
 import { CompareLoops } from "./compare-loops";
 import type { ClipsQueryUtils } from "./use-clip-document";
 
 /** One clip to edit or to see as its sprite sheet, or up to three to compare. */
 export type ClipRequest =
-  | { target: ClipTarget; sheet?: boolean }
+  | { target: ClipTarget; sheet?: SheetPage }
   | { compare: readonly ClipTarget[] };
 
 /** The clip page the Library tab shows in place of the gallery. */

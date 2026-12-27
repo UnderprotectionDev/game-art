@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   cpSync,
   readFileSync,
   readdirSync,
@@ -90,6 +91,11 @@ async function approveEdit(s: Session, number: number) {
   await expect(editor.bar).toContainText(`R${number} is saved`);
 }
 
+async function makeSheet(s: Session) {
+  await clipEditor(s).press("Make sheet");
+  await assertCells(sheetView(s), visibleIds);
+}
+
 async function preview(s: Session, view: Locator) {
   await assertCells(view, visibleIds);
   await expect(view.getByTitle("F3 hidden, no cell")).toBeVisible();
@@ -143,6 +149,23 @@ function editGodotTiming(resource: string) {
   );
   writeFileSync(resource, edited);
   return Buffer.from(edited);
+}
+
+/** Presses Stop as soon as it shows. Both files are written in milliseconds,
+ * so a press from outside the page would come too late. */
+async function stopOnceOffered(s: Session) {
+  await s.page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const stop = [...document.querySelectorAll("button")].find(
+        ({ textContent }) => textContent === "Stop delivery"
+      );
+      if (stop) {
+        observer.disconnect();
+        stop.click();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
 }
 
 function expectEditedCopy(s: Session, bytes: Buffer) {
@@ -222,7 +245,9 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     let editor = await continueToEdit(s, review);
     await editor.select(4);
     await editor.press("← Earlier");
+    await expect.poll(editor.order).toBe("F1 F2 F4 F3");
     await editor.press("← Earlier");
+    await expect.poll(editor.order).toBe("F1 F4 F2 F3");
     await editor.select(3);
     await editor.press("Hidden");
     await editor.select(1);
@@ -247,7 +272,7 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     await s.capture("aligned-with-double-stance-and-hidden-frame");
     await editor.mode("Timeline");
     await approveFirst(s, "Walk");
-    await editor.press("Make sheet");
+    await makeSheet(s);
     const r1 = approval(s, 1, [160, 80, 80]);
     await preview(s, sheetView(s));
     await s.pickPath(game);
@@ -268,7 +293,7 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     );
     await s.capture("edit-expands-cell");
     await approveEdit(s, 2);
-    await editor.press("Make sheet");
+    await makeSheet(s);
     const r2 = approval(s, 2, [160, 80, 80]);
     expect(r2.expected.cellWidth).toBeGreaterThan(r1.expected.cellWidth);
     r2.expected.anchorX = r1.expected.anchorX;
@@ -313,30 +338,41 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
       -40
     );
     await approveEdit(s, 3);
-    await editor.press("Make sheet");
+    await makeSheet(s);
     const r3 = approval(s, 3, [160, 120, 80]);
     r3.expected.anchorX = r1.expected.anchorX;
     r3.expected.anchorY = r1.expected.anchorY;
     expect(r3.verifiedPng.equals(stablePicture)).toBe(false);
     await preview(s, sheetView(s));
+    const expectOldFiles = async (label: string) => {
+      await expect(screen("Delivery stopped")).toBeVisible();
+      await s.capture(label);
+      expect(readFileSync(picture)).toEqual(stablePicture);
+      expect(readFileSync(resource)).toEqual(stableResource);
+    };
+    const expectOneFileWritten = async () => {
+      await expect(screen("Delivery not finished")).toBeVisible();
+      expect(readFileSync(picture)).toEqual(r3.verifiedPng);
+      expect(readFileSync(resource)).toEqual(stableResource);
+    };
+    await stopOnceOffered(s);
     await press("Redeliver walk");
-    const oneFileWritten = () => s.page.getByText(/1 of 2 files done/u).first();
-    await expect(oneFileWritten()).toBeVisible();
-    expect(readFileSync(picture)).toEqual(r3.verifiedPng);
-    await press("Stop delivery");
-    await expect(screen("Delivery stopped")).toBeVisible();
-    await s.capture("delivery-stopped");
-    expect(readFileSync(picture)).toEqual(stablePicture);
-    expect(readFileSync(resource)).toEqual(stableResource);
+    await expectOldFiles("delivery-stopped");
+
+    // Windows refuses to replace a read-only file, so only the PNG is written.
+    chmodSync(resource, 0o444);
+    await press("Deliver again");
+    await expectOneFileWritten();
+    await s.capture("one-file-written");
+    await activate(s.page.getByRole("button", { name: /^Go back to E-/u }));
+    await expectOldFiles("went-back");
 
     await press("Deliver again");
-    await expect(oneFileWritten()).toBeVisible();
+    await expectOneFileWritten();
     s = await restart(s, "offline");
+    chmodSync(resource, 0o666);
     await fromJobs(s);
-    await expect(screen("Delivery not finished")).toBeVisible();
-    await expect(
-      s.page.getByRole("button", { name: /^Go back to E-/u })
-    ).toBeVisible();
+    await expectOneFileWritten();
     await s.capture("unfinished-delivery-after-restart");
     await press("Finish: write knight_walk.tres");
     await receipt("finished-after-restart");

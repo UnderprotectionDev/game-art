@@ -15,7 +15,10 @@ import type {
 } from "../../../../../tests/clip-editor-fake";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { ClipEditor } from "../../animations/ui/clip-editor/clip-editor";
-import type { RenderGodot } from "../../animations/ui/clip-editor/clip-editor-env";
+import type {
+  RenderGodot,
+  SheetPage,
+} from "../../animations/ui/clip-editor/clip-editor-env";
 import { SavedClips } from "../../animations/ui/saved-clips";
 import { ProjectCreation } from "../../projects/ui/project-creation";
 import { candidate, project } from "../fixtures";
@@ -119,7 +122,7 @@ export function ClipScene({
   openSheet?: boolean;
   renderGodot?: RenderGodot;
 }) {
-  const [sheet, setSheet] = useState(openSheet);
+  const [sheet, setSheet] = useState<SheetPage>(openSheet);
   const core = useMemo(
     () =>
       mockCore(

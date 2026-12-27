@@ -35,6 +35,9 @@ export interface GodotPlace {
   /** Returns to the sprite sheet. */
   onBack: () => void;
 }
+/** Whether a clip shows as its sprite sheet, or as that sheet's Godot delivery. */
+export type SheetPage = boolean | "godot";
+
 export type RenderGodot = (place: GodotPlace) => ReactNode;
 
 /** What every part of one open clip reads. */

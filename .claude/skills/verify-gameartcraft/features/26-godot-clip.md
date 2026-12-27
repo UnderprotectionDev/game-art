@@ -14,7 +14,7 @@ Set `GAC_VERIFY_GODOT` to the Godot 4.8 console binary and run the [26 journey](
 | --- | --- |
 | App screenshots and the regenerated F2 PNGs | A knight walk gets a new F2, a double-length F1, a pivot edit, a new order and hidden F3 before approval. |
 | Delivered PNGs, SpriteFrames, `*-godot.json` and `*-godot.png` | The approved visible poses are packed in order. Godot renders those cells with full margins in four orientations, measures the frames at 240 fixed engine steps per second, and saves and reloads the resource. The engine PNG shows the first rendered frame. |
-| Resized, edited-timing and recovered delivery evidence | The same scene bytes keep the SpriteFrames path and the same feet position. Both timing choices preserve a copy of the outside edit. Stop restores the previous bytes and Finish completes an open delivery. |
+| Resized, edited-timing and recovered delivery evidence | The same scene bytes keep the SpriteFrames path and the same feet position. Both timing choices preserve a copy of the outside edit. The page presses Stop as soon as it shows. A read-only `.tres` then leaves one new file, so Go back has to restore the previous bytes and Finish has to complete the delivery after a restart. The read-only step works on Windows only. |
 | Checked in Godot screenshot | The user records the check on the completed delivery. |
 
 The Godot import uses a separate headless process. The rendering check uses its own off-screen, non-focusing window and reads a transparent Godot viewport. Screenshots come from the launched Electron instance.

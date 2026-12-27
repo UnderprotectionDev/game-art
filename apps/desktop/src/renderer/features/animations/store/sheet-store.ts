@@ -19,8 +19,6 @@ export interface SheetState {
   ground: ClipMatte;
   /** Another Revision than the active one. */
   picked?: SheetRevision;
-  /** Its Godot delivery is open in place of the sheet. */
-  godot: boolean;
 }
 
 export const initialSheet: SheetState = {
@@ -28,7 +26,6 @@ export const initialSheet: SheetState = {
   stageZoom: "fit",
   stage: { width: 0, height: 0 },
   ground: "checker",
-  godot: false,
 };
 
 /** Switches the zoom. At true size nothing plays. */

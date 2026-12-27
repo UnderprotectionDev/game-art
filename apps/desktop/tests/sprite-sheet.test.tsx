@@ -70,17 +70,28 @@ function mount(
       browseVersion: 0,
     });
     return (
-      <ClipSurface
-        {...{ clips, project, view, onBack }}
-        hidden={false}
-        onView={setView}
-        onShowInLibrary={vi.fn<() => void>()}
-        renderGodot={({ names, revision, onBack: back }) => (
-          <button type="button" onClick={back}>
-            Delivery of {names.clip} R{revision.number}
-          </button>
-        )}
-      />
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            const { target } = clip.document();
+            setView({ target, sheet: true, from: "jobs", browseVersion: 0 });
+          }}
+        >
+          Sheet from Jobs
+        </button>
+        <ClipSurface
+          {...{ clips, project, view, onBack }}
+          hidden={false}
+          onView={setView}
+          onShowInLibrary={vi.fn<() => void>()}
+          renderGodot={({ names, revision, onBack: back }) => (
+            <button type="button" onClick={back}>
+              Delivery of {names.clip} R{revision.number}
+            </button>
+          )}
+        />
+      </>
     );
   }
   render(
@@ -467,6 +478,15 @@ describe("Sprite sheet", () => {
       expect(document.activeElement?.tagName).toBe("H1");
       expect(surface().contains(document.activeElement)).toBeTruthy();
       expect(screen.getByText("Sprite sheet from R1")).toBeTruthy();
+    });
+
+    it("shows the sheet, not its open delivery, when it is opened again", async () => {
+      const user = userEvent.setup();
+      await openSheet();
+      await user.click(button("Continue to Godot…"));
+      expect(button("Delivery of Walk R2")).toBeTruthy();
+      await user.click(button("Sheet from Jobs"));
+      expect(surface()).toBeTruthy();
     });
 
     it("says so when no frame is hidden and nothing changed since", async () => {

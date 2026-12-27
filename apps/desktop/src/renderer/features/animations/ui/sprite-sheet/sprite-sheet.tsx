@@ -51,6 +51,8 @@ export function SpriteSheet({
   assetId,
   active,
   from,
+  godot,
+  onGodot,
   onLeave,
   onBack,
   onOpenFrame,
@@ -58,6 +60,9 @@ export function SpriteSheet({
   assetId: string;
   active: SheetRevision;
   from: "Library" | "Jobs";
+  /** Its Godot delivery is open in place of the sheet. */
+  godot: boolean;
+  onGodot: (open: boolean) => void;
   /** Leaves the clip for the view it was opened from. */
   onLeave: () => void;
   /** Returns to the clip. */
@@ -77,7 +82,7 @@ export function SpriteSheet({
   );
   const store = useCreateStore<SheetState>(initialSheet);
   const clock = useCreateStore<ClipClock>(initialClock);
-  const { picked, zoom, stageZoom, stage, godot } = useSelector(store);
+  const { picked, zoom, stageZoom, stage } = useSelector(store);
   // By its id, so a new approval never meets an older sheet.
   const revision = picked ?? active;
   const query = useQuery(
@@ -139,7 +144,7 @@ export function SpriteSheet({
           from,
           onLeave,
           onBack: () => {
-            store.setState((state) => ({ ...state, godot: false }));
+            onGodot(false);
           },
         })}
       </>
@@ -224,7 +229,7 @@ export function SpriteSheet({
           {...{ sheet, revision, onOpenFrame, onBack }}
           onDeliver={() => {
             clock.setState((state) => ({ ...state, playing: false }));
-            store.setState((state) => ({ ...state, godot: true }));
+            onGodot(true);
           }}
           thumbnail={sheet && <SheetThumbnail />}
           revisions={

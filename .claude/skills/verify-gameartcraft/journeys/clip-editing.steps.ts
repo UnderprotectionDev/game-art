@@ -302,10 +302,16 @@ export async function savedClips(s: Session) {
   const overview = s.page
     .getByRole("navigation", { name: "Generation jobs" })
     .getByRole("button", { name: "Jobs overview" });
-  if (await overview.isVisible()) {
+  const saved = s.page.getByRole("region", { name: "Saved clips" });
+  // Jobs returns to the clip review that was open last.
+  const back = s.page.getByRole("button", { name: "‹ Jobs", exact: true });
+  await expect(overview.or(saved).or(back).first()).toBeVisible();
+  if (await back.isVisible()) {
+    await activate(back);
+  } else if (await overview.isVisible()) {
     await activate(overview);
   }
-  return s.page.getByRole("region", { name: "Saved clips" });
+  return saved;
 }
 
 /** Saved clips in Jobs, then the approved clip's own editor. */

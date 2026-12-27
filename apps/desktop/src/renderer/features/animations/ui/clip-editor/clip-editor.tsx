@@ -33,7 +33,7 @@ import {
   useClipState,
   useStageScale,
 } from "./clip-editor-env";
-import type { RenderGodot } from "./clip-editor-env";
+import type { RenderGodot, SheetPage } from "./clip-editor-env";
 import { ClipEditorHeader, ClipModeRow, ClipZoom } from "./clip-editor-shell";
 import type { ClipChip } from "./clip-editor-shell";
 import { keepsSpace, zoomHotkeys } from "./clip-keys";
@@ -65,8 +65,8 @@ export interface ClipEditorProps {
   /** Opens another clip here, such as an Asset approved apart. */
   onOpenTarget: (target: ClipTarget) => void;
   /** Shows the sprite sheet of an approved clip in place of the editor. */
-  sheet?: boolean;
-  onSheet: (open: boolean) => void;
+  sheet?: SheetPage;
+  onSheet: (page: SheetPage) => void;
   /** The Godot delivery of the sheet's Revision, in place of the sheet. */
   renderGodot: RenderGodot;
 }
@@ -317,8 +317,9 @@ function SheetSurface({
   active,
   from,
   onBack,
+  sheet,
   onSheet,
-}: Pick<ClipEditorProps, "from" | "onBack" | "onSheet"> & {
+}: Pick<ClipEditorProps, "from" | "onBack" | "sheet" | "onSheet"> & {
   assetId: string;
   active: SheetRevision;
 }) {
@@ -327,6 +328,10 @@ function SheetSurface({
   return (
     <SpriteSheet
       {...{ assetId, active, from }}
+      godot={sheet === "godot"}
+      onGodot={(open) => {
+        onSheet(open ? "godot" : true);
+      }}
       onLeave={leave}
       onBack={() => {
         // Make sheet is there only while nothing waits for approval.
@@ -382,7 +387,7 @@ function OpenClip({
         renderGodot,
       }}
     >
-      {sheet && active && document.target.kind === "asset" ? (
+      {sheet !== false && active && document.target.kind === "asset" ? (
         <SheetSurface
           {...props}
           active={active}

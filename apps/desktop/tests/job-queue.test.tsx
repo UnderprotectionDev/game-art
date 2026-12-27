@@ -610,6 +610,7 @@ describe("Job Queue", () => {
       verifiedDiagnosis
     );
     const requests = await screen.findByRole("region", { name: "AI requests" });
+    expect(requests.textContent).toContain("sent from this device");
     expect(
       within(requests).queryByText("AI is available. No usage limit reported.")
     ).toBeNull();

@@ -78,4 +78,6 @@
 | Godot UI teslimi | Panel ve düğmeler köşe sınırları ayarlanmış Godot `Theme` ile gelir. Godot’da karşılığı olan durumlar temaya bağlanır; bekleme gibi karşılığı olmayan durumlar ayrı PNG ve manifest kaydıdır. [SpriteLab UI Kit](https://spritelab.dev/docs/api-ui-kit) | MVP 2 |
 | Piksel font teslimi | Font, harf başına genişlik ve aralık taşıyan BMFont olarak teslim edilir. | MVP 3 |
 | Godot parallax teslimi | Katmanlar, sıraları ve önizlemedeki kaydırma oranlarıyla bir `Parallax2D` sahnesi olarak teslim edilir. [Godot Parallax2D](https://docs.godotengine.org/en/stable/classes/class_parallax2d.html) | MVP 3 |
+| Kayıtlı klipten sprite sheet | Jobs ve Library'deki kayıtlı klip satırı onaylı klibin sheet'ini doğrudan açar. Bekleyen düzenlemesi olan klipte de çalışır; sheet yalnız onaylı Revision'dan üretilir. | MVP 2 |
+| Klip alanı ve soluk pikseller | Oynatma alanı ve sheet hücresi, neredeyse saydam olanlar dahil her görünür pikseli kapsar. Kenar uyarısı yalnız dolu pikselleri ölçer. | MVP 2 |
 | Çok yönlü klip adları | Çok yönlü yürüyüş tek `SpriteFrames` dosyasında yön adlı kliplerle (`walk_n` … `walk_nw`) teslim edilir; tek yönün yeniden teslimi yalnız o klibi değiştirir. | MVP 2 |

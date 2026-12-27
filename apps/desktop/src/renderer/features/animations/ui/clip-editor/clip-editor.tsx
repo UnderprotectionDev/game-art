@@ -21,6 +21,8 @@ import { initialClock } from "../../store/clip-clock-store";
 import type { ClipClock } from "../../store/clip-clock-store";
 import { initialClipEditor, isApproved } from "../../store/clip-editor-store";
 import type { ClipEditorState } from "../../store/clip-editor-store";
+import type { SheetRevision } from "../../store/sheet-store";
+import { SpriteSheet } from "../sprite-sheet/sprite-sheet";
 import { AlignMode } from "./align-mode";
 import { ApproveClip } from "./approve-clip";
 import { ChangeBar } from "./change-bar";
@@ -31,13 +33,9 @@ import {
   useClipState,
   useStageScale,
 } from "./clip-editor-env";
-import {
-  ClipEditorHeader,
-  ClipModeRow,
-  ClipZoom,
-  zoomStep,
-} from "./clip-editor-shell";
+import { ClipEditorHeader, ClipModeRow, ClipZoom } from "./clip-editor-shell";
 import type { ClipChip } from "./clip-editor-shell";
+import { keepsSpace, zoomHotkeys } from "./clip-keys";
 import { clipNames } from "./clip-names";
 import type { ClipNames } from "./clip-names";
 import { useDurationForm, useInvalidDuration } from "./duration-form";
@@ -65,6 +63,9 @@ export interface ClipEditorProps {
   onBack: () => void;
   /** Opens another clip here, such as an Asset approved apart. */
   onOpenTarget: (target: ClipTarget) => void;
+  /** Shows the sprite sheet of an approved clip in place of the editor. */
+  sheet?: boolean;
+  onSheet: (open: boolean) => void;
 }
 
 /** Where the clip comes from and what it is now. */
@@ -114,16 +115,30 @@ function clipChips(
   ];
 }
 
-function PrimaryAction({ duration }: { duration: DurationForm }) {
+function PrimaryAction({
+  duration,
+  onMakeSheet,
+}: {
+  duration: DurationForm;
+  onMakeSheet: () => void;
+}) {
   const { document, names, store } = useClipEditor();
   const invalid = useInvalidDuration(duration);
   const approving = useClipState((state) => state.approving);
   if (isApproved(document)) {
     return (
-      <BlockedApprove
-        label="Make sheet"
-        reason="Sprite sheets are not available in this version yet."
-      />
+      <Button
+        ref={(button: HTMLElement | null) => {
+          if (button && store.get().sheetClosed) {
+            store.setState((state) => ({ ...state, sheetClosed: false }));
+            button.focus();
+          }
+        }}
+        size="compact"
+        onClick={onMakeSheet}
+      >
+        Make sheet
+      </Button>
     );
   }
   const label = `Approve as ${names.next}…`;
@@ -157,11 +172,6 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
   const { toggle } = useClipPlayback();
   const scale = useStageScale();
   const enabled = () => acceptsShortcuts(surface.current);
-  const zoom = (next: ClipEditorState["zoom"]) => () => {
-    store.setState((state) => ({ ...state, zoom: next }));
-  };
-  const zoomBy = (direction: 1 | -1) =>
-    zoom(zoomStep(scale, direction, window.devicePixelRatio || 1));
   useHotkeys(
     [
       {
@@ -178,23 +188,14 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
         },
         options: { enabled: () => document.canRedo && enabled() },
       },
-      { hotkey: editorShortcuts.zoomIn, callback: zoomBy(1) },
-      { hotkey: editorShortcuts.zoomInShifted, callback: zoomBy(1) },
-      { hotkey: editorShortcuts.zoomOut, callback: zoomBy(-1) },
-      { hotkey: editorShortcuts.fit, callback: zoom("fit") },
-      { hotkey: editorShortcuts.actual, callback: zoom("actual") },
+      ...zoomHotkeys(scale, (zoom) => {
+        store.setState((state) => ({ ...state, zoom }));
+      }),
       {
         hotkey: clipShortcuts.play,
         callback: (event) => {
           // Loop mode plays both sides on its own clock.
-          if (store.get().mode === "loop") {
-            return;
-          }
-          // A focused control keeps its own Space.
-          if (
-            event.target instanceof Element &&
-            event.target.closest("button, a, input, textarea, select") !== null
-          ) {
+          if (store.get().mode === "loop" || keepsSpace(event)) {
             return;
           }
           event.preventDefault();
@@ -212,12 +213,27 @@ function useClipShortcuts(surface: RefObject<HTMLElement | null>) {
   );
 }
 
+/** Leaves the clip, or asks first while a change isn't saved. */
+function useLeave(onBack: () => void) {
+  const { document, store } = useClipEditor();
+  return () => {
+    if (document.unsaved === null) {
+      onBack();
+    } else {
+      store.setState((state) => ({ ...state, leave: onBack }));
+    }
+  };
+}
+
 function EditorSurface({
   from,
   onBack,
   onShowInLibrary,
-}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary">) {
+  onSheet,
+}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary" | "onSheet">) {
   const { document, names, store, clock } = useClipEditor();
+  const zoom = useClipState((state) => state.zoom);
+  const leave = useLeave(onBack);
   const mode = useClipState((state) => state.mode);
   const approving = useClipState((state) => state.approving);
   const { timeline } = useClipPlayback();
@@ -247,17 +263,19 @@ function EditorSurface({
     >
       <ClipEditorHeader
         trail={[from, names.character, "Animations"]}
-        onBack={() => {
-          if (document.unsaved === null) {
-            onBack();
-          } else {
-            store.setState((state) => ({ ...state, leave: onBack }));
-          }
-        }}
+        onBack={leave}
         title={names.title}
         subtitle={`Clip · ${document.edit.frames.length} total ${document.edit.frames.length === 1 ? "frame" : "frames"}`}
         chips={clipChips(document, names)}
-        primary={<PrimaryAction duration={duration} />}
+        primary={
+          <PrimaryAction
+            duration={duration}
+            onMakeSheet={() => {
+              clock.setState((state) => ({ ...state, playing: false }));
+              onSheet(true);
+            }}
+          />
+        }
       />
       <ClipModeRow
         mode={mode}
@@ -276,11 +294,55 @@ function EditorSurface({
           }));
         }}
         bar={<ChangeBar onShowInLibrary={onShowInLibrary} />}
-        zoom={<ClipZoom store={store} scale={useStageScale()} />}
+        zoom={
+          <ClipZoom
+            zoom={zoom}
+            scale={useStageScale()}
+            onZoom={(next) => {
+              store.setState((state) => ({ ...state, zoom: next }));
+            }}
+          />
+        }
       />
       {approving ? <ApproveClip surface={surface} /> : views[mode]}
-      <LeaveDialog />
     </section>
+  );
+}
+
+function SheetSurface({
+  assetId,
+  active,
+  from,
+  onBack,
+  onSheet,
+}: Pick<ClipEditorProps, "from" | "onBack" | "onSheet"> & {
+  assetId: string;
+  active: SheetRevision;
+}) {
+  const { document, store } = useClipEditor();
+  const leave = useLeave(onBack);
+  return (
+    <SpriteSheet
+      {...{ assetId, active, from }}
+      onLeave={leave}
+      onBack={() => {
+        // Make sheet is there only while nothing waits for approval.
+        store.setState((state) => ({
+          ...state,
+          sheetClosed: isApproved(document),
+        }));
+        onSheet(false);
+      }}
+      onOpenFrame={(selected) => {
+        store.setState((state) => ({
+          ...state,
+          selected,
+          mode: "timeline",
+          approving: false,
+        }));
+        onSheet(false);
+      }}
+    />
   );
 }
 
@@ -289,7 +351,9 @@ function OpenClip({
   ...props
 }: ClipEditorProps & { opened: OpenedClip }) {
   const { clips, projectId, records, target, onOpenTarget } = props;
+  const { sheet = false } = props;
   const { document, pictures } = opened;
+  const active = document.base.revision;
   const store = useCreateStore<ClipEditorState>({
     ...initialClipEditor,
     // By name, so a move doesn't hand the selection to another frame.
@@ -313,7 +377,16 @@ function OpenClip({
         openTarget: onOpenTarget,
       }}
     >
-      <EditorSurface {...props} />
+      {sheet && active && document.target.kind === "asset" ? (
+        <SheetSurface
+          {...props}
+          active={active}
+          assetId={document.target.assetId}
+        />
+      ) : (
+        <EditorSurface {...props} />
+      )}
+      <LeaveDialog />
     </ClipEditorProvider>
   );
 }

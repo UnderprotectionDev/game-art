@@ -8,6 +8,7 @@ import type {
   ClipTarget,
   EditClipInput,
   OpenedClip,
+  SpriteSheetInput,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import {
@@ -45,6 +46,21 @@ export function clipQuery(
     retry: false,
     // Only this editor changes the document, and every edit returns it. A
     // later visit reads it again, as clip review may have replaced a picture.
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+}
+
+/** The sprite sheet of an approved clip. Reading it writes the file. */
+export function spriteSheetQuery(
+  clips: ClipsQueryUtils,
+  input: SpriteSheetInput
+) {
+  return clips.spriteSheet.queryOptions({
+    input,
+    networkMode: "always",
+    retry: false,
+    // Packed once per visit: the working edit it reports may change between.
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });

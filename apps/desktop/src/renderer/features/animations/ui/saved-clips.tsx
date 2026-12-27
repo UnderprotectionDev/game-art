@@ -24,17 +24,24 @@ function assetState(asset: ClipAsset) {
   ].join(" · ");
 }
 
+interface ClipOpeners {
+  /** Opens an approved clip in the clip editor. */
+  openClip?: (target: ClipTarget) => void;
+  /** Opens an approved clip as its sprite sheet. */
+  openSheet?: (target: ClipTarget) => void;
+}
+
 function ClipRow({
   name,
   asset,
   review,
   openClip,
+  openSheet,
 }: {
   name: string;
   asset?: ClipAsset;
   review?: () => void;
-  openClip?: (target: ClipTarget) => void;
-}) {
+} & ClipOpeners) {
   const title = clipDisplayName(name);
   return (
     <li>
@@ -68,6 +75,19 @@ function ClipRow({
           Edit clip
         </Button>
       )}
+      {asset && openSheet && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          aria-label={`Sprite sheet of ${title}, ${shortId("A", asset.assetId)}`}
+          onClick={() => {
+            openSheet({ kind: "asset", assetId: asset.assetId });
+          }}
+        >
+          Sprite sheet
+        </Button>
+      )}
     </li>
   );
 }
@@ -86,15 +106,14 @@ function ClipRows({
   damaged = 0,
   failed = false,
   review,
-  openClip,
+  ...openers
 }: {
   records: Project["generationRecords"];
   assets: readonly ClipAsset[];
   damaged?: number;
   failed?: boolean;
   review: (resultId: string) => void;
-  openClip?: (target: ClipTarget) => void;
-}) {
+} & ClipOpeners) {
   const saved = records.flatMap(({ resultId, clip }) =>
     clip
       ? [
@@ -126,7 +145,7 @@ function ClipRows({
             review={() => {
               review(resultId);
             }}
-            openClip={openClip}
+            {...openers}
           />
         ))}
         {apart.map((asset) => (
@@ -134,7 +153,7 @@ function ClipRows({
             key={asset.assetId}
             name={asset.name}
             asset={asset}
-            openClip={openClip}
+            {...openers}
           />
         ))}
       </ul>
@@ -159,8 +178,7 @@ function ListedClips({
   projectId: string;
   records: Project["generationRecords"];
   review: (resultId: string) => void;
-  openClip?: (target: ClipTarget) => void;
-}) {
+} & ClipOpeners) {
   const list = useQuery(clipListQuery(clips, projectId));
   return (
     <ClipRows
@@ -180,16 +198,16 @@ export function AssetClips({
   records = noRecords,
   revisionIds,
   openClip,
+  openSheet,
   review,
 }: {
   clips: ClipsQueryUtils;
   projectId: string;
   records?: Project["generationRecords"];
   revisionIds: readonly string[];
-  openClip: (target: ClipTarget) => void;
   /** Opens a generated clip in clip review, by its Job. */
   review: (jobId: string) => void;
-}) {
+} & Required<ClipOpeners>) {
   const list = useQuery(clipListQuery(clips, projectId));
   const all = list.data?.clips ?? [];
   const drawn = all.filter(({ origin }) =>
@@ -226,6 +244,7 @@ export function AssetClips({
             name={asset.name}
             asset={asset}
             openClip={openClip}
+            openSheet={openSheet}
           />
         ))}
         {waiting.map(({ resultId, title, jobId }) => (
@@ -253,8 +272,7 @@ export function SavedClips({
   projectId: string;
   records?: Project["generationRecords"];
   review: (resultId: string) => void;
-  openClip?: (target: ClipTarget) => void;
-}) {
+} & ClipOpeners) {
   return clips ? (
     <ListedClips clips={clips} records={records} {...props} />
   ) : (

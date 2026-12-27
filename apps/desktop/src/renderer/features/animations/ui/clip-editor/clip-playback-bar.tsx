@@ -49,6 +49,68 @@ function RepeatChoice() {
   );
 }
 
+interface TransportStep {
+  label: string;
+  run: () => void;
+}
+
+/** Back, play and forward, as every clip surface shows them. */
+export function TransportButtons({
+  playing,
+  back,
+  toggle,
+  forward,
+}: {
+  playing: boolean;
+  back: TransportStep;
+  toggle: () => void;
+  forward: TransportStep;
+}) {
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={back.label}
+        onClick={() => {
+          back.run();
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19 5v14L8 12zM5 5v14" />
+        </svg>
+      </Button>
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        className="clip-play"
+        aria-label={playing ? "Pause" : "Play"}
+        aria-keyshortcuts="Space"
+        onClick={toggle}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            data-filled
+            d={playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"}
+          />
+        </svg>
+      </Button>
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label={forward.label}
+        onClick={() => {
+          forward.run();
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 5v14l11-7zM19 5v14" />
+        </svg>
+      </Button>
+    </>
+  );
+}
+
 /** Transport of the open clip: first, play, last, repeat and position. */
 export function ClipPlaybackBar({
   note,
@@ -67,49 +129,12 @@ export function ClipPlaybackBar({
   const playback = useClipPlayback();
   return (
     <fieldset className="clip-playback" aria-label="Playback controls">
-      <Button
-        variant="secondary"
-        size="icon-sm"
-        aria-label="First frame"
-        onClick={() => {
-          playback.first();
-        }}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M19 5v14L8 12zM5 5v14" />
-        </svg>
-      </Button>
-      <Button
-        variant="secondary"
-        size="icon-sm"
-        className="clip-play"
-        aria-label={playback.playing ? "Pause" : "Play"}
-        aria-keyshortcuts="Space"
-        onClick={() => {
-          playback.toggle();
-        }}
-      >
-        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            data-filled
-            d={
-              playback.playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"
-            }
-          />
-        </svg>
-      </Button>
-      <Button
-        variant="secondary"
-        size="icon-sm"
-        aria-label="Last frame"
-        onClick={() => {
-          playback.last();
-        }}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 5v14l11-7zM19 5v14" />
-        </svg>
-      </Button>
+      <TransportButtons
+        playing={playback.playing}
+        back={{ label: "First frame", run: playback.first }}
+        toggle={playback.toggle}
+        forward={{ label: "Last frame", run: playback.last }}
+      />
       {repeat && <RepeatChoice />}
       <ClipPosition />
       {note !== undefined && (

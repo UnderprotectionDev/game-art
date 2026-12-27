@@ -32,6 +32,8 @@ export interface ClipEditorState {
   stopGesture?: () => void;
   /** The approval panel is open. */
   approving: boolean;
+  /** The sheet was closed, so Make sheet takes the focus back. */
+  sheetClosed: boolean;
   /** Runs once the user decided what happens to an unsaved change. */
   leave?: () => void;
 }
@@ -46,6 +48,7 @@ export const initialClipEditor: ClipEditorState = {
   lanes: 972,
   matte: "checker",
   approving: false,
+  sheetClosed: false,
 };
 
 /** The selected frame, or the first one once it is gone. */

@@ -776,6 +776,7 @@ export function JobsWorkspace({
             records={ctx.generationRecords}
             review={openSaved}
             openClip={ctx.openClip}
+            openSheet={ctx.openClipSheet}
           />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview

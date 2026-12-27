@@ -80,6 +80,28 @@ export function changeRow(change: ClipChange): ChangeRow {
   return frameRow(change, `F${change.frame}`);
 }
 
+/** What a change did, as part of a sentence: "F2 pivot moved". */
+export function changeClause(change: ClipChange): string {
+  if (change.type === "ground") {
+    return "ground line moved";
+  }
+  if (change.type === "plays") {
+    return change.to === "loop"
+      ? "playback set to repeat"
+      : "playback set to once";
+  }
+  const { phrase } = changeRow(change);
+  if (change.type === "duration") {
+    return `F${change.frame} time changed`;
+  }
+  if (change.type === "pivot") {
+    return `${phrase} moved`;
+  }
+  return change.type === "height" && change.inAir
+    ? `F${change.frame} put in the air`
+    : phrase;
+}
+
 /** The word frames with the same kind of change share, e.g. "held". */
 function sharedWord(change: ClipChange, unitMs: number) {
   if (change.type === "duration") {

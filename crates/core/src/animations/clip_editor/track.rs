@@ -3,7 +3,7 @@ use super::{
     model::{
         Canvas, ClipFrame, ClipLoopMeasure, ClipRevisionId, ClipTrack, EdgeContact, EdgeSide, Point,
     },
-    picture::{Picture, Pictures},
+    picture::{Bounds, Picture, Pictures},
     state::{ClipState, FrameState},
 };
 
@@ -20,24 +20,48 @@ fn stage_position(state: &ClipState, frame: &FrameState, pictures: &Pictures) ->
     }
 }
 
-/// The first edge a picture touches when its corner lies at `position`.
-fn edge_contact(picture: &Picture, position: Point, canvas: Canvas) -> Option<EdgeContact> {
+/// The clip canvas around `parts`; never smaller than one picture.
+fn enclose(size: i32, parts: impl Iterator<Item = Bounds>) -> Bounds {
+    parts.fold(
+        Bounds {
+            left: 0,
+            top: 0,
+            right: size,
+            bottom: size,
+        },
+        |around, part| Bounds {
+            left: around.left.min(part.left),
+            top: around.top.min(part.top),
+            right: around.right.max(part.right),
+            bottom: around.bottom.max(part.bottom),
+        },
+    )
+}
+
+/// The first edge a picture touches when its corner lies at `position`. The
+/// edges are those of the solid pixels, so faint ones around them don't hide a
+/// contact.
+fn edge_contact(picture: &Picture, position: Point, solid: Bounds) -> Option<EdgeContact> {
     let size = picture.size.cast_signed();
-    let (width, height) = (canvas.width.cast_signed(), canvas.height.cast_signed());
-    let (right, bottom) = (position.x + picture.right, position.y + picture.bottom);
-    let (left, top) = (position.x + picture.left, position.y + picture.top);
+    let body = picture.solid_bounds;
+    let Bounds {
+        left,
+        top,
+        right,
+        bottom,
+    } = body.translated(position);
     [
         (
             EdgeSide::Right,
             right,
-            picture.right == size || right >= width,
+            body.right == size || right >= solid.right,
         ),
-        (EdgeSide::Left, left, picture.left == 0 || left <= 0),
-        (EdgeSide::Top, top, picture.top == 0 || top <= 0),
+        (EdgeSide::Left, left, body.left == 0 || left <= solid.left),
+        (EdgeSide::Top, top, body.top == 0 || top <= solid.top),
         (
             EdgeSide::Bottom,
             bottom,
-            picture.bottom == size || bottom >= height,
+            body.bottom == size || bottom >= solid.bottom,
         ),
     ]
     .into_iter()
@@ -63,15 +87,21 @@ pub(crate) fn track(
     revision: Option<ClipRevisionId>,
 ) -> ClipTrack {
     let size = pictures.size.cast_signed();
-    let (mut left, mut top, mut right, mut bottom) = (0, 0, size, size);
-    for frame in state.visible() {
-        let picture = pictures.of(frame);
-        let at = stage_position(state, frame, pictures);
-        left = left.min(at.x + picture.left);
-        top = top.min(at.y + picture.top);
-        right = right.max(at.x + picture.right);
-        bottom = bottom.max(at.y + picture.bottom);
-    }
+    let around = |bounds: fn(&Picture) -> Bounds| {
+        enclose(
+            size,
+            state.visible().map(|frame| {
+                bounds(pictures.of(frame)).translated(stage_position(state, frame, pictures))
+            }),
+        )
+    };
+    let Bounds {
+        left,
+        top,
+        right,
+        bottom,
+    } = around(|picture| picture.visible_bounds);
+    let solid = around(|picture| picture.solid_bounds).translated(Point { x: -left, y: -top });
     let canvas = Canvas {
         width: (right - left).cast_unsigned(),
         height: (bottom - top).cast_unsigned(),
@@ -96,7 +126,7 @@ pub(crate) fn track(
                 feet: frame.placement.feet(picture),
                 feet_x: picture.feet_x(frame.placement.pivot.x),
                 position,
-                edge: edge_contact(picture, position, canvas),
+                edge: edge_contact(picture, position, solid),
             }
         })
         .collect();

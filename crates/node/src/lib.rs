@@ -608,7 +608,7 @@ pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
 
 use gameartcraft_core::animations::clip_editor::{
     ApproveClipInput, ClipDocument, ClipEditor, ClipError, ClipList, EditClipInput, OpenClipInput,
-    OpenedClip,
+    OpenedClip, SpriteSheet, SpriteSheetInput,
 };
 
 fn clip_editor(project: ProjectAssetsInput) -> Result<std::result::Result<ClipEditor, ClipError>> {
@@ -726,6 +726,43 @@ pub fn open_clip(input: String) -> Result<AsyncTask<OpenClip>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip input"))?;
     Ok(AsyncTask::new(OpenClip(input)))
+}
+
+#[napi(object)]
+pub struct NativeSpriteSheet {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PackSpriteSheet(SpriteSheetInput);
+
+impl Task for PackSpriteSheet {
+    type Output = std::result::Result<(SpriteSheet, Vec<u8>), ClipError>;
+    type JsValue = NativeSpriteSheet;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.sprite_sheet(self.0)))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (result, png) = match output {
+            Ok((sheet, bytes)) => (Ok(sheet), Some(display_png(bytes))),
+            Err(error) => (Err(error), None),
+        };
+        let metadata = serde_json::to_string(&result)
+            .map_err(|_| Error::from_reason("Sprite sheet encoding failed"))?;
+        Ok(NativeSpriteSheet { metadata, png })
+    }
+}
+
+#[napi]
+pub fn sprite_sheet(input: String) -> Result<AsyncTask<PackSpriteSheet>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid sprite sheet input"))?;
+    Ok(AsyncTask::new(PackSpriteSheet(input)))
 }
 
 pub struct ReferencePreview {

@@ -105,6 +105,8 @@ import type {
   EditClipInput,
   OpenClipInput,
   OpenedClip,
+  SpriteSheet,
+  SpriteSheetInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -299,6 +301,7 @@ export function createRouter(
     open: (input: OpenClipInput) => Promise<ClipResult<OpenedClip>>;
     edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
     approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
+    spriteSheet: (input: SpriteSheetInput) => Promise<ClipResult<SpriteSheet>>;
   }
 ) {
   const os = implement(contract);
@@ -327,6 +330,13 @@ export function createRouter(
       }),
       approve: os.clips.approve.handler(async ({ input, errors }) => {
         const result = await clips.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      spriteSheet: os.clips.spriteSheet.handler(async ({ input, errors }) => {
+        const result = await clips.spriteSheet(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

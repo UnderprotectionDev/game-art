@@ -51,7 +51,9 @@ export {
   clipPixelLimit,
   editClipInputSchema,
   nativeOpenedClipResultSchema,
+  nativeSpriteSheetResultSchema,
   openClipInputSchema,
+  spriteSheetInputSchema,
 } from "./animations/clip-editor";
 export type {
   ApproveClipInput,
@@ -69,6 +71,8 @@ export type {
   EditClipInput,
   OpenClipInput,
   OpenedClip,
+  SpriteSheet,
+  SpriteSheetInput,
 } from "./animations/clip-editor";
 
 export { workspaceShortcuts } from "./system/shortcuts";

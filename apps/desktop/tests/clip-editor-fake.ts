@@ -8,6 +8,8 @@ import type {
   ClipFrame,
   ClipTrack,
   OpenedClip,
+  SpriteSheet,
+  SpriteSheetInput,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 
@@ -32,13 +34,18 @@ export interface FakeClipOptions {
   /** Approved before; otherwise the base is the generated clip. */
   approved?: boolean;
   editUnreadable?: boolean;
+  /** The packed PNG. */
+  sheetPicture?: string;
 }
+
+type ApprovedTrack = SpriteSheet["track"];
 
 export const clipIds = {
   assetId: "a08a08a0-6666-4666-8666-666666666666",
   jobId: "a2102100-2222-4222-8222-222222222222",
   resultId: "c2112110-3333-4333-8333-333333333333",
   revisionId: "77777777-7777-4777-8777-777777777777",
+  secondRevisionId: "88888888-8888-4888-8888-888888888888",
   referenceRevisionId: "44444444-4444-4444-8444-444444444444",
 } as const;
 
@@ -179,13 +186,16 @@ export function fakeClip(options: FakeClipOptions) {
       edge,
     }))
   );
-  let base: ClipTrack =
+  const revisions: ApprovedTrack[] =
     options.approved === true
-      ? {
-          ...generated,
-          revision: { revisionId: clipIds.revisionId, number: 1 },
-        }
-      : generated;
+      ? [
+          {
+            ...generated,
+            revision: { revisionId: clipIds.revisionId, number: 1 },
+          },
+        ]
+      : [];
+  let base: ClipTrack = revisions[0] ?? generated;
   let { target } = options;
   let name = options.name ?? "Walk";
   let previous: ClipTrack | null = null;
@@ -200,6 +210,7 @@ export function fakeClip(options: FakeClipOptions) {
   let refusal: Error | undefined;
   const actions: ClipAction[] = [];
   const approvals: ApproveClipInput[] = [];
+  const sheets: SpriteSheetInput[] = [];
 
   const document = (): ClipDocument => ({
     target,
@@ -369,6 +380,8 @@ export function fakeClip(options: FakeClipOptions) {
   return {
     actions,
     approvals,
+    /** What was asked to be packed. */
+    sheets,
     document,
     /** Changes the clip as an earlier visit would have. */
     prepare: (...steps: readonly ClipAction[]) => {
@@ -409,13 +422,15 @@ export function fakeClip(options: FakeClipOptions) {
         throw new ORPCError(failure);
       }
       previous = base.revision === null ? null : base;
-      base = {
+      const approved = {
         ...edit,
         revision: {
           revisionId: input.operationId,
           number: (base.revision?.number ?? 0) + 1,
         },
       };
+      revisions.push(approved);
+      base = approved;
       if (target.kind === "candidate") {
         target = { kind: "asset", assetId: clipIds.assetId };
       }
@@ -425,6 +440,36 @@ export function fakeClip(options: FakeClipOptions) {
       history = [];
       undone = [];
       return document();
+    },
+    /** Packs a Revision. A failed write still answers with the sheet. */
+    spriteSheet: (input: SpriteSheetInput): SpriteSheet => {
+      sheets.push(input);
+      const packed = revisions.find(
+        ({ revision }) =>
+          revision.revisionId ===
+          (input.revisionId ?? base.revision?.revisionId)
+      );
+      if (packed === undefined) {
+        throw new ORPCError("CLIP_UNAVAILABLE");
+      }
+      const { width, height } = packed.canvas;
+      return {
+        assetId: input.assetId,
+        name,
+        referenceRevisionId: options.origin.referenceRevisionId,
+        revisions: revisions.map(({ revision }) => revision),
+        track: packed,
+        width: width * packed.frames.filter(({ hidden }) => !hidden).length,
+        height,
+        colours: 28,
+        hardEdges: true,
+        file: {
+          name: "warden_walk.png",
+          path: `sprite-sheets/${input.assetId}.${packed.revision.revisionId}/warden_walk.png`,
+        },
+        failure: failure ?? null,
+        picture: options.sheetPicture ?? "data:image/png;base64,sheet",
+      };
     },
   };
 }
@@ -476,3 +521,16 @@ export const paperEdit = [
   { type: "setHidden", frame: 5, hidden: true },
   { type: "setDuration", frame: 6, durationMs: 160 },
 ] as const satisfies readonly ClipAction[];
+
+/** Paper's sheet: R2 holds the three changes, F2's pivot moved after it. */
+export function approvePaperEdit(clip: FakeClip) {
+  clip.prepare(...paperEdit);
+  clip.approve({
+    projectId: clipIds.jobId,
+    target: clip.document().target,
+    version: clip.document().version,
+    operationId: clipIds.secondRevisionId,
+    as: { kind: "revision" },
+  });
+  return clip;
+}

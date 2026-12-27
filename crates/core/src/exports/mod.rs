@@ -127,6 +127,7 @@ pub fn inspect_png(
     prepare_png_inspection(projects, input)?.run_with_receipt(path)
 }
 
+pub(crate) mod file_name;
 mod godot;
 pub use godot::{
     DeliverToGodotInput, GodotDeliveryError, GodotDeliveryPlan, GodotDeliveryRefusal,

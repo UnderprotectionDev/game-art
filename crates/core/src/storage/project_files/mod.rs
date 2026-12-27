@@ -11,6 +11,8 @@ pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags}
 
 mod clip_edits;
 pub(crate) use clip_edits::{ClipWriteError, clear_clip_edit, read_clip_edit, save_clip_edit};
+mod sprite_sheets;
+pub(crate) use sprite_sheets::{sprite_sheet_path, write_sprite_sheet};
 
 mod clip_revisions;
 pub(crate) use clip_revisions::{

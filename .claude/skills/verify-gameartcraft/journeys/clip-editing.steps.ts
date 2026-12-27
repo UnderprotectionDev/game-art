@@ -28,11 +28,12 @@ const feetRow = 57;
 /** How far each of the four poses is moved, in px of its 64 × 64 cell. */
 export type Moves = readonly (readonly [x: number, y: number])[];
 
-export function opaqueBounds({ data, width, height }: PNG) {
+/** The box around every pixel whose alpha is at least `from`. */
+export function opaqueBounds({ data, width, height }: PNG, from = 128) {
   const box = { left: width, right: -1, top: height, bottom: -1, count: 0 };
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      if ((data[(y * width + x) * 4 + 3] ?? 0) >= 128) {
+      if ((data[(y * width + x) * 4 + 3] ?? 0) >= from) {
         box.left = Math.min(box.left, x);
         box.right = Math.max(box.right, x);
         box.top = Math.min(box.top, y);
@@ -110,11 +111,14 @@ export async function openKnight(): Promise<Session> {
 }
 
 /** Quits and starts the app again on the same data and project. */
-export async function restart(s: Session): Promise<Session> {
+export async function restart(
+  s: Session,
+  codex: "fake" | "offline" = "fake"
+): Promise<Session> {
   await s.close({ keepRoot: true });
   const next = await launchApp({
     root: s.root,
-    codex: "fake",
+    codex,
     fakeImage: sheet,
   });
   await resize(next.app, next.page, [1440, 900]);
@@ -253,6 +257,25 @@ export function clipEditor(s: Session) {
 }
 export type ClipEditorPage = ReturnType<typeof clipEditor>;
 
+export async function setClipPixel(field: Locator, value: number) {
+  await field.fill(String(value));
+  await field.press("Enter");
+  await expect(field).toHaveValue(String(value));
+}
+
+/** Selects the fixture's single reference Asset in the Library. */
+export async function selectKnightInLibrary(s: Session) {
+  await activate(s.page.getByRole("tab", { name: "Library", exact: true }));
+  const tile = s.page
+    .getByRole("region", { name: /^Approved assets/u })
+    .getByRole("button", { name: /^(?:Asset |Knight)/u });
+  // A press on the selected tile would close its details again.
+  if ((await tile.getAttribute("aria-pressed")) !== "true") {
+    await activate(tile);
+  }
+  return tile;
+}
+
 export async function continueToEdit(s: Session, review: Locator) {
   await activate(
     review.getByRole("button", { name: "Continue to clip edit" }).first()
@@ -262,8 +285,19 @@ export async function continueToEdit(s: Session, review: Locator) {
   return editor;
 }
 
-/** Saved clips in Jobs, then the approved clip's own editor. */
-export async function editSavedClip(s: Session, name: RegExp) {
+/** Approves the open clip for the first time, which names its Asset. */
+export async function approveFirst(s: Session, name: string) {
+  const editor = clipEditor(s);
+  await editor.press(/^Approve as R1/u);
+  const panel = editor.surface.getByRole("region", { name: "Approve as R1" });
+  await panel.getByRole("textbox").fill(name);
+  await s.capture("approve-first");
+  await editor.press("Approve new Asset", panel);
+  await expect(editor.bar).toContainText("R1 is saved");
+}
+
+/** Saved clips in the Jobs overview. */
+export async function savedClips(s: Session) {
   await activate(s.page.getByRole("tab", { name: "Jobs", exact: true }));
   const overview = s.page
     .getByRole("navigation", { name: "Generation jobs" })
@@ -271,11 +305,13 @@ export async function editSavedClip(s: Session, name: RegExp) {
   if (await overview.isVisible()) {
     await activate(overview);
   }
-  await activate(
-    s.page
-      .getByRole("region", { name: "Saved clips" })
-      .getByRole("button", { name })
-  );
+  return s.page.getByRole("region", { name: "Saved clips" });
+}
+
+/** Saved clips in Jobs, then the approved clip's own editor. */
+export async function editSavedClip(s: Session, name: RegExp) {
+  const saved = await savedClips(s);
+  await activate(saved.getByRole("button", { name }));
   const editor = clipEditor(s);
   await expect(editor.surface).toBeVisible();
   return editor;
@@ -315,10 +351,9 @@ export interface ShownFrame {
 }
 
 /**
- * How long a stage shows each frame. A frame callback reads the stage's label,
- * which the app sets in the same commit that paints the picture, so a number is
- * the time between two changes to within one display frame. It is not a camera
- * on the screen: display delay is left out and shifts both ends alike.
+ * How long a stage shows each frame. A frame callback reads the stage's image
+ * label or its current sheet cell. The timings are between presentation
+ * changes to within one display frame, excluding display delay.
  */
 export async function measurePlayback(stage: Locator, forMs: number) {
   const shown = await stage.evaluate(async (element, limit) => {
@@ -336,11 +371,14 @@ export async function measurePlayback(stage: Locator, forMs: number) {
     };
     const tick = () => {
       const now = performance.now();
+      const currentCell = element.querySelector(
+        '[aria-label^="Cell "]:is([aria-pressed="true"], [aria-current="true"], [aria-current="step"], [aria-selected="true"])'
+      );
       const canvas = element.querySelector("canvas");
-      const frame =
-        /F\d+$/u.exec(canvas?.getAttribute("aria-label") ?? "")?.[0] ?? "";
-      if (canvas && runs.at(-1)?.frame !== frame) {
-        runs.push({ frame, at: now, feet: feetOf(canvas) });
+      const label = (currentCell ?? canvas)?.getAttribute("aria-label") ?? "";
+      const frame = /\bF\d+\b/u.exec(label)?.[0];
+      if (frame !== undefined && runs.at(-1)?.frame !== frame) {
+        runs.push({ frame, at: now, feet: canvas ? feetOf(canvas) : 0 });
       }
       if (now - start < limit) {
         requestAnimationFrame(tick);

@@ -11,7 +11,17 @@ use uuid::Uuid;
 pub(super) struct SavedClip {
     pub(super) asset_id: Uuid,
     pub(super) active: ClipRevision,
-    pub(super) previous: Option<ClipRevision>,
+    previous: Vec<ClipRevision>,
+}
+
+impl SavedClip {
+    pub(super) fn previous(&self) -> Option<&ClipRevision> {
+        self.previous.last()
+    }
+
+    pub(super) fn revisions(&self) -> impl Iterator<Item = &ClipRevision> {
+        self.previous.iter().chain(std::iter::once(&self.active))
+    }
 }
 
 pub(super) struct Catalog {
@@ -69,7 +79,7 @@ impl Catalog {
             clips.push(SavedClip {
                 asset_id,
                 active,
-                previous: chain.pop(),
+                previous: chain,
             });
         }
         Ok(Self {

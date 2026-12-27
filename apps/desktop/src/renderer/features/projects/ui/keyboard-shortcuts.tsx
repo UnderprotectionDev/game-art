@@ -62,6 +62,8 @@ const groups = [
       ["Play or pause", clipShortcuts.play],
       ["Move frame earlier", clipShortcuts.earlier],
       ["Move frame later", clipShortcuts.later],
+      ["Previous sprite sheet cell", clipShortcuts.previousCell],
+      ["Next sprite sheet cell", clipShortcuts.nextCell],
       ["Undo", editorShortcuts.undo],
       ["Redo", editorShortcuts.redo],
       ["Close approval", editorShortcuts.back],

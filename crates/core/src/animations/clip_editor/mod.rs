@@ -5,6 +5,7 @@ mod changes;
 mod model;
 mod picture;
 mod session;
+mod sprite_sheet;
 mod state;
 mod track;
 

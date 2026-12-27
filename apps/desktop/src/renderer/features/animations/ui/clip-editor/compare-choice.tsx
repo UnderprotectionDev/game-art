@@ -9,13 +9,11 @@ import {
   editorShortcuts,
 } from "../../../../shortcuts";
 import { RedoIcon, UndoIcon } from "../../../editor/ui/workspace/tool-icons";
-import type {
-  ClipEditorState,
-  ClipEditorStore,
-} from "../../store/clip-editor-store";
+import type { ClipEditorStore } from "../../store/clip-editor-store";
 import { choose, redoChoice, undoChoice } from "../../store/compare-store";
 import type { CompareStore } from "../../store/compare-store";
-import { ClipStatusBar, zoomStep } from "./clip-editor-shell";
+import { ClipStatusBar } from "./clip-editor-shell";
+import { zoomHotkeys } from "./clip-keys";
 import type { Candidate } from "./compare-candidates";
 
 /** Undo, redo and zoom keys. */
@@ -25,11 +23,6 @@ export function useCompareShortcuts(
   view: ClipEditorStore,
   scale: number
 ) {
-  const zoom = (next: ClipEditorState["zoom"]) => () => {
-    view.setState((state) => ({ ...state, zoom: next }));
-  };
-  const zoomBy = (direction: 1 | -1) =>
-    zoom(zoomStep(scale, direction, window.devicePixelRatio || 1));
   useHotkeys(
     [
       {
@@ -44,11 +37,9 @@ export function useCompareShortcuts(
           store.setState(redoChoice);
         },
       },
-      { hotkey: editorShortcuts.zoomIn, callback: zoomBy(1) },
-      { hotkey: editorShortcuts.zoomInShifted, callback: zoomBy(1) },
-      { hotkey: editorShortcuts.zoomOut, callback: zoomBy(-1) },
-      { hotkey: editorShortcuts.fit, callback: zoom("fit") },
-      { hotkey: editorShortcuts.actual, callback: zoom("actual") },
+      ...zoomHotkeys(scale, (zoom) => {
+        view.setState((state) => ({ ...state, zoom }));
+      }),
     ],
     {
       enabled: () => acceptsShortcuts(surface.current),

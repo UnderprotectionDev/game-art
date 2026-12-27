@@ -6,9 +6,10 @@ use super::{
     model::{
         ActiveClipRevision, ApproveAs, ApproveClipInput, ClipAction, ClipAsset, ClipChange,
         ClipDocument, ClipError, ClipList, ClipLoopNote, ClipOrigin, ClipRevisionId, ClipTarget,
-        OpenedClip, Point, Unsaved, WriteFailure,
+        OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved, WriteFailure,
     },
     picture::{Picture, Pictures},
+    sprite_sheet::{Raster, file_name},
     state::{ClipState, Replacements},
     track::track,
 };
@@ -356,6 +357,13 @@ fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
     Pictures::new(read)
 }
 
+fn revision_id(revision: &ClipRevision) -> ClipRevisionId {
+    ClipRevisionId {
+        revision_id: revision.revision_id,
+        number: revision.number,
+    }
+}
+
 /// Holds the Project's write ownership while clips are read, edited and
 /// approved. A closed Project ends every operation.
 pub struct ClipEditor {
@@ -582,22 +590,20 @@ impl ClipEditor {
         Ok(session)
     }
 
-    fn approved_clip(&self, clip: &SavedClip) -> Result<Session, ClipError> {
+    fn revision_base(&self, revision: &ClipRevision) -> Result<Base, ClipError> {
         let folder = &self.project.project.folder;
-        let base = |revision: &ClipRevision| -> Result<Base, ClipError> {
-            let poses = project_files::read_revision_pictures(folder, revision)
-                .map_err(|_| ClipError::ClipUnavailable)?;
-            Ok(Base {
-                revision: Some(ClipRevisionId {
-                    revision_id: revision.revision_id,
-                    number: revision.number,
-                }),
-                state: revision.state.clone(),
-                pictures: read_poses(poses)?,
-                replacements: revision.replacements,
-            })
-        };
-        let active = base(&clip.active)?;
+        let poses = project_files::read_revision_pictures(folder, revision)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        Ok(Base {
+            revision: Some(revision_id(revision)),
+            state: revision.state.clone(),
+            pictures: read_poses(poses)?,
+            replacements: revision.replacements,
+        })
+    }
+
+    fn approved_clip(&self, clip: &SavedClip) -> Result<Session, ClipError> {
+        let active = self.revision_base(&clip.active)?;
         let edit = WorkingEdit::new(
             0,
             EditBase::Revision(clip.active.revision_id),
@@ -610,7 +616,10 @@ impl ClipEditor {
             name: clip.active.name.clone(),
             origin: clip.active.origin,
             separate: clip.active.separate,
-            previous: clip.previous.as_ref().map(base).transpose()?,
+            previous: clip
+                .previous()
+                .map(|revision| self.revision_base(revision))
+                .transpose()?,
             reviewed: self.reviewed(&clip.active, &active.pictures),
             base: active,
             saved: edit.clone(),
@@ -618,6 +627,92 @@ impl ClipEditor {
             failure: None,
             edit_unreadable: false,
         })
+    }
+
+    pub fn sprite_sheet(
+        &self,
+        input: SpriteSheetInput,
+    ) -> Result<(SpriteSheet, Vec<u8>), ClipError> {
+        let target = ClipTarget::Asset {
+            asset_id: input.asset_id,
+        };
+        self.run("sprite_sheet", Some(target), |_| {
+            if input.project_id != self.project.project.id {
+                return Err(ClipError::ProjectRequired);
+            }
+            let catalog = Catalog::read(&self.project.project.folder)?;
+            let clip = catalog.find(target)?.ok_or(ClipError::ClipUnavailable)?;
+            let revision = match input.revision_id {
+                None => &clip.active,
+                Some(id) => clip.revisions().find(|revision| revision.revision_id == id)
+                    .ok_or(ClipError::ClipUnavailable)?,
+            };
+            let base = self.revision_base(revision)?;
+            let track = track(&base.state, &base.pictures, base.revision);
+            let check_open = || {
+                if self.project.cancellation.is_cancelled() {
+                    Err(ClipError::ProjectRequired)
+                } else {
+                    Ok(())
+                }
+            };
+            let raster = Raster::pack(&base.state, &base.pictures, &track, check_open)?;
+            check_open()?;
+            let png = raster.encode()?;
+            check_open()?;
+            raster.verify(&png)?;
+            check_open()?;
+            let reference_revision_id = revision.origin.reference_revision_id;
+            let character = self.character_name(reference_revision_id);
+            let name = super::super::clip_display_name(&revision.name);
+            let file_name = file_name(character.as_deref().unwrap_or_default(), &revision.name);
+            let asset_id = clip.asset_id;
+            let path = project_files::sprite_sheet_path(asset_id, revision.revision_id, &file_name);
+            let written = project_files::write_sprite_sheet(
+                &self.project, asset_id, revision.revision_id, &file_name, &png,
+            );
+            let (picture, failure) = match written {
+                Ok(bytes) => (bytes, None),
+                Err(ClipWriteError::Closed) => return Err(ClipError::ProjectRequired),
+                Err(ClipWriteError::Io(error)) => {
+                    let reason = WriteFailure::from(&error);
+                    let revision_id = revision.revision_id;
+                    tracing::warn!(project_id = %input.project_id, %asset_id, %revision_id, ?reason, kind = ?error.kind(), "Sprite sheet write failed");
+                    (png, Some(reason))
+                }
+            };
+            Ok((SpriteSheet {
+                asset_id,
+                name: name.to_owned(),
+                reference_revision_id,
+                revisions: clip.revisions().map(revision_id).collect(),
+                track,
+                width: raster.pixels.width(),
+                height: raster.pixels.height(),
+                colours: raster.colours,
+                hard_edges: raster.hard_edges,
+                file: SpriteSheetFile { name: file_name, path },
+                failure,
+            }, picture))
+        })
+    }
+
+    fn character_name(&self, reference_revision_id: Uuid) -> Option<String> {
+        self.project
+            .known_approvals
+            .read(&self.project.project.folder, &self.project.cancellation)
+            .inspect_err(|error| {
+                tracing::warn!(project_id = %self.project.project.id, %reference_revision_id, ?error, "Character name read failed; the sprite sheet is named after the clip");
+            })
+            .ok()?
+            .into_iter()
+            .find(|entry| {
+                entry
+                    .approved_revision
+                    .as_ref()
+                    .is_some_and(|revision| revision.revision_id == reference_revision_id)
+            })?
+            .asset_name
     }
 
     /// Pictures applied in clip review since the approval. Without a readable

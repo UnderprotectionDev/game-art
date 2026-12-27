@@ -1,5 +1,8 @@
 //! A clip's pose pictures and what is measured from their pixels.
-use super::{model::EdgeSide, state::FrameState};
+use super::{
+    model::{EdgeSide, Point},
+    state::FrameState,
+};
 use crate::{
     animations::{FOREGROUND_ALPHA, decode},
     jobs::JobError,
@@ -7,16 +10,34 @@ use crate::{
 };
 use std::{ops::Range, sync::Arc};
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bounds {
+    pub(super) left: i32,
+    pub(super) top: i32,
+    /// The columns and rows just past the measured pixels.
+    pub(super) right: i32,
+    pub(super) bottom: i32,
+}
+
+impl Bounds {
+    pub(super) fn translated(self, offset: Point) -> Self {
+        Self {
+            left: self.left + offset.x,
+            top: self.top + offset.y,
+            right: self.right + offset.x,
+            bottom: self.bottom + offset.y,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Picture {
     pub png: Vec<u8>,
     pub sha256: String,
     pub size: u32,
-    pub left: i32,
-    pub top: i32,
-    /// The columns and rows after the last opaque ones.
-    pub right: i32,
-    pub bottom: i32,
+    pub(super) solid_bounds: Bounds,
+    /// Bounds of every pixel visible in playback, including faint edges.
+    pub(super) visible_bounds: Bounds,
     /// Centre of the opaque pixels in the upper 60 % of the silhouette, where
     /// striding legs do not pull it sideways.
     pub body: (f64, f64),
@@ -65,6 +86,23 @@ impl Picture {
         if image.width() != image.height() {
             return Err(JobError::ArtifactUnavailable);
         }
+        let size = image.width().cast_signed();
+        let mut visible_bounds = Bounds {
+            left: size,
+            top: size,
+            right: 0,
+            bottom: 0,
+        };
+        for (x, y, _) in image
+            .enumerate_pixels()
+            .filter(|(_, _, pixel)| pixel[3] != 0)
+        {
+            let (x, y) = (x.cast_signed(), y.cast_signed());
+            visible_bounds.left = visible_bounds.left.min(x);
+            visible_bounds.top = visible_bounds.top.min(y);
+            visible_bounds.right = visible_bounds.right.max(x + 1);
+            visible_bounds.bottom = visible_bounds.bottom.max(y + 1);
+        }
         let height = bottom - top + 1;
         let (mut x_sum, mut y_sum, mut count) = (0.0, 0.0, 0.0);
         for (x, y) in &opaque {
@@ -97,10 +135,13 @@ impl Picture {
             sha256: png_hash(&png),
             png,
             size: image.width(),
-            left,
-            top,
-            right: right + 1,
-            bottom: bottom + 1,
+            solid_bounds: Bounds {
+                left,
+                top,
+                right: right + 1,
+                bottom: bottom + 1,
+            },
+            visible_bounds,
             body: (x_sum / count, y_sum / count),
         }))
     }

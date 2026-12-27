@@ -28,6 +28,8 @@ export const clipShortcuts = {
   play: "Space",
   earlier: "Alt+ArrowLeft",
   later: "Alt+ArrowRight",
+  previousCell: "ArrowLeft",
+  nextCell: "ArrowRight",
 } as const;
 
 export const toolShortcuts = {

@@ -229,7 +229,7 @@ pub(super) fn separate_background(
     Ok((rgba_output(image, input), pieces))
 }
 
-pub(super) fn border(w: u32, h: u32) -> impl Iterator<Item = (u32, u32)> {
+pub(crate) fn border(w: u32, h: u32) -> impl Iterator<Item = (u32, u32)> {
     (0..w)
         .map(|x| (x, 0))
         .chain((1..h - 1).flat_map(move |y| [(0, y), (w - 1, y)]))

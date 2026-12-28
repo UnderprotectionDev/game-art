@@ -87,10 +87,17 @@ import type {
   GodotClipInput,
   GodotClipResult,
   GodotDeliveryInput,
+  GodotTilesetDeliveryResult,
+  GodotTilesetInput,
+  GodotTilesetPictureResult,
+  GodotTilesetResult,
   InspectGodotTargetInput,
   RecordGodotCheckInput,
+  RecordGodotTilesetCheckInput,
+  SentTilesetsResult,
   SaveGodotTargetInput,
   StartGodotClipInput,
+  StartGodotTilesetInput,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
   WritePngRequest,
@@ -331,6 +338,23 @@ export function createRouter(
     recordGodotCheck: (
       input: RecordGodotCheckInput
     ) => Promise<GodotClipDeliveryResult>;
+    godotTileset: (input: GodotTilesetInput) => Promise<GodotTilesetResult>;
+    godotTilesetPicture: (
+      input: GodotTilesetInput
+    ) => Promise<GodotTilesetPictureResult>;
+    startGodotTileset: (
+      input: StartGodotTilesetInput
+    ) => Promise<GodotTilesetDeliveryResult>;
+    advanceGodotTileset: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotTilesetDeliveryResult>;
+    returnGodotTileset: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotTilesetDeliveryResult>;
+    recordGodotTilesetCheck: (
+      input: RecordGodotTilesetCheckInput
+    ) => Promise<GodotTilesetDeliveryResult>;
+    sentTilesets: (input: ProjectAssetsInput) => Promise<SentTilesetsResult>;
     planGodotDelivery: (
       input: WritePngInput
     ) => Promise<GodotDeliveryPlanResult>;
@@ -561,6 +585,69 @@ export function createRouter(
       recordGodotCheck: os.exports.recordGodotCheck.handler(
         async ({ input, errors }) => {
           const result = await exports.recordGodotCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotTileset: os.exports.godotTileset.handler(
+        async ({ input, errors }) => {
+          const result = await exports.godotTileset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotTilesetPicture: os.exports.godotTilesetPicture.handler(
+        async ({ input, errors }) => {
+          const result = await exports.godotTilesetPicture(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      startGodotTileset: os.exports.startGodotTileset.handler(
+        async ({ input, errors }) => {
+          const result = await exports.startGodotTileset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      advanceGodotTileset: os.exports.advanceGodotTileset.handler(
+        async ({ input, errors }) => {
+          const result = await exports.advanceGodotTileset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      returnGodotTileset: os.exports.returnGodotTileset.handler(
+        async ({ input, errors }) => {
+          const result = await exports.returnGodotTileset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      recordGodotTilesetCheck: os.exports.recordGodotTilesetCheck.handler(
+        async ({ input, errors }) => {
+          const result = await exports.recordGodotTilesetCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      sentTilesets: os.exports.sentTilesets.handler(
+        async ({ input, errors }) => {
+          const result = await exports.sentTilesets(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

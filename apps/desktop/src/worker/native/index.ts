@@ -69,6 +69,10 @@ import {
   godotTargetResultSchema,
   godotTargetInspectionResultSchema,
   godotClipResultSchema,
+  godotTilesetDeliveryResultSchema,
+  godotTilesetResultSchema,
+  nativeGodotTilesetPictureResultSchema,
+  sentTilesetsResultSchema,
   godotClipDeliveryResultSchema,
   godotDeliveryPathResultSchema,
   godotDeliveryPlanResultSchema,
@@ -144,10 +148,13 @@ import type {
   DeliverToGodotInput,
   GodotClipInput,
   GodotDeliveryInput,
+  GodotTilesetInput,
   InspectGodotTargetInput,
   RecordGodotCheckInput,
+  RecordGodotTilesetCheckInput,
   SaveGodotTargetInput,
   StartGodotClipInput,
+  StartGodotTilesetInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -331,6 +338,23 @@ function decodeTerrainPicture(result: unknown) {
   return { Ok: { ...metadata.Ok, image } };
 }
 
+function decodeGodotTilesetPicture(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid Godot tileset picture result");
+  }
+  const metadata = nativeGodotTilesetPictureResultSchema.parse(
+    decode(Reflect.get(result, "result"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  const image = pngDataUrl(Reflect.get(result, "png"));
+  if (image === null) {
+    throw new TypeError("Missing Godot tileset picture");
+  }
+  return { Ok: { ...metadata.Ok, image } };
+}
+
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid native cleanup preview");
@@ -461,6 +485,13 @@ export const loadCore = (directory: string, appData: string) => {
       "advanceGodotClip",
       "returnGodotClip",
       "recordGodotCheck",
+      "godotTileset",
+      "godotTilesetPicture",
+      "startGodotTileset",
+      "advanceGodotTileset",
+      "returnGodotTileset",
+      "recordGodotTilesetCheck",
+      "sentTilesets",
       "godotDeliveryPath",
       "applyPaletteLock",
       "previewCleanup",
@@ -581,6 +612,13 @@ export const loadCore = (directory: string, appData: string) => {
     advanceGodotClip,
     returnGodotClip,
     recordGodotCheck,
+    godotTileset,
+    godotTilesetPicture,
+    startGodotTileset,
+    advanceGodotTileset,
+    returnGodotTileset,
+    recordGodotTilesetCheck,
+    sentTilesets,
     godotDeliveryPath,
     applyPaletteLock,
     previewCleanup,
@@ -1055,6 +1093,41 @@ export const loadCore = (directory: string, appData: string) => {
     async recordGodotCheck(input: RecordGodotCheckInput) {
       return godotClipDeliveryResultSchema.parse(
         decode(await recordGodotCheck(JSON.stringify(input)))
+      );
+    },
+    async godotTileset(input: GodotTilesetInput) {
+      return godotTilesetResultSchema.parse(
+        decode(await godotTileset(JSON.stringify(input)))
+      );
+    },
+    async godotTilesetPicture(input: GodotTilesetInput) {
+      return decodeGodotTilesetPicture(
+        await godotTilesetPicture(JSON.stringify(input))
+      );
+    },
+    async startGodotTileset(input: StartGodotTilesetInput) {
+      return godotTilesetDeliveryResultSchema.parse(
+        decode(await startGodotTileset(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotTileset(input: GodotDeliveryInput) {
+      return godotTilesetDeliveryResultSchema.parse(
+        decode(await advanceGodotTileset(JSON.stringify(input)))
+      );
+    },
+    async returnGodotTileset(input: GodotDeliveryInput) {
+      return godotTilesetDeliveryResultSchema.parse(
+        decode(await returnGodotTileset(JSON.stringify(input)))
+      );
+    },
+    async recordGodotTilesetCheck(input: RecordGodotTilesetCheckInput) {
+      return godotTilesetDeliveryResultSchema.parse(
+        decode(await recordGodotTilesetCheck(JSON.stringify(input)))
+      );
+    },
+    async sentTilesets(input: ProjectAssetsInput) {
+      return sentTilesetsResultSchema.parse(
+        decode(await sentTilesets(JSON.stringify(input)))
       );
     },
     async godotDeliveryPath(input: GodotDeliveryInput) {

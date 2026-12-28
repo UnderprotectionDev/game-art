@@ -2,14 +2,14 @@ use super::{
     AiGeneration, CandidateOrigin, GenerationRecord, HdResizeRecipe, LocalGeneration,
     MAX_PNG_BYTES, PixelGridRecipe, RecordKind, RecordLookup, RecordMedia, Reference,
     approved_revision, bounded_png_decoder, effective_palette_lock, encode_preview, hd_delivery,
-    local_input_step, png_hash, project_file, read_bounded, record_error, reference_record,
-    result_metadata, validate_record_lineage, verified_candidate_decoder,
+    local_input_step, pending_preparation, png_hash, project_file, read_bounded, record_error,
+    reference_record, result_metadata, validate_record_lineage, verified_candidate_decoder,
 };
 use crate::{
     assets::LocalInput,
     library::record::{
         LibraryRecord, RecordGeneration, RecordLocal, RecordOriginStep, RecordReference,
-        RecordSource, RecordStep, record_origin,
+        RecordScaleInput, RecordSource, RecordStep, record_origin,
     },
     projects::{OwnedProject, ProjectError},
 };
@@ -37,13 +37,19 @@ pub(crate) fn library_record(
     );
     let edit_source = approval_lineage.edit_source().cloned();
     let hd_delivery = hd_delivery(&lineage)?;
-    let has_scale_input = super::check_scale_input_lineage(
+    let scale_input = super::check_scale_input_lineage(
         &records,
         &lineage,
         &project.cancellation,
         RecordMedia::SavedMetadata,
     )
-    .is_ok();
+    .ok()
+    .flatten()
+    .map(|start| RecordScaleInput {
+        base: result_metadata(&lineage[start.base]),
+        saved_factor: start.applied.map(|(_, recipe)| recipe.factor),
+    });
+    let pending_preparation = pending_preparation(&records, result_id, &project.cancellation)?;
     let mut steps = Vec::with_capacity(lineage.len());
     let mut generation = None;
     let origin =
@@ -71,6 +77,7 @@ pub(crate) fn library_record(
             correction_parent: record.correction_parent.clone(),
             target_size: record.target_size,
             local: record.local.clone().map(local_details),
+            file_name: record.import_name(),
         });
     }
     Ok(LibraryRecord {
@@ -80,7 +87,9 @@ pub(crate) fn library_record(
         generation,
         edit_source,
         hd_delivery,
-        has_scale_input,
+        has_scale_input: scale_input.is_some(),
+        scale_input,
+        pending_preparation,
     })
 }
 
@@ -103,6 +112,8 @@ fn preparation_only(record: &GenerationRecord, inputs: &[Rc<GenerationRecord>]) 
                 && grid.guide.is_none()
                 && grid.alpha_threshold.is_none()
                 && !grid.silhouette_cropped
+                && grid.colors.is_none()
+                && !grid.trim
                 && grid.palette == effective_palette_lock(inputs.iter().map(Rc::as_ref))
         })
 }

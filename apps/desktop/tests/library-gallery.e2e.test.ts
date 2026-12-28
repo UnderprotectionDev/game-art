@@ -163,7 +163,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       page.getByRole("button", { name: "Candidates 3" })
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Imported PNGs 0" })
+      page.getByRole("button", { name: "Imported PNGs 1" })
     ).toBeVisible();
     const selection = page.getByRole("complementary", {
       name: "Selected result",
@@ -357,17 +357,17 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .press("Enter");
     rmSync(revisionPng);
     await tile.dblclick();
-    await expect(detail.getByText("MEDIA_MISSING")).toBeVisible();
+    await expect(detail.getByText("Image missing")).toBeVisible();
     await detail
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
-    await expect(selectedAsset.getByText("MEDIA_MISSING")).toBeVisible();
+    await expect(selectedAsset.getByText("Image missing")).toBeVisible();
     await captureApproval(page, "10.1-media-missing");
     writeFileSync(revisionPng, "not a PNG");
     await selectedAsset
       .getByRole("button", { name: "Retry image" })
       .press("Enter");
-    await expect(selectedAsset.getByText("MEDIA_DECODE_FAILED")).toBeVisible();
+    await expect(selectedAsset.getByText("Can't decode PNG")).toBeVisible();
     await captureApproval(page, "10.1-media-invalid");
     writeFileSync(revisionPng, revisionBytes);
     await selectedAsset
@@ -388,7 +388,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(ai.locator("img")).toBeVisible();
     await expect(
       pending.getByRole("button", {
-        name: /Local Candidate 77777777.*Preview unavailable/u,
+        name: /AI Candidate · 2×2 edit.*Preview unavailable/u,
       })
     ).toBeVisible();
     await ai.press("Space");

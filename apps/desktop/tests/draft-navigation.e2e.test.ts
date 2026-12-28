@@ -27,7 +27,9 @@ const tab = (page: Page, name: string) =>
 const editor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
 const leave = (page: Page) =>
-  page.getByRole("alertdialog", { name: "Leave without saving?" });
+  page.getByRole("alertdialog", {
+    name: /^(?:Leave without saving|Save before switching tools)\?$/u,
+  });
 const keepEditing = (page: Page) =>
   leave(page).getByRole("button", { name: "Keep editing", exact: true });
 
@@ -194,7 +196,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
       editor(page)
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
-    ).toContainText("grid 32×32 · saved");
+    ).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     const expectDraft = await erase(page);
 
     await tab(page, "Library").click();
@@ -285,9 +287,6 @@ async function replaceDraftedRevision(
     .getByRole("button", { name: "32", exact: true })
     .click();
   await tab(page, "Library").click();
-  await editor(page)
-    .getByRole("button", { name: "Edit locally", exact: true })
-    .click();
   const expectDraft = await erase(page);
   await tab(page, "Generate").click();
   await page.getByRole("button", { name: "Generate 1 edit" }).click();
@@ -361,9 +360,6 @@ for (const action of receiptActions) {
       if (action === "Edit locally") {
         await expect(editor(page)).toBeVisible();
         await editor(page)
-          .getByRole("button", { name: "Edit locally", exact: true })
-          .click();
-        await editor(page)
           .getByRole("button", { name: "Eraser", exact: true })
           .click();
         await expect(
@@ -385,9 +381,6 @@ for (const action of receiptActions) {
           "aria-selected",
           "true"
         );
-        await editor(page)
-          .getByRole("button", { name: "Edit locally", exact: true })
-          .click();
         await editor(page)
           .getByRole("button", { name: "Eraser", exact: true })
           .click();
@@ -456,9 +449,6 @@ test("a replaced Revision says so before saving and keeps its draft", async () =
     );
     await expect(shownTool(page).getByLabel("Lineage")).toContainText("/ R2");
     await expect(notice).toBeHidden();
-    await shownTool(page)
-      .getByRole("button", { name: "Edit locally", exact: true })
-      .click();
     await editor(page)
       .getByRole("button", { name: "Eraser", exact: true })
       .click();
@@ -549,9 +539,6 @@ test("an unreadable parent preview offers Retry and keeps the draft", async () =
     const png = resolve(assets, revision, "result.png");
     renameSync(png, `${png}.away`);
     await edit.click();
-    await shownTool(page)
-      .getByRole("button", { name: "Edit locally", exact: true })
-      .click();
     const problem = shownTool(page).getByRole("alert").filter({
       hasText: "Couldn’t read R1",
     });

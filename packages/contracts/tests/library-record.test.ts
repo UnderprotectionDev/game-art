@@ -12,6 +12,28 @@ describe("Library Record contract", () => {
     for (const detail of [
       examples.detail,
       { ...examples.detail, editSource: examples.editSource },
+      {
+        ...examples.detail,
+        pendingPreparation: {
+          targetSize: { width: 64, height: 64 },
+          hd: false,
+        },
+        steps: examples.detail.steps.map((step) => ({
+          ...step,
+          fileName: "fern.png",
+        })),
+      },
+      { ...examples.detail, pendingPreparation: { hd: false } },
+      {
+        ...examples.detail,
+        hasScaleInput: true,
+        scaleInput: { base: examples.detail.steps[0].result },
+      },
+      {
+        ...examples.detail,
+        hasScaleInput: true,
+        scaleInput: { base: examples.detail.steps[0].result, savedFactor: 3 },
+      },
     ]) {
       expect(procedure.outputSchema?.parse(detail)).toStrictEqual(detail);
       expect(libraryRecordResultSchema.parse({ Ok: detail })).toStrictEqual({

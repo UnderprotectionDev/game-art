@@ -13,7 +13,13 @@ import {
   selectProfilePalette,
 } from "../../../../apps/desktop/tests/art-direction-helpers";
 import { jobStatus } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, resize, test } from "../harness";
+import {
+  activate,
+  importAtSourceSize,
+  launchApp,
+  resize,
+  test,
+} from "../harness";
 import type { Session } from "../harness";
 
 const fixtures = resolve(
@@ -203,7 +209,7 @@ test("a saved palette survives reopening and its lock carries into the grid resu
     await s.capture("grid-inherits-ember-lock");
     await activate(panel.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(
-      "grid 32×32 · saved"
+      /Grid 32×32 (?:· .*)?· saved/u
     );
     const gridId = await editor.getAttribute("data-result-id");
     if (
@@ -339,8 +345,9 @@ async function verifyGridWithSavedPalette(includeDamaged: boolean) {
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await s.pickPath(fixture);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
     const active = editor.locator(".editor-tool-mount:not([hidden])");
@@ -357,7 +364,7 @@ async function verifyGridWithSavedPalette(includeDamaged: boolean) {
     await s.capture("saved-palette-selected-in-grid");
     await activate(panel.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(
-      "grid 32×32 · saved"
+      /Grid 32×32 (?:· .*)?· saved/u
     );
     const resultId = await editor.getAttribute("data-result-id");
     if (resultId === null || resultId === "" || resultId === sourceId) {
@@ -419,7 +426,7 @@ test("a palette damaged after selection stops the editor instead of switching pa
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await s.pickPath(resolve(fixtures, "pixel-grid-soft.png"));
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     const dock = editor.getByRole("toolbar", { name: "Editor tools" });
     const panel = editor.locator(
@@ -428,9 +435,16 @@ test("a palette damaged after selection stops the editor instead of switching pa
     const openTool = async (name: string) => {
       await dock.getByRole("button", { name, exact: true }).click();
     };
-    const reopenWith = async (palette: Buffer | string) => {
+    const reopenWith = async (palette: Buffer | string, unapplied = false) => {
       await activate(page.getByRole("button", { name: "Project switcher" }));
       await activate(page.getByRole("menuitem", { name: "Close Project" }));
+      if (unapplied) {
+        await activate(
+          page
+            .getByRole("alertdialog", { name: "Leave without applying?" })
+            .getByRole("button", { name: "Discard settings" })
+        );
+      }
       await expect(
         page.getByRole("heading", { name: "Game Art Craft" })
       ).toBeVisible();
@@ -469,8 +483,32 @@ test("a palette damaged after selection stops the editor instead of switching pa
     await expect(alert).toHaveCount(0);
     await expect(remap).toBeEnabled();
 
-    // A result locked to the palette keeps naming it once its file is damaged.
+    // Damage between the choice and the preview stops the remap.
     await reopenWith(paletteBytes);
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    await openTool("Palette");
+    await select.selectOption(ember);
+    await expect(remap).toBeEnabled();
+    writeFileSync(palettePath, "{");
+    await remap.click();
+    const stageAlert = editor
+      .getByRole("region", { name: "After image" })
+      .getByRole("alert");
+    await expect(stageAlert).toContainText("The saved palette is unavailable");
+    await s.capture("palette-damaged-remap-stopped");
+    await select.selectOption(backup);
+    await expect(
+      panel.getByRole("list", { name: "Backup colors" })
+    ).toBeVisible();
+    await expect(stageAlert).toHaveCount(0);
+
+    // The Backup remap preview is not applied, so closing asks first.
+    await expect(
+      panel.getByRole("button", { name: "Apply remap" })
+    ).toBeEnabled();
+
+    // A result locked to the palette keeps naming it once its file is damaged.
+    await reopenWith(paletteBytes, true);
     await activate(page.getByRole("button", { name: "Open in Editor" }));
     await openTool("Palette");
     await select.selectOption(ember);
@@ -499,20 +537,24 @@ test("a palette damaged after selection stops the editor instead of switching pa
         .filter({ hasText: "Active Revision" })
         .getByRole("button", { name: "Edit locally" })
     );
-    await activate(editor.getByRole("button", { name: "Edit locally" }));
     await openTool("Palette");
     await expect(select.locator("option:checked")).toHaveText(ember.label);
-    await remap.click();
-    const stageAlert = editor
-      .getByRole("region", { name: "After image" })
-      .getByRole("alert");
-    await expect(stageAlert).toContainText("The saved palette is unavailable");
-    await s.capture("locked-palette-damaged-remap-stopped");
+    // Every color already matches, so there is nothing to remap.
+    await expect(remap).toBeDisabled();
+    await s.capture("locked-palette-damaged");
+    // The damaged file is never used; another palette recovers the tool.
     await select.selectOption(backup);
     await expect(
       panel.getByRole("list", { name: "Backup colors" })
     ).toBeVisible();
-    await expect(stageAlert).toHaveCount(0);
+    await expect(remap).toBeEnabled();
+    await remap.click();
+    await expect(
+      panel.getByRole("button", { name: /^Apply/u }).first()
+    ).toBeEnabled();
+    expect(readFileSync(palettePath, "utf-8")).toBe("{");
+    // An open preview would make quitting ask first.
+    await panel.getByRole("button", { name: "Reset", exact: true }).click();
     s.note(
       "A damaged selected palette stopped lock and remap. Backup was used only after it was chosen."
     );
@@ -710,7 +752,7 @@ test("Generate keeps the selected reference readable at wide and narrow widths",
         )
       );
       await activate(page.getByRole("button", { name: "Import PNG" }).first());
-      await activate(page.getByRole("button", { name: "Import and edit" }));
+      await importAtSourceSize(page);
       const editor = page.getByRole("region", { name: "Image editor" });
       await activate(editor.getByRole("button", { name: /^Keep C-/u }));
       const dialog = page.getByRole("dialog", { name: "Approve new Asset" });

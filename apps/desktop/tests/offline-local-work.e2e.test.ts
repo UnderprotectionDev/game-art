@@ -183,38 +183,40 @@ async function deliverOffline(background: "chroma" | "alpha") {
       ).toContainText(/Cutout applied · C-/u);
     }
     await tool("Alpha");
-    if (background === "alpha") {
-      await inspector.getByRole("button", { name: "Set threshold" }).click();
+    if (background === "chroma") {
+      await expect(
+        inspector.getByText("Edges are already clean")
+      ).toBeVisible();
+    } else {
+      await inspector.getByLabel("Alpha cutoff (0–255)").fill("64");
+      const inputId = await editor.getAttribute("data-result-id");
+      await inspector.getByRole("button", { name: "Apply 64" }).click();
+      await expect
+        .poll(async () => await editor.getAttribute("data-result-id"))
+        .not.toBe(inputId);
+      const alphaId = await editor.getAttribute("data-result-id");
+      if (alphaId === null) {
+        throw new Error("Alpha correction was not saved");
+      }
+      const threshold = PNG.sync.read(
+        readFileSync(resolve(folder, "assets", alphaId, "result.png"))
+      );
+      expect([
+        threshold.data[edge - 1],
+        threshold.data[edge + 3],
+        threshold.data[edge + 7],
+      ]).toEqual([0, 255, 255]);
     }
-    await expect(inspector.getByLabel("Alpha cutoff (0–255)")).toBeVisible();
-    await inspector.getByLabel("Alpha cutoff (0–255)").fill("64");
-    const inputId = await editor.getAttribute("data-result-id");
-    await inspector.getByRole("button", { name: "Apply 64" }).click();
-    await expect
-      .poll(async () => await editor.getAttribute("data-result-id"))
-      .not.toBe(inputId);
-    const alphaId = await editor.getAttribute("data-result-id");
-    if (alphaId === null) {
-      throw new Error("Alpha correction was not saved");
-    }
-    const threshold = PNG.sync.read(
-      readFileSync(resolve(folder, "assets", alphaId, "result.png"))
-    );
-    expect([
-      threshold.data[edge - 1],
-      threshold.data[edge + 3],
-      threshold.data[edge + 7],
-    ]).toEqual([0, 255, 255]);
     await tool("Grid");
     const preset32 = inspector
       .getByRole("group", { name: "Target size" })
       .getByRole("button", { name: "32", exact: true });
     await preset32.click();
     await inspector.getByRole("button", { name: "Apply grid" }).click();
-    await expect(lineage).toContainText("grid 32×32 · saved");
+    await expect(lineage).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     await tool("Scale");
     await inspector.getByRole("button", { name: "Apply 2×" }).click();
-    await expect(lineage).toContainText("2× scale · saved");
+    await expect(lineage).toContainText("Scale 2× · saved");
 
     await editor.getByRole("button", { name: /^Keep C-/u }).click();
     const first = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -238,7 +240,6 @@ async function deliverOffline(background: "chroma" | "alpha") {
       .getByRole("complementary", { name: "Selected result" })
       .getByRole("button", { name: "Edit locally" })
       .click();
-    await editor.getByRole("button", { name: "Edit locally" }).click();
     await tool("Variant");
     const variant = active;
     const variantCanvas = variant.getByRole("img", {
@@ -409,9 +410,10 @@ async function deliverOffline(background: "chroma" | "alpha") {
       })
     ).toBeVisible();
     await expect(
-      record
-        .getByRole("region", { name: "Lineage" })
-        .getByRole("button", { name: /Alpha threshold/u })
+      record.getByRole("region", { name: "Lineage" }).getByRole("button", {
+        name:
+          background === "chroma" ? /Remove background/u : /Alpha threshold/u,
+      })
     ).toBeVisible();
     await expectEmptyJournal(page);
     expect(existsSync(marker)).toBe(false);

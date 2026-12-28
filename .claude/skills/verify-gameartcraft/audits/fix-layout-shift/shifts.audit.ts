@@ -333,9 +333,10 @@ for (const [w, h] of widths) {
         await x.pickPath(resolve(fixtures, "sprite-1024.png"));
         await page.getByRole("button", { name: "Import PNG" }).first().click();
         await x.settle(2500);
-        await page.getByRole("spinbutton", { name: "Target width" }).fill("64");
+        await page.getByRole("button", { name: "Custom" }).press("Enter");
+        await page.getByRole("spinbutton", { name: "Sprite width" }).fill("64");
         await page
-          .getByRole("spinbutton", { name: "Target height" })
+          .getByRole("spinbutton", { name: "Sprite height" })
           .fill("64");
         await x.settle(800);
       });

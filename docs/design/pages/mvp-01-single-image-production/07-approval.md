@@ -21,7 +21,7 @@ Ortak: [DS](../design-system.md) · [Viewer](06-image-editor.md#061--ortak-görs
 
 ### İçerik ve eylemler
 
-Seçili C-101, SRC-101, prepared 32×32 (1:1/büyütme), gerçek ölçü/alfa/palet/grid bilgisi; zorunlu ad alanı (üretilmiş adayda iş başlığı ve slot numarasıyla dolu ve seçili, ör. Lantern knight 2; import'ta boş; AI ad üretimi yok), isteğe bağlı Tags alanı, "Approve new Asset" ve Cancel. Ad alanında Enter onaylar. Paneli açan eylem "Keep C-…" adını taşır. Yalnız bu Candidate onaylanır, diğer kartlar değişmez. Kaydetme başarılı olunca A-01/R1 kimliği, "Approved", Open Asset / Edit locally / Export. İşte onaylanabilir başka aday varsa birincil eylem Next Candidate'tır ve o adayın onay panelini açar. Önceden hazırlanmış target sonucu R1 olur; Source korunur, başka aday kendiliğinden onaylanmaz.
+Seçili C-101, SRC-101, prepared 32×32 (1:1/büyütme), gerçek ölçü/alfa/palet/grid bilgisi; zorunlu ad alanı (üretilmiş adayda iş başlığı ve slot numarasıyla dolu ve seçili, ör. Lantern knight 2; import'ta dosya adının okunur biçimiyle dolu ve seçili, ör. fener bekcisi; AI ad üretimi yok), isteğe bağlı Tags alanı, "Approve new Asset" ve Cancel. Ad alanında Enter onaylar. Paneli açan eylem "Keep C-…" adını taşır. Yalnız bu Candidate onaylanır, diğer kartlar değişmez. Kaydetme başarılı olunca A-01/R1 kimliği, "Approved", Open Asset / Edit locally / Export. İşte onaylanabilir başka aday varsa birincil eylem Next Candidate'tır ve o adayın onay panelini açar. Önceden hazırlanmış target sonucu R1 olur; Source korunur, başka aday kendiliğinden onaylanmaz.
 
 ### Durumlar
 
@@ -56,7 +56,7 @@ C-106 (C-105/SRC-105'ten türetilen son yerel aday), düzeltme amacı A-01/R1, y
 
 ### İçerik ve eylemler
 
-A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad ve Tags alanları 07.1 ile aynı; yerel varyantta ad boş başlar; AI ad üretimi yok), "Approve separate Asset", kaynak ilişkisi ve ayrı PNG beklentisi. A-04/R1 oluşur, A-03/R1 aktifliği değişmez. Referansla yeni poz da aynı ayrı kimlik sonucu; referans A-01/R1 başka Asset'in parent/reference bilgisi olarak kalır. Correction ile Variant amacının açıklaması vardır (ilk üretim/varlık düzeltme/bağımsız kullanım); sessiz yön değiştirme yok.
+A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad ve Tags alanları 07.1 ile aynı; kayıtlı Asset'in yerel varyantında ad boş başlar; AI ad üretimi yok), "Approve separate Asset", kaynak ilişkisi ve ayrı PNG beklentisi. A-04/R1 oluşur, A-03/R1 aktifliği değişmez. Referansla yeni poz da aynı ayrı kimlik sonucu; referans A-01/R1 başka Asset'in parent/reference bilgisi olarak kalır. Correction ile Variant amacının açıklaması vardır (ilk üretim/varlık düzeltme/bağımsız kullanım); sessiz yön değiştirme yok.
 
 ### Durumlar
 
@@ -76,7 +76,7 @@ A-03/R1 red potion ve yeni mavi sonuç; yeni ad örneği "Blue potion" (ad ve Ta
 
 ### İçerik ve eylemler
 
-Doğrulanmış PNG + terminal tamamlanamadı: gerçek Attempt uyarısı korunur, geçerli hazırlanmış aday kullanıcı onayıyla Asset/Revision olabilir; iş başarılıya dönüşmez. Eksik/bozuk PNG veya güncel olmayan preview, kesinleşmemiş Candidate kimliği/sonuç kaydı (06.1), doğrulanamayan sonuç, yazma engeli → onay yok ve gerekçe. Grid belirsizliği görünür inceleme uyarısı; doğru piksel sonucu kullanıcı gözden geçirir, otomatik estetik onay yok. Saving → başarı yalnız kalıcı kayıt döndüğünde; hata Candidate'yi ve önceki aktif Revision'ı korur, boşa Asset/Revision üretmez, Retry. Cancel adayın onay durumunu değiştirmez. Offline onay uygun (yerel yazma hakkı gerekir).
+Doğrulanmış PNG + terminal tamamlanamadı: gerçek Attempt uyarısı korunur, geçerli hazırlanmış aday kullanıcı onayıyla Asset/Revision olabilir; iş başarılıya dönüşmez. Eksik/bozuk PNG veya güncel olmayan preview, kesinleşmemiş Candidate kimliği/sonuç kaydı (06.1), doğrulanamayan sonuç, yazma engeli → onay yok ve gerekçe. Yalnız ölçü eksikse panel "Prepare at 64×64 first" başlığını, şimdiki ve gereken ölçüyü, "Current image" önizlemesini ve birincil hazırlama eylemini gösterir; ad ve Tags alanları gizlidir. Eylem paneli kapatıp Grid veya HD size aracını açar. Bu durum bozuk PNG gibi anlatılmaz. Grid belirsizliği görünür inceleme uyarısı; doğru piksel sonucu kullanıcı gözden geçirir, otomatik estetik onay yok. Saving → başarı yalnız kalıcı kayıt döndüğünde; hata Candidate'yi ve önceki aktif Revision'ı korur, boşa Asset/Revision üretmez, Retry. Cancel adayın onay durumunu değiştirmez. Offline onay uygun (yerel yazma hakkı gerekir).
 
 Onay ile Export birbirinden bağımsızdır; onaylı sonucu oyuna teslim ettiğini söyleme.
 

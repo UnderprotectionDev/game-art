@@ -183,7 +183,7 @@ test("a project with damaged records opens, lists them and still edits and expor
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(
       editor.getByRole("status", { name: "Editor status" })
-    ).toContainText("Viewing approved Revision");
+    ).toContainText("Editing from Revision");
     await s.capture("healthy-asset-in-editor");
 
     // The same Asset exports a decoded PNG.

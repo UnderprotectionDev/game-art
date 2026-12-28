@@ -83,7 +83,7 @@ test("open an existing project offline, finish and export a PNG, then reopen its
       page.getByRole("button", { name: /^AI Candidate 33333333/u })
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /^Local Candidate 77777777/u })
+      page.getByRole("button", { name: /^AI Candidate · 2×2 edit/u })
     ).toBeHidden();
     await s.capture("existing-project-search-offline");
     await filter.clear();
@@ -158,10 +158,8 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await s.capture("chroma-cutout-applied");
 
     await tool("Alpha");
-    await inspector.getByLabel("Alpha cutoff (0–255)").fill("64");
-    await activate(inspector.getByRole("button", { name: "Apply 64" }));
-    await expect(lineage).toContainText("saved");
-    await s.capture("alpha-threshold-applied");
+    await expect(inspector.getByText("Edges are already clean")).toBeVisible();
+    await s.capture("alpha-already-clean");
 
     await tool("Grid");
     await inspector
@@ -169,11 +167,11 @@ test("open an existing project offline, finish and export a PNG, then reopen its
       .getByRole("button", { name: "32", exact: true })
       .click();
     await activate(inspector.getByRole("button", { name: "Apply grid" }));
-    await expect(lineage).toContainText("grid 32×32 · saved");
+    await expect(lineage).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     await s.capture("grid-applied");
     await tool("Scale");
     await activate(inspector.getByRole("button", { name: "Apply 2×" }));
-    await expect(lineage).toContainText("2× scale · saved");
+    await expect(lineage).toContainText("Scale 2× · saved");
     await s.capture("scaled-to-64");
 
     const back = editor
@@ -211,7 +209,6 @@ test("open an existing project offline, finish and export a PNG, then reopen its
     await s.capture("ai-edit-blocked-offline");
 
     await activate(selection.getByRole("button", { name: "Edit locally" }));
-    await activate(editor.getByRole("button", { name: "Edit locally" }));
     await tool("Variant");
     const variantCanvas = active.getByRole("img", {
       name: /pick colors to map$/u,

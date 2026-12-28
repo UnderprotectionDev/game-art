@@ -25,6 +25,13 @@ export const pixelGridSchema = z
   .refine((grid) => grid.phaseX < grid.pitchX && grid.phaseY < grid.pitchY);
 const fitSchema = z.enum(["pad", "crop"]);
 const thresholdSchema = z.number().int().min(0).max(255).nullable();
+/** Only used without a reliable or manual grid. Absent chooses automatically;
+ * "all" keeps mixed colors. */
+const gridColorsSchema = z.union([
+  z.literal([16, 24, 32, 48]),
+  z.literal("all"),
+]);
+export type GridColors = z.infer<typeof gridColorsSchema>;
 export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   targetSize: targetSizeSchema,
   sampling: z.enum(["area", "auto"]).optional(),
@@ -33,6 +40,9 @@ export const applyPixelGridInputSchema = importedSourceInputSchema.extend({
   paletteId: z.uuid().nullable(),
   alphaThreshold: thresholdSchema,
   guideRevisionId: z.uuid().optional(),
+  colors: gridColorsSchema.optional(),
+  /** Fill the target with the visible content, leaving a 1 px margin. */
+  trim: z.boolean().optional(),
 });
 export const savePixelGridInputSchema = z.strictObject({
   actionId: optionalActionId,
@@ -58,6 +68,13 @@ const recipeSchema = z.strictObject({
       logicalSize: targetSizeSchema,
     })
     .optional(),
+  colors: gridColorsSchema.optional(),
+  trim: z.boolean().optional(),
+});
+const samplingReportSchema = z.strictObject({
+  /** "grid" ignores colors and trim; "area" may hold mixed colors. */
+  method: z.enum(["grid", "area", "palette"]),
+  trim: z.enum(["off", "applied", "notNeeded", "empty", "gridUnsupported"]),
 });
 const inspectionSchema = z.strictObject({
   source: sourceSchema,
@@ -86,6 +103,8 @@ export const gridPreviewMetadataSchema = z.strictObject({
   targetSha256: resultMetadataSchema.shape.sha256,
   hasTransparency: z.boolean(),
   gridDetectionSkipped: z.boolean(),
+  /** Absent for an approved image that is shown unchanged. */
+  sampling: samplingReportSchema.optional(),
 });
 const pngDataUrlSchema = z.string().startsWith("data:image/png;base64,");
 const previewIdentityMatches = ({

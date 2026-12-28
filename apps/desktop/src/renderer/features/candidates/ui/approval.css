@@ -315,11 +315,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The receipt itself says that the new Revision replaced the old one. */
+.editor-side:has(.approval-panel[data-open] .approval-receipt) > output,
 .editor-side:has(.approval-panel[data-open][data-correction])
   > .editor-true-size {
   display: none;
 }
-@media (max-height: 860px) {
+@media (max-height: 1000px) {
   .editor-side:has(.approval-panel[data-open]) > .editor-true-size {
     display: none;
   }

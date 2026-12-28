@@ -53,6 +53,9 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => (
           buttonVariants({ variant: "ghost", size: "sm" }),
           "self-center"
         ),
+        // Only toasts that stay until they are closed show this.
+        closeButton:
+          "order-last grid size-6 shrink-0 place-items-center rounded-control text-workbench-muted-text hover:text-workbench-text",
         ...toastOptions?.classNames,
       },
     }}

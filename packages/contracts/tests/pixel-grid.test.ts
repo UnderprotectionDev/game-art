@@ -147,6 +147,34 @@ describe("local pixel grid contract", () => {
     });
   });
 
+  it("carries optional colors and trim, and reports what was applied", () => {
+    expect(
+      applyPixelGridInputSchema.parse(examples.coloredInput)
+    ).toStrictEqual(examples.coloredInput);
+    for (const sampling of examples.samplingReports) {
+      for (const colors of [16, 24, 32, 48, "all"]) {
+        const metadata = {
+          ...examples.previewMetadata,
+          settings: {
+            ...examples.previewMetadata.settings,
+            colors,
+            trim: true,
+          },
+          sampling,
+        };
+        expect(
+          gridPreviewMetadataResultSchema.parse({ Ok: metadata })
+        ).toStrictEqual({ Ok: metadata });
+      }
+    }
+    for (const invalid of [{ colors: 20 }, { colors: "auto" }, { trim: 1 }]) {
+      expect(
+        applyPixelGridInputSchema.safeParse({ ...examples.input, ...invalid })
+          .success
+      ).toBeFalsy();
+    }
+  });
+
   it("rejects native sizing and invalid local grid parameters", () => {
     expect(
       applyPixelGridInputSchema.safeParse({

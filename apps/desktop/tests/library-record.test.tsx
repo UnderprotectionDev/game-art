@@ -71,6 +71,8 @@ function openLibrary(
       importPng: vi.fn<Client["assets"]["importPng"]>(),
       inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
       discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+      discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+      restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
       importedSourcePreview: vi.fn<Client["assets"]["importedSourcePreview"]>(),
     },
     library: {

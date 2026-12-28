@@ -750,6 +750,51 @@ pub fn import_png(
     }))
 }
 
+type DiscardOutput = std::result::Result<assets::DiscardedCandidates, assets::DiscardError>;
+pub struct DiscardCandidates(Option<assets::DiscardCandidatesInput>);
+impl Task for DiscardCandidates {
+    type Output = DiscardOutput;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let input = self
+            .0
+            .take()
+            .ok_or_else(|| Error::from_reason("Candidate removal already ran"))?;
+        let operation = with_projects(|projects| assets::prepare_discard(projects, input))?;
+        Ok(operation.and_then(assets::DiscardOperation::run))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Candidate removal encoding failed"))
+    }
+}
+#[napi]
+pub fn discard_candidates(input: String) -> Result<AsyncTask<DiscardCandidates>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Candidate removal input"))?;
+    Ok(AsyncTask::new(DiscardCandidates(Some(input))))
+}
+
+pub struct RestoreDiscarded(assets::RestoreDiscardedInput);
+impl Task for RestoreDiscarded {
+    type Output = std::result::Result<assets::RestoredCandidates, assets::DiscardError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let operation = with_projects(|projects| assets::prepare_restore(projects, self.0))?;
+        Ok(operation.and_then(assets::RestoreOperation::run))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Candidate restore encoding failed"))
+    }
+}
+#[napi]
+pub fn restore_discarded(input: String) -> Result<AsyncTask<RestoreDiscarded>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Candidate restore input"))?;
+    Ok(AsyncTask::new(RestoreDiscarded(input)))
+}
+
 pub struct InspectImportPng {
     input: ProjectAssetsInput,
     path: PathBuf,
@@ -1388,6 +1433,77 @@ pub fn apply_integer_scale(
     )))
 }
 
+#[napi(object)]
+pub struct NativeScaleRemovalPreview {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PreviewScaleRemoval(ImportedSourceInput);
+impl Task for PreviewScaleRemoval {
+    type Output = std::result::Result<editing::ScaleRemovalPreview, IntegerScaleError>;
+    type JsValue = NativeScaleRemovalPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_scale_removal(projects, self.0))?
+                .and_then(editing::ScaleRemoval::preview),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (metadata, png) = match output {
+            Ok(preview) => (Ok(preview.metadata), Some(display_png(preview.png))),
+            Err(error) => (Err(error), None),
+        };
+        Ok(NativeScaleRemovalPreview {
+            metadata: serde_json::to_string(&metadata)
+                .map_err(|_| Error::from_reason("Scale removal preview encoding failed"))?,
+            png,
+        })
+    }
+}
+
+#[napi]
+pub fn preview_scale_removal(input: String) -> Result<AsyncTask<PreviewScaleRemoval>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid scale removal preview input"))?;
+    Ok(AsyncTask::new(PreviewScaleRemoval(input)))
+}
+
+pub struct RemoveIntegerScale(ImportedSourceInput, ActionId, String);
+impl Task for RemoveIntegerScale {
+    type Output = std::result::Result<Candidate, IntegerScaleError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| editing::prepare_scale_removal(projects, self.0))?
+                .and_then(|operation| operation.run(self.1, &self.2)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Scale removal result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn remove_integer_scale(
+    input: String,
+    action_id: Option<String>,
+    expected_sha256: String,
+) -> Result<AsyncTask<RemoveIntegerScale>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid scale removal input"))?;
+    Ok(AsyncTask::new(RemoveIntegerScale(
+        input,
+        parse_action_id(action_id)?,
+        expected_sha256,
+    )))
+}
+
 pub struct ListIntegerScaleResults(ImportedSourceInput);
 impl Task for ListIntegerScaleResults {
     type Output = std::result::Result<Vec<IntegerScaleResult>, IntegerScaleError>;
@@ -1725,17 +1841,24 @@ pub fn approve_candidate(input: String) -> Result<AsyncTask<ApproveCandidate>> {
 }
 
 use gameartcraft_core::editing::{
-    ApplyBackgroundInput, BackgroundCandidateError, BackgroundInspection, BackgroundResult,
+    ApplyBackgroundInput, BackgroundCandidateError, BackgroundInspection,
+    BackgroundInspectionInput, BackgroundResult,
 };
-pub struct InspectBackground(ImportedSourceInput);
+pub struct InspectBackground(BackgroundInspectionInput);
 impl Task for InspectBackground {
     type Output = std::result::Result<BackgroundInspection, BackgroundCandidateError>;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
-        Ok(
-            with_projects(|projects| editing::prepare_background_read(projects, self.0))?
-                .and_then(editing::BackgroundRead::inspect),
-        )
+        Ok(with_projects(|projects| {
+            editing::prepare_background_read(
+                projects,
+                ImportedSourceInput {
+                    project_id: self.0.project_id,
+                    result_id: self.0.result_id,
+                },
+            )
+        })?
+        .and_then(|read| read.inspect_with_color(self.0.chroma_key_color)))
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
         serde_json::to_string(&output)
@@ -1828,24 +1951,30 @@ pub struct NativeBackgroundImagePreview {
     pub metadata: String,
     pub png: Option<napi::bindgen_prelude::Buffer>,
     pub separate_pieces_png: Option<napi::bindgen_prelude::Buffer>,
+    pub enclosed_marks: Option<String>,
 }
 
 fn encode_background_preview(
     output: std::result::Result<BackgroundImagePreview, BackgroundCandidateError>,
 ) -> Result<NativeBackgroundImagePreview> {
-    let (metadata, png, separate_pieces_png) = match output {
+    let (metadata, png, separate_pieces_png, enclosed_marks) = match output {
         Ok(preview) => (
             Ok(preview.metadata),
             Some(display_png(preview.png)),
             preview.separate_pieces_png.map(display_png),
+            (!preview.enclosed_marks.is_empty())
+                .then(|| serde_json::to_string(&preview.enclosed_marks))
+                .transpose()
+                .map_err(|_| Error::from_reason("Background marks encoding failed"))?,
         ),
-        Err(error) => (Err(error), None, None),
+        Err(error) => (Err(error), None, None, None),
     };
     Ok(NativeBackgroundImagePreview {
         metadata: serde_json::to_string(&metadata)
             .map_err(|_| Error::from_reason("Background preview encoding failed"))?,
         png,
         separate_pieces_png,
+        enclosed_marks,
     })
 }
 

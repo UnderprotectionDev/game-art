@@ -18,6 +18,59 @@ function appendPoint(path: CleanupPoint[], point: CleanupPoint) {
   }
 }
 
+/** The brush centre whose square covers whole blocks around `cell`. */
+function snapToBlock(cell: number, block: number, size: number) {
+  const before = Math.floor(size / block / 2);
+  return (cell - before) * block + Math.floor(size / 2);
+}
+
+/** Joins two pointer samples in whole blocks, the enlarged pixels of a scaled
+ * sprite. Diagonal steps start a new path: a line between them would cut the
+ * blocks beside it. */
+export function appendBlocks(
+  paths: CleanupPoint[][],
+  [start, end]: readonly [CleanupPoint, CleanupPoint],
+  { block, size, joined }: { block: number; size: number; joined: boolean }
+) {
+  const cell = (point: CleanupPoint) => ({
+    x: Math.floor(point.x / block),
+    y: Math.floor(point.y / block),
+  });
+  const from = cell(start);
+  const to = cell(end);
+  const distance = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+  let path = joined ? paths.at(-1) : undefined;
+  for (let step = 0; step <= distance; step += 1) {
+    const t = distance === 0 ? 0 : step / distance;
+    const point = {
+      x: snapToBlock(Math.round(from.x + (to.x - from.x) * t), block, size),
+      y: snapToBlock(Math.round(from.y + (to.y - from.y) * t), block, size),
+    };
+    const last = path?.at(-1);
+    if (path === undefined || last === undefined) {
+      path = [point];
+      paths.push(path);
+    } else if (last.x !== point.x && last.y !== point.y) {
+      path = [point];
+      paths.push(path);
+    } else {
+      const before = path.at(-2);
+      const straight =
+        before !== undefined &&
+        ((before.x === last.x &&
+          last.x === point.x &&
+          Math.sign(last.y - before.y) === Math.sign(point.y - last.y)) ||
+          (before.y === last.y &&
+            last.y === point.y &&
+            Math.sign(last.x - before.x) === Math.sign(point.x - last.x)));
+      if (straight) {
+        path.pop();
+      }
+      appendPoint(path, point);
+    }
+  }
+}
+
 /** Pointer capture groups a complete drag in native image coordinates.
  * No project pixel data is modified here; the core interprets each connected path
  * and undoes all paths from the drag together.
@@ -27,6 +80,8 @@ export function connectCleanupStroke(
   width: number,
   height: number,
   size: () => number,
+  /** Side of one sprite pixel in the image; above 1 the brush snaps to it. */
+  block: number,
   onStroke: (stroke: CleanupBrushStroke) => void,
   pendingStrokes: (frameVersion: number) => readonly CleanupBrushStroke[],
   onGestureActive: (active: boolean) => void,
@@ -68,8 +123,10 @@ export function connectCleanupStroke(
     const side = drag?.stroke.size ?? size();
     const { surface, point } = hit;
     const { rect, pixels } = surface;
-    const left = Math.floor(point.x) - Math.floor(side / 2);
-    const top = Math.floor(point.y) - Math.floor(side / 2);
+    const snap = (at: number) =>
+      snapToBlock(Math.floor(at / block), block, side) - Math.floor(side / 2);
+    const left = snap(point.x);
+    const top = snap(point.y);
     const x = Math.max(pixels.left, left);
     const y = Math.max(pixels.top, top);
     cursor.style.left = `${canvas.offsetLeft + (x * rect.width) / width}px`;
@@ -98,9 +155,14 @@ export function connectCleanupStroke(
     if (segment === undefined) {
       return;
     }
-    let path = containsPoint(drag.surface.visible, previous)
-      ? drag.stroke.paths.at(-1)
-      : undefined;
+    const joined = containsPoint(drag.surface.visible, previous);
+    if (block > 1) {
+      const { paths, size: side } = drag.stroke;
+      appendBlocks(paths, segment, { block, size: side, joined });
+      redraw();
+      return;
+    }
+    let path = joined ? drag.stroke.paths.at(-1) : undefined;
     if (path === undefined) {
       path = [];
       drag.stroke.paths.push(path);
@@ -121,7 +183,14 @@ export function connectCleanupStroke(
     if (!hit || !containsPoint(hit.surface.visible, hit.point)) {
       return;
     }
-    const bounds = hit.surface.pixels;
+    // A block that is partly in view is erased whole.
+    const { pixels } = hit.surface;
+    const bounds = {
+      left: Math.floor(pixels.left / block) * block,
+      top: Math.floor(pixels.top / block) * block,
+      right: Math.min(width, Math.ceil(pixels.right / block) * block),
+      bottom: Math.min(height, Math.ceil(pixels.bottom / block) * block),
+    };
     const clipped =
       bounds.left !== 0 ||
       bounds.top !== 0 ||

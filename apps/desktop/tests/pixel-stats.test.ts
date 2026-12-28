@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  alphaChanges,
+  alphaStats,
   matchesOpaqueBorder,
   pixelStats,
 } from "../src/renderer/features/editor/canvas/pixel-stats";
@@ -32,6 +34,31 @@ describe("pixel stats", () => {
     });
     expect([...stats.colors]).toStrictEqual([["#c80000", 936 * height]]);
     expect([...stats.opaqueColors]).toStrictEqual([["#c80000", 736 * height]]);
+  });
+});
+
+/** One row of pixels with these alpha values. */
+function row(...alpha: number[]) {
+  const data = new Uint8ClampedArray(alpha.length * 4);
+  for (const [index, value] of alpha.entries()) {
+    data[index * 4 + 3] = value;
+  }
+  return alphaStats({ width: alpha.length, height: 1, data });
+}
+
+describe("alpha changes", () => {
+  it("counts only pixels that become clear, solid or visible again", () => {
+    expect(
+      alphaChanges(row(0, 40, 200, 255, 0), row(0, 0, 255, 255, 255))
+    ).toStrictEqual({ cleared: 1, solid: 1, restored: 1, total: 3 });
+    expect(alphaChanges(row(0, 255), row(0, 255))?.total).toBe(0);
+    expect(alphaChanges(row(0, 255), row(0, 255, 255))).toBeNull();
+  });
+
+  it("does not call nearly clear and nearly opaque pixels soft", () => {
+    const stats = row(0, 1, 5, 6, 128, 249, 250, 254, 255);
+    expect(stats.partial).toBe(7);
+    expect(stats.soft).toBe(3);
   });
 });
 

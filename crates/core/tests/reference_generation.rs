@@ -135,6 +135,8 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
         let request = ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {

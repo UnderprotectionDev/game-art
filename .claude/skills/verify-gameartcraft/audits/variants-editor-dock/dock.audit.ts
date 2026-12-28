@@ -194,8 +194,6 @@ async function openAsset(page: Page, name: string) {
     .click();
   await expect(editor(page)).toBeVisible();
   await expect(toolbar(page)).toBeVisible();
-  // The editor opens read-only; leave it the way a person starts editing.
-  await editor(page).getByRole("button", { name: "Edit locally" }).click();
   await expect(
     toolbar(page).getByRole("button", { name: "Eraser", exact: true })
   ).toBeEnabled();

@@ -1,7 +1,7 @@
 pub(crate) mod record;
 mod tags;
 
-pub use record::LibraryRecord;
+pub use record::{LibraryRecord, PendingPreparation, RecordScaleInput};
 pub(crate) use tags::normalize_tags;
 pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
 
@@ -82,6 +82,38 @@ pub enum CandidateOrigin {
     Local,
 }
 
+/// The local step that made a Candidate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CandidateOperation {
+    PixelGrid,
+    IntegerScale,
+    ScaleRemoved,
+    HdResize,
+    Background,
+    AlphaThreshold,
+    Cleanup,
+    Palette,
+    ColorVariant,
+}
+
+impl CandidateOperation {
+    /// Search words that match the operation shown in the interface.
+    fn label(self) -> &'static str {
+        match self {
+            Self::PixelGrid => "grid",
+            Self::IntegerScale => "scaled",
+            Self::ScaleRemoved => "scale removed",
+            Self::HdResize => "resized",
+            Self::Background => "background removed",
+            Self::AlphaThreshold => "alpha",
+            Self::Cleanup => "erased",
+            Self::Palette => "palette",
+            Self::ColorVariant => "recolor",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GalleryCandidate {
@@ -92,6 +124,14 @@ pub struct GalleryCandidate {
     /// The Palette Lock ended without a result; only the Source can be used.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub source_only: bool,
+    /// The saved result this local result was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_result_id: Option<Uuid>,
+    /// The imported file's name. Imports saved before names were kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<CandidateOperation>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,8 +140,8 @@ pub struct Gallery {
     pub candidates: Vec<GalleryCandidate>,
     pub approved: Vec<GenerationRecordEntry>,
     pub previous: Vec<GenerationRecordEntry>,
-    // Preserve access to the original imported PNGs after approval.
-    pub imports: Vec<ResultMetadata>,
+    /// Every imported PNG, whether or not an Asset already uses it.
+    pub imports: Vec<GalleryCandidate>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub asset_tags: tags::AssetTags,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -129,7 +169,7 @@ pub(crate) struct GalleryRecord {
 enum IndexedResult<'a> {
     Candidate(std::borrow::Cow<'a, GalleryCandidate>),
     Revision(Box<std::borrow::Cow<'a, GenerationRecordEntry>>),
-    Import(std::borrow::Cow<'a, ResultMetadata>),
+    Import(std::borrow::Cow<'a, GalleryCandidate>),
     Hidden,
 }
 
@@ -138,6 +178,7 @@ impl IndexedResult<'_> {
         &self,
         asset_tags: &tags::AssetTags,
         prompt: Option<&str>,
+        source_name: Option<&str>,
     ) -> (Option<String>, Vec<String>) {
         let (text, tag_keys) = match self {
             Self::Candidate(candidate) => {
@@ -146,9 +187,14 @@ impl IndexedResult<'_> {
                     CandidateOrigin::Local => "Local Candidate",
                     CandidateOrigin::Import => "Source",
                 };
-                (result_search_text(origin, &candidate.result), vec![])
+                let mut text = result_search_text(origin, &candidate.result);
+                if let Some(operation) = candidate.operation {
+                    text.push('\n');
+                    text.push_str(operation.label());
+                }
+                (text, vec![])
             }
-            Self::Import(result) => (result_search_text("Source", result), vec![]),
+            Self::Import(import) => (result_search_text("Source", &import.result), vec![]),
             Self::Revision(entry) => {
                 let Some(revision) = &entry.approved_revision else {
                     return (None, vec![]);
@@ -168,6 +214,10 @@ impl IndexedResult<'_> {
             Self::Hidden => return (None, vec![]),
         };
         let mut text = text.to_lowercase();
+        if let Some(name) = source_name {
+            text.push('\n');
+            text.push_str(&name.to_lowercase());
+        }
         if let Some(prompt) = prompt {
             text.push('\n');
             text.push_str(&prompt.to_lowercase());
@@ -391,6 +441,13 @@ impl OpenGallery {
                 .iter()
                 .filter_map(|entry| Some((entry.result_id, entry.approved_candidate_result_id?))),
         );
+        let source_names: HashMap<_, _> = records
+            .iter()
+            .filter_map(|record| {
+                let name = record.candidate.file_name.as_deref()?;
+                Some((record.lineage.source_id, name))
+            })
+            .collect();
         let mut prompts = HashMap::new();
         let revisions: HashMap<_, _> = revisions
             .into_iter()
@@ -406,12 +463,14 @@ impl OpenGallery {
                 } else if !record.preparation_pending && !consumed.contains(&result_id) {
                     IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
                 } else if candidate.origin == CandidateOrigin::Import {
-                    IndexedResult::Import(std::borrow::Cow::Borrowed(&candidate.result))
+                    IndexedResult::Import(std::borrow::Cow::Borrowed(candidate))
                 } else {
                     IndexedResult::Hidden
                 };
                 let prompt = saved_prompt(record, &records_by_id, &mut prompts);
-                let (search_text, tag_keys) = summary.search_fields(&asset_tags, prompt);
+                let source_name = source_names.get(&record.lineage.source_id).copied();
+                let (search_text, tag_keys) =
+                    summary.search_fields(&asset_tags, prompt, source_name);
                 catalog::Row {
                     result_id,
                     record_path: &candidate.result.record_path,
@@ -449,13 +508,16 @@ impl OpenGallery {
         for summary in indexed.results {
             match summary {
                 IndexedResult::Candidate(candidate) => {
+                    if candidate.origin == CandidateOrigin::Import {
+                        gallery.imports.push(candidate.clone().into_owned());
+                    }
                     gallery.candidates.push(candidate.into_owned())
                 }
                 IndexedResult::Revision(revision) if revision.active_revision == Some(true) => {
                     gallery.approved.push(revision.into_owned())
                 }
                 IndexedResult::Revision(revision) => gallery.previous.push(revision.into_owned()),
-                IndexedResult::Import(result) => gallery.imports.push(result.into_owned()),
+                IndexedResult::Import(import) => gallery.imports.push(import.into_owned()),
                 IndexedResult::Hidden => {}
             }
         }
@@ -463,7 +525,7 @@ impl OpenGallery {
     }
 
     fn record_files(&self) -> Result<GalleryRecordFiles, GalleryError> {
-        let files = GalleryRecordFiles::scan(&self.0.project.folder, &self.0.cancellation);
+        let files = GalleryRecordFiles::scan(&self.0);
         self.ensure_open()?;
         files.map_err(|_| GalleryError::RecordInvalid)
     }

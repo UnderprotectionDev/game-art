@@ -1,15 +1,26 @@
-import type { Candidate, Gallery, Project } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  GalleryCandidate,
+  Project,
+} from "@gameartcraft/contracts";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { EditorTool } from "../../editor/store/editor-store";
 import type { EditorOrigin } from "../../editor/ui/workspace/editor-env";
 import type { LibraryDetailActions } from "../../library/ui/library-detail";
+import type { PrepareResult } from "./approval-panel";
+import { isSourceSize } from "./import-confirmation";
 import type { ImportEditorSettings } from "./import-confirmation";
 
-export type AssetsQueryUtils = Pick<
+type AssetsQueryUtils = Pick<
   CoreQueryUtils["assets"],
-  "inspectImport" | "discardImport" | "importPng" | "importedSourcePreview"
+  | "inspectImport"
+  | "discardImport"
+  | "importPng"
+  | "importedSourcePreview"
+  | "discardCandidates"
+  | "restoreDiscarded"
 >;
 export type RevisionEntry = Project["generationRecords"][number] &
   Required<
@@ -50,22 +61,19 @@ export function previewUnreadable(query: {
   return !query.isSuccess && query.errorUpdateCount > 0;
 }
 
-/** The chosen Target Size still has to be applied before approval. */
+/** The chosen sprite size still has to be applied before approval. */
 export function awaitsTargetSize(
   candidate: Candidate,
   settings?: ImportEditorSettings
 ) {
-  return (
-    settings !== undefined &&
-    (settings.targetSize.width !== candidate.width ||
-      settings.targetSize.height !== candidate.height)
-  );
+  return settings !== undefined && !isSourceSize(settings, candidate);
 }
 
 export interface PngImportProps {
   assets: AssetsQueryUtils;
   projectId: string;
   choosePng: () => Promise<string | null>;
+  /** The saved records changed: an import, a removal or its undo. */
   onImported?: () => Promise<void>;
   renderCandidateTools?: (
     candidate: Candidate,
@@ -73,7 +81,12 @@ export interface PngImportProps {
     origin: EditorOrigin,
     sourceOnly: boolean
   ) => ReactNode;
-  renderCandidateApproval?: (candidate: Candidate, png: string) => ReactNode;
+  renderCandidateApproval?: (
+    candidate: Candidate,
+    png: string,
+    /** Opens the editor on the tool that settles the sprite size. */
+    onPrepare?: () => Promise<PrepareResult>
+  ) => ReactNode;
   approvedCandidateIds?: ReadonlySet<string>;
   project?: Project;
   catalog: CoreQueryUtils["library"];
@@ -101,11 +114,8 @@ export interface EditorSelection {
   settings?: ImportEditorSettings;
   revisionId?: string;
   initialTool?: EditorTool;
-  savedCandidate?: Gallery["candidates"][number];
+  savedCandidate?: GalleryCandidate;
   name: string;
-}
-export interface SessionImport {
-  name: string;
-  file: string;
-  settings: ImportEditorSettings;
+  /** Revisions saved before the editor opened, to notice a new approval. */
+  knownRevisionIds?: ReadonlySet<string>;
 }

@@ -25,29 +25,40 @@ import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useCallback, useEffect, useId, useMemo } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { connectCleanupStroke } from "../../canvas/cleanup-stroke";
 import type { StageFrame } from "../../canvas/stage-canvas";
+import { maxTargetEdge, selectTool } from "../../store/editor-store";
 import { useLeaveRequest, useReportDraft } from "./draft-guard";
 import {
   useEditorSave,
   useEditorCurrent,
   usePixelStats,
+  useReadAgain,
   useResultImage,
 } from "./editor-current";
-import { dims, shortId, useEditorEnv } from "./editor-env";
+import { dims, shortId, useEditorEnv, useResultLabel } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus } from "./editor-frame";
 import {
   ActionButton,
   Hint,
+  InspectorActions,
   InspectorPanel,
   InspectorSection,
   Notice,
   Segmented,
 } from "./inspector-kit";
+import { scaledEarlier } from "./scaled-earlier";
 
 import "./eraser-scale.css";
 
@@ -59,7 +70,8 @@ interface Draft {
   preview: CleanupPreview | null;
   previewState: "idle" | "processing" | "failed";
   dragging: boolean;
-  brush: string;
+  /** Which of the four brush sizes, smallest first. Absent is the default. */
+  brush?: number;
   // The last gesture would have exceeded the draft limit and was not added.
   full: boolean;
   frame: StageFrame;
@@ -78,16 +90,49 @@ function message(error: unknown) {
     : "Could not complete the eraser step. Try again.";
 }
 
-/** Single-pixel precision for sprites; a proportional footprint on a
- * high-resolution image so one stroke is not 1/1254 of the width. */
-function brushUnit(width: number, height: number) {
-  const longest = Math.max(width, height);
-  return longest <= 64 ? 1 : Math.min(64, Math.round(longest / 32));
+/** The panel explains a damaged file, as it does in every tool. */
+function inputMessage(error: unknown) {
+  return errorCode(error).data === "ARTIFACT_UNAVAILABLE"
+    ? "Result preview unavailable."
+    : message(error);
 }
 
-function brushOptions(width: number, height: number) {
-  const unit = brushUnit(width, height);
-  return [1, 2, 3, 4].map((step) => String(step * unit));
+/** One sprite pixel is the smallest brush: a whole block on a scaled sprite.
+ * A high-resolution image gets proportional ones, fine enough for a detail
+ * and wide enough to clear a stray part. */
+function brushOptions(width: number, height: number, block: number) {
+  const longest = Math.max(width, height) / block;
+  if (longest <= maxTargetEdge) {
+    const steps = longest > 64 ? [1, 2, 4, 8] : [1, 2, 3, 4];
+    return steps.map((step) => String(step * block));
+  }
+  const unit = Math.min(16, Math.max(1, Math.round(longest / 256)));
+  return [1, 3, 8, 16].map((step) => String(step * unit * block));
+}
+
+/** Sprites start with the finest brush; on a large image that one is only a
+ * few pixels wide, so work starts with a size that is easy to see. */
+function chosenBrush(options: string[], brush: number | undefined) {
+  return options[
+    brush ?? (Number(options[1]) > 2 * Number(options[0]) ? 2 : 0)
+  ];
+}
+
+/** Side of one sprite pixel: the factor of a scaled image, else 1. */
+function useSpritePixel(result: Candidate) {
+  const { catalog, projectId, hd } = useEditorEnv();
+  const record = useQuery(
+    catalog.record.queryOptions({
+      input: { projectId, resultId: result.resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const scaled = record.data && scaledEarlier(record.data);
+  return {
+    block: hd ? 1 : (scaled?.factor ?? 1),
+    pending: record.isPending,
+  };
 }
 
 function plural(count: number, word: string) {
@@ -244,21 +289,23 @@ function summarizeErased(
   };
 }
 
-/** Erased-pixel counts from the decoded eraser input; undefined until the
- * input is decoded at its native size. */
+/** Alpha of the eraser input; undefined until it is decoded at its native
+ * size. */
+function useInputAlpha(inputPng: string | undefined, result: Candidate) {
+  const { hd } = useEditorEnv();
+  const stats = usePixelStats(inputPng, hd);
+  return stats.data?.width === result.width &&
+    stats.data.height === result.height
+    ? stats.data.alpha
+    : undefined;
+}
+
 function useErasedPixels(
-  inputPng: string | undefined,
-  result: Candidate,
+  alpha: Uint8Array | undefined,
+  { width, height }: Candidate,
   strokes: CleanupBrushStroke[],
   redoNext: CleanupBrushStroke | undefined
 ): ErasedPixels | undefined {
-  const { hd } = useEditorEnv();
-  const stats = usePixelStats(inputPng, hd);
-  const { width, height } = result;
-  const alpha =
-    stats.data?.width === width && stats.data.height === height
-      ? stats.data.alpha
-      : undefined;
   return useMemo(
     () =>
       alpha === undefined
@@ -485,9 +532,16 @@ function pendingStrokes(current: Draft, frameVersion: number) {
 function useStrokeCanvas(
   draft: Store<Draft>,
   size: { width: number; height: number },
+  block: number,
+  /** Whether a finished stroke changes any pixel of the draft. */
+  erases: (strokes: CleanupBrushStroke[]) => boolean,
   resets: { undo: () => void; apply: () => void }
 ) {
   const { width, height } = size;
+  const changes = useRef(erases);
+  useLayoutEffect(() => {
+    changes.current = erases;
+  });
   const { undo: resetUndo, apply: resetApply } = resets;
   const attach = useCallback(
     (canvas: HTMLCanvasElement, redraw: () => void) => {
@@ -495,8 +549,16 @@ function useStrokeCanvas(
         canvas,
         width,
         height,
-        () => Number(draft.get().brush),
+        () =>
+          Number(
+            chosenBrush(brushOptions(width, height, block), draft.get().brush)
+          ),
+        block,
         (stroke) => {
+          // A stroke over clear pixels only would be an empty Undo step.
+          if (!changes.current([...draft.get().strokes, stroke])) {
+            return;
+          }
           resetUndo();
           resetApply();
           draft.setState((previous) => addStroke(previous, stroke));
@@ -518,7 +580,7 @@ function useStrokeCanvas(
         },
       };
     },
-    [width, height, draft, resetUndo, resetApply]
+    [width, height, block, draft, resetUndo, resetApply]
   );
   const onFrame = useCallback(
     (frame: StageFrame) => {
@@ -536,7 +598,7 @@ function eraserStatus({
   pending,
   redo,
   erased,
-  online,
+  input,
 }: {
   applying: boolean;
   failed: boolean;
@@ -544,8 +606,23 @@ function eraserStatus({
   pending: number;
   redo: number;
   erased: number | undefined;
-  online: boolean;
+  input: { ready: boolean; error: unknown };
 }): StageStatus {
+  if (input.error !== null) {
+    const unprepared = errorCode(input.error).data === "PREPARATION_REQUIRED";
+    return {
+      tone: unprepared ? "warning" : "danger",
+      title: unprepared ? "Set the size first" : "Eraser unavailable",
+      detail: message(input.error),
+    };
+  }
+  if (!input.ready) {
+    return {
+      tone: "muted",
+      title: "Opening the eraser…",
+      detail: "Reading the saved image",
+    };
+  }
   const summary = [
     plural(strokes, "stroke"),
     ...(erased === undefined ? [] : [`${pixels(erased)} erased`]),
@@ -564,13 +641,6 @@ function eraserStatus({
       detail: plural(pending, "unverified stroke"),
     };
   }
-  if (strokes > 0 && !online) {
-    return {
-      tone: "warning",
-      title: "Offline · local draft still available",
-      detail: `${summary} · Undo Stroke ${strokes}`,
-    };
-  }
   if (strokes > 0) {
     let detail = `Undo · Stroke ${strokes}`;
     if (pending > 0) {
@@ -582,20 +652,43 @@ function eraserStatus({
   }
   return {
     tone: "success",
-    title: "Eraser ready · drag on the image",
-    detail: "No draft · first stroke starts one",
+    title: "Eraser ready",
+    detail: "Drag on the image to erase",
+  };
+}
+
+/** Strokes come first; without any, the frame steps through saved results. */
+function strokeHistory(
+  { strokes, redo, previewState }: Draft,
+  busy: boolean,
+  run: { undo: () => void; redo: () => void }
+): Pick<StageStatus, "undo" | "redo"> {
+  if (strokes.length + redo.length === 0) {
+    return {};
+  }
+  return {
+    undo: {
+      label: "Undo stroke",
+      disabled: busy || strokes.length === 0,
+      handleClick: run.undo,
+    },
+    redo: {
+      label: "Redo stroke",
+      disabled: busy || previewState === "failed" || redo.length === 0,
+      handleClick: run.redo,
+    },
   };
 }
 
 function eraserBeforePane(
   before: ReturnType<typeof useResultImage>,
   result: Candidate,
-  hd: boolean
+  hd: boolean,
+  resultLabel: string
 ): StagePane | undefined {
   if (!before.isSuccess) {
     return undefined;
   }
-  const resultLabel = shortId("C", result.resultId);
   return {
     role: "Before",
     caption: [resultLabel, dims(result)],
@@ -616,12 +709,14 @@ function eraserAfterPane({
   strokes,
   env,
   canvas,
+  resultLabel,
 }: {
   current: CleanupPreview | null;
   initial: { isError: boolean; error: unknown };
   result: Candidate;
   strokes: number;
   env: EditorEnv;
+  resultLabel: string;
   canvas: {
     attach: AttachCanvasInteraction;
     onFrame: (frame: StageFrame) => void;
@@ -633,17 +728,14 @@ function eraserAfterPane({
       role: "After",
       caption: ["Draft", dims(result)],
       message: initial.isError
-        ? message(initial.error)
+        ? inputMessage(initial.error)
         : "Reading eraser input…",
       alert: initial.isError,
     };
   }
   return {
     role: "After",
-    caption: [
-      strokes > 0 ? "Draft" : shortId("C", result.resultId),
-      dims(result),
-    ],
+    caption: [strokes > 0 ? "Draft" : resultLabel, dims(result)],
     tail: strokes > 0 ? [plural(strokes, "stroke")] : [],
     canvasLabel: "Eraser draft canvas",
     src: current.png,
@@ -699,7 +791,6 @@ function EraserInspector({
   disabled,
   error,
   erased,
-  initial,
   resetVerify,
 }: {
   draft: Store<Draft>;
@@ -707,7 +798,6 @@ function EraserInspector({
   disabled: boolean;
   error: unknown;
   erased: ErasedPixels | undefined;
-  initial: { isError: boolean; refetch: () => Promise<unknown> };
   resetVerify: () => void;
 }) {
   const { strokes, redo, brush, full } = useSelector(draft);
@@ -717,11 +807,14 @@ function EraserInspector({
       <InspectorSection label="BRUSH · SQUARE" rule="none">
         <Segmented
           label="Brush size"
-          value={brush}
+          value={chosenBrush(options, brush)}
           options={options.map(brushOption)}
           disabled={disabled}
           onChange={(size) => {
-            draft.setState((previous) => ({ ...previous, brush: size }));
+            draft.setState((previous) => ({
+              ...previous,
+              brush: Math.max(0, options.indexOf(size)),
+            }));
           }}
         />
       </InspectorSection>
@@ -734,7 +827,7 @@ function EraserInspector({
           <Notice tone="success" title={`Stroke ${strokes.length + 1} undone`}>
             {restored === undefined
               ? ""
-              : `${restored.toLocaleString("en-US")} original RGBA ${restored === 1 ? "pixel" : "pixels"} restored. `}
+              : `${restored.toLocaleString("en-US")} ${restored === 1 ? "pixel" : "pixels"} restored. `}
             Redo is available.
           </Notice>
         )}
@@ -755,17 +848,53 @@ function EraserInspector({
             }));
           }}
         />
-        {initial.isError && (
+      </InspectorSection>
+    </InspectorPanel>
+  );
+}
+
+function EraserUnavailable({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { store, hd } = useEditorEnv();
+  const code = errorCode(error).data;
+  // Only another size helps here; Grid cannot read a damaged image either.
+  const unprepared = code === "PREPARATION_REQUIRED";
+  const needsGrid = unprepared || (!hd && code === "PROCESSING_LIMIT");
+  return (
+    <InspectorPanel title="Eraser">
+      <InspectorSection rule="none">
+        <Notice
+          tone={unprepared ? "warning" : "danger"}
+          title={unprepared ? "Set the size first" : "Eraser unavailable"}
+          role="alert"
+        >
+          {message(error)}
+        </Notice>
+      </InspectorSection>
+      <InspectorActions>
+        {!unprepared && (
           <ActionButton
-            variant="secondary"
-            onClick={() => {
-              void initial.refetch();
-            }}
+            variant={needsGrid ? "secondary" : "default"}
+            onClick={onRetry}
           >
-            Retry input
+            Try again
           </ActionButton>
         )}
-      </InspectorSection>
+        {needsGrid && (
+          <ActionButton
+            onClick={() => {
+              store.setState((state) => selectTool(state, "grid"));
+            }}
+          >
+            Open Grid
+          </ActionButton>
+        )}
+      </InspectorActions>
     </InspectorPanel>
   );
 }
@@ -800,6 +929,10 @@ function canSavePreview(
     state.strokes.length > 0 &&
     appliedSha256 !== current.sha256
   );
+}
+
+function firstError(...steps: { error: unknown }[]) {
+  return steps.find(({ error }) => error !== null)?.error ?? null;
 }
 
 function verifiedCount(preview: CleanupPreview | null) {
@@ -875,17 +1008,14 @@ function LeaveEraserDraft({
   canSave: boolean;
   onSave: () => void;
 }) {
-  const { store, onBack, identity } = useEditorEnv();
+  const { store, onBack } = useEditorEnv();
   useReportDraft("eraser", strokes > 0);
   const requested = useLeaveRequest("eraser");
   const dismiss = useEditorEnv().cancelLeave;
   const handleLeave = () => {
     onBack();
   };
-  const label =
-    identity.kind === "revision" && store.get().steps.length === 0
-      ? identity.inputLabel
-      : shortId("C", result.resultId);
+  const label = useResultLabel(result);
   return (
     <AlertDialog
       open={requested && strokes > 0}
@@ -899,10 +1029,14 @@ function LeaveEraserDraft({
     >
       <AlertDialogContent className="w-[480px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {store.get().nextTool
+              ? "Save before switching tools?"
+              : "Leave without saving?"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
             {store.get().nextTool &&
-              "Save to use these changes in the next tool, or discard to continue with the original. "}
+              "The next tool starts from the saved image. "}
             The draft on {label} ({plural(strokes, "stroke")}
             {erased === undefined ? "" : `, ${erased} px erased`}) is unsaved.{" "}
             {shortId("SRC", result.sourceId)} and {label} stay unchanged.
@@ -943,16 +1077,17 @@ export function EraserTool() {
   const env = useEditorEnv();
   const { projectId } = env;
   const { result } = useEditorCurrent();
+  const resultLabel = useResultLabel(result);
   const session = useId();
   const readOnly = useSelector(env.store, (state) => state.readOnly);
-  const options = brushOptions(result.width, result.height);
+  const { block, pending: measuring } = useSpritePixel(result);
+  const options = brushOptions(result.width, result.height, block);
   const draft = useCreateStore<Draft>({
     strokes: [],
     redo: [],
     preview: null,
     previewState: "idle",
     dragging: false,
-    brush: options[0] ?? "1",
     full: false,
     frame: { status: "loading" },
   });
@@ -970,29 +1105,51 @@ export function EraserTool() {
     ...initialOptions,
     queryKey: [...initialOptions.queryKey, session],
   });
+  const readAgain = useReadAgain();
   const before = useResultImage(result);
   const verification = useVerification(draft, projectId, result.resultId);
   const { reset: resetVerify } = verification;
   const { undo, apply } = useEraserMutations(draft);
   const { reset: resetUndo } = undo;
   const { reset: resetApply } = apply;
-  const { attach, onFrame } = useStrokeCanvas(draft, result, {
-    undo: resetUndo,
-    apply: resetApply,
-  });
-  const current = currentPreview(preview, initial);
-  const erased = useErasedPixels(
+  const alpha = useInputAlpha(
     initial.isSuccess ? initial.data.png : undefined,
-    result,
-    strokes,
-    redo.at(-1)
+    result
   );
+  const { attach, onFrame } = useStrokeCanvas(
+    draft,
+    result,
+    block,
+    (next) =>
+      alpha === undefined || erasedCounts(alpha, result, next).at(-1) !== 0,
+    { undo: resetUndo, apply: resetApply }
+  );
+  const current = currentPreview(preview, initial);
+  const erased = useErasedPixels(alpha, result, strokes, redo.at(-1));
   const pending = strokes.length - verifiedCount(preview);
   const failed = previewState === "failed";
   const locked = undo.isPending || apply.saving;
   const busy = locked || dragging || pending > 0;
   const canSave = canSavePreview(current, state, apply.data?.sha256, busy);
-  const error = verification.error ?? undo.error ?? apply.error;
+  const inputError = current === null ? initial.error : null;
+  const inspector =
+    inputError === null ? (
+      <EraserInspector
+        draft={draft}
+        options={options}
+        disabled={readOnly || locked || dragging || current === null}
+        error={firstError(verification, undo, apply)}
+        erased={erased}
+        resetVerify={resetVerify}
+      />
+    ) : (
+      <EraserUnavailable
+        error={inputError}
+        onRetry={() => {
+          void readAgain(initial.refetch);
+        }}
+      />
+    );
 
   const undoStroke = () => {
     resetVerify();
@@ -1021,18 +1178,9 @@ export function EraserTool() {
       pending,
       redo: redo.length,
       erased: erased?.total,
-      online: env.online,
+      input: { ready: current !== null, error: inputError },
     }),
-    undo: {
-      label: "Undo stroke",
-      disabled: busy || strokes.length === 0,
-      onClick: undoStroke,
-    },
-    redo: {
-      label: "Redo stroke",
-      disabled: busy || failed || redo.length === 0,
-      onClick: redoStroke,
-    },
+    ...strokeHistory(state, busy, { undo: undoStroke, redo: redoStroke }),
   };
 
   const handleSave = () => {
@@ -1082,34 +1230,26 @@ export function EraserTool() {
       />
       <EditorFrame
         tool="eraser"
+        loading={current === null && inputError === null}
         status={status}
-        before={eraserBeforePane(before, result, env.hd)}
+        before={eraserBeforePane(before, result, env.hd, resultLabel)}
         after={eraserAfterPane({
           current,
           initial,
           result,
           strokes: strokes.length,
           env,
+          resultLabel,
           canvas: {
             attach,
             onFrame,
-            interactive: !readOnly && !locked && !failed,
+            interactive: !readOnly && !locked && !failed && !measuring,
           },
         })}
-        dockHint={`${brush} px`}
+        dockHint={`${chosenBrush(options, brush)} px`}
         draft={draftChip(strokes.length)}
         actions={actions}
-        inspector={
-          <EraserInspector
-            draft={draft}
-            options={options}
-            disabled={readOnly || locked || dragging}
-            error={error}
-            erased={erased}
-            initial={initial}
-            resetVerify={resetVerify}
-          />
-        }
+        inspector={inspector}
         trueSize={eraserTrueSize(current, strokes.length, result, env.hd)}
       />
     </>

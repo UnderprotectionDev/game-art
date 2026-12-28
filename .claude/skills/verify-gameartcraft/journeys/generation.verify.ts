@@ -298,7 +298,7 @@ test("keeps the Jobs eraser draft across the Library tab", async () => {
     await editor.getByRole("button", { name: "Apply grid" }).click();
     await expect(
       editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
-    ).toContainText("grid 32×32 · saved");
+    ).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     await editor.getByRole("button", { name: "Eraser", exact: true }).click();
     const canvas = editor.getByRole("img", { name: "Eraser draft canvas" });
     await expect(canvas).toHaveAttribute("data-interactive", "true");

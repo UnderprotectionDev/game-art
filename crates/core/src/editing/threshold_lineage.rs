@@ -1,18 +1,17 @@
 //! Cutoff and preparation rules over a verified lineage. Project storage reads
 //! and validates the records; what they allow is decided here.
-use super::{BackgroundRecipe, DEFAULT_THRESHOLD_TARGET, IntegerScaleRecipe, PixelGridRecipe};
+use super::{BackgroundRecipe, IntegerScaleRecipe, PixelGridRecipe, ScaleRemovalRecipe};
 use crate::{
     assets::PreparationFacts,
     generation::{ArtType, TargetSize},
     storage::project_files::LocalGeneration,
 };
-use std::path::PathBuf;
 
 /// One record of a lineage, newest first.
 pub(crate) struct LineageStep {
-    pub(crate) record_path: PathBuf,
     pub(crate) local: Option<LocalGeneration>,
     pub(crate) art_type: Option<ArtType>,
+    pub(crate) imported: bool,
     pub(crate) target_size: Option<TargetSize>,
     pub(crate) size: TargetSize,
     pub(crate) approved: bool,
@@ -21,14 +20,6 @@ pub(crate) struct LineageStep {
 /// HD keeps gradated alpha, so a binary single-object cutoff does not apply.
 pub(crate) fn requires_gradients(origin: Option<ArtType>) -> bool {
     origin == Some(ArtType::Hd)
-}
-
-pub(crate) fn threshold_input_eligible(step: &LineageStep) -> bool {
-    step.approved
-        || step
-            .local
-            .as_ref()
-            .is_some_and(BackgroundRecipe::is_operation)
 }
 
 /// Follow only the preparation/approval lineage. A selected unrelated edit
@@ -77,67 +68,65 @@ pub(crate) fn threshold_grid_recipe(lineage: &[LineageStep]) -> Option<(PixelGri
     None
 }
 
-/// Keep the selected logical target through threshold descendants and approval.
-pub(crate) fn threshold_target(lineage: &[LineageStep]) -> Option<TargetSize> {
+/// The latest size decision is authoritative, including an Integer Scale
+/// beyond the grid target range. Edits before preparation keep the requested size.
+fn threshold_target(lineage: &[LineageStep]) -> Option<(TargetSize, bool)> {
     for step in lineage {
-        let target = step.target_size.or(step.approved.then_some(step.size));
-        if let Some(target) = target.filter(|target| {
-            (1..=128).contains(&target.width) && (1..=128).contains(&target.height)
-        }) {
-            return Some(target);
-        }
-        if let Some(scale) = step
-            .local
-            .as_ref()
-            .and_then(IntegerScaleRecipe::from_record)
+        if step.approved
+            || step.local.as_ref().is_some_and(|local| {
+                PixelGridRecipe::is_operation(local)
+                    || IntegerScaleRecipe::is_operation(local)
+                    || ScaleRemovalRecipe::is_operation(local)
+            })
         {
-            return Some(scale.input_size);
+            return Some((step.size, true));
         }
     }
-    // A Revision approved above the grid limit has no smaller logical target.
-    // Its cutoff correction keeps the approved size.
+    // HD delivery and chosen import sizes gate approval only, through
+    // `pending_preparation`. They do not prevent local edits on the full-size
+    // image.
+    if lineage
+        .last()
+        .is_some_and(|step| step.imported || requires_gradients(step.art_type))
+    {
+        return None;
+    }
     lineage
         .iter()
-        .find(|step| step.approved)
-        .map(|step| step.size)
+        .find_map(|step| step.target_size)
+        .map(|target| (target, false))
 }
 
 /// What approval eligibility is derived from. A background result is judged
 /// by the lineage of its input.
 pub(crate) enum PreparationLineage {
-    Direct(Option<ArtType>),
+    Direct {
+        art_type: Option<ArtType>,
+        imported: bool,
+    },
     Background {
         input: Vec<LineageStep>,
-        threshold: bool,
     },
 }
 
 impl PreparationLineage {
     pub(crate) fn facts(&self) -> PreparationFacts {
-        let (art_type, grid, target) = match self {
-            Self::Direct(art_type) => (*art_type, false, None),
-            Self::Background { input, threshold } => {
-                let art_type = input
-                    .iter()
-                    .find(|step| {
-                        !step
-                            .local
-                            .as_ref()
-                            .is_some_and(BackgroundRecipe::is_operation)
-                    })
-                    .and_then(|step| step.art_type);
-                let grid = threshold.then(|| threshold_grid_recipe(input)).flatten();
-                let target = threshold.then(|| match &grid {
-                    Some((settings, _)) => settings.target_size,
-                    None => threshold_target(input).unwrap_or(DEFAULT_THRESHOLD_TARGET),
-                });
-                (art_type, grid.is_some(), target)
+        let (pixel_art_origin, threshold_target) = match self {
+            Self::Direct { art_type, imported } => {
+                (*art_type == Some(ArtType::PixelArt) && !imported, None)
+            }
+            Self::Background { input } => {
+                let target = threshold_target(input);
+                let unprepared_pixel_art = input
+                    .last()
+                    .is_some_and(|step| !step.imported && step.art_type == Some(ArtType::PixelArt))
+                    && !target.is_some_and(|(_, prepared)| prepared);
+                (unprepared_pixel_art, target.map(|(size, _)| size))
             }
         };
         PreparationFacts {
-            pixel_art_origin: art_type == Some(ArtType::PixelArt),
-            threshold_target: target,
-            inherited_grid: grid,
+            pixel_art_origin,
+            threshold_target,
         }
     }
 }

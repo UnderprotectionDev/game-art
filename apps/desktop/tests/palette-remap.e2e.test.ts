@@ -173,6 +173,20 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
           })
       )
       .toEqual(expectedPreviewPixels);
+    // Leaving asks before it drops the preview.
+    await activeTool(page)
+      .getByRole("navigation", { name: "Editor location" })
+      .getByRole("button", { name: "Library" })
+      .click();
+    const leave = page.getByRole("alertdialog", {
+      name: "Leave without applying?",
+    });
+    await expect(leave).toContainText("Your Palette remap settings changed");
+    await expect(
+      leave.getByRole("button", { name: "Apply and leave" })
+    ).toBeEnabled();
+    await leave.getByRole("button", { name: "Keep editing" }).click();
+    await expect(after).toBeVisible();
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await inspector(page)
       .getByRole("button", { name: "Apply remap", exact: true })

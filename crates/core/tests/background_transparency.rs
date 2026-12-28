@@ -87,13 +87,17 @@ fn meaningful_separate_details_or_ambiguous_background_are_not_deleted() {
             BackgroundMethod::Auto,
             AlphaProfile::SingleObject,
             &token
-        ),
-        Err(BackgroundError::AmbiguousBackground)
+        )
+        .unwrap()
+        .to_rgba8(),
+        input.to_rgba8()
     );
-    assert_eq!(
-        apply_alpha_threshold(&input, Some(128), AlphaProfile::SingleObject, &token),
-        Err(BackgroundError::AmbiguousBackground)
-    );
+    let thresholded = apply_alpha_threshold(&input, Some(128), AlphaProfile::SingleObject, &token)
+        .unwrap()
+        .into_rgba8();
+    for (before, after) in input.to_rgba8().pixels().zip(thresholded.pixels()) {
+        assert_eq!(after[3], if before[3] >= 128 { 255 } else { 0 });
+    }
     let gradient = image::load_from_memory(include_bytes!(
         "fixtures/background-transparency/gradient-background.png"
     ))
@@ -114,6 +118,7 @@ fn meaningful_separate_details_or_ambiguous_background_are_not_deleted() {
                 color: [25, 105, 145],
                 tolerance: 1,
                 remove_pieces: false,
+                remove_enclosed: false,
             },
             AlphaProfile::SingleObject,
             &token,
@@ -126,6 +131,7 @@ fn meaningful_separate_details_or_ambiguous_background_are_not_deleted() {
             color: [40, 120, 160],
             tolerance: 16,
             remove_pieces: false,
+            remove_enclosed: false,
         },
         AlphaProfile::SingleObject,
         &token,
@@ -267,6 +273,7 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
                 color: [40, 120, 160],
                 tolerance: 16,
                 remove_pieces: false,
+                remove_enclosed: false,
             },
             AlphaProfile::SingleObject,
         ),
@@ -324,6 +331,8 @@ fn decision_fixtures_round_trip_through_product_pixels_without_ai_jobs() {
                 ApplyPixelGridInput {
                     sampling: None,
                     guide_revision_id: None,
+                    colors: None,
+                    trim: false,
                     project_id: project.id,
                     result_id: intermediate.result_id,
                     target_size: TargetSize {
@@ -484,20 +493,9 @@ fn archived_app_server_alpha_is_inspected_without_a_new_provider_request() {
             BackgroundMethod::Auto,
             AlphaProfile::SingleObject,
             &token,
-        );
-        assert_eq!(
-            single.as_ref().err(),
-            Some(&gameartcraft_core::editing::BackgroundError::AmbiguousBackground),
-            "{name}"
-        );
-        eprintln!(
-            "{name}: {inspection:?}; SingleObject {}",
-            if single.is_ok() {
-                "accepted"
-            } else {
-                "manual review"
-            }
-        );
+        )
+        .unwrap();
+        assert_eq!(single.to_rgba8(), image.to_rgba8(), "{name}");
     }
 }
 
@@ -544,6 +542,7 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
                 color: [30, 210, 80],
                 tolerance: 0,
                 remove_pieces: false,
+                remove_enclosed: false,
             },
             profile: AlphaProfile::SingleObject,
         },
@@ -584,6 +583,8 @@ fn local_background_candidate_survives_reopen_and_preserves_source() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: result.candidate.result_id,
             target_size: TargetSize {
@@ -655,10 +656,12 @@ fn background_shared_contract_matches_rust() {
     .unwrap();
     let input: ApplyBackgroundInput = serde_json::from_value(fixture["input"].clone()).unwrap();
     assert_eq!(serde_json::to_value(input).unwrap(), fixture["input"]);
-    let mut removal_input = fixture["input"].clone();
-    removal_input["method"] = fixture["methodWithPieceRemoval"].clone();
-    let parsed: ApplyBackgroundInput = serde_json::from_value(removal_input.clone()).unwrap();
-    assert_eq!(serde_json::to_value(parsed).unwrap(), removal_input);
+    for method in ["methodWithPieceRemoval", "methodWithEnclosedRemoval"] {
+        let mut removal_input = fixture["input"].clone();
+        removal_input["method"] = fixture[method].clone();
+        let parsed: ApplyBackgroundInput = serde_json::from_value(removal_input.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), removal_input);
+    }
     let mut removal_result = fixture["result"].clone();
     removal_result["settings"]["method"] = fixture["methodWithPieceRemoval"].clone();
     let parsed: BackgroundResult = serde_json::from_value(removal_result.clone()).unwrap();
@@ -718,7 +721,11 @@ fn background_shared_contract_matches_rust() {
         alpha: inspection,
         background_prepared: true,
         threshold: Some(32),
+        has_preserved_partial_alpha: false,
         sample_color: None,
+        suggested_tolerance: None,
+        edge_distance: None,
+        leftover: None,
         exceeds_processing_limit: false,
     };
     assert_eq!(
@@ -733,12 +740,42 @@ fn background_shared_contract_matches_rust() {
         },
         background_prepared: false,
         threshold: None,
+        has_preserved_partial_alpha: false,
         sample_color: Some([30, 210, 80]),
+        suggested_tolerance: None,
+        edge_distance: None,
+        leftover: None,
         exceeds_processing_limit: true,
     };
     assert_eq!(
-        serde_json::to_value(over_limit).unwrap(),
+        serde_json::to_value(&over_limit).unwrap(),
         fixture["overLimitInspection"]
+    );
+    let soft_edge = gameartcraft_core::editing::BackgroundInspection {
+        suggested_tolerance: Some(16),
+        exceeds_processing_limit: false,
+        ..over_limit
+    };
+    assert_eq!(
+        serde_json::to_value(&soft_edge).unwrap(),
+        fixture["softEdgeInspection"]
+    );
+    let leftover = gameartcraft_core::editing::BackgroundInspection {
+        background_prepared: true,
+        sample_color: None,
+        suggested_tolerance: None,
+        edge_distance: None,
+        leftover: Some(gameartcraft_core::editing::BackgroundLeftover {
+            color: [30, 210, 80],
+            areas: 2,
+            rim: true,
+            marks: vec![[0, 2]],
+        }),
+        ..soft_edge
+    };
+    assert_eq!(
+        serde_json::to_value(leftover).unwrap(),
+        fixture["leftoverInspection"]
     );
     for code in fixture["errors"].as_array().unwrap() {
         let error: BackgroundCandidateError = serde_json::from_value(code.clone()).unwrap();
@@ -754,7 +791,7 @@ fn background_shared_contract_matches_rust() {
 
 #[test]
 #[cfg(unix)]
-fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
+fn native_background_preserves_gradients_and_separate_pieces() {
     use gameartcraft_core::{
         assets::{self, ProjectAssetsInput},
         editing::{self, ApplyBackgroundInput, BackgroundCandidateError},
@@ -799,7 +836,7 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
         .unwrap()
         .into_rgba8();
     assert_eq!(*output.get_pixel(30, 6), Rgba([209, 226, 235, 64]));
-    assert_eq!(output.get_pixel(4, 4)[3], 0);
+    assert_eq!(output, native);
     let gradual = apply(potion.result_id, AlphaProfile::PreserveGradients).unwrap();
     assert!(gradual.alpha.has_partial_alpha);
     assert_eq!(
@@ -823,9 +860,14 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
         editing::preview_alpha_threshold(&projects, unsupported),
         Err(BackgroundCandidateError::UnsupportedProfile)
     ));
+    let pieces = apply(separated.result_id, AlphaProfile::SingleObject).unwrap();
     assert_eq!(
-        apply(separated.result_id, AlphaProfile::SingleObject),
-        Err(BackgroundCandidateError::AmbiguousBackground)
+        image::open(folder.join(&pieces.candidate.image_path))
+            .unwrap()
+            .into_rgba8(),
+        image::open(fixtures.join("knight-separated.png"))
+            .unwrap()
+            .into_rgba8()
     );
     assert_eq!(
         apply(gradual.candidate.result_id, AlphaProfile::SingleObject),
@@ -835,7 +877,7 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
         editing::list_background_results(&projects, scope)
             .unwrap()
             .len(),
-        2
+        3
     );
     // A crashed unpublished staging folder is invisible to project recovery.
     let staging = folder.join(".gameartcraft-interrupted.tmp");
@@ -847,7 +889,7 @@ fn native_result_preserves_gradients_and_ambiguous_cleanup_publishes_nothing() {
         editing::list_background_results(&projects, scope)
             .unwrap()
             .len(),
-        2
+        3
     );
 }
 
@@ -887,6 +929,8 @@ fn prepared_background_approval_and_grid_reopen_keep_original_source() {
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: background.candidate.result_id,
         target_size: TargetSize {
@@ -1098,6 +1142,8 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
     let grid_request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: low.candidate.result_id,
         target_size: TargetSize {
@@ -1187,7 +1233,7 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
         &projects,
         AlphaThresholdInput {
             result_id: second.revision.result_id,
-            threshold: 48,
+            threshold: 80,
             ..request
         },
     )
@@ -1282,14 +1328,14 @@ fn alpha_cutoff_recomputes_from_preserved_png_and_approves_correction() {
 
 #[test]
 #[cfg(unix)]
-fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval() {
+fn threshold_after_grid_and_palette_approval_keeps_the_reviewed_pixels() {
     use gameartcraft_core::{
         assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
         editing::{
             self, AlphaThresholdInput, ApplyBackgroundInput, ApplyPixelGridInput, GridFit,
             PixelGrid,
         },
-        generation::{RevisionReference, TargetSize},
+        generation::TargetSize,
         projects::Projects,
         styles::{self, SavePaletteInput},
     };
@@ -1337,6 +1383,8 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
     let grid_request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: high.candidate.result_id,
         target_size: TargetSize {
@@ -1384,109 +1432,24 @@ fn threshold_correction_reuses_preserved_source_after_grid_and_palette_approval(
         ),
         (64, 64)
     );
-    let low = editing::apply_candidate_alpha_threshold(&projects, request).unwrap();
+    // Grid left only clear and solid pixels, so the reviewed picture stays and
+    // no second copy of it is saved.
+    assert_eq!(target_preview.metadata.changed_pixels, Some(0));
     assert_eq!(
-        low.settings.preserved_sha256,
-        background.settings.preserved_sha256
+        target_preview.png,
+        fs::read(folder.join(&prior.revision.image_path)).unwrap()
     );
-    assert_eq!((low.candidate.width, low.candidate.height), (32, 32));
-    let replay = editing::preview_alpha_threshold(
-        &projects,
-        AlphaThresholdInput {
-            result_id: low.candidate.result_id,
-            ..request
-        },
-    )
-    .unwrap();
-    assert_eq!(replay.png, target_preview.png);
-    assert!(low.requires_grid_preparation);
-    let parent = RevisionReference {
-        asset_id: prior.asset_id,
-        revision_id: prior.revision_id,
-        source_id: prior.revision.source_id,
-        sha256: prior.revision.sha256.clone(),
-    };
     assert_eq!(
-        assets::approve(
-            &projects,
-            ApprovalInput {
-                project_id: project.id,
-                result_id: low.candidate.result_id,
-                expected_sha256: low.candidate.sha256.clone(),
-                prepared: None,
-                correction_parent: Some(parent.clone()),
-                name: Some("Test Asset".into()),
-                tags: vec![],
-                operation_id: None,
-            }
-        ),
-        Err(assets::ApprovalError::PreparationRequired)
+        editing::apply_candidate_alpha_threshold(&projects, request).unwrap_err(),
+        editing::BackgroundCandidateError::NoChanges
     );
-    let revised_request = ApplyPixelGridInput {
-        result_id: low.candidate.result_id,
-        palette_id: None,
-        ..grid_request
-    };
-    let inspection = editing::inspect_pixel_grid(
-        &projects,
-        gameartcraft_core::assets::ImportedSourceInput {
-            project_id: project.id,
-            result_id: low.candidate.result_id,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        inspection.starting_settings.unwrap().manual_grid,
-        grid_request.manual_grid
-    );
-    let revised_preview = editing::preview_pixel_grid(&projects, revised_request).unwrap();
-    assert_eq!(target_preview.png, revised_preview.target_png);
-    let target = image::load_from_memory(&revised_preview.target_png)
-        .unwrap()
-        .into_rgba8();
-    assert_eq!(target.dimensions(), (64, 64));
-    assert_eq!(*target.get_pixel(60, 12), Rgba([17, 34, 51, 255]));
-    let approved = assets::approve(
-        &projects,
-        ApprovalInput {
-            name: Some("Test Asset".into()),
-            tags: vec![],
-            operation_id: None,
-            project_id: project.id,
-            result_id: low.candidate.result_id,
-            expected_sha256: low.candidate.sha256,
-            prepared: Some(PreparedApproval {
-                request: revised_request,
-                metadata: revised_preview.metadata,
-            }),
-            correction_parent: Some(RevisionReference {
-                asset_id: prior.asset_id,
-                revision_id: prior.revision_id,
-                source_id: prior.revision.source_id,
-                sha256: prior.revision.sha256.clone(),
-            }),
-        },
-    )
-    .unwrap();
-    assert_eq!(approved.asset_id, prior.asset_id);
-    assert_ne!(approved.revision_id, prior.revision_id);
-    projects.close();
-    projects.open(&folder).unwrap();
-    let earlier = image::open(folder.join(prior.revision.image_path))
-        .unwrap()
-        .into_rgba8();
-    assert_eq!(earlier.get_pixel(60, 12)[3], 0);
-    let corrected = image::open(folder.join(approved.revision.image_path))
-        .unwrap()
-        .into_rgba8();
-    assert_eq!(*corrected.get_pixel(60, 12), Rgba([17, 34, 51, 255]));
 }
 
 #[test]
 #[cfg(unix)]
-fn larger_import_threshold_requires_target_preparation_before_approval() {
+fn larger_import_threshold_keeps_source_size_and_accepts_explicit_grid_preparation() {
     use gameartcraft_core::{
-        assets::{self, ApprovalError, ApprovalInput, PreparedApproval, ProjectAssetsInput},
+        assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
         editing::{self, AlphaThresholdInput, ApplyBackgroundInput, ApplyPixelGridInput, GridFit},
         generation::TargetSize,
         projects::Projects,
@@ -1503,6 +1466,7 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
             image.put_pixel(x, y, Rgba([209, 226, 235, 255]));
         }
     }
+    image.put_pixel(12, 11, Rgba([209, 226, 235, 20]));
     image.save(&path).unwrap();
     let scope = ProjectAssetsInput {
         project_id: project.id,
@@ -1524,36 +1488,48 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
         threshold: 32,
     };
     let preview = editing::preview_alpha_threshold(&projects, input).unwrap();
-    assert_eq!((preview.metadata.width, preview.metadata.height), (32, 32));
+    assert_eq!((preview.metadata.width, preview.metadata.height), (48, 48));
     let saved = editing::apply_candidate_alpha_threshold(&projects, input).unwrap();
-    assert!(saved.requires_grid_preparation);
     assert_eq!(
-        assets::approve(
-            &projects,
-            ApprovalInput {
-                project_id: project.id,
-                result_id: saved.candidate.result_id,
-                expected_sha256: saved.candidate.sha256.clone(),
-                correction_parent: None,
-                name: Some("Test Asset".into()),
-                tags: vec![],
-                operation_id: None,
-                prepared: None,
-            }
-        ),
-        Err(ApprovalError::PreparationRequired)
+        preview.png,
+        std::fs::read(folder.join(&saved.candidate.image_path)).unwrap()
     );
+    assert!(!saved.requires_grid_preparation);
     assert!(
-        editing::list_background_results(&projects, scope)
+        !editing::list_background_results(&projects, scope)
             .unwrap()
             .iter()
             .find(|result| result.candidate == saved.candidate)
             .unwrap()
             .requires_grid_preparation
     );
+    let source_size_approval = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: saved.candidate.result_id,
+            expected_sha256: saved.candidate.sha256.clone(),
+            correction_parent: None,
+            name: Some("Source size".into()),
+            tags: vec![],
+            operation_id: None,
+            prepared: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            source_size_approval.revision.width,
+            source_size_approval.revision.height
+        ),
+        (48, 48)
+    );
+    let saved = editing::apply_candidate_alpha_threshold(&projects, input).unwrap();
     let grid = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: saved.candidate.result_id,
         target_size: TargetSize {
@@ -1566,12 +1542,7 @@ fn larger_import_threshold_requires_target_preparation_before_approval() {
         alpha_threshold: None,
     };
     let reviewed = editing::preview_pixel_grid(&projects, grid).unwrap();
-    assert_eq!(
-        image::load_from_memory(&reviewed.target_png)
-            .unwrap()
-            .into_rgba8(),
-        image::load_from_memory(&preview.png).unwrap().into_rgba8()
-    );
+    assert_eq!(reviewed.input_png, preview.png);
     let approved = assets::approve(
         &projects,
         ApprovalInput {
@@ -1619,6 +1590,7 @@ fn large_approved_revision_keeps_its_size_and_newest_results_list_first() {
             image.put_pixel(x, y, Rgba([209, 226, 235, 255]));
         }
     }
+    image.put_pixel(40, 39, Rgba([209, 226, 235, 20]));
     image.save(&path).unwrap();
     let scope = ProjectAssetsInput {
         project_id: project.id,
@@ -1958,6 +1930,7 @@ fn with_background_source(
                 color: [10, 200, 40],
                 tolerance: 0,
                 remove_pieces: false,
+                remove_enclosed: false,
             },
             profile: AlphaProfile::SingleObject,
         },
@@ -2007,6 +1980,7 @@ fn cutout_previews_separate_pieces_and_saves_only_with_consent() {
             color: [10, 200, 40],
             tolerance: 0,
             remove_pieces: true,
+            remove_enclosed: false,
         };
         let preview = editing::prepare_background_operation(projects, input)
             .unwrap()
@@ -2180,6 +2154,7 @@ fn background_pixels_match_the_recorded_version_2_outputs() {
         color: [1, 255, 2],
         tolerance: 0,
         remove_pieces: false,
+        remove_enclosed: false,
     };
     let mut native = Sha256::new();
     let mut separated = Sha256::new();
@@ -2303,4 +2278,545 @@ fn inspection_flags_an_image_above_the_separation_limit() {
             }
         });
     }
+}
+
+/// A dark body on white, large enough to have a soft edge, whose outermost
+/// pixels and specks are almost white.
+#[cfg(unix)]
+fn soft_edged_sprite() -> image::RgbaImage {
+    image::RgbaImage::from_fn(600, 600, |x, y| {
+        let gray = |value| Rgba([value, value, value, 255]);
+        let body = |margin: u32| {
+            (200 - margin..400 + margin).contains(&x) && (200 - margin..400 + margin).contains(&y)
+        };
+        match () {
+            () if (x, y) == (17, 0) => gray(254),
+            () if body(0) => gray(30),
+            () if body(1) => gray(246),
+            // A speck next to the body, detached at an exact color match.
+            () if (404..406).contains(&x) && (300..302).contains(&y) => gray(241),
+            () => gray(255),
+        }
+    })
+}
+
+#[cfg(unix)]
+fn suggested_tolerance(sprite: image::RgbaImage, color: [u8; 3]) -> Option<u8> {
+    let mut suggestion = None;
+    with_background_source(sprite, |projects, _, input| {
+        let inspection = gameartcraft_core::editing::inspect_candidate_background(
+            projects,
+            gameartcraft_core::assets::ImportedSourceInput {
+                project_id: input.project_id,
+                result_id: input.result_id,
+            },
+        )
+        .unwrap();
+        assert_eq!(inspection.sample_color, Some(color));
+        suggestion = inspection.suggested_tolerance;
+    });
+    suggestion
+}
+
+#[cfg(unix)]
+#[test]
+fn inspection_suggests_the_smallest_distance_that_separates_a_soft_edge() {
+    use gameartcraft_core::editing;
+
+    let sprite = soft_edged_sprite();
+    assert_eq!(suggested_tolerance(sprite.clone(), [255; 3]), Some(16));
+    with_background_source(sprite, |projects, folder, mut input| {
+        let method = |tolerance| BackgroundMethod::ChromaKey {
+            color: [255; 3],
+            tolerance,
+            remove_pieces: false,
+            remove_enclosed: false,
+        };
+        input.method = method(0);
+        assert_eq!(
+            editing::apply_background(projects, input).unwrap_err(),
+            editing::BackgroundCandidateError::AmbiguousBackground
+        );
+        input.method = method(16);
+        let saved = editing::apply_background(projects, input).unwrap();
+        let pixels = image::open(folder.join(saved.candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        for (x, y, pixel) in pixels.enumerate_pixels() {
+            let body = (200..400).contains(&x) && (200..400).contains(&y);
+            assert_eq!(pixel[3], if body { 255 } else { 0 }, "{x},{y}");
+        }
+    });
+}
+
+/// The noise a JPEG leaves around art: blocks of near-background pixels mixed
+/// with exact ones.
+#[cfg(unix)]
+fn noisy_sprite() -> image::RgbaImage {
+    let mut sprite = soft_edged_sprite();
+    for (x, y, pixel) in sprite.enumerate_pixels_mut() {
+        let around = (180..420).contains(&x) && (180..420).contains(&y);
+        let body = (199..401).contains(&x) && (199..401).contains(&y);
+        if around && !body {
+            // Deterministic scatter up to 36 away from white.
+            let noise = (x * 7919 + y * 104_729) % 37;
+            let value = 255 - if (x + y * 3) % 5 < 2 { noise } else { 0 } as u8;
+            *pixel = Rgba([value, value, value, 255]);
+        }
+    }
+    sprite
+}
+
+#[cfg(unix)]
+#[test]
+fn inspection_suggests_a_distance_that_clears_jpeg_noise() {
+    let suggestion = suggested_tolerance(noisy_sprite(), [255; 3]);
+    assert_eq!(suggestion, Some(40));
+    // A pale belly inside the noise still stops the search.
+    let mut pale = noisy_sprite();
+    for (x, y, pixel) in pale.enumerate_pixels_mut() {
+        if (380..430).contains(&x) && (250..350).contains(&y) {
+            *pixel = Rgba([250, 250, 243, 255]);
+        }
+    }
+    let suggestion = suggested_tolerance(pale, [255; 3]);
+    assert!(suggestion.is_none_or(|value| value < 12), "{suggestion:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn inspection_never_suggests_a_distance_that_eats_pale_art() {
+    let cream = Rgba([250, 250, 243, 255]);
+    // Exact matching already works, however pale the art is.
+    let clean = image::RgbaImage::from_fn(600, 600, |x, y| {
+        if (200..400).contains(&x) && (200..400).contains(&y) {
+            cream
+        } else {
+            Rgba([255; 4])
+        }
+    });
+    assert_eq!(suggested_tolerance(clean, [255; 3]), None);
+    // A pale detached gem and a pale belly that touches the background.
+    for pale in [(420..450, 420..450), (380..430, 250..350)] {
+        let mut sprite = soft_edged_sprite();
+        for (x, y, pixel) in sprite.enumerate_pixels_mut() {
+            if pale.0.contains(&x) && pale.1.contains(&y) {
+                *pixel = cream;
+            }
+        }
+        let suggestion = suggested_tolerance(sprite, [255; 3]);
+        assert!(suggestion.is_none_or(|value| value < 12), "{suggestion:?}");
+    }
+    // At native size a single pale pixel is art, not a soft edge.
+    let mut spark = stray_sprite();
+    spark[(5, 6)] = Rgba([14, 204, 44, 255]);
+    assert_eq!(suggested_tolerance(spark, [10, 200, 40]), None);
+    assert_eq!(suggested_tolerance(stray_sprite(), [10, 200, 40]), None);
+}
+
+#[cfg(unix)]
+fn leftover_of(
+    projects: &gameartcraft_core::projects::Projects,
+    project_id: uuid::Uuid,
+    saved: &gameartcraft_core::editing::BackgroundResult,
+) -> Option<gameartcraft_core::editing::BackgroundLeftover> {
+    gameartcraft_core::editing::inspect_candidate_background(
+        projects,
+        gameartcraft_core::assets::ImportedSourceInput {
+            project_id,
+            result_id: saved.candidate.result_id,
+        },
+    )
+    .unwrap()
+    .leftover
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cutout_that_misses_noise_reports_the_rim_it_left() {
+    use gameartcraft_core::editing;
+
+    let mut sprite = noisy_sprite();
+    sprite[(17, 0)] = Rgba([255; 4]);
+    with_background_source(sprite, |projects, _, mut input| {
+        for (tolerance, rim) in [(0, true), (40, false)] {
+            input.method = BackgroundMethod::ChromaKey {
+                color: [255; 3],
+                tolerance,
+                remove_pieces: true,
+                remove_enclosed: false,
+            };
+            let saved = editing::apply_background(projects, input).unwrap();
+            let leftover = leftover_of(projects, input.project_id, &saved);
+            assert_eq!(leftover.is_some_and(|left| left.rim), rim);
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn enclosed_background_is_counted_and_cleared_only_on_request() {
+    use gameartcraft_core::{assets::ProjectAssetsInput, editing};
+
+    let green = Rgba([10, 200, 40, 255]);
+    let hole = |x, y| (28..36).contains(&x) && (20..28).contains(&y);
+    let eye = |x, y| (x, y) == (30, 40);
+    let sprite = image::RgbaImage::from_fn(64, 64, |x, y| {
+        let body = (20..44).contains(&x) && (16..52).contains(&y);
+        if body && !hole(x, y) && !eye(x, y) {
+            Rgba([80, 90, 100, 255])
+        } else {
+            green
+        }
+    });
+    with_background_source(sprite.clone(), |projects, folder, mut input| {
+        let mut saved_versions = Vec::new();
+        for (remove, version) in [(false, "3"), (true, "4")] {
+            input.method = BackgroundMethod::ChromaKey {
+                color: [10, 200, 40],
+                tolerance: 0,
+                remove_pieces: false,
+                remove_enclosed: remove,
+            };
+            let preview = editing::prepare_background_operation(projects, input)
+                .unwrap()
+                .preview()
+                .unwrap();
+            assert_eq!(preview.metadata.enclosed_areas_count, Some(2));
+            let marked: Vec<_> = preview
+                .enclosed_marks
+                .iter()
+                .flat_map(|&[start, length]| start..start + length)
+                .collect();
+            let expected: Vec<_> = (0..64 * 64)
+                .filter(|index| {
+                    !remove && (hole(index % 64, index / 64) || eye(index % 64, index / 64))
+                })
+                .collect();
+            assert_eq!(marked, expected);
+            let saved = editing::apply_background(projects, input).unwrap();
+            let bytes = std::fs::read(folder.join(&saved.candidate.image_path)).unwrap();
+            assert_eq!(bytes, preview.png);
+            let pixels = image::load_from_memory(&bytes).unwrap().into_rgba8();
+            for (x, y, pixel) in pixels.enumerate_pixels() {
+                let body = (20..44).contains(&x) && (16..52).contains(&y);
+                let kept = body && !(remove && (hole(x, y) || eye(x, y)));
+                if kept {
+                    assert_eq!(*pixel, sprite[(x, y)], "{x},{y}");
+                } else {
+                    assert_eq!(pixel[3], 0, "{x},{y}");
+                }
+            }
+            let record: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(folder.join(&saved.candidate.record_path)).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(record["local"]["algorithmVersion"], version);
+            // The one-pixel eye may be a highlight; the hole is background.
+            let areas =
+                leftover_of(projects, input.project_id, &saved).map(|left| (left.areas, left.rim));
+            assert_eq!(areas, (!remove).then_some((1, false)));
+            saved_versions.push(saved);
+        }
+        let listed = editing::list_background_results(
+            projects,
+            ProjectAssetsInput {
+                project_id: input.project_id,
+            },
+        )
+        .unwrap();
+        for saved in saved_versions {
+            assert!(listed.contains(&saved));
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pale_highlight_on_the_silhouette_is_not_leftover_background() {
+    use gameartcraft_core::editing;
+
+    // Six pale pixels on the top edge of a dark square, open to the outside.
+    let sprite = image::RgbaImage::from_fn(64, 64, |x, y| {
+        if y == 20 && (28..34).contains(&x) {
+            Rgba([245, 245, 245, 255])
+        } else if (20..44).contains(&x) && (20..44).contains(&y) {
+            Rgba([30, 30, 30, 255])
+        } else {
+            Rgba([255; 4])
+        }
+    });
+    with_background_source(sprite, |projects, _, mut input| {
+        input.method = BackgroundMethod::ChromaKey {
+            color: [255; 3],
+            tolerance: 0,
+            remove_pieces: false,
+            remove_enclosed: false,
+        };
+        let saved = editing::apply_background(projects, input).unwrap();
+        assert_eq!(leftover_of(projects, input.project_id, &saved), None);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sprite_keeps_the_warning_until_its_last_background_pixel_is_gone() {
+    use gameartcraft_core::editing;
+
+    // A cutout at distance 0 leaves a soft green outline; Grid keeps parts of it.
+    let sprite = image::RgbaImage::from_fn(600, 600, |x, y| {
+        let far = ((f64::from(x) - 299.5).powi(2) + (f64::from(y) - 299.5).powi(2)).sqrt();
+        if far < 200.0 {
+            Rgba([90, 30, 60, 255])
+        } else if far < 206.0 {
+            Rgba([46, 200, 90, 255])
+        } else {
+            Rgba([40, 200, 80, 255])
+        }
+    });
+    with_background_source(sprite, |projects, folder, mut input| {
+        input.method = BackgroundMethod::ChromaKey {
+            color: [40, 200, 80],
+            tolerance: 0,
+            remove_pieces: false,
+            remove_enclosed: false,
+        };
+        let cutout = editing::apply_background(projects, input).unwrap();
+        assert!(
+            leftover_of(projects, input.project_id, &cutout)
+                .unwrap()
+                .rim
+        );
+        let settings = editing::ApplyPixelGridInput {
+            project_id: input.project_id,
+            result_id: cutout.candidate.result_id,
+            target_size: gameartcraft_core::generation::TargetSize {
+                width: 32,
+                height: 32,
+            },
+            manual_grid: None,
+            sampling: None,
+            alpha_threshold: None,
+            fit: editing::GridFit::Pad,
+            palette_id: None,
+            guide_revision_id: None,
+            colors: None,
+            trim: false,
+        };
+        let grid = editing::apply_pixel_grid(projects, settings).unwrap();
+        let image = image::open(folder.join(&grid.candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        let green = image
+            .pixels()
+            .filter(|pixel| pixel[3] != 0 && pixel[1] > 150)
+            .count();
+        let left = editing::inspect_candidate_background(
+            projects,
+            gameartcraft_core::assets::ImportedSourceInput {
+                project_id: input.project_id,
+                result_id: grid.candidate.result_id,
+            },
+        )
+        .unwrap()
+        .leftover;
+        let marked: u32 = left
+            .iter()
+            .flat_map(|left| &left.marks)
+            .map(|[_, length]| length)
+            .sum();
+        assert!(green > 0);
+        assert_eq!(marked as usize, green);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cutout_and_its_check_agree_on_enclosed_background() {
+    use gameartcraft_core::editing;
+
+    // A pale patch inside the art, close to the background but not in it. The
+    // cutout of a native sprite saw the same pixels as its check.
+    for unit in [1, 5] {
+        let sprite = image::RgbaImage::from_fn(60 * unit, 60 * unit, |x, y| {
+            let within = |from, to| {
+                (from * unit..to * unit).contains(&x) && (from * unit..to * unit).contains(&y)
+            };
+            if within(24, 32) {
+                Rgba([248, 248, 248, 255])
+            } else if within(12, 48) {
+                Rgba([90, 60, 50, 255])
+            } else {
+                Rgba([255; 4])
+            }
+        });
+        with_background_source(sprite, |projects, _, mut input| {
+            for (tolerance, areas) in [(0, 0), (12, 1)] {
+                input.method = BackgroundMethod::ChromaKey {
+                    color: [255; 3],
+                    tolerance,
+                    remove_pieces: false,
+                    remove_enclosed: false,
+                };
+                let saved = editing::apply_background(projects, input).unwrap();
+                let left = leftover_of(projects, input.project_id, &saved);
+                assert_eq!(left.map_or(0, |left| left.areas), areas);
+            }
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn leftover_marks_cover_the_outline_and_not_pale_art_inside() {
+    use gameartcraft_core::editing;
+
+    // An off-white outline, a dark body and a badge in the outline's color.
+    let within = |x: u32, y: u32, inset: u32| {
+        (8 + inset..24 - inset).contains(&x) && (8 + inset..24 - inset).contains(&y)
+    };
+    let badge = |x: u32, y: u32| (14..18).contains(&x) && (14..18).contains(&y);
+    let sprite = image::RgbaImage::from_fn(32, 32, |x, y| {
+        if badge(x, y) || (within(x, y, 0) && !within(x, y, 1)) {
+            Rgba([246, 246, 246, 255])
+        } else if within(x, y, 1) {
+            Rgba([40, 30, 60, 255])
+        } else {
+            Rgba([255; 4])
+        }
+    });
+    with_background_source(sprite, |projects, _, mut input| {
+        input.method = BackgroundMethod::ChromaKey {
+            color: [255; 3],
+            tolerance: 0,
+            remove_pieces: false,
+            remove_enclosed: false,
+        };
+        let saved = editing::apply_background(projects, input).unwrap();
+        let leftover = leftover_of(projects, input.project_id, &saved).unwrap();
+        assert!(leftover.rim);
+        let marked: Vec<_> = leftover
+            .marks
+            .iter()
+            .flat_map(|[first, length]| *first..first + length)
+            .collect();
+        let outline: Vec<_> = (0..32 * 32)
+            .filter(|index| {
+                let (x, y) = (index % 32, index / 32);
+                within(x, y, 0) && !within(x, y, 1)
+            })
+            .collect();
+        assert_eq!(marked, outline);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pale_character_has_no_leftover_outline() {
+    use gameartcraft_core::editing;
+
+    // Large art and a native-size sprite: a nearly white body with dark eyes.
+    for size in [600_u32, 64] {
+        let at = |value: u32| value * size / 64;
+        let sprite = image::RgbaImage::from_fn(size, size, |x, y| {
+            let within = |left, right, top, bottom| {
+                (at(left)..at(right)).contains(&x) && (at(top)..at(bottom)).contains(&y)
+            };
+            if within(24, 28, 24, 28) || within(36, 40, 24, 28) {
+                Rgba([30, 30, 50, 255])
+            } else if within(16, 48, 12, 56) {
+                Rgba([242, 243, 247, 255])
+            } else {
+                Rgba([255; 4])
+            }
+        });
+        with_background_source(sprite, |projects, _, mut input| {
+            input.method = BackgroundMethod::ChromaKey {
+                color: [255; 3],
+                tolerance: 0,
+                remove_pieces: false,
+                remove_enclosed: false,
+            };
+            let saved = editing::apply_background(projects, input).unwrap();
+            assert_eq!(leftover_of(projects, input.project_id, &saved), None);
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cutoff_that_changes_no_pixel_saves_nothing() {
+    use gameartcraft_core::editing::{
+        AlphaThresholdInput, BackgroundCandidateError, apply_candidate_alpha_threshold,
+    };
+
+    let mut sprite = image::RgbaImage::new(32, 32);
+    for (x, y) in (8..24).flat_map(|x| (8..24).map(move |y| (x, y))) {
+        sprite[(x, y)] = Rgba([70, 90, 110, 255]);
+    }
+    with_background_source(sprite, |projects, folder, input| {
+        let count = || std::fs::read_dir(folder.join("assets")).unwrap().count();
+        let before = count();
+        let threshold = AlphaThresholdInput {
+            project_id: input.project_id,
+            result_id: input.result_id,
+            threshold: 128,
+        };
+        assert_eq!(
+            apply_candidate_alpha_threshold(projects, threshold).unwrap_err(),
+            BackgroundCandidateError::NoChanges
+        );
+        assert_eq!(count(), before);
+    });
+}
+
+#[test]
+fn cutoff_preview_counts_native_depth_changes_against_the_current_result() {
+    use gameartcraft_core::{
+        assets::{ProjectAssetsInput, import_png},
+        editing::{AlphaThresholdInput, apply_candidate_alpha_threshold, preview_alpha_threshold},
+        projects::Projects,
+    };
+    use image::ImageBuffer;
+    use std::fs;
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("alpha");
+    fs::create_dir(&folder).unwrap();
+    let path = root.path().join("near-opaque.png");
+    ImageBuffer::<Rgba<u16>, Vec<u16>>::from_fn(2, 1, |x, _| {
+        Rgba([42000, 260, 17, if x == 0 { 0 } else { 65534 }])
+    })
+    .save(&path)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Alpha").unwrap().id;
+    let source = import_png(&projects, ProjectAssetsInput { project_id }, &path).unwrap();
+    let input = AlphaThresholdInput {
+        project_id,
+        result_id: source.result_id,
+        threshold: 128,
+    };
+    let preview = preview_alpha_threshold(&projects, input).unwrap();
+    assert_eq!(preview.metadata.changed_pixels, Some(1));
+    let output = image::load_from_memory(&preview.png).unwrap().into_rgba16();
+    assert_eq!(*output.get_pixel(1, 0), Rgba([42000, 260, 17, 65535]));
+
+    let saved = apply_candidate_alpha_threshold(&projects, input)
+        .unwrap()
+        .candidate;
+    assert_eq!(
+        fs::read(folder.join(&saved.image_path)).unwrap(),
+        preview.png
+    );
+    let preview = preview_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            result_id: saved.result_id,
+            threshold: 129,
+            ..input
+        },
+    )
+    .unwrap();
+    assert_eq!(preview.metadata.changed_pixels, Some(0));
 }

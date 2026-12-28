@@ -28,6 +28,8 @@ Mevcut kimliğe ait düzeltme adayı onaylanınca yeni değişmez Revision etkin
 
 Mevcut asset için hazırlanan adayın onayı aynı Asset'e yeni revizyon ekler, öncekini değiştirmez.
 
+Onaylı ölçeklenmiş Revision'da Grid veya yeni bir Scale katsayısı uygulanınca düzeltme adayı açılan Revision'a bağlı kalır. Scale için tarifteki ölçeklenmemiş piksel girdisi ayrı tutulur. Aday, aynı Asset'e yeni Revision olarak onaylanabilir.
+
 ### Approve an Independent Variant as a Separate Asset
 
 Ayrı poz veya farklı kullanılacak renk varyantı, kaynakla soy ilişkisini koruyarak kendi Asset kimliğini kazanır.
@@ -38,7 +40,8 @@ Poz veya renk varyantının onayı kaynağından türetilmiş ayrı Asset oluşt
 
 Karar, [#140](https://github.com/UnderprotectionDev/game-art/issues/140) ile onaylandı.
 
-- Üretilmiş adayın ad alanı iş başlığı ve slot numarasıyla dolu ve seçili açılır (ör. `Lantern knight 2`). Uzun başlık, numara korunarak 80 karaktere kısaltılır. AI ad üretmez. Import ve yerel varyantta ad boş başlar.
+- Üretilmiş adayın ad alanı iş başlığı ve slot numarasıyla dolu ve seçili açılır (ör. `Lantern knight 2`). Uzun başlık, numara korunarak 80 karaktere kısaltılır. AI ad üretmez.
+- İçe alınan görselin ve ondan yapılan yerel sonuçların ad alanı, dosya adının okunur biçimiyle dolu ve seçili açılır (ör. `01-fener-bekcisi.png` → `fener bekcisi`). Kayıtlı bir Asset'ten türetilen yerel varyantta ve dosya adı olmayan eski kayıtta ad boş başlar.
 - Ad alanında Enter onaylar. Correction adı ve etiketleri Asset'ten gelir ve panelde düzenlenmez.
 - Yeni Asset ve ayrı Asset onayında isteğe bağlı etiketler aynı panelde girilir ve onayla birlikte kaydedilir.
 - Kayıttan sonra **Next Candidate**, işin sıradaki onaylanabilir adayını onay paneli açık olarak getirir. Her aday yine ayrı onaylanır.
@@ -48,12 +51,18 @@ Karar, [#140](https://github.com/UnderprotectionDev/game-art/issues/140) ile ona
 
 Doğrulanmış Candidate, bağlı Generation Attempt terminal başarısı olmasa bile 05’in aday mevcut durumlarında onaylanabilir; bozuk/eksik PNG onaylanamaz. Onay işin durumunu değiştirmez, Source korunur ve soy kaydı gerçek Attempt ile bağlı kalır. Kullanıcının seçtiği aday dışında başka aday onaylanmaz.
 
+Editörde **Keep** yalnız tuvaldeki görseli onaylar. Tuvalde uygulanmamış bir önizleme veya başka bir kayıtlı sonuç varsa hangisinin onaylanacağı önce sorulur. Kullanıcı görseli önizleme olmadan onaylarsa o ayar bırakılmış sayılır ve editörden çıkarken yeniden sorulmaz.
+
+Onay koşulu panel açıldığında görünür, kaydetme denemesinden sonra değil. Eksik olan yalnız ölçüyse panel şimdiki ve gereken ölçüyü yazar, ad ve etiket alanlarını göstermez ve hazırlama eylemini sunar (**Prepare at 64×64**, HD'de **Resize to …**, ölçü bilinmiyorsa **Open Grid**). Library'de aynı eylem **Review candidate** yerine gelir. Ölçü sorunu bozuk veya eksik PNG gibi anlatılmaz. "Proje dosyalarını kontrol et" metni yalnız dosya gerçekten eksik veya bozuksa kullanılır; okunamayan kayıt **Retry** sunar.
+
 ## Testing Decisions
 
 Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri ve MVP senaryosu üzerinden doğrula.
 
 - Yeni şövalye onayı ilk Revision’ı oluşturur. İlk onaydan sonra bu Revision’dan açılan yerel düzeltme adayında grid düzeltilir. Bu ikinci aday onaylandığında aynı Asset’e yeni Revision eklenir. Başarısız kayıt ve onaysız değişiklik aktif revizyonu veya kaynakları değiştirmez.
 - Ayşe dört üretim adayını hedef ölçüde karşılaştırır, şövalyeyi onaylar ve bu Revision’ı referans olarak seçip yeni bir poz üretir. Poz onaylandığında ayrı Asset oluşur ve şövalyenin ilk Revision’ı korunur.
+
+- Ölçüsü bekleyen içe alma onaylanamaz; panel ölçüleri ve hazırlama eylemini gösterir. Hazırlanan sonuç aynı panelde dolu adla onaylanır.
 
 ### Test Seams
 
@@ -66,7 +75,7 @@ Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri 
 
 ## Out of Scope
 
-- Candidate, Asset ve Revision ayrı anlamlara sahiptir. Export ve Delivery Status onayla birlikte otomatik değişmez; çöp kutusu ve revizyona geri dönüş MVP 4 kapsamındadır.
+- Candidate, Asset ve Revision ayrı anlamlara sahiptir. Export ve Delivery Status onayla birlikte otomatik değişmez; çöp kutusu görünümü ve revizyona geri dönüş MVP 4 kapsamındadır. Onaysız sonucu kaldırma [spec 17](../17-library/spec.md#onaysız-sonucu-kaldırma) kapsamındadır.
 
 ## Further Notes
 

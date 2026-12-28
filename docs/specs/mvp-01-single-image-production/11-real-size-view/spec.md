@@ -21,6 +21,12 @@ Kullanıcı yakınlaştırma yaparken gerçek dosya ölçüsünü görebilir ve 
 
 Kullanıcı yakınlaştırıp 1:1'e döner ve okunan ölçüyü görür.
 
+Yakınlaştırılan görsel tuval içinde kaydırılır ve yakınlaştırma görünen noktayı korur. Araç veya karşılaştırma modu değişince aynı bölge görünür.
+
+True size bölümündeki **Image background** seçimi ana tuvalin zeminini de değiştirir. Seçim yalnız görünümü etkiler, PNG'yi değiştirmez.
+
+True size, sprite'ı her araçta tam 1× ve en uzun kenarı 64 piksele kadar, pencere yüksekliği yeterliyse, ayrıca 2× çizer. Çerçeve görselle büyür; görsel çerçeveye sığdırılmak için küçültülmez.
+
 ### Reopen an Exported PNG at Its Actual Size
 
 Son PNG tekrar decode edilerek dosyadaki gerçek ölçü okunur; yalnız arayüzde seçilen hedef değerin gösterilmesi yeterli değildir.

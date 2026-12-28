@@ -187,8 +187,9 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await page.getByRole("tab", { name: "Library", exact: true }).click();
       await pickInput(app, source);
       await activate(page.getByRole("button", { name: "Import PNG" }).first());
-      await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-      await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+      await page.getByRole("button", { name: "Custom" }).press("Enter");
+      await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+      await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
       await activate(page.getByRole("button", { name: "Import and edit" }));
       const workspace = page.getByRole("region", { name: "Image editor" });
       const tools = workspace.getByRole("toolbar", { name: "Editor tools" });
@@ -216,7 +217,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
         .getByLabel("Grid palette")
         .selectOption(onlyPaletteId(folder));
       await activate(panel.getByRole("button", { name: "Apply grid" }));
-      await expect(lineage).toContainText("grid 32×32 · saved");
+      await expect(lineage).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
       const gridId = z
         .uuid()
         .parse(await workspace.getAttribute("data-result-id"));
@@ -226,7 +227,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       ).toBeFocused();
       await activate(tools.getByRole("button", { name: "Scale", exact: true }));
       await activate(panel.getByRole("button", { name: "Apply 2×" }));
-      await expect(lineage).toContainText("2× scale · saved");
+      await expect(lineage).toContainText("Scale 2× · saved");
       const scaledId = await workspace.getAttribute("data-result-id");
       if (scaledId === null) {
         throw new Error("Missing scaled Candidate identity");
@@ -236,9 +237,10 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByRole("navigation", { name: "Editor location" })
           .getByRole("button", { name: "Library" })
       );
+      await activate(page.getByRole("button", { name: /^Candidates/u }));
       await page
         .getByRole("button", {
-          name: `Local Candidate ${scaledId.slice(0, 8)}`,
+          name: / · 64×64 scaled/u,
         })
         .press("Space");
       const asset64 = await approve(
@@ -404,10 +406,6 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
       await activate(
         detail.getByRole("button", { name: "Edit locally", exact: true })
       );
-      // The Revision opens read-only; local editing starts a new Candidate.
-      await activate(
-        workspace.getByRole("button", { name: "Edit locally", exact: true })
-      );
       await activate(tools.getByRole("button", { name: "Grid", exact: true }));
       await activate(
         panel
@@ -415,7 +413,7 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByRole("button", { name: "64", exact: true })
       );
       await activate(panel.getByRole("button", { name: "Apply grid" }));
-      await expect(lineage).toContainText("grid 64×64 · saved");
+      await expect(lineage).toContainText(/Grid 64×64 (?:· .*)?· saved/u);
       await activate(approveCurrent);
       const correction = page.getByRole("dialog", {
         name: "Approve new Revision",
@@ -436,8 +434,9 @@ test("offline delivery validates PNGs and keeps each export bound to its source 
           .getByRole("navigation", { name: "Editor location" })
           .getByRole("button", { name: "Library" })
       );
-      // Leaving the editor returns to the edited R1, which is kept as a
-      // previous Revision of the Asset's new active R2.
+      // Leaving the editor selects the new active R2 in All assets. The edited
+      // R1 is kept as a previous Revision.
+      await activate(page.getByRole("button", { name: "Open Asset" }));
       await expect(detail.getByText("2 Revisions · R2 active")).toBeVisible();
       await activate(detail.getByRole("button", { name: /^R2 · active/u }));
       await detail

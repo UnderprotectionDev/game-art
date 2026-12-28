@@ -244,9 +244,7 @@ async function editKnight(
     })
   );
   const source = page.getByRole("region", { name: "Source Revision" });
-  await expect(
-    source.getByText(initial.revisionId, { exact: true })
-  ).toBeVisible();
+  await expect(source.getByTitle(initial.revisionId)).toBeVisible();
   await expect(
     source.getByRole("img", { name: "Selected approved Revision" })
   ).toHaveAttribute(
@@ -282,9 +280,6 @@ async function editKnight(
   );
   await expect(editor(page)).toBeVisible();
   await selectTool(page, "Alpha");
-  await activate(
-    inspector(page).getByRole("button", { name: "Set threshold" })
-  );
   const cutoff = inspector(page).getByRole("textbox", {
     name: "Alpha cutoff (0–255)",
   });
@@ -336,7 +331,7 @@ async function editKnight(
     .click();
   await activate(inspector(page).getByRole("button", { name: "Apply grid" }));
   await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "grid 32×32 · saved"
+    /Grid 32×32 (?:· .*)?· saved/u
   );
   await selectTool(page, "Palette");
   await inspector(page)
@@ -378,7 +373,7 @@ async function editKnight(
   await selectTool(page, "Scale");
   await activate(inspector(page).getByRole("button", { name: "Apply 2×" }));
   await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "2× scale · saved"
+    "Scale 2× · saved"
   );
   const revised = await approve(
     s,

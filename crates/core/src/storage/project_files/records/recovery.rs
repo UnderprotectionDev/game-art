@@ -25,10 +25,15 @@ pub(crate) struct Recovery {
     pub(crate) damaged: Vec<DamagedRecord>,
 }
 
-pub(crate) fn recover(folder: &Path) -> Result<Recovery, ProjectError> {
+pub(crate) fn recover(folder: &Path, discarded: &HashSet<Uuid>) -> Result<Recovery, ProjectError> {
     let mut damage = Damage::default();
     let mut parsed = Vec::new();
     for (path, kind) in record_entries(folder)? {
+        // An unfinished move can leave a journaled folder in assets. Undo
+        // still owns it, including validation after its missing file returns.
+        if super::result_directory_id(folder, &path).is_some_and(|id| discarded.contains(&id)) {
+            continue;
+        }
         if kind.is_symlink() || fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_symlink()) {
             return Err(ProjectError::RecordInvalid);
         }

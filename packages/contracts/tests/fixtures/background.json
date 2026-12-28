@@ -17,14 +17,23 @@
       "removePieces": true
     }
   },
+  "methodWithEnclosedRemoval": {
+    "chromaKey": {
+      "color": [30, 210, 80],
+      "tolerance": 16,
+      "removeEnclosed": true
+    }
+  },
   "cutoutMetadata": {
     "width": 3,
     "height": 2,
-    "separatePiecesCount": 1
+    "separatePiecesCount": 1,
+    "enclosedAreasCount": 2
   },
   "cutoutPreview": {
     "width": 3,
     "height": 2,
+    "enclosedAreasCount": 2,
     "png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAFElEQVR4nGMIiEr5z4AOTmjY/AcANE8EOQ2c6lkAAAAASUVORK5CYII=",
     "separatePieces": {
       "count": 1,
@@ -78,6 +87,25 @@
     "backgroundPrepared": true,
     "threshold": 32
   },
+  "softEdgeInspection": {
+    "hasTransparency": false,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true,
+    "sampleColor": [30, 210, 80],
+    "suggestedTolerance": 16
+  },
+  "leftoverInspection": {
+    "hasTransparency": false,
+    "hasPartialAlpha": false,
+    "hasVisiblePixels": true,
+    "backgroundPrepared": true,
+    "leftover": {
+      "color": [30, 210, 80],
+      "areas": 2,
+      "rim": true,
+      "marks": [[0, 2]]
+    }
+  },
   "overLimitInspection": {
     "hasTransparency": false,
     "hasPartialAlpha": false,
@@ -93,6 +121,7 @@
     "BACKGROUND_ALREADY_PREPARED",
     "UNSUPPORTED_PROFILE",
     "PROCESSING_LIMIT",
+    "NO_CHANGES",
     "WRITE_FAILED"
   ],
   "thresholdInput": {
@@ -101,6 +130,7 @@
     "threshold": 128
   },
   "thresholdMetadata": {
+    "changedPixels": 17,
     "width": 32,
     "height": 32
   },

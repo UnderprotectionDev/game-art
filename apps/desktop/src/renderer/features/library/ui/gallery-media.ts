@@ -6,7 +6,8 @@ export function galleryMediaIssue(error: unknown) {
   if (code === "MEDIA_MISSING") {
     return {
       code,
-      title: "Image unavailable",
+      title: "Image missing",
+      detail: "Put the file back, then open the project again.",
       status: "Media missing",
       tile: "Missing",
     };
@@ -18,6 +19,8 @@ export function galleryMediaIssue(error: unknown) {
         code === "MEDIA_DECODE_FAILED"
           ? "Can't decode PNG"
           : "Can't verify PNG",
+      detail:
+        "The saved file was changed or damaged. Put an unchanged copy back.",
       status: "Invalid PNG",
       tile: "Invalid",
     };
@@ -28,6 +31,7 @@ export function galleryMediaIssue(error: unknown) {
         ? code
         : "ARTIFACT_UNAVAILABLE",
     title: "Image unavailable",
+    detail: "Check the project folder, then try again.",
     status: "Media unavailable",
     tile: "Unavailable",
   };

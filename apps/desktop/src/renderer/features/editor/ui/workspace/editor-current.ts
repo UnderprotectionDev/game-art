@@ -14,9 +14,9 @@ import {
   decodeCanvasPixels,
   decodeStraightPixels,
 } from "../../canvas/pick-color";
-import { alphaStats, pixelStats } from "../../canvas/pixel-stats";
+import { alphaStats, pixelStats, samePixels } from "../../canvas/pixel-stats";
 import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
-import { adoptEditorStep } from "../../store/editor-store";
+import { adoptEditorStep, goToStep } from "../../store/editor-store";
 import type { EditorStep } from "../../store/editor-store";
 import { useEditorEnv, useOptionalEditorEnv } from "./editor-env";
 import type { EditorEnv } from "./editor-env";
@@ -29,7 +29,7 @@ export function useEditorCurrent() {
   return { result, steps, edited: steps.length > 0 };
 }
 
-function editorSaveFilter(editorId: string) {
+export function editorSaveFilter(editorId: string) {
   return { mutationKey: ["editor-save", editorId], exact: true };
 }
 
@@ -101,6 +101,16 @@ export function useEditorSave<Data, Failure, Variables>(
     mutateAsync: async (variables: Variables) =>
       canStart() ? await mutation.mutateAsync(variables) : undefined,
   };
+}
+
+/** Runs a tool's save and tells whether it saved. A failure stays on the
+ * mutation, where the inspector shows it. */
+export async function didSave(run: () => Promise<unknown>) {
+  try {
+    return (await run()) !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** A saved result's PNG at its native size. The cleanup reader verifies
@@ -223,10 +233,40 @@ export function useResultImage(result: Candidate) {
   return useSavedResultImage(result, env);
 }
 
-/** The Source (or the preparation input a prepared result was made from)
- * with its decoded dimensions. */
+/** Reads a file again. Once it is back, every view that failed with it
+ * reads it again too, also in the tools that are not on screen. */
+export function useReadAgain() {
+  const client = useQueryClient();
+  return async (read: () => Promise<{ isSuccess: boolean }>) => {
+    const { isSuccess } = await read();
+    if (isSuccess) {
+      await client.refetchQueries({
+        type: "active",
+        predicate: ({ state }) => state.status === "error",
+      });
+    }
+  };
+}
+
+/** Whether an image is an imported PNG without any edit. */
+function useIsImport(result: Candidate) {
+  const { catalog, projectId } = useEditorEnv();
+  const { data = false } = useQuery(
+    catalog.record.queryOptions({
+      input: { projectId, resultId: result.resultId },
+      retry: false,
+      networkMode: "always",
+      select: ({ steps }) => steps.length === 1 && steps[0].kind === "import",
+    })
+  );
+  return data;
+}
+
+/** The immutable Source of a result, however many edits lie between them,
+ * and what Grid measures in the image it would prepare. */
 export function useSourceImage(result: Candidate) {
   const {
+    catalog,
     editing,
     projectId,
     input: opened,
@@ -234,43 +274,90 @@ export function useSourceImage(result: Candidate) {
     hdDelivery,
     hdSource,
   } = useEditorEnv();
-  // Every step shares the opened input's Source; saved tool results are
-  // not grid inputs themselves.
-  const input = {
-    projectId,
-    resultId:
-      result.sourceId === opened.sourceId ? opened.resultId : result.resultId,
-  };
+  // Every step shares the opened input's Source.
+  const resultId =
+    result.sourceId === opened.sourceId ? opened.resultId : result.resultId;
   const inspection = useQuery({
     ...editing.inspectPixelGrid.queryOptions({
-      input,
+      input: { projectId, resultId },
       retry: false,
       networkMode: "always",
     }),
     enabled: !hd,
   });
-  const gridPng = useQuery({
-    ...editing.gridInputPreview.queryOptions({
-      input,
+  const record = useQuery({
+    ...catalog.record.queryOptions({
+      input: { projectId, resultId },
       retry: false,
       networkMode: "always",
     }),
     enabled: !hd,
+  });
+  // The first result made from the Source still has its exact pixels.
+  const origin = record.data?.steps.findLast(
+    (step) => step.result.sourceId === result.sourceId
+  )?.result.resultId;
+  const gridPng = useQuery({
+    ...editing.gridInputPreview.queryOptions({
+      input: { projectId, resultId: origin ?? resultId },
+      retry: false,
+      networkMode: "always",
+    }),
+    enabled: !hd && !record.isPending,
   });
   const hdPng = useResultImage(hdSource ?? opened);
   const hdSize = hdDelivery?.sourceSize ?? {
     width: opened.width,
     height: opened.height,
   };
-  const { data } = inspection;
   return {
     inspection,
     png: hd ? hdPng : gridPng,
-    size: hd ? hdSize : (data?.preparationInput ?? data?.source),
-    prepared: data?.preparationInput !== undefined,
-    /** The immutable Source's own size, which a preparation input may not share. */
-    sourceSize: hd ? hdSize : data?.source,
+    /** The original waits in the Library under Imported PNGs. */
+    imported: record.data?.origin === "import",
+    size: hd ? hdSize : inspection.data?.source,
   };
+}
+
+/** Opens the imported PNG a result was made from. Undefined without one that
+ * can be read. */
+export function useEditOriginal(result: Candidate) {
+  const { onEditOriginal, input, store } = useEditorEnv();
+  const { png, imported } = useSourceImage(result);
+  // An import opened in this session is still its first image.
+  const opensHere = useIsImport(input) && result.resultId !== input.resultId;
+  const edit = opensHere
+    ? () => {
+        store.setState((state) => goToStep(state, 0));
+      }
+    : onEditOriginal;
+  return imported && png.isSuccess ? edit : undefined;
+}
+
+/** Whether two PNGs show the same image; colors under full transparency are
+ * not part of it. */
+export function useSamePixels(
+  first: string | undefined,
+  second: string | undefined
+) {
+  const { data = false, isLoading } = useQuery({
+    queryKey: ["editor-same-pixels", first, second],
+    enabled: first !== undefined && second !== undefined,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    networkMode: "always",
+    queryFn: async () => {
+      if (first === undefined || second === undefined) {
+        return false;
+      }
+      const [a, b] = await Promise.all([
+        decodeStraightPixels(first),
+        decodeStraightPixels(second),
+      ]);
+      return a !== undefined && b !== undefined && samePixels(a, b);
+    },
+  });
+  return { same: data, comparing: isLoading };
 }
 
 /** Inspector counts derived from a decoded PNG; cached per image so every

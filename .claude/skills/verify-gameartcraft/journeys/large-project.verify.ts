@@ -123,11 +123,14 @@ test("a project with 300 approved Assets still imports, approves, exports and in
     const importAndEdit = page.getByRole("button", { name: "Import and edit" });
     await timed("Import PNG until the preview is ready", async () => {
       await activate(page.getByRole("button", { name: "Import PNG" }).first());
+      // The seeded Assets were made from the same image.
+      await activate(page.getByRole("button", { name: "Import again" }));
       await expect(importAndEdit).toBeEnabled({ timeout: 15_000 });
     });
     await s.capture("png-selected");
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     const workspace = page.getByRole("region", { name: "Image editor" });
     await timed("Import and edit until the editor opens", async () => {
       await activate(importAndEdit);
@@ -136,7 +139,7 @@ test("a project with 300 approved Assets still imports, approves, exports and in
     const tool = workspace.locator(".editor-tool-mount:not([hidden])");
     await activate(tool.getByRole("button", { name: "Apply grid" }));
     await expect(tool.getByLabel("Lineage")).toContainText(
-      "grid 32×32 · saved",
+      /Grid 32×32 (?:· .*)?· saved/u,
       { timeout: 15_000 }
     );
 

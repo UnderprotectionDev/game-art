@@ -8,7 +8,13 @@ import {
   openJob,
   slotFacts,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, resize, test } from "../harness";
+import {
+  activate,
+  importAtSourceSize,
+  launchApp,
+  resize,
+  test,
+} from "../harness";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -57,7 +63,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       .click();
     await activate(inspector.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(
-      "grid 32×32 · saved"
+      /Grid 32×32 (?:· .*)?· saved/u
     );
 
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
@@ -277,7 +283,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       .click();
     await activate(inspector.getByRole("button", { name: "Apply grid" }));
     await expect(active.getByLabel("Lineage")).toContainText(
-      "grid 64×64 · saved"
+      /Grid 64×64 (?:· .*)?· saved/u
     );
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     await approval.getByLabel("Asset name").fill("Knight alternate size");
@@ -358,8 +364,9 @@ test("large Candidate fits on open and pans to the corners without scrollbars", 
     await activate(page.getByRole("button", { name: "Create Project" }));
     await s.pickPath(resolve(fixture, "../real-grid/character-a.png"));
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await activate(page.getByRole("button", { name: "Import and edit" }));
     await page
       .getByRole("navigation", { name: "Editor location" })
@@ -457,7 +464,7 @@ test("keeps the selected Asset and tag actions reachable at three Library widths
       resolve(fixture, "../background-transparency/real/potion/gradual-64.png")
     );
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -562,7 +569,7 @@ test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 144
       resolve(fixture, "../background-transparency/real/potion/gradual-64.png")
     );
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     const toLibrary = async () => {
       await editor
@@ -578,18 +585,19 @@ test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 144
     const proveOpen = async (
       tile: ReturnType<typeof page.getByRole>,
       detail: ReturnType<typeof page.getByRole>,
-      action: string,
+      action: "Open Asset" | "Double-click",
       width: number
     ) => {
       await tile.click();
       await expect(tile).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText(/double-click to open/iu)).toHaveCount(0);
       await s.capture(`${width}-${action}-in-inspector`);
-      await activate(
-        inspector.getByRole("button", { name: action, exact: true })
-      );
+      // A Candidate's inspector keeps its buttons for review and editing.
+      await (action === "Open Asset"
+        ? activate(inspector.getByRole("button", { name: action, exact: true }))
+        : tile.dblclick());
       await expect(detail).toBeVisible();
-      await s.capture(`${width}-${action}-by-inspector`);
+      await s.capture(`${width}-${action}-detail`);
       await page.keyboard.press("Escape");
       await expect(detail).toBeHidden();
       await expect(tile).toBeFocused();
@@ -612,7 +620,7 @@ test("opens a selected Candidate and Asset by mouse and keyboard at 1280 and 144
     const candidateAt = async (width: number) => {
       await resize(s.app, page, [width, 880]);
       await candidates.click();
-      await proveOpen(candidate, candidateDetail, "Open", width);
+      await proveOpen(candidate, candidateDetail, "Double-click", width);
       await expect(candidates).toHaveAttribute("aria-pressed", "true");
     };
     await candidateAt(1440);

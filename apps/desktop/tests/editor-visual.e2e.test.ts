@@ -185,7 +185,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await expect(editor(page)).toBeVisible();
 
     // 06.2 · Grid: the 1024 Source needs the 32 × 32 target first.
-    await expect(inspector(page).getByText(/matches target/u)).toBeVisible({
+    await expect(inspector(page).getByText(/ready to apply/u)).toBeVisible({
       timeout: 20_000,
     });
     await shot(page, "06.2-grid-automatic");
@@ -201,7 +201,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await page.waitForTimeout(500);
     await shot(page, "06.2-grid-manual-pitch");
     await inspector(page).getByRole("button", { name: "Reset" }).click();
-    await expect(inspector(page).getByText(/matches target/u)).toBeVisible({
+    await expect(inspector(page).getByText(/ready to apply/u)).toBeVisible({
       timeout: 20_000,
     });
     await inspector(page).getByRole("button", { name: "Apply grid" }).click();
@@ -228,33 +228,13 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await page.waitForTimeout(800);
     await shot(page, "06.5-palette-lock");
 
-    // 06.4 · Native alpha, then a threshold from the preserved input.
+    // 06.4 · The grid-prepared input already has binary alpha (#131).
     await tool(page, "Alpha");
     await expect(
-      inspector(page).getByText("Native alpha detected")
-    ).toBeVisible({
-      timeout: 20_000,
-    });
+      inspector(page).getByText("Edges are already clean")
+    ).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(500);
     await shot(page, "06.4-alpha");
-    await inspector(page)
-      .getByRole("button", { name: "Set threshold" })
-      .click();
-    const cutoff = inspector(page).getByRole("textbox", {
-      name: "Alpha cutoff (0–255)",
-    });
-    await expect(cutoff).toBeVisible({ timeout: 20_000 });
-    await cutoff.fill("168");
-    // The grid-prepared input already has binary alpha (#131), so no
-    // cutoff clears a pixel.
-    await expect(
-      page.getByRole("status", { name: "Editor status" })
-    ).toContainText("Previewing alpha 168 · 0 px cleared", { timeout: 20_000 });
-    await page.waitForTimeout(800);
-    await shot(page, "06.4-alpha-168");
-    await cutoff.fill("128");
-    await page.waitForTimeout(1200);
-    await shot(page, "06.4-alpha-128");
 
     // 06.6 · Eraser draft, undo, offline.
     await tool(page, "Eraser");
@@ -353,6 +333,10 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Jobs" })
       .click();
+    await page
+      .getByRole("alertdialog", { name: "Leave without applying?" })
+      .getByRole("button", { name: "Discard settings" })
+      .click();
     await generate(page, "Forest guardian", true);
     await openJob(page, "Forest guardian");
     const openHd = page.getByRole("button", { name: "Open in Editor" }).first();
@@ -372,8 +356,9 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
         await Promise.resolve({ canceled: false, filePaths: [filePath] });
     }, images.potion);
     await page.getByRole("button", { name: "Import PNG" }).first().click();
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await page.getByRole("button", { name: "Import and edit" }).click();
     await expect(editor(page)).toBeVisible();
     await tool(page, "Palette");

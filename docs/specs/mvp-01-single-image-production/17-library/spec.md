@@ -29,6 +29,26 @@ Katalog yeniden açılışta proje dosyalarını ve görünür aday/onay ayrım�
 
 Yeniden açılan projede adaylar ve onaylı asset’ler ayrı görünür.
 
+Bir görselden arka arkaya yapılan yerel düzenlemeler tek kartta toplanır: kart en yeni sonuçtur, girdileri inspector'da **Earlier steps** altında açılabilir. Aynı adımdan iki farklı düzenleme yapıldıysa ikisi de kart olur. AI adayı her zaman kendi kartını korur. Sayaçlar görünen kartları sayar. Aramada eşleşen önceki adım, ait olduğu kartı bulur.
+
+Kart başlığı kaynağın adını ve son işlemi söyler (ör. `01-fener-bekcisi · 64×64 grid`). Dosya adı olmayan eski içe almalar kısa kimliğiyle görünür.
+
+**Imported PNGs** içe alınan bütün görselleri gösterir: **Not used yet**, **Newest: 64×64 grid** veya **Used in …**. Sonucu olan içe almanın ana eylemi en yeni sonucu veya Asset'i açar; inspector sonuçları **Made from this PNG** altında listeler ve özgün görseli yeniden düzenlemeyi (**Edit original**) ikincil eylem olarak tutar. Dosyası bozuk bir sonuçta da **Edit original** sunulur. İçe almalar ve Candidate'lar her zaman kart olarak görünür, bu yüzden bu iki görünümde **Shelves / List** seçimi yoktur. Onay bekleyen içe alma ayrıca **Candidates** altında kalır.
+
+Candidate inspector'ında bir ana eylem ve en çok bir ikincil düzenleme eylemi bulunur. Detay, karta çift tıklama, Enter veya **Record** şeridiyle açılır. Lineage şeridi Source'tan en yeni adıma doğru okunur; ara adımlar **…** olur, en yeni adım her zaman görünür.
+
+Editor'dan dönüşte oturumda onaylanan Asset **All assets** içinde seçilir. Onay yoksa editor'da en son görünen sonuç **Candidates** içinde seçilir. **Undo** ile geri dönülen sonuç daha yeni bir sonucun girdisi olsa da kendi kartını alır.
+
+Boş görünüm, sonuçların nerede olduğunu söyler ve oraya götürür. Başarısız slot notu yalnız böyle bir slot varken görünür.
+
+### Onaysız sonucu kaldırma
+
+Kullanıcı içe alınan veya yerel bir onaysız sonucu inspector'dan kaldırır. Başka hiçbir sonucun ve onaylı Revision'ın kullanmadığı önceki adımlar da birlikte gider. Tek sonuç hemen kalkar, birden çok sonuç için sayıyı gösteren onay istenir. Bildirimdeki **Undo** hepsini aynı kimlik ve içerikle geri getirir.
+
+Dosyalar proje klasöründe `trash/<kimlik>/` altına taşınır ve oradan geri alınır; uygulama onları kalıcı olarak silmez. AI adayı, onaylı Revision'ın kullandığı Source veya sonuç ve başka bir sonucun girdisi kaldırılamaz. Sonuçları duran bir içe alma, neden kaldırılamadığını yazar ve **Remove its N results first** ile en yeni sonucunu seçer. Çöp kutusu görünümü ve saklama süresi MVP 4'tedir.
+
+Açılışta önce proje manifesti ve yazma kilidi doğrulanır. Ardından yalnız proje kimliği ve dosya özeti eşleşen kaldırma günlüğü yarım kalan taşımayı tamamlar. Undo sırasında yazma hatası olursa bildirim, başarılı olana veya kapatılana kadar **Undo** düğmesiyle açık kalır. Günlükteki tüm sonuçların Source, sonuç ve varsa eşik öncesi PNG dosyaları bulundukları yerde doğrulanır. Eksik ya da hasarlı PNG varsa günlük ve klasörler korunur, proje açılabilir ve özgün dosya geri konduğunda Undo yeniden denenebilir. Sahipliği doğrulanamayan çöp kutusu girdileri korunur. Kaldırılan sonuçların kimlikleri, Undo tamamlanana kadar yeni yayınlara kapalıdır.
+
 ### Search, Tag, and Filter Assets
 
 Ayşe onayladığı şövalyeyi proje galerisi içinde arar, etiketler ve etikete göre görünümü daraltır.
@@ -47,7 +67,7 @@ Generation Record, taşınabilir sürümlü kayıt sözleşmesinin sahibidir. 05
 
 ### Generation Record sözleşmesi
 
-Tek sürümlü kayıt biçimi, üretim ve yerel türetme için ayırt edilebilir kayıt türleri kullanır. Ortak alanlar: şema sürümü, sonuç ve Source kimliği, varsa Asset/Revision kimliği, bağlı kaynak ve soy ilişkisi, proje göreli dosya yolu, gerçek PNG genişlik/yükseklik, alfa durumu, SHA-256; kullanıcı tarafından seçilen Target Size gerçek Source ölçüsünden ayrıdır. İsteğe bağlı `createdAt` (RFC 3339, UTC), içe alma, yerel sonuç ve onay yayınında yazılır ve listeleme sırasını belirler; alanı olmayan eski kayıtlar geçerlidir ve sona sıralanır.
+Tek sürümlü kayıt biçimi, üretim ve yerel türetme için ayırt edilebilir kayıt türleri kullanır. İçe alma kaydı isteğe bağlı olarak dosya adını, modu ve seçilen sprite ölçüsünü taşır. Ortak alanlar: şema sürümü, sonuç ve Source kimliği, varsa Asset/Revision kimliği, bağlı kaynak ve soy ilişkisi, proje göreli dosya yolu, gerçek PNG genişlik/yükseklik, alfa durumu, SHA-256; kullanıcı tarafından seçilen Target Size gerçek Source ölçüsünden ayrıdır. İsteğe bağlı `createdAt` (RFC 3339, UTC), içe alma, yerel sonuç ve onay yayınında yazılır ve listeleme sırasını belirler; alanı olmayan eski kayıtlar geçerlidir ve sona sıralanır.
 
 AI kaydı (Candidate henüz onaylanmamışsa Asset/Revision alanı boş; saf içe alımda AI kimliği yoktur): Generation Job, Candidate Slot, Generation Attempt ve varsa thread/turn/araç kimliği; gerçek sağlayıcı/binary/protokol sürümü, prompt, istenen ayarlar, gönderilen ayarlar, doğrulanabilen gerçekleşen ayarlar, referans rolü/kaynak sürümü/girdi SHA-256 ve gerçekten kullanılan referanslar yalnız sağlayıcı bildirdiyse; bildirilmediyse doğrulanamadı. Desteksiz alanlar null/kullanılamaz; doğrulanmış PNG durumu ile turn terminal durumu, hata nedeni ve kullanıcı onayı ayrı alanlardır.
 
@@ -58,6 +78,8 @@ Yerel kayıt: kaynak ve seçim/maske kimliği ve hash’i, açık renk eşlemesi
 Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri ve MVP senaryosu üzerinden doğrula.
 
 - Proje kapatıp açıldıktan sonra şövalye ve üretim kaydı bulunur; etiketle filtrelenir ve kaynak ilişkisi okunur. Katalog yeniden kurulduğunda dosya ve kayıtlar erişilebilir kalır.
+
+- Düzenleme zinciri tek kart olarak görünür; kaldırma sonrası **Undo** aynı dosyaları byte byte geri getirir.
 
 ### Test Seams
 

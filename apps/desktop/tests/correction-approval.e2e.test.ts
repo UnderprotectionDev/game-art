@@ -23,7 +23,7 @@ const fixture = resolve(
 
 const imageEditor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
-/** The subtitle of the open editor, e.g. "Active Revision · read-only". */
+/** The subtitle of the open editor, e.g. "Active Revision". */
 const revisionState = (page: Page, text: string) =>
   page
     .locator(".editor-tool-mount:not([hidden]) .editor-title")
@@ -72,7 +72,12 @@ const applyManualGrid = async (
     page
       .locator(".editor-tool-mount:not([hidden])")
       .getByLabel("Lineage")
-      .getByText(`grid ${settings.width}×${settings.height} · saved`)
+      .getByText(
+        new RegExp(
+          `Grid ${settings.width}×${settings.height} (?:· .*)?· saved`,
+          "u"
+        )
+      )
   ).toBeVisible({ timeout: 20_000 });
 };
 /** Decodes an image URL into its RGBA bytes. */
@@ -191,6 +196,9 @@ async function checkLargeRevision(pixelArt: boolean) {
     const importPng = page.getByRole("button", { name: "Import PNG" }).first();
     await expect(importPng).toBeEnabled();
     await importPng.press("Enter");
+    if (!pixelArt) {
+      await page.getByRole("button", { name: "Source size" }).press("Enter");
+    }
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     if (pixelArt) {
       const lineage = imageEditor(page)
@@ -213,12 +221,6 @@ async function checkLargeRevision(pixelArt: boolean) {
         .getByRole("button", { name: "Apply remap", exact: true })
         .click();
       await expect(lineage).toContainText("Remap · Knight palette · saved");
-      await applyManualGrid(page, {
-        width: "32",
-        height: "32",
-        pitch: ["1", "1"],
-        phase: ["0", "0"],
-      });
       await chooseTool(page, "Eraser");
       const canvas = imageEditor(page).getByRole("img", {
         name: "Eraser draft canvas",
@@ -237,7 +239,7 @@ async function checkLargeRevision(pixelArt: boolean) {
         await increase.click();
       }
       await panel.getByRole("button", { name: "Apply 5×" }).click();
-      await expect(lineage).toContainText("5× scale · saved");
+      await expect(lineage).toContainText("Scale 5× · saved");
     }
     const approve = imageEditor(page).getByRole("button", {
       name: /^Keep C-/u,
@@ -266,14 +268,14 @@ async function checkLargeRevision(pixelArt: boolean) {
     // The inspector enables local editing once the saved image has loaded.
     await expect(revisionEdit).toBeEnabled();
     await revisionEdit.press("Enter");
-    // The approved Revision opens read-only in the image editor; 1:1 shows
+    // The approved Revision opens in the image editor; 1:1 shows
     // its native pixels without changing the output size.
     const viewer = imageEditor(page);
     await expect(
       viewer.getByRole("status", { name: "Editor status" })
-    ).toContainText("Viewing approved Revision R1");
+    ).toContainText("Editing from Revision R1");
     await expect(viewer.getByLabel("Lineage")).toContainText(
-      pixelArt ? "actual · 160×160" : "actual · 5000×1000"
+      "input · read-only"
     );
     const starting = viewer.getByRole("img", { name: /\/ R1 result$/u });
     await expect(starting).toBeVisible();
@@ -355,8 +357,9 @@ test("offline correction keeps the earlier Revision active until approval succee
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(imageEditor(page)).toBeVisible();
     const [source] = readdirSync(resolve(folder, "assets"));
@@ -417,12 +420,12 @@ test("offline correction keeps the earlier Revision active until approval succee
     // The inspector enables local editing once the saved image has loaded.
     await expect(firstEdit).toBeEnabled();
     await firstEdit.press("Enter");
-    // The approved Revision opens read-only; its native pixels are shown at
+    // The approved Revision opens unchanged; its native pixels are shown at
     // 1:1 before any local edit starts a new Candidate.
     const editor = imageEditor(page);
     await expect(
       editor.getByRole("status", { name: "Editor status" })
-    ).toContainText("Viewing approved Revision R1");
+    ).toContainText("Editing from Revision R1");
     const starting = editor.getByRole("img", { name: /\/ R1 result$/u });
     await expect(starting).toBeVisible();
     await editor.getByRole("button", { name: "1:1" }).click();
@@ -444,10 +447,8 @@ test("offline correction keeps the earlier Revision active until approval succee
       .getByRole("toolbar", { name: "Zoom" })
       .getByRole("button", { name: "Fit" })
       .click();
-    await editor.getByRole("button", { name: "Edit locally" }).click();
 
-    // The Grid tool starts from the Revision's own grid recipe; re-applying
-    // it unchanged saves a Candidate with the approved pixels.
+    // The Grid tool starts from the Revision's own grid recipe.
     await chooseTool(page, "Grid");
     const grid = inspector(page);
     await expect(
@@ -462,30 +463,14 @@ test("offline correction keeps the earlier Revision active until approval succee
     await expect(
       grid.getByLabel("Grid palette").locator("option:checked")
     ).toHaveText("Keep Knight palette lock");
-    const reapply = grid.getByRole("button", { name: "Apply 4.0" });
-    await expect(reapply).toBeEnabled({ timeout: 20_000 });
-    await reapply.click();
-    await expect(
-      page
-        .locator(".editor-tool-mount:not([hidden])")
-        .getByLabel("Lineage")
-        .getByText("grid 32×32 · saved")
-    ).toBeVisible({ timeout: 20_000 });
-    await editor.getByRole("button", { name: /^Keep C-/u }).press("Enter");
-    const unchangedDialog = page.getByRole("dialog", {
-      name: "Approve new Revision",
+    // Its unchanged recipe makes byte-identical pixels, so there is nothing
+    // to apply.
+    await expect(grid.getByText("32×32 · saved")).toBeVisible({
+      timeout: 20_000,
     });
-    expect(
-      await decodePixels(
-        page,
-        await unchangedDialog
-          .getByRole("img", { name: "Candidate to approve" })
-          .getAttribute("src")
-      )
-    ).toEqual(expected);
-    await unchangedDialog
-      .getByRole("button", { name: "Cancel" })
-      .press("Enter");
+    await expect(
+      grid.getByRole("button", { name: "Apply grid" })
+    ).toBeDisabled();
     // A further grid correction re-prepares the approved Revision, not the
     // saved grid result.
     await applyManualGrid(page, {
@@ -516,7 +501,7 @@ test("offline correction keeps the earlier Revision active until approval succee
     expect(preparedPixels.width).toBe(64);
     await captureApproval(page, "correction-local");
     const pendingDirs = readdirSync(resolve(folder, "assets"));
-    expect(pendingDirs).toHaveLength(beforeDirs.length + 2);
+    expect(pendingDirs).toHaveLength(beforeDirs.length + 1);
     const latestGrid = await editor.getAttribute("data-result-id");
     expect(latestGrid).toBeTruthy();
     const guideRecord: unknown = JSON.parse(
@@ -536,9 +521,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       },
     });
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
-    await expect(
-      revisionState(page, "Active Revision · read-only")
-    ).toBeVisible();
+    await expect(revisionState(page, "Active Revision")).toBeVisible();
     await approve.press("Enter");
     chmodSync(folder, 0o555);
     try {
@@ -550,9 +533,7 @@ test("offline correction keeps the earlier Revision active until approval succee
       );
       expect(readdirSync(resolve(folder, "assets"))).toEqual(pendingDirs);
       await captureApproval(page, "correction-local-failed", true);
-      await expect(
-        revisionState(page, "Active Revision · read-only")
-      ).toBeVisible();
+      await expect(revisionState(page, "Active Revision")).toBeVisible();
     } finally {
       chmodSync(folder, 0o755);
     }

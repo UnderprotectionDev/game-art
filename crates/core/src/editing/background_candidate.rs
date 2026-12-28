@@ -1,13 +1,14 @@
 //! Product-level local background preparation. PNG and recipe publication is
 //! delegated to project storage; no generation job is created.
-use super::background::{SeparatePieces, border, exceeds_processing_limit, separate_background};
-use super::threshold_lineage::{
-    requires_gradients, threshold_ancestor, threshold_grid_recipe, threshold_input_eligible,
-    threshold_target,
+use super::background::{
+    BackgroundLeftover, Separation, background_leftover, border, edge_distance,
+    exceeds_processing_limit, separate_background, suggest_tolerance,
 };
+use super::threshold_lineage::requires_gradients;
 use super::{
     AlphaInspection, AlphaProfile, BACKGROUND_ALGORITHM_VERSION, BackgroundError, BackgroundMethod,
-    apply_alpha_threshold, encode_verified_png, inspect_background,
+    ENCLOSED_BACKGROUND_ALGORITHM_VERSION, apply_alpha_threshold, encode_verified_png,
+    inspect_background,
 };
 use crate::{
     ActionId,
@@ -18,6 +19,7 @@ use crate::{
 use image::{DynamicImage, GenericImageView};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,7 +56,7 @@ impl BackgroundRecipe {
         if !Self::is_operation(local)
             || !matches!(
                 local.algorithm_version.as_str(),
-                "1" | BACKGROUND_ALGORITHM_VERSION
+                "1" | "2" | BACKGROUND_ALGORITHM_VERSION | ENCLOSED_BACKGROUND_ALGORITHM_VERSION
             )
             || local.selection_id.is_some()
             || local.selection_sha256.is_some()
@@ -64,6 +66,8 @@ impl BackgroundRecipe {
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(local.parameters)).ok()?;
         if recipe.input_result_id.is_nil()
+            || recipe.method.removes_enclosed()
+                != (local.algorithm_version == ENCLOSED_BACKGROUND_ALGORITHM_VERSION)
             || (local.operation == "alphaThreshold") != recipe.threshold.is_some()
             || (recipe.threshold.is_some() && recipe.profile != AlphaProfile::SingleObject)
         {
@@ -83,7 +87,13 @@ impl BackgroundRecipe {
                 "removeBackground"
             }
             .into(),
-            algorithm_version: BACKGROUND_ALGORITHM_VERSION.into(),
+            // Recipes without the new option keep the version older apps read.
+            algorithm_version: if self.method.removes_enclosed() {
+                ENCLOSED_BACKGROUND_ALGORITHM_VERSION
+            } else {
+                BACKGROUND_ALGORITHM_VERSION
+            }
+            .into(),
             parameters: serde_json::from_value(serde_json::json!(self))
                 .expect("serializable recipe"),
         }
@@ -99,12 +109,6 @@ pub struct BackgroundResult {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub requires_grid_preparation: bool,
 }
-
-pub(crate) const DEFAULT_THRESHOLD_TARGET: crate::generation::TargetSize =
-    crate::generation::TargetSize {
-        width: 32,
-        height: 32,
-    };
 
 impl From<project_files::StoredBackground> for BackgroundResult {
     fn from(saved: project_files::StoredBackground) -> Self {
@@ -141,6 +145,8 @@ pub enum BackgroundCandidateError {
     UnsupportedProfile,
     #[error("Image exceeds the processing budget")]
     ProcessingLimit,
+    #[error("This cutoff changes no pixel")]
+    NoChanges,
     #[error("Could not save the background result")]
     WriteFailed,
 }
@@ -174,11 +180,30 @@ pub struct BackgroundInspection {
     pub background_prepared: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub threshold: Option<u8>,
+    /// The selected cutoff can be changed even if its output has binary alpha.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_preserved_partial_alpha: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample_color: Option<[u8; 3]>,
+    /// The color distance that separates the sample color better than zero.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggested_tolerance: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge_distance: Option<u8>,
+    /// Background color an earlier cutout left visible in this image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leftover: Option<BackgroundLeftover>,
     /// Background separation and cutoffs would refuse this image.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exceeds_processing_limit: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackgroundInspectionInput {
+    pub project_id: uuid::Uuid,
+    pub result_id: uuid::Uuid,
+    pub chroma_key_color: Option<[u8; 3]>,
 }
 
 pub struct BackgroundRead {
@@ -238,7 +263,23 @@ impl BackgroundRead {
         Ok(!inspect_background(&origin).has_transparency)
     }
 
+    /// The cutout this image comes from. Its file is not needed for anything
+    /// else, so a missing one is no error here.
+    fn cutout(&self) -> Option<DynamicImage> {
+        project_files::background_ancestor_image(
+            &self.project.project.folder,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .ok()
+        .flatten()
+    }
+
     pub fn inspect(self) -> Result<BackgroundInspection, Error> {
+        self.inspect_with_color(None)
+    }
+
+    pub fn inspect_with_color(self, color: Option<[u8; 3]>) -> Result<BackgroundInspection, Error> {
         let image = self.image()?;
         let alpha = inspect_background(&image);
         let ancestor = self.ancestor()?;
@@ -260,12 +301,58 @@ impl BackgroundRead {
         } else {
             None
         };
+        let (threshold, has_preserved_partial_alpha) = if ancestor
+            .as_ref()
+            .is_some_and(|recipe| recipe.threshold.is_some())
+        {
+            let source = project_files::alpha_threshold_source(
+                &self.project.project.folder,
+                self.input.result_id,
+                &self.project.cancellation,
+            );
+            self.check()?;
+            let (recipe, bytes) = source.map_err(|_| Error::ArtifactUnavailable)?;
+            let threshold = recipe.and_then(|recipe| recipe.threshold);
+            let partial = if threshold.is_some() {
+                let decoder = project_files::bounded_png_decoder(&bytes)
+                    .map_err(|_| Error::ArtifactUnavailable)?;
+                let preserved =
+                    DynamicImage::from_decoder(decoder).map_err(|_| Error::ArtifactUnavailable)?;
+                inspect_background(&preserved).has_partial_alpha
+            } else {
+                false
+            };
+            (threshold, partial)
+        } else {
+            (None, false)
+        };
+        let suggested_tolerance = match sample_color {
+            Some(color) if ancestor.is_none() => {
+                suggest_tolerance(&image, color, &self.project.cancellation)?
+            }
+            _ => None,
+        };
+        let leftover = match &ancestor {
+            Some(recipe) => background_leftover(
+                &image,
+                recipe.method,
+                || self.cutout(),
+                &self.project.cancellation,
+            )?,
+            None => None,
+        };
         self.check()?;
         Ok(BackgroundInspection {
             alpha,
             background_prepared: ancestor.is_some(),
-            threshold: ancestor.and_then(|recipe| recipe.threshold),
+            threshold,
+            has_preserved_partial_alpha,
             sample_color,
+            suggested_tolerance,
+            edge_distance: color
+                .filter(|_| !exceeds_processing_limit(&image))
+                .map(|color| edge_distance(&image, color)),
+            leftover,
             exceeds_processing_limit: exceeds_processing_limit(&image),
         })
     }
@@ -349,7 +436,7 @@ impl BackgroundOperation {
         }
         result
     }
-    fn separate(&self) -> Result<(DynamicImage, Option<SeparatePieces>), Error> {
+    fn separate(&self, mark_enclosed: bool) -> Result<(Separation, bool), Error> {
         let image = self.read.image()?;
         if let Some(recipe) = self.read.ancestor()? {
             if recipe.profile == AlphaProfile::PreserveGradients
@@ -379,28 +466,42 @@ impl BackgroundOperation {
         {
             return Err(Error::AmbiguousBackground);
         }
-        Ok(separate_background(
+        let native = self.input.method == BackgroundMethod::NativeAlpha
+            || (self.input.method == BackgroundMethod::Auto && alpha.has_transparency);
+        let separation = separate_background(
             &image,
             self.input.method,
             self.input.profile,
+            mark_enclosed,
             &self.read.project.cancellation,
-        )?)
+        )?;
+        Ok((separation, native))
     }
 
     pub fn preview(self) -> Result<BackgroundImagePreview, Error> {
-        let (preserved, pieces) = self.separate()?;
-        if let Some(pieces) = pieces {
-            let mut preview = BackgroundImagePreview::encode(&preserved, &self.read)?;
+        let (separation, native) = self.separate(true)?;
+        let enclosed_areas_count = (separation.enclosed > 0).then_some(separation.enclosed);
+        if let Some(pieces) = separation.pieces {
+            let mut preview = BackgroundImagePreview::encode(&separation.image, &self.read)?;
+            preview.metadata.enclosed_areas_count = enclosed_areas_count;
+            preview.enclosed_marks = separation.enclosed_marks;
             preview.metadata.separate_pieces_count = Some(pieces.count);
             preview.separate_pieces_png =
                 Some(encode_verified_png(&pieces.mask).map_err(|_| Error::WriteFailed)?);
             self.read.check()?;
             return Ok(preview);
         }
-        BackgroundImagePreview::encode(&self.result_image(&preserved)?, &self.read)
+        let result = self.result_image(&separation.image, native)?;
+        let mut preview = BackgroundImagePreview::encode(&result, &self.read)?;
+        preview.metadata.enclosed_areas_count = enclosed_areas_count;
+        preview.enclosed_marks = separation.enclosed_marks;
+        Ok(preview)
     }
 
-    fn result_image(&self, preserved: &DynamicImage) -> Result<DynamicImage, Error> {
+    fn result_image(&self, preserved: &DynamicImage, native: bool) -> Result<DynamicImage, Error> {
+        if native {
+            return Ok(preserved.clone());
+        }
         Ok(apply_alpha_threshold(
             preserved,
             None,
@@ -410,11 +511,12 @@ impl BackgroundOperation {
     }
 
     fn apply(&self, action_id: ActionId) -> Result<BackgroundResult, Error> {
-        let (preserved, pieces) = self.separate()?;
-        if pieces.is_some() {
+        let (separation, native) = self.separate(false)?;
+        if separation.pieces.is_some() {
             return Err(Error::AmbiguousBackground);
         }
-        let result = self.result_image(&preserved)?;
+        let preserved = separation.image;
+        let result = self.result_image(&preserved, native)?;
         let preserved = encode_verified_png(&preserved).map_err(|_| Error::WriteFailed)?;
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
@@ -456,12 +558,18 @@ pub struct BackgroundImagePreviewMetadata {
     pub height: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub separate_pieces_count: Option<u32>,
+    /// Background-colored areas closed off by the art, removed or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enclosed_areas_count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_pixels: Option<u32>,
 }
 
 pub struct BackgroundImagePreview {
     pub metadata: BackgroundImagePreviewMetadata,
     pub png: Vec<u8>,
     pub separate_pieces_png: Option<Vec<u8>>,
+    pub enclosed_marks: Vec<[u32; 2]>,
 }
 
 impl BackgroundImagePreview {
@@ -470,6 +578,8 @@ impl BackgroundImagePreview {
             width: image.width(),
             height: image.height(),
             separate_pieces_count: None,
+            enclosed_areas_count: None,
+            changed_pixels: None,
         };
         let png = encode_verified_png(image).map_err(|_| Error::WriteFailed)?;
         read.check()?;
@@ -477,6 +587,7 @@ impl BackgroundImagePreview {
             metadata,
             png,
             separate_pieces_png: None,
+            enclosed_marks: Vec::new(),
         })
     }
 }
@@ -517,11 +628,10 @@ pub fn apply_candidate_alpha_threshold(
 }
 
 struct ThresholdCalculation {
-    recipe: BackgroundRecipe,
+    method: BackgroundMethod,
     preserved: Vec<u8>,
     image: DynamicImage,
-    target: Option<crate::generation::TargetSize>,
-    grid: Option<super::PixelGridRecipe>,
+    changed_pixels: u32,
 }
 
 impl AlphaThresholdOperation {
@@ -529,64 +639,49 @@ impl AlphaThresholdOperation {
         self.read.check()?;
         let token = &self.read.project.cancellation;
         let folder = &self.read.project.project.folder;
-        let lineage = project_files::lineage(folder, self.input.result_id, token);
-        self.read.check()?;
-        let lineage = lineage.map_err(|_| Error::ArtifactUnavailable)?;
-        let selected = lineage
-            .first()
-            .filter(|step| threshold_input_eligible(step))
-            .ok_or(Error::ArtifactUnavailable)?;
-        let origin = &lineage[threshold_ancestor(&lineage).ok_or(Error::ArtifactUnavailable)?];
-        let source = project_files::background_preserved(
-            folder,
-            &selected.record_path,
-            &origin.record_path,
-            token,
-        );
+        let origin = project_files::origin_art_type(folder, self.input.result_id, token);
+        let source = project_files::alpha_threshold_source(folder, self.input.result_id, token);
         self.read.check()?;
         let (recipe, preserved) = source.map_err(|_| Error::ArtifactUnavailable)?;
-        let grid = threshold_grid_recipe(&lineage).map(|(settings, _)| settings);
-        let target = grid
-            .as_ref()
-            .map(|settings| settings.target_size)
-            .or_else(|| threshold_target(&lineage));
-        if recipe.profile != AlphaProfile::SingleObject {
+        if requires_gradients(origin.map_err(|_| Error::ArtifactUnavailable)?)
+            || recipe
+                .as_ref()
+                .is_some_and(|recipe| recipe.profile == AlphaProfile::PreserveGradients)
+        {
             return Err(Error::UnsupportedProfile);
         }
         let decoder = project_files::bounded_png_decoder(&preserved)
             .map_err(|_| Error::ArtifactUnavailable)?;
         let image = DynamicImage::from_decoder(decoder).map_err(|_| Error::ArtifactUnavailable)?;
-        let result =
-            apply_alpha_threshold(&image, Some(self.input.threshold), recipe.profile, token)?;
-        self.read.check()?;
-        if !inspect_background(&result).has_visible_pixels {
-            return Err(Error::AmbiguousBackground);
+        if !inspect_background(&image).has_transparency {
+            return Err(Error::NoNativeAlpha);
         }
+        let result = apply_alpha_threshold(
+            &image,
+            Some(self.input.threshold),
+            AlphaProfile::SingleObject,
+            token,
+        )?;
+        let current = if recipe.is_some() {
+            self.read.image()?
+        } else {
+            image
+        };
+        let changed_pixels = count_alpha_changes(&current, &result, token)?;
+        self.read.check()?;
         Ok(ThresholdCalculation {
-            recipe,
+            method: recipe.map_or(BackgroundMethod::NativeAlpha, |recipe| recipe.method),
             preserved,
             image: result,
-            target,
-            grid,
+            changed_pixels,
         })
     }
 
     pub fn preview(self) -> Result<BackgroundImagePreview, Error> {
-        let ThresholdCalculation {
-            image,
-            target,
-            grid,
-            ..
-        } = self.calculate()?;
-        let target = target.unwrap_or(DEFAULT_THRESHOLD_TARGET);
-        let preview = super::pixel_grid::alpha_target_preview(
-            image,
-            target,
-            grid.as_ref(),
-            &self.read.project.cancellation,
-        );
-        self.read.check()?;
-        BackgroundImagePreview::encode(&preview?, &self.read)
+        let calculation = self.calculate()?;
+        let mut preview = BackgroundImagePreview::encode(&calculation.image, &self.read)?;
+        preview.metadata.changed_pixels = Some(calculation.changed_pixels);
+        Ok(preview)
     }
 
     pub fn run(self, action_id: ActionId) -> Result<BackgroundResult, Error> {
@@ -604,17 +699,21 @@ impl AlphaThresholdOperation {
 
     fn apply(&self, action_id: ActionId) -> Result<BackgroundResult, Error> {
         let ThresholdCalculation {
-            recipe,
+            method,
             preserved,
             image: result,
-            ..
+            changed_pixels,
         } = self.calculate()?;
+        // A second copy of the same picture is no result.
+        if changed_pixels == 0 {
+            return Err(Error::NoChanges);
+        }
         let bytes = encode_verified_png(&result).map_err(|_| Error::WriteFailed)?;
         self.read.check()?;
         project_files::publish_threshold_result(
             &self.read.project,
             self.input,
-            recipe,
+            method,
             &bytes,
             &preserved,
             inspect_background(&result),
@@ -630,5 +729,76 @@ impl AlphaThresholdOperation {
                 Error::WriteFailed
             }
         })
+    }
+}
+
+fn count_alpha_changes(
+    before: &DynamicImage,
+    after: &DynamicImage,
+    token: &CancellationToken,
+) -> Result<u32, Error> {
+    if before.dimensions() != after.dimensions() {
+        return Err(Error::ArtifactUnavailable);
+    }
+    let mut changed = 0;
+    // The cutoff preserves depth. Use the 16-bit iterator whenever either
+    // image carries 16-bit samples; DynamicImage::pixels returns RGBA8.
+    if before.color().bytes_per_pixel() > before.color().channel_count()
+        || after.color().bytes_per_pixel() > after.color().channel_count()
+    {
+        let before = before.as_rgba16().map_or_else(
+            || std::borrow::Cow::Owned(before.to_rgba16()),
+            std::borrow::Cow::Borrowed,
+        );
+        let after = after.as_rgba16().map_or_else(
+            || std::borrow::Cow::Owned(after.to_rgba16()),
+            std::borrow::Cow::Borrowed,
+        );
+        for (index, (before, after)) in before.pixels().zip(after.pixels()).enumerate() {
+            if index % 1024 == 0 && token.is_cancelled() {
+                return Err(Error::ProjectRequired);
+            }
+            changed += u32::from(before[3] != after[3]);
+        }
+    } else {
+        for (index, ((_, _, before), (_, _, after))) in
+            before.pixels().zip(after.pixels()).enumerate()
+        {
+            if index % 1024 == 0 && token.is_cancelled() {
+                return Err(Error::ProjectRequired);
+            }
+            changed += u32::from(before[3] != after[3]);
+        }
+    }
+    Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_version_4_recipes_clear_enclosed_areas() {
+        let recipe = |remove_enclosed| BackgroundRecipe {
+            input_result_id: Uuid::new_v4(),
+            method: BackgroundMethod::ChromaKey {
+                color: [255; 3],
+                tolerance: 16,
+                remove_pieces: false,
+                remove_enclosed,
+            },
+            profile: AlphaProfile::SingleObject,
+            preserved_path: "assets/knight/pre-threshold.png".into(),
+            preserved_sha256: "a".repeat(64),
+            threshold: None,
+        };
+        for (remove, own, other) in [(false, "3", "4"), (true, "4", "3")] {
+            let recipe = recipe(remove);
+            let mut record = recipe.to_record();
+            assert_eq!(record.algorithm_version, own);
+            assert_eq!(BackgroundRecipe::from_record(&record), Some(recipe));
+            record.algorithm_version = other.into();
+            assert_eq!(BackgroundRecipe::from_record(&record), None);
+        }
     }
 }

@@ -8,6 +8,204 @@ use gameartcraft_core::{
 };
 use std::fs;
 
+#[test]
+fn native_size_pixel_art_imports_and_same_size_edits_can_scale_directly() {
+    use gameartcraft_core::{
+        assets::ConfirmImportInput,
+        editing::{
+            AlphaProfile, AlphaThresholdInput, ApplyBackgroundInput, ApplyIntegerScaleInput,
+            ApplyPaletteRemapInput, BackgroundMethod, CleanupInput, CleanupPoint,
+            IntegerScaleError, PaletteRemapInput, SaveCleanupInput,
+        },
+        generation::ArtType,
+        library::{GalleryPreviewInput, Library},
+        styles::{self, SavePaletteInput},
+    };
+    use image::{Rgba, RgbaImage};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    RgbaImage::from_fn(32, 16, |x, y| match (x, y) {
+        (0, 0) => Rgba([0; 4]),
+        (1, 0) => Rgba([220, 50, 25, 90]),
+        _ => Rgba([220, 50, 25, 255]),
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Scale").unwrap().id;
+    let scope = ProjectAssetsInput { project_id };
+    let library = Library::new(&root.path().join("device"));
+    let source = |art_type, target_size| {
+        let hash = assets::inspect_import_png(&projects, scope, &external)
+            .unwrap()
+            .metadata
+            .sha256;
+        assets::import_confirmed_png(
+            &projects,
+            ConfirmImportInput {
+                project_id,
+                art_type,
+                target_size,
+            },
+            &external,
+            &hash,
+        )
+        .unwrap()
+    };
+    let assert_can_scale = |projects: &Projects, candidate: &assets::Candidate| {
+        let record = library
+            .record(
+                projects,
+                GalleryPreviewInput {
+                    project_id,
+                    result_id: candidate.result_id,
+                },
+            )
+            .unwrap();
+        let scale_input = record.scale_input.unwrap();
+        assert_eq!(scale_input.base, *candidate);
+        assert_eq!(scale_input.saved_factor, None);
+        let scaled = editing::apply_integer_scale(
+            projects,
+            ApplyIntegerScaleInput {
+                project_id,
+                result_id: candidate.result_id,
+                factor: 3,
+            },
+        )
+        .unwrap();
+        assert_eq!(scaled.settings.input_result_id, candidate.result_id);
+        assert_eq!((scaled.candidate.width, scaled.candidate.height), (96, 48));
+        let base = image::open(folder.join(&candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        let output = image::open(folder.join(&scaled.candidate.image_path))
+            .unwrap()
+            .into_rgba8();
+        for (x, y, pixel) in output.enumerate_pixels() {
+            assert_eq!(pixel, base.get_pixel(x / 3, y / 3));
+        }
+    };
+    let native = source(
+        Some(ArtType::PixelArt),
+        Some(TargetSize {
+            width: 32,
+            height: 16,
+        }),
+    );
+    assert_can_scale(&projects, &native);
+    let cutout = editing::apply_background(
+        &projects,
+        ApplyBackgroundInput {
+            project_id,
+            result_id: native.result_id,
+            method: BackgroundMethod::NativeAlpha,
+            profile: AlphaProfile::SingleObject,
+        },
+    )
+    .unwrap()
+    .candidate;
+    assert_can_scale(&projects, &cutout);
+    let alpha = editing::apply_candidate_alpha_threshold(
+        &projects,
+        AlphaThresholdInput {
+            project_id,
+            result_id: cutout.result_id,
+            threshold: 128,
+        },
+    )
+    .unwrap()
+    .candidate;
+    assert_can_scale(&projects, &alpha);
+    let cleanup = CleanupInput {
+        project_id,
+        result_id: alpha.result_id,
+        strokes: vec![vec![vec![CleanupPoint { x: 2, y: 0 }]].into()],
+    };
+    let preview = editing::preview_cleanup(&projects, cleanup.clone()).unwrap();
+    let erased = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input: cleanup,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
+    assert_can_scale(&projects, &erased);
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            project_id,
+            editing_id: None,
+            name: "Blue".into(),
+            colors: vec!["#0000FF".into(), "#0088FF".into()],
+        },
+    )
+    .unwrap();
+    let remap = PaletteRemapInput {
+        project_id,
+        result_id: erased.result_id,
+        palette_id: palette.id,
+    };
+    let preview = editing::preview_palette_remap(&projects, remap).unwrap();
+    let recolored = editing::apply_palette_remap(
+        &projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: preview.sha256,
+        },
+    )
+    .unwrap()
+    .candidate;
+    assert_can_scale(&projects, &recolored);
+
+    let wrong_target = source(
+        Some(ArtType::PixelArt),
+        Some(TargetSize {
+            width: 16,
+            height: 8,
+        }),
+    );
+    let hd = source(Some(ArtType::Hd), None);
+    let untyped = source(None, None);
+    RgbaImage::from_pixel(129, 16, Rgba([220, 50, 25, 255]))
+        .save(&external)
+        .unwrap();
+    let too_wide = source(Some(ArtType::PixelArt), None);
+    for ineligible in [wrong_target, hd, untyped, too_wide] {
+        assert!(
+            library
+                .record(
+                    &projects,
+                    GalleryPreviewInput {
+                        project_id,
+                        result_id: ineligible.result_id,
+                    }
+                )
+                .unwrap()
+                .scale_input
+                .is_none()
+        );
+        assert_eq!(
+            editing::apply_integer_scale(
+                &projects,
+                ApplyIntegerScaleInput {
+                    project_id,
+                    result_id: ineligible.result_id,
+                    factor: 3,
+                }
+            ),
+            Err(IntegerScaleError::PreparationRequired)
+        );
+    }
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_can_scale(&projects, &recolored);
+}
+
 fn import_grid(
     root: &std::path::Path,
     projects: &Projects,
@@ -22,6 +220,8 @@ fn import_grid(
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -97,7 +297,7 @@ fn integer_scale_repeats_every_corrected_rgba_pixel_without_changing_inputs() {
                 ..input
             }
         ),
-        Err(IntegerScaleError::ArtifactUnavailable)
+        Err(IntegerScaleError::PreparationRequired)
     );
     assert_eq!(fs::read(folder.join(&grid.image_path)).unwrap(), grid_bytes);
     assert_eq!(
@@ -323,6 +523,8 @@ fn rectangular_grid_enlarges_binary_alpha_pixels_and_rejects_corruption() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -410,6 +612,8 @@ proptest! {
         let corrected = editing::apply_pixel_grid(&projects, ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id, result_id: source.result_id,
             target_size: TargetSize { width, height },
             manual_grid: Some(PixelGrid { pitch_x: 1.0, pitch_y: 1.0, phase_x: 0.0, phase_y: 0.0 }),
@@ -436,4 +640,173 @@ proptest! {
             }
         }
     }
+}
+
+#[test]
+fn reversing_scale_preserves_native_rgba_and_previews_mixed_blocks() {
+    use gameartcraft_core::{
+        ActionId,
+        assets::{ConfirmImportInput, ImportedSourceInput},
+        editing::{
+            ApplyIntegerScaleInput, CleanupInput, CleanupPoint, IntegerScaleError, SaveCleanupInput,
+        },
+        generation::ArtType,
+        library::{GalleryPreviewInput, Library},
+    };
+    use image::{ImageBuffer, Rgba};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    let partial = Rgba([65530, 400, 255, 22000]);
+    let solid = Rgba([177, 38000, 51000, u16::MAX]);
+    let source_image: ImageBuffer<Rgba<u16>, Vec<u16>> =
+        ImageBuffer::from_fn(3, 2, |x, _| if x == 0 { partial } else { solid });
+    source_image.save(&external).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Scale removal").unwrap().id;
+    let inspection =
+        assets::inspect_import_png(&projects, ProjectAssetsInput { project_id }, &external)
+            .unwrap();
+    let imported = assets::import_confirmed_png(
+        &projects,
+        ConfirmImportInput {
+            project_id,
+            art_type: Some(ArtType::PixelArt),
+            target_size: None,
+        },
+        &external,
+        &inspection.metadata.sha256,
+    )
+    .unwrap();
+    let remove = |projects: &Projects, result_id| {
+        editing::prepare_scale_removal(
+            projects,
+            ImportedSourceInput {
+                project_id,
+                result_id,
+            },
+        )
+        .unwrap()
+    };
+    let scaled = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            project_id,
+            result_id: imported.result_id,
+            factor: 2,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let untouched = remove(&projects, scaled.result_id).preview().unwrap();
+    assert_eq!(untouched.metadata.mixed_pixels, 0);
+    assert_eq!(
+        image::load_from_memory(&untouched.png)
+            .unwrap()
+            .into_rgba16(),
+        source_image
+    );
+
+    let erased = |points: Vec<CleanupPoint>| {
+        let input = CleanupInput {
+            project_id,
+            result_id: scaled.result_id,
+            strokes: vec![
+                points
+                    .into_iter()
+                    .map(|point| vec![point])
+                    .collect::<Vec<_>>()
+                    .into(),
+            ],
+        };
+        let preview = editing::preview_cleanup(&projects, input.clone()).unwrap();
+        editing::apply_cleanup(
+            &projects,
+            SaveCleanupInput {
+                input,
+                expected_sha256: preview.metadata.sha256,
+            },
+        )
+        .unwrap()
+    };
+    let whole = erased(vec![
+        CleanupPoint { x: 2, y: 0 },
+        CleanupPoint { x: 3, y: 0 },
+        CleanupPoint { x: 3, y: 1 },
+        CleanupPoint { x: 2, y: 1 },
+    ]);
+    let preview = remove(&projects, whole.result_id).preview().unwrap();
+    assert_eq!(preview.metadata.mixed_pixels, 0);
+    let reduced = image::load_from_memory(&preview.png).unwrap().into_rgba16();
+    assert_eq!(*reduced.get_pixel(0, 0), partial);
+    assert_eq!(reduced.get_pixel(1, 0)[3], 0);
+
+    // One mixed block has a tie with the center erased; the other has
+    // an erased center but a clear majority for the original color.
+    let mixed = erased(vec![
+        CleanupPoint { x: 3, y: 0 },
+        CleanupPoint { x: 3, y: 1 },
+        CleanupPoint { x: 5, y: 1 },
+    ]);
+    let action = ActionId::new();
+    let preview = remove(&projects, mixed.result_id).preview().unwrap();
+    assert_eq!(preview.metadata.mixed_pixels, 2);
+    let reduced = image::load_from_memory(&preview.png).unwrap();
+    assert_eq!(reduced.color(), image::ColorType::Rgba16);
+    let reduced = reduced.into_rgba16();
+    assert_eq!(*reduced.get_pixel(0, 0), partial);
+    assert_eq!(reduced.get_pixel(1, 0)[3], 0);
+    assert_eq!(*reduced.get_pixel(2, 0), solid);
+    assert_eq!(
+        remove(&projects, mixed.result_id).run(action, &untouched.metadata.sha256),
+        Err(IntegerScaleError::PreviewChanged)
+    );
+    let saved = remove(&projects, mixed.result_id)
+        .run(action, &preview.metadata.sha256)
+        .unwrap();
+    assert_eq!(
+        fs::read(folder.join(&saved.image_path)).unwrap(),
+        preview.png
+    );
+
+    projects.close();
+    projects.open(&folder).unwrap();
+    assert_eq!(
+        remove(&projects, mixed.result_id)
+            .run(action, &preview.metadata.sha256)
+            .unwrap(),
+        saved
+    );
+    let library = Library::new(&root.path().join("device"));
+    let record = library
+        .record(
+            &projects,
+            GalleryPreviewInput {
+                project_id,
+                result_id: saved.result_id,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        record.steps[0].local.as_ref().unwrap().operation,
+        "removeIntegerScale"
+    );
+    assert_eq!(record.steps[1].result, mixed);
+    assert_eq!(record.scale_input.unwrap().base, saved);
+    let rescaled = editing::apply_integer_scale(
+        &projects,
+        ApplyIntegerScaleInput {
+            project_id,
+            result_id: saved.result_id,
+            factor: 3,
+        },
+    )
+    .unwrap();
+    assert_eq!(rescaled.settings.input_result_id, saved.result_id);
+    assert_eq!(
+        (rescaled.candidate.width, rescaled.candidate.height),
+        (9, 6)
+    );
 }

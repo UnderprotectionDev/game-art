@@ -234,10 +234,7 @@ function ComposerIntent({
   onModeChange: () => void;
 }) {
   const edit = draft.mode === "edit";
-  const heading =
-    edit && reference
-      ? `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`
-      : "Generate";
+  const heading = edit && reference ? `Edit ${reference.name}` : "Generate";
   const sameIntent = listing.filter(
     (job) => (job.request.editRevisionId !== undefined) === edit
   );

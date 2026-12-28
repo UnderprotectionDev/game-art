@@ -4,7 +4,7 @@
 
 **Blocked by:**
 
-- [14.01 Remove the Background](01-remove-the-background.md) — arka plandan ayrılmış aday.
+- [14.01 Remove the Background](01-remove-the-background.md) — yalnız opak fonun önce ayrılması gereken akış.
 - [13.02 Approve a Correction as a Revision](../../13-candidate-approval/tickets/02-approve-a-correction-as-a-revision.md) — aynı Asset’e ait değişmez revizyonlar.
 - [14.03 Decide the Background Removal Method](03-decide-the-background-removal-method.md) — eşik öncesi kaynağın ne olduğunu belirleyen karar.
 
@@ -13,7 +13,7 @@
 **Scope condition:** [14.03 kararı](03-decide-the-background-removal-method.md) otomatik ayırma yöntemini ve eşik öncesi görselin kaynağını belirler. AI ile otomatik ayırma seçilirse yalnız bu adım bağlantı gerektirir. Düz renkli zeminin chroma-key temizliği ve korunmuş yerel görselden eşik hesabı her iki durumda da çevrimdışı çalışır.
 
 - [x] Eşik geri çekildiğinde kaybolan ince ayrıntı yeni üretim işi açmadan geri gelir.
-- [x] Şövalyenin ince kılıç ucu eşik artırıldığında kaybolur, azaltıldığında eşik öncesi kaynaktan geri gelir; sonuç hedef ölçüde önizlenir ve ikinci AI işi oluşmaz.
+- [x] Şövalyenin ince kılıç ucu eşik artırıldığında kaybolur, azaltıldığında eşik öncesi kaynaktan geri gelir; önizleme kaydedilecek PNG’nin ölçüsünü ve piksellerini gösterir. İkinci AI işi oluşmaz.
 - [x] Kılıç ucunu koruyan düzeltme onaylandığında aynı şövalye Asset’ine yeni Revision eklenir ve önceki Revision yeniden açılabilir.
 - [x] Ağ ve oturum kapalıyken aynı yerel kaynak üzerinde eşiği yükseltip geri çekmek kılıç ucunu geri getirir. İş günlüğünde yeni AI gönderimi oluşmaz.
 
@@ -48,5 +48,12 @@ Güncel macOS arm64 imzasız hidden/non-activating paketli koşuda 9 test geçti
 
 ### Düzeltme — 11 Aralık 2026
 
-- Grid sınırının (128) üstünde onaylanmış ve daha küçük mantıksal hedefi olmayan Revision'ın eşik düzeltmesi kendi ölçüsünü korur ve doğrudan onaylanabilir. Onaylanmamış import için 32×32 varsayılanı değişmez.
+- Grid sınırının (128) üstünde onaylanmış ve daha küçük mantıksal hedefi olmayan Revision'ın eşik düzeltmesi kendi ölçüsünü korur ve doğrudan onaylanabilir. Bu tarihsel koşuda onaylanmamış import için 32×32 varsayımı kullanıldı. Güncel Alpha kuralı aşağıdadır.
 - Background sonuçları ve import'lar en yeni yayın önce listelenir (Generation Record `createdAt`); yeniden açılışta etkin sonuç son kaydedilendir.
+
+
+### Güncel Alpha kuralı — 25 Aralık 2026
+
+- Gerçek saydamlığı olan kayıt doğrudan Alpha'ya açılır. Apply tek yeni Candidate kaydeder. Önceki iki adımlı kayıtlar açılabilir.
+- Önizleme ile kaydedilen PNG aynıdır. Integer Scale sonrasında büyütülmüş ölçü korunur ve hazırlanmış sonuç doğrudan onaylanabilir.
+- Kaydedilmiş eşik tekrar ayarlanırken kendi eşik öncesi PNG'si kullanılır. Saydam görseldeki soluk parçalar eşik uygulamasını engellemez.

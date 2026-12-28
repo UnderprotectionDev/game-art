@@ -1,7 +1,7 @@
 use super::ResultMetadata;
 use crate::{
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
-    generation::{ArtType, RevisionReference},
+    generation::RevisionReference,
     jobs::Preparation,
     library::normalize_tags,
     projects::{OwnedProject, Projects},
@@ -15,13 +15,11 @@ use uuid::Uuid;
 pub(crate) struct PreparationFacts {
     pub(crate) pixel_art_origin: bool,
     pub(crate) threshold_target: Option<crate::generation::TargetSize>,
-    pub(crate) inherited_grid: bool,
 }
 
 impl PreparationFacts {
     pub(crate) fn requires_grid(&self, width: u32, height: u32) -> bool {
         self.pixel_art_origin
-            || self.inherited_grid
             || self
                 .threshold_target
                 .is_some_and(|target| (width, height) != (target.width, target.height))
@@ -110,6 +108,7 @@ pub(crate) enum LocalOperation {
     Grid,
     Background,
     Scale,
+    ScaleRemoved,
     HdResize,
     Cleanup,
     Palette,
@@ -133,6 +132,7 @@ impl LocalInput {
             match result.operation {
                 LocalOperation::HdResize => continue,
                 LocalOperation::Scale
+                | LocalOperation::ScaleRemoved
                 | LocalOperation::Cleanup
                 | LocalOperation::Background
                 | LocalOperation::Palette => {
@@ -288,29 +288,21 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
-        if preview.is_none()
-            && selected
-                .preparation_lineage(&records, &self.project.cancellation)
-                .map_err(|_| ApprovalError::ArtifactUnavailable)?
-                .facts()
-                .requires_grid(selected.identity().width, selected.identity().height)
-        {
-            return Err(ApprovalError::PreparationRequired);
-        }
-        let candidate = selected.identity();
-        if selected.target_size().is_some_and(|target| {
-            (target.width, target.height) != (candidate.width, candidate.height)
-        }) && records
-            .origin_art_type(candidate.result_id, &self.project.cancellation)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
-            == Some(ArtType::Hd)
-            && !project_files::approved_at_current_size(
-                &records,
-                candidate.result_id,
-                &self.project.cancellation,
-            )
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?
-        {
+        // A prepared preview settles the target size of a grid result only.
+        if project_files::pending_preparation(
+            &records,
+            self.input.result_id,
+            &self.project.cancellation,
+        )
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        .is_some_and(|pending| {
+            pending.hd
+                || preview.as_ref().is_none_or(|preview| {
+                    pending
+                        .target_size
+                        .is_some_and(|target| target != preview.metadata.settings.target_size)
+                })
+        }) {
             return Err(ApprovalError::PreparationRequired);
         }
         let parent = self.input.correction_parent;
@@ -341,7 +333,7 @@ impl ApprovalOperation {
         }
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();
-            selected.identity() != preview.metadata.input_candidate
+            selected.identity().source_id != preview.metadata.input_candidate.source_id
                 || preview.metadata.source.source_id != preview.metadata.input_candidate.source_id
                 || source_path != preview.metadata.source.image_path
                 || source_sha256 != preview.metadata.source.sha256

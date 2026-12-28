@@ -16,7 +16,7 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { activate, launchApp, test } from "../harness";
+import { activate, importAtSourceSize, launchApp, test } from "../harness";
 
 const repo = resolve(import.meta.dirname, "../../../..");
 const sword = resolve(
@@ -84,8 +84,9 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await s.pickPath(source);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const workspace = page.getByRole("region", { name: "Image editor" });
     await expect(workspace).toBeVisible();
@@ -98,7 +99,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       workspace
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
-    ).toContainText("grid 32×32 · saved");
+    ).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     await s.capture("grid-applied");
 
     // Approve
@@ -276,9 +277,6 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
         .getByRole("complementary", { name: "Selected result" })
         .getByRole("button", { name: "Edit locally", exact: true })
     );
-    await activate(
-      workspace.getByRole("button", { name: "Edit locally", exact: true })
-    );
     await workspace
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Grid", exact: true })
@@ -292,7 +290,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       workspace
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
-    ).toContainText("grid 64×64 · saved");
+    ).toContainText(/Grid 64×64 (?:· .*)?· saved/u);
     await activate(workspace.getByRole("button", { name: /^Keep C-/u }));
     const correction = page.getByRole("dialog", {
       name: "Approve new Revision",
@@ -383,7 +381,7 @@ test("damaged receipts and temporarily inaccessible destinations leave other PNG
     await activate(page.getByRole("button", { name: "Create Project" }));
     await s.pickPath(sword);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -515,7 +513,7 @@ test("files left by an interrupted export and import are gone after reopening, a
     await activate(page.getByRole("button", { name: "Create Project" }));
     await s.pickPath(sword);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
@@ -718,7 +716,7 @@ test("a user whose Save dialog defaults to the project folder still writes a ver
     await activate(page.getByRole("button", { name: "Create Project" }));
     await s.pickPath(source);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await importAtSourceSize(page);
     const editor = page.getByRole("region", { name: "Image editor" });
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });

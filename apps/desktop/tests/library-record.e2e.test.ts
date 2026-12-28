@@ -235,7 +235,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
     const variantTile = gallery.getByRole("button", { name: "Asset ffffffff" });
     await variantTile.press("Space");
     await expect(
-      inspector.getByText("Local edit", { exact: true })
+      inspector.getByText("AI generation · edited", { exact: true })
     ).toBeVisible();
     await inspector.getByRole("button", { name: /Record$/u }).press("Enter");
     const detail = page.getByRole("region", {

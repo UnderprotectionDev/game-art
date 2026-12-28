@@ -100,6 +100,8 @@ fn exports_approved_grid_and_scaled_cleanup_with_the_recorded_palette_and_exact_
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -512,6 +514,8 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -564,6 +568,8 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: r1.revision.result_id,
             target_size: TargetSize {

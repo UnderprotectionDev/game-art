@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import grid from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
+import { imageCenter } from "../src/renderer/features/editor/canvas/stage-pan";
 import { initialEditorState } from "../src/renderer/features/editor/store/editor-store";
 import type { EditorStep } from "../src/renderer/features/editor/store/editor-store";
 import { useEditorSave } from "../src/renderer/features/editor/ui/workspace/editor-current";
@@ -38,6 +39,7 @@ function setup(queries = new QueryClient(), editorId = "editor") {
   );
   const env: EditorEnv = {
     store,
+    focus: createStore(imageCenter),
     editorId,
     isOpen: () => true,
     input: grid.previewMetadata.inputCandidate,
@@ -58,6 +60,7 @@ function setup(queries = new QueryClient(), editorId = "editor") {
     approvedCandidateIds: new Set(),
     renderApproval: () => null,
     cancelLeave: vi.fn<() => void>(),
+    pendingChanges: createStore({}),
     onBack: vi.fn<() => void>(),
   };
   const first = Promise.withResolvers<EditorStep>();

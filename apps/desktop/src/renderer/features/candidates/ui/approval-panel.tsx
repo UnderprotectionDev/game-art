@@ -37,7 +37,14 @@ export interface ApprovalBlock {
   detail: string;
   stale?: boolean;
   canPrepare?: boolean;
+  /** The saved image is fine; only its size still has to be settled. */
+  kind?: "size";
+  prepareLabel?: string;
 }
+
+/** Whether the blocked image is ready now; "elsewhere" when another view took
+ * over, so the panel closes. */
+export type PrepareResult = boolean | "elsewhere";
 
 interface Raster {
   png?: string;
@@ -79,9 +86,11 @@ function RasterPreview({
 function ResultPreview({
   image,
   stale = false,
+  title = "Prepared result",
 }: {
   image: Raster;
   stale?: boolean;
+  title?: string;
 }) {
   const longest = Math.max(image.size.width, image.size.height);
   const available = image.png !== undefined;
@@ -92,7 +101,7 @@ function ResultPreview({
       <div>
         <strong>
           {stale && available ? "Previous preview" : null}
-          {!stale && available ? "Prepared result" : null}
+          {!stale && available ? title : null}
           {available ? null : "PNG missing"}
         </strong>
         <p className="approval-mono">
@@ -474,7 +483,11 @@ export function ApprovalPreflight({
         (correction ? (
           <CorrectionPreview parent={correction} image={image} label={label} />
         ) : (
-          <ResultPreview image={image} stale={blocked?.stale === true} />
+          <ResultPreview
+            image={image}
+            stale={blocked?.stale === true}
+            title={blocked?.kind === "size" ? "Current image" : undefined}
+          />
         ))}
       {staleReceipt ? (
         <p>

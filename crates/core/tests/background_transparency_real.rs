@@ -70,6 +70,8 @@ fn deliver(
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -125,8 +127,7 @@ fn process(
     soft: bool,
 ) -> Value {
     let token = CancellationToken::new();
-    // Native alpha can be preserved even when SingleObject requests review.
-    // No unsafe forced cleanup: record the refusal and use the non-binary profile.
+    // Both profiles keep native alpha before applying a cutoff.
     let single = editing::prepare_background(
         source,
         BackgroundMethod::NativeAlpha,
@@ -473,10 +474,51 @@ fn captured_background_evidence_replays_without_ai() {
         let source = image::load_from_memory(&source_bytes).unwrap();
         let output = root.path().join(name);
         fs::create_dir(&output).unwrap();
-        assert_eq!(
-            process(&projects, &folder, &output, &source, name == "potion"),
-            report["processing"]
-        );
+        let processing = process(&projects, &folder, &output, &source, true);
+        for field in [
+            "sourceAlpha",
+            "gradual32",
+            "gradualHighCutoff",
+            "gradualLowCutoff",
+        ] {
+            assert_eq!(
+                processing[field], report["processing"][field],
+                "{name}: {field}"
+            );
+        }
+        assert_eq!(processing["singleObject"], "accepted", "{name}");
+        if name != "potion" {
+            // Verify cutoffs on the captured image at its actual resolution.
+            let source_rgba = source.to_rgba16();
+            let token = CancellationToken::new();
+            let cutoff = |level| {
+                editing::apply_alpha_threshold(
+                    &source,
+                    Some(level),
+                    AlphaProfile::SingleObject,
+                    &token,
+                )
+                .unwrap()
+                .to_rgba16()
+            };
+            let low = cutoff(32);
+            let high = cutoff(128);
+            assert_eq!(low, cutoff(32));
+            for ((before, after_low), after_high) in
+                source_rgba.pixels().zip(low.pixels()).zip(high.pixels())
+            {
+                assert_eq!(&before.0[..3], &after_low.0[..3]);
+                assert_eq!(&before.0[..3], &after_high.0[..3]);
+                assert_eq!(
+                    after_low[3],
+                    if before[3] >= 32 * 257 { u16::MAX } else { 0 }
+                );
+                assert_eq!(
+                    after_high[3],
+                    if before[3] >= 128 * 257 { u16::MAX } else { 0 }
+                );
+            }
+        }
         let (key, expected_green, local) = match name {
             "knight" => ([30, 210, 80], 0, Some(("knight-composited-low-32.png", 2))),
             "gradient" => (
@@ -503,11 +545,10 @@ fn captured_background_evidence_replays_without_ai() {
                 (0, green)
             );
         }
-        for entry in fs::read_dir(&output).unwrap() {
-            let entry = entry.unwrap();
+        for file in ["pre.png", "gradual-32.png", "gradual-64.png"] {
             assert_eq!(
-                image::open(entry.path()).unwrap(),
-                image::open(expected.join(entry.file_name())).unwrap()
+                image::open(output.join(file)).unwrap(),
+                image::open(expected.join(file)).unwrap()
             );
         }
         assert_eq!(fs::read(&source_path).unwrap(), source_bytes);

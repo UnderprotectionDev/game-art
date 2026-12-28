@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import type { Candidate, Gallery, contract } from "@gameartcraft/contracts";
+import { importErrors } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  Gallery,
+  GalleryCandidate,
+  ImportInspection,
+  LibraryRecord,
+  contract,
+} from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -29,19 +37,59 @@ import { useProjectLibraryStore } from "../src/renderer/features/library/ui/libr
 type Client = ContractRouterClient<typeof contract>;
 type Assets = Client["assets"];
 
-function galleryFor(imports: Candidate[]): Gallery {
+type SavedImport = Pick<
+  GalleryCandidate,
+  "result" | "targetSize" | "artType" | "fileName"
+> &
+  Partial<Pick<GalleryCandidate, "origin" | "parentResultId" | "operation">>;
+
+function galleryFor(imports: SavedImport[]): Gallery {
+  const saved = imports.map((item): GalleryCandidate => ({
+    ...item,
+    origin: item.origin ?? "import",
+  }));
   return {
     approved: [],
     previous: [],
-    imports,
-    candidates: imports.map((result) => ({
-      result,
-      origin: "import",
-      targetSize: null,
-      artType: null,
-    })),
+    imports: saved.filter((item) => item.origin === "import"),
+    candidates: saved,
   };
 }
+
+function savedImport(result: Candidate, name?: string): SavedImport {
+  return {
+    result,
+    targetSize: null,
+    artType: null,
+    ...(name === undefined ? {} : { fileName: name }),
+  };
+}
+
+function recordFor({ result, targetSize }: SavedImport): LibraryRecord {
+  return {
+    source: {
+      sourceId: result.sourceId,
+      imagePath: result.imagePath,
+      sha256: result.sha256,
+    },
+    origin: "import",
+    steps: [
+      {
+        schemaVersion: 1,
+        kind: "import",
+        result,
+        revision: null,
+        correctionParent: null,
+        targetSize,
+        local: null,
+      },
+    ],
+    generation: null,
+    hasScaleInput: false,
+    ...(targetSize && { pendingPreparation: { targetSize, hd: false } }),
+  };
+}
+
 const file = "/Downloads/fern.png";
 const preview = "data:image/png;base64,aW1hZ2U=";
 function ApprovingFeature(
@@ -85,23 +133,48 @@ async function importButton() {
   return button;
 }
 
-function setup(initial: Candidate[] = []) {
-  let candidates = [...initial];
+function setup(
+  initial: SavedImport[] = [],
+  inspected: Partial<ImportInspection> = {}
+) {
+  let saved = [...initial];
   const choose = vi.fn<() => Promise<string | null>>().mockResolvedValue(file);
   const importPng = vi
     .fn<Assets["importPng"]>()
-    .mockImplementation(async () => {
-      candidates = [examples.candidate, ...candidates];
+    .mockImplementation(async ({ targetSize, artType }) => {
+      saved = [
+        {
+          result: examples.candidate,
+          targetSize: targetSize ?? null,
+          artType: artType ?? null,
+          fileName: "fern.png",
+        },
+        ...saved,
+      ];
       return await Promise.resolve(examples.candidate);
     });
   const listGallery = vi.fn<Client["library"]["list"]>().mockImplementation(
     async ({ filter }) =>
       await Promise.resolve({
-        ...galleryFor(candidates),
-        // The catalog never knows a session import's file name.
-        ...(filter ? { matchedResults: [] } : {}),
+        ...galleryFor(saved),
+        ...(filter && {
+          matchedResults: saved
+            .filter(
+              (item) => item.fileName?.includes(filter.text ?? "") === true
+            )
+            .map((item) => item.result.resultId),
+        }),
       })
   );
+  const record = vi
+    .fn<Client["library"]["record"]>()
+    .mockImplementation(async ({ resultId }) => {
+      const found = saved.find((item) => item.result.resultId === resultId);
+      if (found === undefined) {
+        throw new ORPCError("RECORD_INVALID");
+      }
+      return await Promise.resolve(recordFor(found));
+    });
   const importedSourcePreview = vi
     .fn<Assets["importedSourcePreview"]>()
     .mockResolvedValue(preview);
@@ -111,8 +184,10 @@ function setup(initial: Candidate[] = []) {
     width: 2,
     height: 2,
     byteLength: 120,
+    pixelArtEligible: true,
     sha256: examples.candidate.sha256,
     selectionId: "b26c4617-d157-4654-9754-f74fbb82062c",
+    ...inspected,
   });
   const discardImport = vi
     .fn<Assets["discardImport"]>()
@@ -121,7 +196,12 @@ function setup(initial: Candidate[] = []) {
     .fn<NonNullable<Parameters<typeof PngImport>[0]["renderCandidateTools"]>>()
     .mockImplementation((_candidate, _settings, { onBack }) => (
       <section aria-label="Editor">
-        <button type="button" onClick={onBack}>
+        <button
+          type="button"
+          onClick={() => {
+            onBack();
+          }}
+        >
           Library
         </button>
       </section>
@@ -138,6 +218,8 @@ function setup(initial: Candidate[] = []) {
                 importedSourcePreview,
                 inspectImport,
                 discardImport,
+                discardCandidates: vi.fn<Assets["discardCandidates"]>(),
+                restoreDiscarded: vi.fn<Assets["restoreDiscarded"]>(),
               },
             }).assets
           }
@@ -150,7 +232,7 @@ function setup(initial: Candidate[] = []) {
                 list: listGallery,
                 preview: importedSourcePreview,
                 saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
-                record: vi.fn<Client["library"]["record"]>(),
+                record,
               },
             }).library
           }
@@ -209,6 +291,8 @@ describe("Import PNG", () => {
           onCancel={vi.fn<() => void>()}
           onConfirm={vi.fn<() => void>()}
           onContinue={onContinue}
+          onOpenExisting={vi.fn<() => void>()}
+          onImportAgain={vi.fn<() => void>()}
         />
       );
       expect(screen.getByText("Import complete")).toBeTruthy();
@@ -228,13 +312,15 @@ describe("Import PNG", () => {
 
   it("shows recovered imports offline without selecting the external file", async () => {
     onlineManager.setOnline(false);
-    setup([examples.candidate]);
+    setup([savedImport(examples.candidate)]);
     await screen.findByRole("img", { name: "Saved Candidate preview" });
     expect(screen.getAllByText("Approval pending")).not.toHaveLength(0);
   });
 
   it("does not show cached Candidates while reopening a project with the same identity", async () => {
-    const { listGallery, mounted, renderFeature } = setup([examples.candidate]);
+    const { listGallery, mounted, renderFeature } = setup([
+      savedImport(examples.candidate),
+    ]);
     await screen.findByRole("img", { name: "Saved Candidate preview" });
     mounted.unmount();
 
@@ -267,6 +353,27 @@ describe("Import PNG", () => {
     expect(importPng).not.toHaveBeenCalled();
   });
 
+  it("leaves the import screen with Escape", async () => {
+    const { discardImport } = setup();
+    fireEvent.click(await importButton());
+    await screen.findByRole("img", { name: "Selected PNG preview" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await importButton();
+    expect(discardImport).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the import screen with Escape from a size field", async () => {
+    const { discardImport } = setup();
+    fireEvent.click(await importButton());
+    await screen.findByRole("img", { name: "Selected PNG preview" });
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    const width = screen.getByLabelText("Sprite width");
+    width.focus();
+    fireEvent.keyDown(width, { key: "Escape" });
+    await importButton();
+    expect(discardImport).toHaveBeenCalledOnce();
+  });
+
   it("requires a fresh confirmation after a changed file and never retries an older selection", async () => {
     const user = userEvent.setup();
     const { importPng, inspectImport } = setup();
@@ -285,6 +392,7 @@ describe("Import PNG", () => {
       width: 2,
       height: 2,
       byteLength: 130,
+      pixelArtEligible: true,
       sha256: examples.candidate.sha256,
       selectionId: "083988b4-63d7-4f3a-ad31-9cce8e8a29e0",
     });
@@ -300,13 +408,14 @@ describe("Import PNG", () => {
   });
 
   it("passes the selected pixel-art target to the Editor without resizing the imported Source", async () => {
-    const { tools } = setup();
+    const { tools, importPng } = setup();
     fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
-    fireEvent.change(screen.getByLabelText("Target width"), {
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("Sprite width"), {
       target: { value: "64" },
     });
-    fireEvent.change(screen.getByLabelText("Target height"), {
+    fireEvent.change(screen.getByLabelText("Sprite height"), {
       target: { value: "32" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
@@ -315,6 +424,10 @@ describe("Import PNG", () => {
       examples.candidate,
       { artType: "pixelArt", targetSize: { width: 64, height: 32 } },
     ]);
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({
+      artType: "pixelArt",
+      targetSize: { width: 64, height: 32 },
+    });
   });
 
   it("opens only the newly confirmed Candidate and keeps older imports in the gallery", async () => {
@@ -322,7 +435,7 @@ describe("Import PNG", () => {
       ...examples.candidate,
       resultId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     };
-    const { tools } = setup([older]);
+    const { tools } = setup([savedImport(older)]);
     await screen.findByRole("button", { name: /Imported PNG aaaaaaaa/u });
     expect(screen.getAllByRole("button", { name: "Import PNG" })).toHaveLength(
       1
@@ -336,12 +449,12 @@ describe("Import PNG", () => {
       screen.queryByRole("button", { name: /Imported PNG aaaaaaaa/u })
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    const newest = await screen.findByRole("button", { name: /^fern\.png/u });
+    const newest = await screen.findByRole("button", { name: /^fern/u });
     const olderTile = screen.getByRole("button", {
       name: /Imported PNG aaaaaaaa/u,
     });
     const tiles = screen.getAllByRole("button", {
-      name: /fern.png|Imported PNG aaaaaaaa/u,
+      name: /^fern|Imported PNG aaaaaaaa/u,
     });
     expect(tiles).toStrictEqual([newest, olderTile]);
     fireEvent.click(olderTile);
@@ -358,7 +471,8 @@ describe("Import PNG", () => {
     const { tools, importPng } = setup();
     fireEvent.click(await importButton());
     await screen.findByRole("img", { name: "Selected PNG preview" });
-    fireEvent.change(screen.getByLabelText("Target width"), {
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("Sprite width"), {
       target: { value: "32" },
     });
     fireEvent.click(screen.getByRole("button", { name: "HD" }));
@@ -379,7 +493,7 @@ describe("Import PNG", () => {
 
   it("keeps the inspected Candidate mounted when keyboard approval moves it off its shelf", async () => {
     const user = userEvent.setup();
-    setup([examples.candidate]);
+    setup([savedImport(examples.candidate)]);
     const review = await screen.findByRole("button", {
       name: "Review original",
     });
@@ -391,7 +505,7 @@ describe("Import PNG", () => {
     ).toBeTruthy();
   });
 
-  it("finds a session import by its file name, which the catalog does not hold", async () => {
+  it("finds an import by its file name", async () => {
     const user = userEvent.setup();
     setup();
     await user.click(await importButton());
@@ -405,12 +519,12 @@ describe("Import PNG", () => {
       "fern"
     );
     await expect(
-      screen.findByRole("button", { name: /^fern\.png/u })
+      screen.findByRole("button", { name: /^fern/u })
     ).resolves.toBeTruthy();
   });
 
   it("zooms a sprite tile by an exact multiple of its pixels", async () => {
-    setup([{ ...examples.candidate, width: 64, height: 48 }]);
+    setup([savedImport({ ...examples.candidate, width: 64, height: 48 })]);
     const tile = await screen.findByRole("button", { name: /^Imported PNG /u });
     await waitFor(() => {
       expect(tile.querySelector("img")?.style.width).toBe("");
@@ -423,19 +537,268 @@ describe("Import PNG", () => {
     expect(tile.querySelector("img")?.style.height).toBe("96px");
   });
 
-  it("does not offer approval of the original from Library while a Target Size is pending", async () => {
-    setup();
+  it("asks for the chosen sprite size instead of approval in Library", async () => {
+    const { tools } = setup([], { width: 1254, height: 1254 });
     fireEvent.click(await importButton());
-    await screen.findByRole("img", { name: "Selected PNG preview" });
-    fireEvent.change(screen.getByLabelText("Target width"), {
-      target: { value: "64" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Import and edit" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Import and edit" })
+    );
     await screen.findByRole("region", { name: "Editor" }, { timeout: 2500 });
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    await screen.findByText(/Apply the selected Target Size/u);
+    const prepare = await screen.findByRole("button", {
+      name: "Prepare at 64×64",
+    });
+    expect(
+      screen.getByText("This Candidate is 2×2. Its sprite size is 64×64.")
+    ).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Review original" })
     ).toBeNull();
+    fireEvent.click(prepare);
+    await screen.findByRole("region", { name: "Editor" });
+    expect(tools.mock.lastCall?.[1]).toStrictEqual({
+      artType: "pixelArt",
+      targetSize: { width: 64, height: 64 },
+    });
+  });
+
+  it("offers sprite sizes below a large source and keeps its proportions", async () => {
+    const user = userEvent.setup();
+    const { importPng } = setup([], { width: 1200, height: 600 });
+    await user.click(await importButton());
+    const sizes = within(
+      await screen.findByRole("group", { name: "Sprite size" })
+    );
+    expect(
+      sizes.getAllByRole("button").map((button) => button.textContent)
+    ).toStrictEqual(["16", "32", "64", "128", "Custom", "Source size"]);
+    expect(
+      sizes.getByRole("button", { name: "64" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(screen.getByText("64 × 32 px")).toBeTruthy();
+    await user.click(sizes.getByRole("button", { name: "128" }));
+    expect(screen.getByText(/You prepare it at 128×64 next/u)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Import and edit" }));
+    await screen.findByRole("heading", { name: "fern.png imported" });
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({
+      targetSize: { width: 128, height: 64 },
+    });
+  });
+
+  it("keeps a PNG Grid cannot read as HD and says why", async () => {
+    const user = userEvent.setup();
+    setup([], { width: 4097, height: 4096, pixelArtEligible: false });
+    await user.click(await importButton());
+    const mode = within(
+      await screen.findByRole("group", { name: "Import mode" })
+    );
+    expect(mode.getByRole("button", { name: "Pixel art" })).toHaveProperty(
+      "disabled",
+      true
+    );
+    expect(
+      screen.getByText(/up to 4096×4096 px, and this PNG is 4097×4096/u)
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Import and edit" })
+    ).toHaveProperty("disabled", false);
+  });
+
+  it("sends no target for the source size", async () => {
+    const user = userEvent.setup();
+    const { importPng } = setup([], { width: 1254, height: 1254 });
+    await user.click(await importButton());
+    await user.click(
+      await screen.findByRole("button", { name: "Source size" })
+    );
+    await user.click(screen.getByRole("button", { name: "Import and edit" }));
+    await screen.findByRole("heading", { name: "fern.png imported" });
+    expect(importPng.mock.lastCall?.[0]).not.toHaveProperty("targetSize");
+  });
+
+  it("explains a custom size it cannot use", async () => {
+    const user = userEvent.setup();
+    setup([], { width: 1254, height: 1254 });
+    await user.click(await importButton());
+    await user.click(await screen.findByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("Sprite width"), {
+      target: { value: "400" },
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Enter a sprite size from 1 to 128 px on each side."
+    );
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Import and edit" })
+        .disabled
+    ).toBeTruthy();
+  });
+
+  it("offers the import a Project already has before making a copy", async () => {
+    const user = userEvent.setup();
+    const existing = { result: examples.candidate, fileName: "old-fern.png" };
+    const { importPng, discardImport, tools } = setup(
+      [savedImport(examples.candidate, "old-fern.png")],
+      { existing }
+    );
+    await user.click(await importButton());
+    const notice = within(
+      await screen.findByRole("region", { name: "Already in this project" })
+    );
+    notice.getByText(/^The same image was imported as old-fern\.png\./u);
+    notice.getByText(/Nothing was made from it yet\./u);
+    const open = notice.getByRole("button", { name: /^Open C-\w{4} · 2×2$/u });
+    expect(document.activeElement).toBe(open);
+    await user.click(open);
+    // Without results the import itself opens in the editor.
+    await screen.findByRole("region", { name: "Editor" });
+    expect(tools.mock.lastCall?.[0]).toStrictEqual(examples.candidate);
+    expect(discardImport).toHaveBeenCalledOnce();
+    expect(importPng).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Library" }));
+
+    await user.click(await importButton());
+    await user.click(
+      await screen.findByRole("button", { name: "Import again" })
+    );
+    await user.click(screen.getByRole("button", { name: "Import and edit" }));
+    await screen.findByRole("heading", { name: "fern.png imported" });
+    expect(importPng).toHaveBeenCalledOnce();
+  });
+
+  it("opens the newest result made from an import it already has", async () => {
+    const user = userEvent.setup();
+    const target = { width: 64, height: 64 };
+    const sprite: SavedImport = {
+      result: {
+        ...examples.candidate,
+        ...target,
+        resultId: "abcdefab-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      },
+      targetSize: target,
+      artType: "pixelArt",
+      origin: "local",
+      operation: "pixelGrid",
+      parentResultId: examples.candidate.resultId,
+    };
+    const older: SavedImport = {
+      ...sprite,
+      result: {
+        ...sprite.result,
+        width: 32,
+        height: 32,
+        resultId: "bbbbbbbb-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      },
+    };
+    const { tools } = setup(
+      [
+        sprite,
+        older,
+        {
+          ...savedImport(examples.candidate, "old-fern.png"),
+          targetSize: target,
+          artType: "pixelArt",
+        },
+      ],
+      { existing: { result: examples.candidate, fileName: "old-fern.png" } }
+    );
+    await user.click(await importButton());
+    await screen.findByText(/Its newest result is 64×64 grid\./u);
+    await user.click(
+      screen.getByRole("button", { name: "Open C-ABCD · 64×64" })
+    );
+    await screen.findByRole("region", { name: "Editor" });
+    expect(tools.mock.lastCall?.slice(0, 2)).toStrictEqual([
+      sprite.result,
+      { artType: "pixelArt", targetSize: target },
+    ]);
+  });
+
+  it("starts from the art's own size and lets the user change it", async () => {
+    const user = userEvent.setup();
+    const { importPng } = setup([], {
+      width: 512,
+      height: 512,
+      spriteSize: { width: 32, height: 32 },
+    });
+    await user.click(await importButton());
+    await screen.findByText("This art is 32×32, enlarged 16×.");
+    const sizes = within(screen.getByRole("group", { name: "Sprite size" }));
+    expect(
+      sizes.getByRole("button", { name: "32" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    await user.click(sizes.getByRole("button", { name: "64" }));
+    await user.click(screen.getByRole("button", { name: "Import and edit" }));
+    await screen.findByRole("heading", { name: "fern.png imported" });
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({
+      targetSize: { width: 64, height: 64 },
+    });
+  });
+
+  it("offers an own size outside the presets as Custom", async () => {
+    const user = userEvent.setup();
+    const { importPng } = setup([], {
+      width: 480,
+      height: 240,
+      spriteSize: { width: 48, height: 24 },
+    });
+    await user.click(await importButton());
+    await screen.findByText("This art is 48×24, enlarged 10×.");
+    expect(screen.getByLabelText<HTMLInputElement>("Sprite width").value).toBe(
+      "48"
+    );
+    await user.click(screen.getByRole("button", { name: "Import and edit" }));
+    await screen.findByRole("heading", { name: "fern.png imported" });
+    expect(importPng.mock.lastCall?.[0]).toMatchObject({
+      targetSize: { width: 48, height: 24 },
+    });
+  });
+
+  it.each(Object.entries(importErrors))(
+    "explains %s in its own words",
+    async (code, { message }) => {
+      const { inspectImport } = setup();
+      inspectImport.mockRejectedValueOnce(new ORPCError(code));
+      fireEvent.click(await importButton());
+      await expect(
+        screen.findByRole("heading", { name: message })
+      ).resolves.toBeTruthy();
+    }
+  );
+
+  it("starts on its main control and gives focus back on Cancel", async () => {
+    const user = userEvent.setup();
+    const { choose } = setup();
+    await user.click(await importButton());
+    const submit = await screen.findByRole("button", {
+      name: "Import and edit",
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(submit);
+    });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const [toolbar] = await screen.findAllByRole("button", {
+      name: "Import PNG",
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(toolbar);
+    });
+
+    // A closed file dialog returns to the button that opened it.
+    choose.mockResolvedValueOnce(null);
+    const [, empty] = screen.getAllByRole("button", { name: "Import PNG" });
+    if (empty === undefined) {
+      throw new Error("The empty Library offers Import PNG");
+    }
+    await user.click(empty);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(empty);
+    });
+    await user.click(empty);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getAllByRole("button", { name: "Import PNG" })[1]
+      );
+    });
   });
 });

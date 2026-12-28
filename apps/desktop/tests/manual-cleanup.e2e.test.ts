@@ -137,8 +137,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page.getByRole("button", { name: "Edit locally" }).click();
     await expect(editor(page)).toBeVisible();
-    // The approved Revision opens read-only until local editing starts.
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
     const canvas = active(page).getByRole("img", {
       name: "Eraser draft canvas",
@@ -197,7 +195,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     };
     await drag();
     const leave = page.getByRole("alertdialog", {
-      name: "Leave without saving?",
+      name: /^(?:Leave without saving|Save before switching tools)\?$/u,
     });
     await back(page);
     await expect(
@@ -222,7 +220,6 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(editor(page)).toBeHidden();
     expect(readdirSync(assetDir)).toEqual(previous);
     await page.getByRole("button", { name: "Edit locally" }).click();
-    await editor(page).getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
     await expect(canvas).toHaveAttribute("data-interactive", "true");
     await drag();
@@ -512,9 +509,12 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       name: "Eraser draft canvas",
     });
     await expect(canvas).toBeVisible();
-    // A proportional brush: 1254 / 32 ≈ 39 image pixels.
+    // Proportional brushes: 1254 / 256 ≈ 5 px is the finest, 40 px the start.
     await expect(
-      inspector(page).getByRole("button", { name: "39 px" })
+      inspector(page).getByRole("button", { name: "5 px", exact: true })
+    ).toBeVisible();
+    await expect(
+      inspector(page).getByRole("button", { name: "40 px" })
     ).toHaveAttribute("aria-pressed", "true");
     await editor(page)
       .getByRole("button", { name: "1:1", exact: true })
@@ -533,6 +533,11 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       name: "Save as new Candidate",
     });
     const placement = async () => await canvas.boundingBox();
+    // 1:1 opens on the centre; bring the coloured areas into view.
+    await canvas.hover();
+    const centred = await placement();
+    await page.mouse.wheel(0, -80);
+    await expect.poll(placement).not.toEqual(centred);
     const placed = await placement();
     const pixels = async () =>
       await canvas.evaluate((element: HTMLCanvasElement) => {

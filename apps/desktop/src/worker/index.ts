@@ -234,12 +234,24 @@ const handler = new RPCHandler(
               input,
               async (file, hash) =>
                 await core.importPng(
-                  { projectId: input.projectId, artType: input.artType },
+                  {
+                    projectId: input.projectId,
+                    artType: input.artType,
+                    targetSize: input.targetSize,
+                  },
                   file,
                   hash,
                   input.actionId
                 )
             ),
+      discardCandidates: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.discardCandidates(input),
+      restoreDiscarded: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.restoreDiscarded(input),
       listImports: async (input) => await core.listImports(input),
       importedSourcePreview: async (input) =>
         await core.importedSourcePreview(input),
@@ -327,6 +339,14 @@ const handler = new RPCHandler(
           : await core.applyIntegerScale(input),
       listIntegerScaleResults: async (input) =>
         await core.listIntegerScaleResults(input),
+      previewScaleRemoval: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.previewScaleRemoval(input),
+      removeIntegerScale: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.removeIntegerScale(input),
       integerScalePreview: async (input) =>
         await core.integerScalePreview(input),
       pixelGridPreview: async (input) => await core.pixelGridPreview(input),

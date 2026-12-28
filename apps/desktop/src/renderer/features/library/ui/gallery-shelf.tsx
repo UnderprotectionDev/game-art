@@ -5,13 +5,16 @@ import { useId } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { sizeText } from "../../candidates/ui/candidate-size";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { labelBudget, middleEllipsis } from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
 import type { TileRow } from "./gallery-viewport";
+import { awaitsPreparation, usedInText } from "./library-candidates";
 import type {
+  CandidateItem,
   LibraryItem,
   LibraryShelfKey,
   LibraryState,
@@ -34,23 +37,31 @@ interface ShelfProps extends Pick<
 }
 
 export function itemIsPixelArt(item: LibraryItem) {
-  if (item.kind === "saved" && item.saved.artType !== null) {
+  if (item.kind !== "revision" && item.saved.artType !== null) {
     return item.saved.artType === "pixelArt";
   }
   return item.candidate.width <= 128 && item.candidate.height <= 128;
 }
 
+function candidateStatus(item: CandidateItem, imported: boolean) {
+  if (imported || !item.waiting || item.work !== undefined) {
+    return usedInText(item);
+  }
+  const target = awaitsPreparation(item);
+  return target ? `Needs ${sizeText(target)}` : "Approval pending";
+}
+
 function CandidateTileDetails({
   item,
+  imported,
 }: {
-  item: Exclude<LibraryItem, { kind: "revision" }>;
+  item: CandidateItem;
+  /** Shown among the imported PNGs, where use matters more than review. */
+  imported: boolean;
 }) {
-  let origin = "Local";
-  if (item.kind === "import") {
-    origin = "Import";
-  } else if (item.saved.origin === "ai") {
-    origin = "AI";
-  }
+  const origin = { ai: "AI", import: "Import", local: "Local" }[
+    item.saved.origin
+  ];
   const { resultId, width, height } = item.candidate;
   return (
     <span className="library-tile-metadata">
@@ -58,7 +69,12 @@ function CandidateTileDetails({
       <small className="library-candidate-meta">
         {origin} · {width}×{height}
       </small>
-      <span className="library-candidate-status">Approval pending</span>
+      <span
+        className="library-candidate-status"
+        data-used={item.usedIn !== undefined && (imported || !item.waiting)}
+      >
+        {candidateStatus(item, imported)}
+      </span>
     </span>
   );
 }
@@ -199,7 +215,13 @@ function Tile({
   onOpen,
   fit,
   tileWidth,
-}: ShelfProps & { item: LibraryItem; fit?: number; tileWidth?: number }) {
+  imported = false,
+}: ShelfProps & {
+  item: LibraryItem;
+  fit?: number;
+  tileWidth?: number;
+  imported?: boolean;
+}) {
   const { candidate } = item;
   const { resultId, width, height } = candidate;
   const preview = useGalleryThumbnail(catalog, projectId, candidate);
@@ -288,7 +310,7 @@ function Tile({
       {issue !== undefined && (
         <span className="sr-only"> · Preview unavailable</span>
       )}
-      {!revision && <CandidateTileDetails item={item} />}
+      {!revision && <CandidateTileDetails item={item} imported={imported} />}
     </Button>
   );
 }
@@ -473,6 +495,11 @@ function shelfRows({
   });
 }
 
+function listCount({ items: { length }, name }: GalleryGroup) {
+  const plural = name.replace(/^Approved assets$/u, "approved Assets");
+  return `${length} ${length === 1 ? plural.replace(/s$/u, "") : plural}`;
+}
+
 export function GalleryShelf({
   group,
   sections,
@@ -502,10 +529,7 @@ export function GalleryShelf({
             <span className="sr-only">
               {group.name} <small>{group.items.length}</small>
             </span>
-            <span aria-hidden="true">
-              {group.items.length}{" "}
-              {group.name.replace(/^Approved assets$/u, "approved Assets")}
-            </span>
+            <span aria-hidden="true">{listCount(group)}</span>
           </h2>
           <small className="library-list-hint">
             {selected ? "1 selected · " : ""}↑ ↓ navigate
@@ -589,6 +613,7 @@ export function GalleryShelf({
                         item={item}
                         {...props}
                         layout="shelves"
+                        imported={group.id === "imported"}
                       />
                     ))}
                   </div>

@@ -3,9 +3,7 @@ import {
   paletteLockErrorSchema,
   paletteRemapErrors,
   paletteRemapErrorSchema,
-  savePaletteResultSchema,
 } from "@gameartcraft/contracts";
-import type { LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
@@ -26,13 +24,17 @@ import {
   offPalettePixels,
 } from "../../canvas/pixel-stats";
 import type { PixelStats } from "../../canvas/pixel-stats";
+import { selectTool } from "../../store/editor-store";
+import { savedPalette } from "./chosen-palette";
+import { useReportUnapplied } from "./draft-guard";
 import {
+  didSave,
   useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
 } from "./editor-current";
-import { dims, shortId, useEditorEnv } from "./editor-env";
+import { dims, useEditorEnv, useResultLabel } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus, TrueSizeImage } from "./editor-frame";
 import {
@@ -72,6 +74,11 @@ function remapMessage(error: unknown, fallback: string) {
     error instanceof ORPCError ? error.code : undefined
   );
   return code.success ? paletteRemapErrors[code.data].message : fallback;
+}
+
+/** Only another size helps: these pixels cannot be edited yet. */
+function needsSize(error: unknown) {
+  return error instanceof ORPCError && error.code === "PREPARATION_REQUIRED";
 }
 
 function count(value: number, noun: string) {
@@ -236,25 +243,6 @@ function usePaletteStats(
 
 const noPalette = "00000000-0000-0000-0000-000000000000";
 
-function paletteSnapshot(record: LibraryRecord | undefined) {
-  const local = record?.steps.find(
-    ({ local: step }) =>
-      step?.operation === "paletteRemap" || step?.operation === "paletteLock"
-  )?.local;
-  const parsed = savePaletteResultSchema.safeParse({
-    Ok: local?.parameters.palette,
-  });
-  if (!local || !parsed.success || !("Ok" in parsed.data)) {
-    return null;
-  }
-  return {
-    label:
-      local.operation === "paletteLock" ? "Saved Palette Lock" : "Saved remap",
-    locked: local.operation === "paletteLock",
-    palette: parsed.data.Ok,
-  };
-}
-
 function useAuditPalette(
   env: ReturnType<typeof useEditorEnv>,
   resultId: string,
@@ -269,7 +257,7 @@ function useAuditPalette(
       retry: false,
     })
   );
-  const snapshot = paletteSnapshot(record.data);
+  const snapshot = savedPalette(record.data);
   const available: readonly Palette[] = saved ?? [];
   const palette =
     paletteId === null
@@ -282,6 +270,7 @@ function usePaletteTool() {
   const env = useEditorEnv();
   const { editing, styles, assets, projectId } = env;
   const { result } = useEditorCurrent();
+  const resultLabel = useResultLabel(result);
   const cache = useQueryClient();
   const [paletteId, setPaletteId] = useToolSettings("palette");
   const draft = useCreateStore<PaletteDraft>({
@@ -397,6 +386,15 @@ function usePaletteTool() {
     palette?.colors,
     state.showPixels && !remapping
   );
+  const saveRemap = async () =>
+    remap?.changed === true &&
+    (await didSave(
+      async () =>
+        await applyRemap.mutateAsync({
+          remap: remapInput,
+          expectedSha256: remap.sha256,
+        })
+    ));
   return {
     env,
     result,
@@ -419,7 +417,7 @@ function usePaletteTool() {
     applyLock,
     applyRemap,
     pending: applyLock.saving,
-    resultLabel: shortId("C", result.resultId),
+    resultLabel,
     paletteName: palette?.name ?? "No palette",
     set: ({ paletteId: nextPaletteId, ...patch }: Partial<typeof state>) => {
       applyLock.reset();
@@ -446,13 +444,9 @@ function usePaletteTool() {
         applyLock.mutate({ ...remapInput, paletteId: palette.id });
       }
     },
+    saveRemap,
     handleSaveRemap: () => {
-      if (remap?.changed === true) {
-        applyRemap.mutate({
-          remap: remapInput,
-          expectedSha256: remap.sha256,
-        });
-      }
+      void saveRemap();
     },
   };
 }
@@ -579,7 +573,7 @@ function auditStatus(c: PaletteController): StageStatus {
   }
   const detail = state.lock
     ? "Palette Lock on · saving creates a new Candidate"
-    : "No draft · remap is an explicit local edit";
+    : "Remap changes colors only when you apply it";
   if (outside === undefined) {
     return {
       tone: "data",
@@ -620,9 +614,10 @@ function paletteStatus(c: PaletteController): StageStatus {
     return auditStatus(c);
   }
   if (preview.isError) {
+    const unprepared = needsSize(preview.error);
     return {
-      tone: "danger",
-      title: "Remap preview unavailable",
+      tone: unprepared ? "warning" : "danger",
+      title: unprepared ? "Set the size first" : "Remap preview unavailable",
       detail: remapMessage(preview.error, "Preview again to retry"),
     };
   }
@@ -732,8 +727,8 @@ function PaletteCheck({ c }: { c: PaletteController }) {
         label="Palette check"
         rows={[
           [
-            "Distinct opaque colors",
-            stats === undefined ? "—" : String(stats.opaqueColors.size),
+            "Visible colors",
+            stats === undefined ? "—" : String(stats.colors.size),
           ],
           [
             `Outside ${palette.name}`,
@@ -764,16 +759,60 @@ function PaletteCheck({ c }: { c: PaletteController }) {
           </Notice>
         ) : (
           <Notice tone="success" title="Palette match">
-            Every visible pixel already uses a {palette.name} color.
+            Every visible color is in {palette.name}.
           </Notice>
         ))}
     </>
   );
 }
 
-function AuditInspector({ c }: { c: PaletteController }) {
-  const { palettes, palette, pending, state, set, outside } = c;
+function NoSavedPalette() {
+  return (
+    <Notice tone="muted" title="No saved palette">
+      Save a palette in Art Direction to lock or remap colors.
+    </Notice>
+  );
+}
+
+function AuditActions({ c }: { c: PaletteController }) {
+  const { palette, pending, state, set, outside } = c;
   const missing = palette === undefined;
+  return (
+    <div className="editor-palette-actions">
+      <ActionButton
+        variant="secondary"
+        aria-pressed={state.showPixels}
+        disabled={outside === undefined || outside.length === 0}
+        onClick={c.handleShowPixels}
+      >
+        Show pixels
+      </ActionButton>
+      <ActionButton
+        disabled={
+          missing || pending || !c.current.isSuccess || outside?.length === 0
+        }
+        onClick={() => {
+          set({ view: "remap", showPixels: false });
+        }}
+      >
+        Preview remap
+      </ActionButton>
+      <ActionButton
+        variant="secondary"
+        disabled={!state.lock || missing || pending || !c.lockable}
+        onClick={c.handleSaveLock}
+      >
+        {c.applyLock.isPending ? "Saving…" : "Apply lock"}
+      </ActionButton>
+    </div>
+  );
+}
+
+function AuditInspector({ c }: { c: PaletteController }) {
+  const { onOpenPalettes } = useEditorEnv();
+  const { palettes, palette, pending, state, set } = c;
+  const missing = palette === undefined;
+  const none = missing && state.paletteId === null && palettes.isSuccess;
   return (
     <InspectorPanel title="Palette" badge="local · color audit">
       <PaletteSection c={c}>
@@ -786,13 +825,7 @@ function AuditInspector({ c }: { c: PaletteController }) {
         />
       </PaletteSection>
       <InspectorSection label="CHECK">
-        {missing && state.paletteId === null && palettes.isSuccess ? (
-          <Notice tone="warning" title="No saved palette">
-            Save a palette in Art Direction to lock or remap colors.
-          </Notice>
-        ) : (
-          <PaletteCheck c={c} />
-        )}
+        {none ? <NoSavedPalette /> : <PaletteCheck c={c} />}
         {c.snapshot && (
           <Hint>
             {c.snapshot.label} · {c.snapshot.palette.name}
@@ -806,38 +839,30 @@ function AuditInspector({ c }: { c: PaletteController }) {
         <SaveError c={c} />
       </InspectorSection>
       <InspectorActions>
-        <div className="editor-palette-actions">
-          <ActionButton
-            variant="secondary"
-            aria-pressed={state.showPixels}
-            disabled={outside === undefined || outside.length === 0}
-            onClick={c.handleShowPixels}
-          >
-            Show pixels
-          </ActionButton>
-          <ActionButton
-            disabled={missing || pending || !c.current.isSuccess}
-            onClick={() => {
-              set({ view: "remap", showPixels: false });
-            }}
-          >
-            Preview remap
-          </ActionButton>
-          <ActionButton
-            variant="secondary"
-            disabled={!state.lock || missing || pending || !c.lockable}
-            onClick={c.handleSaveLock}
-          >
-            {c.applyLock.isPending ? "Saving…" : "Apply lock"}
-          </ActionButton>
-        </div>
+        {none && onOpenPalettes ? (
+          <ActionButton onClick={onOpenPalettes}>Open palettes</ActionButton>
+        ) : (
+          <AuditActions c={c} />
+        )}
       </InspectorActions>
     </InspectorPanel>
   );
 }
 
 function ColorChanges({ c }: { c: PaletteController }) {
-  const { changes, remap } = c;
+  const { changes, remap, preview } = c;
+  if (preview.isError) {
+    const unprepared = needsSize(preview.error);
+    return (
+      <Notice
+        tone={unprepared ? "warning" : "danger"}
+        title={unprepared ? "Set the size first" : "Remap preview unavailable"}
+        role="alert"
+      >
+        {remapMessage(preview.error, "Could not preview the palette remap.")}
+      </Notice>
+    );
+  }
   if (remap === undefined || changes === null) {
     return <Hint>Calculating color changes…</Hint>;
   }
@@ -880,6 +905,7 @@ function RemapInspector({ c }: { c: PaletteController }) {
   const { remap, stale, preview, pending, applyRemap, set } = c;
   const ready = remap !== undefined;
   const off = ready ? remapOutside(c) : undefined;
+  const unprepared = preview.isError && needsSize(preview.error);
   return (
     <InspectorPanel title="Remap to palette" badge="local · preview">
       <PaletteSection c={c} />
@@ -907,7 +933,7 @@ function RemapInspector({ c }: { c: PaletteController }) {
         ) : (
           <SaveError c={c} />
         )}
-        {(preview.isError || stale) && (
+        {((preview.isError && !unprepared) || stale) && (
           <Button
             size="sm"
             variant="secondary"
@@ -931,12 +957,22 @@ function RemapInspector({ c }: { c: PaletteController }) {
         >
           Reset
         </ActionButton>
-        <ActionButton
-          disabled={remap?.changed !== true || pending}
-          onClick={c.handleSaveRemap}
-        >
-          {applyRemap.isPending ? "Applying remap…" : "Apply remap"}
-        </ActionButton>
+        {unprepared ? (
+          <ActionButton
+            onClick={() => {
+              c.env.store.setState((state) => selectTool(state, "grid"));
+            }}
+          >
+            Open Grid
+          </ActionButton>
+        ) : (
+          <ActionButton
+            disabled={remap?.changed !== true || pending}
+            onClick={c.handleSaveRemap}
+          >
+            {applyRemap.isPending ? "Applying remap…" : "Apply remap"}
+          </ActionButton>
+        )}
       </InspectorActions>
     </InspectorPanel>
   );
@@ -992,6 +1028,8 @@ function dockHint({ palette, remapping, outside }: PaletteController) {
 export function PaletteTool() {
   const c = usePaletteTool();
   const { remapping } = c;
+  const unapplied = remapping && c.remap?.changed === true;
+  useReportUnapplied("palette", unapplied);
   return (
     <EditorFrame
       tool="palette"
@@ -1008,6 +1046,16 @@ export function PaletteTool() {
           : undefined
       }
       actions={remapping ? <DraftActions c={c} /> : undefined}
+      pending={
+        unapplied
+          ? {
+              kind: "preview",
+              label: "a remap preview",
+              ready: !c.pending,
+              apply: c.saveRemap,
+            }
+          : undefined
+      }
       trueSize={trueSize(c)}
     />
   );

@@ -90,6 +90,8 @@ impl Fixture {
             result_id,
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             target_size: TargetSize {
                 width: 32,
                 height: 32,
@@ -136,6 +138,7 @@ impl Fixture {
                     ConfirmImportInput {
                         project_id: self.scope.project_id,
                         art_type: None,
+                        target_size: None,
                     },
                     self.root.path().join("input.png"),
                     Some(self.source.sha256.clone()),

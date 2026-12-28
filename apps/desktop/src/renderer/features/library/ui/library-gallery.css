@@ -229,6 +229,19 @@
   white-space: nowrap;
 }
 
+/* A view's name keeps its width and the search field gives way, so the
+   controls stay on one row. The count never widens the name. */
+.library-toolbar > div:first-child:not(:has(.library-detail-breadcrumb)) {
+  flex: none;
+  min-width: 132px;
+  margin-right: auto;
+}
+
+.library-toolbar > div:first-child:not(:has(.library-detail-breadcrumb)) > p {
+  width: 0;
+  min-width: 100%;
+}
+
 .library-toolbar h1 {
   color: var(--color-workbench-text);
   font-size: 24px;
@@ -246,8 +259,9 @@
 }
 
 .library-filter {
-  flex: 0 1 200px;
-  min-width: 140px;
+  flex: 1 1 168px;
+  min-width: 168px;
+  max-width: 200px;
   height: 36px;
   padding-inline: 10px;
   gap: 8px;
@@ -888,7 +902,7 @@
   line-height: 17px;
 }
 
-.library-candidate-status[data-approved="true"] {
+.library-candidate-status[data-used="true"] {
   color: var(--color-workbench-success);
 }
 
@@ -974,7 +988,9 @@
 .library-list-header,
 .library-list-row {
   display: grid;
-  grid-template-columns: 320px 110px 116px 95px minmax(0, 105px);
+  grid-template-columns:
+    minmax(160px, 320px) minmax(76px, 110px) minmax(96px, 116px)
+    minmax(76px, 95px) minmax(48px, 105px);
   gap: 10px;
   align-items: center;
   justify-content: start;
@@ -1112,9 +1128,11 @@
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 18px 20px 16px;
+  /* The scrollbar's own space completes the right margin. */
+  padding: 18px 9px 16px 20px;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-workbench-border) transparent;
 }
@@ -1214,12 +1232,29 @@
   background: var(--color-workbench-review);
 }
 
+.library-revision-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.library-revision-preview > section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.library-revision-status {
+  align-self: flex-start;
+}
+
 .library-inspector-preview {
   display: grid;
   position: relative;
   flex: none;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  width: 280px;
+  width: 100%;
   height: 184px;
   background: repeating-conic-gradient(
       var(--color-canvas-checker-dark-alt) 0% 25%,
@@ -1243,6 +1278,7 @@
   padding-inline: 12px;
   color: var(--color-workbench-muted-text);
   font-size: 12px;
+  text-align: center;
 }
 
 .library-inspector-stage {
@@ -1438,6 +1474,11 @@
   padding-bottom: 2px;
 }
 
+.library-inspector-details > .library-inspector-approval {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
 .library-inspector-details dl {
   display: flex;
   flex-direction: column;
@@ -1470,6 +1511,15 @@
   white-space: nowrap;
 }
 
+.library-inspector-details dl > [data-wrap="true"] {
+  align-items: baseline;
+}
+
+.library-inspector-details [data-wrap="true"] dd {
+  text-wrap: balance;
+  white-space: normal;
+}
+
 .library-inspector-details [data-mono="true"] dd {
   font-family: var(--font-mono);
 }
@@ -1480,6 +1530,43 @@
 
 .library-inspector-details [data-tone="success"] dd {
   color: var(--color-workbench-success);
+}
+
+.library-inspector-steps button {
+  justify-content: flex-start;
+  gap: 8px;
+  height: 34px;
+  padding-inline: 8px;
+  background: var(--color-workbench-strip);
+  border-radius: 5px;
+  font-weight: 400;
+}
+
+.library-inspector-steps img,
+.library-inspector-steps .library-inspector-thumb {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+}
+
+.library-inspector-steps img[data-pixel="true"] {
+  image-rendering: pixelated;
+}
+
+.library-inspector-steps button > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.library-inspector-steps button small {
+  color: var(--color-workbench-label-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .library-inspector-lineage {
@@ -1564,6 +1651,19 @@
   color: var(--color-workbench-muted-text);
   font-size: 13px;
   line-height: 18px;
+}
+
+.library-inspector-remove-first button {
+  display: inline;
+  height: auto;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.library-inspector-open-work > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .library-inspector-footer {
@@ -1807,19 +1907,65 @@
   font-weight: 400;
 }
 
-/* With the inspector open, narrow windows give the toolbar controls their
-   own row instead of clipping them. At 1150px and below the inspector
-   collapses, so the toolbar keeps one row. */
-@media (min-width: 1151px) and (max-width: 1280px) {
-  .library-workbench[data-inspector="true"]:not([data-layout="list"])
-    .library-toolbar {
-    flex-wrap: wrap;
+/* With the inspector open, the toolbar keeps one row, also for the longest
+   view name: first the search gives way, then the layout switch and Import
+   show only their icons. The names stay for screen readers. At 1150px and
+   below the inspector collapses. */
+@media (min-width: 1151px) and (max-width: 1480px) {
+  .library-workbench[data-inspector="true"] .library-filter {
+    flex-basis: 112px;
+    min-width: 96px;
+  }
+}
+
+@media (min-width: 1151px) and (max-width: 1400px) {
+  .library-workbench[data-inspector="true"] .library-toolbar {
+    gap: 8px;
   }
 
-  .library-workbench[data-inspector="true"]:not([data-layout="list"])
-    .library-toolbar
-    > div:first-child {
-    flex-basis: 100%;
+  .library-workbench[data-inspector="true"]
+    .library-layout
+    [data-slot="toggle-group-item"] {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+@media (min-width: 1151px) and (max-width: 1320px) {
+  .library-workbench[data-inspector="true"] .library-toolbar h1 {
+    font-size: 20px;
+  }
+
+  .library-workbench[data-inspector="true"] .library-toolbar > button {
+    gap: 0;
+    padding-inline: 10px;
+    font-size: 0;
+  }
+}
+
+@media (min-width: 1151px) and (max-width: 1200px) {
+  .library-workbench[data-inspector="true"] .library-toolbar {
+    gap: 6px;
+  }
+
+  .library-workbench[data-inspector="true"] .library-toolbar h1 {
+    font-size: 18px;
+  }
+
+  .library-workbench[data-inspector="true"] .library-filter {
+    flex-basis: 96px;
+  }
+}
+
+/* Without the inspector, small windows still need the names' space. */
+@media (max-width: 1150px) {
+  .library-toolbar {
+    gap: 8px;
+  }
+
+  .library-layout [data-slot="toggle-group-item"] {
+    font-size: 0;
+    gap: 0;
   }
 }
 

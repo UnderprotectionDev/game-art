@@ -13,6 +13,7 @@ const localWriteProcedures = new Set([
   "editing.applyPaletteLock",
   "editing.applyPaletteRemap",
   "editing.applyPixelGrid",
+  "editing.removeIntegerScale",
   "styles.savePalette",
 ]);
 

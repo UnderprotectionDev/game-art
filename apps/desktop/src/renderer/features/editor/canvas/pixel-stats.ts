@@ -14,6 +14,10 @@ export interface AlphaStats {
   opaque: number;
   partial: number;
   transparent: number;
+  /** Partial pixels that look soft; nearly clear or solid ones do not. */
+  soft: number;
+  /** Partial pixels that already look solid. */
+  nearlySolid: number;
   /** Visible-pixel counts per alpha band of 16 (0–15, 16–31, …, 240–255). */
   histogram: number[];
   /** Lowest and highest partial alpha, when any pixel is partial. */
@@ -28,6 +32,26 @@ export interface PixelStats extends AlphaStats {
   colors: ReadonlyMap<string, number>;
   /** The decoded straight RGBA the counts were read from. */
   pixels: StraightPixels;
+}
+
+/** The same visible image: fully transparent pixels match in any color. */
+export function samePixels(a: StraightPixels, b: StraightPixels) {
+  if (a.width !== b.width || a.height !== b.height) {
+    return false;
+  }
+  for (let offset = 0; offset < a.data.length; offset += 4) {
+    const alpha = a.data[offset + 3];
+    if (
+      alpha !== b.data[offset + 3] ||
+      (alpha > 0 &&
+        (a.data[offset] !== b.data[offset] ||
+          a.data[offset + 1] !== b.data[offset + 1] ||
+          a.data[offset + 2] !== b.data[offset + 2]))
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function rgbAt(data: Uint8ClampedArray, offset: number) {
@@ -82,6 +106,40 @@ function edgeOf(
   return bands.find(([, inside]) => inside)?.[0] ?? "interior";
 }
 
+/** The edge pixel closest to the middle: a partial pixel, else a visible one
+ * beside a clear one. */
+export function edgePixel({ alpha, width, height }: AlphaStats) {
+  let nearest: { x: number; y: number; distance: number } | undefined;
+  const scan = (isEdge: (index: number, x: number) => boolean) => {
+    for (const [index, value] of alpha.entries()) {
+      const x = index % width;
+      if (value === 0 || !isEdge(index, x)) {
+        continue;
+      }
+      const y = Math.floor(index / width);
+      const distance = Math.hypot(x - width / 2, y - height / 2);
+      if (nearest === undefined || distance < nearest.distance) {
+        nearest = { x, y, distance };
+      }
+    }
+  };
+  scan((index) => alpha[index] !== 255);
+  if (nearest === undefined) {
+    scan(
+      (index, x) =>
+        (x > 0 && alpha[index - 1] === 0) ||
+        (x < width - 1 && alpha[index + 1] === 0) ||
+        alpha[index - width] === 0 ||
+        alpha[index + width] === 0
+    );
+  }
+  return nearest && { x: nearest.x, y: nearest.y };
+}
+
+/** Alpha from here up looks solid, and down to the lower bound looks clear. */
+const solidAlpha = 250;
+const clearAlpha = 5;
+
 export function alphaStats({
   width,
   height,
@@ -92,6 +150,8 @@ export function alphaStats({
   const partialBounds = { left: width, top: height, right: -1, bottom: -1 };
   let opaque = 0;
   let partial = 0;
+  let soft = 0;
+  let nearlySolid = 0;
   let low = 255;
   let high = 0;
   for (let index = 0; index < width * height; index += 1) {
@@ -107,6 +167,10 @@ export function alphaStats({
       opaque += 1;
     } else {
       partial += 1;
+      if (a > clearAlpha && a < solidAlpha) {
+        soft += 1;
+      }
+      nearlySolid += a >= solidAlpha ? 1 : 0;
       low = Math.min(low, a);
       high = Math.max(high, a);
       const x = index % width;
@@ -122,6 +186,8 @@ export function alphaStats({
     height,
     opaque,
     partial,
+    soft,
+    nearlySolid,
     transparent: width * height - opaque - partial,
     histogram,
     partialRange: partial > 0 ? [low, high] : undefined,
@@ -142,6 +208,23 @@ export function pixelStats(pixels: StraightPixels): PixelStats {
     },
     pixels,
   };
+}
+
+/** Size of the area that holds every visible pixel. */
+export function visibleSize({ alpha, width, height }: AlphaStats) {
+  let [left, top, right, bottom] = [width, height, -1, -1];
+  for (let index = 0; index < alpha.length; index += 1) {
+    if (alpha[index] !== 0) {
+      const x = index % width;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, Math.floor(index / width));
+      bottom = Math.floor(index / width);
+    }
+  }
+  return right === -1
+    ? undefined
+    : { width: right - left + 1, height: bottom - top + 1 };
 }
 
 /** Whether a chroma-key sample still matches an opaque border pixel. */
@@ -173,36 +256,29 @@ export function matchesOpaqueBorder(
   return false;
 }
 
-// The display histogram groups 16 levels together. Index exact levels only
-// when a cutoff is queried, and reuse them for this decoded snapshot.
-const countsByAlpha = new WeakMap<Uint8Array, Uint32Array>();
-
-/** Pixels a threshold would clear: visible but below the cutoff. */
-export function clearedBelow(stats: PixelStats, cutoff: number) {
-  const { alpha } = stats;
-  let counts = countsByAlpha.get(alpha);
-  if (counts === undefined) {
-    counts = new Uint32Array(256);
-    // oxlint-disable-next-line typescript/prefer-for-of -- Indexed access cut first-use time on a 1024² alpha buffer from 2.8 ms to 1 ms.
-    for (let index = 0; index < alpha.length; index += 1) {
-      counts[alpha[index]] += 1;
-    }
-    countsByAlpha.set(alpha, counts);
+/** Alpha differences between an image and its preview; null when their sizes
+ * differ. `total` counts every byte that changes, the others only what looks
+ * different. */
+export function alphaChanges(before: AlphaStats, after: AlphaStats) {
+  if (before.width !== after.width || before.height !== after.height) {
+    return null;
   }
-  let count = 0;
-  let low = 255;
-  let high = 0;
-  for (let a = 1; a < counts.length && a < cutoff; a += 1) {
-    if (counts[a] > 0) {
-      count += counts[a];
-      low = Math.min(low, a);
-      high = a;
+  const changes = { cleared: 0, solid: 0, restored: 0, total: 0 };
+  for (const [index, from] of before.alpha.entries()) {
+    const to = after.alpha[index];
+    if (from === to) {
+      continue;
+    }
+    changes.total += 1;
+    if (to === 0) {
+      changes.cleared += from > clearAlpha ? 1 : 0;
+    } else if (from === 0) {
+      changes.restored += 1;
+    } else {
+      changes.solid += from < solidAlpha ? 1 : 0;
     }
   }
-  return {
-    count,
-    range: count > 0 ? ([low, high] as const) : undefined,
-  };
+  return changes;
 }
 
 /** Distinct visible colors outside a palette, without building detail rows. */

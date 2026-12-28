@@ -17,6 +17,12 @@ Kullanıcı silgiyle kalıntıları temizler ve adımlarını geri alabilir.
 
 Silgi ve geri alma açık düzenleme üzerinde çalışır. Kaynak ve onaylı revizyon korunur.
 
+Grid → Integer Scale → Alpha zinciri hazırlanmış bir silgi girdisidir. Silgi, Alpha sonucu olan PNG'yi büyütülmüş ölçüsünde açar. Tamamlanmamış Target Size hazırlığı için mevcut uygunluk kuralı geçerlidir. Hedef boyutu hazırlanmamış sağlam bir görsel hasarlı sayılmaz: Silgi **Set the size first** der ve **Open Grid** sunar (`PREPARATION_REQUIRED`).
+
+Fırça ölçüsü sprite pikselidir. Integer Scale sonrasında fırça katsayı kadar büyür ve blok sınırlarına oturur; bir sprite pikseli kısmen silinmez. 128 pikselden büyük görselde en küçük fırça uzun kenarın yaklaşık 1/256'sıdır.
+
+Açık silgi taslağında Undo ve Redo (⌘Z, ⇧⌘Z) önce hareketleri, taslak yokken kayıtlı adımları gezer. Metin alanı odaktayken kısayol alana aittir.
+
 ## Testing Decisions
 
 Aynı kenar pikseli silmeden önce, silme sonrasında ve geri alındığında incelenir. İş günlüğünde AI gönderimi aranır.

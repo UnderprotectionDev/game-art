@@ -156,7 +156,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     };
     await openRevisionVariant();
     const variant = active(page);
-    await expect(variant.getByLabel("Local seed")).toHaveCount(0);
+    await expect(variant.getByLabel("Variation seed")).toHaveCount(0);
     // Each mapping starts from a color picked on the potion: the cork at
     // (0, 0), the half-transparent liquid at (1, 1) and the bright liquid at
     // (2, 1).
@@ -315,9 +315,9 @@ test("offline color mapping updates all matches and approves a separate Asset", 
     const save = again.getByRole("button", {
       name: "Save as variant Candidate",
     });
-    await again.getByLabel("Local seed").fill("18446744073709551616");
+    await again.getByLabel("Variation seed").fill("18446744073709551616");
     await expect(save).toBeDisabled();
-    await again.getByLabel("Local seed").fill("18446744073709551615");
+    await again.getByLabel("Variation seed").fill("18446744073709551615");
     await expect(
       again.getByText("3 matching pixels · 3 recolored")
     ).toBeVisible();

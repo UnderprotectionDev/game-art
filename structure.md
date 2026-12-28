@@ -114,6 +114,7 @@
 │   │   │   │   │   └── vfx/
 │   │   │   │   │       └── ui/
 │   │   │   │   │           └── components/
+│   │   │   │   ├── shared/
 │   │   │   │   ├── ipc/
 │   │   │   │   ├── index.html
 │   │   │   │   └── main.tsx

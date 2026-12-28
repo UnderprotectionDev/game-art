@@ -79,6 +79,8 @@ fn library_origin_survives_target_size_preparation_and_approval() {
         palette_id: None,
         alpha_threshold: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
     };
     let preview = editing::preview_pixel_grid(&projects, grid).unwrap();
     let direct = approve(

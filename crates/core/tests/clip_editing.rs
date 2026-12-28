@@ -985,6 +985,8 @@ fn a_library_search_finds_the_character_by_the_names_of_its_clips() {
         &studio.projects,
         ApplyPixelGridInput {
             project_id,
+            colors: None,
+            trim: false,
             result_id: knight.result_id,
             target_size: TargetSize {
                 width: 64,

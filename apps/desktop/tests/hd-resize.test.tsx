@@ -74,7 +74,9 @@ describe("HD delivery controls", () => {
         editing: createTanstackQueryUtils({ applyHdResize }),
         onPrepared,
       });
-      return <HdResizeControls resize={resize} locked={false} />;
+      return (
+        <HdResizeControls resize={resize} png={undefined} locked={false} />
+      );
     }
     const user = userEvent.setup();
     render(
@@ -135,7 +137,9 @@ describe("HD delivery controls", () => {
         initialTarget: { width: 5792, height: 2896 },
         editing: createTanstackQueryUtils({ applyHdResize }),
       });
-      return <HdResizeControls resize={resize} locked={false} />;
+      return (
+        <HdResizeControls resize={resize} png={undefined} locked={false} />
+      );
     }
     const user = userEvent.setup();
     render(

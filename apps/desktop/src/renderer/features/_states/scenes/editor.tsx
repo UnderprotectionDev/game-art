@@ -87,7 +87,7 @@ function Editor({
         input={input}
         identity={{
           breadcrumb: `Library › ${hd ? "Cliffside castle key art" : "Knight hero idle"} › Candidate`,
-          title: `Edit ${label}`,
+          title: hd ? "Edit Cliffside castle key art" : "Edit Knight hero idle",
           subtitle: hd ? "HD Candidate" : "Imported Candidate",
           inputLabel: label,
           kind: "candidate",
@@ -96,8 +96,9 @@ function Editor({
         target={hd ? undefined : { width: 32, height: 32 }}
         initialTool={tool}
         onBack={staticAction}
-        renderApproval={(result, png) => (
+        renderApproval={(result, png, _origin, options) => (
           <CandidateApproval
+            {...options}
             assets={orpc.assets}
             projects={orpc.projects}
             catalog={orpc.library}
@@ -206,7 +207,6 @@ export const editorScene: Scene = {
       "alpha",
       false,
       async (root) => {
-        await click(root, "button", "Set threshold");
         await fill(root, "Alpha cutoff (0–255)", "200");
       }
     ),

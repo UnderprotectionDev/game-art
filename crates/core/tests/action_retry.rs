@@ -55,6 +55,7 @@ impl Fixture {
             ConfirmImportInput {
                 project_id: self.project_id,
                 art_type,
+                target_size: None,
             },
             self.png.clone(),
             None,
@@ -163,6 +164,8 @@ fn retries_each_image_operation_and_rejects_a_changed_recipe() {
                 result_id,
                 sampling: None,
                 guide_revision_id: None,
+                colors: None,
+                trim: false,
                 target_size: TargetSize {
                     width: if changed { 16 } else { 32 },
                     height: 32,

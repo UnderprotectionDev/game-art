@@ -655,6 +655,8 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
         editing::ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: result.candidate.result_id,
             target_size: gameartcraft_core::generation::TargetSize {
@@ -800,6 +802,8 @@ fn a_grid_step_after_a_palette_step_still_corrects_the_approved_revision() {
     let corrected = editing::apply_pixel_grid(
         &projects,
         editing::ApplyPixelGridInput {
+            colors: None,
+            trim: false,
             sampling: None,
             guide_revision_id: None,
             project_id: project.id,

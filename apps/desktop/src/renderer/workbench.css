@@ -9,6 +9,43 @@ body,
 [hidden] {
   display: none !important;
 }
+/* A drag that misses the canvas must not paint the panels blue. Fields,
+   values, paths and messages stay selectable. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(
+  input,
+  textarea,
+  pre,
+  code,
+  dd,
+  [role="alert"],
+  .wrap-anywhere,
+  .record-prompt
+) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+img {
+  -webkit-user-drag: none;
+}
+.app-failed {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: start;
+  gap: 12px;
+  padding: 32px;
+  background: var(--color-workbench-background);
+  color: var(--color-workbench-text);
+}
+.app-failed h1 {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+}
 .app-root {
   /* Holds screen reader labels inside scrolled panels, so they never make the
      page itself taller than the window. */
@@ -466,7 +503,9 @@ p.project-ownership-notice {
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  padding: 54px max(24px, calc((100% - 1160px) / 2)) 50px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 48px max(24px, calc((100% - 1160px) / 2)) 32px;
   background: var(--color-workbench-background)
     url("./assets/import-photo-tools.png") center 22px / min(1100px, 85%) auto
     no-repeat;
@@ -503,14 +542,17 @@ p.project-ownership-notice {
   font-size: 13px;
   flex-shrink: 0;
 }
+/* The print takes the height the title and the settings leave, so a long name
+ * shrinks the image instead of pushing the settings off the screen. */
 .import-print-stage {
   position: relative;
+  flex: 1 0 0;
   width: 100%;
-  margin-top: 80px;
+  margin-top: 56px;
   display: flex;
   justify-content: center;
-  min-height: 420px;
-  padding-top: 15px;
+  min-height: 270px;
+  padding: 15px 0 24px;
 }
 .import-hanging-rail {
   position: absolute;
@@ -521,8 +563,10 @@ p.project-ownership-notice {
   box-shadow: 0 1px 0 var(--color-pixel-edge);
 }
 .import-print {
+  display: flex;
+  flex-direction: column;
   width: min(372px, 100%);
-  height: fit-content;
+  max-height: 560px;
   position: relative;
   border-radius: 3px;
   padding: 14px 14px 16px;
@@ -557,7 +601,8 @@ p.project-ownership-notice {
   border-block: 1px solid var(--color-pixel-edge);
 }
 .import-print-image {
-  height: 276px;
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   place-items: center;
   background: var(--color-workbench-checker-light);
@@ -583,8 +628,11 @@ p.project-ownership-notice {
   color: var(--color-workbench-nav-ink-muted);
 }
 .import-print figcaption strong {
-  display: block;
+  display: -webkit-box;
+  overflow: hidden;
   padding-right: 32px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .import-print figcaption p {
   overflow: hidden;
@@ -618,6 +666,8 @@ p.project-ownership-notice {
     0 16px 36px var(--color-workbench-drop-shadow-strong);
 }
 .import-mode {
+  /* Stays in place when Custom adds a second row beside it. */
+  align-self: start;
   width: 220px;
   flex: 0 0 220px;
   display: flex;
@@ -639,14 +689,38 @@ p.project-ownership-notice {
   min-width: 0;
   font-family: var(--font-mono);
 }
+.import-sprite-size {
+  width: auto;
+  flex: 0 1 auto;
+}
 .import-control-note {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 0 100%;
+  margin-top: -8px;
   font-size: 13px;
   line-height: 1.45;
-}
-.import-control-note p {
   color: var(--color-workbench-muted-text);
+}
+.import-control-note[data-tone="error"] {
+  color: var(--color-workbench-danger-light);
+}
+.import-existing {
+  align-items: center;
+}
+.import-existing h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.import-existing p {
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.import-open-existing {
+  max-width: 320px;
+}
+.import-open-existing > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .import-actions {
   display: flex;
@@ -723,10 +797,6 @@ p.project-ownership-notice {
   .import-scene {
     background-position: center 64px;
   }
-  .import-print-stage {
-    min-height: 395px;
-    margin-top: 62px;
-  }
 }
 @media (max-width: 850px) {
   .project-launcher {
@@ -758,13 +828,9 @@ p.project-ownership-notice {
   }
   .import-print-stage {
     margin-top: 52px;
-    min-height: 380px;
   }
   .import-print {
     width: 310px;
-  }
-  .import-print-image {
-    height: 238px;
   }
 }
 
@@ -790,16 +856,7 @@ body,
   padding-block: 5px;
   line-height: 15px;
 }
-.import-print-stage {
-  min-height: 452px;
-}
-@media (max-width: 1100px) {
-  .import-print-stage {
-    min-height: 395px;
-  }
-}
-/* Short windows (1100 × 760 and below) give the print the leftover height
- * so the control plate never falls under the status bar. */
+/* Short windows spend less on margins, so the print keeps its height. */
 @media (max-width: 850px), (max-height: 820px) {
   .import-scene {
     padding: 24px 24px 20px;
@@ -810,16 +867,12 @@ body,
     font-size: 30px;
   }
   .import-print-stage {
-    min-height: 0;
+    min-height: 230px;
     margin-top: 28px;
-    padding-bottom: 24px;
   }
   .import-print {
     width: min(300px, 100%);
     padding: 10px;
-  }
-  .import-print-image {
-    height: clamp(140px, 29vh, 220px);
   }
   .import-control-plate {
     gap: 10px 16px;
@@ -831,11 +884,14 @@ body,
   .import-size {
     flex: 0 1 210px;
   }
+  .import-sprite-size {
+    flex-basis: auto;
+  }
   .import-actions {
     gap: 8px;
   }
   .import-control-note {
-    min-width: 170px;
+    margin-top: 0;
   }
 }
 

@@ -33,6 +33,8 @@ async function openGrid(session: Awaited<ReturnType<typeof launchApp>>) {
   await tab("Library").click();
   await pickPath(fixture);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
+  // This enlarged sprite is offered at its own size; keep its Source pixels.
+  await page.getByRole("button", { name: "Source size" }).press("Enter");
   await activate(page.getByRole("button", { name: "Import and edit" }));
   const editor = page.getByRole("region", { name: "Image editor" });
   const active = editor.locator(".editor-tool-mount:not([hidden])");
@@ -104,11 +106,8 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
       "true"
     );
     await tool("Scale");
-    // Scale waits for the pixels that this Grid save makes.
-    await expect(
-      active.getByRole("button", { name: "Open Grid" })
-    ).toBeVisible();
-    await expect(scale).toHaveCount(0);
+    // Scale waits, so it cannot start from the image Grid is replacing.
+    await expect(scale).toBeDisabled();
     expect(
       await page.locator("html").getAttribute("data-scale-saves")
     ).toBeNull();
@@ -122,11 +121,11 @@ test("a held Grid save blocks Scale and approval until the saved Grid becomes th
     await page.evaluate(() =>
       window.dispatchEvent(new Event("test:release-grid"))
     );
-    await expect(active.getByLabel("Lineage")).toContainText("grid 32×32");
+    await expect(active.getByLabel("Lineage")).toContainText("Grid 32×32");
     const grid = await editor.getAttribute("data-result-id");
     await scale.click();
     await expect(active.getByLabel("Lineage")).toContainText(
-      "2× scale · saved"
+      "Scale 2× · saved"
     );
     const scaled = await editor.getAttribute("data-result-id");
     expect(source).toBeTruthy();
@@ -192,7 +191,7 @@ test("editing a Grid palette refreshes the visible preview and saves those pixel
     await session.capture("updated-grid-preview");
     await apply.click();
     await expect(active.getByLabel("Lineage")).toContainText(
-      "grid 32×32 · saved"
+      /Grid 32×32 (?:· .*)?· saved/u
     );
     const savedId = await editor.getAttribute("data-result-id");
     const saved = PNG.sync.read(

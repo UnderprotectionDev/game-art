@@ -26,6 +26,30 @@ pub struct LibraryRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hd_delivery: Option<RecordHdDelivery>,
     pub has_scale_input: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_input: Option<RecordScaleInput>,
+    /// Present while approval would refuse this result as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_preparation: Option<PendingPreparation>,
+}
+
+/// The pixel input and applied factor resolved by the same rules as Scale.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordScaleInput {
+    pub base: ResultMetadata,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_factor: Option<u32>,
+}
+
+/// The size step a result still needs before approval.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PendingPreparation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_size: Option<TargetSize>,
+    /// HD results are resized for delivery instead of sampled on a grid.
+    pub hd: bool,
 }
 
 pub(crate) struct RecordOriginStep {
@@ -74,6 +98,9 @@ pub struct RecordStep {
     pub correction_parent: Option<RevisionReference>,
     pub target_size: Option<TargetSize>,
     pub local: Option<RecordLocal>,
+    /// The imported file's name, on import steps that saved one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]

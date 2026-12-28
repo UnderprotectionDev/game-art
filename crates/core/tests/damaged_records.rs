@@ -90,6 +90,8 @@ fn grid_request(project_id: Uuid, result_id: Uuid, size: u32) -> ApplyPixelGridI
     ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id,
         result_id,
         target_size: TargetSize {

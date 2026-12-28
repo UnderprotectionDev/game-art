@@ -25,6 +25,8 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -143,6 +145,8 @@ fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() 
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -229,6 +233,8 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -287,6 +293,8 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: approved.revision.result_id,
             manual_grid: recipe.manual_grid,
@@ -354,6 +362,8 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -637,6 +647,8 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
     let request = |result_id| ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id,
         target_size: TargetSize {
@@ -848,6 +860,8 @@ fn tags_are_saved_with_a_new_asset_and_left_alone_by_a_correction() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: first.revision.result_id,
             target_size: TargetSize {

@@ -146,7 +146,10 @@ export function useQuickExport({
   };
 }
 
-type ButtonProps = Pick<ComponentProps<typeof Button>, "size" | "children"> & {
+type ButtonProps = Pick<
+  ComponentProps<typeof Button>,
+  "size" | "children" | "className"
+> & {
   quick: ReturnType<typeof useQuickExport>;
   entry: RevisionEntry;
 };

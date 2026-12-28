@@ -58,6 +58,8 @@ pub enum PaletteRemapError {
     PaletteUnavailable,
     #[error("The saved candidate is unavailable")]
     ArtifactUnavailable,
+    #[error("The saved candidate requires target-size preparation")]
+    PreparationRequired,
     #[error("Image and palette combination exceeds processing budget")]
     ProcessingLimit,
     #[error("Could not save the remap result")]
@@ -130,7 +132,8 @@ impl PaletteRemapOperation {
             self.input.result_id,
             cancellation,
         )
-        .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
+        .map_err(|_| PaletteRemapError::ArtifactUnavailable)?
+        .ok_or(PaletteRemapError::PreparationRequired)?;
         let decoder = project_files::verified_candidate_decoder(&source, &original)
             .map_err(|_| PaletteRemapError::ArtifactUnavailable)?;
         let (after, changed) = lock_png_with_changes(decoder, &palette, cancellation)?;

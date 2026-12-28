@@ -213,6 +213,7 @@ fn run(case: &Case, folder: &Path) -> Result<(), Box<dyn Error>> {
                         color: [0, 255, 0],
                         tolerance: 0,
                         remove_pieces: false,
+                        remove_enclosed: false,
                     },
                     AlphaProfile::SingleObject,
                 )

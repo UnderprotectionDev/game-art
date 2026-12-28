@@ -2,7 +2,10 @@
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
-    editing::{self, ApplyPixelGridInput, GridFit, PixelGridError},
+    editing::{
+        self, ApplyPixelGridInput, GridColors, GridFit, GridSamplingMethod, GridTrim,
+        PixelGridError,
+    },
     exports::{self, WritePngInput},
     generation::TargetSize,
     projects::Projects,
@@ -31,6 +34,8 @@ fn soft_32_pixel_grid_is_corrected_from_the_immutable_source() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -79,6 +84,8 @@ fn an_explicit_approved_guide_is_pinned_and_used_only_with_supported_edges() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: Some(guide.result_id),
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: guide.result_id,
         target_size,
@@ -116,6 +123,8 @@ fn an_explicit_approved_guide_is_pinned_and_used_only_with_supported_edges() {
     let source = assets::import_png(&projects, scope, &output).unwrap();
     let guided = ApplyPixelGridInput {
         guide_revision_id: Some(approved.revision_id),
+        colors: None,
+        trim: false,
         result_id: source.result_id,
         ..input
     };
@@ -181,6 +190,8 @@ fn uncertain_source_can_be_adjusted_and_exported_at_exact_grid_sizes() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -354,6 +365,8 @@ fn grid_preparation_optionally_applies_saved_palette_and_alpha_threshold() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -426,6 +439,25 @@ fn roundtrips_shared_pixel_grid_contract() {
         serde_json::to_value(Ok::<_, PixelGridError>(preview)).unwrap(),
         json!({"Ok": fixture["previewMetadata"]})
     );
+    let colored: ApplyPixelGridInput =
+        serde_json::from_value(fixture["coloredInput"].clone()).unwrap();
+    assert_eq!(
+        serde_json::to_value(colored).unwrap(),
+        fixture["coloredInput"]
+    );
+    for sampling in fixture["samplingReports"].as_array().unwrap() {
+        let mut reported = fixture["previewMetadata"].clone();
+        reported["sampling"] = sampling.clone();
+        for colors in [json!(16), json!(24), json!(32), json!(48), json!("all")] {
+            reported["settings"]["colors"] = colors;
+            reported["settings"]["trim"] = json!(true);
+            let preview: GridPreviewMetadata = serde_json::from_value(reported.clone()).unwrap();
+            assert_eq!(serde_json::to_value(preview).unwrap(), reported);
+        }
+    }
+    let mut unsupported = fixture["coloredInput"].clone();
+    unsupported["colors"] = json!(20);
+    assert!(serde_json::from_value::<ApplyPixelGridInput>(unsupported).is_err());
     let mut prepared = fixture["previewMetadata"].clone();
     prepared["preparationInput"] = fixture["result"]["candidate"].clone();
     let preview: GridPreviewMetadata = serde_json::from_value(prepared.clone()).unwrap();
@@ -490,6 +522,8 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -509,6 +543,114 @@ fn crop_warning_considers_the_original_visible_silhouette_not_only_sampled_cente
     )
     .unwrap();
     assert!(result.settings.silhouette_cropped);
+}
+
+#[test]
+fn crop_warning_uses_the_sprite_alpha_cutoff() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let path = root.path().join("source.png");
+    RgbaImage::from_fn(32, 16, |x, y| match (x, y) {
+        (0, 0) => Rgba([230, 50, 20, 127]),
+        (16, 8) => Rgba([230, 50, 20, 255]),
+        _ => Rgba([0; 4]),
+    })
+    .save(&path)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Grid").unwrap().id;
+    let source = assets::import_png(&projects, ProjectAssetsInput { project_id }, &path).unwrap();
+    let input = ApplyPixelGridInput {
+        sampling: Some(editing::GridSampling::Area),
+        guide_revision_id: None,
+        colors: None,
+        trim: false,
+        project_id,
+        result_id: source.result_id,
+        target_size: TargetSize {
+            width: 16,
+            height: 16,
+        },
+        manual_grid: None,
+        fit: GridFit::Crop,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    for (alpha_threshold, cropped) in [(None, false), (Some(127), true)] {
+        let preview = editing::preview_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                alpha_threshold,
+                ..input
+            },
+        )
+        .unwrap();
+        assert_eq!(preview.metadata.settings.silhouette_cropped, cropped);
+    }
+}
+
+#[test]
+fn gridless_shrinking_preserves_a_thin_source_outline_and_an_interior_highlight() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Grid").unwrap().id;
+    let outline = Rgba([20, 15, 25, 255]);
+    let body = Rgba([200, 104, 52, 255]);
+    let highlight = Rgba([255, 244, 187, 255]);
+    let external = root.path().join("outline.png");
+    for outlined in [false, true] {
+        RgbaImage::from_fn(96, 96, |x, y| {
+            if !(18..78).contains(&x) || !(18..78).contains(&y) {
+                Rgba([0; 4])
+            } else if (42..48).contains(&x) && (42..48).contains(&y) {
+                highlight
+            } else if (60..66).contains(&x) && (42..48).contains(&y)
+                || outlined && (x == 18 || x == 77 || y == 18 || y == 77)
+            {
+                outline
+            } else {
+                body
+            }
+        })
+        .save(&external)
+        .unwrap();
+        let source =
+            assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+        let input = ApplyPixelGridInput {
+            project_id,
+            result_id: source.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            guide_revision_id: None,
+            sampling: Some(editing::GridSampling::Area),
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+            colors: Some(GridColors::Limit(16)),
+            trim: false,
+        };
+        let preview = editing::preview_pixel_grid(&projects, input).unwrap();
+        let repeated = editing::preview_pixel_grid(&projects, input).unwrap();
+        assert_eq!(preview.target_png, repeated.target_png);
+        let result = image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .into_rgba8();
+        for (x, y, pixel) in result.enumerate_pixels() {
+            let visible = (3..=12).contains(&x) && (3..=12).contains(&y);
+            assert_eq!(pixel[3], if visible { 255 } else { 0 });
+            if visible && [x, y].into_iter().any(|edge| edge == 3 || edge == 12) {
+                assert_eq!(*pixel, if outlined { outline } else { body });
+            }
+        }
+        assert_eq!(*result.get_pixel(7, 7), highlight);
+        assert_eq!(*result.get_pixel(4, 4), body);
+    }
 }
 
 #[test]
@@ -532,6 +674,8 @@ fn uncertain_area_sampling_sharpens_within_each_cells_visible_colors() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -583,7 +727,7 @@ fn uncertain_area_sampling_sharpens_within_each_cells_visible_colors() {
     let record: serde_json::Value =
         serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
             .unwrap();
-    assert_eq!(record["local"]["algorithmVersion"], "4");
+    assert_eq!(record["local"]["algorithmVersion"], "7");
 }
 
 #[test]
@@ -607,6 +751,8 @@ fn legacy_grid_records_reopen_and_an_untouched_revision_keeps_its_png_and_versio
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -746,6 +892,8 @@ fn uncertain_area_sampling_keeps_sixteen_bit_color_with_binary_alpha() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -823,6 +971,8 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source_id,
             target_size: TargetSize {
@@ -864,6 +1014,8 @@ fn grid_can_be_applied_to_a_saved_generation_source_without_using_a_provider() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source_id,
             target_size: TargetSize {
@@ -935,6 +1087,8 @@ fn hd_generation_source_is_not_grid_corrected() {
             ApplyPixelGridInput {
                 sampling: None,
                 guide_revision_id: None,
+                colors: None,
+                trim: false,
                 project_id: project.id,
                 result_id: source_id,
                 target_size: TargetSize {
@@ -956,6 +1110,8 @@ fn hd_generation_source_is_not_grid_corrected() {
             ApplyPixelGridInput {
                 sampling: None,
                 guide_revision_id: None,
+                colors: None,
+                trim: false,
                 project_id: project.id,
                 result_id: source_id,
                 target_size: TargetSize {
@@ -1028,6 +1184,8 @@ fn archived_real_candidates_are_prepared_locally_at_exact_target_sizes() {
             let input = ApplyPixelGridInput {
                 sampling: None,
                 guide_revision_id: None,
+                colors: None,
+                trim: false,
                 project_id: project.id,
                 result_id: source.result_id,
                 target_size: TargetSize {
@@ -1096,6 +1254,8 @@ fn trusted_grid_noninteger_fit_uses_only_cell_colors() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -1157,6 +1317,8 @@ fn reopen_leaves_out_grid_pitch_larger_than_original_source() {
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -1233,6 +1395,8 @@ fn fractional_manual_grid_samples_shifted_cells_and_reopens() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -1311,6 +1475,8 @@ fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: locked.result_id,
         target_size: TargetSize {
@@ -1437,6 +1603,8 @@ fn palette_prepared_ai_candidate_retains_selected_result_lineage_and_raw_source(
     let input = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: selected_id,
         target_size: TargetSize {
@@ -1537,6 +1705,138 @@ fn editing_source_preview_preserves_every_pixel_beyond_thumbnail_size() {
     let decoded = image::load_from_memory(&preview).unwrap().into_rgba8();
     assert_eq!(decoded.dimensions(), (320, 96));
     assert!(decoded == image);
+}
+
+#[test]
+fn flat_art_without_square_pixels_has_no_grid() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("house.png");
+    // The few straight edges line up with a different pitch on each axis.
+    RgbaImage::from_fn(512, 512, |x, y| {
+        let within =
+            |left, right, top, bottom| (left..=right).contains(&x) && (top..=bottom).contains(&y);
+        let slope = x.abs_diff(256) * 150 / 166;
+        if within(150, 200, 280, 330) || within(312, 362, 280, 330) {
+            Rgba([130, 200, 230, 255])
+        } else if within(226, 286, 340, 440) {
+            Rgba([90, 60, 40, 255])
+        } else if within(120, 392, 241, 440) {
+            Rgba([200, 170, 120, 255])
+        } else if within(90, 422, 90, 240) && y >= 90 + slope {
+            Rgba([170, 60, 50, 255])
+        } else {
+            Rgba([0, 0, 0, 0])
+        }
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Grid").unwrap();
+    let source = assets::import_png(
+        &projects,
+        ProjectAssetsInput {
+            project_id: project.id,
+        },
+        &external,
+    )
+    .unwrap();
+    let inspection = editing::inspect_pixel_grid(
+        &projects,
+        ImportedSourceInput {
+            project_id: project.id,
+            result_id: source.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(inspection.detected_grid, None);
+}
+
+/// A 16 × 16 heart in few colors, as (x, y) in sprite pixels.
+fn heart(x: u32, y: u32) -> Rgba<u8> {
+    const ROWS: [&str; 16] = [
+        "................",
+        "..KKK....KKK....",
+        ".KRRRK..KRRRK...",
+        "KRWWRRKKRRRRRK..",
+        "KRWRRRRRRRRRRK..",
+        "KRRRRRRRRRRRDK..",
+        "KRRRRRRRRRRRDK..",
+        ".KRRRRRRRRRDK...",
+        "..KRRRRRRRDK....",
+        "...KRRRRRDK.....",
+        "....KRRRDK......",
+        ".....KRDK.......",
+        "......KK........",
+        "................",
+        "................",
+        "................",
+    ];
+    match ROWS[y as usize].as_bytes()[x as usize] {
+        b'K' => Rgba([40, 20, 40, 255]),
+        b'R' => Rgba([220, 40, 60, 255]),
+        b'W' => Rgba([255, 220, 225, 255]),
+        b'D' => Rgba([150, 20, 50, 255]),
+        _ => Rgba([255; 4]),
+    }
+}
+
+fn detected_cells(image: &RgbaImage) -> Option<(u32, u32)> {
+    let scene = Uncertain::new(image, 64, 64);
+    editing::inspect_pixel_grid(
+        &scene.projects,
+        assets::ImportedSourceInput {
+            project_id: scene.input.project_id,
+            result_id: scene.input.result_id,
+        },
+    )
+    .unwrap()
+    .detected_grid
+    .map(|grid| {
+        let cells = |length: u32, pitch: f64| (f64::from(length) / pitch).round() as u32;
+        (
+            cells(image.width(), grid.pitch_x),
+            cells(image.height(), grid.pitch_y),
+        )
+    })
+}
+
+#[test]
+fn an_enlarged_sprite_is_found_at_its_own_size_and_not_at_a_multiple() {
+    // Uneven cells favor a fraction of the real pitch: 12.5 instead of 62.5.
+    for side in [960, 1000, 1024, 1254] {
+        let mut large = RgbaImage::from_fn(side, side, |x, y| heart(x * 16 / side, y * 16 / side));
+        assert_eq!(detected_cells(&large), Some((16, 16)), "{side}");
+        // One detail in half a cell makes it art with more pixels.
+        let half = side / 32;
+        for (x, y) in (0..half).flat_map(|y| (0..half).map(move |x| (x, y))) {
+            large.put_pixel(8 * side / 16 + x, 6 * side / 16 + y, Rgba([255; 4]));
+        }
+        assert_ne!(detected_cells(&large), Some((16, 16)), "{side} with detail");
+    }
+}
+
+#[test]
+fn a_native_sprite_is_not_taken_for_an_enlarged_one() {
+    // A disk whose few straight edges line up with a 4 pixel grid.
+    for side in [64_u32, 128] {
+        let disk = RgbaImage::from_fn(side, side, |x, y| {
+            let distance = |value: u32| (2 * i64::from(value) + 1 - i64::from(side)).pow(2);
+            let edge = side / 8;
+            if distance(x) + distance(y) < i64::from(side / 2).pow(2) {
+                Rgba([243, 243, 243, 255])
+            } else if (edge..side - edge).contains(&x) && (edge..side - edge).contains(&y) {
+                Rgba([30, 40, 80, 255])
+            } else {
+                Rgba([255; 4])
+            }
+        });
+        assert_eq!(detected_cells(&disk), None);
+        let enlarged = RgbaImage::from_fn(side, side, |x, y| heart(x * 16 / side, y * 16 / side));
+        assert_eq!(detected_cells(&enlarged), Some((16, 16)));
+    }
 }
 
 #[test]
@@ -1703,6 +2003,8 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
         let apply = ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -1728,7 +2030,22 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             },
         )
         .unwrap();
-        for (mode, result) in [("auto", &auto), ("manual", &manual)] {
+        let area = editing::apply_pixel_grid(
+            &projects,
+            ApplyPixelGridInput {
+                colors: Some(GridColors::All),
+                ..apply
+            },
+        )
+        .unwrap();
+        // Without a grid, "all" is the sharpened area result of version 4; its
+        // baselines were written by that version. A grid ignores the setting.
+        let area_mode = if trusted { "auto" } else { "area" };
+        for (mode, result, version) in [
+            ("auto", &auto, if trusted { "4" } else { "7" }),
+            ("manual", &manual, "4"),
+            (area_mode, &area, if trusted { "4" } else { "7" }),
+        ] {
             let path = folder.join(&result.candidate.image_path);
             let decoded = image::open(&path).unwrap().into_rgba8();
             assert_eq!(decoded.dimensions(), (32, 32));
@@ -1739,7 +2056,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
             let record_path = folder.join(&result.candidate.record_path);
             let record: serde_json::Value =
                 serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
-            assert_eq!(record["local"]["algorithmVersion"], "4");
+            assert_eq!(record["local"]["algorithmVersion"], version);
             // This clean grid produced the same automatic result under v1.
             if name == "clean-guided" && mode == "auto" {
                 legacy_record = Some((record_path, record));
@@ -1791,7 +2108,7 @@ fn real_candidate_grid_calibration_replays_source_and_manual_previews_offline() 
     let (path, mut record) = legacy_record.unwrap();
     record["local"]["algorithmVersion"] = serde_json::json!("1");
     fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
-    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 18);
+    assert_eq!(projects.open(&folder).unwrap().generation_records.len(), 24);
     assert!(jobs.list(&projects).unwrap().is_empty());
 }
 
@@ -1824,6 +2141,8 @@ fn a_low_coverage_tip_stays_transparent_with_either_sampling_mode() {
         let input = ApplyPixelGridInput {
             sampling: area.then_some(GridSampling::Area),
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: source.result_id,
             target_size: TargetSize {
@@ -1864,6 +2183,8 @@ fn prepare_64(
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id,
             result_id,
             target_size: TargetSize {
@@ -2008,6 +2329,8 @@ fn grid_save_rejects_a_changed_palette_before_publishing() {
         alpha_threshold: None,
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
     };
     let preview = editing::preview_pixel_grid(&projects, grid).unwrap();
     assert_eq!(preview.metadata.settings.palette, Some(palette.clone()));
@@ -2055,5 +2378,687 @@ fn grid_save_rejects_a_changed_palette_before_publishing() {
     assert_eq!(
         fs::read(folder.join(saved.candidate.image_path)).unwrap(),
         refreshed.target_png
+    );
+}
+
+/// A Project holding one imported picture, prepared without a grid.
+struct Uncertain {
+    _root: tempfile::TempDir,
+    folder: std::path::PathBuf,
+    projects: Projects,
+    input: ApplyPixelGridInput,
+}
+
+impl Uncertain {
+    fn new(image: &RgbaImage, width: u32, height: u32) -> Self {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        Self::from_png(png.get_ref(), width, height)
+    }
+
+    fn from_png(png: &[u8], width: u32, height: u32) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("art");
+        fs::create_dir(&folder).unwrap();
+        let external = root.path().join("source.png");
+        fs::write(&external, png).unwrap();
+        let mut projects = Projects::default();
+        let project = projects.create(&folder, "Uncertain").unwrap();
+        let scope = ProjectAssetsInput {
+            project_id: project.id,
+        };
+        let source = assets::import_png(&projects, scope, &external).unwrap();
+        Self {
+            _root: root,
+            folder,
+            projects,
+            input: ApplyPixelGridInput {
+                sampling: Some(editing::GridSampling::Area),
+                guide_revision_id: None,
+                colors: None,
+                trim: false,
+                project_id: project.id,
+                result_id: source.result_id,
+                target_size: TargetSize { width, height },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+            },
+        }
+    }
+
+    fn preview(&self, input: ApplyPixelGridInput) -> (RgbaImage, editing::GridPreview) {
+        let preview = editing::preview_pixel_grid(&self.projects, input).unwrap();
+        let image = image::load_from_memory(&preview.target_png)
+            .unwrap()
+            .into_rgba8();
+        (image, preview)
+    }
+}
+
+fn visible_colors(image: &RgbaImage) -> std::collections::BTreeSet<[u8; 3]> {
+    image
+        .pixels()
+        .filter(|pixel| pixel[3] > 0)
+        .map(|pixel| [pixel[0], pixel[1], pixel[2]])
+        .collect()
+}
+
+/// The visible area as (left, top, right, bottom), right and bottom exclusive.
+fn visible_box(image: &RgbaImage) -> (u32, u32, u32, u32) {
+    image
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel[3] > 0)
+        .fold((u32::MAX, u32::MAX, 0, 0), |(l, t, r, b), (x, y, _)| {
+            (l.min(x), t.min(y), r.max(x + 1), b.max(y + 1))
+        })
+}
+
+#[test]
+fn a_result_without_a_grid_uses_only_a_limited_set_of_source_colors() {
+    let png = include_bytes!("fixtures/real-grid/character-a.png");
+    let source = visible_colors(&image::load_from_memory(png).unwrap().into_rgba8());
+    let art = Uncertain::from_png(png, 64, 64);
+    for (colors, limit) in [
+        (None, 32),
+        (Some(GridColors::Limit(16)), 16),
+        (Some(GridColors::Limit(24)), 24),
+        (Some(GridColors::Limit(32)), 32),
+        (Some(GridColors::Limit(48)), 48),
+    ] {
+        let input = ApplyPixelGridInput {
+            colors,
+            ..art.input
+        };
+        let (image, preview) = art.preview(input);
+        let used = visible_colors(&image);
+        assert!(used.is_subset(&source), "{colors:?}: mixed colors");
+        assert!(
+            (limit / 2..=limit).contains(&used.len()),
+            "{colors:?}: {}",
+            used.len()
+        );
+        let report = preview.metadata.sampling.unwrap();
+        assert_eq!(report.method, GridSamplingMethod::Palette);
+        assert_eq!(report.trim, GridTrim::Off);
+        assert_eq!(preview.metadata.settings.colors, colors);
+        let saved = editing::apply_pixel_grid(&art.projects, input).unwrap();
+        assert_eq!(
+            fs::read(art.folder.join(saved.candidate.image_path)).unwrap(),
+            preview.target_png
+        );
+    }
+    let (_, preview) = art.preview(ApplyPixelGridInput {
+        colors: Some(GridColors::All),
+        ..art.input
+    });
+    assert_eq!(
+        preview.metadata.sampling.unwrap().method,
+        GridSamplingMethod::Area
+    );
+}
+
+#[test]
+fn a_quantized_palette_reserves_the_thin_source_contour() {
+    let outline = Rgba([20, 15, 25, 255]);
+    let source = RgbaImage::from_fn(96, 96, |x, y| {
+        if !(18..78).contains(&x) || !(18..78).contains(&y) {
+            return Rgba([0; 4]);
+        }
+        if x == 18 || x == 77 || y == 18 || y == 77 {
+            return outline;
+        }
+        let (column, row) = (((x - 18) / 12) as u8, ((y - 18) / 12) as u8);
+        Rgba([180 + column * 12, 108 + row * 10, 55 + column * 8, 255])
+    });
+    assert!(visible_colors(&source).len() > 16);
+    let art = Uncertain::new(&source, 16, 16);
+    let input = ApplyPixelGridInput {
+        colors: Some(GridColors::Limit(16)),
+        ..art.input
+    };
+    let (image, preview) = art.preview(input);
+    assert_eq!(
+        preview.metadata.sampling.unwrap().method,
+        GridSamplingMethod::Palette
+    );
+    assert_eq!(art.preview(input).1.target_png, preview.target_png);
+    let colors = visible_colors(&image);
+    assert!(colors.len() <= 16);
+    assert!(colors.is_subset(&visible_colors(&source)));
+    assert_eq!(visible_box(&image), (3, 3, 13, 13));
+    for (x, y, pixel) in image.enumerate_pixels() {
+        if pixel[3] > 0 && [x, y].into_iter().any(|axis| axis == 3 || axis == 12) {
+            assert_eq!(*pixel, outline, "edge at {x}, {y}");
+        }
+    }
+}
+
+#[test]
+fn outline_protection_keeps_the_color_of_a_one_cell_wide_feature() {
+    let outline = Rgba([20, 15, 25, 255]);
+    let body = Rgba([205, 175, 80, 255]);
+    let tip = Rgba([190, 90, 22, 255]);
+    let source = RgbaImage::from_fn(96, 96, |x, y| {
+        let in_body = |x, y| (18..78).contains(&x) && (18..66).contains(&y);
+        let in_tip = |x, y| (42..48).contains(&x) && (66..90).contains(&y);
+        let visible = |x, y| in_body(x, y) || in_tip(x, y);
+        if !visible(x, y) {
+            Rgba([0; 4])
+        } else if [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+            .into_iter()
+            .any(|(nx, ny)| !visible(nx, ny))
+        {
+            outline
+        } else if in_tip(x, y) {
+            tip
+        } else {
+            body
+        }
+    });
+    let art = Uncertain::new(&source, 16, 16);
+    let (result, _) = art.preview(art.input);
+    assert_eq!(*result.get_pixel(5, 3), outline);
+    assert_eq!(*result.get_pixel(5, 4), body);
+    assert_eq!(*result.get_pixel(7, 13), tip);
+}
+
+#[test]
+fn an_image_with_few_colors_keeps_them_exactly() {
+    let colors = [
+        Rgba([20, 18, 30, 255]),
+        Rgba([21, 18, 30, 255]),
+        Rgba([240, 200, 90, 255]),
+    ];
+    // Bands of 7 pixels never line up with the 8-pixel cells.
+    let image = RgbaImage::from_fn(128, 128, |x, y| colors[((x / 7 + y / 7) % 3) as usize]);
+    let art = Uncertain::new(&image, 16, 16);
+    let (result, _) = art.preview(art.input);
+    assert_eq!(visible_colors(&result), visible_colors(&image));
+}
+
+#[test]
+fn hidden_and_soft_edge_colors_never_reach_the_palette() {
+    // Green under full transparency, and a faint green rim around the shape.
+    let image = RgbaImage::from_fn(96, 96, |x, y| {
+        let inset = x.min(y).min(95 - x).min(95 - y);
+        match inset {
+            0..=7 => Rgba([0, 255, 0, 0]),
+            8 => Rgba([0, 255, 0, 40]),
+            _ => Rgba([200, (x + y) as u8, 40, 255]),
+        }
+    });
+    let art = Uncertain::new(&image, 12, 12);
+    let (result, _) = art.preview(art.input);
+    assert!(result.pixels().any(|pixel| pixel[3] > 0));
+    assert!(!visible_colors(&result).contains(&[0, 255, 0]));
+}
+
+#[test]
+fn noise_gradients_and_soft_images_fall_back_without_failing() {
+    let mut state = 1_u32;
+    let mut noise = |_, _| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, _] = state.to_be_bytes();
+        Rgba([r, g, b, 255])
+    };
+    let samples = [
+        ("noise", RgbaImage::from_fn(100, 100, &mut noise), true),
+        ("tiny noise", RgbaImage::from_fn(9, 9, &mut noise), true),
+        (
+            "gradient",
+            RgbaImage::from_fn(200, 200, |x, y| Rgba([x as u8, y as u8, 90, 255])),
+            true,
+        ),
+        (
+            "half transparent",
+            RgbaImage::from_fn(100, 100, |x, y| Rgba([x as u8 * 2, y as u8 * 2, 90, 150])),
+            true,
+        ),
+        (
+            "below the binary alpha threshold",
+            RgbaImage::from_pixel(100, 100, Rgba([20, 40, 60, 1])),
+            false,
+        ),
+    ];
+    for (name, image, visible) in samples {
+        let source = visible_colors(&image);
+        let art = Uncertain::new(&image, 8, 8);
+        for colors in [None, Some(GridColors::Limit(16))] {
+            let input = ApplyPixelGridInput {
+                colors,
+                ..art.input
+            };
+            let (result, first) = art.preview(input);
+            let used = visible_colors(&result);
+            assert_eq!(!used.is_empty(), visible, "{name}");
+            assert!(used.is_subset(&source), "{name}");
+            assert!(
+                used.len() <= if colors.is_some() { 16 } else { 32 },
+                "{name}"
+            );
+            assert_eq!(art.preview(input).1.target_png, first.target_png, "{name}");
+        }
+    }
+}
+
+#[test]
+fn automatic_colors_keep_everything_when_nothing_shrinks() {
+    let image = RgbaImage::from_fn(16, 16, |x, y| Rgba([x as u8 * 16, y as u8 * 16, 7, 255]));
+    let art = Uncertain::new(&image, 16, 16);
+    let (result, preview) = art.preview(art.input);
+    assert_eq!(result, image);
+    assert_eq!(
+        preview.metadata.sampling.unwrap().method,
+        GridSamplingMethod::Area
+    );
+    let (limited, _) = art.preview(ApplyPixelGridInput {
+        colors: Some(GridColors::Limit(16)),
+        ..art.input
+    });
+    assert!(visible_colors(&limited).len() <= 16);
+}
+
+/// Opaque content of the given box on an otherwise empty square.
+fn boxed(size: u32, (left, top, right, bottom): (u32, u32, u32, u32)) -> RgbaImage {
+    RgbaImage::from_fn(size, size, |x, y| {
+        if (left..right).contains(&x) && (top..bottom).contains(&y) {
+            Rgba([180, 60, 40, 255])
+        } else {
+            // Too faint to be content; it must not hold the frame open.
+            Rgba([180, 60, 40, 90])
+        }
+    })
+}
+
+#[test]
+fn trim_fills_the_frame_and_keeps_aspect_with_a_one_pixel_margin() {
+    use GridTrim::{Applied, NotNeeded};
+    for (name, content, trim, expected) in [
+        ("tall", (10, 20, 50, 140), Applied, (11, 1, 21, 31)),
+        ("wide", (60, 100, 180, 140), Applied, (1, 11, 31, 21)),
+        ("corner", (0, 0, 30, 30), Applied, (1, 1, 31, 31)),
+        ("full height", (40, 0, 120, 200), NotNeeded, (6, 0, 19, 32)),
+        ("all edges", (0, 0, 200, 200), NotNeeded, (0, 0, 32, 32)),
+    ] {
+        let art = Uncertain::new(&boxed(200, content), 32, 32);
+        for colors in [None, Some(GridColors::All)] {
+            let input = ApplyPixelGridInput {
+                trim: true,
+                colors,
+                ..art.input
+            };
+            let (image, preview) = art.preview(input);
+            assert_eq!(visible_box(&image), expected, "{name}");
+            assert_eq!(preview.metadata.sampling.unwrap().trim, trim, "{name}");
+            assert!(preview.metadata.settings.trim);
+            assert!(!preview.metadata.settings.silhouette_cropped);
+        }
+    }
+    let faint = RgbaImage::from_pixel(64, 64, Rgba([20, 40, 60, 1]));
+    let art = Uncertain::new(&faint, 32, 32);
+    let (image, preview) = art.preview(ApplyPixelGridInput {
+        trim: true,
+        ..art.input
+    });
+    assert!(image.pixels().all(|pixel| pixel[3] == 0));
+    assert_eq!(preview.metadata.sampling.unwrap().trim, GridTrim::Empty);
+    // A thin sword, centered on a half pixel, must not fade away.
+    let art = Uncertain::new(&boxed(200, (90, 10, 95, 160)), 32, 32);
+    let (image, _) = art.preview(ApplyPixelGridInput {
+        trim: true,
+        ..art.input
+    });
+    assert_eq!(visible_box(&image), (16, 1, 17, 31));
+    // One and two pixel targets have no room for a margin.
+    let art = Uncertain::new(&boxed(64, (20, 20, 30, 30)), 2, 1);
+    let (image, _) = art.preview(ApplyPixelGridInput {
+        trim: true,
+        ..art.input
+    });
+    assert!(image.pixels().any(|pixel| pixel[3] > 0));
+}
+
+#[test]
+fn fill_the_frame_contains_the_silhouette_even_with_crop_selected() {
+    let art = Uncertain::new(&boxed(256, (96, 64, 160, 192)), 32, 32);
+    let input = ApplyPixelGridInput {
+        fit: GridFit::Crop,
+        trim: true,
+        ..art.input
+    };
+    let (image, preview) = art.preview(input);
+    assert_eq!(visible_box(&image), (9, 1, 24, 31));
+    assert_eq!(preview.metadata.sampling.unwrap().trim, GridTrim::Applied);
+    assert_eq!(preview.metadata.settings.fit, GridFit::Crop);
+    assert!(!preview.metadata.settings.silhouette_cropped);
+
+    let art = Uncertain::new(&boxed(256, (0, 0, 256, 256)), 16, 32);
+    let input = art.input;
+    let (_, cropped) = art.preview(ApplyPixelGridInput {
+        fit: GridFit::Crop,
+        ..input
+    });
+    assert!(cropped.metadata.settings.silhouette_cropped);
+    let (image, preview) = art.preview(ApplyPixelGridInput {
+        fit: GridFit::Crop,
+        trim: true,
+        ..input
+    });
+    assert_eq!(visible_box(&image), (0, 8, 16, 24));
+    assert_eq!(preview.metadata.sampling.unwrap().trim, GridTrim::NotNeeded);
+    assert!(!preview.metadata.settings.silhouette_cropped);
+}
+
+#[test]
+fn a_grid_ignores_colors_and_trim_and_says_so() {
+    let art = Uncertain::from_png(include_bytes!("fixtures/pixel-grid-soft.png"), 32, 32);
+    let plain = ApplyPixelGridInput {
+        sampling: None,
+        ..art.input
+    };
+    let (_, untouched) = art.preview(plain);
+    let requested = ApplyPixelGridInput {
+        colors: Some(GridColors::Limit(16)),
+        trim: true,
+        ..plain
+    };
+    let (_, preview) = art.preview(requested);
+    assert!(preview.metadata.settings.detected_grid.is_some());
+    assert_eq!(preview.target_png, untouched.target_png);
+    assert_eq!(preview.metadata.settings, untouched.metadata.settings);
+    let report = preview.metadata.sampling.unwrap();
+    assert_eq!(report.method, GridSamplingMethod::Grid);
+    assert_eq!(report.trim, GridTrim::GridUnsupported);
+    let saved = editing::apply_pixel_grid(&art.projects, requested).unwrap();
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(art.folder.join(saved.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "4");
+    assert!(record["local"]["parameters"].get("colors").is_none());
+    assert!(record["local"]["parameters"].get("trim").is_none());
+}
+
+#[test]
+fn saved_colors_and_trim_reopen_and_damaged_values_are_refused() {
+    use gameartcraft_core::assets::ImportedSourceInput;
+    use serde_json::json;
+    let mut art = Uncertain::new(&boxed(200, (10, 20, 50, 140)), 32, 32);
+    let input = ApplyPixelGridInput {
+        colors: Some(GridColors::Limit(24)),
+        trim: true,
+        ..art.input
+    };
+    let saved = editing::apply_pixel_grid(&art.projects, input).unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: input.project_id,
+    };
+    let path = art.folder.join(&saved.candidate.record_path);
+    let original = fs::read(&path).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "7");
+    assert_eq!(record["local"]["parameters"]["colors"], 24);
+    assert_eq!(record["local"]["parameters"]["trim"], true);
+
+    art.projects.close();
+    art.projects.open(&art.folder).unwrap();
+    assert_eq!(
+        editing::list_pixel_grid_results(&art.projects, scope).unwrap(),
+        std::slice::from_ref(&saved)
+    );
+    let inspection = editing::inspect_pixel_grid(
+        &art.projects,
+        ImportedSourceInput {
+            project_id: input.project_id,
+            result_id: saved.candidate.result_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(inspection.starting_settings, Some(saved.settings));
+    let refused = |art: &Uncertain| {
+        editing::list_pixel_grid_results(&art.projects, scope)
+            .map_or(true, |results| results.is_empty())
+    };
+    let grid = json!({"pitchX": 4.0, "pitchY": 4.0, "phaseX": 0.0, "phaseY": 0.0});
+    for (field, value) in [
+        ("colors", json!(17)),
+        ("colors", json!("some")),
+        ("trim", json!("yes")),
+        ("manualGrid", grid.clone()),
+        ("detectedGrid", grid),
+    ] {
+        let mut damaged = record.clone();
+        damaged["local"]["parameters"][field] = value;
+        fs::write(&path, serde_json::to_vec(&damaged).unwrap()).unwrap();
+        assert!(refused(&art), "{field}");
+    }
+    // The new settings do not belong to an older version, and an unknown
+    // version stays refused.
+    for version in ["4", "10"] {
+        let mut damaged = record.clone();
+        damaged["local"]["algorithmVersion"] = json!(version);
+        fs::write(&path, serde_json::to_vec(&damaged).unwrap()).unwrap();
+        assert!(refused(&art), "{version}");
+    }
+    fs::write(&path, original).unwrap();
+    assert_eq!(
+        editing::list_pixel_grid_results(&art.projects, scope)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn an_untouched_older_revision_keeps_its_area_pixels_until_colors_change() {
+    use gameartcraft_core::assets::PreparedApproval;
+    let mut art = Uncertain::from_png(
+        include_bytes!("fixtures/real-grid/unguided-gem.png"),
+        32,
+        32,
+    );
+    let input = ApplyPixelGridInput {
+        sampling: None,
+        colors: Some(GridColors::All),
+        ..art.input
+    };
+    let (_, preview) = art.preview(input);
+    let source = preview.metadata.input_candidate.clone();
+    let approved = assets::approve(
+        &art.projects,
+        ApprovalInput {
+            project_id: input.project_id,
+            result_id: input.result_id,
+            expected_sha256: source.sha256,
+            correction_parent: None,
+            prepared: Some(PreparedApproval {
+                request: input,
+                metadata: preview.metadata,
+            }),
+            name: Some("Gem".into()),
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    art.projects.close();
+    // Version 4 wrote these same pixels without the new settings.
+    let path = art.folder.join(&approved.revision.record_path);
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["local"]["algorithmVersion"] = "4".into();
+    record["local"]["parameters"]
+        .as_object_mut()
+        .unwrap()
+        .remove("colors");
+    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+    art.projects.open(&art.folder).unwrap();
+
+    let reopened = ApplyPixelGridInput {
+        result_id: approved.revision.result_id,
+        colors: None,
+        ..input
+    };
+    let (_, untouched) = art.preview(reopened);
+    assert_eq!(untouched.target_png, preview.target_png);
+    assert_eq!(untouched.metadata.sampling, None);
+    for changed in [
+        ApplyPixelGridInput {
+            colors: Some(GridColors::Limit(32)),
+            ..reopened
+        },
+        ApplyPixelGridInput {
+            trim: true,
+            ..reopened
+        },
+    ] {
+        let (_, changed) = art.preview(changed);
+        assert_ne!(changed.target_png, preview.target_png);
+        assert_eq!(
+            changed.metadata.sampling.unwrap().method,
+            GridSamplingMethod::Palette
+        );
+    }
+}
+
+#[test]
+fn a_remapped_input_keeps_its_palette_and_its_own_new_version() {
+    use editing::{ApplyPaletteRemapInput, PaletteRemapInput};
+    use gameartcraft_core::styles::{self, SavePaletteInput};
+    let mut art = Uncertain::from_png(
+        include_bytes!("fixtures/real-grid/unguided-gem.png"),
+        32,
+        32,
+    );
+    let palette = styles::save_palette(
+        &art.projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: art.input.project_id,
+            name: "Blue".into(),
+            colors: vec!["#0000FF".into(), "#0088FF".into(), "#88CCFF".into()],
+        },
+    )
+    .unwrap();
+    let remap = PaletteRemapInput {
+        project_id: art.input.project_id,
+        result_id: art.input.result_id,
+        palette_id: palette.id,
+    };
+    let expected_sha256 = editing::preview_palette_remap(&art.projects, remap)
+        .unwrap()
+        .sha256;
+    let remapped = editing::apply_palette_remap(
+        &art.projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256,
+        },
+    )
+    .unwrap();
+    let input = ApplyPixelGridInput {
+        result_id: remapped.candidate.result_id,
+        ..art.input
+    };
+    let saved = editing::apply_pixel_grid(&art.projects, input).unwrap();
+    let image = image::open(art.folder.join(&saved.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert!(
+        visible_colors(&image)
+            .iter()
+            .all(|color| matches!(color, [0, 0, 255] | [0, 0x88, 255] | [0x88, 0xCC, 255]))
+    );
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(art.folder.join(&saved.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "8");
+    art.projects.close();
+    art.projects.open(&art.folder).unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: input.project_id,
+    };
+    assert_eq!(
+        editing::list_pixel_grid_results(&art.projects, scope).unwrap(),
+        [saved]
+    );
+}
+
+#[test]
+fn a_saved_palette_limits_the_result_after_sampling() {
+    use gameartcraft_core::styles::{self, SavePaletteInput};
+    let art = Uncertain::from_png(include_bytes!("fixtures/real-grid/character-a.png"), 32, 32);
+    let palette = styles::save_palette(
+        &art.projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: art.input.project_id,
+            name: "Two".into(),
+            colors: vec!["#201010".into(), "#D08040".into()],
+        },
+    )
+    .unwrap();
+    let (image, _) = art.preview(ApplyPixelGridInput {
+        palette_id: Some(palette.id),
+        ..art.input
+    });
+    assert_eq!(
+        visible_colors(&image),
+        [[0x20, 0x10, 0x10], [0xD0, 0x80, 0x40]].into()
+    );
+}
+
+#[test]
+fn a_recolored_input_keeps_its_new_color_and_its_own_new_version() {
+    let png = include_bytes!("fixtures/real-grid/unguided-gem.png");
+    let source = image::load_from_memory(png).unwrap().into_rgba8();
+    // Recolor the most common color, so the edited PNG differs from the Source.
+    let mut counts = std::collections::BTreeMap::<[u8; 3], u32>::new();
+    for pixel in source.pixels().filter(|pixel| pixel[3] == 255) {
+        *counts.entry([pixel[0], pixel[1], pixel[2]]).or_default() += 1;
+    }
+    let (common, _) = counts.into_iter().max_by_key(|&(_, count)| count).unwrap();
+    let mut art = Uncertain::from_png(png, 32, 32);
+    let variant = editing::ColorVariantInput {
+        project_id: art.input.project_id,
+        result_id: art.input.result_id,
+        mappings: vec![editing::ColorMapping {
+            source: common,
+            target: [255, 0, 255],
+        }],
+        mask: None,
+        material: None,
+    };
+    let sha256 = editing::preview_color_variant(&art.projects, variant.clone())
+        .unwrap()
+        .metadata
+        .sha256;
+    let variant = editing::apply_color_variant(&art.projects, variant, &sha256).unwrap();
+    let recolored = visible_colors(
+        &image::open(art.folder.join(&variant.image_path))
+            .unwrap()
+            .into_rgba8(),
+    );
+    let input = ApplyPixelGridInput {
+        result_id: variant.result_id,
+        ..art.input
+    };
+    let saved = editing::apply_pixel_grid(&art.projects, input).unwrap();
+    let image = image::open(art.folder.join(&saved.candidate.image_path))
+        .unwrap()
+        .into_rgba8();
+    assert!(visible_colors(&image).is_subset(&recolored));
+    let record: serde_json::Value =
+        serde_json::from_slice(&fs::read(art.folder.join(&saved.candidate.record_path)).unwrap())
+            .unwrap();
+    assert_eq!(record["local"]["algorithmVersion"], "9");
+    art.projects.close();
+    art.projects.open(&art.folder).unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: input.project_id,
+    };
+    assert_eq!(
+        editing::list_pixel_grid_results(&art.projects, scope).unwrap(),
+        [saved]
     );
 }

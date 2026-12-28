@@ -28,6 +28,8 @@ export interface StageSource {
  * display pixel, so it depends on the device scale. */
 export interface StagePresentation {
   scale: number | "actual";
+  /** The drawn image stands for one this many times larger. */
+  magnify?: number;
   smooth: boolean;
   pixelGrid: boolean;
 }
@@ -43,6 +45,8 @@ export interface PixelProbe {
   rgba: [number, number, number, number];
 }
 
+/** Below this many CSS pixels per image pixel the lines read as texture. */
+const minPixelGridCell = 8;
 /** Longest magnified backing-store edge; enlarged pixel art is drawn with
  * CSS nearest-neighbour scaling above it. */
 const maxRasterEdge = 4096;
@@ -83,8 +87,8 @@ export function connectStageCanvas(
   const editable = attachInteraction !== undefined;
 
   const cssScale = () => {
-    const { scale } = presentation.get();
-    return scale === "actual" ? 1 / dpr : scale;
+    const { scale, magnify = 1 } = presentation.get();
+    return (scale === "actual" ? 1 / dpr : scale) * magnify;
   };
   const draw = () => {
     scheduled = undefined;
@@ -122,7 +126,7 @@ export function connectStageCanvas(
       interaction?.draw(ctx, source.frameVersion ?? 0);
     }
     const cell = width / source.width;
-    if (pixelGrid && !smooth && cell >= 6) {
+    if (pixelGrid && !smooth && shown >= minPixelGridCell && cell >= 2) {
       ctx.beginPath();
       ctx.strokeStyle = pixelGridColor;
       ctx.lineWidth = 1;

@@ -27,6 +27,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fixture from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import correctionFixture from "../../../packages/contracts/tests/fixtures/correction-approval.json";
 import recordFixture from "../../../packages/contracts/tests/fixtures/library-record.json";
+import type { PrepareResult } from "../src/renderer/features/candidates/ui/approval-panel";
 import {
   CandidateApproval,
   RecordedCandidateApproval,
@@ -442,5 +443,85 @@ describe("New Asset approval", () => {
     expect(
       screen.queryByRole("button", { name: "Review approval" })
     ).toBeNull();
+  });
+
+  it("names the size step, prefills the imported file's name and moves to the size tool", async () => {
+    const user = userEvent.setup();
+    const { prepared } = approvalInputSchema.parse(fixture.input);
+    const parsed = libraryRecordResultSchema.parse({
+      Ok: recordFixture.detail,
+    });
+    if (prepared === null || !("Ok" in parsed)) {
+      throw new Error("Invalid record fixture");
+    }
+    const { editSource: _editSource, ...detail } = parsed.Ok;
+    const imported: typeof parsed.Ok = {
+      ...detail,
+      origin: "import",
+      generation: null,
+      steps: [
+        {
+          ...detail.steps[0],
+          kind: "import",
+          revision: null,
+          local: null,
+          fileName: "01-fener-bekcisi.png",
+        },
+      ],
+    };
+    const record = vi.fn<Client["library"]["record"]>().mockResolvedValue({
+      ...imported,
+      pendingPreparation: { targetSize: { width: 64, height: 64 }, hd: false },
+    });
+    const handlePrepare = vi
+      .fn<() => Promise<PrepareResult>>()
+      .mockResolvedValue("elsewhere");
+    const client = createTanstackQueryUtils({
+      assets: { approve: vi.fn<Client["assets"]["approve"]>() },
+      projects: {
+        current: vi.fn<Client["projects"]["current"]>().mockResolvedValue(null),
+      },
+      jobs: { referencePreview: vi.fn<Client["jobs"]["referencePreview"]>() },
+      library: { record },
+    });
+    const queries = new QueryClient();
+    render(
+      <QueryClientProvider client={queries}>
+        <RecordedCandidateApproval
+          assets={client.assets}
+          projects={client.projects}
+          jobs={client.jobs}
+          records={client.library}
+          projectId={fixture.input.projectId}
+          candidate={prepared.metadata.inputCandidate}
+          png="data:image/png;base64,candidate"
+          onPrepare={handlePrepare}
+        />
+      </QueryClientProvider>
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Review approval" })
+    );
+    const panel = within(await screen.findByRole("dialog"));
+    panel.getAllByText(/Prepare at 64×64 first/u);
+    expect(panel.getAllByText(/Its sprite size is 64×64\./u)).not.toHaveLength(
+      0
+    );
+    expect(panel.queryByText(/verified PNG/iu)).toBeNull();
+    await user.click(panel.getByRole("button", { name: "Prepare at 64×64" }));
+    expect(handlePrepare).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    record.mockResolvedValue(imported);
+    await queries.invalidateQueries();
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const field = await screen.findByLabelText<HTMLInputElement>("Asset name");
+    expect(field.value).toBe("fener bekcisi");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(field);
+    });
+    expect([field.selectionStart, field.selectionEnd]).toStrictEqual([0, 13]);
   });
 });

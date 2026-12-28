@@ -13,7 +13,10 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
-import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
+import {
+  activate,
+  launchApp,
+} from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import {
   goOffline,
@@ -148,9 +151,17 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
       )
       .toBe(0);
     expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
+    // Keep never approves an image other than the previewed one unasked.
+    await editor(page)
+      .getByRole("button", { name: /^Keep C-/u })
+      .click();
     await expect(
-      editor(page).getByRole("button", { name: /^Keep C-/u })
-    ).toBeDisabled();
+      page.getByRole("button", { name: "Apply and keep" })
+    ).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: /^Keep C-.* without it$/u })
+    ).toBeEnabled();
+    await page.keyboard.press("Escape");
     await page.mouse.move(0, 899);
     await page.screenshot({
       path: test.info().outputPath("cutout-preview.png"),
@@ -162,11 +173,12 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     await expect(
       active(page).getByRole("status", { name: "Editor status" })
     ).toContainText(/Cutout applied · C-/u);
-    // The pre-threshold PNG is preserved: Alpha recomputes from it.
+    // Chroma-key leaves no soft pixel, so there is no cutoff to choose.
     await tool(page, "Alpha");
     await expect(
-      active(page).getByRole("img", { name: "Alpha threshold preview" })
+      inspector(page).getByText("Edges are already clean")
     ).toBeVisible();
+    await expect(inspector(page).getByRole("slider")).toHaveCount(0);
     const id = readdirSync(resolve(folder, "assets")).find(
       (entry) => entry !== sourceId
     );
@@ -215,11 +227,9 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
         await Promise.resolve({ canceled: false, filePaths: [path] });
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
-    // Reopening selects the original import; open the saved cutout instead.
+    // Reopening shows the saved cutout in place of the import it was made from.
     await page
-      .getByRole("button", {
-        name: new RegExp(`Candidate ${id.slice(0, 8)}`, "u"),
-      })
+      .getByRole("button", { name: / · 32×32 background removed/u })
       .click();
     await page
       .getByRole("complementary", { name: "Selected result" })
@@ -228,7 +238,7 @@ test("offline chroma-key publishes an immutable local Candidate and reloads its 
     await expect(editor(page)).toBeVisible();
     await tool(page, "Alpha");
     await expect(
-      active(page).getByRole("img", { name: "Alpha threshold preview" })
+      inspector(page).getByText("Edges are already clean")
     ).toBeVisible();
     expect(
       readFileSync(resolve(folder, "assets", id, "pre-threshold.png"))
@@ -300,14 +310,6 @@ test("offline threshold restores the knight tip and approves a new Revision with
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
     await tool(page, "Alpha");
-    await expect(
-      inspector(page).getByText("Native alpha detected", { exact: true })
-    ).toBeVisible();
-    await expect(
-      inspector(page)
-        .getByRole("definition")
-        .filter({ hasText: /^[1-9][\d,]* px$/u })
-    ).toHaveCount(3);
     const [sourceId] = readdirSync(resolve(folder, "assets"));
     if (sourceId === undefined) {
       throw new Error("Missing original Source");
@@ -320,17 +322,15 @@ test("offline threshold restores the knight tip and approves a new Revision with
       "source.generation.json"
     );
     const immutableRecord = readFileSync(sourceRecord);
-    // Adopt the native alpha as the preserved single-object threshold input.
-    await inspector(page)
-      .getByRole("button", { name: "Set threshold" })
-      .click();
     const canvas = active(page).getByRole("img", {
       name: "Alpha threshold preview",
     });
     await expect(canvas).toBeVisible();
+    // The cutoff works on the import itself: no Candidate is saved first.
     await expect(
-      inspector(page).getByRole("term").filter({ hasText: "Kept opaque" })
+      inspector(page).getByRole("term").filter({ hasText: "Made clear" })
     ).toBeVisible();
+    expect(readdirSync(resolve(folder, "assets"))).toEqual([sourceId]);
     await expect(
       editor(page).getByRole("button", { name: "Fit", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
@@ -508,11 +508,17 @@ test("offline threshold restores the knight tip and approves a new Revision with
         .filter({ hasText: /^[1-9][\d,]* px$/u })
     ).not.toHaveCount(0);
     await tool(page, "Scale");
-    await expect(
-      inspector(page).getByText(/Approved Revisions cannot be scaled directly/u)
-    ).toBeInViewport();
+    // Imported at its own size, so one image pixel is one sprite pixel.
     await expect(
       inspector(page).getByRole("button", { name: "Apply 2×" })
+    ).toBeEnabled();
+    await tool(page, "Grid");
+    // The grid changes no visible pixel, so there is nothing to save again.
+    await expect(
+      inspector(page).getByText(/already has exactly these pixels/u)
+    ).toBeVisible();
+    await expect(
+      inspector(page).getByRole("button", { name: "Apply grid" })
     ).toBeDisabled();
     // The active Revision is already background-prepared.
     await tool(page, "Cutout");
@@ -620,8 +626,9 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
     const importPng = page.getByRole("button", { name: "Import PNG" }).first();
     await expect(importPng).toBeEnabled();
     await importPng.press("Enter");
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("64");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("64");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("64");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("64");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     await expect(editor(page)).toBeVisible();
 
@@ -654,7 +661,9 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
       await expect(
         active(page).getByText(
           `${index + 1} ${index === 0 ? "stroke" : "strokes"}`,
-          { exact: true }
+          {
+            exact: true,
+          }
         )
       ).toBeVisible();
     }
@@ -664,9 +673,7 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
     await expect(active(page).getByLabel("Lineage")).toContainText("saved");
 
     await tool(page, "Alpha");
-    await expect(
-      inspector(page).getByRole("button", { name: "Set threshold" })
-    ).toHaveCount(0);
+    await expect(inspector(page).getByRole("slider")).toHaveCount(0);
     await inspector(page)
       .getByRole("button", { name: "Remove background" })
       .click();
@@ -691,5 +698,200 @@ test("erasing the stray pixels of a rejected sprite leads back to a saved cutout
     }
   } finally {
     await closeApp(app);
+  }
+});
+
+/** Imports a sprite into a new Project and opens Cutout on it. */
+async function openCutout(
+  session: Awaited<ReturnType<typeof launchApp>>,
+  sprite: PNG
+) {
+  const { page } = session;
+  const path = resolve(session.root, "sprite.png");
+  writeFileSync(path, PNG.sync.write(sprite));
+  await session.pickPath(session.projectFolder);
+  await page
+    .getByRole("button", { name: "Create project", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Project name" }).fill("Soft edge");
+  await activate(page.getByRole("button", { name: "Choose folder" }));
+  await activate(page.getByRole("button", { name: "Create Project" }));
+  await session.pickPath(path);
+  await activate(page.getByRole("button", { name: "Import PNG" }).first());
+  await activate(page.getByRole("button", { name: "Import and edit" }));
+  await expect(editor(page)).toBeVisible();
+  await tool(page, "Cutout");
+}
+
+const inSoftBody = (x: number, y: number, margin = 0) =>
+  Math.min(x, y) >= 200 - margin && Math.max(x, y) < 400 + margin;
+const inHole = (x: number, y: number) =>
+  Math.min(x, y) >= 250 && Math.max(x, y) < 300;
+
+test("a soft-edged sprite on white separates at once and its enclosed background goes on request", async () => {
+  const session = await launchApp();
+  try {
+    const { page } = session;
+    const size = 600;
+    const sprite = new PNG({ width: size, height: size });
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        let gray = 255;
+        if (inSoftBody(x, y) && !inHole(x, y)) {
+          gray = 30;
+        } else if (inSoftBody(x, y, 1) && !inHole(x, y)) {
+          gray = 246;
+        } else if (x === 17 && y === 0) {
+          gray = 254;
+        } else if (x === 404 && y === 300) {
+          gray = 241;
+        }
+        sprite.data.set([gray, gray, gray, 255], (y * size + x) * 4);
+      }
+    }
+    await openCutout(session, sprite);
+
+    const distance = inspector(page).getByRole("textbox", {
+      name: "Color distance",
+    });
+    const apply = inspector(page).getByRole("button", { name: "Apply cutout" });
+    const alert = inspector(page).getByRole("alert");
+    await expect(distance).toHaveValue("16");
+    await expect(apply).toBeEnabled();
+
+    // Each refusal names its cause and a step that works.
+    await distance.fill("0");
+    await expect(alert).toContainText("Color distance 16 covers all of it");
+    await inspector(page)
+      .getByRole("button", { name: "Use distance 16" })
+      .click();
+    await expect(apply).toBeEnabled();
+    await distance.fill("1");
+    await expect(alert).toContainText("Color distance 16 leaves fewer");
+    await inspector(page)
+      .getByRole("button", { name: "Use distance 16" })
+      .click();
+    await expect(apply).toBeEnabled();
+    await distance.fill("255");
+    await expect(alert).toContainText("also removes the art");
+    await inspector(page)
+      .getByRole("button", { name: "Use distance 16" })
+      .click();
+    await expect(apply).toBeEnabled();
+
+    const enclosed = inspector(page).getByRole("switch", {
+      name: /1 enclosed area has the background color/u,
+    });
+    await expect(enclosed).not.toBeChecked();
+
+    // Left in place, the area stays named and one step away.
+    await apply.click();
+    await expect(active(page).getByLabel("Lineage")).toContainText(
+      "Cutout · 1 enclosed area kept"
+    );
+    await expect(
+      inspector(page).getByText("1 enclosed area kept", { exact: true })
+    ).toBeVisible();
+    // Every edge is hard, so Alpha has nothing to adjust.
+    await expect(
+      inspector(page).getByRole("button", { name: "Adjust alpha" })
+    ).toHaveCount(0);
+
+    // A later step still names the area, and one press returns to the choice.
+    await tool(page, "Grid");
+    await inspector(page).getByRole("button", { name: "Apply grid" }).click();
+    await expect(active(page).getByLabel("Lineage")).toContainText(
+      "Grid 64×64"
+    );
+    await tool(page, "Inspect");
+    const checks = inspector(page).getByRole("list", { name: "Checks" });
+    await expect(checks).toContainText("1 enclosed area left");
+    await checks
+      .getByRole("button", { name: /Review/u })
+      .first()
+      .click();
+    await expect(
+      inspector(page).getByText("1 enclosed area left", { exact: true })
+    ).toBeVisible();
+    await inspector(page)
+      .getByRole("button", { name: "Go back before Cutout" })
+      .click();
+    await expect(enclosed).not.toBeChecked();
+    await enclosed.press("Space");
+    await expect(enclosed).toBeChecked();
+    await expect(enclosed).toBeFocused();
+    await expect(apply).toBeEnabled();
+    await apply.click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    const id = await editor(page).getAttribute("data-result-id");
+    const saved = PNG.sync.read(
+      readFileSync(
+        resolve(session.projectFolder, "assets", id ?? "", "result.png")
+      )
+    );
+    const wrong: string[] = [];
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const alpha = inSoftBody(x, y) && !inHole(x, y) ? 255 : 0;
+        if (saved.data[(y * size + x) * 4 + 3] !== alpha) {
+          wrong.push(`${x},${y}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  } finally {
+    await session.close();
+  }
+});
+
+const inSmallBody = (x: number, y: number) =>
+  Math.min(x, y) >= 16 && Math.max(x, y) < 48;
+const inSmallHole = (x: number, y: number) =>
+  Math.min(x, y) >= 28 && Math.max(x, y) < 36;
+const inDot = (x: number, y: number) =>
+  Math.min(x, y) > 3 && Math.max(x, y) < 7;
+
+test("agreeing to remove a separate piece survives the enclosed area choice", async () => {
+  const session = await launchApp();
+  try {
+    const { page } = session;
+    const size = 64;
+    const sprite = new PNG({ width: size, height: size });
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const art = (inSmallBody(x, y) && !inSmallHole(x, y)) || inDot(x, y);
+        const gray = art ? 30 : 255;
+        sprite.data.set([gray, gray, gray, 255], (y * size + x) * 4);
+      }
+    }
+    await openCutout(session, sprite);
+
+    const apply = inspector(page).getByRole("button", { name: "Apply cutout" });
+    const remove = inspector(page).getByRole("button", {
+      name: "Remove this piece",
+    });
+    await remove.click();
+    await expect(apply).toBeEnabled();
+    await inspector(page)
+      .getByRole("switch", { name: /1 enclosed area/u })
+      .press("Space");
+    await expect(apply).toBeEnabled();
+    await expect(remove).toHaveCount(0);
+    await apply.click();
+    await expect(
+      active(page).getByRole("status", { name: "Editor status" })
+    ).toContainText(/Cutout applied · C-/u);
+    const id = await editor(page).getAttribute("data-result-id");
+    const saved = PNG.sync.read(
+      readFileSync(
+        resolve(session.projectFolder, "assets", id ?? "", "result.png")
+      )
+    );
+    const alpha = (x: number, y: number) => saved.data[(y * size + x) * 4 + 3];
+    expect([alpha(5, 5), alpha(32, 32), alpha(20, 20)]).toEqual([0, 0, 255]);
+  } finally {
+    await session.close();
   }
 });

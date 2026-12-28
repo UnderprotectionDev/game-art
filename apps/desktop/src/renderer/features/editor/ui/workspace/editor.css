@@ -151,6 +151,31 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
 }
+button.editor-chip {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+}
+button.editor-chip:hover:not(:disabled) {
+  background: var(--color-workbench-segment-active);
+}
+button.editor-chip:disabled {
+  cursor: default;
+}
+button.editor-chip:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 1px;
+}
+/* The step on screen; Source is a view, so it is marked while shown. */
+.editor-lineage
+  .editor-chip:is(
+    [aria-pressed="true"],
+    [aria-current="step"],
+    [data-current="true"]
+  ) {
+  border-color: var(--color-workbench-selection-light);
+}
 .editor-chip > span:last-child {
   display: flex;
   flex-direction: column;
@@ -172,6 +197,55 @@
   line-height: 12px;
   color: var(--color-workbench-label-text);
   white-space: pre;
+}
+.editor-chip[data-kind="steps"] {
+  height: 34px;
+  padding: 0 10px;
+}
+.editor-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.editor-step small {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--color-workbench-label-text);
+}
+.editor-keep-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.editor-grid-mismatch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.editor-grid-mismatch > button {
+  flex-shrink: 0;
+}
+.editor-section-aside .editor-section-action {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--color-workbench-data);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.editor-section-aside .editor-section-action:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.editor-well input::placeholder {
+  font-weight: 400;
+  color: var(--color-workbench-label-text);
 }
 .editor-chip[data-kind="input"] {
   background: var(--color-workbench-panel);
@@ -401,14 +475,13 @@
   z-index: 2;
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: baseline;
   max-width: calc(100% - 24px);
   padding: 5px 9px;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 18px;
-  white-space: nowrap;
   background: var(--color-workbench-sidebar);
   border: 1px solid var(--color-workbench-border);
   border-radius: var(--radius-control);
@@ -417,10 +490,11 @@
   font-weight: 700;
   color: var(--color-workbench-text);
 }
+/* A narrow pane moves whole facts to a second line instead of cutting them. */
 .editor-pane-label span {
-  overflow: hidden;
+  min-width: 0;
   color: var(--color-workbench-label-text);
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .editor-pane-message {
   max-width: 320px;
@@ -578,7 +652,7 @@
 .editor-tile-label {
   font-size: 13px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 15px;
 }
 .editor-tile-hint {
   max-width: 100%;
@@ -673,7 +747,6 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  background: var(--color-workbench-panel);
   border-bottom: 1px solid var(--color-workbench-border);
 }
 .editor-panel-header h2 {
@@ -983,6 +1056,7 @@
 }
 .editor-check[data-actionable="false"] .editor-check-text {
   flex-direction: row;
+  gap: 10px;
   justify-content: space-between;
 }
 .editor-check-text b {
@@ -1061,10 +1135,11 @@
   place-items: center;
   width: 80px;
   height: 80px;
+  overflow: hidden;
 }
 .editor-framing-thumb img {
-  width: 100%;
-  height: 100%;
+  width: 80px;
+  height: 80px;
   object-fit: contain;
   image-rendering: pixelated;
 }
@@ -1078,6 +1153,23 @@
 .editor-fit-image {
   flex-shrink: 0;
   border: 1px solid var(--color-workbench-data);
+}
+.editor-crop-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.editor-crop-frame > span {
+  position: absolute;
+  outline: 2px solid var(--color-workbench-data);
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 65%);
+}
+.editor-framing-thumb .editor-fit-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  image-rendering: auto;
 }
 .editor-framing-card b {
   font-size: 14px;
@@ -1104,7 +1196,7 @@
 }
 .editor-true-size header {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }
 .editor-true-size h2 {
@@ -1116,15 +1208,17 @@
   flex: 1;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 16px;
   color: var(--color-workbench-muted-text);
   text-overflow: ellipsis;
+  letter-spacing: -0.02em;
+  word-spacing: -0.3em;
   white-space: nowrap;
 }
 .editor-mattes {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   padding: 0;
   background: none;
   border: 0;
@@ -1166,24 +1260,30 @@
 .editor-mattes > [data-matte="grass"] {
   background: var(--color-canvas-matte-green);
 }
+.editor-canvas,
 .editor-true-size-row {
   --editor-matte: repeating-conic-gradient(
       var(--color-canvas-checker-dark-alt) 0 25%,
       var(--color-canvas-checker-dark) 0 50%
     )
     0 0 / 16px 16px;
+}
+:is(.editor-canvas, .editor-true-size-row)[data-matte="dark"] {
+  --editor-matte: var(--color-workbench-preview);
+}
+:is(.editor-canvas, .editor-true-size-row)[data-matte="light"] {
+  --editor-matte: var(--color-canvas-matte-light);
+}
+:is(.editor-canvas, .editor-true-size-row)[data-matte="grass"] {
+  --editor-matte: var(--color-canvas-matte-green);
+}
+.editor-canvas:not([data-matte="checker"]) .editor-image canvas {
+  background: var(--editor-matte);
+}
+.editor-true-size-row {
   display: flex;
   gap: 12px;
   align-items: flex-end;
-}
-.editor-true-size-row[data-matte="dark"] {
-  --editor-matte: var(--color-workbench-preview);
-}
-.editor-true-size-row[data-matte="light"] {
-  --editor-matte: var(--color-canvas-matte-light);
-}
-.editor-true-size-row[data-matte="grass"] {
-  --editor-matte: var(--color-canvas-matte-green);
 }
 .editor-true-size-row figure {
   display: flex;
@@ -1192,11 +1292,13 @@
   align-items: center;
 }
 .editor-true-well {
+  position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  width: 56px;
-  height: 56px;
+  /* Grows with the image: a shrunken picture is not its true size. */
+  min-width: 56px;
+  min-height: 56px;
   overflow: hidden;
   background: var(--editor-matte);
   border: 1px solid var(--color-workbench-well-edge);
@@ -1212,7 +1314,15 @@
   max-height: 130px;
   border-radius: 0;
 }
+/* A short window needs the height for the inspector; the canvas already
+ * shows the image enlarged. */
+@media (max-height: 860px) {
+  .editor-true-size-row figure[data-tall] {
+    display: none;
+  }
+}
 .editor-true-well img {
+  flex: none;
   max-width: none;
   max-height: none;
   image-rendering: pixelated;
@@ -1221,9 +1331,20 @@
   width: 112px;
   height: 112px;
 }
+/* The middle of the image; a larger grid item would show its corner. */
+.editor-true-well .editor-true-crop {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+}
 .editor-true-size-row figure[data-kind="whole"] img {
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.editor-true-size-row figure[data-kind="whole"] img:not([data-enlarged]) {
   image-rendering: auto;
 }
 .editor-true-size-row figcaption {
@@ -1236,6 +1357,11 @@
   height: 36px;
   padding: 0 16px;
   font-size: var(--text-action-compact);
+}
+/* Notifications stay clear of the tool dock. */
+body:has(.editor-tool-mount:not([hidden]) .editor-dock)
+  [data-sonner-toaster].toaster {
+  --offset-bottom: 118px !important;
 }
 
 /* Narrow windows keep the dock on one row: smaller tiles first, then icons

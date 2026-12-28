@@ -301,6 +301,8 @@ fn verified_artifact_is_available_before_terminal_and_survives_terminal_failure(
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: retry.project_id,
         result_id: candidate.result_id,
         target_size: TargetSize {
@@ -1576,6 +1578,8 @@ fn four_slot_target_review_distinguishes_a_lost_sword_tip_without_another_job() 
         let input = ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: candidate.result_id,
             target_size: TargetSize {
@@ -1781,6 +1785,8 @@ fn verified_referenced_candidate_can_be_approved_as_correction_after_incomplete_
     let request = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: candidate.result_id,
         target_size: TargetSize {

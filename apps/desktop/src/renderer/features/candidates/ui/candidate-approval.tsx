@@ -1,4 +1,5 @@
 import {
+  ASSET_NAME_MAX_LENGTH,
   approvalErrorSchema,
   approvalErrors,
   trimUnicodeWhitespace,
@@ -7,6 +8,7 @@ import type {
   Approval,
   ApprovalInput,
   Candidate,
+  LibraryRecord,
   Project,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -46,11 +48,13 @@ import {
 import type {
   ApprovalBlock,
   CorrectionParent,
+  PrepareResult,
   SavedApproval,
 } from "./approval-panel";
 import { ApprovalOnCanvas, ApprovalPlacement } from "./approval-placement";
 import { AssetNameField } from "./asset-name-field";
 import { AssetTagsField } from "./asset-tags-field";
+import { readableFileName, sizeBlock } from "./candidate-size";
 import { previewUnreadable } from "./import-session";
 import type { PreparedSelection } from "./prepared-selection";
 
@@ -58,7 +62,7 @@ export interface ApprovalContext {
   location?: string;
   target?: Pick<Candidate, "width" | "height">;
   blocked?: ApprovalBlock;
-  onPrepare?: () => Promise<boolean>;
+  onPrepare?: () => Promise<PrepareResult>;
   otherCandidates?: number;
   /** Prefills the name of a new Asset or variant. */
   defaultName?: string;
@@ -147,7 +151,8 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
     }
     case "PREPARATION_REQUIRED": {
       return {
-        title: "Review the Candidate at Target Size",
+        kind: "size",
+        title: "Prepare the sprite size first",
         detail: approvalErrors[code].message,
         canPrepare: true,
       };
@@ -314,7 +319,9 @@ function ApprovalNotices({
       {block && (
         <ApprovalNotice
           title={block.title}
-          tone={block.stale === true ? "warning" : "error"}
+          tone={
+            block.stale === true || block.kind === "size" ? "warning" : "error"
+          }
         >
           {block.detail}
         </ApprovalNotice>
@@ -385,7 +392,8 @@ function useApproval({
   correctionParent,
   blocked,
   onPrepare,
-}: CandidateApprovalProps) {
+  onPrepared,
+}: CandidateApprovalProps & { onPrepared: () => void }) {
   const submitting = useRef(false);
   const queries = useQueryClient();
   const approve = useMutation(
@@ -408,8 +416,11 @@ function useApproval({
     retry: false,
     mutationFn: async () => await onPrepare?.(),
     onSuccess: (prepared) => {
-      if (prepared === true) {
+      if (prepared !== undefined && prepared !== false) {
         approve.reset();
+      }
+      if (prepared === "elsewhere") {
+        onPrepared();
       }
     },
   });
@@ -445,7 +456,9 @@ function useApproval({
   };
   return {
     image,
-    previewAvailable: blocked === undefined && code !== "ARTIFACT_UNAVAILABLE",
+    previewAvailable:
+      (blocked === undefined || blocked.kind === "size") &&
+      code !== "ARTIFACT_UNAVAILABLE",
     block,
     saved,
     preparing: prepare.isPending,
@@ -633,10 +646,13 @@ function approvalFootnote(
   if (state.block?.stale === true) {
     return "Approval unlocks after the preview is updated.";
   }
+  if (state.block?.kind === "size") {
+    return "Approval unlocks at the right size. The original stays in the project.";
+  }
   if (state.block !== undefined) {
     return correction
-      ? "Approval needs a verified PNG."
-      : "Approval needs a verified PNG. Your name is kept.";
+      ? "Approval needs a readable PNG."
+      : "Approval needs a readable PNG. Your name is kept.";
   }
   if (state.pending) {
     return `Saving ${label} to the project. Approval is confirmed only after the save finishes.`;
@@ -739,7 +755,8 @@ function ApprovalFooter({
         preparing={state.preparing}
         blocked={block !== undefined}
         prepareLabel={
-          block?.stale === true ? "Update preview" : "Prepare again"
+          block?.prepareLabel ??
+          (block?.stale === true ? "Update preview" : "Prepare again")
         }
         failed={state.failure === null ? null : failed}
         allowSeparate={props.allowSeparate !== false && correction}
@@ -883,9 +900,16 @@ function useSettledFocus(attempt: string | undefined, focus: () => void) {
   }, [attempt]);
 }
 
-/** An open request is honored on mount and handed back, so it runs once. */
+/** Consume each open request once, including requests made after mount. */
 function usePanelOpen({ openRequested = false, onOpened }: ApprovalContext) {
   const [panelOpen, setPanelOpen] = useState(openRequested);
+  const [lastRequest, setLastRequest] = useState(openRequested);
+  if (lastRequest !== openRequested) {
+    setLastRequest(openRequested);
+    if (openRequested) {
+      setPanelOpen(true);
+    }
+  }
   useEffect(() => {
     if (openRequested) {
       onOpened?.();
@@ -914,7 +938,12 @@ export function CandidateApproval(props: CandidateApprovalProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const { action, description } = approvalIntent(props);
   const label = shortId("C", props.candidate.resultId);
-  const state = useApproval(props);
+  const state = useApproval({
+    ...props,
+    onPrepared: () => {
+      setPanelOpen(false);
+    },
+  });
   const { saved } = state;
   const named = props.correctionParent === undefined;
   const form = useApprovalForm(props, state.handleApprove);
@@ -1019,6 +1048,8 @@ export function CandidateApproval(props: CandidateApprovalProps) {
             state={state}
             label={label}
             fields={
+              // Nothing to name until the size is settled.
+              state.block?.kind !== "size" &&
               (named || props.allowSeparate !== false) && (
                 <ApprovalFields
                   form={form}
@@ -1044,6 +1075,77 @@ export function CandidateApproval(props: CandidateApprovalProps) {
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function UnreadableInput({
+  query,
+  children,
+}: {
+  query: { isFetching: boolean; refetch: () => Promise<unknown> };
+  children: string;
+}) {
+  return (
+    <div role="alert">
+      <p>{children}</p>
+      <Button
+        size="compact"
+        variant="secondary"
+        disabled={query.isFetching}
+        focusableWhenDisabled
+        onClick={() => {
+          void query.refetch();
+        }}
+      >
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+/** The size step a saved Candidate's record still asks for. */
+function recordedBlock(
+  {
+    candidate,
+    approvedRevision,
+    selection,
+  }: Pick<
+    CandidateApprovalProps,
+    "candidate" | "approvedRevision" | "selection"
+  >,
+  record: LibraryRecord | undefined
+) {
+  const pending = record?.pendingPreparation;
+  // A prepared preview already has its sprite size; HD is resized separately.
+  const settled =
+    approvedRevision !== undefined ||
+    (selection !== undefined && pending?.hd !== true);
+  return pending === undefined || settled
+    ? undefined
+    : sizeBlock(candidate, pending);
+}
+
+/** A readable Asset name from the file an unapproved import came from. */
+function importedName(record: LibraryRecord | undefined) {
+  const steps = record?.steps ?? [];
+  const name = steps.at(-1)?.fileName;
+  // Edits of a saved Asset are named by the user, not after its old file.
+  return name === undefined || steps.some((step) => step.revision !== null)
+    ? undefined
+    : readableFileName(name).slice(0, ASSET_NAME_MAX_LENGTH);
+}
+
+/** A later Revision replaced the source of this still unapproved AI Edit. */
+function isSuperseded(
+  candidate: Candidate,
+  parent: Project["generationRecords"][number] | undefined,
+  records: Project["generationRecords"]
+) {
+  return (
+    parent?.activeRevision === false &&
+    !records.some(
+      (entry) => entry.approvedCandidateResultId === candidate.resultId
+    )
   );
 }
 
@@ -1073,12 +1175,7 @@ export function RecordedCandidateApproval({
       editSource !== undefined &&
       entry.approvedRevision?.revisionId === editSource.revisionId
   );
-  // A later Revision replaced the source of this still unapproved AI Edit.
-  const superseded =
-    parent?.activeRevision === false &&
-    !generationRecords.some(
-      (entry) => entry.approvedCandidateResultId === candidate.resultId
-    );
+  const superseded = isSuperseded(candidate, parent, generationRecords);
   const previous = useQuery(
     jobs.referencePreview.queryOptions({
       input: editSource
@@ -1088,27 +1185,19 @@ export function RecordedCandidateApproval({
       retry: false,
     })
   );
-  if (record.isError && props.blocked === undefined) {
+  const needsRecord = props.blocked === undefined;
+  if (record.isError && needsRecord) {
     return (
-      <p role="alert">Could not verify the Candidate record for approval.</p>
+      <UnreadableInput query={record}>
+        Could not read this Candidate’s record.
+      </UnreadableInput>
     );
   }
   if (previewUnreadable(previous)) {
     return (
-      <div role="alert">
-        <p>The Source Revision is unavailable for approval.</p>
-        <Button
-          size="compact"
-          variant="secondary"
-          disabled={previous.isFetching}
-          focusableWhenDisabled
-          onClick={() => {
-            void previous.refetch();
-          }}
-        >
-          Retry
-        </Button>
-      </div>
+      <UnreadableInput query={previous}>
+        The Source Revision is unavailable for approval.
+      </UnreadableInput>
     );
   }
   if (superseded) {
@@ -1120,7 +1209,7 @@ export function RecordedCandidateApproval({
     );
   }
   if (
-    (!record.isSuccess && props.blocked === undefined) ||
+    (!record.isSuccess && needsRecord) ||
     (editSource !== undefined && !previous.isSuccess)
   ) {
     return <output>Checking approval inputs…</output>;
@@ -1128,6 +1217,8 @@ export function RecordedCandidateApproval({
   return (
     <CandidateApproval
       {...props}
+      blocked={props.blocked ?? recordedBlock(props, record.data)}
+      defaultName={props.defaultName ?? importedName(record.data)}
       onPrepare={
         props.onPrepare &&
         (async () => {
@@ -1136,7 +1227,7 @@ export function RecordedCandidateApproval({
             const refreshed = await record.refetch();
             return refreshed.isSuccess;
           }
-          return prepared === true;
+          return prepared ?? false;
         })
       }
       correctionParent={

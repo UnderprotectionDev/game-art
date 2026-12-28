@@ -17,9 +17,15 @@ const fixtures = resolve(
 );
 
 async function expectWholeScale(image: Locator, label: Locator, size: number) {
-  const scale = await drawnScale(image, size);
-  expect(scale).toBeCloseTo(Math.round(scale), 2);
-  await expect(label).toContainText(`${Math.round(scale)}×`);
+  let scale = 0;
+  // After a window resize the drawing and its label settle together.
+  await expect(async () => {
+    scale = await drawnScale(image, size);
+    expect(scale).toBeCloseTo(Math.round(scale), 2);
+    await expect(label).toContainText(`${Math.round(scale)}×`, {
+      timeout: 200,
+    });
+  }).toPass({ timeout: 5000 });
   return Math.round(scale);
 }
 

@@ -41,7 +41,8 @@ const {
   approval: { revision },
 } = approval;
 const gallery: Gallery = {
-  ...examples.gallery,
+  previous: [],
+  imports: [],
   candidates: [
     {
       result: candidate,
@@ -79,6 +80,8 @@ function libraryClient(
       importPng: vi.fn<Client["assets"]["importPng"]>(),
       inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
       discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+      discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+      restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
       importedSourcePreview: vi.fn<Client["assets"]["importedSourcePreview"]>(),
     },
     library: {
@@ -95,6 +98,10 @@ function renderLibrary(
   list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
 ) {
   // jsdom does not lay out, so returning to a card cannot scroll to it.
+  Object.defineProperty(Element.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn<Element["scrollTo"]>(),
+  });
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
     value: vi.fn<Element["scrollIntoView"]>(),
@@ -382,6 +389,8 @@ describe("Library gallery", () => {
         importPng: vi.fn<Client["assets"]["importPng"]>(),
         inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
         discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
         importedSourcePreview:
           vi.fn<Client["assets"]["importedSourcePreview"]>(),
       },
@@ -454,6 +463,8 @@ describe("Library gallery", () => {
         importPng: vi.fn<Client["assets"]["importPng"]>(),
         inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
         discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
         importedSourcePreview:
           vi.fn<Client["assets"]["importedSourcePreview"]>(),
       },
@@ -536,7 +547,9 @@ describe("Library gallery", () => {
     await user.click(
       within(
         screen.getByRole("complementary", { name: "Selected result" })
-      ).getByRole("button", { name: "Open Asset" })
+      ).getByRole("button", {
+        name: "Open Asset",
+      })
     );
     expect(detailHeading("A")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Library" }));
@@ -545,19 +558,14 @@ describe("Library gallery", () => {
     });
   });
 
-  it("opens the selected Candidate from the inspector and keeps the Candidates view", async () => {
+  it("opens a Candidate from its card and keeps the Candidates view", async () => {
     const user = userEvent.setup();
     const library = renderLibrary();
 
     await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
     await user.click(screen.getByRole("button", { name: /^Candidates 1/u }));
-    await user.click(
+    await user.dblClick(
       await screen.findByRole("button", { name: /AI Candidate 33333333/u })
-    );
-    await user.click(
-      within(
-        screen.getByRole("complementary", { name: "Selected result" })
-      ).getByRole("button", { name: "Open" })
     );
     expect(detailHeading("C")).toBeTruthy();
     await user.keyboard("{Escape}");
@@ -621,6 +629,8 @@ describe("Library gallery", () => {
         importPng: vi.fn<Client["assets"]["importPng"]>(),
         inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
         discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
         importedSourcePreview: vi
           .fn<Client["assets"]["importedSourcePreview"]>()
           .mockResolvedValue(png),
@@ -661,6 +671,23 @@ describe("Library gallery", () => {
     await user.click(
       await within(inspector).findByText(`Approve ${candidate.resultId}`)
     );
+    // The Library list can refresh before the Project records name the approval.
+    const review = within(inspector).getByText(`Approve ${candidate.resultId}`);
+    list.mockResolvedValue({
+      ...gallery,
+      approved: gallery.approved.map((entry) => ({
+        ...entry,
+        approvedCandidateResultId: candidate.resultId,
+      })),
+      candidates: [],
+    });
+    await queries.invalidateQueries();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("region", { name: /^Awaiting approval/u })
+      ).toBeNull();
+    });
+    expect(review.isConnected).toBeTruthy();
     list.mockResolvedValue({ ...gallery, approved: [], candidates: [] });
     rerender(view(new Set([candidate.resultId])));
     await queries.invalidateQueries();
@@ -686,6 +713,8 @@ describe("PNG import requests", () => {
           .fn<Client["assets"]["inspectImport"]>()
           .mockRejectedValue(new Error("Not inspected in this test")),
         discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
         importedSourcePreview:
           vi.fn<Client["assets"]["importedSourcePreview"]>(),
       },

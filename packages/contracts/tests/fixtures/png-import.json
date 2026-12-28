@@ -21,8 +21,11 @@
     "FILE_REQUIRED",
     "FILE_UNREADABLE",
     "INVALID_PNG",
+    "PNG_TOO_LARGE",
+    "PNG_NO_VISIBLE_PIXELS",
     "COPY_FAILED",
-    "ARTIFACT_UNAVAILABLE"
+    "ARTIFACT_UNAVAILABLE",
+    "INVALID_TARGET"
   ],
   "invalidInputs": [
     {

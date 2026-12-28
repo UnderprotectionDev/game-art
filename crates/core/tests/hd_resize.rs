@@ -636,6 +636,7 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
         assets::ConfirmImportInput {
             project_id: project.id,
             art_type: Some(ArtType::Hd),
+            target_size: None,
         },
         &external,
         &inspected.metadata.sha256,
@@ -729,6 +730,8 @@ fn imported_hd_artwork_keeps_its_identity_until_a_pixel_grid_is_chosen() {
         editing::ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id: project.id,
             result_id: approved.revision.result_id,
             target_size: TargetSize {

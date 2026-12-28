@@ -191,7 +191,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     };
     await drag();
     const leave = page.getByRole("alertdialog", {
-      name: "Leave without saving?",
+      name: /^(?:Leave without saving|Save before switching tools)\?$/u,
     });
     await back(page);
     await expect(
@@ -504,9 +504,12 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       name: "Eraser draft canvas",
     });
     await expect(canvas).toBeVisible();
-    // A proportional brush: 1254 / 32 ≈ 39 image pixels.
+    // Proportional brushes: 1254 / 256 ≈ 5 px is the finest, 40 px the start.
     await expect(
-      inspector(page).getByRole("button", { name: "39 px" })
+      inspector(page).getByRole("button", { name: "5 px", exact: true })
+    ).toBeVisible();
+    await expect(
+      inspector(page).getByRole("button", { name: "40 px" })
     ).toHaveAttribute("aria-pressed", "true");
     await editor(page)
       .getByRole("button", { name: "1:1", exact: true })

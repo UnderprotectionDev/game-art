@@ -106,6 +106,18 @@ export async function activate(button: Locator) {
   await button.press("Enter");
 }
 
+/**
+ * Imports the image as it is. A PNG that is an enlarged sprite would start at
+ * the sprite's own size and need Grid before approval.
+ */
+export async function importAtSourceSize(page: Page) {
+  await page
+    .getByRole("group", { name: "Sprite size" })
+    .getByRole("button", { name: "Source size" })
+    .click();
+  await activate(page.getByRole("button", { name: "Import and edit" }));
+}
+
 const defaultFakeImage = resolve(
   repo,
   "crates/core/tests/fixtures/target-review/sword-tip-kept.png"

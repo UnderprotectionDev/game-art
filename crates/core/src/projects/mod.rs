@@ -1,6 +1,7 @@
 use crate::storage::project_files::{self, Manifest};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, PoisonError},
@@ -176,7 +177,7 @@ pub(crate) struct OwnedProject {
     _ownership: ProjectOwnership,
     pub(crate) cancellation: CancellationToken,
     // A token check alone cannot order cancellation against the publishing rename.
-    publication: std::sync::Mutex<()>,
+    publication: Mutex<u64>,
     pub(crate) approval: std::sync::Mutex<()>,
     pub(crate) clip_review: std::sync::Mutex<()>,
     pub(crate) clip_edits: std::sync::Mutex<crate::animations::clip_editor::ClipSessions>,
@@ -185,6 +186,8 @@ pub(crate) struct OwnedProject {
     pub(crate) godot_clips: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
+    /// Results reserved by the project's trash journal.
+    discarded: std::sync::Mutex<HashSet<Uuid>>,
     // Signal drain only after the ownership lock has been released.
     _lease: ProjectLease,
 }
@@ -196,14 +199,68 @@ impl OwnedProject {
         &self,
         commit: impl FnOnce() -> Result<T, ProjectError>,
     ) -> Result<T, ProjectError> {
-        let _gate = self
+        self.commit_publication_at(None, commit)?
+            .ok_or(ProjectError::WriteFailed)
+    }
+
+    pub(crate) fn publication_version(&self) -> Result<u64, ProjectError> {
+        self.publication
+            .lock()
+            .map(|version| *version)
+            .map_err(|_| ProjectError::WriteFailed)
+    }
+
+    /// Close and concurrent publications are ordered before a validated move.
+    /// A changed version requires the caller to recheck its disk snapshot.
+    pub(crate) fn commit_publication_at<T>(
+        &self,
+        expected: Option<u64>,
+        commit: impl FnOnce() -> Result<T, ProjectError>,
+    ) -> Result<Option<T>, ProjectError> {
+        let mut version = self
             .publication
             .lock()
             .map_err(|_| ProjectError::WriteFailed)?;
         if self.cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
         }
-        commit()
+        if expected.is_some_and(|expected| expected != *version) {
+            return Ok(None);
+        }
+        *version = version.wrapping_add(1);
+        commit().map(Some)
+    }
+
+    /// Roll back a move that became visible before a later I/O failure.
+    pub(crate) fn rollback_publication(&self, rollback: impl FnOnce()) {
+        let mut version = self
+            .publication
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *version = version.wrapping_add(1);
+        rollback();
+    }
+
+    pub(crate) fn mark_discarded(&self, ids: &[Uuid], discarded: bool) {
+        let mut set = self
+            .discarded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for id in ids {
+            if discarded {
+                set.insert(*id);
+            } else {
+                set.remove(id);
+            }
+        }
+    }
+
+    pub(crate) fn any_discarded(&self, ids: &[Uuid]) -> bool {
+        let set = self
+            .discarded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        ids.iter().any(|id| set.contains(id))
     }
 
     pub(crate) fn cancel(&self) {
@@ -387,9 +444,9 @@ impl ProjectSnapshot {
             return Ok(None);
         }
         let mut project = owned.project.clone();
-        project
-            .generation_records
-            .retain(|entry| entry.approved_revision.is_none());
+        project.generation_records.retain(|entry| {
+            entry.approved_revision.is_none() && !owned.any_discarded(&[entry.result_id])
+        });
         project.generation_records.extend(entries?);
         Ok(Some(project))
     }
@@ -474,9 +531,10 @@ impl Projects {
     pub fn open(&mut self, folder: &Path) -> Result<Project, ProjectError> {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
-        let recovery = project_files::recover(&folder)?;
+        let discarded = project_files::recover_trash(&folder, manifest.id);
+        let recovery = project_files::recover(&folder, &discarded)?;
         project_files::clean_leftovers(&folder, &recovery);
-        let project = self.own(manifest, folder, recovery, ownership);
+        let project = self.own(manifest, folder, recovery, ownership, discarded);
         tracing::info!(project_id = %project.id, damaged_records = project.damaged_records.len(), "Project opened");
         Ok(project)
     }
@@ -487,6 +545,7 @@ impl Projects {
         folder: PathBuf,
         recovery: project_files::Recovery,
         ownership: ProjectOwnership,
+        discarded: HashSet<Uuid>,
     ) -> Project {
         let project = Project {
             id: manifest.id,
@@ -503,7 +562,7 @@ impl Projects {
             _quarantine: project_files::Quarantine::hold(&project.folder, &project.damaged_records),
             _ownership: ownership,
             cancellation: CancellationToken::new(),
-            publication: std::sync::Mutex::new(()),
+            publication: Mutex::new(0),
             clip_review: std::sync::Mutex::new(()),
             clip_edits: std::sync::Mutex::default(),
             approval: std::sync::Mutex::new(()),
@@ -512,6 +571,7 @@ impl Projects {
             godot_clips: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
+            discarded: Mutex::new(discarded),
             _lease: self.live.track(),
         }));
         project
@@ -531,7 +591,7 @@ impl Projects {
         };
         let recovery = project_files::create(&folder, &manifest)?;
         project_files::clean_leftovers(&folder, &recovery);
-        let project = self.own(manifest, folder, recovery, ownership);
+        let project = self.own(manifest, folder, recovery, ownership, HashSet::new());
         tracing::info!(project_id = %id, "Project created");
         Ok(project)
     }

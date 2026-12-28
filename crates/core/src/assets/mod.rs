@@ -1,6 +1,7 @@
 use crate::{
     ActionId,
-    generation::ArtType,
+    editing::valid_pixel_grid_target,
+    generation::{ArtType, TargetSize},
     projects::{OwnedProject, Projects},
     storage::project_files,
 };
@@ -55,12 +56,20 @@ pub enum ImportError {
     FileUnreadable,
     #[error("The selected file is not a supported PNG")]
     InvalidPng,
+    #[error("The selected PNG exceeds the image size limit")]
+    PngTooLarge,
+    #[error("This PNG is too large for Pixel art. Choose HD or use a smaller PNG.")]
+    PixelArtSourceTooLarge,
+    #[error("This PNG has no visible pixels.")]
+    PngNoVisiblePixels,
     #[error("Selected PNG changed after preview")]
     FileChanged,
     #[error("Could not copy the PNG into the project")]
     CopyFailed,
     #[error("The saved imported candidate is unavailable")]
     ArtifactUnavailable,
+    #[error("Choose a Target Size from 1 to 128 pixels for Pixel art")]
+    InvalidTarget,
 }
 
 fn active(projects: &Projects, project_id: Uuid) -> Result<Arc<OwnedProject>, ImportError> {
@@ -92,6 +101,7 @@ pub fn import_png(
         ConfirmImportInput {
             project_id: input.project_id,
             art_type: None,
+            target_size: None,
         },
         path.to_path_buf(),
         None,
@@ -105,7 +115,21 @@ pub struct ImportMetadata {
     pub width: u32,
     pub height: u32,
     pub byte_length: u64,
+    pub pixel_art_eligible: bool,
     pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprite_size: Option<TargetSize>,
+    /// The newest import of these exact bytes, if this Project has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing: Option<ExistingImport>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingImport {
+    pub result: Candidate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
 }
 
 #[derive(Debug)]
@@ -122,21 +146,22 @@ pub fn inspect_import_png(
     prepare_import_inspection(projects, input)?.run(path)
 }
 
-pub struct ImportInspectionOperation(Uuid);
+pub struct ImportInspectionOperation(Arc<OwnedProject>);
 
 pub fn prepare_import_inspection(
     projects: &Projects,
     input: ProjectAssetsInput,
 ) -> Result<ImportInspectionOperation, ImportError> {
     active(projects, input.project_id)
-        .map(|project| ImportInspectionOperation(project.project.id))
+        .map(ImportInspectionOperation)
         .inspect_err(|&error| log_failure(input.project_id, None, "inspect", error))
 }
 
 impl ImportInspectionOperation {
     pub fn run(self, path: &Path) -> Result<ImportInspection, ImportError> {
-        project_files::inspect_import_png(path)
-            .inspect_err(|&error| log_failure(self.0, None, "inspect", error))
+        let project = &self.0.project;
+        project_files::inspect_import_png(&project.folder, path)
+            .inspect_err(|&error| log_failure(project.id, None, "inspect", error))
     }
 }
 
@@ -146,6 +171,9 @@ pub struct ConfirmImportInput {
     pub project_id: Uuid,
     #[serde(default)]
     pub art_type: Option<ArtType>,
+    /// A Pixel art sprite size other than the source's own size.
+    #[serde(default)]
+    pub target_size: Option<TargetSize>,
 }
 
 pub fn import_confirmed_png(
@@ -168,6 +196,7 @@ pub struct ImportOperation {
     path: PathBuf,
     expected_hash: Option<String>,
     art_type: Option<ArtType>,
+    target_size: Option<TargetSize>,
 }
 
 pub fn prepare_import(
@@ -178,11 +207,18 @@ pub fn prepare_import(
 ) -> Result<ImportOperation, ImportError> {
     let project = active(projects, input.project_id)
         .inspect_err(|&error| log_failure(input.project_id, None, "import", error))?;
+    if input.target_size.is_some_and(|target| {
+        input.art_type != Some(ArtType::PixelArt) || !valid_pixel_grid_target(target)
+    }) {
+        log_failure(input.project_id, None, "import", ImportError::InvalidTarget);
+        return Err(ImportError::InvalidTarget);
+    }
     Ok(ImportOperation {
         project,
         path,
         expected_hash,
         art_type: input.art_type,
+        target_size: input.target_size,
     })
 }
 
@@ -197,6 +233,7 @@ impl ImportOperation {
                 &self.path,
                 self.expected_hash.as_deref(),
                 self.art_type,
+                self.target_size,
                 action_id,
             )
         }
@@ -282,6 +319,9 @@ impl ImportedSourcePreviewOperation {
 
 mod approval;
 pub use approval::*;
+
+mod discard;
+pub use discard::*;
 
 mod lifecycle;
 pub(crate) use approval::{

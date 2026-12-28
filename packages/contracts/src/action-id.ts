@@ -9,6 +9,5 @@ export const optionalActionId = z
   .optional();
 
 export const actionConflict = {
-  message:
-    "This action was already saved with different settings. Try again to save a new result.",
+  message: "This action was already used. Try again to save a new result.",
 };

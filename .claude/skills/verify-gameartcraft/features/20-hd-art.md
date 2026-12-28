@@ -10,7 +10,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/20-hd-art/` · Journeys `
 
 ## How to get to it (user POV)
 
-In **Generate**, choose **HD** and **4K** with the style profile off. Review the completed Candidate and **Open in Editor**. Use **Alpha**, **Preserve native alpha** and **Eraser**. In **HD size**, review **Source Size**, **Target Size** and **Actual Size**, then select the **Cover** framing card (shown when the aspect ratios differ; **Reset** returns the draft) and **Prepare HD delivery**. Approve and use **Export PNG** from the Library.
+In **Generate**, choose **HD** and **4K** with the style profile off. Review the completed Candidate and **Open in Editor**. See **Native alpha detected** in **Alpha**, then use **Eraser**. In **HD size**, review **Source Size**, **Target Size** and **Actual Size**, then select the **Cover** framing card (shown when the aspect ratios differ; **Reset** returns the draft) and **Prepare HD delivery**. Approve and use **Export PNG** from the Library.
 
 ## Driving it with Playwright (verify-gameartcraft)
 
@@ -19,4 +19,4 @@ In **Generate**, choose **HD** and **4K** with the style profile off. Review the
 
 ## Gotchas
 
-The fake provider returns the 4 × 2 fixture regardless of the target. **Prepare HD delivery** resizes it locally, and **Cover** crops to the target aspect ratio.
+The fake provider returns the 4 × 2 fixture regardless of the target. **Prepare HD delivery** resizes it locally, and **Cover** crops to the target aspect ratio. Before that, a frame on the image shows what stays.

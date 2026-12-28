@@ -26,7 +26,25 @@ const galleryCandidateSchema = z.strictObject({
     .nullable(),
   artType: artTypeSchema.nullable(),
   sourceOnly: z.boolean().optional(),
+  /** The saved result this local result was made from. */
+  parentResultId: z.uuid().optional(),
+  /** The imported file's name. Older imports have none. */
+  fileName: z.string().min(1).optional(),
+  operation: z
+    .enum([
+      "pixelGrid",
+      "integerScale",
+      "scaleRemoved",
+      "hdResize",
+      "background",
+      "alphaThreshold",
+      "cleanup",
+      "palette",
+      "colorVariant",
+    ])
+    .optional(),
 });
+export type GalleryCandidate = z.infer<typeof galleryCandidateSchema>;
 const galleryRevisionSchema = generationRecordEntrySchema.required({
   approvedRevision: true,
   revisionResult: true,
@@ -40,7 +58,8 @@ export const gallerySchema = z.strictObject({
   previous: z.array(
     galleryRevisionSchema.extend({ activeRevision: z.literal(false) })
   ),
-  imports: z.array(resultMetadataSchema),
+  /** Every imported PNG, whether or not an Asset already uses it. */
+  imports: z.array(galleryCandidateSchema),
   unreadableRecords: z.number().int().positive().optional(),
   ...galleryTagFields,
 });
@@ -51,7 +70,7 @@ export const galleryErrors = {
     message: "Open the project before browsing the Library.",
   },
   RECORD_INVALID: {
-    message: "Could not validate the saved records. Check the project files.",
+    message: "Could not read the saved records. Check the project files.",
   },
   CATALOG_UNAVAILABLE: {
     message:
@@ -59,7 +78,7 @@ export const galleryErrors = {
   },
   FILTER_INVALID: { message: "Enter a valid Library filter." },
   MEDIA_MISSING: { message: "The saved PNG could not be found." },
-  MEDIA_INVALID: { message: "The saved PNG could not be verified." },
+  MEDIA_INVALID: { message: "The saved PNG does not match its record." },
   MEDIA_DECODE_FAILED: { message: "The saved PNG could not be decoded." },
   ARTIFACT_UNAVAILABLE: {
     message: "Preview unavailable. Check the saved project files.",

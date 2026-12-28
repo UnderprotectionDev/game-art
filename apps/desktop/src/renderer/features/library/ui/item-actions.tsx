@@ -43,10 +43,10 @@ export function SetAsideButton({
   actions: LibraryDetailActions | undefined;
 }) {
   const { changeSetAside } = actions ?? {};
-  if (!changeSetAside || item.kind === "revision" || item.reviewable !== true) {
+  if (!changeSetAside || item.kind === "revision" || !item.waiting) {
     return null;
   }
-  const aside = item.aside === true;
+  const { aside } = item;
   return (
     <Button
       variant={variant}

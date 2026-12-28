@@ -1,8 +1,10 @@
 import type {
   ApplyBackgroundInput,
+  BackgroundCutoutPreviewResult,
   BackgroundInspection,
   Candidate,
 } from "@gameartcraft/contracts";
+import { Switch } from "@gameartcraft/ui/components/switch";
 import { ORPCError } from "@orpc/client";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
@@ -14,19 +16,28 @@ import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-
 import { pickColorInteraction } from "../../canvas/pick-color";
 import { drawPixelOutline } from "../../canvas/pixel-outline";
 import { matchesOpaqueBorder } from "../../canvas/pixel-stats";
-import { selectTool } from "../../store/editor-store";
+import {
+  goToStep,
+  noteEnclosedKept,
+  selectTool,
+} from "../../store/editor-store";
 import {
   backgroundErrorMessage,
   TOO_LARGE_DETAIL,
   TOO_LARGE_TITLE,
 } from "./background-errors";
+import { useReportUnapplied } from "./draft-guard";
 import {
+  didSave,
   useEditorSave,
+  useEditOriginal,
   useEditorCurrent,
+  useEditorSaving,
   usePixelStats,
   useResultImage,
 } from "./editor-current";
-import { dims, shortId, useEditorEnv } from "./editor-env";
+import { dims, shortId, useEditorEnv, useResultLabel } from "./editor-env";
+import type { PendingChange } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus } from "./editor-frame";
 import {
@@ -43,14 +54,22 @@ import { useToolSettings } from "./tool-settings";
 
 const RESULT_UNAVAILABLE = "Background result unavailable.";
 const PREVIEW_UNAVAILABLE = "Cutout preview unavailable.";
+/** An edge that varies more than this holds art, not one background color. */
+const EDGE_VARIATION_LIMIT = 64;
 const HEX = /^#?(?<hex>[0-9a-f]{6})$/iu;
 
 type Rgb = [number, number, number];
+
+type BackgroundCutoutPreview = Extract<
+  BackgroundCutoutPreviewResult,
+  { Ok: unknown }
+>["Ok"];
 
 interface CutoutDraft {
   color: string;
   tolerance: string;
   removePieces: boolean;
+  removeEnclosed: boolean;
 }
 
 function hexColor(rgb: readonly number[]) {
@@ -89,12 +108,71 @@ function methodInput(
       color,
       tolerance,
       ...(draft.removePieces ? { removePieces: true } : {}),
+      ...(draft.removeEnclosed ? { removeEnclosed: true } : {}),
     },
   };
 }
 
 function isAmbiguous(error: unknown) {
   return error instanceof ORPCError && error.code === "AMBIGUOUS_BACKGROUND";
+}
+
+/** Why the core refused this cutout, and the step that gets past it. */
+interface SeparationProblem {
+  title: string;
+  detail: string;
+  fix?: { tolerance: number } | { color: string } | "eraser";
+}
+
+function separationProblem(
+  edge: number,
+  color: Rgb,
+  tolerance: number,
+  sample: Rgb,
+  suggested: number | undefined
+): SeparationProblem {
+  if (edge <= tolerance) {
+    const lower = [suggested, edge].find(
+      (value) => value !== undefined && value < tolerance
+    );
+    return lower === undefined
+      ? {
+          title: "Art too close in color",
+          detail:
+            "The art and the background are too close in color. Erase the background by hand.",
+          fix: "eraser",
+        }
+      : {
+          title: "Color distance too high",
+          detail: `Color distance ${tolerance} also removes the art. Use a smaller one.`,
+          fix: { tolerance: lower },
+        };
+  }
+  if (edge <= EDGE_VARIATION_LIMIT) {
+    const enough =
+      suggested !== undefined &&
+      suggested > edge &&
+      hexColor(color) === hexColor(sample)
+        ? suggested
+        : edge;
+    return {
+      title: "Color distance too low",
+      detail: `The image edge is not one flat color. Color distance ${enough} covers all of it.`,
+      fix: { tolerance: enough },
+    };
+  }
+  if (hexColor(color) !== hexColor(sample)) {
+    return {
+      title: "Not the edge color",
+      detail: `${hexColor(color)} does not match the image edge. The edge starts with ${hexColor(sample)}.`,
+      fix: { color: hexColor(sample) },
+    };
+  }
+  return {
+    title: "Image edge is not clear",
+    detail: `Something other than ${hexColor(color)} touches the image edge. Erase it, then return to Cutout.`,
+    fix: "eraser",
+  };
 }
 
 function imagePane(
@@ -190,13 +268,18 @@ function SampleSection({
 function ToleranceSection({
   draft,
   disabled,
+  automatic,
   onChange,
 }: {
   draft: CutoutDraft;
   disabled: boolean;
+  automatic: boolean;
   onChange: (value: string) => void;
 }) {
   const tolerance = parseTolerance(draft.tolerance);
+  const hint = automatic
+    ? "Set for this image. Check it in After."
+    : "Inspect the affected regions before applying.";
   return (
     <InspectorSection label="TOLERANCE">
       <div className="editor-cutout-tolerance">
@@ -212,11 +295,51 @@ function ToleranceSection({
         />
       </div>
       <Hint tone={tolerance === null ? "danger" : undefined}>
-        {tolerance === null
-          ? "Enter an integer from 0 to 255."
-          : "Inspect the affected regions before applying."}
+        {tolerance === null ? "Enter an integer from 0 to 255." : hint}
       </Hint>
     </InspectorSection>
+  );
+}
+
+function describeEnclosed(count: number) {
+  return count === 1
+    ? "1 enclosed area has the background color"
+    : `${count} enclosed areas have the background color`;
+}
+
+function EnclosedAreas({
+  count,
+  checked,
+  highlighted,
+  disabled,
+  onChange,
+}: {
+  count: number;
+  checked: boolean;
+  highlighted: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  const kept = highlighted ? ", highlighted in After." : ".";
+  return (
+    <div className="editor-palette-toggle min-w-0! basis-full!">
+      <label htmlFor={id} data-weight="regular">
+        <b>Remove enclosed areas</b>
+        <small>
+          {describeEnclosed(count)}
+          {checked ? " and will be removed." : kept}
+        </small>
+      </label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => {
+          onChange(next);
+        }}
+      />
+    </div>
   );
 }
 
@@ -234,7 +357,45 @@ function OpenAlpha({ label, primary }: { label: string; primary?: boolean }) {
   );
 }
 
-function PreparedInspector() {
+function OpenEraser({ primary = false }: { primary?: boolean }) {
+  const { store } = useEditorEnv();
+  return (
+    <ActionButton
+      variant={primary ? "default" : "secondary"}
+      onClick={() => {
+        store.setState((state) => selectTool(state, "eraser"));
+      }}
+    >
+      Open Eraser
+    </ActionButton>
+  );
+}
+
+type Leftover = NonNullable<BackgroundInspection["leftover"]>;
+
+function describeLeftover({ areas, rim }: Leftover) {
+  return rim
+    ? "Background edge left"
+    : `${areas} enclosed ${areas === 1 ? "area" : "areas"} left`;
+}
+
+const clearRim = {
+  distance: "a higher Color distance can clear them",
+  original: "cut out the original again with a higher Color distance",
+  eraser: "clear them with Eraser",
+};
+
+/** Names what is left and only a way to clear it that is on screen. */
+function leftoverText(
+  { color, rim }: Leftover,
+  way: keyof typeof clearRim = "distance"
+) {
+  return rim
+    ? `Pixels close to ${hexColor(color)} are still on the edge of the art, highlighted in After. If they do not belong to it, ${clearRim[way]}.`
+    : `The background color ${hexColor(color)} is still inside the art, highlighted in After. Keep it if it belongs there.`;
+}
+
+function PreparedInspector({ soft }: { soft: boolean }) {
   return (
     <InspectorPanel
       title="Remove background"
@@ -243,12 +404,16 @@ function PreparedInspector() {
     >
       <InspectorSection rule="none">
         <Notice tone="success" title="Background already prepared">
-          The preserved PNG keeps its alpha. Adjust the cutoff in Alpha.
+          {soft
+            ? "Its soft edges are kept. Alpha chooses which ones stay."
+            : "Its edges are clean too, so there is nothing left to cut."}
         </Notice>
       </InspectorSection>
-      <InspectorActions>
-        <OpenAlpha label="Open Alpha" primary />
-      </InspectorActions>
+      {soft && (
+        <InspectorActions>
+          <OpenAlpha label="Open Alpha" primary />
+        </InspectorActions>
+      )}
     </InspectorPanel>
   );
 }
@@ -260,16 +425,69 @@ function presence(value: boolean | undefined, yes: string, no: string) {
   return value ? yes : no;
 }
 
-function AppliedInspector({ result }: { result: Candidate }) {
-  const { editing, projectId } = useEditorEnv();
-  const alpha = useQuery(
-    editing.inspectBackground.queryOptions({
-      input: { projectId, resultId: result.resultId },
-      retry: false,
-      networkMode: "always",
-    })
+function AppliedNotices({ leftover }: { leftover: Leftover | undefined }) {
+  const { store } = useEditorEnv();
+  const saving = useEditorSaving();
+  const enclosedKept = useSelector(
+    store,
+    (state) => state.steps.at(-1)?.enclosedKept
   );
-  const { data } = alpha;
+  const undo = (label: string) => (
+    <ActionButton
+      variant="secondary"
+      disabled={saving}
+      onClick={() => {
+        store.setState((state) => goToStep(state, state.steps.length - 1));
+      }}
+    >
+      {label}
+    </ActionButton>
+  );
+  return (
+    <>
+      {leftover !== undefined && (
+        <Notice
+          tone="warning"
+          title={describeLeftover(leftover)}
+          action={
+            enclosedKept === undefined
+              ? undo(
+                  leftover.rim
+                    ? "Undo and raise the distance"
+                    : "Undo and choose again"
+                )
+              : undefined
+          }
+        >
+          {leftoverText(leftover)}
+        </Notice>
+      )}
+      {enclosedKept !== undefined && (
+        <Notice
+          tone="data"
+          title={`${enclosedKept} enclosed ${enclosedKept === 1 ? "area" : "areas"} kept`}
+          action={undo("Undo and choose again")}
+        >
+          The background color is still inside the art.{" "}
+          {enclosedKept === 1
+            ? "Turn on Remove enclosed areas to clear it too."
+            : "Remove enclosed areas clears them all. Eraser clears just one."}
+        </Notice>
+      )}
+    </>
+  );
+}
+
+function AppliedInspector({
+  result,
+  data,
+  leftover,
+}: {
+  result: Candidate;
+  data: BackgroundInspection | undefined;
+  leftover: Leftover | undefined;
+}) {
+  const soft = data?.hasPartialAlpha === true;
   return (
     <InspectorPanel
       title="Remove background"
@@ -290,7 +508,7 @@ function AppliedInspector({ result }: { result: Candidate }) {
             [
               "Partial alpha",
               presence(data?.hasPartialAlpha, "present", "none"),
-              data?.hasPartialAlpha === true ? "warning" : undefined,
+              soft ? "warning" : undefined,
             ],
           ]}
         />
@@ -299,10 +517,14 @@ function AppliedInspector({ result }: { result: Candidate }) {
             Every pixel became transparent. Undo and refine the sample.
           </Notice>
         )}
+        <AppliedNotices leftover={leftover} />
       </InspectorSection>
-      <InspectorActions>
-        <OpenAlpha label="Adjust alpha" />
-      </InspectorActions>
+      {(soft || leftover !== undefined) && (
+        <InspectorActions>
+          {leftover !== undefined && <OpenEraser />}
+          {soft && <OpenAlpha label="Adjust alpha" />}
+        </InspectorActions>
+      )}
     </InspectorPanel>
   );
 }
@@ -312,17 +534,21 @@ function describePieces(count: number) {
 }
 
 function draftStatus({
+  problem,
   applying,
   applyError,
   previewError,
   pieceCount,
+  enclosedKept,
   ready,
   valid,
 }: {
+  problem: SeparationProblem | undefined;
   applying: boolean;
   applyError: unknown;
   previewError: unknown;
   pieceCount: number | undefined;
+  enclosedKept: number | undefined;
   ready: boolean;
   valid: boolean;
 }): StageStatus {
@@ -336,7 +562,7 @@ function draftStatus({
   if (isAmbiguous(previewError) || isAmbiguous(applyError)) {
     return {
       tone: "warning",
-      title: "Background needs manual review",
+      title: problem?.title ?? "Background needs manual review",
       detail: "Current image retained",
     };
   }
@@ -361,6 +587,13 @@ function draftStatus({
       detail: `${describePieces(pieceCount)} highlighted in After`,
     };
   }
+  if (ready && enclosedKept !== undefined) {
+    return {
+      tone: "warning",
+      title: "Enclosed background stays",
+      detail: `${enclosedKept} enclosed ${enclosedKept === 1 ? "area" : "areas"} highlighted in After`,
+    };
+  }
   const progress = ready ? "Preview ready" : "Calculating preview…";
   return {
     tone: "data",
@@ -370,23 +603,24 @@ function draftStatus({
 }
 
 function ResultNotice({
-  ambiguous,
+  problem,
   error,
   hasPreview,
   pieceCount,
+  betterTolerance,
   removingPieces,
 }: {
-  ambiguous: boolean;
+  problem: SeparationProblem | undefined;
   error: string | undefined;
   hasPreview: boolean;
   pieceCount: number | undefined;
+  betterTolerance: number | undefined;
   removingPieces: boolean;
 }) {
-  if (ambiguous) {
+  if (problem !== undefined) {
     return (
       <Notice tone="warning" title="Review background separation" role="alert">
-        Sample the border color, or erase what touches the border and return to
-        Cutout.
+        {problem.detail}
       </Notice>
     );
   }
@@ -401,6 +635,8 @@ function ResultNotice({
     return (
       <Notice tone="warning" title="Review background separation" role="alert">
         {describePieces(pieceCount)} highlighted in After.
+        {betterTolerance !== undefined &&
+          ` Color distance ${betterTolerance} leaves fewer.`}
       </Notice>
     );
   }
@@ -416,13 +652,6 @@ function ResultNotice({
   );
 }
 
-function useInputLabel(input: Candidate) {
-  const env = useEditorEnv();
-  return input.resultId === env.input.resultId
-    ? env.identity.inputLabel
-    : shortId("C", input.resultId);
-}
-
 function CutoutFrame({
   input,
   shown,
@@ -431,23 +660,34 @@ function CutoutFrame({
   status,
   inspector,
   onPick,
+  pending,
   preview,
   attachOverlay,
+  unapplied = false,
 }: {
   onPick?: (hex: string) => void;
+  /** The shown settings differ from every saved step. */
+  unapplied?: boolean;
   attachOverlay?: AttachCanvasInteraction;
   preview?: { png: string; width: number; height: number };
   input: Candidate;
   shown: Candidate;
   opacity: string;
+  pending?: PendingChange;
   afterCaption: string[];
   status: StageStatus;
   inspector: ReactNode;
 }) {
-  const { hd } = useEditorEnv();
+  const { hd, store } = useEditorEnv();
+  // The settings of an undone cutout are saved with it.
+  const undone = useSelector(
+    store,
+    (state) => state.undone.at(-1)?.tool === "cutout"
+  );
+  useReportUnapplied("cutout", unapplied && !undone);
   const beforePng = useResultImage(input);
   const afterPng = useResultImage(shown);
-  const label = useInputLabel(input);
+  const label = useResultLabel(input);
   const beforeSrc = beforePng.data;
   const pick = useMemo(
     () =>
@@ -469,7 +709,10 @@ function CutoutFrame({
   );
   const after =
     preview === undefined
-      ? imagePane("After", shown, afterCaption, afterPng, hd)
+      ? {
+          ...imagePane("After", shown, afterCaption, afterPng, hd),
+          attachInteraction: attachOverlay,
+        }
       : {
           role: "After" as const,
           caption: ["Chroma-key preview", "not applied", dims(preview)],
@@ -504,37 +747,24 @@ function CutoutFrame({
       dockHint="Local"
       inspector={inspector}
       trueSize={trueSize}
-      actions={
-        preview === undefined ? undefined : (
-          <ActionButton
-            disabled
-            title="Apply the cutout preview before approval."
-          >
-            Keep {shortId("C", shown.resultId)}
-          </ActionButton>
-        )
-      }
+      pending={pending}
     />
   );
 }
 
-function usePieceOverlay(png: string | undefined) {
-  const { data } = usePixelStats(png, true);
+interface Marked {
+  width: number;
+  indices: number[];
+}
+
+function useOverlay(data: Marked | null) {
   const attach = useCallback<AttachCanvasInteraction>(
     (canvas) => {
-      const indices: number[] = [];
-      if (data !== undefined) {
-        for (const [index, alpha] of data.alpha.entries()) {
-          if (alpha !== 0) {
-            indices.push(index);
-          }
-        }
-      }
       canvas.dataset.editorCutoutOverlay = "true";
       return {
         draw: (ctx) => {
-          if (data !== undefined) {
-            drawPixelOutline(ctx, canvas, data.width, indices);
+          if (data !== null) {
+            drawPixelOutline(ctx, canvas, data.width, data.indices);
           }
         },
         disconnect: () => {
@@ -544,45 +774,200 @@ function usePieceOverlay(png: string | undefined) {
     },
     [data]
   );
-  return data === undefined ? undefined : attach;
+  return data === null ? undefined : attach;
+}
+
+function usePieceOverlay(png: string | undefined) {
+  const { data } = usePixelStats(png, true);
+  const marked = useMemo(() => {
+    if (data === undefined) {
+      return null;
+    }
+    const indices: number[] = [];
+    for (const [index, alpha] of data.alpha.entries()) {
+      if (alpha !== 0) {
+        indices.push(index);
+      }
+    }
+    return { width: data.width, indices };
+  }, [data]);
+  return useOverlay(marked);
+}
+
+/** Background pixels marked by the core, in row-major runs. */
+function useMarkedOverlay(marks: Leftover["marks"] | undefined, width: number) {
+  const marked = useMemo(
+    () =>
+      marks === undefined
+        ? null
+        : {
+            width,
+            indices: marks.flatMap(([first, length]) =>
+              Array.from({ length }, (_, offset) => first + offset)
+            ),
+          },
+    [marks, width]
+  );
+  return useOverlay(marked);
+}
+
+/** An earlier cutout left background. Its own settings can still clear it in
+ * the session that made it; later only the original can be cut again. */
+function LeftoverInspector({
+  result,
+  leftover,
+}: {
+  result: Candidate;
+  leftover: Leftover;
+}) {
+  const { store } = useEditorEnv();
+  const cutout = useSelector(store, (state) =>
+    state.steps.findLastIndex((step) => step.tool === "cutout")
+  );
+  const editOriginal = useEditOriginal(result);
+  const canRedo = cutout === -1 && editOriginal !== undefined;
+  // One stray area is quick to erase; a whole edge is not.
+  const redoFirst = canRedo && leftover.rim;
+  const elsewhere = canRedo ? "original" : "eraser";
+  return (
+    <InspectorPanel
+      title="Remove background"
+      badge="partly removed"
+      badgeTone="warning"
+    >
+      <InspectorSection rule="none">
+        <Notice tone="warning" title={describeLeftover(leftover)}>
+          {leftoverText(leftover, cutout === -1 ? elsewhere : "distance")}
+        </Notice>
+      </InspectorSection>
+      <InspectorActions>
+        <OpenEraser primary={cutout === -1 && !redoFirst} />
+        {canRedo && (
+          <ActionButton
+            variant={redoFirst ? "default" : "secondary"}
+            onClick={() => {
+              editOriginal();
+            }}
+          >
+            Edit original
+          </ActionButton>
+        )}
+        {cutout !== -1 && (
+          <ActionButton
+            onClick={() => {
+              store.setState((state) => goToStep(state, cutout));
+            }}
+          >
+            Go back before Cutout
+          </ActionButton>
+        )}
+      </InspectorActions>
+    </InspectorPanel>
+  );
+}
+
+function LeftoverCutout({
+  input,
+  opacity,
+  leftover,
+}: {
+  input: Candidate;
+  opacity: string;
+  leftover: Leftover;
+}) {
+  const overlay = useMarkedOverlay(leftover?.marks, input.width);
+  return (
+    <CutoutFrame
+      input={input}
+      shown={input}
+      opacity={opacity}
+      afterCaption={["Current", "prepared", dims(input)]}
+      attachOverlay={overlay}
+      status={{
+        tone: "warning",
+        title: describeLeftover(leftover),
+        detail: `In ${hexColor(leftover.color)} · highlighted in After`,
+      }}
+      inspector={<LeftoverInspector result={input} leftover={leftover} />}
+    />
+  );
 }
 
 function CutoutActions({
+  enclosedAreas,
   applying,
   saving,
   ready,
   fetching,
-  reviewBorder,
+  problem,
   pieceCount,
+  betterTolerance,
   canRemovePieces,
   onReset,
   onOpenEraser,
+  onColor,
+  onTolerance,
   onRemovePieces,
   onRetry,
   onApply,
 }: {
+  enclosedAreas: ReactNode;
   applying: boolean;
   saving: boolean;
   ready: boolean;
   fetching: boolean;
-  reviewBorder: boolean;
+  problem: SeparationProblem | undefined;
   pieceCount: number | undefined;
+  betterTolerance: number | undefined;
   canRemovePieces: boolean;
   onReset: () => void;
   onOpenEraser: () => void;
+  onColor: (color: string) => void;
+  onTolerance: (tolerance: string) => void;
   onRemovePieces: () => void;
   onRetry: (() => void) | undefined;
   onApply: () => void;
 }) {
+  const distanceButton = (tolerance: number) => (
+    <ActionButton
+      disabled={saving}
+      onClick={() => {
+        onTolerance(String(tolerance));
+      }}
+    >
+      Use distance {tolerance}
+    </ActionButton>
+  );
+  const fix = problem?.fix;
+  // Leftovers a better distance clears are not offered for removal yet.
+  const canOfferPieces =
+    problem === undefined &&
+    pieceCount !== undefined &&
+    betterTolerance === undefined;
   return (
     <InspectorActions>
+      {pieceCount === undefined && enclosedAreas}
       <ActionButton variant="secondary" disabled={saving} onClick={onReset}>
         Reset
       </ActionButton>
-      {reviewBorder && (
+      {fix === "eraser" && (
         <ActionButton onClick={onOpenEraser}>Open Eraser</ActionButton>
       )}
-      {!reviewBorder && pieceCount !== undefined && (
+      {typeof fix === "object" &&
+        "tolerance" in fix &&
+        distanceButton(fix.tolerance)}
+      {typeof fix === "object" && "color" in fix && (
+        <ActionButton
+          disabled={saving}
+          onClick={() => {
+            onColor(fix.color);
+          }}
+        >
+          Use {fix.color}
+        </ActionButton>
+      )}
+      {betterTolerance !== undefined && distanceButton(betterTolerance)}
+      {canOfferPieces && (
         <ActionButton
           disabled={!canRemovePieces || fetching}
           onClick={onRemovePieces}
@@ -595,7 +980,9 @@ function CutoutActions({
       {onRetry === undefined ? (
         <ActionButton
           variant={
-            reviewBorder || pieceCount !== undefined ? "secondary" : "default"
+            problem !== undefined || pieceCount !== undefined
+              ? "secondary"
+              : "default"
           }
           disabled={!ready}
           onClick={onApply}
@@ -611,11 +998,38 @@ function CutoutActions({
   );
 }
 
-function useCutoutDraft(input: Candidate, sample: Rgb, reset: () => void) {
+/** What the artist agreed to remove besides the open background. */
+interface Consent {
+  removePieces: boolean;
+  removeEnclosed: boolean;
+  /** Keeps the enclosed-area control in place while its preview reloads. */
+  enclosedCount?: number;
+}
+const NO_CONSENT: Consent = { removePieces: false, removeEnclosed: false };
+
+function isChanged(
+  { color, tolerance, removePieces, removeEnclosed }: CutoutDraft,
+  sample: Rgb,
+  suggested: number | undefined
+) {
+  return (
+    removePieces ||
+    removeEnclosed ||
+    color.toUpperCase() !== hexColor(sample) ||
+    tolerance !== String(suggested ?? 0)
+  );
+}
+
+function useCutoutDraft(
+  input: Candidate,
+  sample: Rgb,
+  suggested: number | undefined,
+  reset: () => void
+) {
   const [kept, setKept] = useToolSettings("cutout");
-  const pieces = useCreateStore(false);
-  const removePieces = useSelector(pieces);
-  const tolerance = kept?.tolerance ?? "0";
+  const consent = useCreateStore(NO_CONSENT);
+  const { removePieces, removeEnclosed, enclosedCount } = useSelector(consent);
+  const tolerance = kept?.tolerance ?? String(suggested ?? 0);
   const before = useResultImage(input);
   const colorToCheck =
     kept?.resultId === input.resultId ? undefined : kept?.color;
@@ -636,21 +1050,34 @@ function useCutoutDraft(input: Candidate, sample: Rgb, reset: () => void) {
     color: chosenColor ?? hexColor(sample),
     tolerance,
     removePieces,
+    removeEnclosed,
+  };
+  /** Consent covers the shown settings, so a color reset becomes explicit. */
+  const agree = (next: Partial<Consent>) => {
+    if (colorReset) {
+      setKept({ tolerance: kept?.tolerance, resultId: input.resultId });
+    }
+    consent.setState((state) => ({ ...state, ...next }));
+    reset();
   };
   const pickSample = useCallback(
     (color: string) => {
-      pieces.setState(() => false);
+      consent.setState(() => NO_CONSENT);
       setKept({ color, tolerance: kept?.tolerance, resultId: input.resultId });
       reset();
     },
-    [pieces, setKept, kept?.tolerance, input.resultId, reset]
+    [consent, setKept, kept?.tolerance, input.resultId, reset]
   );
   return {
     draft,
+    changed: isChanged(draft, sample, suggested),
     colorReset,
+    enclosedCount,
+    automaticTolerance:
+      kept?.tolerance === undefined && suggested !== undefined,
     pickSample,
     changeTolerance: (value: string) => {
-      pieces.setState(() => false);
+      consent.setState(() => NO_CONSENT);
       setKept({
         color: chosenColor,
         tolerance: value,
@@ -660,26 +1087,115 @@ function useCutoutDraft(input: Candidate, sample: Rgb, reset: () => void) {
     },
     resetDraft: () => {
       setKept(undefined);
-      pieces.setState(() => false);
+      consent.setState(() => NO_CONSENT);
       reset();
     },
     includePieces: () => {
-      if (colorReset) {
-        setKept({ tolerance: kept?.tolerance, resultId: input.resultId });
-      }
-      pieces.setState(() => true);
-      reset();
+      agree({ removePieces: true });
+    },
+    includeEnclosed: (include: boolean, count: number) => {
+      agree({ removeEnclosed: include, enclosedCount: count });
     },
   };
+}
+
+/** Explains a refused cutout from the pixels of the image it was made from. */
+function useSeparationProblem(
+  ambiguous: boolean,
+  input: Candidate,
+  draft: CutoutDraft,
+  sample: Rgb,
+  suggested: number | undefined
+) {
+  const { editing, projectId } = useEditorEnv();
+  const color = parseColor(draft.color);
+  const distance = parseTolerance(draft.tolerance);
+  const inspection = useQuery(
+    editing.inspectBackground.queryOptions({
+      input:
+        ambiguous && color !== null
+          ? { projectId, resultId: input.resultId, chromaKeyColor: color }
+          : skipToken,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  const edge = inspection.data?.edgeDistance;
+  if (ambiguous && color !== null && distance !== null && edge === undefined) {
+    return {
+      title: "Background not separated",
+      detail: inspection.isFetching
+        ? "Checking the image edge…"
+        : "The image edge could not be checked. Try another background color or use Eraser.",
+    };
+  }
+  return ambiguous && color !== null && distance !== null && edge !== undefined
+    ? separationProblem(edge, color, distance, sample, suggested)
+    : undefined;
+}
+
+/** The suggested distance, when it improves on the one that left pieces. */
+function improvedTolerance(
+  draft: CutoutDraft,
+  sample: Rgb,
+  suggested: number | undefined
+) {
+  const rgb = parseColor(draft.color);
+  const tolerance = parseTolerance(draft.tolerance);
+  return suggested !== undefined &&
+    tolerance !== null &&
+    suggested > tolerance &&
+    rgb !== null &&
+    hexColor(rgb) === hexColor(sample)
+    ? suggested
+    : undefined;
+}
+
+/** What the preview found besides the open background, and its highlight. */
+function useFindings(
+  preview: BackgroundCutoutPreview | undefined,
+  loading: boolean,
+  draft: CutoutDraft,
+  enclosedCount: number | undefined
+) {
+  const pieces = preview?.separatePieces;
+  const enclosed = loading ? enclosedCount : preview?.enclosedAreasCount;
+  const enclosedKept = draft.removeEnclosed ? undefined : enclosed;
+  const pieceOverlay = usePieceOverlay(pieces?.png);
+  const enclosedOverlay = useMarkedOverlay(
+    enclosedKept === undefined || pieces !== undefined
+      ? undefined
+      : preview?.enclosedMarks,
+    preview?.width ?? 0
+  );
+  return {
+    pieceCount: pieces?.count,
+    enclosed,
+    enclosedKept,
+    pieceOverlay,
+    enclosedOverlay,
+  };
+}
+
+/** The cutout preview covers the saved image, so Keep has to ask. */
+function cutoutPending(
+  previewing: boolean,
+  change: { ready: boolean; apply: () => Promise<boolean> }
+): PendingChange | undefined {
+  return previewing
+    ? { ...change, kind: "preview", label: "a cutout preview" }
+    : undefined;
 }
 
 function DraftView({
   input,
   sample,
+  suggested,
   opacity,
 }: {
   input: Candidate;
   sample: Rgb;
+  suggested: number | undefined;
   opacity: string;
 }) {
   const { editing, projectId, store } = useEditorEnv();
@@ -700,12 +1216,16 @@ function DraftView({
   );
   const {
     draft,
+    changed,
     colorReset,
+    enclosedCount,
+    automaticTolerance,
     pickSample,
     changeTolerance,
     resetDraft,
     includePieces,
-  } = useCutoutDraft(input, sample, apply.reset);
+    includeEnclosed,
+  } = useCutoutDraft(input, sample, suggested, apply.reset);
   const method = methodInput(draft);
   const operation =
     method === null
@@ -725,32 +1245,57 @@ function DraftView({
     })
   );
   const ambiguous = isAmbiguous(preview.error) || isAmbiguous(apply.error);
-  const separatePieces = preview.data?.separatePieces;
-  const overlay = usePieceOverlay(separatePieces?.png);
-  const pieceCount = separatePieces?.count;
+  const problem = useSeparationProblem(
+    ambiguous,
+    input,
+    draft,
+    sample,
+    suggested
+  );
+  const { pieceCount, enclosed, enclosedKept, pieceOverlay, enclosedOverlay } =
+    useFindings(preview.data, preview.isPending, draft, enclosedCount);
+  const betterTolerance =
+    pieceCount === undefined
+      ? undefined
+      : improvedTolerance(draft, sample, suggested);
   const ready =
     operation !== null &&
     preview.isSuccess &&
     !preview.isFetching &&
     !apply.saving &&
     !ambiguous &&
-    separatePieces === undefined;
+    pieceCount === undefined;
+  const save = async () => {
+    const saved =
+      ready && (await didSave(async () => await apply.mutateAsync(operation)));
+    if (saved && enclosedKept !== undefined) {
+      store.setState((state) => noteEnclosedKept(state, enclosedKept));
+    }
+    return saved;
+  };
   const error = apply.error ?? preview.error;
   const retryingPreview = preview.isError && !isAmbiguous(preview.error);
   return (
     <CutoutFrame
       input={input}
       shown={input}
+      unapplied={changed}
       opacity={opacity}
       onPick={apply.saving ? undefined : pickSample}
       afterCaption={["Current", "not applied", dims(input)]}
       preview={ambiguous ? undefined : preview.data}
-      attachOverlay={overlay}
+      pending={cutoutPending(preview.data !== undefined && !ambiguous, {
+        ready,
+        apply: save,
+      })}
+      attachOverlay={pieceOverlay ?? enclosedOverlay}
       status={draftStatus({
+        problem,
         applying: apply.isPending,
         applyError: apply.error,
         previewError: preview.error,
         pieceCount,
+        enclosedKept,
         ready,
         valid: operation !== null,
       })}
@@ -765,11 +1310,12 @@ function DraftView({
           <ToleranceSection
             draft={draft}
             disabled={apply.saving}
+            automatic={automaticTolerance}
             onChange={changeTolerance}
           />
           <InspectorSection label="RESULT">
             <ResultNotice
-              ambiguous={ambiguous}
+              problem={problem}
               error={
                 error === null
                   ? undefined
@@ -777,17 +1323,34 @@ function DraftView({
               }
               hasPreview={preview.isSuccess}
               pieceCount={pieceCount}
+              betterTolerance={betterTolerance}
               removingPieces={draft.removePieces && preview.isSuccess}
             />
           </InspectorSection>
           <CutoutActions
+            enclosedAreas={
+              enclosed !== undefined && (
+                <EnclosedAreas
+                  count={enclosed}
+                  checked={draft.removeEnclosed}
+                  highlighted={enclosedOverlay !== undefined}
+                  disabled={apply.saving}
+                  onChange={(include) => {
+                    includeEnclosed(include, enclosed);
+                  }}
+                />
+              )
+            }
             applying={apply.isPending}
             saving={apply.saving}
             ready={ready}
             fetching={preview.isFetching}
-            reviewBorder={ambiguous}
+            problem={problem}
             pieceCount={pieceCount}
-            canRemovePieces={overlay !== undefined}
+            betterTolerance={betterTolerance}
+            canRemovePieces={pieceOverlay !== undefined}
+            onColor={pickSample}
+            onTolerance={changeTolerance}
             onReset={resetDraft}
             onOpenEraser={() => {
               store.setState((state) => selectTool(state, "eraser"));
@@ -801,9 +1364,7 @@ function DraftView({
                 : undefined
             }
             onApply={() => {
-              if (ready) {
-                apply.mutate(operation);
-              }
+              void save();
             }}
           />
         </InspectorPanel>
@@ -851,6 +1412,13 @@ function cutoutAvailability(
       tone: "warning",
       title: TOO_LARGE_TITLE,
       detail: TOO_LARGE_DETAIL,
+    };
+  }
+  if (data.hasTransparency && !hd && !data.hasPartialAlpha) {
+    return {
+      tone: "success",
+      title: "Already transparent",
+      detail: "Its edges are clean, so there is nothing to cut.",
     };
   }
   if (data.hasTransparency) {
@@ -913,6 +1481,9 @@ function UnavailableCutout({
             </InspectorActions>
           )}
           {data?.hasTransparency === true &&
+            // HD keeps its soft edges, so Alpha has nothing to offer there.
+            !hd &&
+            data.hasPartialAlpha &&
             data.hasVisiblePixels &&
             chromaKeySample(data, hd) === undefined && (
               <InspectorActions>
@@ -920,6 +1491,54 @@ function UnavailableCutout({
               </InspectorActions>
             )}
         </InspectorPanel>
+      }
+    />
+  );
+}
+
+function AppliedCutout({
+  input,
+  applied,
+  opacity,
+}: {
+  input: Candidate;
+  applied: Candidate;
+  opacity: string;
+}) {
+  const { editing, projectId, store } = useEditorEnv();
+  const { data } = useQuery(
+    editing.inspectBackground.queryOptions({
+      input: { projectId, resultId: applied.resultId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  const chosen = useSelector(
+    store,
+    (state) => state.steps.at(-1)?.enclosedKept !== undefined
+  );
+  // Areas the preview showed were kept on purpose; anything else is news.
+  const leftover =
+    data?.leftover?.rim === true || !chosen ? data?.leftover : undefined;
+  const overlay = useMarkedOverlay(leftover?.marks, applied.width);
+  return (
+    <CutoutFrame
+      input={input}
+      shown={applied}
+      opacity={opacity}
+      afterCaption={[
+        shortId("C", applied.resultId),
+        "transparent",
+        dims(applied),
+      ]}
+      attachOverlay={overlay}
+      status={{
+        tone: "success",
+        title: `Cutout applied · ${shortId("C", applied.resultId)}`,
+        detail: `${dims(applied)} · new Candidate saved`,
+      }}
+      inspector={
+        <AppliedInspector result={applied} data={data} leftover={leftover} />
       }
     />
   );
@@ -943,26 +1562,22 @@ export function CutoutTool() {
   const opacity =
     inspection.data === undefined ? "checking alpha" : decodedOpacity;
   if (applied !== null) {
+    return <AppliedCutout input={input} applied={applied} opacity={opacity} />;
+  }
+  if (inspection.data?.leftover !== undefined) {
     return (
-      <CutoutFrame
+      <LeftoverCutout
         input={input}
-        shown={applied}
         opacity={opacity}
-        afterCaption={[
-          shortId("C", applied.resultId),
-          "transparent",
-          dims(applied),
-        ]}
-        status={{
-          tone: "success",
-          title: `Cutout applied · ${shortId("C", applied.resultId)}`,
-          detail: `${dims(applied)} · new Candidate saved`,
-        }}
-        inspector={<AppliedInspector result={applied} />}
+        leftover={inspection.data.leftover}
       />
     );
   }
   if (inspection.data?.backgroundPrepared === true) {
+    // An applied cutoff can still be changed.
+    const soft =
+      inspection.data.hasPartialAlpha ||
+      inspection.data.hasPreservedPartialAlpha === true;
     return (
       <CutoutFrame
         input={input}
@@ -971,10 +1586,10 @@ export function CutoutTool() {
         afterCaption={["Current", "prepared", dims(input)]}
         status={{
           tone: "success",
-          title: "Background prepared · preserved input",
-          detail: "Adjust the cutoff in Alpha",
+          title: "Background already removed",
+          detail: soft ? "Adjust the cutoff in Alpha" : "Clean edges",
         }}
-        inspector={<PreparedInspector />}
+        inspector={<PreparedInspector soft={soft} />}
       />
     );
   }
@@ -986,6 +1601,7 @@ export function CutoutTool() {
         key={input.resultId}
         input={input}
         sample={sample}
+        suggested={data?.suggestedTolerance}
         opacity={opacity}
       />
     );

@@ -161,12 +161,15 @@ function aspectDiffers(source: Size, target: Size) {
 
 function FitCards({
   value,
+  png,
   source,
   target,
   disabled,
   onChange,
 }: {
   value: HdFit;
+  /** The image the delivery is made from. */
+  png: string | undefined;
   source: Size;
   target: Size;
   disabled: boolean;
@@ -203,7 +206,9 @@ function FitCards({
               <span
                 className="editor-fit-image transparency-checker"
                 style={fittedBox(source, target, fit)}
-              />
+              >
+                {png !== undefined && <img src={png} alt="" />}
+              </span>
             </span>
           </span>
           <b>{title}</b>
@@ -216,11 +221,16 @@ function FitCards({
 
 export function HdResizeControls({
   resize,
+  png,
   locked,
+  prepared = false,
   children,
 }: {
   resize: ReturnType<typeof useHdResize>;
+  png: string | undefined;
   locked: boolean;
+  /** The image already is this delivery, so there is nothing to prepare. */
+  prepared?: boolean;
   /** Shown after the settings, above the action row. */
   children?: ReactNode;
 }) {
@@ -281,6 +291,7 @@ export function HdResizeControls({
         {valid && aspectDiffers(sourceSize, target) ? (
           <FitCards
             value={draft.fit}
+            png={png}
             source={sourceSize}
             target={target}
             disabled={disabled}
@@ -325,7 +336,10 @@ export function HdResizeControls({
         >
           Reset
         </ActionButton>
-        <ActionButton type="submit" disabled={disabled || !valid || overLimit}>
+        <ActionButton
+          type="submit"
+          disabled={disabled || !valid || overLimit || prepared}
+        >
           {pending ? "Preparing HD delivery…" : "Prepare HD delivery"}
         </ActionButton>
       </InspectorActions>

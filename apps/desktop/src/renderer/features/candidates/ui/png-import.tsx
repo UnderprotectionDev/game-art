@@ -1,19 +1,37 @@
-import type { ConfirmImportInput } from "@gameartcraft/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { Candidate, ConfirmImportInput } from "@gameartcraft/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 
 import { submitAction } from "../../../ipc/action-id";
 import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
+import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { LibraryBrowser } from "../../library/ui/library-browser";
-import type { LibraryStore } from "../../library/ui/library-state";
-import { fileName, ImportConfirmation } from "./import-confirmation";
-import type { ImportDraft, ImportEditorSettings } from "./import-confirmation";
+import {
+  candidateItems,
+  savedSelection,
+} from "../../library/ui/library-candidates";
 import type {
-  EditorSelection,
-  PngImportProps,
-  SessionImport,
-} from "./import-session";
+  ImportTrigger,
+  ReturnFocus,
+  ImportWork,
+  LibraryStore,
+} from "../../library/ui/library-state";
+import { fileStem } from "./candidate-size";
+import {
+  fileName,
+  ImportConfirmation,
+  isSourceSize,
+} from "./import-confirmation";
+import type { ImportDraft, ImportEditorSettings } from "./import-confirmation";
+import { isRevisionEntry } from "./import-session";
+import type { EditorSelection, PngImportProps } from "./import-session";
+
+export function revisionIds(
+  entries: readonly { approvedRevision: { revisionId: string } }[]
+): ReadonlySet<string> {
+  return new Set(entries.map((entry) => entry.approvedRevision.revisionId));
+}
 
 export function PngImport({
   assets,
@@ -43,6 +61,7 @@ export function PngImport({
   onCloseRequestedRevisionEditor?: () => void;
 }) {
   const queries = useQueryClient();
+  const boundary = useDraftBoundary();
   const reveal = useMutation({
     networkMode: "always",
     mutationFn: async () => {
@@ -60,21 +79,77 @@ export function PngImport({
     editor?: EditorSelection;
     editorOpenedAt?: number;
     settings?: ImportEditorSettings;
-    sessionImports: ReadonlyMap<string, SessionImport>;
-  }>({ sessionImports: new Map() });
+    trigger?: ImportTrigger;
+    /** What gets focus back when the import screen or editor closes. */
+    returnFocus?: ReturnFocus;
+  }>({});
   // Navigation to a Library result dismisses the previous editor or import.
   const browseVersion = useSelector(library, (state) => state.browseVersion);
   const editor = useSelector(view, (state) =>
     state.editorOpenedAt === browseVersion ? state.editor : undefined
   );
   const settings = useSelector(view, (state) => state.settings);
-  const sessionImports = useSelector(view, (state) => state.sessionImports);
+  const returnFocus = useSelector(view, (state) => state.returnFocus);
+  const revisions = (project?.generationRecords ?? []).filter(isRevisionEntry);
   const setEditor = (next?: EditorSelection) => {
     view.setState((state) => ({
       ...state,
-      editor: next,
+      editor: next && {
+        ...next,
+        knownRevisionIds: revisionIds(revisions),
+      },
       editorOpenedAt: library.state.browseVersion,
     }));
+  };
+  const show = (filter: string, resultId: string) => {
+    library.setState((state) => ({
+      ...state,
+      selectedId: resultId,
+      detail: undefined,
+      filter,
+      shelf: undefined,
+      search: "",
+      tag: undefined,
+    }));
+  };
+  /** Opens an unapproved result in the editor, or an Asset's detail. */
+  const openWork = (work: ImportWork) => {
+    if (work.kind === "result") {
+      show("candidates", work.saved.result.resultId);
+      setEditor(savedSelection(work.saved, work.name));
+      return;
+    }
+    const { resultId } = work.entry.revisionResult;
+    show(work.entry.activeRevision === true ? "all" : "previous", resultId);
+    library.setState((state) => ({ ...state, detail: { resultId } }));
+  };
+  /** Shows what the editor session made: a new approval, or its last result. */
+  const leaveEditor = (opened: EditorSelection, latest?: Candidate) => {
+    const approved = revisions.filter(
+      (entry) =>
+        entry.activeRevision === true &&
+        entry.sourceId === opened.candidate.sourceId &&
+        opened.knownRevisionIds?.has(entry.approvedRevision.revisionId) ===
+          false
+    );
+    const asset =
+      approved.find(
+        (entry) => entry.approvedCandidateResultId === latest?.resultId
+      ) ?? approved.at(0);
+    if (asset) {
+      show("all", asset.revisionResult.resultId);
+    } else if (
+      opened.revisionId === undefined ||
+      (latest && latest.resultId !== opened.candidate.resultId)
+    ) {
+      show("candidates", (latest ?? opened.candidate).resultId);
+    }
+    library.setState((state) => ({
+      ...state,
+      shownId: (latest ?? opened.candidate).resultId,
+    }));
+    setEditor(undefined);
+    view.setState((state) => ({ ...state, returnFocus: "selection" }));
   };
   const importPng = useMutation({
     networkMode: "always",
@@ -84,7 +159,12 @@ export function PngImport({
     }: Omit<ConfirmImportInput, "actionId"> & { sha256: string }) =>
       await submitAction(
         ["assets", "importPng"],
-        { projectId: request.projectId, sha256, artType: request.artType },
+        {
+          projectId: request.projectId,
+          sha256,
+          artType: request.artType,
+          targetSize: request.targetSize,
+        },
         async (actionId) =>
           await assets.importPng.call({ ...request, actionId })
       ),
@@ -97,9 +177,14 @@ export function PngImport({
   });
   const chooser = useMutation({
     networkMode: "always",
-    mutationFn: async (
-      dropped: File | undefined
-    ): Promise<ImportDraft | undefined> => {
+    mutationFn: async ({
+      dropped,
+    }: {
+      /** The Library button that asked; none for a menu item, a dropped file
+       * or changing the file. */
+      trigger?: ImportTrigger;
+      dropped?: File;
+    }): Promise<ImportDraft | undefined> => {
       const file = await choosePng(dropped);
       if (file === null) {
         return undefined;
@@ -114,15 +199,18 @@ export function PngImport({
         return { file, error };
       }
     },
-    onSuccess: (next) => {
+    onSuccess: (next, { trigger }) => {
       if (next) {
         view.setState((state) => ({
           ...state,
           draft: next,
           draftOpenedAt: library.state.browseVersion,
           editor: undefined,
+          trigger: trigger ?? state.trigger,
         }));
         importPng.reset();
+      } else {
+        view.setState((state) => ({ ...state, returnFocus: trigger }));
       }
     },
   });
@@ -143,9 +231,43 @@ export function PngImport({
   const draft = useSelector(view, (state) =>
     copying || state.draftOpenedAt === browseVersion ? state.draft : undefined
   );
+  const existing = draft?.inspection?.existing;
+  // Shares the Library's own list, which the import screen replaces.
+  const gallery = useQuery(
+    catalog.list.queryOptions({
+      input,
+      enabled: existing !== undefined,
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  /** The newest work made from the import, or the import when it has none. */
+  const existingWork = (): ImportWork | undefined => {
+    if (existing === undefined || gallery.isFetching) {
+      return undefined;
+    }
+    const item = candidateItems(gallery.data, {
+      setAside: detailActions?.setAside,
+    }).imports.find(
+      ({ candidate }) => candidate.resultId === existing.result.resultId
+    );
+    return (
+      item?.work ?? {
+        kind: "result",
+        saved: item?.saved ?? {
+          result: existing.result,
+          origin: "import",
+          targetSize: null,
+          artType: null,
+          fileName: existing.fileName,
+        },
+        name: item?.name ?? fileStem(existing.fileName ?? "Imported PNG"),
+      }
+    );
+  };
   const complete = useCallback(() => {
     if (savedCandidate && draft && settings) {
-      const name = fileName(draft.file);
+      const name = fileStem(fileName(draft.file));
       const candidate = savedCandidate;
       library.setState((state) => ({
         ...state,
@@ -155,16 +277,11 @@ export function PngImport({
         shelf: undefined,
         search: "",
       }));
-      view.setState((state) => ({
+      view.setState(() => ({
         draft: undefined,
         settings: undefined,
-        editor: { candidate, settings, name },
+        editor: { candidate, settings, name, knownRevisionIds: new Set() },
         editorOpenedAt: library.state.browseVersion,
-        sessionImports: new Map(state.sessionImports).set(candidate.resultId, {
-          name,
-          file: draft.file,
-          settings,
-        }),
       }));
       resetImport();
     }
@@ -172,11 +289,8 @@ export function PngImport({
   const pending = chooser.isPending || importPng.isPending || discard.isPending;
   const busy = pending || copying;
   const choose = useEffectEvent(() => {
-    chooser.mutate(library.state.droppedPng);
+    chooser.mutate({ dropped: library.state.droppedPng });
   });
-  const chooseAnother = () => {
-    chooser.mutate(undefined);
-  };
   const importRequest = useSelector(library, (state) => state.importRequest);
   const answered = useRef(importRequest);
   useEffect(() => {
@@ -198,11 +312,18 @@ export function PngImport({
       <ImportConfirmation
         draft={draft}
         pending={pending}
+        existingWork={existingWork()}
         error={importPng.error ?? undefined}
         saved={importPng.data}
         settings={settings}
-        onChange={chooseAnother}
+        onChange={() => {
+          chooser.mutate({});
+        }}
         onCancel={() => {
+          view.setState((state) => ({
+            ...state,
+            returnFocus: state.trigger,
+          }));
           discard.mutate();
         }}
         onConfirm={(next) => {
@@ -212,9 +333,22 @@ export function PngImport({
               projectId,
               selectionId: draft.inspection.selectionId,
               sha256: draft.inspection.sha256,
-              ...(next.artType === "hd" && { artType: next.artType }),
+              artType: next.artType,
+              ...(!isSourceSize(next, draft.inspection) && {
+                targetSize: next.targetSize,
+              }),
             });
           }
+        }}
+        onOpenExisting={(work) => {
+          discard.mutate();
+          openWork(work);
+        }}
+        onImportAgain={() => {
+          view.setState((state) => ({
+            ...state,
+            draft: { ...draft, importAgain: true },
+          }));
         }}
         onContinue={complete}
       />
@@ -231,24 +365,40 @@ export function PngImport({
         editor={revisionEditor}
         project={project}
         renderRevisionEditor={renderRevisionEditor}
-        onBack={() => {
-          setEditor(undefined);
+        onBack={(latest?: Candidate) => {
+          leaveEditor(revisionEditor, latest);
           onCloseRequestedRevisionEditor?.();
         }}
       />
     );
   }
   if (editor) {
+    const original = candidateItems(gallery.data, {
+      setAside: detailActions?.setAside,
+    }).imports.find(
+      ({ candidate }) =>
+        candidate.sourceId === editor.candidate.sourceId &&
+        candidate.resultId !== editor.candidate.resultId
+    );
     return (
       <CandidateEditor
+        key={editor.candidate.resultId}
         editor={editor}
         project={project}
         projectId={projectId}
         catalog={catalog}
         renderCandidateTools={renderCandidateTools}
-        onBack={() => {
-          setEditor(undefined);
+        onBack={(latest?: Candidate) => {
+          leaveEditor(editor, latest);
         }}
+        onEditOriginal={
+          original &&
+          (() => {
+            boundary.request(() => {
+              setEditor(savedSelection(original.saved, original.name));
+            }, "library");
+          })
+        }
       />
     );
   }
@@ -268,12 +418,21 @@ export function PngImport({
       onJobs={onJobs}
       showFolder={showFolder}
       library={library}
-      sessionImports={sessionImports}
       damagedRecords={project?.damagedRecords}
       pending={pending}
-      chooser={{ ...chooser, mutate: chooseAnother }}
+      chooser={{
+        ...chooser,
+        mutate: (trigger) => {
+          chooser.mutate({ trigger });
+        },
+      }}
       reveal={reveal}
       onEdit={setEditor}
+      onOpenWork={openWork}
+      returnFocus={returnFocus}
+      onReturnFocused={() => {
+        view.setState((state) => ({ ...state, returnFocus: undefined }));
+      }}
     />
   );
 }

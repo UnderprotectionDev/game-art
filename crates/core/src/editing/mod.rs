@@ -12,10 +12,15 @@ pub use hd_resize::*;
 mod integer_scale;
 pub use integer_scale::*;
 
+mod remove_integer_scale;
+pub use remove_integer_scale::*;
+
 mod palette_remap;
 pub use palette_remap::*;
 
 mod pixel_grid;
+mod source_outline;
+mod source_palette;
 pub use pixel_grid::*;
 
 mod png_display;

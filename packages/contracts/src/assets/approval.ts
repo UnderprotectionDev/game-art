@@ -76,7 +76,7 @@ export const approvalErrors = {
     message: "The prepared preview changed. Review the Candidate again.",
   },
   PREPARATION_REQUIRED: {
-    message: "Review the Candidate at Target Size before approval.",
+    message: "Prepare the Candidate at its sprite size before approval.",
   },
   ALREADY_APPROVED: {
     message:

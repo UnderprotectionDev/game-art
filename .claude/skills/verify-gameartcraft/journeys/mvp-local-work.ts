@@ -190,9 +190,9 @@ export async function offlineImport(s: Session) {
     activeTool(page).getByRole("status", { name: "Editor status" })
   ).toContainText(/Cutout applied · C-/u);
   await selectTool(page, "Alpha");
-  await inspector(page).getByLabel("Alpha cutoff (0–255)").fill("64");
-  await activate(inspector(page).getByRole("button", { name: "Apply 64" }));
-  await expect(activeTool(page).getByLabel("Lineage")).toContainText("saved");
+  await expect(
+    inspector(page).getByText("Edges are already clean")
+  ).toBeVisible();
   await selectTool(page, "Grid");
   await inspector(page)
     .getByRole("group", { name: "Target size" })
@@ -200,12 +200,12 @@ export async function offlineImport(s: Session) {
     .click();
   await activate(inspector(page).getByRole("button", { name: "Apply grid" }));
   await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "grid 32×32 · saved"
+    /Grid 32×32 (?:· .*)?· saved/u
   );
   await selectTool(page, "Scale");
   await activate(inspector(page).getByRole("button", { name: "Apply 2×" }));
   await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "2× scale · saved"
+    "Scale 2× · saved"
   );
   const editorApproval = editor(page).getByRole("button", {
     name: /^Keep C-/u,

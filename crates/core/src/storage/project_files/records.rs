@@ -7,24 +7,26 @@ use super::{
     MAX_JSON_BYTES, check_schema_version, leftovers, open_directory, read_bounded, relative_path,
     sync_directory,
 };
-use crate::library::{CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord};
+use crate::library::{
+    CandidateOperation, CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord,
+};
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     ActionId,
     assets::{
-        Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
-        ResultMetadata, RevisionContent,
+        Approval, Candidate, ExistingImport, ImportError, LocalInput, LocalInputStep,
+        LocalOperation, ResultMetadata, RevisionContent,
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
         CleanupInputFacts, CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview,
         GridSource, HdResizeRecipe, IntegerScaleRecipe, IntegerScaleResult, PALETTE_LOCK_VERSION,
         PaletteLockRecipe, PaletteLockResult, PaletteRemapRecipe, PaletteRemapResult,
-        PixelGridRecipe, PixelGridResult,
+        PixelGridRecipe, PixelGridResult, ScaleRemovalRecipe,
         hd_resize::HdResizeLineage,
         threshold_lineage::{
             LineageStep, PreparationLineage, grid_recipe_with_version, threshold_ancestor,
-            threshold_input_eligible,
+            threshold_grid_recipe,
         },
     },
     generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
@@ -32,11 +34,15 @@ use crate::{
         ArtDirection, AttemptRequest, GenerationAttempt, GenerationJob, JobError,
         ObservedInputImage, Preparation, StartJob, TerminalOutcome,
     },
-    library::record::RecordHdDelivery,
+    library::record::{PendingPreparation, RecordHdDelivery},
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     styles::Palette,
 };
-use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
+use image::{
+    DynamicImage, ImageDecoder, ImageError, Limits,
+    codecs::png::PngDecoder,
+    error::{LimitError, LimitErrorKind},
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -302,9 +308,13 @@ struct GenerationRecord {
         with = "time::serde::rfc3339::option"
     )]
     created_at: Option<OffsetDateTime>,
-    /// Saved only for HD imports. Generated records keep it in their settings.
+    /// The chosen import mode. Imports saved before both modes were recorded
+    /// name only HD. Generated records keep it in their settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     art_type: Option<ArtType>,
+    /// Name of the imported file, without its folder. Imports only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file_name: Option<String>,
 }
 
 impl AiGeneration {
@@ -320,6 +330,27 @@ impl GenerationRecord {
         self.art_type
             .or_else(|| self.generation.as_ref().and_then(AiGeneration::art_type))
     }
+
+    fn is_import(&self) -> bool {
+        matches!(self.kind, RecordKind::Import)
+    }
+
+    /// A display name only; a damaged one never reaches the interface.
+    fn import_name(&self) -> Option<String> {
+        self.file_name
+            .clone()
+            .filter(|name| self.is_import() && valid_file_name(name))
+    }
+}
+
+const MAX_FILE_NAME_BYTES: usize = 255;
+
+fn valid_file_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= MAX_FILE_NAME_BYTES
+        && !name
+            .chars()
+            .any(|char| char.is_control() || matches!(char, '/' | '\\'))
 }
 
 fn record_error<T>(_: T) -> ProjectError {
@@ -459,15 +490,21 @@ pub(crate) fn png_hash(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn bounded_png_decoder(bytes: &[u8]) -> Result<PngDecoder<Cursor<&[u8]>>, ProjectError> {
+    limited_png_decoder(bytes).map_err(record_error)
+}
+
+fn limited_png_decoder(bytes: &[u8]) -> image::ImageResult<PngDecoder<Cursor<&[u8]>>> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PNG_DIMENSION);
     limits.max_image_height = Some(MAX_PNG_DIMENSION);
     limits.max_alloc = Some(MAX_PNG_DECODER_BYTES);
     // with_limits validates dimensions directly from the header, before
     // reading image data, and bounds the underlying png decoder allocations.
-    let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits).map_err(record_error)?;
+    let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits)?;
     if decoder.total_bytes() > MAX_PNG_OUTPUT_BYTES {
-        return Err(ProjectError::RecordInvalid);
+        return Err(ImageError::Limits(LimitError::from_kind(
+            LimitErrorKind::InsufficientMemory,
+        )));
     }
     Ok(decoder)
 }
@@ -591,7 +628,9 @@ fn parse_record_metadata(
             return true;
         }
         PixelGridRecipe::from_record(local).is_some_and(|recipe| {
-            record.lineage == [recipe.input_result_id]
+            (record.lineage == [recipe.input_result_id]
+                || (approved_revision(&record).is_some()
+                    && matches!(record.lineage.as_slice(), [selected] if *selected != record.result_id)))
                 && recipe.input_result_id != record.result_id
                 && record.source_path != record.image_path
                 && record.target_size == Some(recipe.target_size)
@@ -604,7 +643,8 @@ fn parse_record_metadata(
             return true;
         }
         IntegerScaleRecipe::from_record(local).is_some_and(|recipe| {
-            record.lineage == [recipe.input_result_id]
+            matches!(record.lineage.as_slice(), [parent] if *parent != record.result_id)
+                && record.asset_id.is_none()
                 && recipe.input_result_id != record.result_id
                 && record.source_path != record.image_path
                 && recipe.target_size() == record.target_size
@@ -615,6 +655,18 @@ fn parse_record_metadata(
                     })
                 && record.has_alpha
         })
+    });
+    let scale_removal_valid = record.local.as_ref().is_none_or(|local| {
+        !ScaleRemovalRecipe::is_operation(local)
+            || ScaleRemovalRecipe::from_record(local).is_some_and(|recipe| {
+                record.lineage == [recipe.input_result_id]
+                    && recipe.input_result_id != record.result_id
+                    && record.asset_id.is_none()
+                    && record.has_alpha
+                    && record.target_size == Some(recipe.target_size)
+                    && (record.width, record.height)
+                        == (recipe.target_size.width, recipe.target_size.height)
+            })
     });
     let hd_resize_valid = record.local.as_ref().is_none_or(|local| {
         !HdResizeRecipe::is_operation(local)
@@ -673,6 +725,7 @@ fn parse_record_metadata(
     if !approval_valid
         || !background_valid
         || !scale_valid
+        || !scale_removal_valid
         || !hd_resize_valid
         || !valid_kind
         || !grid_valid
@@ -885,6 +938,7 @@ fn validate_record_lineage(
     validate_palette_remap_lineage(records, record, cancellation, media)?;
     validate_grid_lineage(records, record, cancellation, media)?;
     validate_scale_lineage(records, record, cancellation, media)?;
+    validate_scale_removal_lineage(records, record, cancellation, media)?;
     validate_hd_resize_lineage(records, record, cancellation, media)?;
     validate_color_variant_lineage(records, record, cancellation, media)?;
     validate_cleanup_lineage(records, record, cancellation, media)?;
@@ -917,12 +971,25 @@ fn validate_record_lineage(
     Ok(())
 }
 
+mod trash;
+pub(crate) use trash::{discard_results, recover_trash, restore_discarded};
+
 /// Every Generation Record entry below `assets`, without following links.
 fn record_entries(folder: &Path) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
     record_entries_cancellable(folder, None)
 }
 
 fn record_entries_cancellable(
+    folder: &Path,
+    cancellation: Option<&tokio_util::sync::CancellationToken>,
+) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    let mut records = all_record_entries(folder, cancellation)?;
+    recovery::exclude_quarantined(folder, &mut records);
+    Ok(records)
+}
+
+/// Includes records found damaged at open, which can still need a file.
+fn all_record_entries(
     folder: &Path,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
@@ -975,7 +1042,6 @@ fn record_entries_cancellable(
             }
         }
     }
-    recovery::exclude_quarantined(folder, &mut records);
     Ok(records)
 }
 
@@ -1020,14 +1086,26 @@ fn superseded_preparation(
     Ok(true)
 }
 
+fn result_directory_id(folder: &Path, record_path: &Path) -> Option<Uuid> {
+    let directory = record_path.parent()?;
+    if directory.parent()? != folder.join("assets") {
+        return None;
+    }
+    Uuid::parse_str(directory.file_name()?.to_str()?).ok()
+}
+
 pub(crate) struct GalleryRecordFiles(Vec<(PathBuf, fs::FileType)>);
 
 impl GalleryRecordFiles {
-    pub(crate) fn scan(
-        folder: &Path,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<Self, ProjectError> {
-        record_entries_cancellable(folder, Some(cancellation)).map(Self)
+    pub(crate) fn scan(project: &OwnedProject) -> Result<Self, ProjectError> {
+        let folder = &project.project.folder;
+        let mut records = record_entries_cancellable(folder, Some(&project.cancellation))?;
+        // A partial Undo may already have renamed a folder into assets.
+        // Keep it out of the catalog until the journal is fully restored.
+        records.retain(|(path, _)| {
+            !result_directory_id(folder, path).is_some_and(|id| project.any_discarded(&[id]))
+        });
+        Ok(Self(records))
     }
 
     pub(crate) fn fingerprint(
@@ -1146,6 +1224,9 @@ fn gallery_records(
                 target_size: record.target_size,
                 art_type,
                 source_only: preparation.is_some_and(Preparation::incomplete),
+                parent_result_id,
+                file_name: record.import_name(),
+                operation: candidate_operation(&record),
             },
             approval: approved_revision(&record).map(|_| named_entry(folder, &record)),
             lineage: crate::assets::ResultLineage {
@@ -1260,6 +1341,13 @@ fn newest_first<T>(mut results: Vec<(Option<OffsetDateTime>, PathBuf, T)>) -> Ve
 /// Listing reads record metadata only. One damaged record or a missing PNG must
 /// not hide the other imports; the preview verifies each Source separately.
 pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError> {
+    Ok(import_records(folder)?
+        .into_iter()
+        .map(|import| import.result)
+        .collect())
+}
+
+fn import_records(folder: &Path) -> Result<Vec<ExistingImport>, ProjectError> {
     let mut results = Vec::new();
     for (path, kind) in record_entries(folder)? {
         let record = if kind.is_file() {
@@ -1270,10 +1358,14 @@ pub(crate) fn list_imports(folder: &Path) -> Result<Vec<Candidate>, ProjectError
         match record {
             Ok(record) => {
                 let created_at = record.created_at;
-                results.extend(
-                    imported_candidate(record)
-                        .map(|candidate| (created_at, candidate.record_path.clone(), candidate)),
-                );
+                let file_name = record.import_name();
+                results.extend(imported_candidate(record).map(|result| {
+                    (
+                        created_at,
+                        result.record_path.clone(),
+                        ExistingImport { result, file_name },
+                    )
+                }));
             }
             Err(error) => tracing::warn!(%error, "Skipped an unreadable Generation Record"),
         }
@@ -1335,7 +1427,7 @@ fn read_import_png(path: &Path, expected_hash: Option<&str>) -> Result<Vec<u8>, 
     }
     let bytes = read_bounded(path, MAX_PNG_BYTES).map_err(|error| {
         if error.kind() == std::io::ErrorKind::InvalidData {
-            ImportError::InvalidPng
+            ImportError::PngTooLarge
         } else {
             ImportError::FileUnreadable
         }
@@ -1348,20 +1440,59 @@ fn read_import_png(path: &Path, expected_hash: Option<&str>) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
+fn import_decode_error(error: ImageError) -> ImportError {
+    if matches!(error, ImageError::Limits(_)) {
+        ImportError::PngTooLarge
+    } else {
+        ImportError::InvalidPng
+    }
+}
+
+fn decode_import_png(bytes: &[u8]) -> Result<DynamicImage, ImportError> {
+    let decoder = limited_png_decoder(bytes).map_err(import_decode_error)?;
+    let image = DynamicImage::from_decoder(decoder).map_err(import_decode_error)?;
+    // Inspect the decoded samples at their native depth, including tRNS
+    // expanded by the decoder. Preserve every nonzero alpha value.
+    let visible = match &image {
+        DynamicImage::ImageLumaA8(image) => image.pixels().any(|pixel| pixel[1] != 0),
+        DynamicImage::ImageLumaA16(image) => image.pixels().any(|pixel| pixel[1] != 0),
+        DynamicImage::ImageRgba8(image) => image.pixels().any(|pixel| pixel[3] != 0),
+        DynamicImage::ImageRgba16(image) => image.pixels().any(|pixel| pixel[3] != 0),
+        _ => true,
+    };
+    if !visible {
+        return Err(ImportError::PngNoVisiblePixels);
+    }
+    Ok(image)
+}
+
 pub(crate) fn inspect_import_png(
+    folder: &Path,
     path: &Path,
 ) -> Result<crate::assets::ImportInspection, ImportError> {
     let bytes = read_import_png(path, None)?;
-    let decoder = bounded_png_decoder(&bytes).map_err(|_| ImportError::InvalidPng)?;
-    let (width, height) = decoder.dimensions();
-    let image = DynamicImage::from_decoder(decoder).map_err(|_| ImportError::InvalidPng)?;
+    let image = decode_import_png(&bytes)?;
+    let (width, height) = (image.width(), image.height());
+    let pixel_art_eligible = crate::editing::grid_source_within_budget(width, height);
+    let sprite_size = pixel_art_eligible
+        .then(|| crate::editing::detect_import_sprite_size(&image))
+        .flatten();
     let preview = encode_preview(image).map_err(|_| ImportError::InvalidPng)?;
+    let sha256 = png_hash(&bytes);
+    // Only a hint for the user, so unreadable records never stop an import.
+    let existing = import_records(folder)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|existing| existing.result.sha256 == sha256);
     Ok(crate::assets::ImportInspection {
         metadata: crate::assets::ImportMetadata {
             width,
             height,
             byte_length: bytes.len() as u64,
-            sha256: png_hash(&bytes),
+            pixel_art_eligible,
+            sha256,
+            sprite_size,
+            existing,
         },
         preview,
     })
@@ -1372,10 +1503,22 @@ pub(crate) fn import_png(
     path: &Path,
     expected_hash: Option<&str>,
     art_type: Option<ArtType>,
+    target_size: Option<TargetSize>,
     action_id: ActionId,
 ) -> Result<Candidate, ImportError> {
     let bytes = read_import_png(path, expected_hash)?;
-    inspect_png(&bytes).map_err(|_| ImportError::InvalidPng)?;
+    let image = decode_import_png(&bytes)?;
+    if art_type == Some(ArtType::PixelArt)
+        && !crate::editing::grid_source_within_budget(image.width(), image.height())
+    {
+        return Err(ImportError::PixelArtSourceTooLarge);
+    }
+    drop(image);
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| valid_file_name(name))
+        .map(str::to_owned);
     let result_id = action_id.get();
     publish(
         &project.project.folder,
@@ -1402,12 +1545,16 @@ pub(crate) fn import_png(
                 width: candidate.width,
                 height: candidate.height,
                 has_alpha: candidate.has_alpha,
-                target_size: None,
+                // The source's own size is no separate target.
+                target_size: target_size.filter(|size| {
+                    (size.width, size.height) != (candidate.width, candidate.height)
+                }),
                 kind: RecordKind::Import,
                 generation: None,
                 local: None,
                 created_at: None,
-                art_type: art_type.filter(|art| *art == ArtType::Hd),
+                art_type,
+                file_name,
             })
         },
     )
@@ -1544,6 +1691,7 @@ fn publish_derived_result(
                 local: Some(local),
                 created_at: None,
                 art_type: None,
+                file_name: None,
             })
         },
     )
@@ -1599,6 +1747,19 @@ pub(crate) fn background_ancestor_recipe(
     )
 }
 
+/// The image of the cutout or cutoff that this result was made from.
+pub(crate) fn background_ancestor_image(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<DynamicImage>, ProjectError> {
+    let records = RecordLookup::disk(folder);
+    let record = records.get(id)?;
+    background_ancestor(&records, &record, cancellation)?
+        .map(|record| decode_background_image(folder, &record))
+        .transpose()
+}
+
 pub(crate) fn origin_art_type(
     folder: &Path,
     id: Uuid,
@@ -1617,14 +1778,6 @@ pub(crate) fn background_origin_image(
     decode_background_image(folder, origin)
 }
 
-pub(crate) fn lineage(
-    folder: &Path,
-    id: Uuid,
-    cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<Vec<LineageStep>, ProjectError> {
-    lineage_steps(&RecordLookup::disk(folder), id, cancellation)
-}
-
 fn lineage_steps(
     records: &RecordLookup<'_>,
     id: Uuid,
@@ -1639,9 +1792,9 @@ fn lineage_steps(
 
 fn lineage_step(record: &GenerationRecord) -> LineageStep {
     LineageStep {
-        record_path: record.image_path.with_extension("generation.json"),
         local: record.local.clone(),
         art_type: record.art_type(),
+        imported: record.is_import(),
         target_size: record.target_size,
         size: TargetSize {
             width: record.width,
@@ -1672,7 +1825,7 @@ pub(crate) fn publish_background_result(
 pub(crate) fn publish_threshold_result(
     project: &OwnedProject,
     input: AlphaThresholdInput,
-    recipe: BackgroundRecipe,
+    method: crate::editing::BackgroundMethod,
     bytes: &[u8],
     preserved: &[u8],
     alpha: AlphaInspection,
@@ -1683,8 +1836,8 @@ pub(crate) fn publish_threshold_result(
         ApplyBackgroundInput {
             project_id: input.project_id,
             result_id: input.result_id,
-            method: recipe.method,
-            profile: recipe.profile,
+            method,
+            profile: crate::editing::AlphaProfile::SingleObject,
         },
         Some(input.threshold),
         bytes,
@@ -1709,12 +1862,11 @@ fn publish_background(
     let parent = records.get(input.result_id)?;
     let preparation = PreparationLineage::Background {
         input: lineage_steps(&records, parent.result_id, cancellation)?,
-        threshold: threshold.is_some(),
     };
     let id = action_id.get();
     let decoder = bounded_png_decoder(preserved)?;
     let dimensions = decoder.dimensions();
-    if threshold.is_none() && dimensions != (parent.width, parent.height) {
+    if dimensions != (parent.width, parent.height) {
         return Err(ProjectError::RecordInvalid.into());
     }
     let settings = BackgroundRecipe {
@@ -1767,6 +1919,7 @@ fn publish_background(
                 local: Some(settings.to_record()),
                 created_at: None,
                 art_type: None,
+                file_name: None,
             })
         },
     )?;
@@ -1803,8 +1956,51 @@ fn validate_background_lineage(
         return Err(ProjectError::RecordInvalid);
     }
     grid_origin(records, record, cancellation, true)?;
-    if recipe.threshold.is_some() {
-        if !threshold_input_eligible(&lineage_step(&parent)) {
+    if recipe.threshold.is_some() && !matches!(local.algorithm_version.as_str(), "1" | "2") {
+        let (origin, evidence) = alpha_threshold_origin(records, &parent, cancellation)?;
+        let expected = evidence
+            .as_ref()
+            .map_or(origin.sha256.as_str(), |recipe| &recipe.preserved_sha256);
+        let expected_method = evidence
+            .as_ref()
+            .map_or(crate::editing::BackgroundMethod::NativeAlpha, |recipe| {
+                recipe.method
+            });
+        if (parent.width, parent.height) != (record.width, record.height)
+            || (origin.width, origin.height) != (record.width, record.height)
+            || expected != recipe.preserved_sha256
+            || expected_method != recipe.method
+            || evidence
+                .as_ref()
+                .is_some_and(|recipe| recipe.profile != crate::editing::AlphaProfile::SingleObject)
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+        if origin.result_id != parent.result_id {
+            media.verify_png(
+                records.folder,
+                &origin.image_path,
+                &origin.sha256,
+                Some((origin.width, origin.height, origin.has_alpha)),
+                cancellation,
+            )?;
+        }
+        if let Some(evidence) = evidence {
+            media.verify_png(
+                records.folder,
+                &evidence.preserved_path,
+                &evidence.preserved_sha256,
+                Some((origin.width, origin.height, true)),
+                cancellation,
+            )?;
+        }
+    } else if recipe.threshold.is_some() {
+        if approved_revision(&parent).is_none()
+            && !parent
+                .local
+                .as_ref()
+                .is_some_and(BackgroundRecipe::is_operation)
+        {
             return Err(ProjectError::RecordInvalid);
         }
         let lineage = records.walk(parent.result_id, cancellation)?;
@@ -1847,32 +2043,54 @@ fn validate_background_lineage(
     Ok(())
 }
 
-/// Validate the selected record and its preparation origin, then read the
-/// origin's preserved PNG.
-pub(crate) fn background_preserved(
-    folder: &Path,
-    selected_record: &Path,
-    origin_record: &Path,
+/// Only exact approval copies can share an earlier result's cutoff input.
+fn alpha_threshold_origin(
+    records: &RecordLookup<'_>,
+    selected: &Rc<GenerationRecord>,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(BackgroundRecipe, Vec<u8>), ProjectError> {
+) -> Result<(Rc<GenerationRecord>, Option<BackgroundRecipe>), ProjectError> {
+    for step in records.walk(selected.result_id, cancellation)? {
+        if let Some(recipe) = step.local.as_ref().and_then(BackgroundRecipe::from_record) {
+            return Ok((step, Some(recipe)));
+        }
+        if !step
+            .local
+            .as_ref()
+            .is_some_and(|local| local.operation == "approveCandidate")
+        {
+            break;
+        }
+        validate_approval_lineage(records, &step)?;
+    }
+    Ok((Rc::clone(selected), None))
+}
+
+pub(crate) fn alpha_threshold_source(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(Option<BackgroundRecipe>, Vec<u8>), ProjectError> {
     let records = RecordLookup::disk(folder);
-    let validate = |path: &Path| {
-        let record = records.at_path(&project_file(folder, path)?)?;
-        validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
-        Ok::<_, ProjectError>(record)
-    };
-    validate(selected_record)?;
-    let recipe = validate(origin_record)?
-        .local
+    let selected = records.get(id)?;
+    validate_record_with_media(&records, &selected, cancellation, RecordMedia::Required)?;
+    if selected
+        .generation
         .as_ref()
-        .and_then(BackgroundRecipe::from_record)
-        .ok_or(ProjectError::RecordInvalid)?;
-    let png = read_bounded(
-        &project_file(folder, &recipe.preserved_path)?,
-        MAX_PNG_BYTES,
-    )
-    .map_err(record_error)?;
-    if png_hash(&png) != recipe.preserved_sha256 {
+        .is_some_and(|ai| ai.preparation.is_some_and(Preparation::incomplete))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let (origin, recipe) = alpha_threshold_origin(&records, &selected, cancellation)?;
+    if origin.result_id != selected.result_id {
+        validate_record_with_media(&records, &origin, cancellation, RecordMedia::Required)?;
+    }
+    let (path, sha256) = recipe
+        .as_ref()
+        .map_or((&origin.image_path, &origin.sha256), |recipe| {
+            (&recipe.preserved_path, &recipe.preserved_sha256)
+        });
+    let png = read_bounded(&project_file(folder, path)?, MAX_PNG_BYTES).map_err(record_error)?;
+    if png_hash(&png) != *sha256 {
         return Err(ProjectError::RecordInvalid);
     }
     Ok((recipe, png))
@@ -1904,7 +2122,6 @@ pub(crate) fn list_background_results(
         let parent = records.get(settings.input_result_id)?;
         let preparation = PreparationLineage::Background {
             input: lineage_steps(&records, parent.result_id, cancellation)?,
-            threshold: settings.threshold.is_some(),
         };
         let candidate = result_metadata(&record);
         results.push((
@@ -1939,7 +2156,7 @@ fn grid_input_record(
     if (!matches!(record.kind, RecordKind::Import | RecordKind::Ai)
         && approved_revision(&record).is_none()
         && !is_palette_lock_candidate(&record)
-        && !is_grid_preparation(&record, true))
+        && !is_grid_preparation(&record, true, true))
         || record
             .generation
             .as_ref()
@@ -1951,6 +2168,19 @@ fn grid_input_record(
     }
     validate_palette_lock_lineage(records, &record)?;
     Ok(record)
+}
+
+fn grid_base_index(lineage: &[Rc<GenerationRecord>]) -> Result<usize, ProjectError> {
+    lineage
+        .iter()
+        .position(|record| {
+            approved_revision(record).is_some()
+                || !matches!(
+                    local_operation(record),
+                    LocalOperation::Grid | LocalOperation::Scale
+                )
+        })
+        .ok_or(ProjectError::RecordInvalid)
 }
 
 fn grid_origin(
@@ -1965,7 +2195,10 @@ fn grid_origin(
         .iter()
         .find_map(|record| {
             record.local.as_ref().and_then(|local| {
-                if include_remap && PaletteRemapRecipe::is_operation(local) {
+                if include_remap
+                    && (PaletteRemapRecipe::is_operation(local)
+                        || ColorVariantRecipe::is_operation(local))
+                {
                     return Some(None);
                 }
                 PixelGridRecipe::from_record(local)
@@ -1991,10 +2224,11 @@ pub(crate) fn grid_source_mode(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<Grid>, ProjectError> {
     let records = RecordLookup::disk(folder);
-    let record = grid_input_record(&records, id)?;
-    let (origin, _) = grid_origin(&records, &record, cancellation, true)?;
-    // Older projects can contain a Palette Lock Candidate from an HD import.
-    if is_palette_lock_candidate(&record) && origin.art_type() == Some(ArtType::Hd) {
+    let lineage = records.walk(id, cancellation)?;
+    let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
+    if is_palette_lock_candidate(&lineage[grid_base_index(&lineage)?])
+        && origin.art_type() == Some(ArtType::Hd)
+    {
         return Ok(None);
     }
     let Some(ai) = &origin.generation else {
@@ -2017,9 +2251,7 @@ pub(crate) struct GridInputData {
     pub(crate) bytes: Vec<u8>,
     pub(crate) inherited_palette: Option<Palette>,
     pub(crate) starting: Option<ApprovedGridStart>,
-    /// Present for a cutoff result, whose grid start editing derives.
-    pub(crate) threshold_lineage: Option<Vec<LineageStep>>,
-    pub(crate) uses_remap: bool,
+    pub(crate) algorithm_version: &'static str,
 }
 
 pub(crate) struct ApprovedGridStart {
@@ -2055,63 +2287,87 @@ pub(crate) fn grid_input_bytes(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<GridInputData, ProjectError> {
     let records = RecordLookup::disk(folder);
-    let record = grid_input_record(&records, id)?;
-    if approved_revision(&record).is_some()
-        || record.local.as_ref().is_some_and(|local| {
-            BackgroundRecipe::is_operation(local) || PaletteRemapRecipe::is_operation(local)
-        })
-    {
+    let lineage = records.walk(id, cancellation)?;
+    let base_index = grid_base_index(&lineage)?;
+    let record = grid_input_record(&records, lineage[base_index].result_id)?;
+    for skipped in &lineage[..base_index] {
+        validate_record_with_media(&records, skipped, cancellation, RecordMedia::Required)?;
+    }
+    if approved_revision(&record).is_some() || is_grid_preparation(&record, true, true) {
         validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
     }
-    let threshold_lineage = record
-        .local
-        .as_ref()
-        .and_then(BackgroundRecipe::from_record)
-        .is_some_and(|recipe| recipe.threshold.is_some())
-        .then(|| lineage_steps(&records, record.result_id, cancellation))
-        .transpose()?;
-    let starting = if threshold_lineage.is_some() {
-        None
-    } else {
+    let starting = if let Some((settings, algorithm_version)) = lineage[..base_index]
+        .iter()
+        .find_map(|step| step.local.as_ref().and_then(grid_recipe_with_version))
+    {
+        Some(ApprovedGridStart {
+            settings,
+            algorithm_version,
+            png: None,
+        })
+    } else if let Some((settings, algorithm_version)) =
         approved_grid_recipe(&records, &record, cancellation)?
-            .map(|(settings, algorithm_version)| {
-                let png = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
-                    .map_err(record_error)?;
-                if png_hash(&png) != record.sha256 {
-                    return Err(ProjectError::RecordInvalid);
-                }
-                Ok(ApprovedGridStart {
-                    settings,
-                    algorithm_version,
-                    png: Some(png),
-                })
-            })
-            .transpose()?
+    {
+        let png = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+            .map_err(record_error)?;
+        if png_hash(&png) != record.sha256 {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Some(ApprovedGridStart {
+            settings,
+            algorithm_version,
+            png: Some(png),
+        })
+    } else if record.local.as_ref().is_some_and(|local| {
+        BackgroundRecipe::from_record(local).is_some_and(|recipe| recipe.threshold.is_some())
+            && matches!(local.algorithm_version.as_str(), "1" | "2")
+    }) {
+        threshold_grid_recipe(
+            &lineage[base_index..]
+                .iter()
+                .map(|step| lineage_step(step))
+                .collect::<Vec<_>>(),
+        )
+        .map(|(settings, algorithm_version)| ApprovedGridStart {
+            settings,
+            algorithm_version,
+            png: None,
+        })
+    } else {
+        None
     };
-    let include_remap = starting
+    let replay = starting.as_ref().filter(|start| start.png.is_some());
+    let include_remap =
+        replay.is_none_or(|start| PixelGridRecipe::includes_remap(&start.algorithm_version));
+    let include_color_variant = replay
+        .is_none_or(|start| PixelGridRecipe::includes_color_variant(&start.algorithm_version));
+    let (_, inherited_palette) = grid_origin(&records, &record, cancellation, include_remap)?;
+    let palette = starting
         .as_ref()
-        .is_none_or(|start| PixelGridRecipe::includes_remap(&start.algorithm_version));
-    let (_, palette) = grid_origin(&records, &record, cancellation, include_remap)?;
-    // A prepared result and its immutable Source are distinct. Do not offer
-    // a new preview for a missing or corrupted selected result.
+        .map_or(inherited_palette, |start| start.settings.palette.clone());
+    // A valid base may still have a missing prepared PNG.
     if record.image_path != record.source_path {
         read_png(
             folder,
             &record.image_path,
             &record.sha256,
             Some((record.width, record.height, record.has_alpha)),
-            if threshold_lineage.is_some() {
-                // The restored Source RGB precedes the inherited palette.
-                // Pixel grid preparation applies the lock to the new pixels.
-                None
-            } else {
-                palette.as_ref()
-            },
+            record_palette(&record).as_ref(),
             cancellation,
         )?;
     }
-    let (source, preparation_input, bytes, uses_remap) =
-        effective_grid_source(&records, &record, cancellation, include_remap)?;
+    let GridSourcePixels {
+        source,
+        preparation_input,
+        bytes,
+        algorithm_version,
+    } = effective_grid_source(
+        &records,
+        &record,
+        cancellation,
+        include_remap,
+        include_color_variant,
+    )?;
     Ok(GridInputData {
         result: result_metadata(&record),
         source,
@@ -2119,8 +2375,7 @@ pub(crate) fn grid_input_bytes(
         bytes,
         inherited_palette: palette,
         starting,
-        threshold_lineage,
-        uses_remap,
+        algorithm_version,
     })
 }
 
@@ -2142,12 +2397,25 @@ fn background_ancestor(
     Ok(None)
 }
 
-fn is_grid_preparation(record: &GenerationRecord, include_remap: bool) -> bool {
+fn is_grid_preparation(
+    record: &GenerationRecord,
+    include_remap: bool,
+    include_color_variant: bool,
+) -> bool {
     record.local.as_ref().is_some_and(|local| {
         BackgroundRecipe::is_operation(local)
+            || ScaleRemovalRecipe::is_operation(local)
             || CleanupRecipe::is_operation(local)
             || (include_remap && PaletteRemapRecipe::is_operation(local))
+            || (include_color_variant && ColorVariantRecipe::is_operation(local))
     })
+}
+
+struct GridSourcePixels {
+    source: GridSource,
+    preparation_input: Option<Candidate>,
+    bytes: Vec<u8>,
+    algorithm_version: &'static str,
 }
 
 fn effective_grid_source(
@@ -2155,7 +2423,8 @@ fn effective_grid_source(
     record: &GenerationRecord,
     cancellation: &tokio_util::sync::CancellationToken,
     include_remap: bool,
-) -> Result<(GridSource, Option<Candidate>, Vec<u8>, bool), ProjectError> {
+    include_color_variant: bool,
+) -> Result<GridSourcePixels, ProjectError> {
     let (source, bytes) = grid_source_for_record(records.folder, record)?;
     // Re-grid the newest local pixel edit, so erased or removed pixels stay so.
     let lineage = records.walk(record.result_id, cancellation)?;
@@ -2165,13 +2434,21 @@ fn effective_grid_source(
                 .as_ref()
                 .is_some_and(PaletteRemapRecipe::is_operation)
         });
+    let variant = include_color_variant
+        && lineage.iter().any(|step| {
+            step.local
+                .as_ref()
+                .is_some_and(ColorVariantRecipe::is_operation)
+        });
+    let version = PixelGridRecipe::latest_version(remapped, variant);
     let edited = lineage
         .into_iter()
-        .find(|step| is_grid_preparation(step, include_remap));
+        .find(|step| is_grid_preparation(step, include_remap, include_color_variant));
     if let Some(edited) = edited {
         validate_background_lineage(records, &edited, cancellation, RecordMedia::Required)?;
         validate_cleanup_lineage(records, &edited, cancellation, RecordMedia::Required)?;
         validate_palette_remap_lineage(records, &edited, cancellation, RecordMedia::Required)?;
+        validate_color_variant_lineage(records, &edited, cancellation, RecordMedia::Required)?;
         let candidate = result_metadata(&edited);
         let bytes = read_bounded(
             &project_file(records.folder, &candidate.image_path)?,
@@ -2179,9 +2456,19 @@ fn effective_grid_source(
         )
         .map_err(record_error)?;
         verified_candidate_decoder(&candidate, &bytes)?;
-        return Ok((source, Some(candidate), bytes, remapped));
+        return Ok(GridSourcePixels {
+            source,
+            preparation_input: Some(candidate),
+            bytes,
+            algorithm_version: version,
+        });
     }
-    Ok((source, None, bytes, false))
+    Ok(GridSourcePixels {
+        source,
+        preparation_input: None,
+        bytes,
+        algorithm_version: version,
+    })
 }
 
 fn grid_source_for_record(
@@ -2225,9 +2512,24 @@ fn validate_grid_lineage(
         return Ok(());
     };
     let settings = PixelGridRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    if let Some(selected) = approved_candidate_result_id(record)
+        && selected != settings.input_result_id
+    {
+        let lineage = records.walk(selected, cancellation)?;
+        if lineage[grid_base_index(&lineage)?].result_id != settings.input_result_id {
+            return Err(ProjectError::RecordInvalid);
+        }
+    }
     let include_remap = PixelGridRecipe::includes_remap(&local.algorithm_version);
+    let include_color_variant = PixelGridRecipe::includes_color_variant(&local.algorithm_version);
     if media == RecordMedia::Required {
-        validated_grid_source(records, record, &settings, cancellation, include_remap)?;
+        validated_grid_source(
+            records,
+            record,
+            &settings,
+            cancellation,
+            &local.algorithm_version,
+        )?;
         return Ok(());
     }
 
@@ -2235,7 +2537,7 @@ fn validate_grid_lineage(
     let lineage = records.walk(input.result_id, cancellation)?;
     let edited = lineage
         .iter()
-        .find(|step| is_grid_preparation(step, include_remap));
+        .find(|step| is_grid_preparation(step, include_remap, include_color_variant));
     let dimensions = edited
         .or_else(|| lineage.last())
         .ok_or(ProjectError::RecordInvalid)?;
@@ -2252,7 +2554,7 @@ fn validated_grid_source(
     record: &GenerationRecord,
     settings: &PixelGridRecipe,
     cancellation: &tokio_util::sync::CancellationToken,
-    include_remap: bool,
+    algorithm_version: &str,
 ) -> Result<GridSource, ProjectError> {
     let input = grid_input_record(records, settings.input_result_id)?;
     if input.source_id != record.source_id
@@ -2261,8 +2563,17 @@ fn validated_grid_source(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let (source, preparation_input, _, _) =
-        effective_grid_source(records, &input, cancellation, include_remap)?;
+    let GridSourcePixels {
+        source,
+        preparation_input,
+        ..
+    } = effective_grid_source(
+        records,
+        &input,
+        cancellation,
+        PixelGridRecipe::includes_remap(algorithm_version),
+        PixelGridRecipe::includes_color_variant(algorithm_version),
+    )?;
     let (width, height) = preparation_input
         .as_ref()
         .map_or((source.width, source.height), |input| {
@@ -2495,15 +2806,43 @@ fn result_metadata(record: &GenerationRecord) -> ResultMetadata {
 
 // The pixels being enlarged are those of the selected Candidate. A grid
 // preparation can be followed by size-preserving edits or an approval.
-fn scale_input_lineage(
-    records: &RecordLookup<'_>,
-    id: Uuid,
-    cancellation: &tokio_util::sync::CancellationToken,
-    media: RecordMedia,
-) -> Result<Vec<Rc<GenerationRecord>>, ProjectError> {
-    let lineage = records.walk(id, cancellation)?;
-    check_scale_input_lineage(records, &lineage, cancellation, media)?;
-    Ok(lineage)
+struct ScaleStart {
+    base: usize,
+    applied: Option<(usize, IntegerScaleRecipe)>,
+}
+
+fn scale_start(lineage: &[Rc<GenerationRecord>]) -> Result<ScaleStart, ProjectError> {
+    let applied = lineage
+        .iter()
+        .position(|step| {
+            !step
+                .local
+                .as_ref()
+                .is_some_and(|local| local.operation == "approveCandidate")
+        })
+        .filter(|&index| matches!(local_operation(&lineage[index]), LocalOperation::Scale));
+    let Some(index) = applied else {
+        return Ok(ScaleStart {
+            base: 0,
+            applied: None,
+        });
+    };
+    let recipe = lineage[index]
+        .local
+        .as_ref()
+        .and_then(IntegerScaleRecipe::from_record)
+        .ok_or(ProjectError::RecordInvalid)?;
+    let base = lineage
+        .iter()
+        .enumerate()
+        .skip(index + 1)
+        .find(|(_, record)| record.result_id == recipe.input_result_id)
+        .map(|(index, _)| index)
+        .ok_or(ProjectError::RecordInvalid)?;
+    Ok(ScaleStart {
+        base,
+        applied: Some((index, recipe)),
+    })
 }
 
 fn check_scale_input_lineage(
@@ -2511,8 +2850,15 @@ fn check_scale_input_lineage(
     lineage: &[Rc<GenerationRecord>],
     cancellation: &tokio_util::sync::CancellationToken,
     media: RecordMedia,
-) -> Result<(), ProjectError> {
-    let input = &lineage[0];
+) -> Result<Option<ScaleStart>, ProjectError> {
+    let start = scale_start(lineage)?;
+    if let Some((index, _)) = &start.applied {
+        for skipped in &lineage[..=*index] {
+            validate_record_with_media(records, skipped, cancellation, media)?;
+        }
+    }
+    let lineage = &lineage[start.base..];
+    let input = lineage.first().ok_or(ProjectError::RecordInvalid)?;
     if input.asset_id.is_some() && approved_revision(input).is_none() {
         return Err(ProjectError::RecordInvalid);
     }
@@ -2520,10 +2866,26 @@ fn check_scale_input_lineage(
         if (step.width, step.height) != (input.width, input.height) {
             break;
         }
+        let native_size = TargetSize {
+            width: step.width,
+            height: step.height,
+        };
+        if step.is_import()
+            && step.art_type == Some(ArtType::PixelArt)
+            && step.target_size.unwrap_or(native_size) == native_size
+            && crate::editing::valid_pixel_grid_target(native_size)
+        {
+            validate_record_with_media(records, step, cancellation, media)?;
+            return Ok(Some(start));
+        }
         match local_operation(step) {
             LocalOperation::Grid => {
                 validate_grid_lineage(records, step, cancellation, media)?;
-                return Ok(());
+                return Ok(Some(start));
+            }
+            LocalOperation::ScaleRemoved => {
+                validate_scale_removal_lineage(records, step, cancellation, media)?;
+                return Ok(Some(start));
             }
             LocalOperation::Cleanup | LocalOperation::Background | LocalOperation::Palette => {
                 validate_record_lineage(records, step, cancellation, media)?;
@@ -2539,15 +2901,15 @@ fn check_scale_input_lineage(
             _ => break,
         }
     }
-    Err(ProjectError::RecordInvalid)
+    Ok(None)
 }
 
 pub(crate) fn read_scale_candidate(
     folder: &Path,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(Candidate, DynamicImage), ProjectError> {
-    scale_candidate(&RecordLookup::disk(folder), id, cancellation)
+) -> Result<Option<(Candidate, DynamicImage)>, ProjectError> {
+    scale_candidate_if_prepared(&RecordLookup::disk(folder), id, cancellation)
 }
 
 fn scale_candidate(
@@ -2555,8 +2917,22 @@ fn scale_candidate(
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(Candidate, DynamicImage), ProjectError> {
+    scale_candidate_if_prepared(records, id, cancellation)?.ok_or(ProjectError::RecordInvalid)
+}
+
+fn scale_candidate_if_prepared(
+    records: &RecordLookup<'_>,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<(Candidate, DynamicImage)>, ProjectError> {
     let folder = records.folder;
-    let lineage = scale_input_lineage(records, id, cancellation, RecordMedia::Required)?;
+    let lineage = records.walk(id, cancellation)?;
+    let start = check_scale_input_lineage(records, &lineage, cancellation, RecordMedia::Required)?;
+    let Some(start) = start else {
+        validate_record_with_media(records, &lineage[0], cancellation, RecordMedia::Required)?;
+        return Ok(None);
+    };
+    let lineage = &lineage[start.base..];
     let candidate = result_metadata(&lineage[0]);
     let bytes = read_bounded(&project_file(folder, &candidate.image_path)?, MAX_PNG_BYTES)
         .map_err(record_error)?;
@@ -2565,11 +2941,12 @@ fn scale_candidate(
     if let Some(palette) = effective_palette_lock(lineage.iter().map(Rc::as_ref)) {
         crate::editing::verify_membership(&image, &palette, cancellation).map_err(record_error)?;
     }
-    Ok((candidate, image))
+    Ok(Some((candidate, image)))
 }
 
 pub(crate) fn publish_scaled_result(
     project: &OwnedProject,
+    selected_id: Uuid,
     input: &Candidate,
     bytes: &[u8],
     local: LocalGeneration,
@@ -2578,21 +2955,25 @@ pub(crate) fn publish_scaled_result(
 ) -> Result<Candidate, PublishError> {
     let folder = &project.project.folder;
     let cancellation = &project.cancellation;
-    let lineage = scale_input_lineage(
-        &RecordLookup::disk(folder),
-        input.result_id,
-        cancellation,
-        RecordMedia::Required,
-    )?;
-    let record = &lineage[0];
+    let records = RecordLookup::disk(folder);
+    let lineage = records.walk(selected_id, cancellation)?;
+    let start = check_scale_input_lineage(&records, &lineage, cancellation, RecordMedia::Required)?
+        .ok_or(ProjectError::RecordInvalid)?;
+    let record = &lineage[start.base];
     if result_metadata(record) != *input {
         return Err(ProjectError::RecordInvalid.into());
     }
+    // Pixel input belongs to the recipe. The lineage also retains the
+    // Revision the user edited when resolving an older unscaled input.
+    let parent = lineage[..start.base]
+        .iter()
+        .find(|step| approved_revision(step).is_some())
+        .unwrap_or(record);
     let (source, _) = grid_source_for_record(folder, record)?;
     publish_derived_result(
         project,
         &source,
-        input.result_id,
+        parent.result_id,
         bytes,
         local,
         Some(target),
@@ -2614,9 +2995,24 @@ fn validate_scale_lineage(
         return Ok(());
     };
     let settings = IntegerScaleRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
-    let lineage = scale_input_lineage(records, settings.input_result_id, cancellation, media)?;
-    let input = &lineage[0];
-    if input.source_id != record.source_id
+    let [parent_id] = record.lineage.as_slice() else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    let lineage = records.walk(*parent_id, cancellation)?;
+    let parent = &lineage[0];
+    let base = if *parent_id == settings.input_result_id {
+        0
+    } else {
+        approved_revision(parent).ok_or(ProjectError::RecordInvalid)?;
+        validate_approval_lineage(records, parent)?;
+        scale_start(&lineage)?.base
+    };
+    let base_lineage = &lineage[base..];
+    let input = &base_lineage[0];
+    if input.result_id != settings.input_result_id
+        || !check_scale_input_lineage(records, base_lineage, cancellation, media)?
+            .is_some_and(|start| start.base == 0)
+        || input.source_id != record.source_id
         || input.source_path != record.source_path
         || input.source_sha256 != record.source_sha256
         || (input.width, input.height) != (settings.input_size.width, settings.input_size.height)
@@ -2624,6 +3020,99 @@ fn validate_scale_lineage(
         return Err(ProjectError::RecordInvalid);
     }
     Ok(())
+}
+
+fn scale_removal_recipe(lineage: &[Rc<GenerationRecord>]) -> Option<ScaleRemovalRecipe> {
+    let selected = lineage.first()?;
+    let scale = lineage
+        .iter()
+        .take_while(|step| {
+            (step.width, step.height) == (selected.width, selected.height)
+                && !matches!(
+                    local_operation(step),
+                    LocalOperation::Grid | LocalOperation::ScaleRemoved
+                )
+        })
+        .find_map(|step| {
+            step.local
+                .as_ref()
+                .and_then(IntegerScaleRecipe::from_record)
+        })?;
+    let size = scale.target_size()?;
+    (size.width == selected.width && size.height == selected.height).then_some(ScaleRemovalRecipe {
+        input_result_id: selected.result_id,
+        target_size: scale.input_size,
+        factor: scale.factor,
+    })
+}
+
+pub(crate) fn scale_removal_input(
+    folder: &Path,
+    id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<(ScaleRemovalRecipe, DynamicImage)>, ProjectError> {
+    let records = RecordLookup::disk(folder);
+    let lineage = records.walk(id, cancellation)?;
+    let record = &lineage[0];
+    validate_record_with_media(&records, record, cancellation, RecordMedia::Required)?;
+    let Some(recipe) = scale_removal_recipe(&lineage) else {
+        return Ok(None);
+    };
+    Ok(Some((recipe, decode_background_image(folder, record)?)))
+}
+
+pub(crate) fn publish_scale_removal(
+    project: &OwnedProject,
+    recipe: ScaleRemovalRecipe,
+    bytes: &[u8],
+    local: LocalGeneration,
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
+    let folder = &project.project.folder;
+    let records = RecordLookup::disk(folder);
+    let input = records.get(recipe.input_result_id)?;
+    let (source, _) = grid_source_for_record(folder, &input)?;
+    publish_derived_result(
+        project,
+        &source,
+        recipe.input_result_id,
+        bytes,
+        local,
+        Some(recipe.target_size),
+        action_id,
+    )
+}
+
+fn validate_scale_removal_lineage(
+    records: &RecordLookup<'_>,
+    record: &GenerationRecord,
+    cancellation: &tokio_util::sync::CancellationToken,
+    media: RecordMedia,
+) -> Result<(), ProjectError> {
+    let Some(local) = record
+        .local
+        .as_ref()
+        .filter(|local| ScaleRemovalRecipe::is_operation(local))
+    else {
+        return Ok(());
+    };
+    let recipe = ScaleRemovalRecipe::from_record(local).ok_or(ProjectError::RecordInvalid)?;
+    let lineage = records.walk(recipe.input_result_id, cancellation)?;
+    let input = &lineage[0];
+    if scale_removal_recipe(&lineage) != Some(recipe)
+        || input.source_id != record.source_id
+        || input.source_path != record.source_path
+        || input.source_sha256 != record.source_sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    media.verify_png(
+        records.folder,
+        &input.image_path,
+        &input.sha256,
+        Some((input.width, input.height, input.has_alpha)),
+        cancellation,
+    )
 }
 
 pub(crate) struct HdResizeSource {
@@ -2645,7 +3134,7 @@ fn hd_resize_lineage_facts(
         has_grid_or_scale: lineage.iter().any(|step| {
             matches!(
                 local_operation(step),
-                LocalOperation::Grid | LocalOperation::Scale
+                LocalOperation::Grid | LocalOperation::Scale | LocalOperation::ScaleRemoved
             )
         }),
     }
@@ -3267,6 +3756,7 @@ pub(crate) fn publish_candidate(
                 local: None,
                 created_at: None,
                 art_type: None,
+                file_name: None,
             })
         },
     )
@@ -3560,6 +4050,11 @@ fn publish(
         ),
         _ => Err(ProjectError::WriteFailed.into()),
     };
+    if let Publication::Action(project) = publication
+        && project.any_discarded(&[result_id])
+    {
+        return Err(PublishError::ActionConflict);
+    }
     if fs::symlink_metadata(&final_directory).is_ok() {
         return replay(&metadata);
     }
@@ -3602,19 +4097,31 @@ fn publish(
             &record_bytes,
         )?;
         sync_directory(&staging).map_err(|_| ProjectError::WriteFailed)?;
-        let rename = || {
+        let rename = || -> Result<bool, PublishError> {
+            // A retry cannot recreate an Action ID reserved by the trash.
+            if let Publication::Action(project) = publication
+                && project.any_discarded(&[result_id])
+            {
+                return Err(PublishError::ActionConflict);
+            }
+            // The input can be removed while this result was calculated.
+            if let Publication::WhileOpen(project) | Publication::Action(project) = publication
+                && project.any_discarded(&record.lineage)
+            {
+                return Err(ProjectError::RecordInvalid.into());
+            }
             if fs::symlink_metadata(&final_directory).is_ok() {
                 return Ok(false);
             }
             match fs::rename(&staging, &final_directory) {
                 Ok(()) => Ok(true),
                 Err(_) if fs::symlink_metadata(&final_directory).is_ok() => Ok(false),
-                Err(_) => Err(ProjectError::WriteFailed),
+                Err(_) => Err(ProjectError::WriteFailed.into()),
             }
         };
         let committed = match publication {
             Publication::WhileOpen(project) | Publication::Action(project) => {
-                project.commit_publication(rename)?
+                project.commit_publication(|| Ok(rename()))??
             }
             Publication::Fail => rename()?,
         };
@@ -4146,11 +4653,36 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     }
 }
 
+/// What the last local step did, for titles and the list of earlier steps.
+fn candidate_operation(record: &GenerationRecord) -> Option<CandidateOperation> {
+    let local = record.local.as_ref()?;
+    match local_operation(record) {
+        LocalOperation::Grid => Some(CandidateOperation::PixelGrid),
+        LocalOperation::Scale => Some(CandidateOperation::IntegerScale),
+        LocalOperation::ScaleRemoved => Some(CandidateOperation::ScaleRemoved),
+        LocalOperation::HdResize => Some(CandidateOperation::HdResize),
+        LocalOperation::Cleanup => Some(CandidateOperation::Cleanup),
+        LocalOperation::Background => Some(
+            if BackgroundRecipe::from_record(local).is_some_and(|recipe| recipe.threshold.is_some())
+            {
+                CandidateOperation::AlphaThreshold
+            } else {
+                CandidateOperation::Background
+            },
+        ),
+        LocalOperation::Palette => Some(CandidateOperation::Palette),
+        LocalOperation::Other => {
+            ColorVariantRecipe::is_operation(local).then_some(CandidateOperation::ColorVariant)
+        }
+    }
+}
+
 fn local_operation(record: &GenerationRecord) -> LocalOperation {
     match record.local.as_ref() {
         Some(local) if HdResizeRecipe::is_operation(local) => LocalOperation::HdResize,
         Some(local) if CleanupRecipe::is_operation(local) => LocalOperation::Cleanup,
         Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
+        Some(local) if ScaleRemovalRecipe::is_operation(local) => LocalOperation::ScaleRemoved,
         Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
         Some(local) if BackgroundRecipe::is_operation(local) => LocalOperation::Background,
         Some(local)
@@ -4229,16 +4761,6 @@ impl ApprovalCandidate {
             .as_ref()
             .and_then(|ai| ai.preparation)
     }
-    pub(crate) fn target_size(&self) -> Option<TargetSize> {
-        self.record.target_size
-    }
-    pub(crate) fn preparation_lineage(
-        &self,
-        records: &RecordLookup<'_>,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<PreparationLineage, ProjectError> {
-        preparation_lineage(records, &self.record, cancellation)
-    }
 }
 
 fn preparation_lineage(
@@ -4254,7 +4776,10 @@ fn preparation_lineage(
         .as_ref()
         .and_then(BackgroundRecipe::from_record)
     else {
-        return Ok(PreparationLineage::Direct(record.art_type()));
+        return Ok(PreparationLineage::Direct {
+            art_type: record.art_type(),
+            imported: record.is_import(),
+        });
     };
     let parent = records.get(recipe.input_result_id)?;
     Ok(PreparationLineage::Background {
@@ -4263,8 +4788,63 @@ fn preparation_lineage(
             .iter()
             .map(|record| lineage_step(record))
             .collect(),
-        threshold: recipe.threshold.is_some(),
     })
+}
+
+/// A pixel-art import needs a Grid step at its chosen sprite size.
+fn pending_import_target(lineage: &[Rc<GenerationRecord>]) -> Option<TargetSize> {
+    let origin = lineage.last()?;
+    let target = origin.target_size.filter(|_| origin.is_import())?;
+    if (origin.width, origin.height) == (target.width, target.height)
+        || lineage.iter().any(|step| step.asset_id.is_some())
+    {
+        return None;
+    }
+    let settled = if origin.art_type() == Some(ArtType::Hd) {
+        lineage.iter().any(|step| leaves_hd(step))
+            || lineage
+                .first()
+                .is_some_and(|step| (step.width, step.height) == (target.width, target.height))
+    } else {
+        lineage.iter().any(|step| {
+            matches!(local_operation(step), LocalOperation::Grid)
+                && (step.width, step.height) == (target.width, target.height)
+        })
+    };
+    (!settled).then_some(target)
+}
+
+/// Why this result cannot be approved as it is. Approval and the interface
+/// read the same answer, so a panel never offers what the save would refuse.
+pub(crate) fn pending_preparation(
+    records: &RecordLookup<'_>,
+    result_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<PendingPreparation>, ProjectError> {
+    let record = records.get(result_id)?;
+    if record.asset_id.is_some() {
+        return Ok(None);
+    }
+    let lineage = records.walk(result_id, cancellation)?;
+    let facts = preparation_lineage(records, &record, cancellation)?.facts();
+    let import_target = pending_import_target(&lineage);
+    if import_target.is_some() || facts.requires_grid(record.width, record.height) {
+        return Ok(Some(PendingPreparation {
+            target_size: import_target
+                .or(facts.threshold_target)
+                .or_else(|| lineage.iter().find_map(|step| step.target_size)),
+            hd: false,
+        }));
+    }
+    let hd = lineage.last().and_then(|origin| origin.art_type()) == Some(ArtType::Hd);
+    Ok(record
+        .target_size
+        .filter(|target| hd && (target.width, target.height) != (record.width, record.height))
+        .filter(|_| !approved_at_current_size(&lineage))
+        .map(|target| PendingPreparation {
+            target_size: Some(target),
+            hd: true,
+        }))
 }
 
 pub(crate) fn load_approval_candidate(
@@ -4451,6 +5031,7 @@ pub(crate) fn publish_approved_revision(
                 local: Some(local),
                 created_at: None,
                 art_type: None,
+                file_name: None,
             })
         },
     )?;
@@ -4509,7 +5090,7 @@ fn validate_approval_lineage(
 fn color_variant_input_facts(record: &GenerationRecord) -> ColorVariantInputFacts {
     ColorVariantInputFacts {
         approved: approved_revision(record).is_some(),
-        imported: matches!(record.kind, RecordKind::Import),
+        imported: record.is_import(),
         operation: local_operation(record),
     }
 }
@@ -4663,15 +5244,16 @@ pub(crate) fn color_variant_saved_png(
 }
 
 /// Local pixel edits consume the current verified image at its saved dimensions.
+/// None means the image still needs its target size.
 pub(crate) fn prepared_edit_input(
     folder: &Path,
     id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<(Candidate, Vec<u8>), ProjectError> {
+) -> Result<Option<(Candidate, Vec<u8>)>, ProjectError> {
     let records = RecordLookup::disk(folder);
     let candidate = load_approval_candidate(&records, id, cancellation)?;
     if !prepared_edit_eligible(&records, &candidate.record, cancellation)? {
-        return Err(ProjectError::RecordInvalid);
+        return Ok(None);
     }
     let identity = candidate.identity();
     let bytes = read_bounded(&project_file(folder, &identity.image_path)?, MAX_PNG_BYTES)
@@ -4679,7 +5261,7 @@ pub(crate) fn prepared_edit_input(
     if png_hash(&bytes) != identity.sha256 {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok((identity, bytes))
+    Ok(Some((identity, bytes)))
 }
 
 fn prepared_edit_eligible(
@@ -4843,6 +5425,7 @@ mod publication_tests {
                     local: None,
                     created_at: None,
                     art_type: None,
+                    file_name: None,
                 })
             },
         );
@@ -4975,7 +5558,7 @@ pub(crate) fn export_revision(
 fn leaves_hd(record: &GenerationRecord) -> bool {
     matches!(
         local_operation(record),
-        LocalOperation::Grid | LocalOperation::Scale
+        LocalOperation::Grid | LocalOperation::Scale | LocalOperation::ScaleRemoved
     )
 }
 
@@ -5024,16 +5607,13 @@ fn hd_delivery(lineage: &[Rc<GenerationRecord>]) -> Result<Option<RecordHdDelive
 
 /// Whether an approved Revision behind this result already has its size, which
 /// makes an inherited Target Size historical rather than pending.
-pub(crate) fn approved_at_current_size(
-    records: &RecordLookup<'_>,
-    id: Uuid,
-    cancellation: &tokio_util::sync::CancellationToken,
-) -> Result<bool, ProjectError> {
-    let lineage = records.walk(id, cancellation)?;
-    let selected = lineage.first().ok_or(ProjectError::RecordInvalid)?;
-    Ok(lineage.iter().skip(1).any(|step| {
+fn approved_at_current_size(lineage: &[Rc<GenerationRecord>]) -> bool {
+    let Some(selected) = lineage.first() else {
+        return false;
+    };
+    lineage.iter().skip(1).any(|step| {
         step.asset_id.is_some() && (step.width, step.height) == (selected.width, selected.height)
-    }))
+    })
 }
 
 /// Walk through operations that retain a lock. The first other operation
@@ -5045,6 +5625,7 @@ fn effective_palette_lock<'a>(
         .find(|step| {
             !step.local.as_ref().is_some_and(|local| {
                 IntegerScaleRecipe::is_operation(local)
+                    || ScaleRemovalRecipe::is_operation(local)
                     || HdResizeRecipe::is_operation(local)
                     || CleanupRecipe::is_operation(local)
                     || BackgroundRecipe::is_operation(local)

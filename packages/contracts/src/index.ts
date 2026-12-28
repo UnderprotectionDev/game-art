@@ -4,6 +4,7 @@ import { z } from "zod";
 import { codexDiagnosisSchema } from "./ai-connection/codex";
 import { clipsContract } from "./animations/clip-editor";
 import { approvalContract } from "./assets/approval";
+import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
@@ -162,6 +163,20 @@ export {
   importInspectionSchema,
   confirmImportInputSchema,
 } from "./assets/import-png";
+export {
+  discardCandidatesInputSchema,
+  discardErrorSchema,
+  discardErrors,
+  discardResultSchema,
+  restoreDiscardedInputSchema,
+  restoreResultSchema,
+} from "./assets/discard";
+export type {
+  DiscardCandidatesInput,
+  DiscardResult,
+  RestoreDiscardedInput,
+  RestoreResult,
+} from "./assets/discard";
 export type { Candidate, ResultMetadata } from "./assets/candidate";
 export type {
   ProjectAssetsInput,
@@ -240,6 +255,7 @@ export {
 export type {
   ApplyPixelGridInput,
   SavePixelGridInput,
+  GridColors,
   GridPreview,
   GridPreviewResult,
   PixelGrid,
@@ -273,12 +289,18 @@ export {
   integerScaleErrors,
   integerScaleResultSchema,
   integerScaleListResultSchema,
+  scaleRemovalPreviewMetadataResultSchema,
+  scaleRemovalPreviewResultSchema,
+  scaleRemovalResultSchema,
 } from "./editing/integer-scale";
 export type {
   ApplyIntegerScaleInput,
   ApplyIntegerScaleResult,
   IntegerScaleResult,
   IntegerScaleListResult,
+  RemoveIntegerScaleInput,
+  ScaleRemovalPreviewResult,
+  ScaleRemovalResult,
 } from "./editing/integer-scale";
 
 export {
@@ -293,6 +315,7 @@ export {
 export type {
   CatalogNeedsRebuildResult,
   Gallery,
+  GalleryCandidate,
   GalleryListResult,
   GalleryPreviewInput,
   GalleryPreviewResult,
@@ -342,7 +365,7 @@ export type Version = z.infer<typeof versionSchema>;
 export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
-  assets: { ...assetsContract, ...approvalContract },
+  assets: { ...assetsContract, ...approvalContract, ...discardContract },
   exports: {
     ...exportsContract,
     ...writePngContract,
@@ -523,6 +546,7 @@ export type {
   BackgroundCutoutPreviewResult,
   BackgroundImagePreviewResult,
   BackgroundInspection,
+  BackgroundInspectionInput,
   BackgroundInspectionResult,
   ApplyBackgroundResult,
   BackgroundListResult,

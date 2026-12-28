@@ -1,7 +1,7 @@
 import { useSelector } from "@tanstack/react-store";
 import { createContext, useContext, useLayoutEffect } from "react";
 
-import { markDraft } from "../../store/editor-store";
+import { markDraft, markUnapplied } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { useEditorEnv } from "./editor-env";
 
@@ -51,6 +51,15 @@ export function useReportDraft(tool: EditorTool, dirty: boolean) {
       store.setState((state) => markDraft(state, tool, false));
     };
   }, [store, tool, dirty]);
+}
+
+/** Records whether `tool` shows changed settings no saved step has. It stays
+ * recorded while the tool is unmounted, because the settings stay too. */
+export function useReportUnapplied(tool: EditorTool, changed: boolean) {
+  const { store } = useEditorEnv();
+  useLayoutEffect(() => {
+    store.setState((state) => markUnapplied(state, tool, changed));
+  }, [store, tool, changed]);
 }
 
 /** True while a leave request waits on this tool's unsaved work. */

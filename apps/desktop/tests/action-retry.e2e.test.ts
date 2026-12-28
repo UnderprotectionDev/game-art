@@ -125,6 +125,11 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
         await expect(
           page.getByRole("img", { name: "Selected PNG preview" })
         ).toBeVisible();
+        // The lost reply hid an import that did reach the Project.
+        const again = page.getByRole("button", { name: "Import again" });
+        if (assets().length > 0) {
+          await activate(again);
+        }
         return page.getByRole("button", { name: "Import and edit" });
       };
 
@@ -159,10 +164,12 @@ for (const operation of ["import", "palette lock", "save palette"] as const) {
           (await editor.getAttribute("data-result-id")) !== sourceId
         ) {
           await browseLibrary();
+          // The locked result stands in for its Source under Candidates.
+          await activate(page.getByRole("button", { name: /^Imported PNGs/u }));
           await activate(
             page
               .getByRole("complementary", { name: "Selected result" })
-              .getByRole("button", { name: "Open in Editor" })
+              .getByRole("button", { name: "Edit original" })
           );
           await expect(editor).toHaveAttribute("data-result-id", sourceId);
         }

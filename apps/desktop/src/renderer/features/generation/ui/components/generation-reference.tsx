@@ -174,7 +174,7 @@ export function ReferenceField({
             )}
           </span>
           <div className="composer-reference-info">
-            <strong>{reference.name}</strong>
+            <strong title={reference.revisionId}>{reference.name}</strong>
             <span>
               {sourceLabel(
                 edit,
@@ -182,7 +182,6 @@ export function ReferenceField({
               )}
               {reference.detail === undefined ? "" : ` · ${reference.detail}`}
             </span>
-            {edit && <span className="break-all">{reference.revisionId}</span>}
           </div>
         </div>
       )}

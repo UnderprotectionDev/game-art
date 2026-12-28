@@ -49,8 +49,9 @@ async function importPng(
   await s.pickPath(path);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
   if (target !== undefined) {
-    await page.getByRole("spinbutton", { name: "Target width" }).fill(target);
-    await page.getByRole("spinbutton", { name: "Target height" }).fill(target);
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill(target);
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill(target);
   }
   await activate(page.getByRole("button", { name: "Import and edit" }));
   await expect(editor(page)).toBeVisible();
@@ -68,9 +69,8 @@ test("a 128 px image offers single-pixel cleanup alongside proportional brushes"
     await tool(s.page, "Eraser").click();
     const brush = (name: string) =>
       active(s.page).getByRole("button", { name, exact: true });
-    await expect(brush("4 px")).toHaveAttribute("aria-pressed", "true");
-    await s.capture("proportional-default");
-    await brush("1 px").click();
+    await expect(brush("8 px")).toBeVisible();
+    await s.capture("single-pixel-default");
     await expect(brush("1 px")).toHaveAttribute("aria-pressed", "true");
     const preview = active(s.page).getByRole("img", { name: "1× preview" });
     await expect(preview).toBeVisible();
@@ -215,9 +215,11 @@ test("chroma-key removes the sampled background and writes transparent PNG pixel
     await tool(page, "Alpha").click();
     await expect(
       active(page).getByRole("region", { name: "After image" })
-    ).toContainText(/32×32.*not applied/u);
-    await expect(active(page).getByText("Grid target · 64×64")).toBeVisible();
-    await s.capture("alpha-preview-and-grid-target");
+    ).toContainText(/clean edges.*32×32/u);
+    await expect(
+      active(page).getByText("Edges are already clean", { exact: true })
+    ).toBeVisible();
+    await s.capture("alpha-already-clean");
     await tool(page, "Grid").click();
     await expect(
       active(page).getByRole("region", { name: "After image" })
@@ -235,6 +237,66 @@ test("chroma-key removes the sampled background and writes transparent PNG pixel
 function inBody(x: number, y: number) {
   return x >= 20 && x < 44 && y >= 16 && y < 52;
 }
+
+/** A thick frame around a million background pixels, as image tools draw it. */
+function writeLargeFrame(path: string) {
+  const side = 1254;
+  const image = new PNG({ width: side, height: side });
+  for (let y = 0; y < side; y += 1) {
+    for (let x = 0; x < side; x += 1) {
+      const edge = Math.min(x, y, side - 1 - x, side - 1 - y);
+      const art = edge >= 60 && edge < 160;
+      const soft = edge === 59 || edge === 160;
+      const [r, g, b] = soft ? [188, 163, 143] : [120, 70, 30];
+      image.data.set(
+        art || soft ? [r, g, b, 255] : [255, 255, 255, 255],
+        (y * side + x) * 4
+      );
+    }
+  }
+  writeFileSync(path, PNG.sync.write(image));
+}
+
+test("a cutout with a very large enclosed area opens again after another edit and from the Library", async () => {
+  const s = await launchApp();
+  const { page } = s;
+  try {
+    const path = resolve(s.root, "large-frame.png");
+    writeLargeFrame(path);
+    await importPng(s, "Large frame", path);
+    const result = async () =>
+      await editor(page).getAttribute("data-result-id");
+    const applied = async (name: string | RegExp) => {
+      const before = await result();
+      await active(page).getByRole("button", { name }).click();
+      await expect.poll(result).not.toBe(before);
+    };
+    await tool(page, "Cutout").click();
+    await applied("Apply cutout");
+
+    // The highlight used to spread one argument per pixel and end the app.
+    const leftover = async (name: string) => {
+      await expect(
+        active(page).getByText("1 enclosed area left").first()
+      ).toBeVisible();
+      await expect(
+        active(page).locator("[data-editor-cutout-overlay]")
+      ).toHaveCount(1);
+      await s.capture(name);
+    };
+    await tool(page, "Alpha").click();
+    await applied(/^Apply/u);
+    await tool(page, "Cutout").click();
+    await leftover("large-area-after-alpha");
+    await activate(page.getByRole("button", { name: "Library", exact: true }));
+    await activate(page.getByRole("button", { name: "Open in Editor" }));
+    await expect(editor(page)).toBeVisible();
+    await tool(page, "Cutout").click();
+    await leftover("large-area-from-library");
+  } finally {
+    await s.close();
+  }
+});
 
 test("cutout highlights three stray pixels and removes them with consent", async () => {
   const s = await launchApp();
@@ -271,10 +333,13 @@ test("cutout highlights three stray pixels and removes them with consent", async
     });
     await sample.fill("000000");
     await expect(cutout.getByRole("alert")).toContainText(
-      "Sample the border color"
+      "#000000 does not match the image edge"
     );
+    await expect(
+      cutout.getByRole("button", { name: "Use #0AC828" })
+    ).toBeEnabled();
     await expect(apply).toBeDisabled();
-    await cutout.getByRole("button", { name: "Open Eraser" }).click();
+    await tool(page, "Eraser").click();
     await expect(
       active(page).getByRole("img", { name: "Eraser draft canvas" })
     ).toBeVisible();
@@ -437,7 +502,7 @@ test("eraser undo restores the draft and saving makes a Candidate without changi
     await erase();
     await s.capture("edge-pixel-erased");
     const leave = page.getByRole("alertdialog", {
-      name: "Leave without saving?",
+      name: /^(?:Leave without saving|Save before switching tools)\?$/u,
     });
     const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("potion");

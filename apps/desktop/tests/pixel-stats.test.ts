@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  clearedBelow,
+  alphaChanges,
+  alphaStats,
   matchesOpaqueBorder,
   offPalette,
   offPaletteCount,
@@ -17,23 +18,6 @@ function alphaAt(x: number) {
 }
 
 describe("pixel stats", () => {
-  it("counts exact visible levels as the cutoff moves in both directions", () => {
-    const levels = [0, 1, 14, 14, 15, 16, 127, 254, 255];
-    const stats = pixelStats({
-      width: levels.length,
-      height: 1,
-      data: new Uint8ClampedArray(levels.flatMap((a) => [0, 0, 0, a])),
-    });
-    for (let cutoff = 255; cutoff >= 0; cutoff -= 1) {
-      const cleared = levels.filter((a) => a > 0 && a < cutoff);
-      expect(clearedBelow(stats, cutoff)).toStrictEqual({
-        count: cleared.length,
-        range: cleared.length > 0 ? [cleared[0], cleared.at(-1)] : undefined,
-      });
-    }
-    expect(clearedBelow(stats, 15)).toStrictEqual({ count: 3, range: [1, 14] });
-  });
-
   it("counts a large translucent HD image without exhausting the stack", () => {
     const width = 1136;
     const height = 1385;
@@ -43,10 +27,6 @@ describe("pixel stats", () => {
       data[index * 4 + 3] = alphaAt(index % width);
     }
     const stats = pixelStats({ width, height, data });
-    expect(clearedBelow(stats, 129)).toStrictEqual({
-      count: 200 * height,
-      range: [128, 128],
-    });
     expect(stats).toMatchObject({
       transparent: 200 * height,
       partial: 200 * height,
@@ -84,6 +64,31 @@ describe("palette checks", () => {
         offPalette(stats, palette).length
       );
     }
+  });
+});
+
+/** One row of pixels with these alpha values. */
+function row(...alpha: number[]) {
+  const data = new Uint8ClampedArray(alpha.length * 4);
+  for (const [index, value] of alpha.entries()) {
+    data[index * 4 + 3] = value;
+  }
+  return alphaStats({ width: alpha.length, height: 1, data });
+}
+
+describe("alpha changes", () => {
+  it("counts only pixels that become clear, solid or visible again", () => {
+    expect(
+      alphaChanges(row(0, 40, 200, 255, 0), row(0, 0, 255, 255, 255))
+    ).toStrictEqual({ cleared: 1, solid: 1, restored: 1, total: 3 });
+    expect(alphaChanges(row(0, 255), row(0, 255))?.total).toBe(0);
+    expect(alphaChanges(row(0, 255), row(0, 255, 255))).toBeNull();
+  });
+
+  it("does not call nearly clear and nearly opaque pixels soft", () => {
+    const stats = row(0, 1, 5, 6, 128, 249, 250, 254, 255);
+    expect(stats.partial).toBe(7);
+    expect(stats.soft).toBe(3);
   });
 });
 

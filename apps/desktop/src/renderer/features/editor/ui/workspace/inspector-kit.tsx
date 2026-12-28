@@ -163,6 +163,7 @@ export function WellField({
   invalid,
   disabled,
   wide,
+  placeholder,
   inputMode = "decimal",
 }: {
   label: string;
@@ -172,6 +173,7 @@ export function WellField({
   invalid?: boolean;
   disabled?: boolean;
   wide?: boolean;
+  placeholder?: string;
   inputMode?: "decimal" | "numeric" | "text";
 }) {
   const id = useId();
@@ -184,6 +186,7 @@ export function WellField({
       <input
         id={id}
         value={value}
+        placeholder={placeholder}
         inputMode={inputMode}
         aria-invalid={invalid}
         disabled={disabled}

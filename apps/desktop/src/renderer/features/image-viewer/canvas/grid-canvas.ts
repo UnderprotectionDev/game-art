@@ -87,6 +87,10 @@ export function drawGrid(
   }
   const scaleX = width / source.width;
   const scaleY = height / source.height;
+  ctx.save();
+  // Dense lines would hide the art under them.
+  const spacing = Math.min(grid.pitchX * scaleX, grid.pitchY * scaleY);
+  ctx.globalAlpha = Math.min(1, Math.max(0.2, spacing / 24));
   ctx.beginPath();
   ctx.strokeStyle = "#ffec88";
   ctx.lineWidth = 0.8;
@@ -103,6 +107,7 @@ export function drawGrid(
     }
   }
   ctx.stroke();
+  ctx.restore();
 }
 
 /** Callback-ref attachment owns the decoded image, device-scale observation,

@@ -143,9 +143,7 @@ test("make a palette from the editor and return to the same image", async () => 
     await eraser.focus();
     await eraser.press("Enter");
     await expect(tool.getByRole("button", { name: /^Eraser/u })).toBeFocused();
-    await expect(
-      tool.getByText("Eraser ready · drag on the image")
-    ).toBeVisible();
+    await expect(tool.getByText("Eraser ready", { exact: true })).toBeVisible();
 
     const wheel = tool.getByLabel("Zoom level");
     const before = (await wheel.textContent()) ?? "";

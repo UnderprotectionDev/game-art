@@ -20,6 +20,8 @@ import {
   approvalErrorSchema,
   approvalResultSchema,
   approvalInputSchema,
+  applyPixelGridInputSchema,
+  gridPreviewResultSchema,
   pixelGridResultSchema,
   pixelGridErrorSchema,
   savePixelGridInputSchema,
@@ -112,6 +114,10 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[5]["inspectImport"]>(),
       discardImport: () => null,
       importPng: vi.fn<Parameters<typeof createRouter>[5]["importPng"]>(),
+      discardCandidates:
+        vi.fn<Parameters<typeof createRouter>[5]["discardCandidates"]>(),
+      restoreDiscarded:
+        vi.fn<Parameters<typeof createRouter>[5]["restoreDiscarded"]>(),
       listImports: vi.fn<Parameters<typeof createRouter>[5]["listImports"]>(),
       importedSourcePreview: async () => await Promise.resolve(preview),
     },
@@ -168,6 +174,10 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[7]["applyIntegerScale"]>(),
       listIntegerScaleResults:
         vi.fn<Parameters<typeof createRouter>[7]["listIntegerScaleResults"]>(),
+      previewScaleRemoval:
+        vi.fn<Parameters<typeof createRouter>[7]["previewScaleRemoval"]>(),
+      removeIntegerScale:
+        vi.fn<Parameters<typeof createRouter>[7]["removeIntegerScale"]>(),
       integerScalePreview:
         vi.fn<Parameters<typeof createRouter>[7]["integerScalePreview"]>(),
       pixelGridPreview:
@@ -696,6 +706,37 @@ describe("Pixel grid oRPC commands", () => {
         resultId: gridExamples.result.candidate.resultId,
       })
     ).resolves.toBe(importExamples.preview.dataUrl);
+  });
+
+  it("passes colors, trim and the sampling report through unchanged", async () => {
+    const [sampling] = gridExamples.samplingReports;
+    const parsed = gridPreviewResultSchema.parse({
+      Ok: {
+        ...gridExamples.previewMetadata,
+        settings: {
+          ...gridExamples.previewMetadata.settings,
+          colors: 24,
+          trim: true,
+        },
+        sampling,
+        inputPng: importExamples.preview.dataUrl,
+        targetPng: importExamples.preview.dataUrl,
+      },
+    });
+    if (!("Ok" in parsed)) {
+      throw new Error("Invalid contract fixture");
+    }
+    const previewPixelGrid = vi
+      .fn<Parameters<typeof createRouter>[7]["previewPixelGrid"]>()
+      .mockResolvedValue(parsed);
+    const router = routerWith({ Ok: examples.project }, undefined, null, {
+      previewPixelGrid,
+    });
+    const input = applyPixelGridInputSchema.parse(gridExamples.coloredInput);
+    await expect(
+      call(router.editing.previewPixelGrid, input)
+    ).resolves.toStrictEqual(parsed.Ok);
+    expect(previewPixelGrid).toHaveBeenCalledWith(gridExamples.coloredInput);
   });
 
   it("rejects a Grid save without the previewed palette", async () => {

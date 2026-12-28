@@ -8,13 +8,30 @@ import { ORPCError } from "@orpc/client";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { idleJobPollMs } from "../../jobs/ui/job-queries";
-import type { Picture, TextureCandidate, TileAtlas } from "./tileset-models";
+import type {
+  Picture,
+  SetPicture,
+  TextureCandidate,
+  TileAtlas,
+} from "./tileset-models";
 
 type Tilesets = CoreQueryUtils["tilesets"];
 type PlatformDetail = Extract<
   TilesetInspection["detail"],
   { kind: "platform" }
 >;
+
+/** What a small picture of a platform set needs. */
+export const setPicture = ({
+  atlas,
+  detail,
+}: {
+  atlas: TileAtlas;
+  detail: PlatformDetail;
+}): SetPicture => ({
+  atlas,
+  missing: detail.check.missing.map(({ tile }) => tile),
+});
 
 /** One result as the core cut and checked it. */
 export type SeenResult = { resultId: string; sha256: string } & (

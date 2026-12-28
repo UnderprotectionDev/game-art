@@ -574,7 +574,7 @@ function SlotInspector({
             }}
           >
             <span className="jobs-thumb">
-              <CandidateThumb ctx={ctx} jobId={job.id} candidate={kept} />
+              <CandidateThumb ctx={ctx} job={job} candidate={kept} />
             </span>
             Review attempt {index + 1} · {shortCandidateId(kept)}
           </Button>

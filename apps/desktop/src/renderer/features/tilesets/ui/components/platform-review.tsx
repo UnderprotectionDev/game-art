@@ -1,9 +1,15 @@
-import { brokenPlaces, placesOf } from "../tile-layout";
+import {
+  brokenPlace,
+  brokenPlaces,
+  placesOf,
+  wholeWidth,
+} from "../tile-layout";
 import { idleStatus } from "../tileset-models";
 import type {
   ActionStatus,
   GroundPicture,
   GroundTab,
+  JoinBreak,
   PlatformCandidate,
   PlatformReviewModel,
   PlatformReviewView,
@@ -81,17 +87,21 @@ function groundStatus(
   return { text: groundCoverage(layout, tiles), tone: "text" };
 }
 
-function marksOf(check: SetCheck): GroundMarks {
+/** What to point at on a ground. */
+export function marksOf(check: SetCheck): GroundMarks {
   // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Every other check has nothing to mark.
   switch (check.state) {
     case "missing": {
-      return { missing: check.missing.map(({ tile }) => tile) };
+      return {
+        missing: check.missing.map(({ tile }) => tile),
+        blocked: check.blockedSides,
+      };
     }
     case "filled": {
       return { filled: check.tiles.map(({ tile }) => tile) };
     }
     case "breaks": {
-      return { breaks: check.breaks };
+      return { breaks: check.breaks, blocked: check.blockedSides };
     }
     default: {
       return {};
@@ -99,14 +109,33 @@ function marksOf(check: SetCheck): GroundMarks {
   }
 }
 
-/** Tiles of a drawn repetition ground are shown at this width. */
+/** The place of a broken join: on the shown ground, or on the other one. */
+function showBreak(
+  model: PlatformReviewModel,
+  view: PlatformReviewView,
+  join: JoinBreak
+): PlatformReviewView {
+  const other = view.ground === "sample" ? "shuffled" : "sample";
+  for (const ground of [view.ground, other] as const) {
+    const place = brokenPlace(model[ground], join);
+    if (place !== undefined) {
+      return { ...view, ground, selection: { tile: join.tile, place } };
+    }
+  }
+  return { ...view, selection: { tile: join.tile, place: 0 } };
+}
+
+/** Tiles of a drawn repetition ground are at most this wide. */
 const repetitionCell = 64;
 
 function Repetition({ picture }: { picture: GroundPicture }) {
   return "src" in picture ? (
     <PictureView picture={picture} />
   ) : (
-    <GroundView {...picture} cell={repetitionCell} />
+    <GroundView
+      {...picture}
+      cell={wholeWidth(picture.atlas.tile.width, repetitionCell)}
+    />
   );
 }
 
@@ -436,6 +465,9 @@ export function PlatformReview({
           status={status}
           onTile={(tile) => {
             onView({ ...view, selection: { tile, place: 0 } });
+          }}
+          onBreak={(join) => {
+            onView(showBreak(model, view, join));
           }}
           onAction={(action) => {
             onAction(action, candidate);

@@ -41,6 +41,12 @@ export interface TileFact {
   description: string;
 }
 
+/** A platform set, shown as a corner of its ground. */
+export interface SetPicture {
+  atlas: TileAtlas;
+  missing?: readonly number[];
+}
+
 // Rail
 
 export type RailStatus =
@@ -55,7 +61,7 @@ export type RailItem = {
   id: string;
   name: string;
   /** No picture until the first candidate is drawn. */
-  thumbnail: PictureCrop | null;
+  thumbnail: PictureCrop | SetPicture | null;
   status: RailStatus;
 } & (
   | { kind: "platform" | "terrain"; tiles: number }

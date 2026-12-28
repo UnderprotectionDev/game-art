@@ -221,13 +221,16 @@ export function fakeCore({
     usage: vi.fn<Client["jobs"]["usageLimit"]>(
       async () => await Promise.resolve({ state: "available" })
     ),
+    preview: vi.fn<Client["jobs"]["preview"]>(
+      async () => await Promise.resolve("data:image/png;base64,AAAA")
+    ),
     list,
     inspect,
   };
   const client = {
     jobs: {
       list: async () => await Promise.resolve(state.jobs),
-      preview: async () => await Promise.resolve("data:image/png;base64,AAAA"),
+      preview: calls.preview,
       referencePreview: vi.fn<Client["jobs"]["referencePreview"]>(),
       journal: async () =>
         await Promise.resolve({ state: "available", damagedJobIds: [] }),

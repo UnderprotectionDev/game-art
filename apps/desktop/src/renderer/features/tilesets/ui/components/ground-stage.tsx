@@ -3,7 +3,7 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 
-import { brokenPlaces, layoutSize, placesOf } from "../tile-layout";
+import { brokenPlaces, layoutSize, placesOf, wholeWidth } from "../tile-layout";
 import type {
   GroundSelection,
   JoinBreak,
@@ -22,18 +22,29 @@ const groundCell = 64;
 export interface GroundMarks {
   missing?: readonly number[];
   filled?: readonly number[];
+  /** Tiles with art on a side that must stay open. */
+  blocked?: readonly number[];
   breaks?: readonly JoinBreak[];
 }
 
 const noTiles: readonly number[] = [];
 const noBreaks: readonly JoinBreak[] = [];
 
-function markTone(tile: number, { missing, filled }: GroundMarks) {
+function markTone(tile: number, { missing, filled, blocked }: GroundMarks) {
   if (missing?.includes(tile) === true) {
     return "missing";
   }
+  if (blocked?.includes(tile) === true) {
+    return "blocked";
+  }
   return filled?.includes(tile) === true ? "filled" : undefined;
 }
+
+const markNames = {
+  missing: ", missing",
+  blocked: ", an open side is not clear",
+  filled: "",
+};
 
 const noMarks: GroundMarks = {};
 const spot = ({ column, row }: { column: number; row: number }): StyleVars => ({
@@ -69,11 +80,15 @@ export function SampleGround({
     return { ...place, index };
   });
   const cell =
-    Math.min(groundCell, Math.floor(groundWidth / Math.max(1, columns))) *
-    scale;
+    wholeWidth(
+      atlas.tile.width,
+      Math.min(groundCell, Math.floor(groundWidth / Math.max(1, columns)))
+    ) * scale;
   const marked = places.filter(
     ({ tile }) =>
-      tile === selection.tile || marks.missing?.includes(tile) === true
+      tile === selection.tile ||
+      marks.missing?.includes(tile) === true ||
+      marks.blocked?.includes(tile) === true
   );
   const style: StyleVars = {
     "--full-cell": `${cell}px`,
@@ -171,9 +186,7 @@ export function TileDock({
             value={String(fact.number)}
             data-mark={mark}
             title={tileName(fact)}
-            aria-label={
-              mark === "missing" ? `${tileName(fact)}, missing` : tileName(fact)
-            }
+            aria-label={`${tileName(fact)}${mark === undefined ? "" : markNames[mark]}`}
           >
             {mark !== "missing" && (
               <TileView

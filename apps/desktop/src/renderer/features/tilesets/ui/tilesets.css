@@ -69,6 +69,17 @@
   flex: none;
   image-rendering: pixelated;
 }
+.tilesets-smooth,
+.tilesets-opened[data-art="hd"] :is(.tilesets-picture, .tilesets-ground) {
+  image-rendering: auto;
+}
+/* The sky behind a small picture of a set. */
+.tilesets-cover {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  background: #27384a;
+}
 .tilesets-button[data-slot="button"] {
   background-clip: border-box;
   height: 44px;
@@ -169,7 +180,7 @@
   border-color: var(--color-workbench-selection-light);
   background: none;
 }
-.tilesets-rail-row > .tilesets-picture,
+.tilesets-rail-row > :is(.tilesets-picture, .tilesets-cover),
 .tilesets-rail-empty {
   flex: none;
   width: 48px;
@@ -834,6 +845,9 @@
   border-style: dashed;
   background: var(--color-workbench-danger-wash);
 }
+.tilesets-sample-mark[data-mark="blocked"] {
+  border-color: var(--color-workbench-warning);
+}
 .tilesets-sample-break {
   width: 4px;
   margin-left: calc(var(--cell) - 2px);
@@ -891,6 +905,10 @@
 }
 .tilesets-dock > button[data-mark="filled"][aria-pressed="true"]::before {
   border-color: var(--color-workbench-success);
+}
+.tilesets-dock
+  > button[data-mark="blocked"]:not([aria-pressed="true"])::before {
+  border: 2px dashed var(--color-workbench-warning);
 }
 .tilesets-dock > button[data-mark="missing"]::before {
   border: 2px dashed var(--color-workbench-danger);
@@ -1156,7 +1174,8 @@
 }
 .tilesets-candidates > header > .tilesets-button {
   align-self: center;
-  margin-left: auto;
+  /* Taller than the heading, but the strip keeps its height with or without it. */
+  margin: -6px 0 -6px auto;
 }
 .tilesets-candidates > header > p {
   font: 12px/17px var(--font-mono);

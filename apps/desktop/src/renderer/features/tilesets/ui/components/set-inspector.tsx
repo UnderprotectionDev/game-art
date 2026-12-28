@@ -2,6 +2,7 @@ import { placesOf } from "../tile-layout";
 import type {
   ActionStatus,
   GroundSelection,
+  JoinBreak,
   LocalStep,
   PlatformCandidate,
   Replacement,
@@ -136,12 +137,14 @@ function joinCheck(check: SetCheck, tiles: number): Check {
   };
 }
 
+const blockedSidesOf = (check: SetCheck) =>
+  check.state === "missing" || check.state === "breaks"
+    ? (check.blockedSides ?? [])
+    : [];
+
 function sideCheck(check: SetCheck): Check {
   const label = "Outer sides clear";
-  const blocked =
-    check.state === "missing" || check.state === "breaks"
-      ? (check.blockedSides ?? [])
-      : [];
+  const blocked = blockedSidesOf(check);
   return blocked.length === 0
     ? { label, state: "pass", detail: "Yes" }
     : {
@@ -276,32 +279,68 @@ function TileSubject({
   );
 }
 
-function BreakList({
+/** The way to each tile whose open side is not clear. */
+function BlockedList({
   atlas,
-  check,
+  tiles,
   onTile,
 }: {
   atlas: TileAtlas;
-  check: BreakCheck;
+  tiles: readonly number[];
   onTile: (tile: number) => void;
 }) {
   return (
-    <InspectorSection title="Joins that break" className="tilesets-breaks">
+    <InspectorSection
+      title="Sides that are not clear"
+      className="tilesets-breaks"
+    >
       <ul>
-        {check.breaks.map(({ tile, neighbour, side }) => (
-          <li key={`${tile}-${neighbour}-${side}`}>
+        {tiles.map((tile) => (
+          <li key={tile}>
             <button
               type="button"
               onClick={() => {
                 onTile(tile);
               }}
             >
-              <span data-side={side} aria-hidden="true">
+              <span aria-hidden="true">
                 <TileView atlas={atlas} tile={tile} size={32} />
-                <TileView atlas={atlas} tile={neighbour} size={32} />
               </span>
-              Tile {tile} {side === "right" ? "beside" : "above"} tile{" "}
-              {neighbour}
+              Tile {tile} has art on an open side
+            </button>
+          </li>
+        ))}
+      </ul>
+    </InspectorSection>
+  );
+}
+
+function BreakList({
+  atlas,
+  check,
+  onBreak,
+}: {
+  atlas: TileAtlas;
+  check: BreakCheck;
+  onBreak: (join: JoinBreak) => void;
+}) {
+  return (
+    <InspectorSection title="Joins that break" className="tilesets-breaks">
+      <ul>
+        {check.breaks.map((join) => (
+          <li key={`${join.tile}-${join.neighbour}-${join.side}`}>
+            <button
+              type="button"
+              onClick={() => {
+                onBreak(join);
+              }}
+            >
+              <span data-side={join.side} aria-hidden="true">
+                <TileView atlas={atlas} tile={join.tile} size={32} />
+                <TileView atlas={atlas} tile={join.neighbour} size={32} />
+              </span>
+              Tile {join.tile} {join.side === "right" ? "beside" : "above"} tile{" "}
+              {join.neighbour}
             </button>
           </li>
         ))}
@@ -448,6 +487,7 @@ export function SetInspector({
   selection,
   status,
   onTile,
+  onBreak,
   onAction,
 }: {
   candidate: PlatformCandidate;
@@ -457,9 +497,12 @@ export function SetInspector({
   selection: GroundSelection;
   status: ActionStatus<SetAction>;
   onTile: (tile: number) => void;
+  /** Goes to where these two tiles meet. */
+  onBreak: (join: JoinBreak) => void;
   onAction: (action: SetAction) => void;
 }) {
   const { check, atlas, made } = candidate;
+  const blocked = blockedSidesOf(check);
   const step = (action: SetAction, label: string): FooterAction => ({
     label,
     pending: status.pending === action,
@@ -483,7 +526,10 @@ export function SetInspector({
           addExtra={step("addExtra", "Add 6 extra tiles")}
         />
         {check.state === "breaks" && check.breaks.length > 0 && (
-          <BreakList atlas={atlas} check={check} onTile={onTile} />
+          <BreakList atlas={atlas} check={check} onBreak={onBreak} />
+        )}
+        {blocked.length > 0 && (
+          <BlockedList atlas={atlas} tiles={blocked} onTile={onTile} />
         )}
         {check.state === "extended" ? (
           <InspectorSection

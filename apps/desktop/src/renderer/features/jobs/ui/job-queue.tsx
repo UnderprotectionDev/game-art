@@ -65,9 +65,10 @@ export function JobQueue({
   openClip,
   openClipSheet,
   compareClips,
+  tilesets,
 }: Pick<
   JobsContext,
-  "clips" | "openClip" | "openClipSheet" | "compareClips"
+  "tilesets" | "clips" | "openClip" | "openClipSheet" | "compareClips"
 > & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
@@ -218,6 +219,7 @@ export function JobQueue({
           active={view === "jobs"}
           ctx={{
             jobs,
+            tilesets,
             editing,
             projectId,
             canGenerate: generationAllowed,

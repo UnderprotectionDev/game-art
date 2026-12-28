@@ -46,6 +46,10 @@ export interface TilesetEntry {
 export const isTilesetJob = (job: GenerationJob): job is TilesetJob =>
   job.request.tileset !== undefined;
 
+/** Its answers are sheets, not pictures of the result. */
+export const isPlatformJob = (job: GenerationJob) =>
+  job.request.tileset?.content.kind === "platform";
+
 const tilesetIdOf = (job: TilesetJob) =>
   job.request.tileset.replaces?.tilesetId ?? job.id;
 

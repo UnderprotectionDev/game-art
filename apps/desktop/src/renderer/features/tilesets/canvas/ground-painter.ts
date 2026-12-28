@@ -15,17 +15,22 @@ function sheetImage(atlas: TileAtlas) {
 }
 
 /** Draws a ground at one canvas pixel per tile pixel; CSS sets its size on
- * screen. Returns a cleanup that stops a late redraw. */
+ * screen. A tile wider than `widest` screen pixels is drawn at that size, so a
+ * ground of large tiles stays small. Returns a cleanup that stops a late
+ * redraw. */
 export function paintGround(
   canvas: HTMLCanvasElement,
   atlas: TileAtlas,
   layout: TileLayout,
-  missing: readonly number[]
+  missing: readonly number[],
+  widest: number
 ) {
   const { width, height } = atlas.tile;
   const { columns, rows } = layoutSize(layout);
-  canvas.width = columns * width;
-  canvas.height = rows * height;
+  const shown = Math.min(width, widest);
+  const tall = Math.round((shown * height) / width);
+  canvas.width = columns * shown;
+  canvas.height = rows * tall;
   const image = sheetImage(atlas);
   let live = true;
   const draw = () => {
@@ -33,6 +38,7 @@ export function paintGround(
     if (!live || !context) {
       return;
     }
+    context.imageSmoothingQuality = "high";
     const gutter = atlas.pitch - width;
     for (const { tile, column, row } of placesOf(layout)) {
       if (!missing.includes(tile)) {
@@ -43,10 +49,10 @@ export function paintGround(
           Math.floor(index / atlas.columns) * (height + gutter),
           width,
           height,
-          column * width,
-          row * height,
-          width,
-          height
+          column * shown,
+          row * tall,
+          shown,
+          tall
         );
       }
     }

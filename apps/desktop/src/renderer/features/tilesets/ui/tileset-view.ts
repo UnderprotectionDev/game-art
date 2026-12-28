@@ -8,7 +8,11 @@ import {
   slotName,
 } from "../../jobs/ui/job-view-model";
 import { coverTile, setCheck } from "./tileset-check";
-import { tilesetErrorCode, tilesetErrorMessage } from "./tileset-data";
+import {
+  setPicture,
+  tilesetErrorCode,
+  tilesetErrorMessage,
+} from "./tileset-data";
 import type { SeenResult } from "./tileset-data";
 import { wasSetAside } from "./tileset-entries";
 import type { SlotHead, TilesetEntry, TilesetSlot } from "./tileset-entries";
@@ -466,20 +470,11 @@ export function railItem(
       thumbnail: null,
     };
   }
-  const { atlas, detail } = data;
-  const scale = railEdge / atlas.tile.width;
-  const cell = coverTile(detail) - 1;
+  const { detail } = data;
   return {
     ...base,
     kind: "platform",
     tiles: detail.set + detail.extras.flatTop + detail.extras.solid,
-    thumbnail: {
-      src: atlas.src,
-      width: atlas.width,
-      height: atlas.height,
-      scale,
-      x: -(cell % atlas.columns) * railEdge,
-      y: -Math.floor(cell / atlas.columns) * railEdge,
-    },
+    thumbnail: setPicture(data),
   };
 }

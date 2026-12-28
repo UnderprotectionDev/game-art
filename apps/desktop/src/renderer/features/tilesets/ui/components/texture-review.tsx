@@ -1,6 +1,7 @@
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { useId } from "react";
 
+import { wholeWidth } from "../tile-layout";
 import { idleStatus } from "../tileset-models";
 import type {
   ActionStatus,
@@ -34,19 +35,27 @@ import { UnreadInspector, UnreadStage } from "./unread-candidate";
 export type TextureAction = "approve" | "edit" | "undo" | "remake";
 type Layout = TextureReviewView["layout"];
 
-/** How wide one tile is drawn in each layout, in whole steps. */
-function shownWidth(layout: Layout, width: number) {
-  const fit = { one: 384, three: 128, fill: 64 }[layout];
-  return width * Math.max(1, Math.floor(fit / width));
-}
+/** Fill needs many copies, and still 1:1 up to this size. */
+const fillLimit = (width: number) => Math.min(128, Math.max(64, width));
+
+/** How wide one tile is drawn in each layout. */
+const shownWidth = (layout: Layout, width: number) =>
+  wholeWidth(width, { one: 384, three: 128, fill: fillLimit(width) }[layout]);
 
 /** Compare draws each layout one step smaller. */
 const comparedWidth = (layout: Layout, width: number) =>
-  shownWidth(layout === "one" ? "three" : "fill", width);
+  wholeWidth(width, { one: 128, three: 64, fill: fillLimit(width) }[layout]);
 
 function zoomText(shown: number, width: number) {
-  return shown === width ? "1:1" : `${shown / width}×`;
+  if (shown === width) {
+    return "1:1";
+  }
+  return shown > width ? `${shown / width}×` : `1/${width / shown}×`;
 }
+
+/** A smaller picture mixes its pixels; dropping some could hide a seam. */
+const smoothBelow = (shown: number, { width }: Picture) =>
+  shown < width ? "tilesets-smooth" : undefined;
 
 const layouts = [
   ["one", "1 tile"],
@@ -83,7 +92,11 @@ function Copies({
   };
   return (
     <div className="tilesets-copies" style={style}>
-      <PictureView picture={repeated(picture, width)} repeat />
+      <PictureView
+        className={smoothBelow(width, picture)}
+        picture={repeated(picture, width)}
+        repeat
+      />
       {outline && (
         <span
           aria-hidden="true"
@@ -116,7 +129,11 @@ function FillLayout({
       data-sideways={sideways || undefined}
       style={style}
     >
-      <PictureView picture={repeated(picture, width)} repeat />
+      <PictureView
+        className={smoothBelow(width, picture)}
+        picture={repeated(picture, width)}
+        repeat
+      />
       {outline && <span aria-hidden="true" />}
     </div>
   );
@@ -371,17 +388,21 @@ function repetitionText(layout: Layout) {
 }
 
 function PreparedPreviews({ picture }: { picture: Picture }) {
-  const steps = [...new Set([1, Math.max(1, Math.floor(128 / picture.width))])];
+  const sizes = new Set([
+    wholeWidth(picture.width, Math.min(256, picture.width)),
+    wholeWidth(picture.width, 128),
+  ]);
   return (
     <div className="tilesets-previews">
-      {steps.map((step) => (
-        <figure key={step}>
+      {[...sizes].map((size) => (
+        <figure key={size}>
           <PictureView
-            picture={{ ...picture, scale: step }}
-            width={picture.width * step}
-            height={picture.height * step}
+            className={smoothBelow(size, picture)}
+            picture={repeated(picture, size)}
+            width={size}
+            height={(size * picture.height) / picture.width}
           />
-          <figcaption>{step === 1 ? "1:1" : `${step}×`}</figcaption>
+          <figcaption>{zoomText(size, picture.width)}</figcaption>
         </figure>
       ))}
     </div>

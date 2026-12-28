@@ -223,7 +223,7 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
-.jobs-thumb[data-aside] img,
+.jobs-thumb[data-aside] :is(img, .tilesets-cover),
 .jobs-compare-card[data-aside]:not([aria-pressed="true"]) img {
   opacity: 0.45;
 }
@@ -1623,6 +1623,14 @@
   margin-bottom: 4%;
   object-fit: contain;
   image-rendering: pixelated;
+}
+.jobs-ready-image .tilesets-cover {
+  width: 100% !important;
+  height: 100% !important;
+}
+.jobs-ready-image .tilesets-ground {
+  width: 100% !important;
+  height: auto !important;
 }
 .jobs-scrim-tag {
   position: absolute;

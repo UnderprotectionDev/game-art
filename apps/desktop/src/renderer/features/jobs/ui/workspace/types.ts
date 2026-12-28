@@ -63,6 +63,8 @@ export interface JobsContext {
   generationRecords?: Project["generationRecords"];
   reviewed: Store<ReviewedRequests>;
   jobs: JobsQueryUtils;
+  /** Cuts a tileset answer, so its mark shows the ground and not the sheet. */
+  tilesets?: CoreQueryUtils["tilesets"];
   editing: ReviewEditing;
   projectId: string;
   /** New AI requests are allowed: connection ready, job journal readable and

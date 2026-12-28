@@ -6,22 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { TilesetPlace } from "../../../tilesets/ui/sent-tilesets";
 import type { TileAtlas } from "../../../tilesets/ui/tileset-models";
-
-/** An approved tileset, and the ways back to it. */
-export interface TilesetPlace {
-  assetId: string;
-  revision: { revisionId: string; number: number };
-  name: string;
-  /** The approved picture itself. */
-  resultId: string;
-  /** Pixel art needs Godot's nearest filter. */
-  pixelArt: boolean;
-  /** Goes to all tilesets. */
-  onLeave: () => void;
-  /** Goes back to the tileset, where an old atlas can be rebuilt. */
-  onBack: () => void;
-}
 
 /** What only the delivery of a tileset has. */
 interface TilesetEnv {

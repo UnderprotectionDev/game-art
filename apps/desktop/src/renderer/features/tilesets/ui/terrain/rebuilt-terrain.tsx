@@ -2,6 +2,7 @@ import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import { useSelector } from "@tanstack/react-store";
 
 import { TilesetsButton } from "../components/controls";
+import { SentTerrain } from "../sent-tilesets";
 import type { SeenTerrain } from "../tileset-data";
 import { useTilesetSteps } from "../use-tileset-steps";
 import type { OpenedTerrainProps } from "./opened-terrain";
@@ -28,7 +29,7 @@ import { useTerrainReview } from "./use-terrain-review";
 export function RebuiltTerrain({
   store,
   head,
-  revision: { terrain: approved },
+  revision,
   seen,
   before,
   beforeFailed,
@@ -47,6 +48,7 @@ export function RebuiltTerrain({
 }) {
   const { orpc, projectId, entry, changeSetAside, onClose } = props;
   const { terrain } = head;
+  const { terrain: approved } = revision;
   const { upper, lower } = terrain;
   const steps = useTilesetSteps(orpc, projectId);
   const pictures = useSourcePictures({ ...props, resultId: head.resultId });
@@ -193,6 +195,7 @@ export function RebuiltTerrain({
               </div>
             </TerrainSection>
           </TerrainPanel>
+          <SentTerrain {...props} revision={revision} approving />
         </>
       }
     >

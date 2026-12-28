@@ -33,7 +33,11 @@ export function ApprovedTexture({
       <section className="tilesets-review" aria-label={model.name}>
         <ReviewHeader trail={`Tilesets › ${model.name}`} title={model.name} />
         <TextureStage model={model} view={view} onView={setView} />
-        <WhereItIs facts={model} what={sizeText(model.size)} />
+        <WhereItIs
+          facts={model}
+          what={sizeText(model.size)}
+          godot="Only as part of a terrain"
+        />
       </section>
       <Inspector
         title="Approved texture"

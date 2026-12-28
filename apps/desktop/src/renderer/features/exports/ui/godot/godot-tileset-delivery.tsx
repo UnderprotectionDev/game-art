@@ -5,6 +5,7 @@ import { useMemo } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
+import type { TilesetPlace } from "../../../tilesets/ui/sent-tilesets";
 import { deliveryOf } from "./delivery-env";
 import type { DeliveryView } from "./delivery-kind";
 import { DeliveryScreens } from "./delivery-screens";
@@ -16,7 +17,6 @@ import {
   OutOfDate,
 } from "./tileset-blocked-screens";
 import { TilesetProvider } from "./tileset-env";
-import type { TilesetPlace } from "./tileset-env";
 import {
   tilesetDelivery,
   tilesetDeliveryView,

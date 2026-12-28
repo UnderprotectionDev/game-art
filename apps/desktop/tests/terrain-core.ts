@@ -161,11 +161,15 @@ export function terrainCore(
     ),
     approve: vi.fn<Client["tilesets"]["approve"]>(),
     record: vi.fn<Client["library"]["record"]>(),
+    sentTilesets: vi.fn<Client["exports"]["sentTilesets"]>(
+      async () => await Promise.resolve([])
+    ),
   };
   const client = {
     tilesets: {
       ...calls,
     },
+    exports: { sentTilesets: calls.sentTilesets },
     library: { record: calls.record, list: vi.fn<() => void>() },
     projects: { current: async () => await Promise.resolve(project) },
   };

@@ -277,6 +277,7 @@ export function LiveTilesets({
               changeSetAside={staticAction}
               openConnection={openConnection}
               renderEditor={() => null}
+              renderGodot={() => null}
             />
           </div>
         )}

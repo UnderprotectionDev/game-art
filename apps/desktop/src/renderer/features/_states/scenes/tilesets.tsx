@@ -347,6 +347,7 @@ function ApprovedScreen() {
           check: passes,
           additions: ["thin", "extra"],
         }}
+        godot="Not sent yet"
         onAction={staticAction}
       />
     </Area>

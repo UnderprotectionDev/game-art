@@ -387,8 +387,8 @@ export function progressModel(
   };
 }
 
-const sendUnavailable =
-  "Sending tilesets to Godot is not available yet. The PNG is in your project.";
+const textureAlone =
+  "Godot gets sets and terrains. Build a terrain with this texture to send it.";
 
 const approvedFacts = (revision: NonNullable<TilesetEntry["revision"]>) => ({
   name: revision.name,
@@ -397,7 +397,6 @@ const approvedFacts = (revision: NonNullable<TilesetEntry["revision"]>) => ({
     resultId: revision.candidatePreparedFrom ?? revision.candidateResultId,
   }),
   file: revision.result.imagePath,
-  sendUnavailable,
 });
 
 export function approvedModel(
@@ -412,6 +411,7 @@ export function approvedModel(
       kind: "texture",
       model: {
         ...approvedFacts(revision),
+        sendUnavailable: textureAlone,
         size: tileOf(entry),
         repeats: repeatsOf(entry),
         picture: data.prepared,

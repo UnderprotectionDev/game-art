@@ -1,38 +1,23 @@
-import type {
-  GodotClipDelivery,
-  GodotClipDeliveryFile,
-  GodotClipView,
-} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { replacedBy, useDelivery } from "./delivery-env";
 import { MeaningTile } from "./delivery-evidence";
 import {
-  deliveredAnimation,
+  deliveredResource,
   DeliveryFrame,
   DeliveryHistory,
   PairWell,
   useSceneRows,
 } from "./delivery-frame";
-import { DeliveryLedger, EvidenceTile, FileText } from "./delivery-parts";
+import type { Delivery, DeliveryKind, DeliveryView } from "./delivery-kind";
+import { DeliveryLedger, EvidenceTile } from "./delivery-parts";
 import type { LedgerRow } from "./delivery-parts";
-import { DeliveryViewer } from "./delivery-viewer";
-import type { StripsTab } from "./delivery-viewer";
-import {
-  atText,
-  cellCount,
-  deliveryName,
-  fileNames,
-  ledgerPath,
-  lengthMs,
-  pictureText,
-} from "./delivery-words";
-import { compareTab } from "./prepare-screens";
+import { atText, deliveryName, fileNames, ledgerPath } from "./delivery-words";
 
-const parts = ["picture", "animation"] as const;
+const parts = ["picture", "resource"] as const;
 
 /** Whether what a stopped delivery left is still what is on the disk. */
-export function stillStopped(delivery: GodotClipDelivery, view: GodotClipView) {
+export function stillStopped(delivery: Delivery, view: DeliveryView) {
   const { disk } = view;
   const left = parts.some((part) => delivery[part].state === "left");
   if (disk.kind === "new") {
@@ -55,10 +40,11 @@ export function stillStopped(delivery: GodotClipDelivery, view: GodotClipView) {
 }
 
 function tellStop(
-  { picture, animation }: GodotClipDelivery,
-  last: string | undefined
+  { picture, resource }: Delivery,
+  last: string | undefined,
+  { resource: noun }: DeliveryKind
 ) {
-  const files = [picture, animation];
+  const files = [picture, resource];
   const restored = files.filter(({ state }) => state === "restored");
   const left = files.filter(({ state }) => state === "left");
   const told: string[] = [];
@@ -72,9 +58,9 @@ function tellStop(
     const both = restored.length === 2;
     let what = both ? "Both new files were" : "The new picture was";
     let thing = both ? "files" : "picture";
-    if (!both && restored[0] === animation) {
-      what = "The new animation was";
-      thing = "animation";
+    if (!both && restored[0] === resource) {
+      what = `The new ${noun} was`;
+      thing = noun;
     }
     const them = both ? "them" : "it";
     if (before === "nothing") {
@@ -100,7 +86,7 @@ function tellStop(
 }
 
 function story(
-  { state, before }: GodotClipDeliveryFile,
+  { state, before }: Delivery["picture"],
   last: string | undefined
 ) {
   if (state === "left") {
@@ -118,29 +104,18 @@ function story(
 }
 
 /** The picture that is on the disk again, when it is a delivered one. */
-function stoppedStrips(
-  { picture }: GodotClipDelivery,
-  before: GodotClipDelivery | undefined
-): StripsTab["strips"] {
-  if (
-    before === undefined ||
-    picture.state === "left" ||
-    (picture.before !== "delivered" && picture.before !== "same")
-  ) {
-    return [];
-  }
-  return [
-    {
-      label: `${picture.name} is ${picture.state === "restored" ? "back to" : "still"} ${deliveryName(before)}`,
-      note: `${cellCount(before.clip)} · ${lengthMs(before.clip.frames)} ms`,
-      clip: before.clip,
-      tone: "muted",
-    },
-  ];
-}
+const shownPicture = ({ picture }: Delivery, before: Delivery | undefined) =>
+  before === undefined ||
+  picture.state === "left" ||
+  (picture.before !== "delivered" && picture.before !== "same")
+    ? undefined
+    : {
+        delivery: before,
+        label: `${picture.name} is ${picture.state === "restored" ? "back to" : "still"} ${deliveryName(before)}`,
+      };
 
 function stopResult(
-  left: readonly GodotClipDeliveryFile[],
+  left: readonly Delivery["picture"][],
   last: string | undefined
 ) {
   if (left.length > 0) {
@@ -159,21 +134,22 @@ export function Stopped({
   delivery,
   onNext,
 }: {
-  delivery: GodotClipDelivery;
+  delivery: Delivery;
   /** Shows what is there now, when that needs a decision first. */
   onNext: () => void;
 }) {
-  const { view, place, godot } = useDelivery();
+  const { view, place, kind, deliver, undecided } = useDelivery();
+  const { LeftViewer } = kind;
   const { disk } = view;
   const { onBack } = place;
-  const { clip, picture, animation, updatedAt } = delivery;
+  const { picture, resource, updatedAt } = delivery;
   const before = replacedBy(view, delivery);
   const name = deliveryName(delivery);
   const last = before && deliveryName(before);
-  const { restored, left, told } = tellStop(delivery, last);
+  const { restored, left, told } = tellStop(delivery, last, kind);
   const row = (
-    file: GodotClipDeliveryFile,
-    text: (of: GodotClipDelivery) => string
+    file: Delivery["picture"],
+    text: (of: Delivery) => string
   ): LedgerRow => {
     let was = "The edited file";
     if (file.before === "nothing") {
@@ -184,7 +160,7 @@ export function Stopped({
       was = text(before);
     }
     if (file.state === "left") {
-      const part = file === picture ? "picture" : "animation";
+      const part = file === picture ? "picture" : "resource";
       const missing = disk.kind === "edited" && disk[part] === "missing";
       return {
         name: ledgerPath(file),
@@ -205,12 +181,9 @@ export function Stopped({
     };
   };
   const sceneRows = useSceneRows((names) => [names, "Not written"]);
-  const undecided =
-    left.length > 0 ||
-    disk.kind === "edited" ||
-    (disk.kind === "delivered" && disk.timing !== null);
+  const looksFirst = undecided || left.length > 0 || disk.kind === "edited";
   const { status, count } = stopResult(left, last);
-  const newThing = restored.includes(picture) ? "picture" : "animation";
+  const newThing = restored.includes(picture) ? "picture" : kind.resource;
   const reads =
     restored[0]?.before === "nothing"
       ? "sees that it is gone"
@@ -220,30 +193,16 @@ export function Stopped({
       title="Delivery stopped"
       summary={`You stopped it ${atText(updatedAt)} · ${left.length === 0 ? "files are as they were before" : status}`}
       viewer={
-        <DeliveryViewer
-          clip={clip}
-          playable={false}
-          tabs={[
-            {
-              name: "On disk now",
-              layout: "disk",
-              largest: 78,
-              strips: stoppedStrips(delivery, before),
-              children: () => (
-                <p className="godot-strip-text">
-                  <FileText text={told} />
-                </p>
-              ),
-            },
-            ...(before && left.length === 0
-              ? [
-                  compareTab(before, clip, {
-                    after: `What ${name} would write`,
-                    name,
-                  }),
-                ]
-              : []),
-          ]}
+        <LeftViewer
+          stopped
+          {...{ delivery, before }}
+          shown={shownPicture(delivery, before)}
+          text={told}
+          compare={
+            left.length === 0
+              ? { after: `What ${name} would write`, name }
+              : undefined
+          }
         />
       }
       evidence={
@@ -252,7 +211,7 @@ export function Stopped({
             title="What happened to the files"
             rows={[
               [picture.name, story(picture, last)],
-              [animation.name, story(animation, last)],
+              [resource.name, story(resource, last)],
             ]}
           />
           <EvidenceTile title="If Godot is open">
@@ -274,9 +233,9 @@ export function Stopped({
           rows={[
             row(
               picture,
-              (of) => `${deliveryName(of)} · ${pictureText(of.clip)}`
+              (of) => `${deliveryName(of)} · ${kind.words(of.content).picture}`
             ),
-            row(animation, deliveredAnimation),
+            row(resource, (of) => deliveredResource(kind, of)),
             ...sceneRows,
           ]}
         />
@@ -294,10 +253,10 @@ export function Stopped({
         <>
           <Button
             onClick={() => {
-              if (undecided) {
+              if (looksFirst) {
                 onNext();
               } else {
-                godot.start(view);
+                deliver();
               }
             }}
           >

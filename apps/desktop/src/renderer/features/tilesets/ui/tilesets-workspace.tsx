@@ -10,7 +10,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { EditorOrigin } from "../../editor/ui/workspace/editor-env";
@@ -20,6 +20,7 @@ import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import type { ExampleView } from "./components/example-area";
 import { OpenedTileset } from "./opened-tileset";
+import type { RenderGodot, TilesetPlace } from "./sent-tilesets";
 import { BuildingTerrain } from "./terrain/building-terrain";
 import { terrainName } from "./terrain/new-terrain-model";
 import {
@@ -76,7 +77,7 @@ export interface TilesetEditing {
 export interface TilesetsWorkspaceProps {
   orpc: Pick<
     CoreQueryUtils,
-    "tilesets" | "jobs" | "styles" | "library" | "projects"
+    "tilesets" | "jobs" | "styles" | "library" | "projects" | "exports"
   >;
   project: Project;
   /** The tab is on screen. A hidden one reads nothing. */
@@ -91,6 +92,7 @@ export interface TilesetsWorkspaceProps {
   renderEditor: (
     editing: TilesetEditing & { origin: EditorOrigin }
   ) => ReactNode;
+  renderGodot: RenderGodot;
 }
 
 const draftId = "draft";
@@ -357,6 +359,25 @@ function shownPlace(
 }
 
 type Opened = TilesetOpenRequest & { justBuilt?: true };
+type SentPlace = Omit<TilesetPlace, "onLeave" | "onBack">;
+
+/** Only an approved one can be sent. */
+function sentPlace({
+  revision: approved,
+  artType,
+}: TilesetEntry | TerrainEntry): SentPlace | undefined {
+  if (approved === undefined) {
+    return undefined;
+  }
+  const { name, number, result, revision } = approved;
+  return {
+    assetId: revision.assetId,
+    revision: { revisionId: revision.revisionId, number },
+    name,
+    resultId: result.resultId,
+    pixelArt: artType === "pixelArt",
+  };
+}
 
 /** What is open instead of the draft. A request from another tab wins. */
 function useOpened(request: TilesetOpenRequest | undefined) {
@@ -364,15 +385,26 @@ function useOpened(request: TilesetOpenRequest | undefined) {
   const [handled, setHandled] = useState<TilesetOpenRequest>();
   const [editing, setEditing] = useState<TilesetEditing>();
   const [building, setBuilding] = useState<TerrainPlan>();
+  const [sending, setSending] = useState<SentPlace>();
   if (request !== handled) {
     setHandled(request);
     if (request !== undefined) {
       setOpened(request);
       setEditing(undefined);
       setBuilding(undefined);
+      setSending(undefined);
     }
   }
-  return { opened, setOpened, editing, setEditing, building, setBuilding };
+  return {
+    opened,
+    setOpened,
+    editing,
+    setEditing,
+    building,
+    setBuilding,
+    sending,
+    setSending,
+  };
 }
 
 /** The saved tilesets and terrains in the list, with their covers. */
@@ -452,6 +484,35 @@ function Notices({
   );
 }
 
+/** The Editor or the Godot delivery, which stand in for the whole tab. */
+function fullScreen(
+  { renderEditor, renderGodot }: TilesetsWorkspaceProps,
+  { editing, sending }: { editing?: TilesetEditing; sending?: SentPlace },
+  close: (leaves: boolean) => void
+): ReactElement | undefined {
+  const onBack = () => {
+    close(false);
+  };
+  if (editing !== undefined) {
+    return (
+      <>{renderEditor({ ...editing, origin: { ...editing.origin, onBack } })}</>
+    );
+  }
+  return (
+    sending && (
+      <>
+        {renderGodot({
+          ...sending,
+          onBack,
+          onLeave: () => {
+            close(true);
+          },
+        })}
+      </>
+    )
+  );
+}
+
 /** The Tilesets tab: the saved tilesets, the unsent draft and whatever is
  * open. */
 export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
@@ -472,8 +533,16 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
     setAside,
     active
   );
-  const { opened, setOpened, editing, setEditing, building, setBuilding } =
-    useOpened(request);
+  const {
+    opened,
+    setOpened,
+    editing,
+    setEditing,
+    building,
+    setBuilding,
+    sending,
+    setSending,
+  } = useOpened(request);
   const entry = entries.find(({ id }) => id === opened?.tilesetId);
   const terrain = terrains.find(({ id }) => id === opened?.tilesetId);
   const reads = useReads(orpc.tilesets, projectId, entry, active);
@@ -519,21 +588,17 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
     selectedId: entry?.id ?? draftId,
   });
 
-  if (editing !== undefined) {
-    return (
-      <div className="tilesets-editor-surface">
-        {props.renderEditor({
-          ...editing,
-          origin: {
-            ...editing.origin,
-            onBack: () => {
-              setEditing(undefined);
-              void saved.refetch();
-            },
-          },
-        })}
-      </div>
-    );
+  const full = fullScreen(props, { editing, sending }, (leaves) => {
+    setEditing(undefined);
+    setSending(undefined);
+    if (leaves) {
+      setOpened(undefined);
+    }
+    // A picture or a source may have changed meanwhile.
+    void saved.refetch();
+  });
+  if (full !== undefined) {
+    return <div className="tilesets-editor-surface">{full}</div>;
   }
   // The other tabs show the same notices, so a hidden tab shows none.
   const notices = active && (
@@ -568,6 +633,9 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
           setOpened(undefined);
         }}
         onEdit={setEditing}
+        onSend={() => {
+          setSending(sentPlace(terrain));
+        }}
         onMakePlatform={() => {
           draft.startPlatform();
           setOpened(undefined);
@@ -614,6 +682,9 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
           setOpened({ ...opened, ...next });
         }}
         onEdit={setEditing}
+        onSend={() => {
+          setSending(sentPlace(entry));
+        }}
       />
     );
   }

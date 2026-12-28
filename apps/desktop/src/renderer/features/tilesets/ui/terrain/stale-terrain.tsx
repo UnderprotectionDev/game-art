@@ -131,7 +131,7 @@ function StoppedPanel({
  * user starts a rebuild and approves what comes out. */
 export function StaleTerrain({
   store,
-  revision: { terrain },
+  revision,
   seen,
   stopped,
   onRebuild,
@@ -144,7 +144,8 @@ export function StaleTerrain({
   stopped?: StoppedRebuild;
   onRebuild: (rebuild: StartedRebuild) => void;
 }) {
-  const { entry, terrains, onClose } = props;
+  const { entry, terrains, onClose, onSend } = props;
+  const { terrain } = revision;
   const { atlas } = seen;
   const read = { ...props, resultId: seen.resultId };
   const inAtlas = useSourcePictures(read);
@@ -182,18 +183,26 @@ export function StaleTerrain({
         />
       }
       action={
-        <TilesetsButton
-          size="small"
-          tone="action"
-          disabledReason={blocked}
-          onClick={() => {
-            if (sources !== undefined) {
-              onRebuild({ sources, terrain });
-            }
-          }}
-        >
-          {stopped === undefined ? "Rebuild atlas" : "Try again"}
-        </TilesetsButton>
+        <>
+          {/* A source that is gone stops a rebuild, not a delivery. */}
+          {changed.every((side) => terrain[side].now.state === "unusable") && (
+            <TilesetsButton size="small" onClick={onSend}>
+              Send to Godot
+            </TilesetsButton>
+          )}
+          <TilesetsButton
+            size="small"
+            tone="action"
+            disabledReason={blocked}
+            onClick={() => {
+              if (sources !== undefined) {
+                onRebuild({ sources, terrain });
+              }
+            }}
+          >
+            {stopped === undefined ? "Rebuild atlas" : "Try again"}
+          </TilesetsButton>
+        </>
       }
       views={{ options: views, value: view, onChange: setView }}
       status={

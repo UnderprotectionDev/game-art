@@ -1,4 +1,5 @@
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import type { ReactNode } from "react";
 
 import type { ActionStatus, ApprovedFacts } from "../tileset-models";
 import { InspectorFooter, stepButton } from "./inspector-parts";
@@ -9,9 +10,11 @@ export type ApprovedAction = "thin" | "extra" | "send" | "edit";
 export function WhereItIs({
   facts,
   what,
+  godot,
 }: {
   facts: ApprovedFacts;
   what: string;
+  godot: ReactNode;
 }) {
   return (
     <dl className="tilesets-where">
@@ -23,7 +26,7 @@ export function WhereItIs({
       </div>
       <div>
         <dt>In Godot</dt>
-        <dd>Not sent yet</dd>
+        <dd>{godot}</dd>
       </div>
     </dl>
   );

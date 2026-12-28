@@ -1,24 +1,17 @@
-import type {
-  GodotClipDelivery,
-  GodotClipDeliveryFile,
-  GodotClipOpenFile,
-  GodotClipView,
-} from "@gameartcraft/contracts";
-import { godotClipErrors } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { deliveryOf, replacedBy, useDelivery } from "./delivery-env";
-import { FirstEvidence, framesTab, MeaningTile } from "./delivery-evidence";
+import { MeaningTile } from "./delivery-evidence";
 import {
-  deliveredAnimation,
+  deliveredResource,
   DeliveryFrame,
   DeliveryHistory,
   FromFact,
   PairWell,
   ShowFilesButton,
-  useRevisionLabel,
   useSceneRows,
 } from "./delivery-frame";
+import type { Delivery, Disk } from "./delivery-kind";
 import {
   DeliveryLedger,
   EvidenceTile,
@@ -27,35 +20,32 @@ import {
   RailNote,
 } from "./delivery-parts";
 import type { LedgerRow, RailTone } from "./delivery-parts";
-import { DeliveryViewer } from "./delivery-viewer";
-import type { StripsTab } from "./delivery-viewer";
 import {
   atText,
-  cellCount,
   count,
   deliveryName,
   fileNames,
   folderPath,
   ledgerPath,
-  pictureText,
 } from "./delivery-words";
-import { compareTab } from "./prepare-screens";
 
 /** This screen is moving the delivery on. */
-export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
-  const { view, clipName, godot } = useDelivery();
+export function Writing({ delivery }: { delivery?: Delivery }) {
+  const { view, name, godot, kind } = useDelivery();
+  const { ContentViewer, FirstEvidence } = kind;
   const { stopping, stop } = godot;
-  const clip = delivery?.clip ?? view.clip;
+  const content = delivery?.content ?? view.content;
+  const words = kind.words(content);
   const files = [
     {
       ...view.picture,
       state: delivery?.picture.state,
-      expected: pictureText(clip),
+      expected: words.picture,
     },
     {
-      ...view.animation,
-      state: delivery?.animation.state,
-      expected: `SpriteFrames · “${clip.animation}” · ${count(clip.frames.length, "duration")}`,
+      ...view.resource,
+      state: delivery?.resource.state,
+      expected: words.resourceNew,
     },
   ];
   const done = files.filter(({ state }) => state === "written").length;
@@ -68,8 +58,8 @@ export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
     <DeliveryFrame
       title="Delivering to Godot"
       summary={`Writing and checking · ${done} of 2 files done`}
-      viewer={<DeliveryViewer clip={clip} tabs={[framesTab(clip)]} />}
-      evidence={<FirstEvidence clip={clip} />}
+      viewer={<ContentViewer content={content} />}
+      evidence={<FirstEvidence content={content} />}
       ledger={
         <DeliveryLedger
           title="Writing now"
@@ -81,11 +71,11 @@ export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
           resultWidth={140}
           rows={[
             ...files.map((file, index): LedgerRow => {
-              const name = ledgerPath(file);
+              const path = ledgerPath(file);
               const { expected } = file;
               if (file.state === "written") {
                 return {
-                  name,
+                  name: path,
                   cells: [expected, expected],
                   kind: "pass",
                   label: "Done",
@@ -93,20 +83,20 @@ export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
               }
               return index === current
                 ? {
-                    name,
+                    name: path,
                     cells: [expected, "Reading…"],
                     kind: "pending",
                     label: "Checking",
                   }
                 : {
-                    name,
+                    name: path,
                     cells: [expected, "Not written yet"],
                     kind: "pending",
                     label: "Waiting",
                   };
             }),
             {
-              name: "Your scene",
+              name: kind.scene,
               cells: [
                 replaces ? "Not written" : "You link it in Godot",
                 "Not read",
@@ -117,11 +107,11 @@ export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
           ]}
         />
       }
-      heading={`Delivering ${clipName}`}
+      heading={`Delivering ${name}`}
       state={
         <>
           <PairWell status="Wait before you switch to Godot" tone="warning" />
-          <FromFact clip={clip} />
+          <FromFact content={content} />
         </>
       }
       actions={
@@ -146,77 +136,20 @@ export function Writing({ delivery }: { delivery?: GodotClipDelivery }) {
   );
 }
 
-/** What a SpriteFrames that is still old does with the new picture. */
-function MismatchText({
-  delivery,
-  before,
-  cellWidth,
-}: {
-  delivery: GodotClipDelivery;
-  before?: GodotClipDelivery;
-  cellWidth: number;
-}) {
-  const { clip, animation } = delivery;
-  const now = clip.frames.length;
-  const reads = before?.clip.frames.length ?? 0;
-  const extra = now - reads;
-  let effect = "show the new pictures with the old timing";
-  if (extra > 0) {
-    effect = `skip its last ${extra === 1 ? "frame" : `${extra} frames`} and use the old timing`;
-  } else if (extra < 0) {
-    effect = `end with ${extra === -1 ? "an empty frame" : `${-extra} empty frames`} and use the old timing`;
-  }
-  const bar = (cells: number) => ({ width: cells * cellWidth - 2 });
-  return (
-    <div className="godot-mismatch">
-      {before === undefined ? (
-        <>
-          <div>
-            <b style={bar(now)}>{animation.name} is not there yet</b>
-          </div>
-          <p>
-            Godot can import the picture now, but there is no animation to play
-            yet.
-          </p>
-        </>
-      ) : (
-        <>
-          <div>
-            <b style={bar(Math.min(now, reads))}>
-              {animation.name} is old · reads {cellCount(before.clip)}
-            </b>
-            {extra > 0 && <span style={bar(extra)}>unused</span>}
-          </div>
-          <p>
-            If Godot reads these two files now, {clip.animation} will likely{" "}
-            {effect}.
-          </p>
-        </>
-      )}
-      <small>
-        We worked this out from the files. We have not seen it in Godot.
-      </small>
-    </div>
-  );
-}
+type OpenDisk = Extract<Disk, { kind: "open" }>;
 
 /** One file of an unfinished delivery, as the core just read it. */
-interface OpenFile extends GodotClipDeliveryFile {
-  now: GodotClipOpenFile;
-}
+type OpenFile = Delivery["picture"] & { now: OpenDisk["picture"] };
 
 /** Sorts the files by what is really at their paths. */
-function openFiles(
-  delivery: GodotClipDelivery,
-  disk: Extract<GodotClipView["disk"], { kind: "open" }>
-) {
+function openFiles(delivery: Delivery, disk: OpenDisk) {
   const picture: OpenFile = { ...delivery.picture, now: disk.picture };
-  const animation: OpenFile = { ...delivery.animation, now: disk.animation };
-  const files = [picture, animation];
+  const resource: OpenFile = { ...delivery.resource, now: disk.resource };
+  const files = [picture, resource];
   const changing = files.filter(({ before }) => before !== "same");
   return {
     picture,
-    animation,
+    resource,
     /** How many files the delivery changes. */
     total: changing.length,
     done: changing.filter(({ now }) => now === "after"),
@@ -242,103 +175,63 @@ function foreignText(files: readonly OpenFile[]) {
     .join(" ");
 }
 
-/** What the files on the disk make of the clip together. */
-function PairText({
-  delivery,
-  files,
-  before,
-  cellWidth,
-}: {
-  delivery: GodotClipDelivery;
-  files: OpenFiles;
-  before?: GodotClipDelivery;
-  cellWidth: number;
-}) {
-  const { picture, animation, total, done, old, misread, foreign } = files;
-  const known =
-    animation.before === "nothing" || animation.before === "delivered";
-  let text: string;
+/** What the files on the disk are together. Null when the picture is new and
+ * the resource isn't: that depends on what the resource reads. */
+function pairText(files: OpenFiles, before: Delivery | undefined) {
+  const { picture, resource, total, done, old, misread, foreign } = files;
   if (foreign.length > 0) {
-    text = `${foreignText(foreign)} We don’t write over what someone else changed.`;
-  } else if (misread.length > 0) {
-    text = `${fileNames(misread)} did not read back as we wrote ${its(misread, "it", "them")}. Finishing writes ${its(misread, "it", "them")} again.`;
-  } else if (done.length === total) {
-    text =
-      total === 2
-        ? "Both files are new. Finish the delivery to get its receipt."
-        : "Both files are as they should be. Finish the delivery to get its receipt.";
-  } else if (old.length === total) {
-    text = `Nothing was written.${before ? " Both files are as they were." : ""}`;
-  } else if (picture.now === "after" && known) {
-    return (
-      <MismatchText
-        {...{ delivery, cellWidth }}
-        before={animation.before === "nothing" ? undefined : before}
-      />
-    );
-  } else {
-    text = `${fileNames(done)} is new and ${fileNames(old)} is still old. They do not match.`;
+    return `${foreignText(foreign)} We don’t write over what someone else changed.`;
   }
-  return (
-    <p className="godot-strip-text">
-      <FileText text={text} />
-    </p>
-  );
+  if (misread.length > 0) {
+    return `${fileNames(misread)} did not read back as we wrote ${its(misread, "it", "them")}. Finishing writes ${its(misread, "it", "them")} again.`;
+  }
+  if (done.length === total) {
+    return total === 2
+      ? "Both files are new. Finish the delivery to get its receipt."
+      : "Both files are as they should be. Finish the delivery to get its receipt.";
+  }
+  if (old.length === total) {
+    return `Nothing was written.${before ? " Both files are as they were." : ""}`;
+  }
+  return picture.now === "after" &&
+    (resource.before === "nothing" || resource.before === "delivered")
+    ? null
+    : `${fileNames(done)} is new and ${fileNames(old)} is still old. They do not match.`;
 }
 
-/** What an unfinished delivery left on the disk, in pictures. */
-function useUnfinishedTab(
-  delivery: GodotClipDelivery,
-  files: OpenFiles,
-  before: GodotClipDelivery | undefined
-): StripsTab {
-  const revision = useRevisionLabel();
-  const { picture } = files;
-  let shown: GodotClipDelivery | undefined;
-  let label = "";
+/** The delivery whose picture an unfinished one left on the disk. */
+function shownPicture(
+  delivery: Delivery,
+  { picture }: OpenFiles,
+  before: Delivery | undefined
+) {
   if (picture.now === "after") {
-    shown = delivery;
-    label =
-      picture.before === "same"
-        ? `${picture.name} stays the same`
-        : `${picture.name} is new`;
-  } else if (picture.now === "before" && picture.before === "delivered") {
-    shown = before;
-    label = before
-      ? `${picture.name} is still ${deliveryName(before)}`
-      : picture.name;
+    return {
+      delivery,
+      label:
+        picture.before === "same"
+          ? `${picture.name} stays the same`
+          : `${picture.name} is new`,
+    };
   }
-  return {
-    name: "On disk now",
-    layout: "disk",
-    strips:
-      shown === undefined
-        ? []
-        : [
-            {
-              label,
-              note: `${cellCount(shown.clip)} · ${revision(shown.clip)}`,
-              clip: shown.clip,
-              tone: shown === delivery ? "info" : "muted",
-              times: false,
-            },
-          ],
-    children: (cellWidth) => (
-      <PairText {...{ delivery, files, before, cellWidth }} />
-    ),
-  };
+  return picture.now === "before" && picture.before === "delivered" && before
+    ? {
+        delivery: before,
+        label: `${picture.name} is still ${deliveryName(before)}`,
+      }
+    : undefined;
 }
 
 /** What going back does to the files. */
 function goingBackText({
   picture,
-  animation,
+  resource,
   total,
   done,
   misread,
   foreign,
 }: OpenFiles) {
-  const ours = [picture, animation].filter(
+  const ours = [picture, resource].filter(
     (file) => done.includes(file) || misread.includes(file)
   );
   const removed = ours.filter(({ before }) => before === "nothing");
@@ -373,12 +266,11 @@ function goingBackText({
 }
 
 function UntilThen({
-  files: { animation, total, done, old, misread, foreign },
-  name,
+  files: { resource, total, done, old, misread, foreign },
+  mismatch,
 }: {
   files: OpenFiles;
-  /** The animation in Godot. */
-  name: string;
+  mismatch: string;
 }) {
   const strange = [...misread, ...foreign];
   let wrong: string | undefined;
@@ -386,9 +278,9 @@ function UntilThen({
     wrong = `${fileNames(strange)} ${its(strange, "is", "are")} not what we wrote`;
   } else if (done.length > 0 && old.length > 0) {
     wrong =
-      animation.now === "before" && animation.before === "nothing"
-        ? `${animation.name} is not there yet`
-        : `${name} would look wrong`;
+      resource.now === "before" && resource.before === "nothing"
+        ? `${resource.name} is not there yet`
+        : mismatch;
   }
   let fine = "The files are as they were before this delivery.";
   if (total === 0 || done.length > 0) {
@@ -450,8 +342,8 @@ function openRow(
 
 /** The file that needs attention first, and what is wrong with it. */
 function openProblem(
-  { animation, old, misread, foreign }: OpenFiles,
-  { failure, updatedAt }: GodotClipDelivery
+  { resource, old, misread, foreign }: OpenFiles,
+  { failure, updatedAt }: Delivery
 ): { file: OpenFile; status: string; tone: RailTone } {
   const [strange] = foreign;
   if (strange !== undefined) {
@@ -475,7 +367,7 @@ function openProblem(
   const [waiting] = old;
   if (waiting === undefined) {
     return {
-      file: animation,
+      file: resource,
       status: "Both files are as they should be",
       tone: "success",
     };
@@ -498,10 +390,10 @@ function OpenNotes({
   delivery: { failure },
   files: { old, foreign },
 }: {
-  delivery: GodotClipDelivery;
+  delivery: Delivery;
   files: OpenFiles;
 }) {
-  const { deliver } = useDelivery().godot;
+  const { godot, kind } = useDelivery();
   if (foreign.length > 0) {
     return (
       <RailNote tone="warning" title="This delivery can’t be finished">
@@ -513,9 +405,9 @@ function OpenNotes({
   return waiting !== undefined &&
     failure !== null &&
     failure !== "READ_BACK_FAILED" &&
-    !deliver.isError ? (
+    !godot.deliver.isError ? (
     <RailNote tone="danger" title={`${waiting.name} wasn’t written`}>
-      {godotClipErrors[failure].message}
+      {kind.errors[failure].message}
     </RailNote>
   ) : null;
 }
@@ -523,12 +415,12 @@ function OpenNotes({
 function openCount({
   picture,
   done,
-  animation,
+  resource,
   old,
   misread,
   foreign,
 }: OpenFiles) {
-  const same = [picture, animation].filter(
+  const same = [picture, resource].filter(
     ({ before, now }) => before === "same" && now === "after"
   );
   const fresh = old.filter(({ before }) => before === "nothing");
@@ -575,22 +467,20 @@ function openSummary({ total, done, foreign }: OpenFiles, updatedAt: string) {
 }
 
 /** Started, not finished, and nobody is moving it on. */
-export function Unfinished({
-  disk,
-}: {
-  disk: Extract<GodotClipView["disk"], { kind: "open" }>;
-}) {
-  const { view, godot } = useDelivery();
+export function Unfinished({ disk }: { disk: OpenDisk }) {
+  const { view, godot, kind } = useDelivery();
+  const { LeftViewer } = kind;
   const delivery = deliveryOf(view, disk.deliveryId);
-  const { clip, updatedAt, deliveryId } = delivery;
+  const { content, updatedAt, deliveryId } = delivery;
+  const words = kind.words(content);
   const files = openFiles(delivery, disk);
-  const { picture, animation, done, old, misread, foreign } = files;
+  const { picture, resource, done, old, misread, foreign } = files;
   const before = replacedBy(view, delivery);
   const name = deliveryName(delivery);
   /** The files before this delivery were the last one's. */
   const known =
     before !== undefined &&
-    [picture, animation].every(
+    [picture, resource].every(
       (file) => file.before === "delivered" || file.before === "same"
     );
   const mixed = done.length > 0 && old.length > 0;
@@ -598,17 +488,17 @@ export function Unfinished({
   const rows = [
     openRow(
       picture,
-      `${name} · ${pictureText(clip)}`,
-      before && `${deliveryName(before)} · ${pictureText(before.clip)}`
+      `${name} · ${words.picture}`,
+      before &&
+        `${deliveryName(before)} · ${kind.words(before.content).picture}`
     ),
     openRow(
-      animation,
-      deliveredAnimation(delivery),
-      before && deliveredAnimation(before)
+      resource,
+      deliveredResource(kind, delivery),
+      before && deliveredResource(kind, before)
     ),
   ];
   const sceneRows = useSceneRows((names) => ["Not written", names]);
-  const diskTab = useUnfinishedTab(delivery, files, before);
   const todo = [...misread, ...old];
   const target = todo.length === 1 ? todo[0].name : `${todo.length} files`;
   const backName =
@@ -621,20 +511,11 @@ export function Unfinished({
       title="Delivery not finished"
       summary={openSummary(files, updatedAt)}
       viewer={
-        <DeliveryViewer
-          clip={clip}
-          playable={false}
-          tabs={[
-            diskTab,
-            ...(known
-              ? [
-                  compareTab(before, clip, {
-                    now: `Before ${name}`,
-                    name,
-                  }),
-                ]
-              : []),
-          ]}
+        <LeftViewer
+          {...{ delivery, before }}
+          shown={shownPicture(delivery, files, before)}
+          text={pairText(files, before)}
+          compare={known ? { now: `Before ${name}`, name } : undefined}
         />
       }
       evidence={
@@ -653,7 +534,7 @@ export function Unfinished({
               [backName, goingBackText(files)],
             ]}
           />
-          <UntilThen files={files} name={clip.animation} />
+          <UntilThen files={files} mismatch={words.mismatch} />
         </>
       }
       ledger={

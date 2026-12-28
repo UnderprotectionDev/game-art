@@ -1,0 +1,238 @@
+/* Paper: Game Art Craft · 13 Godot Delivery, what only a tileset has. */
+
+.godot-tileset-view {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+}
+.godot-tileset-view[hidden] {
+  display: none;
+}
+.godot-tileset-view :is(h3, figcaption b) {
+  font: 700 13px/16px var(--font-mono);
+  color: var(--color-workbench-text);
+  white-space: nowrap;
+}
+
+/* Atlas */
+.godot-atlas {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--cell));
+  grid-auto-rows: var(--cell);
+}
+.godot-atlas[data-ground="checker"] {
+  background: repeating-conic-gradient(
+      var(--color-neutral-800) 0 25%,
+      var(--color-canvas-checker-dark) 0 50%
+    )
+    0 0 / 16px 16px;
+}
+.godot-atlas[data-ground="light"] {
+  background: var(--color-canvas-checker-light);
+}
+.godot-atlas > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.godot-atlas[data-smooth] > img,
+.godot-source-picture[data-smooth] > span {
+  image-rendering: auto;
+}
+.godot-atlas > :is(p, output),
+.godot-source-picture > p,
+.godot-sample-map > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+:is(.godot-atlas, .godot-source-picture, .godot-sample-map) > [role="alert"] {
+  color: var(--color-workbench-danger-soft);
+}
+.godot-atlas > button {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--color-canvas-tile-grid);
+  border-bottom: 1px solid var(--color-canvas-tile-grid);
+}
+.godot-atlas > button[data-empty] {
+  background: var(--color-workbench-preview);
+  outline: 2px solid var(--color-workbench-danger-soft);
+  outline-offset: -2px;
+}
+.godot-atlas > button[aria-pressed="true"]:not([data-empty]) {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -1px;
+}
+.godot-atlas > button:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 1px;
+}
+
+/* One atlas and its selected tile */
+.godot-atlas-view {
+  display: flex;
+  gap: 40px;
+  align-items: flex-start;
+  padding: 22px 34px;
+}
+.godot-atlas-view > div:first-child {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.godot-tile-detail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+  width: 230px;
+}
+.godot-tile-detail p {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-tile-detail p + p {
+  margin-top: -6px;
+}
+.godot-tile-large {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  overflow: hidden;
+  background: var(--color-canvas-checker-dark);
+  border-radius: 4px;
+}
+.godot-tile-large > i {
+  box-sizing: border-box;
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  background: var(--terrain);
+  border: 2px solid var(--color-workbench-focus);
+  border-radius: 4px;
+}
+.godot-tile-large > i[data-place^="upper"],
+.godot-tile-large > i[data-place="top"] {
+  top: 6px;
+}
+.godot-tile-large > i[data-place^="lower"],
+.godot-tile-large > i[data-place="bottom"] {
+  bottom: 6px;
+}
+.godot-tile-large > i[data-place$="left"] {
+  left: 6px;
+}
+.godot-tile-large > i[data-place$="right"] {
+  right: 6px;
+}
+.godot-tile-large > i:is([data-place="top"], [data-place="bottom"]) {
+  left: 63px;
+}
+.godot-tile-large > i:is([data-place="left"], [data-place="right"]) {
+  top: 63px;
+}
+.godot-terrain-name {
+  color: var(--color-workbench-text);
+  white-space: nowrap;
+}
+.godot-terrain-name > i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  background: var(--terrain);
+  border-radius: 2px;
+}
+
+/* Two pictures side by side */
+.godot-compared {
+  display: flex;
+  gap: 34px;
+  align-items: flex-start;
+  padding: 22px 46px;
+}
+.godot-tileset-view figure {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  max-width: none;
+  margin: 0;
+}
+.godot-tileset-view figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.godot-tileset-view figcaption span {
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+  white-space: nowrap;
+}
+.godot-tileset-view figcaption span[data-tone="info"] {
+  color: var(--color-workbench-info);
+}
+.godot-tileset-view figcaption span[data-tone="danger"] {
+  color: var(--color-workbench-danger-soft);
+}
+.godot-tileset-view figure > p {
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-tileset-view figure > p[data-tone="danger"] {
+  color: var(--color-workbench-danger-soft);
+}
+.godot-source-picture {
+  position: relative;
+  overflow: hidden;
+}
+
+/* What a stopped or unfinished delivery left */
+.godot-left-atlas {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 562px;
+  padding: 22px 34px;
+}
+.godot-left-atlas > p {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-left-atlas > small {
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+
+/* Sample map */
+.godot-tileset-map {
+  display: grid;
+  flex: 1;
+  place-items: safe center;
+  padding: 22px 34px;
+}
+.godot-sample-map {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.godot-tile > .godot-sample-map {
+  align-self: center;
+}

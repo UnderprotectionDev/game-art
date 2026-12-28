@@ -1,27 +1,34 @@
-import type {
-  GodotClipDelivery,
-  GodotClipView,
-  Project,
-} from "@gameartcraft/contracts";
-import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 
-import type { GodotPlace } from "../../../animations/ui/clip-editor/clip-editor-env";
-import { spriteSheetQuery } from "../../../animations/ui/clip-editor/use-clip-document";
-import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
+import type { Delivery, DeliveryKind, DeliveryView } from "./delivery-kind";
 import type { GodotDelivery } from "./use-godot-delivery";
 
-/** What every delivery screen of one clip reads. */
+/** Where a delivery screen was opened, and the ways out of it. */
+export interface DeliveryPlace {
+  /** The first part of the trail, such as "Library". */
+  from: string;
+  onLeave: () => void;
+  onBack: () => void;
+}
+
+/** What every delivery screen reads. */
 interface DeliveryEnv {
-  clips: ClipsQueryUtils;
-  project: Project;
-  place: GodotPlace;
+  kind: DeliveryKind;
+  place: DeliveryPlace;
   /** "Warden Walk" */
-  clipName: string;
-  view: GodotClipView;
+  name: string;
+  /** "A-08" */
+  asset: string;
+  view: DeliveryView;
   godot: GodotDelivery;
   /** Looks at the saved Godot project again. */
   checkTarget: () => void;
+  /** Delivers the asked Revision over what this view shows. */
+  deliver: () => void;
+  /** How many files that writes. */
+  nextFiles: string;
+  /** The user has to see or choose something before it. */
+  undecided: boolean;
 }
 
 const Env = createContext<DeliveryEnv | null>(null);
@@ -37,9 +44,9 @@ export function useDelivery() {
 
 /** The delivery with this ID. The core lists every one it refers to. */
 export function deliveryOf(
-  { deliveries }: GodotClipView,
+  { deliveries }: Pick<DeliveryView, "deliveries">,
   id: string
-): GodotClipDelivery {
+): Delivery {
   const delivery = deliveries.find(({ deliveryId }) => deliveryId === id);
   if (delivery === undefined) {
     throw new Error("The view names a delivery it doesn't list");
@@ -49,18 +56,6 @@ export function deliveryOf(
 
 /** The delivery whose files another one replaced. */
 export const replacedBy = (
-  { deliveries }: GodotClipView,
-  { replaces }: GodotClipDelivery
+  { deliveries }: DeliveryView,
+  { replaces }: Delivery
 ) => deliveries.find(({ deliveryId }) => deliveryId === replaces);
-
-/** The sprite sheet of any delivered Revision. */
-export function useSheetPicture(revisionId: string) {
-  const { clips, project, view } = useDelivery();
-  return useQuery(
-    spriteSheetQuery(clips, {
-      projectId: project.id,
-      assetId: view.assetId,
-      revisionId,
-    })
-  );
-}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import buildThin from "../../assets/build-thin.png";
 import extraTiles from "../../assets/extra-tiles.png";
@@ -46,10 +47,13 @@ const additions: Record<
 /** The approved set, where it is and what can still be made from it. */
 export function ApprovedTileset({
   model,
+  godot,
   status = idleStatus,
   onAction,
 }: {
   model: ApprovedModel;
+  /** Where it is in Godot. */
+  godot: ReactNode;
   status?: ActionStatus<ApprovedAction>;
   onAction: (action: ApprovedAction) => void;
 }) {
@@ -100,6 +104,7 @@ export function ApprovedTileset({
         <WhereItIs
           facts={model}
           what={`${total} tiles, ${sizeText(atlas.tile)}`}
+          godot={godot}
         />
       </section>
       <Inspector

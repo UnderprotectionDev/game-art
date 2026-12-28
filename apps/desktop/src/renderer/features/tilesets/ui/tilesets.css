@@ -1206,6 +1206,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The reason a card can't be used is worth a second line. */
+.tilesets-candidate-cards > button [data-tone="danger"] {
+  white-space: normal;
+}
 .tilesets-candidate-cards b {
   font-weight: 400;
 }

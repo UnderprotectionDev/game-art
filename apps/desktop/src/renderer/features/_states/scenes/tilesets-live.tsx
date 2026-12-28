@@ -2,6 +2,7 @@
 // core. Nothing here hands a screen its model.
 import type {
   GenerationJob,
+  Project,
   Tileset,
   TilesetContent,
   TilesetInspection,
@@ -33,6 +34,7 @@ export interface LiveSets {
   jobs: GenerationJob[];
   tilesets: Tileset[];
   looks: Record<string, Look>;
+  records?: Project["generationRecords"];
 }
 
 const nothingAside: ReadonlySet<string> = new Set();
@@ -125,13 +127,31 @@ export const reviewSets = (look?: Look) => liveSets([done(1), done(2)], look);
 
 export function approvedSets(): LiveSets {
   const { jobs, tilesets, looks } = reviewSets();
+  const answer = jobs[0]?.slots[0]?.attempts[0]?.candidate ?? candidate();
   const result = {
     ...candidate(),
+    sourceId: answer.sourceId,
     imagePath: "assets/tilesets/forest-hills/forest-hills-r1.png",
+  };
+  const revision = {
+    assetId: id("a"),
+    revisionId: id("v"),
+    sourceId: result.sourceId,
+    sha256: result.sha256,
   };
   return {
     jobs,
     looks,
+    records: [
+      {
+        resultId: result.resultId,
+        sourceId: result.sourceId,
+        imagePath: result.imagePath,
+        recordPath: result.recordPath,
+        approvedCandidateResultId: answer.resultId,
+        approvedRevision: revision,
+      },
+    ],
     tilesets: tilesets.map((saved) => ({
       ...saved,
       candidates: [],
@@ -139,18 +159,22 @@ export function approvedSets(): LiveSets {
         {
           number: 1,
           name: saved.name,
-          candidateResultId: saved.candidates[0]?.resultId ?? id("c"),
+          candidateResultId: answer.resultId,
           result,
-          revision: {
-            assetId: id("a"),
-            revisionId: id("v"),
-            sourceId: result.sourceId,
-            sha256: result.sha256,
-          },
+          revision,
         },
       ],
     })),
   };
+}
+
+/** The capture run has no network, which would turn every request off. */
+export function pretendOnline() {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    value: true,
+  });
+  window.dispatchEvent(new Event("online"));
 }
 
 export function LiveTilesets({
@@ -164,7 +188,10 @@ export function LiveTilesets({
     () =>
       mockCore(
         {
-          "projects.current": () => project,
+          "projects.current": () => ({
+            ...project,
+            generationRecords: sets.records ?? [],
+          }),
           "jobs.list": () => sets.jobs,
           "jobs.journal": () => ({ state: "available", damagedJobIds: [] }),
           "jobs.usageLimit": () => ({ state: "available" }),

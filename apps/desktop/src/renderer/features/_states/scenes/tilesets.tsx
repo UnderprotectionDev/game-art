@@ -52,6 +52,7 @@ import {
   approvedSets,
   LiveTilesets,
   makingSets,
+  pretendOnline,
   reviewSets,
 } from "./tilesets-live";
 import type { LiveSets } from "./tilesets-live";
@@ -363,6 +364,7 @@ const live = (id: string, label: string, sets: LiveSets): StateDef => ({
   group: "Real tab, fake core",
   render: () => <LiveTilesets stateId={id} sets={sets} />,
   play: async (root) => {
+    pretendOnline();
     await openTab(root);
     if (sets.tilesets.length > 0) {
       await click(root, ".tilesets-rail button", /Forest hills/u);

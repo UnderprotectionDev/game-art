@@ -166,6 +166,14 @@ impl Game {
         delivered
     }
 
+    fn leave_picture_unconfirmed(&self, open: &GodotTilesetDelivery) {
+        let name = format!("godot-tilesets/{}.json", open.delivery_id);
+        let record = self.studio.folder().join(name);
+        let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+        content["picture"]["unconfirmed"] = true.into();
+        fs::write(&record, content.to_string()).unwrap();
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.root.join("gameartcraft").join(name)
     }
@@ -779,7 +787,6 @@ fn copy_records(from: &Path, to: &Path, kind: &str) {
     }
 }
 
-/// The Asset and the Revision of a new approved clip.
 fn approved_clip(clips: &support::Studio, name: &str) -> (Uuid, Uuid) {
     let clip = clips.clip(ClipPreset::Walk, 4, support::STILL);
     let name = name.into();
@@ -810,7 +817,6 @@ fn delivered_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
 
 #[test]
 fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_project() {
-    let changed = Some(GodotFileFailure::FilesChanged);
     for written in 0..=2 {
         let game = Game::new();
         let cave = game.studio.approve_as(game.snow(), "Cave");
@@ -842,15 +848,7 @@ fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_
         let theirs = delivered_files(&other);
         assert_eq!(theirs.len(), written);
 
-        // Our picture was published, but it did not read back right.
-        let record = game
-            .studio
-            .folder()
-            .join(format!("godot-tilesets/{}.json", open.delivery_id));
-        let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
-        content["picture"]["unconfirmed"] = true.into();
-        fs::write(&record, content.to_string()).unwrap();
-
+        game.leave_picture_unconfirmed(&open);
         fs::remove_dir_all(&game.root).unwrap();
         let godot = game.godot();
         godot.save_target(&other).unwrap();
@@ -864,7 +862,7 @@ fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_
         );
         for _ in 0..2 {
             let stopped = game.advance(&open);
-            assert_eq!(stopped.failure, changed.map(Into::into));
+            assert_eq!(stopped.failure, Some(GodotFileFailure::FilesChanged.into()));
             assert_eq!(delivered_files(&other), theirs);
         }
         let returned = godot.return_tileset(open.delivery_id).unwrap();
@@ -879,14 +877,7 @@ fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
     let game = Game::new();
     let cave = game.studio.approve_as(game.snow(), "Cave");
     let open = game.try_start(&cave, None).unwrap();
-    let record = game
-        .studio
-        .folder()
-        .join(format!("godot-tilesets/{}.json", open.delivery_id));
-    let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
-    content["picture"]["unconfirmed"] = true.into();
-    fs::write(&record, content.to_string()).unwrap();
-
+    game.leave_picture_unconfirmed(&open);
     let other = game.root.with_file_name("other-game");
     new_godot_project(&other);
     fs::create_dir(other.join("gameartcraft")).unwrap();
@@ -904,7 +895,6 @@ fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
     assert_eq!(delivered_files(&other), theirs);
 }
 
-/// Another folder with the same game and our files in it.
 fn copy_game(from: &Path, to: &Path) {
     new_godot_project(to);
     fs::create_dir(to.join("gameartcraft")).unwrap();

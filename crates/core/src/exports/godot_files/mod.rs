@@ -287,12 +287,10 @@ fn stem(record: &GodotRecordView<'_>) -> String {
     name.strip_suffix(".png").unwrap_or(name).to_owned()
 }
 
-/// The folder an open delivery is finished or put back in.
 struct OpenPlace {
     target: CheckedTarget,
-    /// The folder it was started for is gone, and this one took its place.
     moved: bool,
-    /// Another Asset's delivery holds the names there.
+    /// Another Asset's delivery holds the names.
     taken: bool,
 }
 
@@ -351,7 +349,6 @@ impl GodotExports {
         }
     }
 
-    /// The identity the resource had when it was last delivered.
     pub(super) fn delivered_uid<R: GodotRecord>(&self, place: &Place<R>) -> Option<String> {
         let (_, known) = Part::Resource.of(place.known()?);
         let bytes = kept_godot_file::<R>(&self.project, &known.after, "tres").ok()?;

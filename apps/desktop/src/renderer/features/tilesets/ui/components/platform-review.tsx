@@ -1,0 +1,406 @@
+import { brokenPlaces, placesOf } from "../tile-layout";
+import { idleStatus } from "../tileset-models";
+import type {
+  ActionStatus,
+  GroundTab,
+  PlatformCandidate,
+  PlatformReviewModel,
+  PlatformReviewView,
+  SetCheck,
+  TileLayout,
+} from "../tileset-models";
+import { counted } from "../tileset-text";
+import { CandidateStrip, openCard } from "./candidate-strip";
+import type { CandidateCard } from "./candidate-strip";
+import { ReviewHeader, reviewModes, StageSegments } from "./controls";
+import type { Tone } from "./controls";
+import { nextSelection, SampleGround, TileDock } from "./ground-stage";
+import type { GroundMarks } from "./ground-stage";
+import { SetInspector, setCheckStatus } from "./set-inspector";
+import type { SetAction } from "./set-inspector";
+import { PictureView, TileView } from "./tile-art";
+
+export const groundTabs = [
+  ["sample", "Sample ground"],
+  ["shuffled", "Shuffled"],
+] as const satisfies readonly (readonly [GroundTab, string])[];
+
+/** How much of the set the shown ground uses. */
+export function groundCoverage(layout: TileLayout, tiles: number) {
+  const shown = new Set(placesOf(layout).map(({ tile }) => tile)).size;
+  return shown >= tiles
+    ? `All ${tiles} tiles are on this ground`
+    : `${shown} of ${tiles} tiles are on this ground`;
+}
+
+const placeCount = (layout: TileLayout, wanted: readonly number[]) =>
+  placesOf(layout).filter(({ tile }) => wanted.includes(tile)).length;
+
+function groundStatus(
+  check: SetCheck,
+  layout: TileLayout,
+  tiles: number
+): { text: string; tone: Tone } {
+  if (check.state === "missing") {
+    const missing = check.missing.map(({ tile }) => tile);
+    return {
+      text: `${counted(missing.length, "tile")} missing, needed in ${counted(placeCount(layout, missing), "place")}`,
+      tone: "danger",
+    };
+  }
+  if (check.state === "filled") {
+    return {
+      text: `Tile ${check.tile} filled in ${counted(placeCount(layout, [check.tile]), "place")}`,
+      tone: "success",
+    };
+  }
+  if (check.state === "breaks") {
+    const { length } = brokenPlaces(layout, check.breaks);
+    return {
+      text:
+        length === 0
+          ? "The joins that break are not on this ground"
+          : `A line shows in ${counted(length, "place")}`,
+      tone: "warning",
+    };
+  }
+  return { text: groundCoverage(layout, tiles), tone: "text" };
+}
+
+function marksOf(check: SetCheck): GroundMarks {
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Every other check has nothing to mark.
+  switch (check.state) {
+    case "missing": {
+      return { missing: check.missing.map(({ tile }) => tile) };
+    }
+    case "filled": {
+      return { filled: check.tile };
+    }
+    case "breaks": {
+      return { breaks: check.breaks };
+    }
+    default: {
+      return {};
+    }
+  }
+}
+
+function ExtraTilesStage({
+  check,
+  view,
+}: {
+  check: Extract<SetCheck, { state: "extended" }>;
+  view: PlatformReviewView["extra"];
+}) {
+  const extra = check.top + check.solid;
+  const panes = [
+    {
+      id: "before",
+      title: "Before",
+      note: `the same ${check.strips.length} tiles`,
+      picture: check.before,
+    },
+    {
+      id: "after",
+      title: "After",
+      note: `${check.strips.length + extra} tiles, picked at random`,
+      picture: check.after,
+    },
+  ].filter(({ id }) => view === "split" || view === id);
+  return (
+    <div className="tilesets-extra">
+      <div className="tilesets-extra-panes">
+        {panes.map(({ id, title, note, picture }) => (
+          <figure key={id}>
+            <PictureView picture={picture} />
+            <figcaption>
+              <strong>{title}</strong> {note}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <dl>
+        {check.strips.map(({ label, tiles }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {tiles.map((tile) => (
+                <TileView
+                  key={tile}
+                  atlas={check.atlas}
+                  tile={tile}
+                  size={48}
+                />
+              ))}
+              <span className="sr-only">
+                1 tile and {tiles.length - 1} extra
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function GroundHeader({
+  view,
+  text,
+  tone,
+  onView,
+}: {
+  view: PlatformReviewView;
+  text: string;
+  tone?: Tone;
+  onView: (view: PlatformReviewView) => void;
+}) {
+  return (
+    <header>
+      <StageSegments
+        label="Ground"
+        value={view.ground}
+        options={groundTabs}
+        onChange={(ground) => {
+          onView({
+            ...view,
+            ground,
+            selection: { ...view.selection, place: 0 },
+          });
+        }}
+      />
+      <p data-tone={tone}>{text}</p>
+    </header>
+  );
+}
+
+function SingleStage({
+  model,
+  candidate,
+  layout,
+  view,
+  onView,
+}: {
+  model: PlatformReviewModel;
+  candidate: PlatformCandidate;
+  layout: TileLayout;
+  view: PlatformReviewView;
+  onView: (view: PlatformReviewView) => void;
+}) {
+  const { check, atlas } = candidate;
+  if (check.state === "extended") {
+    return (
+      <div className="tilesets-stage">
+        <header>
+          <StageSegments
+            label="Extra tiles view"
+            value={view.extra}
+            options={[
+              ["before", "Before"],
+              ["after", "After"],
+              ["split", "Split"],
+            ]}
+            onChange={(extra) => {
+              onView({ ...view, extra });
+            }}
+          />
+          <p>Same edges, different middle</p>
+        </header>
+        <ExtraTilesStage check={check} view={view.extra} />
+      </div>
+    );
+  }
+  const status = groundStatus(check, layout, model.tiles.length);
+  const marks = marksOf(check);
+  return (
+    <div className="tilesets-stage">
+      <GroundHeader
+        view={view}
+        onView={onView}
+        text={status.text}
+        tone={status.tone}
+      />
+      <div className="tilesets-stage-ground">
+        <SampleGround
+          atlas={atlas}
+          tiles={model.tiles}
+          layout={layout}
+          marks={marks}
+          selection={view.selection}
+          onSelect={(selection) => {
+            onView({ ...view, selection });
+          }}
+        />
+        <TileDock
+          atlas={atlas}
+          tiles={model.tiles}
+          marks={marks}
+          selection={view.selection}
+          onSelect={(tile) => {
+            onView({
+              ...view,
+              selection: nextSelection(layout, view.selection, tile),
+            });
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Every ready candidate on the same ground, with the same tile marked. */
+function CompareStage({
+  model,
+  candidates,
+  layout,
+  view,
+  onView,
+  onSelect,
+}: {
+  model: PlatformReviewModel;
+  candidates: readonly PlatformCandidate[];
+  layout: TileLayout;
+  view: PlatformReviewView;
+  onView: (view: PlatformReviewView) => void;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="tilesets-stage">
+      <GroundHeader
+        view={view}
+        onView={onView}
+        text="The same ground for every candidate"
+      />
+      <ul className="tilesets-compare" aria-label="Compare candidates">
+        {candidates.map(({ id, slot, label, atlas, check }) => {
+          const status = setCheckStatus(check);
+          return (
+            <li key={id}>
+              <button
+                type="button"
+                aria-pressed={id === model.selectedId}
+                onClick={() => {
+                  onSelect(id);
+                }}
+              >
+                <span>
+                  <span>
+                    <b>{slot}</b> {label}
+                  </span>{" "}
+                  <span data-tone={status.tone}>{status.text}</span>
+                </span>
+                <SampleGround
+                  atlas={atlas}
+                  tiles={model.tiles}
+                  layout={layout}
+                  marks={marksOf(check)}
+                  selection={view.selection}
+                  scale={0.5}
+                />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function PlatformReview({
+  model,
+  view,
+  status = idleStatus,
+  onView,
+  onSelect,
+  onAction,
+}: {
+  model: PlatformReviewModel;
+  view: PlatformReviewView;
+  status?: ActionStatus<SetAction>;
+  onView: (view: PlatformReviewView) => void;
+  /** Another candidate was picked. */
+  onSelect: (id: string) => void;
+  onAction: (action: SetAction, candidate: PlatformCandidate) => void;
+}) {
+  const candidates = model.slots.filter((slot) => slot.state === "ready");
+  const candidate =
+    candidates.find(({ id }) => id === model.selectedId) ?? candidates[0];
+  if (candidate === undefined) {
+    return null;
+  }
+  const layout = model[view.ground];
+  const cards = model.slots.map((slot): CandidateCard =>
+    slot.state === "ready"
+      ? {
+          slot: slot.slot,
+          id: slot.id,
+          label: slot.label,
+          status: setCheckStatus(slot.check),
+          picture: (
+            <TileView atlas={slot.atlas} tile={slot.cover} size={44.8} />
+          ),
+        }
+      : openCard(slot)
+  );
+  return (
+    <div className="tilesets-review-screen">
+      <section className="tilesets-review" aria-label={`Review ${model.name}`}>
+        <ReviewHeader
+          trail={`Tilesets › ${model.name} · ${candidates.length} of ${model.slots.length} candidates ready`}
+          title={
+            view.mode === "compare"
+              ? `Compare ${model.name}`
+              : `Review ${candidate.label}`
+          }
+        >
+          <StageSegments
+            label="Review mode"
+            tone="nav"
+            value={view.mode}
+            options={reviewModes}
+            onChange={(mode) => {
+              onView({ ...view, mode });
+            }}
+          />
+        </ReviewHeader>
+        {view.mode === "compare" ? (
+          <CompareStage
+            model={{ ...model, selectedId: candidate.id }}
+            candidates={candidates}
+            layout={layout}
+            view={view}
+            onView={onView}
+            onSelect={onSelect}
+          />
+        ) : (
+          <SingleStage
+            model={model}
+            candidate={candidate}
+            layout={layout}
+            view={view}
+            onView={onView}
+          />
+        )}
+        <CandidateStrip
+          kind="platform"
+          cards={cards}
+          hint="Incomplete sets can't be approved"
+          selectedId={candidate.id}
+          onSelect={onSelect}
+        />
+      </section>
+      <SetInspector
+        candidate={candidate}
+        tiles={model.tiles}
+        layout={layout}
+        selection={view.selection}
+        status={status}
+        onTile={(tile) => {
+          onView({ ...view, selection: { tile, place: 0 } });
+        }}
+        onAction={(action) => {
+          onAction(action, candidate);
+        }}
+      />
+    </div>
+  );
+}

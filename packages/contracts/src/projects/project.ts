@@ -88,6 +88,7 @@ export const appCommandSchema = z.discriminatedUnion("type", [
       "import:png",
       "view:library",
       "view:generate",
+      "view:tilesets",
       "view:jobs",
       "view:art-direction",
       "help:shortcuts",

@@ -85,13 +85,21 @@ import type { RecentProjects } from "./recent-projects";
 import type { ProjectsQueryUtils } from "./use-set-current-project";
 import { useSetCurrentProject } from "./use-set-current-project";
 
-export type WorkspaceView = "library" | "generate" | "jobs" | "art-direction";
+const views = [
+  "library",
+  "generate",
+  "tilesets",
+  "jobs",
+  "art-direction",
+] as const;
+export type WorkspaceView = (typeof views)[number];
 
 type Navigate = (view: WorkspaceView, job?: JobOpenRequest) => void;
 
 const viewLabels: Record<WorkspaceView, string> = {
   library: "Library",
   generate: "Generate",
+  tilesets: "Tilesets",
   jobs: "Jobs",
   "art-direction": "Art Direction",
 };
@@ -781,8 +789,6 @@ function ProjectSwitcher({
   );
 }
 
-const views = ["library", "generate", "jobs", "art-direction"] as const;
-
 /** Tabs, shortcuts and native menu items share one way to change the view. */
 function useWorkspaceCommands({
   open,
@@ -1009,13 +1015,9 @@ function ProjectTitlebar({
           className="workbench-navigation"
           value={view}
           onValueChange={(value: unknown) => {
-            if (
-              value === "library" ||
-              value === "generate" ||
-              value === "jobs" ||
-              value === "art-direction"
-            ) {
-              onNavigate(value);
+            const next = views.find((id) => id === value);
+            if (next !== undefined) {
+              onNavigate(next);
             }
           }}
         >

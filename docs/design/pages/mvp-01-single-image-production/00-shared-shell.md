@@ -19,13 +19,13 @@ Ortak: [DS](../design-system.md) · [Durumlar](10-shared-dialogs-and-states.md).
 
 | Katman | Nasıl açılır | Üst bar | Sol sidebar | İçerik | Inspector |
 | --- | --- | --- | --- | --- | --- |
-| 1 · Project | Sekme: Library, Generate, Jobs, Art Direction | Proje kimliği, 4 sekme, arama, Import PNG | Aktif sekmenin kendi gezinmesi (Library: tag + quick filter; Jobs: filtre; Art Direction: profil/palet) | Koleksiyon veya form | Seçili öğe özeti ve birincil eylem |
+| 1 · Project | Sekme: Library, Generate, Tilesets, Jobs, Art Direction | Proje kimliği, 5 sekme, arama, Import PNG | Aktif sekmenin kendi gezinmesi (Library: tag + quick filter; Jobs: filtre; Art Direction: profil/palet) | Koleksiyon veya form | Seçili öğe özeti ve birincil eylem |
 | 2 · Subject (MVP 2) | Library'de bir Character Card'a çift tık / Open | Değişmez; Library sekmesi aktif kalır | Library sidebar'ının yerini konu ana hattı alır: `‹ All Assets` geri, konu kimliği, bölümler (Overview, Views, Animations, Portraits, Equipment) ve sayıları | Seçili bölüm; başlıkta bölüme özgü eylemler | Seçili yön/klip/asset; onay durumu ve eylemler |
 | 3 · Item | Bir Candidate, Revision, yön görünümü veya klipten Edit | Değişmez; geri bağlamı (`‹ Knight · Views`) | Araçlar (06) | Canvas; klip için alt timeline bandı (MVP 2, 23) | Aktif araç kontrolleri |
 
 Kurallar:
 
-- Üst bar, durum çubuğu ve 4 sekme hiçbir katmanda değişmez; kullanıcı her zaman projeyi, Jobs ve AI durumunu görür. Kabuk breadcrumb'ı katmanı söyler: `Library › Characters › Knight › Views`.
+- Üst bar, durum çubuğu ve 5 sekme hiçbir katmanda değişmez; kullanıcı her zaman projeyi, Jobs ve AI durumunu görür. Kabuk breadcrumb'ı katmanı söyler: `Library › Characters › Knight › Views`.
 - Konu katmanı bir "sayfa" değil Library'nin derinleşmesidir; `Esc` / `‹ All Assets` bir üst katmana döner, seçim ve kaydırma korunur.
 - Üretim her zaman tek Generate composer'dan geçer. Konu katmanındaki "New animation", "Generate missing views" gibi eylemler Generate'i o konu ve bölüm bağlamıyla (referans, hedef ölçü, yön) önceden doldurulmuş açar; sonuçlar yine Jobs › Review'a düşer. Konu sayfasında ikinci bir üretim formu yoktur.
 - Onay birimi tekil görsel/klip kalır: yön bazında onay (32, 33) Review'da yön kartlarıyla yapılır; konu sayfası yalnız durumu gösterir ve yalnız reddedilen yönün yenilenmesini başlatır.
@@ -43,13 +43,13 @@ Kurallar:
 
 ### İçerik ve eylemler
 
-Öneri: native macOS pencere/menü alanı; üst çalışma bağlamında Project adı ve klasör yolu, Open/Create/Close, AI Connection ve Jobs durum özeti. Kompakt proje navigasyonu: Library, Generate, Jobs, Art Direction. Import PNG bir eylemdir. Review ve Editor ilgili öğe üzerinden açılır; Export seçili Revision üzerinden; ayrı evrensel boş editor/export sayfası gerekmez.
+Öneri: native macOS pencere/menü alanı; üst çalışma bağlamında Project adı ve klasör yolu, Open/Create/Close, AI Connection ve Jobs durum özeti. Kompakt proje navigasyonu: Library, Generate, Tilesets, Jobs, Art Direction. Import PNG bir eylemdir. Review ve Editor ilgili öğe üzerinden açılır; Export seçili Revision üzerinden; ayrı evrensel boş editor/export sayfası gerekmez.
 
 İçerik başlığı aktif yüzeyi ve seçili öğeyi gösterir. Jobs özeti tamamlanmış/istenen aday, aksiyon gerektiren hata veya limit; arka planda üretim devam ederken galeri/yerel düzenleme açık kalır. Proje değiştirirken eski iş/selection olayları yeni projeye yansımaz. Project yokken 01.1 açılır; AI tanısı bu durumda da erişilebilir.
 
 ### Kısayollar ve dönüş (25 Aralık 2026)
 
-- ⌘1–4 sekmeler, ⌘K arama, ⌘I Import PNG, ⌘O / ⇧⌘N / ⇧⌘W proje aç, oluştur, kapat, ⌘/ kısayol listesi. Durum çubuğundaki **Shortcuts** aynı listeyi açar.
+- ⌘1–5 sekmeler, ⌘K arama, ⌘I Import PNG, ⌘O / ⇧⌘N / ⇧⌘W proje aç, oluştur, kapat, ⌘/ kısayol listesi. Durum çubuğundaki **Shortcuts** aynı listeyi açar.
 - Escape bir düzeyi kapatır veya geri gider: menü ve pencere, Import, Export, Asset detayı, editör. Kaydedilmemiş iş varsa önce sorar.
 - Jobs sekmesinin rozeti sekmenin köşesinde durur ve yalnız sayı gösterir; iş başlayınca veya bitince sekmeler yerinden oynamaz. Rozetin anlamı (`4 to review`) ipucunda ve ekran okuyucu açıklamasında yazar.
 - Library araması tek yerdedir: başlık çubuğu. Library içinde ikinci arama alanı yoktur.

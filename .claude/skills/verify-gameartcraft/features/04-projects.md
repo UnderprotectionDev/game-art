@@ -9,7 +9,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/04-projects/` · Journeys
 - Explain why a second instance cannot write, then acquire ownership when the first releases it.
 - Reopen a recent project from the start screen or the **Project switcher**. An unreachable folder stays listed. **Remove … from recent projects** changes only the list.
 - Switch projects while one is open. The other folder is read first; without a readable project a message appears and the open project stays.
-- Use the menu keys: ⌘O, ⇧⌘N, ⇧⌘W, ⌘1–4, ⌘K, ⌘I. **Shortcuts** in the status bar or ⌘/ lists them.
+- Use the menu keys: ⌘O, ⇧⌘N, ⇧⌘W, ⌘1–5, ⌘K, ⌘I. **Shortcuts** in the status bar or ⌘/ lists them.
 - Open a project with damaged records: the Library notice counts them, **Show files** groups the paths under each reason with its count, healthy Assets still edit and export.
 - Import, approve, export and inspect a PNG in a project with 300 approved Assets.
 

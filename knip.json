@@ -5,7 +5,8 @@
       "entry": [
         "scripts/*.ts",
         ".claude/skills/verify-gameartcraft/audits/*/{playwright.config,*.audit}.ts",
-        ".claude/skills/verify-gameartcraft/audits/fix-layout-shift/report.ts"
+        ".claude/skills/verify-gameartcraft/audits/fix-layout-shift/report.ts",
+        ".claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts"
       ],
       "project": [
         "scripts/**/*.ts",

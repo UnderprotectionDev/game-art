@@ -808,12 +808,15 @@ describe("a terrain whose texture changed", () => {
     );
   });
 
-  it("sends an atlas whose texture is gone, but not one that is out of date", async () => {
-    const { show } = open(terrainCore(), torn("f"));
-    await expect(button("Send to Godot")).resolves.toBeTruthy();
-    show(stale);
-    await seen("Grass changed after this atlas was made");
-    expect(screen.queryByRole("button", { name: "Send to Godot" })).toBeNull();
+  it.each([
+    ["is gone", torn("f")],
+    ["can be read again", stale],
+  ])("asks for the delivery of an atlas whose texture %s", async (_, entry) => {
+    const user = userEvent.setup();
+    const { onSend } = open(terrainCore(), entry);
+    await seen("Approved atlas, out of date");
+    await user.click(await button("Send to Godot"));
+    expect(onSend).toHaveBeenCalledOnce();
   });
 
   it("sets the new atlas aside", async () => {

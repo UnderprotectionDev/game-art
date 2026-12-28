@@ -242,6 +242,25 @@ describe("Create project", () => {
     );
   });
 
+  it("opens each workspace tab with its number, in tab order", async () => {
+    setup({
+      renderWorkspace: (_project, view) => <output>{view}</output>,
+    });
+    const user = userEvent.setup();
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toStrictEqual([
+      "Library",
+      "Generate",
+      "Tilesets",
+      "Jobs",
+      "Art Direction",
+    ]);
+    await user.keyboard("{Control>}3{/Control}");
+    await expect(screen.findByText("tilesets")).resolves.toBeTruthy();
+    await user.keyboard("{Control>}4{/Control}");
+    await expect(screen.findByText("jobs")).resolves.toBeTruthy();
+  });
+
   it("creates a named project offline in a native-selected folder", async () => {
     onlineManager.setOnline(false);
     setup();

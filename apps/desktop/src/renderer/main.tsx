@@ -113,6 +113,7 @@ import type { WorkspaceView } from "./features/projects/ui/project-creation";
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
 import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
+import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -143,6 +144,7 @@ import "./features/generation/ui/generation-composer.css";
 import "./features/jobs/ui/workspace/jobs.css";
 import "./features/candidates/ui/approval.css";
 import "./features/exports/ui/export-workspace.css";
+import "./features/tilesets/ui/tilesets.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -841,6 +843,9 @@ function OpenWorkspace({
             }
           }}
         />
+      </div>
+      <div hidden={view !== "tilesets"} className="tilesets-surface">
+        <TilesetsWorkspace />
       </div>
       <div
         hidden={view !== "generate" && view !== "jobs"}

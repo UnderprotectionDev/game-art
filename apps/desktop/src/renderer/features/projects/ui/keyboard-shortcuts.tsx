@@ -20,6 +20,7 @@ const groups = [
     rows: [
       ["Library", workspaceShortcuts.library],
       ["Generate", workspaceShortcuts.generate],
+      ["Tilesets", workspaceShortcuts.tilesets],
       ["Jobs", workspaceShortcuts.jobs],
       ["Art Direction", workspaceShortcuts["art-direction"]],
       ["Search assets", workspaceShortcuts.search],

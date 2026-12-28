@@ -98,6 +98,12 @@ export function installApplicationMenu({
           open
         ),
         command(
+          "Tilesets",
+          "view:tilesets",
+          accelerator(workspaceShortcuts.tilesets),
+          open
+        ),
+        command(
           "Jobs",
           "view:jobs",
           accelerator(workspaceShortcuts.jobs),

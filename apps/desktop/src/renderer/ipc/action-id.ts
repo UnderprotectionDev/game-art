@@ -16,6 +16,7 @@ const localWriteProcedures = new Set([
   "editing.removeIntegerScale",
   "styles.savePalette",
   "tilesets.approve",
+  "tilesets.buildTerrain",
   "tilesets.derive",
 ]);
 

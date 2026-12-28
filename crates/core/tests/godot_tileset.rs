@@ -95,7 +95,7 @@ impl Game {
     }
 
     /// Rebuilds a terrain from its textures as they are on the disk now.
-    fn rebuild(&mut self, terrain: &Approval, textures: &[Approval; 2]) -> Approval {
+    fn rebuild(&self, terrain: &Approval, textures: &[Approval; 2]) -> Approval {
         let [upper, lower] = textures.each_ref().map(|texture| TerrainSourceRef {
             revision: RevisionReference {
                 source_id: texture.revision.source_id,
@@ -464,7 +464,7 @@ fn new_dirt() -> RgbaImage {
 
 #[test]
 fn a_rebuilt_atlas_changes_only_the_picture_and_keeps_what_the_user_added() {
-    let mut game = Game::new();
+    let game = Game::new();
     let (first, textures) = game.terrain("Grass Path");
     let delivered = game.deliver(&first, None);
     let ours = game.text("grass_path.tres");
@@ -632,7 +632,7 @@ fn places(places: &[(u32, u32)]) -> Vec<GodotAtlasPlace> {
 
 #[test]
 fn a_revision_that_would_change_painted_cells_is_stopped() {
-    let mut game = Game::new();
+    let game = Game::new();
     let breaks_maps = Err(GodotTilesetFailure::TilesetBreaksMaps.into());
     let (grass, textures) = game.terrain("Grass Path");
     let holed = game
@@ -734,7 +734,7 @@ fn a_source_that_cannot_be_read_does_not_stop_its_intact_atlas() {
 
 #[test]
 fn an_open_delivery_can_be_finished_or_put_back_whatever_changed_meanwhile() {
-    let mut game = Game::new();
+    let game = Game::new();
     let (first, textures) = game.terrain("Grass Path");
     let started = game.try_start(&first, None).unwrap();
     game.advance(&started);
@@ -972,7 +972,7 @@ fn a_renamed_godot_project_keeps_its_deliveries_and_a_living_copy_has_its_own() 
 
 #[test]
 fn an_untouched_older_copy_of_the_game_is_no_edit() {
-    let mut game = Game::new();
+    let game = Game::new();
     let (first, textures) = game.terrain("Grass Path");
     let older = game.deliver(&first, None);
     let copy = game.root.with_file_name("copy");

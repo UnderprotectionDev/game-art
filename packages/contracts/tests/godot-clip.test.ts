@@ -42,6 +42,15 @@ describe("Godot clip delivery contract", () => {
     }
   });
 
+  it("reads scenes whose extension is in capitals", () => {
+    const [view] = fixture.views;
+    const scenes = { names: ["Main.TSCN"], complete: true };
+    const parse = (names: string[]) =>
+      godotClipViewSchema.safeParse({ ...view, scenes: { ...scenes, names } });
+    expect(parse(scenes.names).success).toBeTruthy();
+    expect(parse(["Main.tres"]).success).toBeFalsy();
+  });
+
   it("does not accept a path from the renderer", () => {
     for (const procedure of [
       contract.exports.inspectGodotTarget,

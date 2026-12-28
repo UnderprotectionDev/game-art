@@ -218,7 +218,7 @@ export const godotClipViewSchema = z.strictObject({
   deliveries: z.array(godotClipDeliverySchema),
   /** Text scenes of the Godot project that name the SpriteFrames. */
   scenes: z.strictObject({
-    names: z.array(z.string().endsWith(".tscn")),
+    names: z.array(z.string().regex(/\.tscn$/iu)),
     /** False when the search stopped at a limit, so there may be more. */
     complete: z.boolean(),
   }),

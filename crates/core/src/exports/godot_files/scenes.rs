@@ -1,6 +1,6 @@
 //! Finds the text files of a Godot project that name a delivered
-//! `SpriteFrames`. Nothing there is written, and links are never followed.
-use super::{GodotClipScenes, sprite_frames::header_uid};
+//! resource. Nothing there is written, and links are never followed.
+use super::{GodotScenes, tres::header_uid};
 use crate::storage::project_files::read_bounded;
 use std::{
     fs,
@@ -12,7 +12,7 @@ const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES: usize = 128 * 1024 * 1024;
 
 /// The names of the scenes, in order.
-pub(super) fn naming(root: &Path, project: &Path, needles: &[String]) -> GodotClipScenes {
+pub(super) fn naming(root: &Path, project: &Path, needles: &[String]) -> GodotScenes {
     let needles: Vec<_> = needles.iter().map(|name| format!("\"{name}\"")).collect();
     let mut names = Vec::new();
     let complete = visit(root, project, "tscn", |name, content| {
@@ -22,7 +22,7 @@ pub(super) fn naming(root: &Path, project: &Path, needles: &[String]) -> GodotCl
         }
     });
     names.sort();
-    GodotClipScenes { names, complete }
+    GodotScenes { names, complete }
 }
 
 /// Whether no resource of the project has this identity. One that cannot be

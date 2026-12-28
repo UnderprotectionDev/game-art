@@ -1,7 +1,7 @@
 //! Reads the sections and values of a Godot text resource.
 const MAX_DEPTH: usize = 16;
 
-pub(super) enum Value {
+pub(in crate::exports) enum Value {
     Number(f64),
     /// A `String` or a `StringName`.
     Text(String),
@@ -12,14 +12,14 @@ pub(super) enum Value {
     Call(String, Vec<Value>),
 }
 
-pub(super) struct Section {
-    pub(super) kind: String,
+pub(in crate::exports) struct Section {
+    pub(in crate::exports) kind: String,
     attributes: Vec<(String, Value)>,
-    pub(super) properties: Vec<(String, Value)>,
+    pub(in crate::exports) properties: Vec<(String, Value)>,
 }
 
 impl Section {
-    pub(super) fn attribute(&self, name: &str) -> Option<&Value> {
+    pub(in crate::exports) fn attribute(&self, name: &str) -> Option<&Value> {
         self.attributes
             .iter()
             .find(|(key, _)| key == name)
@@ -28,28 +28,28 @@ impl Section {
 }
 
 impl Value {
-    pub(super) fn number(&self) -> Option<f64> {
+    pub(in crate::exports) fn number(&self) -> Option<f64> {
         match self {
             Self::Number(number) => Some(*number),
             _ => None,
         }
     }
 
-    pub(super) fn text(&self) -> Option<&str> {
+    pub(in crate::exports) fn text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),
             _ => None,
         }
     }
 
-    pub(super) fn list(&self) -> Option<&[Self]> {
+    pub(in crate::exports) fn list(&self) -> Option<&[Self]> {
         match self {
             Self::List(values) => Some(values),
             _ => None,
         }
     }
 
-    pub(super) fn map(&self) -> Option<&[(Self, Self)]> {
+    pub(in crate::exports) fn map(&self) -> Option<&[(Self, Self)]> {
         match self {
             Self::Map(entries) => Some(entries),
             _ => None,
@@ -57,7 +57,7 @@ impl Value {
     }
 
     /// Godot 4.8 saves a loop as the number 1.
-    pub(super) fn truth(&self) -> Option<bool> {
+    pub(in crate::exports) fn truth(&self) -> Option<bool> {
         match self {
             Self::Bool(truth) => Some(*truth),
             Self::Number(0.0) => Some(false),
@@ -74,7 +74,7 @@ impl Value {
     }
 
     /// The id inside `SubResource("id")` or `ExtResource("id")`.
-    pub(super) fn reference(&self, function: &str) -> Option<&str> {
+    pub(in crate::exports) fn reference(&self, function: &str) -> Option<&str> {
         match self.arguments(function)? {
             [id] => id.text(),
             _ => None,
@@ -82,7 +82,7 @@ impl Value {
     }
 
     /// Whole numbers only; ours always are.
-    pub(super) fn numbers<const N: usize>(&self, function: &str) -> Option<[i32; N]> {
+    pub(in crate::exports) fn numbers<const N: usize>(&self, function: &str) -> Option<[i32; N]> {
         let numbers = self
             .arguments(function)?
             .iter()
@@ -100,7 +100,7 @@ impl Value {
     }
 }
 
-pub(super) fn parse(text: &str) -> Option<Vec<Section>> {
+pub(in crate::exports) fn parse(text: &str) -> Option<Vec<Section>> {
     let mut reader = Reader(text);
     let mut sections: Vec<Section> = Vec::new();
     loop {
@@ -257,4 +257,16 @@ impl<'a> Reader<'a> {
         }
         None
     }
+}
+
+/// The identity Godot gave the file, which scenes may use instead of its path.
+pub(in crate::exports) fn header_uid(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let header = text.trim_start().strip_prefix("[gd_resource ")?;
+    let header = header.lines().next()?;
+    let (_, rest) = header.split_once("uid=\"")?;
+    let (uid, _) = rest.split_once('"')?;
+    uid.strip_prefix("uid://")
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .then(|| uid.to_owned())
 }

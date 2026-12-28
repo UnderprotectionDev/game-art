@@ -134,13 +134,24 @@ pub use godot::{
     GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError, prepare_godot,
 };
 
+mod godot_files;
+pub use godot_files::{
+    GodotCheck, GodotCheckResult, GodotDeliveryFile, GodotDeliveryInput, GodotDeliveryStatus,
+    GodotFileBefore, GodotFileFailure, GodotFileOnDisk, GodotFileState, GodotFilesTarget,
+    GodotOpenFile, GodotPlannedFile, GodotScenes,
+};
+
 mod godot_clip;
 pub use godot_clip::{
-    GodotCheck, GodotCheckResult, GodotCheckResults, GodotClipContent, GodotClipDelivery,
-    GodotClipDeliveryFile, GodotClipDisk, GodotClipEditedTiming, GodotClipError, GodotClipFailure,
-    GodotClipFile, GodotClipFileBefore, GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame,
-    GodotClipInput, GodotClipOpenFile, GodotClipScenes, GodotClipStatus, GodotClipTarget,
-    GodotClipTiming, GodotClipView, GodotDeliveryInput, RecordGodotCheckInput, StartGodotClipInput,
+    GodotCheckResults, GodotClipContent, GodotClipDelivery, GodotClipDisk, GodotClipEditedTiming,
+    GodotClipError, GodotClipFailure, GodotClipFrame, GodotClipInput, GodotClipTiming,
+    GodotClipView, RecordGodotCheckInput, StartGodotClipInput,
+};
+/// The names the clip delivery knows the shared parts by.
+pub use godot_files::{
+    GodotDeliveryStatus as GodotClipStatus, GodotFileBefore as GodotClipFileBefore,
+    GodotFileOnDisk as GodotClipFileOnDisk, GodotFileState as GodotClipFileState,
+    GodotOpenFile as GodotClipOpenFile, GodotScenes as GodotClipScenes,
 };
 
 mod godot_inspection;

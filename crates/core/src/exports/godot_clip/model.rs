@@ -4,7 +4,11 @@ use crate::{
         ClipPlays,
         clip_editor::{Canvas, ClipError, ClipRevisionId, Point},
     },
-    exports::GodotTargetError,
+    exports::{
+        GodotCheck, GodotCheckResult, GodotDeliveryFile, GodotDeliveryStatus, GodotFileFailure,
+        GodotFileOnDisk, GodotFilesTarget, GodotOpenFile, GodotPlannedFile, GodotScenes,
+        GodotTargetError,
+    },
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -33,14 +37,6 @@ pub struct GodotClipContent {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotCheckResult {
-    Ok,
-    Problem,
-    Unchecked,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotCheckResults {
     pub import: GodotCheckResult,
@@ -48,56 +44,6 @@ pub struct GodotCheckResults {
     pub timing: GodotCheckResult,
     pub foot_line: GodotCheckResult,
     pub trimmed_edges: GodotCheckResult,
-}
-
-/// What the user saw in Godot.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotCheck {
-    #[serde(with = "time::serde::rfc3339")]
-    pub recorded_at: OffsetDateTime,
-    pub godot_version: Option<String>,
-    pub results: GodotCheckResults,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotClipFileState {
-    Waiting,
-    Written,
-    Restored,
-    Untouched,
-    /// Someone else changed it, so going back left it alone.
-    Left,
-}
-
-/// What is at a file's path before a delivery.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotClipFileBefore {
-    Nothing,
-    /// The very bytes the delivery wants there, so it does not write them.
-    Same,
-    /// What the last delivery put there.
-    Delivered,
-    Edited,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotClipDeliveryFile {
-    pub name: String,
-    pub res_path: String,
-    pub before: GodotClipFileBefore,
-    pub state: GodotClipFileState,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotClipStatus {
-    Open,
-    Delivered,
-    Returned,
 }
 
 /// Whose durations the `SpriteFrames` holds.
@@ -112,7 +58,7 @@ pub enum GodotClipTiming {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotClipDelivery {
     pub delivery_id: Uuid,
-    pub status: GodotClipStatus,
+    pub status: GodotDeliveryStatus,
     #[serde(with = "time::serde::rfc3339")]
     pub started_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -121,34 +67,10 @@ pub struct GodotClipDelivery {
     pub timing: GodotClipTiming,
     pub replaces: Option<Uuid>,
     pub res_folder: String,
-    pub picture: GodotClipDeliveryFile,
-    pub animation: GodotClipDeliveryFile,
+    pub picture: GodotDeliveryFile,
+    pub animation: GodotDeliveryFile,
     pub failure: Option<GodotClipError>,
-    pub check: Option<GodotCheck>,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotClipFileOnDisk {
-    Same,
-    Edited,
-    Missing,
-}
-
-/// One file of an open delivery, read just now.
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum GodotClipOpenFile {
-    /// As the delivery found it.
-    Before,
-    /// As it should be.
-    After,
-    /// We wrote it, but it did not read back right.
-    Misread,
-    /// Someone else changed it.
-    Other,
-    /// Someone else removed it.
-    Missing,
+    pub check: Option<GodotCheck<GodotCheckResults>>,
 }
 
 /// Durations that were edited in Godot and can be kept.
@@ -179,39 +101,15 @@ pub enum GodotClipDisk {
     },
     Edited {
         delivery_id: Uuid,
-        picture: GodotClipFileOnDisk,
-        animation: GodotClipFileOnDisk,
+        picture: GodotFileOnDisk,
+        animation: GodotFileOnDisk,
         timing: Option<GodotClipEditedTiming>,
     },
     Open {
         delivery_id: Uuid,
-        picture: GodotClipOpenFile,
-        animation: GodotClipOpenFile,
+        picture: GodotOpenFile,
+        animation: GodotOpenFile,
     },
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotClipTarget {
-    pub res_folder: String,
-    pub nearest_filter: bool,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotClipFile {
-    pub name: String,
-    pub res_path: String,
-    pub before: GodotClipFileBefore,
-}
-
-/// Text scenes that name the `SpriteFrames`.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct GodotClipScenes {
-    pub names: Vec<String>,
-    /// False when the search stopped at a limit.
-    pub complete: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -219,16 +117,16 @@ pub struct GodotClipScenes {
 pub struct GodotClipView {
     pub asset_id: Uuid,
     pub name: String,
-    pub target: GodotClipTarget,
-    pub picture: GodotClipFile,
-    pub animation: GodotClipFile,
+    pub target: GodotFilesTarget,
+    pub picture: GodotPlannedFile,
+    pub animation: GodotPlannedFile,
     /// Stands for what was at both paths. A start sends it back.
     pub seen: String,
     pub clip: GodotClipContent,
     pub disk: GodotClipDisk,
     /// Newest first.
     pub deliveries: Vec<GodotClipDelivery>,
-    pub scenes: GodotClipScenes,
+    pub scenes: GodotScenes,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -250,13 +148,6 @@ pub struct StartGodotClipInput {
     /// `seen` of the view the user decided on.
     pub seen: String,
     pub timing: GodotClipTiming,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GodotDeliveryInput {
-    pub project_id: Uuid,
-    pub delivery_id: Uuid,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -299,6 +190,21 @@ pub enum GodotClipError {
     Target(#[from] GodotTargetError),
     #[error(transparent)]
     Clip(#[from] GodotClipFailure),
+}
+
+impl From<GodotFileFailure> for GodotClipError {
+    fn from(failure: GodotFileFailure) -> Self {
+        Self::Clip(match failure {
+            GodotFileFailure::FileOccupied => GodotClipFailure::FileOccupied,
+            GodotFileFailure::FilesChanged => GodotClipFailure::FilesChanged,
+            GodotFileFailure::DeliveryUnavailable => GodotClipFailure::DeliveryUnavailable,
+            GodotFileFailure::DeliveryChanged => GodotClipFailure::DeliveryChanged,
+            GodotFileFailure::HistoryUnreadable => GodotClipFailure::HistoryUnreadable,
+            GodotFileFailure::DiskFull => GodotClipFailure::DiskFull,
+            GodotFileFailure::WriteFailed => GodotClipFailure::WriteFailed,
+            GodotFileFailure::ReadBackFailed => GodotClipFailure::ReadBackFailed,
+        })
+    }
 }
 
 impl From<ClipError> for GodotClipError {

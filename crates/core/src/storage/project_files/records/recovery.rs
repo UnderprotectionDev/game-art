@@ -3,13 +3,16 @@
 //! damage that makes the whole folder untrustworthy stops the open.
 
 use super::{
-    GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
-    named_entry, read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
-    relative_path, superseded_preparation, terrain, validate_record_lineage,
-    validate_record_with_media,
+    GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, approved_revision, check_png,
+    is_revision_record, named_entry, read_bounded, read_record_metadata, record_entries,
+    record_entry, record_palette, relative_path, superseded_preparation, terrain,
+    validate_record_lineage, validate_record_with_media,
 };
-use crate::projects::{
-    DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
+use crate::{
+    generation::RevisionReference,
+    projects::{
+        DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
+    },
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -24,9 +27,15 @@ pub(crate) struct Recovery {
     /// Usable records with their active Revisions marked.
     pub(crate) entries: Vec<GenerationRecordEntry>,
     pub(crate) damaged: Vec<DamagedRecord>,
+    /// The Revisions among the damaged whose own records can still be read.
+    pub(crate) damaged_revisions: Vec<RevisionReference>,
 }
 
-pub(crate) fn recover(folder: &Path, discarded: &HashSet<Uuid>) -> Result<Recovery, ProjectError> {
+pub(crate) fn recover(
+    folder: &Path,
+    discarded: &HashSet<Uuid>,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Recovery, ProjectError> {
     let mut damage = Damage::default();
     let mut parsed = Vec::new();
     for (path, kind) in record_entries(folder)? {
@@ -65,7 +74,6 @@ pub(crate) fn recover(folder: &Path, discarded: &HashSet<Uuid>) -> Result<Recove
         }
     }
 
-    let cancellation = tokio_util::sync::CancellationToken::new();
     let records = super::RecordLookup::from_records(
         folder,
         parsed
@@ -77,7 +85,12 @@ pub(crate) fn recover(folder: &Path, discarded: &HashSet<Uuid>) -> Result<Recove
     // still checks its path, current bytes, header and any palette constraint.
     let mut decoded = HashSet::new();
     for (relative, record) in parsed {
-        match check_record(&records, &record, &cancellation, &mut decoded)? {
+        let checked = check_record(&records, &record, cancellation, &mut decoded)?;
+        // A cancelled check says nothing about the record.
+        if cancellation.is_cancelled() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        match checked {
             Err(reason) => damage.add(relative, &record, reason),
             Ok(superseded) => usable.push((relative, record, superseded)),
         }
@@ -94,7 +107,11 @@ pub(crate) fn recover(folder: &Path, discarded: &HashSet<Uuid>) -> Result<Recove
     crate::assets::mark_active_revisions(&mut entries)?;
     let mut damaged = damage.records;
     damaged.sort_by(|a, b| a.record_path.cmp(&b.record_path));
-    Ok(Recovery { entries, damaged })
+    Ok(Recovery {
+        entries,
+        damaged,
+        damaged_revisions: damage.revisions,
+    })
 }
 
 /// The record's own files and lineage, in the order a reader would hit them.
@@ -185,6 +202,7 @@ impl LostRevision {
 #[derive(Default)]
 struct Damage {
     records: Vec<DamagedRecord>,
+    revisions: Vec<RevisionReference>,
     result_ids: HashSet<Uuid>,
     record_paths: HashSet<PathBuf>,
     revision_ids: HashSet<Uuid>,
@@ -206,6 +224,7 @@ impl Damage {
         self.result_ids.insert(record.result_id);
         self.revision_ids.extend(record.revision_id);
         self.assets.extend(record.asset_id);
+        self.revisions.extend(approved_revision(record));
         self.push(DamagedRecord {
             result_id: Some(record.result_id),
             kind,

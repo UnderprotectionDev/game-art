@@ -1,6 +1,9 @@
 use crate::{
     generation::RevisionReference,
-    projects::{GenerationRecordEntry, ProjectError},
+    projects::{
+        DamageReason, DamagedRecordKind, GenerationRecordEntry, OwnedProject, ProjectError,
+    },
+    storage::project_files,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -111,6 +114,43 @@ pub(crate) fn approved_entries(
     Ok(entries)
 }
 
+/// The approvals that the approval of a Candidate can build on. A picture
+/// replaced since the Project was opened leaves out its Asset and what was made
+/// from it, as the next opening would. A Revision record that is gone,
+/// unreadable or names another identity stops every approval.
+pub(crate) fn usable_approvals(
+    project: &OwnedProject,
+    candidate_id: Uuid,
+) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+    let folder = &project.project.folder;
+    let known = &project.known_approvals;
+    if let Ok(entries) = known.read(folder, &project.cancellation) {
+        return Ok(entries);
+    }
+    let recovery = project_files::recover(folder, &project.discarded(), &project.cancellation)?;
+    if recovery.damaged.iter().any(|record| {
+        record.result_id == Some(candidate_id)
+            || (record.kind == DamagedRecordKind::Revision
+                && record.reason == DamageReason::InvalidRecord)
+    }) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let mut entries = recovery.entries;
+    entries.retain(|entry| entry.approved_revision.is_some());
+    known.lock()?.validate_revisions(
+        entries
+            .iter()
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .chain(&recovery.damaged_revisions),
+    )?;
+    tracing::warn!(
+        project_id = %project.project.id,
+        damaged_revisions = recovery.damaged_revisions.len(),
+        "Approval leaves out Assets damaged since the Project was opened"
+    );
+    Ok(entries)
+}
+
 /// Session evidence detects disappearance of a whole previously observed
 /// revision directory (where no portable record remains to scan). This is
 /// not an active pointer: the durable chain is always read and validated.
@@ -182,8 +222,14 @@ impl KnownRevisions<'_> {
         &self,
         entries: impl Iterator<Item = &'a GenerationRecordEntry>,
     ) -> Result<(), ProjectError> {
-        let revisions: HashMap<_, _> = entries
-            .filter_map(|entry| entry.approved_revision.as_ref())
+        self.validate_revisions(entries.filter_map(|entry| entry.approved_revision.as_ref()))
+    }
+
+    fn validate_revisions<'a>(
+        &self,
+        revisions: impl Iterator<Item = &'a RevisionReference>,
+    ) -> Result<(), ProjectError> {
+        let revisions: HashMap<_, _> = revisions
             .map(|revision| (revision.revision_id, revision))
             .collect();
         if self

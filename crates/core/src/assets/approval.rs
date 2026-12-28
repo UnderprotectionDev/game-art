@@ -1,4 +1,4 @@
-use super::ResultMetadata;
+use super::{ResultMetadata, lifecycle::usable_approvals};
 use crate::{
     ActionId,
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
@@ -338,10 +338,7 @@ impl ApprovalOperation {
         }
         // Validate the whole lifecycle before any approval (including a
         // new Asset or idempotent retry) can succeed.
-        let entries = self
-            .project
-            .known_approvals
-            .read(folder, &self.project.cancellation)
+        let entries = usable_approvals(&self.project, self.input.result_id)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if parent.as_ref().is_some_and(|parent| {
             !entries
@@ -402,6 +399,7 @@ impl From<ApprovalError> for ApprovalCommitError {
 /// crash finds either nothing or the whole Revision.
 pub(crate) fn commit_approval(
     project: &OwnedProject,
+    candidate_id: Uuid,
     action_id: ActionId,
     name: Option<&str>,
     content: impl FnOnce(
@@ -415,10 +413,8 @@ pub(crate) fn commit_approval(
         .map_err(|_| ApprovalError::WriteFailed)?;
     let folder = &project.project.folder;
     let records = project_files::RecordLookup::disk(folder);
-    let entries = project
-        .known_approvals
-        .read(folder, &project.cancellation)
-        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    let entries =
+        usable_approvals(project, candidate_id).map_err(|_| ApprovalError::ArtifactUnavailable)?;
     let content =
         content(&records, &project.cancellation).map_err(|_| ApprovalError::ArtifactUnavailable)?;
     commit_content(

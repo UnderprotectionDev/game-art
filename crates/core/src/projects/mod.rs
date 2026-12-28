@@ -258,6 +258,13 @@ impl OwnedProject {
         }
     }
 
+    pub(crate) fn discarded(&self) -> HashSet<Uuid> {
+        self.discarded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub(crate) fn any_discarded(&self, ids: &[Uuid]) -> bool {
         let set = self
             .discarded
@@ -535,7 +542,7 @@ impl Projects {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
         let discarded = project_files::recover_trash(&folder, manifest.id);
-        let recovery = project_files::recover(&folder, &discarded)?;
+        let recovery = project_files::recover(&folder, &discarded, &CancellationToken::new())?;
         project_files::clean_leftovers(&folder, &recovery);
         let project = self.own(manifest, folder, recovery, ownership, discarded);
         tracing::info!(project_id = %project.id, damaged_records = project.damaged_records.len(), "Project opened");

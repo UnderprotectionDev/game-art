@@ -49,6 +49,15 @@ pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 
 use crate::projects::ProjectError;
 
+fn is_storage_full(error: &io::Error) -> bool {
+    // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL and ERROR_DISK_QUOTA_EXCEEDED.
+    (cfg!(windows) && matches!(error.raw_os_error(), Some(39 | 112 | 1295)))
+        || matches!(
+            error.kind(),
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+        )
+}
+
 #[cfg(not(windows))]
 pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)

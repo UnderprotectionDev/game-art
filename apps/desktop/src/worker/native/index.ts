@@ -1244,8 +1244,10 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await approveTileset(JSON.stringify(input), actionId))
       );
     },
-    async drawTerrain(input: DrawTerrainInput) {
-      return decodeTerrainPicture(await drawTerrain(JSON.stringify(input)));
+    async drawTerrain(input: DrawTerrainInput, actionId: string) {
+      return decodeTerrainPicture(
+        await drawTerrain(JSON.stringify(input), actionId)
+      );
     },
     async buildTerrain({ actionId, input }: BuildTerrainInput) {
       return tilesetStepResultSchema.parse(

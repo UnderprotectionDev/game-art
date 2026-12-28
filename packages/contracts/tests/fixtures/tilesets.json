@@ -419,6 +419,7 @@
       "detail": {
         "kind": "texture",
         "repeats": "everySide",
+        "terrainEligible": true,
         "seams": {
           "leftToRight": {
             "source": 64,
@@ -440,6 +441,7 @@
       "detail": {
         "kind": "texture",
         "repeats": "sideways",
+        "terrainEligible": false,
         "seams": {
           "leftToRight": {
             "source": 64,

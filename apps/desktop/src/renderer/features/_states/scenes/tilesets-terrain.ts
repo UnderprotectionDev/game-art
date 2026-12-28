@@ -218,6 +218,7 @@ export function terrainSets(
         detail: {
           kind: "texture",
           repeats: "everySide",
+          terrainEligible: true,
           seams: { leftToRight: match, topToBottom: match },
         },
       };

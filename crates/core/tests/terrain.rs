@@ -507,6 +507,12 @@ fn a_replaced_source_png_marks_only_its_own_atlas_and_a_rebuild_adds_a_revision(
         SourceNow::Same {}
     );
 
+    studio.replace(&grass.revision, &art("grass"));
+    assert_eq!(
+        studio.approve(studio.approve_input(rebuilt.result_id)),
+        Err(TilesetWorkError::SourceChanged)
+    );
+    studio.replace(&grass.revision, &new_grass);
     let approval = studio
         .approve(studio.approve_input(rebuilt.result_id))
         .unwrap();

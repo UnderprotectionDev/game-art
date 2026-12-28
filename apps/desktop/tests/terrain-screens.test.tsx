@@ -591,13 +591,15 @@ describe("a terrain whose texture changed", () => {
     });
   });
 
-  it("keeps the ground and the zoom from the old atlas to the new one", async () => {
+  it("keeps the ground, selected tile, and zoom from the old atlas to the new one", async () => {
     const user = userEvent.setup();
     const { show } = open(terrainCore(), stale);
     await user.click(await button("Zoom in"));
     await user.click(await button("Tile 13"));
     show(rebuilt);
     await seen("Rebuilt. Look before you approve");
+    const tile = await button("Tile 13");
+    expect(tile.getAttribute("aria-pressed")).toBe("true");
     expect(zoomed()).toBe("2×");
     const seed = screen.getByRole("textbox", { name: "Seed" });
     await user.clear(seed);
@@ -634,8 +636,11 @@ describe("a terrain whose texture changed", () => {
     expect(core.calls.derive.mock.calls[0]?.[0]).toMatchObject({
       input: { resultId: uuid("c9"), step: { type: "rebuild", sources } },
     });
+    await user.click(await button("Before"));
     show(rebuilt);
     await seen("Rebuilt. Look before you approve");
+    const before = await button("Before");
+    expect(before.getAttribute("aria-pressed")).toBe("true");
     expect(core.calls.derive).toHaveBeenCalledOnce();
   });
 
@@ -745,6 +750,31 @@ describe("a terrain whose texture changed", () => {
       });
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("blocks approval when a rebuilt atlas changes again", async () => {
+    const core = terrainCore();
+    const changedAgain = { ...changedNow, sha256: "f".repeat(64) };
+    open(core, {
+      ...rebuilt,
+      head: newAtlas("c2", {
+        madeBy: "rebuild",
+        inputResultId: uuid("c9"),
+        terrain: {
+          ...origin(),
+          upper: {
+            ...origin().upper,
+            sha256: changedNow.sha256,
+            now: changedAgain,
+          },
+        },
+      }).head,
+    });
+    const approve = await button("Approve atlas");
+    expect(isOff(approve)).toBeTruthy();
+    await userEvent.click(approve);
+    expect(core.calls.approve).not.toHaveBeenCalled();
+    await expect(button("Rebuild again")).resolves.toBeTruthy();
   });
 
   it("sets the new atlas aside", async () => {

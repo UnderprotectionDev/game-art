@@ -216,9 +216,13 @@ export function savedTexture(
   });
 }
 
-export const seamless: TilesetInspection["detail"] = {
+export const seamless: Extract<
+  TilesetInspection["detail"],
+  { kind: "texture" }
+> = {
   kind: "texture",
   repeats: "everySide",
+  terrainEligible: true,
   seams: {
     leftToRight: { source: 64, prepared: 0 },
     topToBottom: { source: 64, prepared: 0 },

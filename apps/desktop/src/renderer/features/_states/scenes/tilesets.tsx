@@ -841,6 +841,7 @@ export const tilesetsScene: Scene = {
             slot.state === "ready"
               ? {
                   ...slot,
+                  terrainEligible: false,
                   seams: { leftToRight: { source: 64, prepared: 0 } },
                 }
               : slot
@@ -860,6 +861,7 @@ export const tilesetsScene: Scene = {
               ? {
                   ...slot,
                   prepared: slot.source,
+                  terrainEligible: false,
                   seams: {
                     leftToRight: { source: 64, prepared: 12 },
                     topToBottom: { source: 64, prepared: 0 },

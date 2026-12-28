@@ -224,6 +224,7 @@ const inspectedPlatformSchema = z.strictObject({
 const inspectedTextureSchema = z.strictObject({
   kind: z.literal("texture"),
   repeats: textureRepeatsSchema,
+  terrainEligible: z.boolean(),
   /** Pixels that jump where two copies meet, out of one tile side. */
   seams: z.strictObject({
     leftToRight: seamCountSchema,

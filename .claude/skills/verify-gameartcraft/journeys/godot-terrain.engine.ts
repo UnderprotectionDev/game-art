@@ -70,5 +70,11 @@ export function checkGodotTerrain(
     { name: "open upper", ...open, mismatchedAtRim: 0 },
     { name: "open lower", ...open },
   ]);
+  for (const ground of checked.grounds.slice(0, 2)) {
+    const masks = ground.tiles.map((tile) => (tile - 1) % 16);
+    expect(masks).toContain(0);
+    expect(masks).toContain(15);
+    expect(masks.some((mask) => mask > 0 && mask < 15)).toBeTruthy();
+  }
   expect(existsSync(picture)).toBeTruthy();
 }

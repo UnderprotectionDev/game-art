@@ -191,6 +191,7 @@ impl ProjectTilesets {
     pub fn draw_terrain(
         self,
         input: &DrawTerrainInput,
+        action_id: ActionId,
     ) -> Result<(TerrainPicture, Vec<u8>), TilesetWorkError> {
         let project_id = input.project_id;
         self.while_open(|| {
@@ -209,7 +210,7 @@ impl ProjectTilesets {
             let tiles = art.draw_tiles(input.tiles.iter().copied(), &self.project.cancellation)?;
             picture(arrange(&tiles, art.size()), art.size())
         })
-        .inspect_err(|error| tracing::warn!(%project_id, ?error, "Terrain drawing failed"))
+        .inspect_err(|error| tracing::warn!(%project_id, action_id = %action_id.get(), ?error, "Terrain drawing failed"))
     }
 
     pub fn build_terrain(
@@ -366,6 +367,24 @@ impl ProjectTilesets {
                 }
             }
         }
+    }
+
+    pub(super) fn require_current_sources(
+        &self,
+        sources: &RecordedSources,
+    ) -> Result<(), TilesetWorkError> {
+        let project = &self.project;
+        let textures = SourceTextures::read(&project.project.folder, &project.cancellation)
+            .map_err(|_| TilesetWorkError::SourceUnavailable)?;
+        for source in sources.both() {
+            let (_, file) = self
+                .source_now(&textures, source)
+                .map_err(|_| TilesetWorkError::SourceUnavailable)?;
+            if file.sha256 != source.sha256 {
+                return Err(TilesetWorkError::SourceChanged);
+            }
+        }
+        Ok(())
     }
 
     fn current_texture(&self, textures: &SourceTextures, asset_id: Uuid) -> Option<CurrentTexture> {

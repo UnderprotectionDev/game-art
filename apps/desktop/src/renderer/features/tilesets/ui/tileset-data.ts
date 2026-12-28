@@ -45,6 +45,7 @@ export type SeenResult = SeenRef &
         source: Picture;
         prepared: Picture;
         seams: TextureCandidate["seams"];
+        terrainEligible: boolean;
       }
   );
 
@@ -94,6 +95,7 @@ function readInspection(inspection: TilesetInspection): SeenResult {
     sha256,
     prepared: { src: image, width, height },
     source: { src: source ?? image, width, height },
+    terrainEligible: detail.terrainEligible,
     seams: { leftToRight, ...(topToBottom && { topToBottom }) },
   };
 }

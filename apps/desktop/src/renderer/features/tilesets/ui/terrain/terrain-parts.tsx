@@ -3,6 +3,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@gameartcraft/ui/components/collapsible";
+import { Input } from "@gameartcraft/ui/components/input";
 import { useId, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -171,7 +172,7 @@ function SeedField({
   return (
     <label className="terrain-seed" htmlFor={id}>
       <span>Seed</span>
-      <input
+      <Input
         id={id}
         inputMode="numeric"
         autoComplete="off"

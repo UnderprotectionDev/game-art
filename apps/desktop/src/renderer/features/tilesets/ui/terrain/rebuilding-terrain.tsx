@@ -1,6 +1,7 @@
 import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import type { TerrainOrigin, TerrainSources } from "@gameartcraft/contracts";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useSelector } from "@tanstack/react-store";
+import { useEffect, useEffectEvent } from "react";
 
 import { TilesetsButton } from "../components/controls";
 import type { SeenTerrain } from "../tileset-data";
@@ -15,6 +16,7 @@ import { StageLabel } from "./terrain-ground";
 import { textureFile } from "./terrain-models";
 import { AtlasDock, AtlasPane, TerrainPanes } from "./terrain-panes";
 import { TerrainFacts, TerrainPanel, TerrainSection } from "./terrain-parts";
+import { compareViews } from "./terrain-state";
 import type { TerrainStore } from "./terrain-state";
 import { useGroundZoom } from "./terrain-zoom";
 import { TileGrid } from "./tile-grid";
@@ -33,13 +35,6 @@ export interface StoppedRebuild {
   fault: TerrainFault;
   done: number;
 }
-
-export const compareViews = [
-  ["before", "Before"],
-  ["after", "After"],
-  ["split", "Split"],
-] as const;
-export type CompareView = (typeof compareViews)[number][0];
 
 /** The grid beside the old atlas, and on the whole stage. */
 const grids = {
@@ -68,7 +63,8 @@ export function RebuildingTerrain({
   const read = { ...props, resultId };
   const now = useSourcesNow(read, terrain, useSourcePictures(read));
   const review = useTerrainReview(store, seen);
-  const [view, setView] = useState<CompareView>("split");
+  const view = useSelector(store, (state) => state.compareView);
+  const setView = store.actions.setCompareView;
   const { cell, zoom } = useGroundZoom(store, atlas.tile.width);
   const { tiles, saving, stay, error } = useTileRun({
     orpc,

@@ -3037,14 +3037,14 @@ fn terrain_picture(
     })
 }
 
-pub struct DrawTerrain(DrawTerrainInput);
+pub struct DrawTerrain(DrawTerrainInput, ActionId);
 impl Task for DrawTerrain {
     type Output = std::result::Result<(TerrainPicture, Vec<u8>), TilesetWorkError>;
     type JsValue = NativeInspectedPng;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
-                .and_then(|project| project.draw_terrain(&self.0)),
+                .and_then(|project| project.draw_terrain(&self.0, self.1)),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -3052,10 +3052,13 @@ impl Task for DrawTerrain {
     }
 }
 #[napi]
-pub fn draw_terrain(input: String) -> Result<AsyncTask<DrawTerrain>> {
+pub fn draw_terrain(input: String, action_id: String) -> Result<AsyncTask<DrawTerrain>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid terrain drawing input"))?;
-    Ok(AsyncTask::new(DrawTerrain(input)))
+    Ok(AsyncTask::new(DrawTerrain(
+        input,
+        parse_action_id(Some(action_id))?,
+    )))
 }
 
 pub struct TerrainSource(TerrainSourceInput);

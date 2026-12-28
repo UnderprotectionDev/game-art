@@ -1,12 +1,10 @@
 import { TERRAIN_TILES } from "@gameartcraft/contracts";
-import { useState } from "react";
+import { useSelector } from "@tanstack/react-store";
 
 import { TilesetsButton } from "../components/controls";
 import type { SeenTerrain } from "../tileset-data";
 import { useTilesetSteps } from "../use-tileset-steps";
 import type { OpenedTerrainProps } from "./opened-terrain";
-import { compareViews } from "./rebuilding-terrain";
-import type { CompareView } from "./rebuilding-terrain";
 import { SourceRows } from "./source-rows";
 import { changeStatus, rebuiltNote } from "./source-text";
 import type { SourceSide } from "./source-text";
@@ -20,6 +18,7 @@ import {
   TerrainPanel,
   TerrainSection,
 } from "./terrain-parts";
+import { compareViews } from "./terrain-state";
 import type { TerrainStore } from "./terrain-state";
 import { useGroundZoom } from "./terrain-zoom";
 import { useSourcePictures } from "./use-source-pictures";
@@ -52,7 +51,8 @@ export function RebuiltTerrain({
   const steps = useTilesetSteps(orpc, projectId);
   const pictures = useSourcePictures({ ...props, resultId: head.resultId });
   const review = useTerrainReview(store, seen);
-  const [view, setView] = useState<CompareView>("split");
+  const view = useSelector(store, (state) => state.compareView);
+  const setView = store.actions.setCompareView;
   const { cell, zoom } = useGroundZoom(store, seen.atlas.tile.width);
   const split = view === "split";
   const { sideBySide, stacked } = seen.detail.joins;
@@ -71,13 +71,14 @@ export function RebuiltTerrain({
   };
   const step = (action: string) => {
     const pending = steps.pending?.action === action;
-    return {
-      pending,
-      disabledReason:
-        !pending && (steps.pending !== undefined || busy)
-          ? "Wait for the current step to finish."
-          : undefined,
-    };
+    const waiting = !pending && (steps.pending !== undefined || busy);
+    let disabledReason = waiting
+      ? "Wait for the current step to finish."
+      : undefined;
+    if (action === "approve" && changedAgain) {
+      disabledReason = "Rebuild the atlas again before approving.";
+    }
+    return { pending, disabledReason };
   };
   const showsOld = view === "before" && before !== undefined;
   return (

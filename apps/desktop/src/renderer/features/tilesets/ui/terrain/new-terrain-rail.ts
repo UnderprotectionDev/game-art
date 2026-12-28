@@ -16,11 +16,8 @@ function status(
   { head, revision }: TerrainEntry,
   cover: TilesetCover | undefined
 ): RailItem["status"] {
-  if (
-    head === undefined &&
-    revision !== undefined &&
-    isOutOfDate(revision.terrain)
-  ) {
+  const terrain = head?.terrain ?? revision?.terrain;
+  if (terrain !== undefined && isOutOfDate(terrain)) {
     return { state: "outOfDate" };
   }
   const tiles = cover?.faultTiles ?? 0;

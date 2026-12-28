@@ -157,7 +157,9 @@ impl Studio {
             sources,
             tiles: tiles.iter().copied().map(terrain_tile).collect(),
         };
-        self.tilesets().draw_terrain(&input).map(|(_, png)| png)
+        self.tilesets()
+            .draw_terrain(&input, ActionId::new())
+            .map(|(_, png)| png)
     }
 
     pub fn listed(&self, name: &str) -> Tileset {

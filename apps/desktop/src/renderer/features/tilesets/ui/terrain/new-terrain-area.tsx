@@ -7,7 +7,7 @@ import type { ExampleView } from "../components/example-area";
 import { GroundView, PictureView, TileView } from "../components/tile-art";
 import type { TileAtlas, TilesetDraft } from "../tileset-models";
 import { exampleGrounds, previewGround } from "./new-terrain-ground";
-import { inSentence, terrainFixes, tileText } from "./new-terrain-model";
+import { inSentence, tileText } from "./new-terrain-model";
 import type {
   ListedTexture,
   NewTerrainModel,
@@ -243,11 +243,10 @@ function Misfit({
   model: { upper: ListedTexture; lower: ListedTexture };
   misfit: TerrainMisfit;
 }) {
-  const { upper, lower, pictures, covers, resize, textures } = model;
-  const fixes = terrainFixes(misfit, upper, lower, textures);
+  const { upper, lower, pictures, covers, resize, fixes } = model;
   const scale = widest / Math.max(upper.tileSize, lower.tileSize);
-  const { pick } = fixes;
-  const smaller = fixes.resize;
+  const pick = fixes?.pick;
+  const smaller = fixes?.resize;
   return (
     <section
       className="tilesets-example terrain-new-area"

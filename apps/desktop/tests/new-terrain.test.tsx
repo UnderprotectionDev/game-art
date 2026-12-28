@@ -337,6 +337,18 @@ describe("new terrain", () => {
       await expect(button("Open in Editor")).resolves.toBeTruthy();
     });
 
+    it("refuses a texture with matching edges that Rust finds ineligible", async () => {
+      const core = coreWith([grass, dirt], {
+        looks: { ...looks, a001: { ...seamless, terrainEligible: false } },
+      });
+      await openTerrain(core);
+      await screen.findByText("Needs an opaque, repeating texture");
+      await expect(reason()).resolves.toBe(
+        "Use two textures that repeat on every side first."
+      );
+      expect(core.calls.drawTerrain).not.toHaveBeenCalled();
+    });
+
     it("refuses a texture that only repeats sideways", async () => {
       const path = savedTexture("0a04", "a004", "Path", {
         repeats: "sideways",

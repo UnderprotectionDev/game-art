@@ -98,14 +98,12 @@ function groundFocus(
 /** What the user looks at: a ground and a tile on it, or one join. Without a
  * choice of the user it is the first thing that needs a look. */
 export function useTerrainReview(store: TerrainStore, seen: SeenTerrain) {
-  const { resultId, detail } = seen;
+  const { detail } = seen;
   const shape = useSelector(store, (state) => state.shape);
   const seed = useSelector(store, (state) => state.seed);
   const spot = useSelector(store, (state) => state.spot);
   const selected = useSelector(store, (state) => state.join);
-  const picked = useSelector(store, (state) =>
-    state.picked?.resultId === resultId ? state.picked.tile : undefined
-  );
+  const picked = useSelector(store, (state) => state.picked);
   const { setSeed, pickJoin, showSpot } = store.actions;
   const edges = useMemo(() => brokenEdges(detail), [detail]);
   const layout = useMemo(
@@ -133,7 +131,7 @@ export function useTerrainReview(store: TerrainStore, seen: SeenTerrain) {
     joins.some((item) => join !== undefined && isJoin(item, join))
   );
   const pick = (next: number | null, at?: Spot) => {
-    store.actions.pick(resultId, next, at);
+    store.actions.pick(next, at);
   };
   return {
     shape,
@@ -179,7 +177,7 @@ export function useTerrainReview(store: TerrainStore, seen: SeenTerrain) {
       const tile = joinEdge?.tile ?? join.first;
       const found = groundWith(join, { shape, seed }, tile);
       if (found !== undefined) {
-        showSpot(resultId, tile, found);
+        showSpot(tile, found);
       }
     },
   };

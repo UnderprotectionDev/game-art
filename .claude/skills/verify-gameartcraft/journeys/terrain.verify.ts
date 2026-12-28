@@ -262,11 +262,20 @@ test("join textures, repair an edge, and rebuild after a file changed", async ()
     ).toContainText("Up to date");
     await expect(again.page.getByText(/^saved today/u)).toBeVisible();
     await again.capture("out-of-date");
+    await activate(button(again.page, /^Tile 13$/u));
+    await expect(button(again.page, /^Tile 13$/u)).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
     await activate(button(again.page, "Rebuild atlas"));
     await expect(button(again.page, "Approve atlas")).toBeVisible({
       timeout: 30_000,
     });
     await expect(again.page.getByText("512 of 512")).toBeVisible();
+    await expect(button(again.page, /^Tile 13$/u)).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
     await expect(
       again.page.getByRole("region", { name: "Before, sample ground" })
     ).toBeVisible();

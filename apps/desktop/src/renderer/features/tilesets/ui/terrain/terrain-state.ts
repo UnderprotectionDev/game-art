@@ -4,15 +4,23 @@ import type { Spot, TerrainJoin } from "./terrain-joins";
 import { firstSeed } from "./terrain-layout";
 import type { GroundShape } from "./terrain-layout";
 
+export const compareViews = [
+  ["before", "Before"],
+  ["after", "After"],
+  ["split", "Split"],
+] as const;
+
+type CompareView = (typeof compareViews)[number][0];
+
 /** What the user looks at in one opened terrain. */
 interface TerrainState {
   /** The sample ground, also while the board of joins covers it. */
   shape: GroundShape;
   seed: number;
   showsJoins: boolean;
-  /** The tile the user picked, in the result it was picked in. `null` after
-   * the user let go of it. */
-  picked?: { resultId: string; tile: number | null };
+  /** Terrain tile numbers retain their meaning across rebuilds. */
+  picked?: number | null;
+  compareView: CompareView;
   spot?: Spot;
   join?: Pick<TerrainJoin, "direction" | "first" | "second">;
   /** Missing until the user changes the zoom. */
@@ -23,6 +31,7 @@ const initial: TerrainState = {
   shape: "path",
   seed: firstSeed,
   showsJoins: false,
+  compareView: "split",
 };
 
 /** One store for as long as the terrain stays open. */
@@ -43,14 +52,16 @@ export function useTerrainStore() {
     setSeed: (seed: number) => {
       setState((state) => ({ ...state, seed, spot: undefined }));
     },
-    pick: (resultId: string, tile: number | null, spot?: Spot) => {
-      setState((state) => ({ ...state, picked: { resultId, tile }, spot }));
+    pick: (tile: number | null, spot?: Spot) => {
+      setState((state) => ({ ...state, picked: tile, spot }));
+    },
+    setCompareView: (compareView: CompareView) => {
+      setState((state) => ({ ...state, compareView }));
     },
     pickJoin: (join: TerrainState["join"]) => {
       setState((state) => ({ ...state, join }));
     },
     showSpot: (
-      resultId: string,
       tile: number,
       ground: { shape: GroundShape; seed: number; spot: Spot }
     ) => {
@@ -58,7 +69,7 @@ export function useTerrainStore() {
         ...state,
         ...ground,
         showsJoins: false,
-        picked: { resultId, tile },
+        picked: tile,
       }));
     },
     zoom: (scale: number) => {

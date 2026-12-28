@@ -57,6 +57,7 @@ export interface NewTerrainModel extends PickedTextures {
   pictures: { upper?: Picture; lower?: Picture };
   checks: readonly Check[];
   misfit?: TerrainMisfit;
+  fixes?: TerrainFixes;
   /** Why it can't be built now. */
   blocked?: string;
   plan?: TerrainPlan;
@@ -111,7 +112,7 @@ export function waitingTextures(
   });
 }
 
-const fits = (one: ListedTexture, other: ListedTexture) =>
+export const fits = (one: ListedTexture, other: ListedTexture) =>
   one.id !== other.id &&
   one.tileSize === other.tileSize &&
   one.artType === other.artType &&
@@ -171,6 +172,9 @@ function repeatCheck(
   const jumping = pixels.reduce<number>((sum, count) => sum + (count ?? 0), 0);
   if (jumping > 0) {
     return { state: "fail", detail: `${counted(jumping, "pixel")} off` };
+  }
+  if (seen.some((texture) => texture?.terrainEligible === false)) {
+    return { state: "fail", detail: "Needs an opaque, repeating texture" };
   }
   return pixels.includes(undefined)
     ? { state: "wait", detail: "Checking…" }
@@ -277,7 +281,8 @@ export function terrainFixes(
   misfit: TerrainMisfit,
   upper: ListedTexture,
   lower: ListedTexture,
-  textures: readonly ListedTexture[]
+  textures: readonly ListedTexture[],
+  eligible: ReadonlySet<string>
 ): TerrainFixes {
   const upperIsLarger = upper.tileSize > lower.tileSize;
   const [small, large] = upperIsLarger ? [lower, upper] : [upper, lower];
@@ -286,6 +291,8 @@ export function terrainFixes(
       (texture) =>
         texture.id !== upper.id &&
         texture.id !== lower.id &&
+        eligible.has(keep.id) &&
+        eligible.has(texture.id) &&
         fits(keep, texture)
     );
     return use === undefined

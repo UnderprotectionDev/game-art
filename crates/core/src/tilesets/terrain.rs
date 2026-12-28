@@ -368,7 +368,7 @@ impl TerrainJoinCheck {
     }
 }
 
-/// The line each kind of edge must have, found from the tiles themselves so an
+/// The line to repair each kind of edge to, found from the tiles themselves so an
 /// edit of the whole atlas moves it along.
 pub(super) struct SharedEdges(BTreeMap<(bool, [bool; 2]), Vec<Rgba<u8>>>);
 
@@ -419,34 +419,33 @@ impl SharedEdges {
             .collect()
     }
 
-    pub(super) fn check(&self, tiles: &[RgbaImage]) -> TerrainJoinCheck {
+    pub(super) fn check(tiles: &[RgbaImage]) -> TerrainJoinCheck {
         let joins = |first_side, second_side| {
-            let sides = |side| -> Vec<_> {
-                TerrainTile::all()
-                    .zip(tiles)
-                    .map(|(tile, image)| (tile, self.wrong(tile, image, side)))
-                    .collect()
-            };
-            let (firsts, seconds) = (sides(first_side), sides(second_side));
+            let tiles = || TerrainTile::all().zip(tiles);
             let mut joins = TerrainJoins {
                 total: 0,
                 breaks: Vec::new(),
             };
-            for (first, first_wrong) in &firsts {
-                for (second, second_wrong) in &seconds {
+            for (first, first_image) in tiles() {
+                for (second, second_image) in tiles() {
                     if first.edge(first_side) != second.edge(second_side) {
                         continue;
                     }
                     joins.total += 1;
-                    let pixels = first_wrong
-                        .iter()
-                        .zip(second_wrong)
-                        .filter(|(first, second)| **first || **second)
+                    let size = first_image.width();
+                    let pixels = (0..size)
+                        .filter(|&along| {
+                            let (x, y) = place(first_side, along, size);
+                            let first_pixel = first_image.get_pixel(x, y);
+                            let (x, y) = place(second_side, along, size);
+                            let second_pixel = second_image.get_pixel(x, y);
+                            first_pixel != second_pixel || first_pixel[3] != u8::MAX
+                        })
                         .count() as u32;
                     if pixels > 0 {
                         joins.breaks.push(TerrainBreak {
-                            first: *first,
-                            second: *second,
+                            first,
+                            second,
                             pixels,
                         });
                     }
@@ -517,5 +516,30 @@ impl SharedEdges {
             }
         }
         Some(face_back(&turned, side.turned()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identical_opaque_edges_match_even_when_other_edges_differ() {
+        let mut tiles = vec![RgbaImage::from_pixel(16, 16, Rgba([8, 8, 8, 255])); 32];
+        let different = Rgba([16, 16, 16, 255]);
+        tiles[0].put_pixel(15, 8, different);
+        tiles[16].put_pixel(0, 8, different);
+
+        let check = SharedEdges::check(&tiles);
+        let broken = |first, second| {
+            check
+                .side_by_side
+                .breaks
+                .iter()
+                .any(|join| join.first.get() == first && join.second.get() == second)
+        };
+        assert!(!broken(1, 17));
+        assert!(broken(1, 1));
+        assert!(broken(17, 17));
     }
 }

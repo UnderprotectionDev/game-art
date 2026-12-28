@@ -11,7 +11,7 @@ use super::{
     listing::{self, Tileset},
     prepare_texture,
     request::set_size,
-    terrain::{SharedEdges, TERRAIN_COLUMNS, TerrainArt, arrange, take_apart},
+    terrain::{SharedEdges, TERRAIN_COLUMNS, TerrainArt, arrange, check_texture, take_apart},
     terrain_project::RebuiltAtlas,
     texture::art_needed,
 };
@@ -169,6 +169,8 @@ pub enum TilesetDetail {
     },
     Texture {
         repeats: TextureRepeat,
+        #[serde(rename = "terrainEligible")]
+        terrain_eligible: bool,
         seams: TextureSeams,
     },
     Terrain {
@@ -620,6 +622,9 @@ impl ProjectTilesets {
         if opened.stored.approved {
             return Err(TilesetWorkError::AlreadyApproved);
         }
+        if let Some(terrain) = &opened.stored.terrain {
+            self.require_current_sources(&terrain.sources)?;
+        }
         let detail = self.measure(&opened)?.detail;
         if detail.has_missing_tiles() {
             return Err(TilesetWorkError::TilesMissing);
@@ -836,6 +841,8 @@ impl ProjectTilesets {
                 let after = seams(prepared, *repeats);
                 TilesetDetail::Texture {
                     repeats: *repeats,
+                    terrain_eligible: *repeats == TextureRepeat::EverySide
+                        && check_texture(prepared).is_ok(),
                     seams: TextureSeams {
                         left_to_right: SeamCount {
                             source: before.0,
@@ -853,7 +860,7 @@ impl ProjectTilesets {
                 let edges = SharedEdges::find(tiles, art);
                 TilesetDetail::Terrain {
                     atlas: AtlasGrid { columns, rows },
-                    joins: edges.check(tiles),
+                    joins: SharedEdges::check(tiles),
                     faults: edges.faults(tiles),
                     matched: match opened.stored.step {
                         Some(RecordedStep::MatchEdge { tile, side, pixels }) => {

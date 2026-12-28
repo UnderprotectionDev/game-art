@@ -14,10 +14,12 @@ import type {
 } from "../tilesets-workspace";
 import { useTilesetSteps } from "../use-tileset-steps";
 import {
+  fits,
   listedTextures,
   misfitReasons,
   pickedTextures,
   terrainChecks,
+  terrainFixes,
   terrainName,
   terrainRef,
   tileText,
@@ -71,6 +73,47 @@ function usePickedInspections(
       await Promise.all(reads.map(async ({ refetch }) => await refetch()));
     },
   };
+}
+
+function useTerrainFixes(
+  orpc: Orpc,
+  projectId: string,
+  {
+    picked: { upper, lower },
+    seen,
+    textures,
+    misfit,
+    enabled,
+  }: {
+    picked: Pick<NewTerrainModel, "upper" | "lower">;
+    seen: readonly (SeenTexture | undefined)[];
+    textures: readonly ListedTexture[];
+    misfit: NewTerrainModel["misfit"];
+    enabled: boolean;
+  }
+) {
+  const retained = [upper, lower]
+    .filter((texture) => texture !== undefined)
+    .filter((_, index) => seen[index]?.terrainEligible === true);
+  const alternatives =
+    misfit === undefined
+      ? []
+      : textures.filter(
+          (texture) =>
+            texture.id !== upper?.id &&
+            texture.id !== lower?.id &&
+            retained.some((keep) => fits(keep, texture))
+        );
+  const checked = usePickedInspections(orpc, projectId, alternatives, enabled);
+  const eligible = new Set(retained.map(({ id }) => id));
+  for (const [index, texture] of alternatives.entries()) {
+    if (checked.seen[index]?.terrainEligible === true) {
+      eligible.add(texture.id);
+    }
+  }
+  return upper !== undefined && lower !== undefined && misfit !== undefined
+    ? terrainFixes(misfit, upper, lower, alternatives, eligible)
+    : undefined;
 }
 
 function usePreview(
@@ -171,11 +214,18 @@ export function useNewTerrain({
   );
   const { checks, misfit } = terrainChecks(picked, inspected.seen);
   const paired = upper !== undefined && lower !== undefined;
+  const fixes = useTerrainFixes(orpc, projectId, {
+    picked,
+    seen: inspected.seen,
+    textures,
+    misfit,
+    enabled,
+  });
   const drawn = usePreview(
     orpc,
     projectId,
     picked,
-    enabled && misfit === undefined
+    enabled && checks.every(({ state }) => state === "pass")
   );
   const steps = useTilesetSteps(orpc, projectId);
 
@@ -218,6 +268,7 @@ export function useNewTerrain({
     },
     checks,
     misfit,
+    fixes,
     blocked,
     plan:
       paired && blocked === undefined

@@ -1,3 +1,4 @@
+import { Button } from "@gameartcraft/ui/components/button";
 import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -115,10 +116,12 @@ function ZoomControl({
 }: TerrainZoom & { room: () => { width: number; height: number } }) {
   const steps = scaleSteps(tileSize);
   const step = (label: string, sign: string, next: number | undefined) => (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       aria-label={label}
-      aria-disabled={next === undefined}
+      disabled={next === undefined}
+      focusableWhenDisabled
       onClick={() => {
         if (next !== undefined) {
           onScale(next);
@@ -126,28 +129,30 @@ function ZoomControl({
       }}
     >
       {sign}
-    </button>
+    </Button>
   );
   return (
     <fieldset className="terrain-zoom" aria-label="Zoom">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-label="Zoom to 1:1"
         onClick={() => {
           onScale(1);
         }}
       >
         1:1
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
+        variant="ghost"
         aria-label="Zoom to fit"
         onClick={() => {
           onScale(fittingScale(tileSize, room(), sizeAt));
         }}
       >
         Fit
-      </button>
+      </Button>
       <i aria-hidden="true" />
       {step(
         "Zoom out",
@@ -220,10 +225,12 @@ export function TerrainFrame<V extends string>({
       <div className="tilesets-opened terrain-screen" data-art={art}>
         <header className="terrain-identity">
           <div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
               className="terrain-back"
-              aria-disabled={stay !== undefined}
+              disabled={stay !== undefined}
+              focusableWhenDisabled
               aria-describedby={stay === undefined ? undefined : stayId}
               title={stay}
               onClick={stay === undefined ? onClose : undefined}
@@ -232,7 +239,7 @@ export function TerrainFrame<V extends string>({
                 <path d="M6.5 1L1.5 6l5 5" />
               </svg>
               Tilesets
-            </button>
+            </Button>
             {stay !== undefined && (
               <span id={stayId} hidden>
                 {stay}

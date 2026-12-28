@@ -568,6 +568,11 @@ function HeaderAction({
   actions: Actions;
   onApprove: () => void;
 }) {
+  let reason =
+    !approving && waiting ? "Wait for the current step to finish." : undefined;
+  if (isOutOfDate(shown.terrain)) {
+    reason = "Prepare the atlas again before approving.";
+  }
   return shown.approved ? (
     <TilesetsButton size="small" {...actions.edit}>
       Open in Editor
@@ -577,11 +582,7 @@ function HeaderAction({
       size="small"
       tone={breaks > 0 ? "utility" : "action"}
       pending={approving}
-      disabledReason={
-        !approving && waiting
-          ? "Wait for the current step to finish."
-          : undefined
-      }
+      disabledReason={reason}
       onClick={onApprove}
     >
       {breaks > 0

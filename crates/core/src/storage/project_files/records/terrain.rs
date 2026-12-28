@@ -2,14 +2,13 @@
 
 use super::{
     GenerationRecord, MAX_PNG_BYTES, Publication, PublishError, RecordKind, RecordLookup,
-    RecordMedia, ResultSource, all_record_entries, approved_revision, checked_project_file,
-    is_unsafe_path, named_entry, png_hash, project_file, publish, read_bounded,
-    read_entry_metadata, record_entry, record_error, recovery::LostRevision, tilesets,
-    valid_png_hash,
+    RecordMedia, ResultSource, all_record_entries, checked_project_file, is_unsafe_path,
+    named_entry, png_hash, project_file, publish, read_bounded, read_entry_metadata, record_entry,
+    record_error, recovery::LostRevision, tilesets, valid_png_hash,
 };
 use crate::{
     ActionId,
-    assets::{ResultMetadata, untrusted_assets, valid_asset_name},
+    assets::{ResultMetadata, mark_active_revisions, valid_asset_name},
     generation::{ArtType, RevisionReference},
     projects::{OwnedProject, ProjectError},
     tilesets::{
@@ -18,7 +17,6 @@ use crate::{
     },
 };
 use std::{
-    collections::HashSet,
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
@@ -265,21 +263,25 @@ impl<'a> SourceTextures<'a> {
             .flatten()
             .filter(|record| record.asset_id == Some(asset_id))
             .collect();
-        let entries: Vec<_> = revisions
+        let mut entries: Vec<_> = revisions
             .iter()
             .map(|record| record_entry(record))
             .collect();
-        if !untrusted_assets(&entries).is_empty() {
+        if mark_active_revisions(&mut entries).is_err() {
             return Ok(None);
         }
-        let superseded: HashSet<_> = revisions
-            .iter()
-            .filter_map(|record| Some(record.correction_parent.as_ref()?.revision_id))
-            .collect();
-        let Some((record, revision)) = revisions.iter().find_map(|record| {
-            let revision = approved_revision(record)?;
-            (!superseded.contains(&revision.revision_id)).then_some((record, revision))
-        }) else {
+        let Some((record, revision)) =
+            revisions
+                .into_iter()
+                .zip(entries)
+                .find_map(|(record, entry)| {
+                    if entry.active_revision == Some(true) {
+                        entry.approved_revision.map(|revision| (record, revision))
+                    } else {
+                        None
+                    }
+                })
+        else {
             return Ok(None);
         };
         let art_type = self

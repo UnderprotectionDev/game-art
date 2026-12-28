@@ -23,7 +23,6 @@ use crate::library::{
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     ActionId,
-    animations::clip_editor::WriteFailure,
     assets::{
         Approval, Candidate, ExistingImport, ImportError, LocalInput, LocalInputStep,
         LocalOperation, ResultLineage, ResultMetadata, RevisionContent,
@@ -4210,9 +4209,12 @@ fn publish(
         .chain(extra_files.iter().map(|(_, bytes)| *bytes))
         .map(|bytes| bytes.len() as u64)
         .sum();
-    let write_error = |error: io::Error| match WriteFailure::from(&error) {
-        WriteFailure::DiskFull => PublishError::StorageFull { needed_bytes },
-        WriteFailure::WriteFailed => ProjectError::WriteFailed.into(),
+    let write_error = |error: io::Error| {
+        if super::is_storage_full(&error) {
+            PublishError::StorageFull { needed_bytes }
+        } else {
+            ProjectError::WriteFailed.into()
+        }
     };
     let assets = folder.join("assets");
     match fs::create_dir(&assets) {
@@ -4224,11 +4226,9 @@ fn publish(
     }
     // Open both parent directories before publication, and persist the assets
     // directory entry before publishing an image result in it.
-    let asset_directory = open_directory(&assets).map_err(|_| ProjectError::WriteFailed)?;
-    let project_directory = open_directory(folder).map_err(|_| ProjectError::WriteFailed)?;
-    project_directory
-        .sync_all()
-        .map_err(|_| ProjectError::WriteFailed)?;
+    let asset_directory = open_directory(&assets).map_err(write_error)?;
+    let project_directory = open_directory(folder).map_err(write_error)?;
+    project_directory.sync_all().map_err(write_error)?;
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
     fs::create_dir(&staging).map_err(write_error)?;
     let result = (|| {

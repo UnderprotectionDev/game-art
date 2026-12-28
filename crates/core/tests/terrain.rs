@@ -696,10 +696,13 @@ fn a_replaced_picture_stops_no_approval_of_another_asset_in_the_same_session() {
 
     let listed = replaced.studio.listed("Meadow");
     assert_eq!(listed.active_revision_id, Some(next.revision_id));
+    let project = replaced.studio.projects.current_snapshot();
+    let project = project.unwrap().unwrap();
     replaced.studio.reopen();
     assert_eq!(replaced.studio.listed("Meadow"), listed);
     assert_eq!(on_disk(&replaced.studio), before);
-    let project = replaced.studio.projects.current().unwrap();
+    let reopened = replaced.studio.projects.current().unwrap();
+    assert_eq!(project.damaged_records, reopened.damaged_records);
     let damaged: HashSet<_> = project
         .damaged_records
         .iter()

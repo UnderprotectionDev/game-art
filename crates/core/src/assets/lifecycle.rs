@@ -1,7 +1,8 @@
 use crate::{
     generation::RevisionReference,
     projects::{
-        DamageReason, DamagedRecordKind, GenerationRecordEntry, OwnedProject, ProjectError,
+        DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, OwnedProject,
+        ProjectError,
     },
     storage::project_files,
 };
@@ -114,24 +115,27 @@ pub(crate) fn approved_entries(
     Ok(entries)
 }
 
-/// The approvals that the approval of a Candidate can build on. A picture
-/// replaced since the Project was opened leaves out its Asset and what was made
-/// from it, as the next opening would. A Revision record that is gone,
-/// unreadable or names another identity stops every approval.
-pub(crate) fn usable_approvals(
-    project: &OwnedProject,
-    candidate_id: Uuid,
-) -> Result<Vec<GenerationRecordEntry>, ProjectError> {
+/// The approvals of an open Project that can be used now, and the damage since
+/// it was opened. A picture replaced meanwhile leaves out its Asset and what
+/// was made from it, as the next opening would. A Revision record that is gone,
+/// unreadable or names another identity makes all of them unusable.
+pub(crate) struct UsableApprovals {
+    pub(crate) entries: Vec<GenerationRecordEntry>,
+    pub(crate) damaged: Vec<DamagedRecord>,
+}
+
+pub(crate) fn usable_approvals(project: &OwnedProject) -> Result<UsableApprovals, ProjectError> {
     let folder = &project.project.folder;
     let known = &project.known_approvals;
     if let Ok(entries) = known.read(folder, &project.cancellation) {
-        return Ok(entries);
+        return Ok(UsableApprovals {
+            entries,
+            damaged: vec![],
+        });
     }
     let recovery = project_files::recover(folder, &project.discarded(), &project.cancellation)?;
     if recovery.damaged.iter().any(|record| {
-        record.result_id == Some(candidate_id)
-            || (record.kind == DamagedRecordKind::Revision
-                && record.reason == DamageReason::InvalidRecord)
+        record.kind == DamagedRecordKind::Revision && record.reason == DamageReason::InvalidRecord
     }) {
         return Err(ProjectError::RecordInvalid);
     }
@@ -146,9 +150,12 @@ pub(crate) fn usable_approvals(
     tracing::warn!(
         project_id = %project.project.id,
         damaged_revisions = recovery.damaged_revisions.len(),
-        "Approval leaves out Assets damaged since the Project was opened"
+        "Assets damaged since the Project was opened are left out"
     );
-    Ok(entries)
+    Ok(UsableApprovals {
+        entries,
+        damaged: recovery.damaged,
+    })
 }
 
 /// Session evidence detects disappearance of a whole previously observed

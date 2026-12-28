@@ -256,6 +256,8 @@ async function rebuildFromDelivery(s: Session) {
   await expect(
     s.page.getByText("R2 is approved", { exact: true })
   ).toBeVisible();
+  // The replaced picture must not make the whole project look broken.
+  await expect(s.page.getByText("Writable", { exact: true })).toBeVisible();
   await s.capture("approved-r2");
 }
 

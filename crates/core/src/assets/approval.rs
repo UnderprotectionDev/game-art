@@ -1,11 +1,11 @@
-use super::{ResultMetadata, lifecycle::usable_approvals};
+use super::{ResultMetadata, usable_approvals};
 use crate::{
     ActionId,
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
     generation::RevisionReference,
     jobs::Preparation,
     library::normalize_tags,
-    projects::{GenerationRecordEntry, OwnedProject, ProjectError, Projects},
+    projects::{DamagedRecord, GenerationRecordEntry, OwnedProject, ProjectError, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -338,8 +338,7 @@ impl ApprovalOperation {
         }
         // Validate the whole lifecycle before any approval (including a
         // new Asset or idempotent retry) can succeed.
-        let entries = usable_approvals(&self.project, self.input.result_id)
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+        let entries = approvals_for(&self.project, self.input.result_id)?;
         if parent.as_ref().is_some_and(|parent| {
             !entries
                 .iter()
@@ -394,6 +393,21 @@ impl From<ApprovalError> for ApprovalCommitError {
     }
 }
 
+/// The approvals that the approval of a Candidate can build on.
+fn approvals_for(
+    project: &OwnedProject,
+    candidate_id: Uuid,
+) -> Result<Vec<GenerationRecordEntry>, ApprovalError> {
+    usable_approvals(project)
+        .ok()
+        .filter(|usable| {
+            let damaged = |record: &DamagedRecord| record.result_id == Some(candidate_id);
+            !usable.damaged.iter().any(damaged)
+        })
+        .map(|usable| usable.entries)
+        .ok_or(ApprovalError::ArtifactUnavailable)
+}
+
 /// Approve content that its own feature has checked. The single directory
 /// rename publishes the picture and the approval together, so a retry after a
 /// crash finds either nothing or the whole Revision.
@@ -413,8 +427,7 @@ pub(crate) fn commit_approval(
         .map_err(|_| ApprovalError::WriteFailed)?;
     let folder = &project.project.folder;
     let records = project_files::RecordLookup::disk(folder);
-    let entries =
-        usable_approvals(project, candidate_id).map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    let entries = approvals_for(project, candidate_id)?;
     let content =
         content(&records, &project.cancellation).map_err(|_| ApprovalError::ArtifactUnavailable)?;
     commit_content(

@@ -11,10 +11,9 @@ import type {
   SetCheck,
   TextureReviewModel,
   TileAtlas,
-  TileFact,
-  TileLayout,
   TilesetDraft,
 } from "../../tilesets/ui/tileset-models";
+import { platformSets } from "../../tilesets/ui/tileset-tiles";
 import extraStrip from "../images/tilesets/extra-strip.png?inline";
 import grassBright from "../images/tilesets/grass-bright.png?inline";
 import grassCalm from "../images/tilesets/grass-calm.png?inline";
@@ -24,111 +23,6 @@ import grassSource from "../images/tilesets/grass-source.png?inline";
 import platformTiles from "../images/tilesets/platform-tiles.png?inline";
 import repeatBefore from "../images/tilesets/repeat-before.png?inline";
 import stoneSnow from "../images/tilesets/stone-snow-map.png?inline";
-
-const ground = (rows: string[]): TileLayout =>
-  rows.map((row) =>
-    row.split(" ").map((cell) => (cell === "0" ? null : Number(cell)))
-  );
-
-const sample23 = ground([
-  "0 0 0 1 2 0 1 3 3 3 3 2",
-  "0 0 0 4 5 6 7 8 9 10 11 12",
-  "1 3 3 13 0 14 15 0 14 10 15 0",
-  "16 8 8 17 3 18 19 20 21 8 22 0",
-  "0 0 0 16 8 8 8 12 0 0 23 2",
-  "0 0 0 0 0 0 0 0 0 0 16 12",
-]);
-const shuffled23 = ground([
-  "0 1 2 0 0 0 0 0 0 1 2 0",
-  "1 7 5 6 3 3 3 3 20 21 17 2",
-  "16 22 0 14 11 8 9 10 15 0 4 12",
-  "0 23 3 18 15 0 14 10 19 3 13 0",
-  "0 14 10 10 19 3 18 10 11 8 17 2",
-  "0 16 8 8 8 8 8 8 12 0 16 12",
-]);
-const sample47 = ground([
-  "29 31 35 27 0 24 0 0 0 0 24 0 1 2 0 29 31 27 0 25 0 0 26 27",
-  "28 0 32 0 24 0 0 0 0 0 0 0 14 46 31 34 0 0 26 39 27 0 0 0",
-  "0 0 23 2 0 0 0 26 30 0 25 0 14 15 0 0 0 24 0 32 0 0 1 2",
-  "24 0 16 12 0 26 27 0 23 3 41 31 45 19 20 27 0 0 29 34 0 1 7 12",
-  "0 0 0 0 24 0 0 1 18 10 15 0 14 10 15 0 25 0 32 0 29 21 12 0",
-  "25 0 0 0 0 24 0 14 10 11 5 31 21 8 43 31 40 3 44 20 34 0 0 24",
-  "23 2 0 24 0 0 1 7 8 12 0 0 0 0 28 0 16 47 8 22 0 25 0 0",
-  "16 22 0 0 25 0 4 12 0 0 0 25 0 0 0 0 0 32 0 23 20 34 0 25",
-  "0 33 30 0 33 31 34 0 29 27 0 33 6 2 0 25 0 36 31 21 22 0 1 13",
-  "25 0 32 0 0 0 0 26 37 0 0 0 16 17 3 44 3 13 0 0 36 31 42 12",
-  "33 31 39 27 0 24 0 0 28 0 0 24 0 16 8 8 9 15 0 26 37 0 32 0",
-  "0 0 28 0 0 0 24 0 0 24 0 0 24 0 0 0 16 5 27 0 33 31 38 27",
-]);
-const shuffled47 = ground([
-  "0 26 31 30 0 25 0 24 0 26 35 31 6 3 2 0 24 0 0 0 0 24 0 0",
-  "0 0 0 36 31 39 27 0 0 0 28 0 14 10 46 27 0 1 3 2 0 0 0 25",
-  "25 0 0 32 0 28 0 29 27 0 0 0 14 10 15 0 26 42 8 22 0 0 26 37",
-  "23 3 3 44 2 0 0 32 0 25 0 0 14 11 5 30 0 28 0 28 0 25 0 28",
-  "16 47 8 47 12 0 0 36 31 40 3 3 18 15 0 23 2 0 0 0 1 41 27 0",
-  "0 28 0 32 0 24 0 32 0 16 8 8 8 43 31 45 15 0 1 3 7 12 0 25",
-  "24 0 0 36 27 0 29 34 0 0 0 0 0 28 0 14 15 0 16 9 15 0 0 28",
-  "0 0 1 13 0 26 37 0 0 0 0 26 30 0 26 21 22 0 0 14 19 3 2 0",
-  "0 0 16 17 2 0 36 31 31 31 27 0 33 30 0 0 28 0 0 16 8 8 22 0",
-  "26 30 0 4 12 0 32 0 0 0 0 0 0 32 0 24 0 26 30 0 0 0 32 0",
-  "0 23 20 34 0 1 13 0 0 0 29 31 31 37 0 0 24 0 28 0 26 35 38 27",
-  "0 16 12 0 0 16 5 31 27 0 28 0 0 28 0 24 0 0 0 24 0 28 0 0",
-]);
-
-// Tile 1 first.
-const descriptions = [
-  "Open on the top and left, ground on the other two sides",
-  "Open on the top and right, ground on the other two sides",
-  "Open on the top, ground on the other three sides",
-  "Open on the left, ground on the other three sides, open at the lower right corner",
-  "Open on the bottom, ground on the other three sides, open at the upper right corner",
-  "Open on the top, ground on the other three sides, open at the lower left corner",
-  "Ground on every side, open at the lower right and upper left corners",
-  "Open on the bottom, ground on the other three sides",
-  "Ground on every side, open at the lower left corner",
-  "Solid ground",
-  "Ground on every side, open at the lower right corner",
-  "Open on the right and bottom, ground on the other two sides",
-  "Open on the right, ground on the other three sides, open at the upper left corner",
-  "Open on the left, ground on the other three sides",
-  "Open on the right, ground on the other three sides",
-  "Open on the bottom and left, ground on the other two sides",
-  "Ground on every side, open at the upper right and lower left corners",
-  "Ground on every side, open at the upper left corner",
-  "Ground on every side, open at the upper right corner",
-  "Open on the top, ground on the other three sides, open at the lower right corner",
-  "Open on the bottom, ground on the other three sides, open at the upper left corner",
-  "Open on the right, ground on the other three sides, open at the lower left corner",
-  "Open on the left, ground on the other three sides, open at the upper right corner",
-  "Open on every side",
-  "Open on the top, right and left, ground on the bottom",
-  "Open on the top, bottom and left, ground on the right",
-  "Open on the top, right and bottom, ground on the left",
-  "Open on the right, bottom and left, ground on the top",
-  "Open on the top and left, ground on the other two sides, open at the lower right corner",
-  "Open on the top and right, ground on the other two sides, open at the lower left corner",
-  "Open on the top and bottom, ground on the other two sides",
-  "Open on the right and left, ground on the other two sides",
-  "Open on the bottom and left, ground on the other two sides, open at the upper right corner",
-  "Open on the right and bottom, ground on the other two sides, open at the upper left corner",
-  "Open on the top, ground on the other three sides, open at the lower right and lower left corners",
-  "Open on the left, ground on the other three sides, open at the upper right and lower right corners",
-  "Open on the right, ground on the other three sides, open at the lower left and upper left corners",
-  "Open on the bottom, ground on the other three sides, open at the upper right and upper left corners",
-  "Ground on every side, open at the upper right, lower right, lower left and upper left corners",
-  "Ground on every side, open at the upper right, lower left and upper left corners",
-  "Ground on every side, open at the upper right, lower right and upper left corners",
-  "Ground on every side, open at the lower right, lower left and upper left corners",
-  "Ground on every side, open at the upper right, lower right and lower left corners",
-  "Ground on every side, open at the upper right and upper left corners",
-  "Ground on every side, open at the lower left and upper left corners",
-  "Ground on every side, open at the upper right and lower right corners",
-  "Ground on every side, open at the lower right and lower left corners",
-];
-const facts: TileFact[] = descriptions.map((description, index) => ({
-  number: index + 1,
-  description,
-}));
 
 export const atlas23: TileAtlas = {
   src: platformTiles,
@@ -149,15 +43,11 @@ export const atlas47: TileAtlas = {
 
 export const hills: PlatformSet = {
   name: "Forest hills",
-  tiles: facts.slice(0, 23),
-  sample: sample23,
-  shuffled: shuffled23,
+  ...platformSets[23],
 };
 export const thinHills: PlatformSet = {
   name: "Forest hills",
-  tiles: facts,
-  sample: sample47,
-  shuffled: shuffled47,
+  ...platformSets[47],
 };
 
 const joins = 144;
@@ -184,15 +74,14 @@ export const missing: SetCheck = {
 export const filled: SetCheck = {
   state: "filled",
   joins,
-  tile: 14,
-  origin: "Top half from tile 16, bottom half from tile 1",
-  from: "C-404",
+  tiles: [
+    { tile: 14, origin: "Top half from tile 16, bottom half from tile 1" },
+  ],
 };
 const extraPicture = { width: 384, height: 424 };
 export const extended: SetCheck = {
   state: "extended",
   joins,
-  from: "C-401",
   top: 3,
   solid: 3,
   before: { ...extraPicture, src: repeatBefore },
@@ -216,7 +105,8 @@ export const platformCandidate = (
   label: string,
   cover: number,
   check: SetCheck = passes,
-  atlas: TileAtlas = atlas23
+  atlas: TileAtlas = atlas23,
+  made?: PlatformCandidate["made"]
 ): PlatformCandidate => ({
   state: "ready",
   slot,
@@ -225,6 +115,7 @@ export const platformCandidate = (
   atlas,
   cover,
   check,
+  made,
 });
 
 const grass = (src: string): Picture => ({ src, width: 64, height: 64 });
@@ -249,9 +140,7 @@ export const grassReview: TextureReviewModel = {
     label,
     source: grass(grassSource),
     prepared: grass(src),
-    current: true,
     seams,
-    landmark: "the flowers",
   })),
 };
 

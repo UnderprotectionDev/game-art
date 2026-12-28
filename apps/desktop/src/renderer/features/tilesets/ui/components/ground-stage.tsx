@@ -21,7 +21,7 @@ const groundCell = 64;
 
 export interface GroundMarks {
   missing?: readonly number[];
-  filled?: number;
+  filled?: readonly number[];
   breaks?: readonly JoinBreak[];
 }
 
@@ -32,7 +32,7 @@ function markTone(tile: number, { missing, filled }: GroundMarks) {
   if (missing?.includes(tile) === true) {
     return "missing";
   }
-  return tile === filled ? "filled" : undefined;
+  return filled?.includes(tile) === true ? "filled" : undefined;
 }
 
 const noMarks: GroundMarks = {};

@@ -4,7 +4,12 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import type { ReactNode } from "react";
 
-import type { OpenSlot } from "../tileset-models";
+import type {
+  OpenSlot,
+  ProgressSlot,
+  UnreadCandidate,
+} from "../tileset-models";
+import { TilesetsButton } from "./controls";
 import type { Tone } from "./controls";
 
 export interface CandidateCard {
@@ -17,16 +22,22 @@ export interface CandidateCard {
 }
 
 const openStatus = {
+  ready: { text: "Ready to review", tone: "review" },
   drawing: { text: "Drawing", tone: "info" },
   waiting: { text: "Waiting", tone: "muted" },
   failed: { text: "Failed", tone: "danger" },
   stopped: { text: "Stopped", tone: "muted" },
+  checking: { text: "Checking", tone: "muted" },
+  unreadable: { text: "Can't be cut into tiles", tone: "danger" },
+  unavailable: { text: "Can't be shown", tone: "danger" },
 } as const;
 
-export const openSlotStatus = ({ state }: OpenSlot) => openStatus[state];
+export const openSlotStatus = ({ state }: ProgressSlot) => openStatus[state];
 
-export const openCard = (slot: OpenSlot): CandidateCard => ({
+/** A card without a picture. An unread candidate can still be opened. */
+export const openCard = (slot: OpenSlot | UnreadCandidate): CandidateCard => ({
   slot: slot.slot,
+  ...("id" in slot && { id: slot.id, label: slot.label }),
   status: openSlotStatus(slot),
 });
 
@@ -36,18 +47,27 @@ export function CandidateStrip({
   hint,
   selectedId,
   onSelect,
+  onProgress,
 }: {
   kind: "platform" | "texture";
   cards: readonly CandidateCard[];
   hint: string;
   selectedId: string;
   onSelect: (id: string) => void;
+  /** Back to the requests, for the slots that have no candidate. */
+  onProgress?: () => void;
 }) {
+  const unmade = cards.some(({ id }) => id === undefined);
   return (
     <section className="tilesets-candidates" aria-label="Candidates">
       <header>
         <h3>Candidates</h3>
         <p>{hint}</p>
+        {unmade && onProgress && (
+          <TilesetsButton size="small" onClick={onProgress}>
+            Show requests
+          </TilesetsButton>
+        )}
       </header>
       <ToggleGroup
         aria-label="Candidate"

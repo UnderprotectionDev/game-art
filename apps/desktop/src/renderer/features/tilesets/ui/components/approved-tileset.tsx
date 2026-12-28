@@ -11,18 +11,14 @@ import type {
   PictureCrop,
 } from "../tileset-models";
 import { sizeText } from "../tileset-text";
+import { approvedButton, ApprovedFooter, WhereItIs } from "./approved-parts";
+import type { ApprovedAction } from "./approved-parts";
 import { ReviewHeader, StageSegments, TilesetsButton } from "./controls";
 import { nextSelection, SampleGround, TileDock } from "./ground-stage";
-import {
-  Inspector,
-  InspectorFooter,
-  InspectorSection,
-} from "./inspector-parts";
+import { Inspector, InspectorSection } from "./inspector-parts";
 import { groundCoverage, groundTabs } from "./platform-review";
-import { SetChecks } from "./set-inspector";
+import { setTotal, SetChecks } from "./set-inspector";
 import { PictureView } from "./tile-art";
-
-export type ApprovedAction = "thin" | "extra" | "send" | "edit";
 
 const additions: Record<
   ApprovedModel["additions"][number],
@@ -64,17 +60,7 @@ export function ApprovedTileset({
   });
   const layout = model[ground];
   const { atlas, tiles } = model;
-  const act = (action: ApprovedAction, label: string) => ({
-    label,
-    pending: status.pending === action,
-    disabledReason:
-      status.pending !== undefined && status.pending !== action
-        ? "Wait for the current step to finish."
-        : undefined,
-    handleClick: () => {
-      onAction(action);
-    },
-  });
+  const total = setTotal(model.check, tiles.length);
   return (
     <div className="tilesets-review-screen">
       <section className="tilesets-review" aria-label={model.name}>
@@ -110,29 +96,17 @@ export function ApprovedTileset({
             />
           </div>
         </div>
-        <dl className="tilesets-where">
-          <div>
-            <dt>In your project</dt>
-            <dd>
-              {model.file} · {tiles.length} tiles, {sizeText(atlas.tile)}
-            </dd>
-          </div>
-          <div>
-            <dt>In Godot</dt>
-            <dd>{model.godotProject ?? "Not sent yet"}</dd>
-          </div>
-        </dl>
+        <WhereItIs
+          facts={model}
+          what={`${total} tiles, ${sizeText(atlas.tile)}`}
+        />
       </section>
       <Inspector
         title="Approved set"
         note={`${model.revision} · from ${model.from}`}
       >
         <div className="tilesets-inspector-body">
-          <SetChecks
-            check={{ state: "complete", joins: model.joins }}
-            atlas={atlas}
-            tiles={tiles.length}
-          />
+          <SetChecks check={model.check} atlas={atlas} tiles={tiles.length} />
           {model.additions.length > 0 && (
             <InspectorSection
               title="Add to this set"
@@ -145,7 +119,7 @@ export function ApprovedTileset({
               <ul>
                 {model.additions.map((id) => {
                   const { name, note, art } = additions[id];
-                  const add = act(id, "Add");
+                  const add = approvedButton(status, onAction, id, "Add");
                   return (
                     <li key={id}>
                       <PictureView picture={art} width={72} height={54} />
@@ -169,12 +143,7 @@ export function ApprovedTileset({
             </InspectorSection>
           )}
         </div>
-        <InspectorFooter
-          primary={act("send", "Send to Godot")}
-          secondary={act("edit", "Open in Editor")}
-          error={status.error}
-          note="You choose the Godot project before anything is written."
-        />
+        <ApprovedFooter facts={model} status={status} onAction={onAction} />
       </Inspector>
     </div>
   );

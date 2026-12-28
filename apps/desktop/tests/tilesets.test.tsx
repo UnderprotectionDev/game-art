@@ -152,7 +152,7 @@ describe("tilesets area", () => {
       await user.type(size, "300");
       expect(size.getAttribute("aria-invalid")).toBe("true");
       expect(descriptionOf(generate())).toBe(
-        "Enter a tile size from 1 to 128."
+        "Enter a tile size from 16 to 128."
       );
       await user.clear(size);
       await user.type(size, "48");
@@ -274,10 +274,22 @@ describe("tilesets area", () => {
   };
 
   type Review = ComponentProps<typeof PlatformReview>;
+  const reviewSlots: Review["model"]["slots"] = [
+    candidate("S1", "C-1"),
+    candidate("S2", "C-2", breaks),
+    candidate("S3", "C-3", gap),
+    { slot: "S4", state: "failed", reason: "No picture." },
+  ];
   function Platform({
     selected = "C-1",
+    slots = reviewSlots,
+    replacement,
     ...props
-  }: { selected?: string } & Pick<Partial<Review>, "status" | "onAction">) {
+  }: {
+    selected?: string;
+    slots?: Review["model"]["slots"];
+    replacement?: Review["model"]["replacement"];
+  } & Pick<Partial<Review>, "status" | "onAction" | "onProgress">) {
     const [view, setView] = useState<PlatformReviewView>({
       mode: "single",
       ground: "sample",
@@ -298,12 +310,8 @@ describe("tilesets area", () => {
             [null, null, null, 2],
           ],
           shuffled: [[1, 2]],
-          slots: [
-            candidate("S1", "C-1"),
-            candidate("S2", "C-2", breaks),
-            candidate("S3", "C-3", gap),
-            { slot: "S4", state: "failed", reason: "No picture." },
-          ],
+          slots,
+          replacement,
           selectedId,
         }}
         view={view}
@@ -366,6 +374,82 @@ describe("tilesets area", () => {
       );
     });
 
+    it("asks for a new candidate when no other tile holds a missing one", () => {
+      render(
+        <Platform
+          selected="C-3"
+          slots={[
+            candidate("S1", "C-3", {
+              state: "missing",
+              missing: [
+                { tile: 1, reason: "Half of tile 2.", fillable: true },
+                { tile: 2, reason: "Nobody has it.", fillable: false },
+              ],
+            }),
+          ]}
+        />
+      );
+      expect(screen.queryByRole("button", { name: /^Fill/u })).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Make this candidate again" })
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/No other tile holds the parts of tile 2/u)
+      ).toBeTruthy();
+    });
+
+    it("names the sides that are blocked and approves them as they are", () => {
+      render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "breaks",
+              joins: 4,
+              breaks: [],
+              blockedSides: [1, 2],
+            }),
+          ]}
+          replacement={{ current: "R1", next: "R2" }}
+        />
+      );
+      expect(screen.getByText("2 blocked")).toBeTruthy();
+      expect(screen.getByText("4 of 4")).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Approve C-1 as it is" })
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          "Replaces R1 as R2. Saves all 2 tiles as one set, with the 2 tiles with art on an open side."
+        )
+      ).toBeTruthy();
+    });
+
+    it("offers a new request for a picture that can't be cut", async () => {
+      const user = userEvent.setup();
+      const onAction = vi.fn<Review["onAction"]>();
+      render(
+        <Platform
+          slots={[
+            { slot: "S1", state: "unreadable", id: "C-9", label: "C-9" },
+            candidate("S2", "C-1"),
+          ]}
+          selected="C-9"
+          onAction={onAction}
+        />
+      );
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Can't be cut into tiles"
+      );
+      expect(screen.queryByRole("button", { name: /^Approve/u })).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Make this candidate again" })
+      );
+      expect(onAction).toHaveBeenCalledWith(
+        "remake",
+        expect.objectContaining({ id: "C-9" })
+      );
+    });
+
     it("lists the joins that break and jumps to their tile", async () => {
       const user = userEvent.setup();
       render(<Platform selected="C-2" />);
@@ -404,7 +488,13 @@ describe("tilesets area", () => {
   });
 
   const picture = { src: "data:,", width: 64, height: 64 };
-  function Texture({ current = true }: { current?: boolean }) {
+  function Texture({
+    leftover = 0,
+    onAction = vi.fn<ComponentProps<typeof TextureReview>["onAction"]>(),
+  }: {
+    leftover?: number;
+    onAction?: ComponentProps<typeof TextureReview>["onAction"];
+  }) {
     const [view, setView] = useState<TextureReviewView>({
       mode: "single",
       layout: "three",
@@ -417,8 +507,7 @@ describe("tilesets area", () => {
       label: "C-1",
       source: picture,
       prepared: picture,
-      current,
-      seams: { leftToRight: { source: 64, prepared: 0 } },
+      seams: { leftToRight: { source: 64, prepared: leftover } },
     };
     return (
       <TextureReview
@@ -432,7 +521,7 @@ describe("tilesets area", () => {
         view={view}
         onView={setView}
         onSelect={vi.fn<(id: string) => void>()}
-        onAction={vi.fn<ComponentProps<typeof TextureReview>["onAction"]>()}
+        onAction={onAction}
       />
     );
   }
@@ -452,13 +541,24 @@ describe("tilesets area", () => {
       expect(screen.queryByText("Top to bottom")).toBeNull();
     });
 
-    it("keeps an outdated prepared tile from being approved", () => {
-      render(<Texture current={false} />);
-      const approve = screen.getByRole("button", {
-        name: "Approve prepared C-1",
-      });
-      expect(approve.getAttribute("aria-disabled")).toBe("true");
-      expect(descriptionOf(approve)).toMatch(/Prepare it again/u);
+    it("approves a tile that still shows a line only as it is", async () => {
+      const user = userEvent.setup();
+      const onAction =
+        vi.fn<ComponentProps<typeof TextureReview>["onAction"]>();
+      render(<Texture leftover={12} onAction={onAction} />);
+      expect(
+        screen.queryByRole("button", { name: "Approve prepared C-1" })
+      ).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Approve C-1 as it is" })
+      );
+      expect(onAction).toHaveBeenCalledWith(
+        "approve",
+        expect.objectContaining({ id: "C-1" })
+      );
+      expect(
+        screen.getByText(/with the 12 pixels that still jump/u)
+      ).toBeTruthy();
     });
   });
 

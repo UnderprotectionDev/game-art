@@ -925,6 +925,29 @@
   gap: 6px;
 }
 
+.tilesets-extra figure > .tilesets-ground {
+  display: block;
+}
+.tilesets-unread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+}
+.tilesets-unread strong {
+  color: var(--color-workbench-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.tilesets-unread p {
+  max-width: 44ch;
+}
+
 /* Texture stage */
 .tilesets-stage[data-kind="texture"] > header > div:last-child {
   display: flex;
@@ -1101,6 +1124,10 @@
 .tilesets-candidates h3 {
   font-size: 15px;
   line-height: 21px;
+}
+.tilesets-candidates > header > .tilesets-button {
+  align-self: center;
+  margin-left: auto;
 }
 .tilesets-candidates > header > p {
   font: 12px/17px var(--font-mono);
@@ -1318,6 +1345,11 @@
 }
 .tilesets-breaks > ul {
   margin-inline: -6px;
+}
+.tilesets-made {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
 }
 .tilesets-extra-note {
   gap: 6px;

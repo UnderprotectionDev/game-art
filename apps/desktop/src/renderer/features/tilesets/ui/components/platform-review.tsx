@@ -2,14 +2,16 @@ import { brokenPlaces, placesOf } from "../tile-layout";
 import { idleStatus } from "../tileset-models";
 import type {
   ActionStatus,
+  GroundPicture,
   GroundTab,
   PlatformCandidate,
   PlatformReviewModel,
   PlatformReviewView,
   SetCheck,
   TileLayout,
+  UnreadCandidate,
 } from "../tileset-models";
-import { counted } from "../tileset-text";
+import { counted, tilesText } from "../tileset-text";
 import { CandidateStrip, openCard } from "./candidate-strip";
 import type { CandidateCard } from "./candidate-strip";
 import { ReviewHeader, reviewModes, StageSegments } from "./controls";
@@ -18,7 +20,8 @@ import { nextSelection, SampleGround, TileDock } from "./ground-stage";
 import type { GroundMarks } from "./ground-stage";
 import { SetInspector, setCheckStatus } from "./set-inspector";
 import type { SetAction } from "./set-inspector";
-import { PictureView, TileView } from "./tile-art";
+import { GroundView, PictureView, TileView } from "./tile-art";
+import { UnreadInspector, UnreadStage } from "./unread-candidate";
 
 export const groundTabs = [
   ["sample", "Sample ground"],
@@ -49,12 +52,23 @@ function groundStatus(
     };
   }
   if (check.state === "filled") {
+    const filled = check.tiles.map(({ tile }) => tile);
+    const name =
+      filled.length === 1
+        ? `Tile ${filled[0]}`
+        : counted(filled.length, "tile");
     return {
-      text: `Tile ${check.tile} filled in ${counted(placeCount(layout, [check.tile]), "place")}`,
+      text: `${name} filled in ${counted(placeCount(layout, filled), "place")}`,
       tone: "success",
     };
   }
   if (check.state === "breaks") {
+    if (check.breaks.length === 0) {
+      return {
+        text: `Art touches an open side of ${tilesText(check.blockedSides ?? [])}`,
+        tone: "warning",
+      };
+    }
     const { length } = brokenPlaces(layout, check.breaks);
     return {
       text:
@@ -74,7 +88,7 @@ function marksOf(check: SetCheck): GroundMarks {
       return { missing: check.missing.map(({ tile }) => tile) };
     }
     case "filled": {
-      return { filled: check.tile };
+      return { filled: check.tiles.map(({ tile }) => tile) };
     }
     case "breaks": {
       return { breaks: check.breaks };
@@ -83,6 +97,17 @@ function marksOf(check: SetCheck): GroundMarks {
       return {};
     }
   }
+}
+
+/** Tiles of a drawn repetition ground are shown at this width. */
+const repetitionCell = 64;
+
+function Repetition({ picture }: { picture: GroundPicture }) {
+  return "src" in picture ? (
+    <PictureView picture={picture} />
+  ) : (
+    <GroundView {...picture} cell={repetitionCell} />
+  );
 }
 
 function ExtraTilesStage({
@@ -112,7 +137,7 @@ function ExtraTilesStage({
       <div className="tilesets-extra-panes">
         {panes.map(({ id, title, note, picture }) => (
           <figure key={id}>
-            <PictureView picture={picture} />
+            <Repetition picture={picture} />
             <figcaption>
               <strong>{title}</strong> {note}
             </figcaption>
@@ -312,6 +337,7 @@ export function PlatformReview({
   onView,
   onSelect,
   onAction,
+  onProgress,
 }: {
   model: PlatformReviewModel;
   view: PlatformReviewView;
@@ -319,15 +345,45 @@ export function PlatformReview({
   onView: (view: PlatformReviewView) => void;
   /** Another candidate was picked. */
   onSelect: (id: string) => void;
-  onAction: (action: SetAction, candidate: PlatformCandidate) => void;
+  onAction: (
+    action: SetAction,
+    candidate: PlatformCandidate | UnreadCandidate
+  ) => void;
+  onProgress?: () => void;
 }) {
-  const candidates = model.slots.filter((slot) => slot.state === "ready");
+  const present = model.slots.filter((slot) => "id" in slot);
+  const candidates = present.filter((slot) => slot.state === "ready");
   const candidate =
-    candidates.find(({ id }) => id === model.selectedId) ?? candidates[0];
+    present.find(({ id }) => id === model.selectedId) ?? present[0];
   if (candidate === undefined) {
     return null;
   }
   const layout = model[view.ground];
+  const compare = view.mode === "compare" && candidates.length > 0;
+  let stage = (
+    <CompareStage
+      model={{ ...model, selectedId: candidate.id }}
+      candidates={candidates}
+      layout={layout}
+      view={view}
+      onView={onView}
+      onSelect={onSelect}
+    />
+  );
+  if (!compare) {
+    stage =
+      candidate.state === "ready" ? (
+        <SingleStage
+          model={model}
+          candidate={candidate}
+          layout={layout}
+          view={view}
+          onView={onView}
+        />
+      ) : (
+        <UnreadStage candidate={candidate} kind="platform" />
+      );
+  }
   const cards = model.slots.map((slot): CandidateCard =>
     slot.state === "ready"
       ? {
@@ -345,11 +401,9 @@ export function PlatformReview({
     <div className="tilesets-review-screen">
       <section className="tilesets-review" aria-label={`Review ${model.name}`}>
         <ReviewHeader
-          trail={`Tilesets › ${model.name} · ${candidates.length} of ${model.slots.length} candidates ready`}
+          trail={`Tilesets › ${model.name} · ${present.length} of ${model.slots.length} candidates ready`}
           title={
-            view.mode === "compare"
-              ? `Compare ${model.name}`
-              : `Review ${candidate.label}`
+            compare ? `Compare ${model.name}` : `Review ${candidate.label}`
           }
         >
           <StageSegments
@@ -362,45 +416,45 @@ export function PlatformReview({
             }}
           />
         </ReviewHeader>
-        {view.mode === "compare" ? (
-          <CompareStage
-            model={{ ...model, selectedId: candidate.id }}
-            candidates={candidates}
-            layout={layout}
-            view={view}
-            onView={onView}
-            onSelect={onSelect}
-          />
-        ) : (
-          <SingleStage
-            model={model}
-            candidate={candidate}
-            layout={layout}
-            view={view}
-            onView={onView}
-          />
-        )}
+        {stage}
         <CandidateStrip
           kind="platform"
           cards={cards}
           hint="Incomplete sets can't be approved"
           selectedId={candidate.id}
           onSelect={onSelect}
+          onProgress={onProgress}
         />
       </section>
-      <SetInspector
-        candidate={candidate}
-        tiles={model.tiles}
-        layout={layout}
-        selection={view.selection}
-        status={status}
-        onTile={(tile) => {
-          onView({ ...view, selection: { tile, place: 0 } });
-        }}
-        onAction={(action) => {
-          onAction(action, candidate);
-        }}
-      />
+      {candidate.state === "ready" ? (
+        <SetInspector
+          candidate={candidate}
+          replacement={model.replacement}
+          tiles={model.tiles}
+          layout={layout}
+          selection={view.selection}
+          status={status}
+          onTile={(tile) => {
+            onView({ ...view, selection: { tile, place: 0 } });
+          }}
+          onAction={(action) => {
+            onAction(action, candidate);
+          }}
+        />
+      ) : (
+        <UnreadInspector
+          candidate={candidate}
+          kind="Platform"
+          status={status}
+          onRemake={
+            model.replacement === undefined
+              ? () => {
+                  onAction("remake", candidate);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

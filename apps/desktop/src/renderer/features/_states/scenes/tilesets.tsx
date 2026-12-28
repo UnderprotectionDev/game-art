@@ -174,6 +174,14 @@ const slotsOf = (
   platformCandidate("S3", "C-403", 1, breaks),
   last,
 ];
+const extraHills = platformCandidate("S1", "C-406", 3, extended, atlas23, {
+  step: "extraTiles",
+  from: "C-401",
+});
+const filledHills = platformCandidate("S4", "C-405", 2, filled, atlas23, {
+  step: "fill",
+  from: "C-404",
+});
 const baseView: PlatformReviewView = {
   mode: "single",
   ground: "sample",
@@ -307,7 +315,7 @@ function ApprovedScreen() {
           from: "C-401",
           file: "forest-hills.png",
           atlas: atlas23,
-          joins: 144,
+          check: passes,
           additions: ["thin", "extra"],
         }}
         onAction={staticAction}
@@ -407,10 +415,7 @@ export const tilesetsScene: Scene = {
       paper,
       "extra-tiles",
       "Extra tiles",
-      <PlatformScreen
-        slots={slotsOf(platformCandidate("S1", "C-406", 3, extended))}
-        selected="C-406"
-      />,
+      <PlatformScreen slots={slotsOf(extraHills)} selected="C-406" />,
       { review: 8 }
     ),
     state(
@@ -425,7 +430,7 @@ export const tilesetsScene: Scene = {
       "missing-tile-filled",
       "Missing tile filled",
       <PlatformScreen
-        slots={slotsOf(undefined, platformCandidate("S4", "C-405", 2, filled))}
+        slots={slotsOf(undefined, filledHills)}
         selected="C-405"
       />,
       { review: 8 }
@@ -639,7 +644,7 @@ export const tilesetsScene: Scene = {
       "extra-after",
       "Extra tiles, after",
       <PlatformScreen
-        slots={slotsOf(platformCandidate("S1", "C-406", 3, extended))}
+        slots={slotsOf(extraHills)}
         selected="C-406"
         view={{ extra: "after" }}
       />
@@ -699,7 +704,6 @@ export const tilesetsScene: Scene = {
             slot.state === "ready"
               ? {
                   ...slot,
-                  landmark: undefined,
                   seams: { leftToRight: { source: 64, prepared: 0 } },
                 }
               : slot
@@ -718,7 +722,6 @@ export const tilesetsScene: Scene = {
             slot.state === "ready"
               ? {
                   ...slot,
-                  current: false,
                   prepared: slot.source,
                   seams: {
                     leftToRight: { source: 64, prepared: 12 },

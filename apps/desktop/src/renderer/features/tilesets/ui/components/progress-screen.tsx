@@ -40,6 +40,25 @@ function SlotPicture({ picture }: { picture: ProgressPicture }) {
   );
 }
 
+function RetryButton({
+  slot,
+}: {
+  slot: Extract<OpenSlot, { state: "failed" | "stopped" }>;
+}) {
+  return (
+    slot.onRetry && (
+      <TilesetsButton
+        size="small"
+        onClick={() => {
+          slot.onRetry?.();
+        }}
+      >
+        Try {slot.slot} again
+      </TilesetsButton>
+    )
+  );
+}
+
 function OpenSlotText({ slot }: { slot: OpenSlot }) {
   // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- The default is a stopped slot.
   switch (slot.state) {
@@ -47,11 +66,16 @@ function OpenSlotText({ slot }: { slot: OpenSlot }) {
       return (
         <>
           <strong>Being drawn now</strong>
-          <span>Started {slot.startedAt}</span>
+          {slot.startedAt !== undefined && (
+            <span>Started {slot.startedAt}</span>
+          )}
         </>
       );
     }
     case "waiting": {
+      if (slot.paused === true) {
+        return <p>Not sent. It waits until you continue.</p>;
+      }
       return (
         <p>
           {slot.after === undefined ? "Next up" : `Starts after ${slot.after}`}
@@ -63,21 +87,17 @@ function OpenSlotText({ slot }: { slot: OpenSlot }) {
         <>
           <strong>Nothing was made</strong>
           <p>{slot.reason}</p>
-          {slot.onRetry && (
-            <TilesetsButton
-              size="small"
-              onClick={() => {
-                slot.onRetry?.();
-              }}
-            >
-              Try {slot.slot} again
-            </TilesetsButton>
-          )}
+          <RetryButton slot={slot} />
         </>
       );
     }
     default: {
-      return <p>Stopped before it was drawn</p>;
+      return (
+        <>
+          <p>Stopped before it was drawn</p>
+          <RetryButton slot={slot} />
+        </>
+      );
     }
   }
 }
@@ -91,7 +111,8 @@ function SlotCard({
   selected: boolean;
   onSelect: (id: string) => void;
 }) {
-  if (slot.state === "ready") {
+  const status = openSlotStatus(slot);
+  if ("id" in slot) {
     return (
       <li>
         <button
@@ -104,19 +125,22 @@ function SlotCard({
           }}
         >
           <span>
-            <SlotPicture picture={slot.picture} />
+            {slot.state === "ready" ? (
+              <SlotPicture picture={slot.picture} />
+            ) : (
+              <strong>{status.text}</strong>
+            )}
           </span>
           <span>
             <span>
               {slot.slot} · {slot.label}
             </span>{" "}
-            <b data-tone="review">Ready to review</b>
+            <b data-tone={status.tone}>{status.text}</b>
           </span>
         </button>
       </li>
     );
   }
-  const status = openSlotStatus(slot);
   return (
     <li>
       <div className="tilesets-progress-card" data-state={slot.state}>
@@ -147,7 +171,7 @@ export function ProgressScreen({
   onReview: (id: string) => void;
   onStop: () => void;
 }) {
-  const ready = model.slots.filter((slot) => slot.state === "ready");
+  const ready = model.slots.filter((slot) => "id" in slot);
   const open = model.slots.filter(
     (slot) => slot.state === "drawing" || slot.state === "waiting"
   );
@@ -183,7 +207,7 @@ export function ProgressScreen({
             <SlotCard
               key={slot.slot}
               slot={slot}
-              selected={slot.state === "ready" && slot.id === chosen?.id}
+              selected={"id" in slot && slot.id === chosen?.id}
               onSelect={onSelect}
             />
           ))}

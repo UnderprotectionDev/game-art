@@ -45,9 +45,9 @@ function CurrentScreen({
   prepare,
 }: Pick<DeliveryState, "blocked" | "prepare">) {
   const { view, godot } = useDelivery();
-  /** The delivery whose check is being written down. */
-  const recording = useCreateStore<string | null>(null);
-  const recorded = useSelector(recording);
+  /** The delivery whose check form is open. */
+  const checking = useCreateStore<string | null>(null);
+  const checkingId = useSelector(checking);
   /** The stopped delivery the user has read about. */
   const reading = useCreateStore<string | null>(null);
   const read = useSelector(reading);
@@ -85,13 +85,13 @@ function CurrentScreen({
   if (delivery.content.revision.revisionId !== revisionId) {
     return prepare;
   }
-  const record = (deliveryId: string | null) => () => {
-    recording.setState(() => deliveryId);
+  const openCheck = (deliveryId: string | null) => () => {
+    checking.setState(() => deliveryId);
   };
-  if (recorded === delivery.deliveryId) {
-    return <CheckForm delivery={delivery} onDone={record(null)} />;
+  if (checkingId === delivery.deliveryId) {
+    return <CheckForm delivery={delivery} onDone={openCheck(null)} />;
   }
-  const onCheck = record(delivery.deliveryId);
+  const onCheck = openCheck(delivery.deliveryId);
   return delivery.check === null ? (
     <Receipt {...{ delivery, onCheck }} />
   ) : (

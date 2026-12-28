@@ -42,7 +42,7 @@ export interface BrokenSpot extends Spot {
 const tileCount = 32;
 const everyTile = Array.from({ length: tileCount }, (_, index) => index + 1);
 /** A tile without its second centre: 0 to 15. */
-export const shapeOf = (tile: number) => (tile - 1) % secondForm;
+const shapeOf = (tile: number) => (tile - 1) % secondForm;
 const covers = (tile: number, bit: number) =>
   Math.floor(shapeOf(tile) / bit) % 2 === 1;
 

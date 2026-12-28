@@ -680,6 +680,7 @@ span.terrain-thumb:not(.tilesets-picture) {
 }
 .terrain-section > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
 }

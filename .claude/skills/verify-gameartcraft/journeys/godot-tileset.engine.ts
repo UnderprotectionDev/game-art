@@ -5,7 +5,6 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
-  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -41,7 +40,8 @@ const report = z.object({
       terrainSet: z.int(),
     })
   ),
-  uid: z.string().startsWith("uid://"),
+  /** Null until Godot itself has saved the TileSet once. */
+  uid: z.string().startsWith("uid://").nullable(),
 });
 const image = z.object({
   pixels: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -61,7 +61,7 @@ interface Project {
   godot: string;
 }
 
-interface Stroke {
+export interface Stroke {
   /** Inclusive corners of the area covered by a serpentine brush stroke. */
   from: Point;
   to: Point;
@@ -77,7 +77,7 @@ interface PaintPlan {
 }
 
 const snapshot = z.object({ check: report, render: image });
-type Snapshot = z.infer<typeof snapshot>;
+export type Snapshot = z.infer<typeof snapshot>;
 
 export function openFixture(dir: string, godot: string): Project {
   mkdirSync(dirname(resolve(dir)), { recursive: true });
@@ -219,128 +219,4 @@ export function compare(before: Snapshot, after: Snapshot) {
   if (before.render.pixels === after.render.pixels) {
     throw new Error("TileSet redelivery did not change the rendered pixels.");
   }
-}
-
-function loadSnapshot(file: string) {
-  const payload: unknown = JSON.parse(readFileSync(file, "utf-8"));
-  return snapshot.parse(payload);
-}
-
-const terrainStrokes: Stroke[] = [
-  { from: [1, 1], to: [20, 13] },
-  { from: [4, 3], to: [8, 6], terrain: "Upper" },
-  { from: [10, 6], to: [13, 8], terrain: "Upper" },
-  { from: [12, 8], to: [17, 10], terrain: "Upper" },
-];
-
-const platformStrokes: Stroke[] = [
-  { from: [1, 1], to: [10, 6] },
-  { from: [14, 2], to: [18, 5] },
-  { from: [6, 6], to: [8, 11] },
-  { from: [8, 9], to: [14, 11] },
-];
-
-function proveStandIn(dir: string, godot: string, kind: string) {
-  const project = openFixture(dir, godot);
-  const isTerrain = kind === "terrain";
-  const generate = (version: "old" | "new") =>
-    run(project, [
-      "--headless",
-      "--script",
-      "res://stand_in.gd",
-      "--",
-      kind,
-      version,
-    ]);
-  const capture = (version: "before" | "after") => {
-    const evidence = {
-      check: check(project),
-      render: render(project, resolve(dir, `${version}.png`)),
-    };
-    writeFileSync(
-      resolve(dir, `${version}.json`),
-      JSON.stringify(evidence, null, 2)
-    );
-    return evidence;
-  };
-
-  generate("old");
-  const painted = paint({
-    project,
-    strokes: isTerrain ? terrainStrokes : platformStrokes,
-    terrain: isTerrain ? "Lower" : "Platform",
-    tileSet: "proof.tres",
-  });
-  const before = capture("before");
-  const scene = resolve(dir, "proof.tscn");
-  const resource = resolve(dir, "gameartcraft/proof.tres");
-  const originalScene = readFileSync(scene);
-  const originalResource = readFileSync(resource);
-  generate("new");
-  // Godot 4.8 detects a changed import by whole-second file timestamps.
-  const changed = Math.floor(Date.now() / 1000) + 2;
-  utimesSync(resolve(dir, "gameartcraft/proof.png"), changed, changed);
-  reimport(project);
-  const after = capture("after");
-  compare(before, after);
-
-  const {
-    uid,
-    sourceIds,
-    requested,
-    empty,
-    missing,
-    joins,
-    mismatched,
-    cells,
-  } = before.check;
-  const usedTiles = new Set(cells.map(({ atlas }) => atlas.join(","))).size;
-  if (
-    usedTiles < 3 ||
-    !readFileSync(scene).equals(originalScene) ||
-    !readFileSync(resource).equals(originalResource)
-  ) {
-    throw new Error(
-      `The ${kind} stand-in did not preserve a painted map after swapping just the atlas.`
-    );
-  }
-  console.log(
-    JSON.stringify({
-      kind,
-      ...painted,
-      uid,
-      sourceIds,
-      requested,
-      empty,
-      missing,
-      joins,
-      mismatched,
-      usedTiles,
-      renders: [before.render, after.render],
-    })
-  );
-}
-
-function main(args: string[]) {
-  const [mode, first, second] = args;
-  if (first !== undefined && second !== undefined) {
-    if (mode === "compare") {
-      compare(loadSnapshot(first), loadSnapshot(second));
-      return;
-    }
-    if (mode === "stand-in") {
-      for (const kind of ["terrain", "platform23", "platform47"]) {
-        proveStandIn(resolve(second, kind), resolve(first), kind);
-      }
-      return;
-    }
-  }
-  throw new Error(
-    "Usage: bun godot-tileset.engine.ts compare before.json after.json\n" +
-      "       bun godot-tileset.engine.ts stand-in Godot.exe evidence-dir"
-  );
-}
-
-if (import.meta.main) {
-  main(process.argv.slice(2));
 }

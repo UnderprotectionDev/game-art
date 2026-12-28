@@ -58,9 +58,6 @@ func describe(data: TileData) -> Dictionary:
 func check(layer: TileMapLayer) -> void:
 	var tiles := layer.tile_set
 	var uid := ResourceLoader.get_resource_uid(tiles.resource_path)
-	if uid == ResourceUID.INVALID_ID:
-		fail("The TileSet has no resource UID.")
-		return
 	var sources: Array[int] = []
 	var terrain_tiles: Array = []
 	for index in tiles.get_source_count():
@@ -137,7 +134,7 @@ func check(layer: TileMapLayer) -> void:
 			empty += 1
 	print(JSON.stringify({
 		"engine": Engine.get_version_info().string,
-		"uid": ResourceUID.id_to_text(uid),
+		"uid": null if uid == ResourceUID.INVALID_ID else ResourceUID.id_to_text(uid),
 		"sourceIds": sources,
 		"cells": cells,
 		"terrainTiles": terrain_tiles,

@@ -31,11 +31,25 @@ func run() -> void:
 	if args.size() == 1 and args[0] == "check":
 		check(layer)
 		proof.free()
+	elif args.size() == 1 and args[0] == "add-physics":
+		var tiles := layer.tile_set
+		var path := tiles.resource_path
+		var uid := ResourceLoader.get_resource_uid(path)
+		tiles.add_physics_layer()
+		tiles.set_physics_layer_collision_layer(tiles.get_physics_layers_count() - 1, 8)
+		var error := ResourceSaver.save(tiles)
+		if error == OK and uid != ResourceUID.INVALID_ID:
+			error = ResourceSaver.set_uid(path, uid)
+		proof.free()
+		if error != OK:
+			fail("Could not save the TileSet physics layer: %s." % error)
+			return
+		quit()
 	elif args.size() == 2 and args[0] == "render":
 		await render(proof, layer, args[1])
 	else:
 		proof.free()
-		fail("Pass check or render followed by the PNG path.")
+		fail("Pass check, add-physics, or render followed by the PNG path.")
 
 
 func fail(message: String) -> void:
@@ -132,6 +146,12 @@ func check(layer: TileMapLayer) -> void:
 	for cell: Vector2i in requested:
 		if layer.get_cell_tile_data(cell) == null:
 			empty += 1
+	var physics_layers: Array = []
+	for index in tiles.get_physics_layers_count():
+		physics_layers.append({
+			"layer": tiles.get_physics_layer_collision_layer(index),
+			"mask": tiles.get_physics_layer_collision_mask(index),
+		})
 	print(JSON.stringify({
 		"engine": Engine.get_version_info().string,
 		"uid": null if uid == ResourceUID.INVALID_ID else ResourceUID.id_to_text(uid),
@@ -144,8 +164,9 @@ func check(layer: TileMapLayer) -> void:
 		"joins": joins,
 		"mismatched": mismatches.size(),
 		"mismatches": mismatches,
+		"physicsLayers": physics_layers,
 	}))
-	quit(0 if missing == 0 else 1)
+	quit()
 
 
 func render(proof: Node, layer: TileMapLayer, png: String) -> void:

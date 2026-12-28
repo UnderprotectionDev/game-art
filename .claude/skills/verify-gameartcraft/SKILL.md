@@ -53,6 +53,8 @@ Selectors: use roles and accessible names (`getByRole("button", { name: "Import 
 
 For approved animation PNGs, use the [sprite sheet journey](journeys/sprite-sheet.verify.ts). It shares the fake walk, approval and project reopening steps with clip editing, and compares the PNG on disk with the approved pose files.
 
+For [Godot TileSet delivery](features/29-godot-tileset.md), set `GAC_VERIFY_GODOT` to the Godot 4.8 executable and run [godot-tileset.verify.ts](journeys/godot-tileset.verify.ts). Both tests use their own Godot projects and keep the saved maps, renders and engine reports. On Windows the renderer opens on an isolated desktop.
+
 ## 4. Evidence and proof standard
 
 Evidence goes to `test-results/verify-gameartcraft/<GAC_VERIFY_RUN>/<test>/`: numbered screenshots, `notes.md`, copies of files the journey wrote (the scratch root is deleted), and Playwright's failure trace. A new run never erases an older run's folder.

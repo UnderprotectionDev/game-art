@@ -31,6 +31,7 @@ const report = z.object({
   mismatched: z.int(),
   mismatches: z.array(z.tuple([point, point])),
   missing: z.int(),
+  physicsLayers: z.array(z.object({ layer: z.int(), mask: z.int() })),
   requested: z.int(),
   sourceIds: z.array(z.int()).min(1),
   terrainTiles: z.array(
@@ -158,21 +159,19 @@ export function check(project: Project) {
   );
 }
 
-export function render(project: Project, png: string) {
-  const log = resolve(project.dir, ".godot/tileset-proof-render.log");
-  rmSync(log, { force: true });
-  const args = [
-    "--path",
-    project.dir,
-    "--log-file",
-    log,
+export function addPhysicsLayer(project: Project) {
+  run(project, [
+    "--headless",
     "--script",
     "res://proof.gd",
     "--",
-    "render",
-    resolve(png),
-  ];
-  const launcher = resolve(project.dir, "render-isolated.ps1");
+    "add-physics",
+  ]);
+}
+
+export function runIsolatedGodot(godot: string, log: string, args: string[]) {
+  rmSync(log, { force: true });
+  const launcher = resolve(fixture, "render-isolated.ps1");
   const child = spawnSync(
     "powershell.exe",
     [
@@ -187,8 +186,8 @@ export function render(project: Project, png: string) {
       encoding: "utf-8",
       env: {
         ...process.env,
-        GAC_TILESET_RENDER_ARGS: JSON.stringify(args),
-        GAC_TILESET_RENDER_EXE: resolve(project.godot),
+        GAC_TILESET_RENDER_ARGS: JSON.stringify(["--log-file", log, ...args]),
+        GAC_TILESET_RENDER_EXE: resolve(godot),
       },
       timeout: 90_000,
       windowsHide: true,
@@ -204,7 +203,24 @@ export function render(project: Project, png: string) {
       `Godot's isolated render failed (${child.status})\n${child.error ?? ""}\n${child.stderr ?? ""}\n${output}`
     );
   }
-  return image.parse(readReport(output));
+  return output;
+}
+
+export function render(project: Project, png: string) {
+  const log = resolve(project.dir, ".godot/tileset-proof-render.log");
+  return image.parse(
+    readReport(
+      runIsolatedGodot(project.godot, log, [
+        "--path",
+        project.dir,
+        "--script",
+        "res://proof.gd",
+        "--",
+        "render",
+        resolve(png),
+      ])
+    )
+  );
 }
 
 export function compare(before: Snapshot, after: Snapshot) {

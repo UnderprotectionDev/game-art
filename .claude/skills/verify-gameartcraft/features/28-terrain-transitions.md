@@ -33,6 +33,6 @@ Set `GAC_VERIFY_GODOT` to the Godot 4.8 console binary to paint each approved at
 - The path and the island contain both full terrain types and transition tiles. They have no empty cells, and all 432 joins meet.
 - The two open grounds are filled up to their rim. No tile ends in empty space, so the brush leaves the outermost 56 cells empty. Away from the rim every join meets. `mismatchedAtRim` records neighbours that don't meet next to an empty cell, which happens with the lower texture.
 
-Without the variable the journey notes that the engine did not run. Nothing is delivered to a Godot project; that is spec 29.
+Without the variable the journey notes that the engine did not run. The approved atlas opens [Godot TileSet delivery](29-godot-tileset.md) through **Send to Godot**. When the source changes and can still be read, reopen the atlas and choose **Rebuild atlas**.
 
 `audits/tilesets-parity/parity.ts --scene terrain` compares the screens with Paper, see [27](27-tileset-terrain.md#comparing-with-paper).

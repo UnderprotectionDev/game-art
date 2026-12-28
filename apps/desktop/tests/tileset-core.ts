@@ -3,6 +3,7 @@ import type {
   contract,
   GenerationJob,
   Project,
+  TerrainOrigin,
   Tileset,
   TilesetContent,
   TilesetInspection,
@@ -179,6 +180,80 @@ export const savedRevision = (
   },
 });
 
+/** An approved texture whose result starts with `head`. */
+export function savedTexture(
+  id: string,
+  head: string,
+  name: string,
+  {
+    size = 64,
+    repeats = "everySide",
+    ...fields
+  }: Partial<Tileset> & {
+    size?: number;
+    repeats?: "everySide" | "sideways";
+  } = {}
+): Tileset {
+  const base = savedRevision(1, head);
+  return savedTileset(id, {
+    name,
+    content: { kind: "texture", description: name, repeats },
+    tileSize: size,
+    revisions: [
+      {
+        ...base,
+        name,
+        result: {
+          ...base.result,
+          width: size,
+          height: size,
+          sha256: head.padEnd(64, "0"),
+        },
+        revision: { ...base.revision, revisionId: uuid(`${head}e`) },
+      },
+    ],
+    ...fields,
+  });
+}
+
+export const seamless: TilesetInspection["detail"] = {
+  kind: "texture",
+  repeats: "everySide",
+  seams: {
+    leftToRight: { source: 64, prepared: 0 },
+    topToBottom: { source: 64, prepared: 0 },
+  },
+};
+
+/** A terrain that was built, and approved when `approved` is set. */
+export function savedTerrain(
+  head: string,
+  name: string,
+  {
+    approved = false,
+    now = { state: "same" },
+  }: { approved?: boolean; now?: TerrainOrigin["upper"]["now"] } = {}
+): Tileset {
+  const revision = savedRevision(1, head);
+  const source = {
+    revision: revision.revision,
+    sha256: "a".repeat(64),
+    name: "Grass",
+    path: "assets/grass.png",
+    now,
+  };
+  const terrain = { upper: source, lower: source };
+  return savedTileset(head, {
+    name,
+    content: { kind: "terrain" },
+    ...(approved
+      ? { revisions: [{ ...revision, name, terrain }] }
+      : {
+          candidates: [savedCandidate(1, head, { madeBy: "terrain", terrain })],
+        }),
+  });
+}
+
 function fail(code: string): never {
   throw new ORPCError(code);
 }
@@ -220,6 +295,16 @@ export function fakeCore({
     async () => await Promise.resolve(state.tilesets)
   );
   const calls = {
+    drawTerrain: vi.fn<Client["tilesets"]["drawTerrain"]>(
+      async () =>
+        await Promise.resolve({
+          sha256: "c".repeat(64),
+          width: 512,
+          height: 256,
+          tileSize: 64,
+          image: "data:image/png;base64,AAAA",
+        })
+    ),
     start: vi.fn<Client["jobs"]["start"]>(),
     cancel: vi.fn<Client["jobs"]["cancel"]>(),
     retry: vi.fn<Client["jobs"]["retry"]>(),
@@ -272,6 +357,7 @@ export function fakeCore({
       list,
       inspect,
       cover: calls.cover,
+      drawTerrain: calls.drawTerrain,
       derive: calls.derive,
       approve: calls.approve,
     },

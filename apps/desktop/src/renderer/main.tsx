@@ -160,6 +160,7 @@ import "./features/jobs/ui/workspace/jobs.css";
 import "./features/candidates/ui/approval.css";
 import "./features/exports/ui/export-workspace.css";
 import "./features/tilesets/ui/tilesets.css";
+import "./features/tilesets/ui/terrain/new-terrain.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);

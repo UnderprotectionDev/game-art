@@ -532,9 +532,9 @@ impl CodexProvider {
         let _cleanup = Scratch(scratch.clone());
         let mut input =
             vec![json!({"type":"text","text":request.provider_prompt(),"text_elements":[]})];
-        let reference_path = if let Some(reference) = &request.reference {
+        let attached_path = if let Some(png) = request.attached_png() {
             let path = scratch.join("reference.png");
-            if std::fs::write(&path, &reference.bytes).is_err() {
+            if std::fs::write(&path, png).is_err() {
                 return TerminalOutcome::Failed;
             }
             // The local input is a verified copy, never an approved project PNG.
@@ -550,7 +550,7 @@ impl CodexProvider {
         let thread_id = tokio::select! {
             biased;
             () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
-            thread = server.start_image_thread(&scratch, reference_path.is_some()) => thread,
+            thread = server.start_image_thread(&scratch, attached_path.is_some()) => thread,
         };
         let Some(thread_id) = thread_id.as_deref() else {
             return TerminalOutcome::Failed;
@@ -740,7 +740,7 @@ impl CodexProvider {
                                                     .is_some_and(|reference| {
                                                         reference.identity.sha256 == hash
                                                     })
-                                                    && reference_path
+                                                    && attached_path
                                                         .as_ref()
                                                         .and_then(|path| path.to_str())
                                                         == Some(path),

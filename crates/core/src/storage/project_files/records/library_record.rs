@@ -12,6 +12,7 @@ use crate::{
         RecordSource, RecordStep, record_origin,
     },
     projects::{OwnedProject, ProjectError},
+    tilesets::TilesetRecipe,
 };
 use image::DynamicImage;
 use std::rc::Rc;
@@ -98,6 +99,7 @@ fn preparation_only(record: &GenerationRecord, inputs: &[Rc<GenerationRecord>]) 
     };
     local.operation == "approveCandidate"
         || HdResizeRecipe::is_operation(local)
+        || TilesetRecipe::is_operation(local)
         || PixelGridRecipe::from_record(local).is_some_and(|grid| {
             grid.manual_grid.is_none()
                 && grid.guide.is_none()

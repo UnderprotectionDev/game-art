@@ -139,6 +139,7 @@ impl Desk {
                     settings: Some(Default::default()),
                     reference_revision_id: None,
                     edit_revision_id: None,
+                    tileset: None,
                     motion: None,
                     style_profile_id: None,
                     palette_id: None,

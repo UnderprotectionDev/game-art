@@ -70,6 +70,10 @@ pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) use records::{
+    ApprovalContent, StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
+    tileset_approval_content, tileset_facts,
+};
+pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
     MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, Quarantine, Recovery,
     StoredBackground, approved_entries, background_ancestor_recipe, background_input_image,

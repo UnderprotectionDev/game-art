@@ -16,6 +16,7 @@ use crate::{
         job_journal::{JobJournal, ProjectScope, project_scope},
         project_files,
     },
+    tilesets::TilesetIntent,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -49,6 +50,8 @@ pub struct StartJob {
     pub reference_revision_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<Motion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tileset: Option<TilesetIntent>,
     /// An explicit full-image correction of an approved Revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_revision_id: Option<Uuid>,
@@ -83,6 +86,24 @@ impl StartJob {
                 && !self.palette_lock
                 && self.candidate_count == 1
                 && self.settings == Some(Motion::SETTINGS))
+    }
+
+    fn valid_tileset_intent(&self) -> bool {
+        self.tileset.as_ref().is_none_or(|tileset| {
+            tileset.admits(&self.prompt, self.settings)
+                && self.motion.is_none()
+                && self.reference_revision_id.is_none()
+                && self.edit_revision_id.is_none()
+                && (tileset.replaces.is_none() || self.candidate_count == 1)
+        })
+    }
+
+    /// The layout guide takes the one picture a request can send, so a Style
+    /// Profile's own Reference stays behind.
+    fn sends_guide(&self) -> bool {
+        self.tileset
+            .as_ref()
+            .is_some_and(|tileset| tileset.content.is_platform())
     }
 }
 
@@ -328,6 +349,7 @@ pub struct CandidateSlotView {
 impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
         self.request.valid_motion_intent()
+            && self.request.valid_tileset_intent()
             && ArtDirection::matches_request(
                 &self.request,
                 self.art_direction.as_ref(),
@@ -423,6 +445,15 @@ impl GenerationJob {
     }
 }
 
+/// The tileset one attempt draws.
+pub struct TilesetAttempt {
+    pub intent: TilesetIntent,
+    /// The candidate's place in its tileset.
+    pub ordinal: u32,
+    /// The layout guide a platform request attaches.
+    pub guide: Option<Vec<u8>>,
+}
+
 /// One turn, one attempt. A provider cannot choose the durable identifiers.
 pub struct AttemptRequest {
     pub job_id: Uuid,
@@ -430,6 +461,7 @@ pub struct AttemptRequest {
     pub attempt_id: Uuid,
     pub prompt: String,
     pub motion: Option<Motion>,
+    pub tileset: Option<TilesetAttempt>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
@@ -449,10 +481,13 @@ impl AttemptRequest {
         observed_input_images: Option<Vec<ObservedInputImage>>,
     ) -> Result<(Candidate, Option<Preparation>), ProjectError> {
         let bytes = project_files::read_provider_artifact(artifact_root, path)?;
+        // A lock would recolour the background a tileset is cut out by. It
+        // applies to the cut and joined tiles instead.
         let palette = self
             .art_direction
             .as_ref()
-            .and_then(ArtDirection::locked_palette);
+            .and_then(ArtDirection::locked_palette)
+            .filter(|_| self.tileset.is_none());
         let preparation = palette.map(|_| Preparation::Pending);
         // The portable Source and its record must exist before any cancellable
         // or budget-limited local processing begins.
@@ -486,6 +521,19 @@ impl AttemptRequest {
         Ok((source, Some(failure)))
     }
 
+    /// The one picture sent with the words.
+    pub fn attached_png(&self) -> Option<&[u8]> {
+        let guide = self
+            .tileset
+            .as_ref()
+            .and_then(|tileset| tileset.guide.as_deref());
+        guide.or_else(|| {
+            self.reference
+                .as_ref()
+                .map(|reference| reference.bytes.as_slice())
+        })
+    }
+
     pub fn provider_prompt(&self) -> String {
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
         let profile = self
@@ -496,7 +544,9 @@ impl AttemptRequest {
             format!(
                 "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
             )
-        } else if profile.is_some_and(|profile| profile.reference.is_some()) {
+        } else if self.reference.is_some()
+            && profile.is_some_and(|profile| profile.reference.is_some())
+        {
             format!(
                 "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
             )
@@ -525,6 +575,10 @@ impl AttemptRequest {
                 prompt.push(' ');
             }
             prompt.push_str(motion.direction());
+        } else if let (Some(tileset), Some(settings)) = (&self.tileset, self.settings) {
+            let tile_size = settings.target_size.map_or(0, |size| size.width);
+            let direction = tileset.intent.direction(settings.art_type, tile_size);
+            prompt.push_str(&format!("\n\n{direction}"));
         } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
@@ -544,8 +598,15 @@ impl AttemptRequest {
                 palette.name,
                 palette.colors.join(", ")
             ));
+            if let Some(tileset) = &self.tileset {
+                prompt.push(' ');
+                prompt.push_str(tileset.intent.palette_direction());
+            }
         }
-        prompt.push_str(&format!("\n\n{}", self.prompt));
+        // A tileset's direction already holds its description.
+        if self.tileset.is_none() {
+            prompt.push_str(&format!("\n\n{}", self.prompt));
+        }
         prompt
     }
 }
@@ -800,9 +861,20 @@ impl ProjectJobs<'_> {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
-        if !input.valid_motion_intent() {
+        if !input.valid_motion_intent() || !input.valid_tileset_intent() {
             return Err(JobError::InvalidRequest);
         }
+        // A replacement keeps the place of the candidate it stands in for.
+        let first_ordinal = match input.tileset.as_ref().filter(|t| t.replaces.is_some()) {
+            Some(tileset) => project_files::replaced_tileset_ordinal(
+                &project.project.folder,
+                tileset,
+                input.settings,
+                &project.cancellation,
+            )
+            .map_err(|_| JobError::InvalidRequest)?,
+            None => 1,
+        };
         let (art_direction, reference) = match input.motion {
             Some(Motion::Replacement(target)) => {
                 let parent = self.validate_replacement_target(target)?;
@@ -823,7 +895,8 @@ impl ProjectJobs<'_> {
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
-            slots: (1..=input.candidate_count)
+            slots: (first_ordinal..)
+                .take(input.candidate_count as usize)
                 .map(|ordinal| CandidateSlot {
                     cancelled_before_submission: false,
                     id: Uuid::new_v4(),
@@ -1612,6 +1685,11 @@ impl Jobs {
                 attempt_id,
                 prompt: job.request.prompt.clone(),
                 motion: job.request.motion.clone(),
+                tileset: job.request.tileset.as_ref().map(|intent| TilesetAttempt {
+                    intent: intent.clone(),
+                    ordinal: job.slots[index].ordinal,
+                    guide: intent.guide(),
+                }),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

@@ -44,6 +44,8 @@ const scenes = {
     a2PD: "approved",
     a1ED: "texture-seams",
     a275: "texture-fill",
+    a1T0: "terrain-form",
+    a29J: "terrain-misfit",
   },
   terrain: {
     a2B2: "building",

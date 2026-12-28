@@ -55,7 +55,9 @@ export type RailStatus =
   | { state: "review"; count: number }
   | { state: "breaks"; tiles: number }
   | { state: "failed" }
-  | { state: "approved" };
+  | { state: "approved" }
+  /** A texture inside the approved terrain changed since. */
+  | { state: "outOfDate" };
 
 export type RailItem = {
   id: string;
@@ -81,10 +83,12 @@ export const buildTiles = { hills: 23, thin: 47 } as const;
 export type TileSizeChoice = "16" | "32" | "64" | "128" | "custom";
 
 export interface TilesetDraft {
-  kind: Exclude<TilesetKind, "terrain">;
-  /** Both kinds keep their own text while the other one is open. */
+  kind: TilesetKind;
+  /** Every kind keeps its own part while another one is open. */
   platform: { surface: string; inside: string; build: PlatformBuild };
   texture: { ground: string; repeats: "every" | "sideways" };
+  /** Tileset IDs of two approved textures, empty until the user picks. */
+  terrain: { upper: string; lower: string };
   output: {
     tileSize: TileSizeChoice;
     /** As typed, so an unfinished number stays in the field. */

@@ -197,7 +197,9 @@ function Shell({
         renderConnection={() => null}
         renderWorkspace={(_project, view) => (
           <div hidden={view !== "tilesets"} className="tilesets-surface">
-            {children(core)}
+            <div className="tilesets-workspace">
+              <div className="tilesets-area">{children(core)}</div>
+            </div>
           </div>
         )}
       />

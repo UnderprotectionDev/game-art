@@ -100,6 +100,21 @@ export function useTilesetSteps(orpc: StepOrpc, projectId: string) {
         },
       });
     },
+    /** Cuts a texture again at another size and gives the new result. */
+    openResized: (
+      seen: SeenRef,
+      tileSize: number,
+      onReady: (input: Candidate) => void
+    ) => {
+      start({
+        action: "resize",
+        target: seen.resultId,
+        failure: "The new size could not be made. Nothing was changed.",
+        run: async () => {
+          onReady(await derive(seen, { type: "resize", tileSize }));
+        },
+      });
+    },
     approve: (
       seen: SeenRef,
       approval: { name?: string; acceptFaults: boolean },

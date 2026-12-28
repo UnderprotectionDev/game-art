@@ -26,6 +26,11 @@ import buildThin from "../../assets/build-thin.png";
 import { TilesetsButton } from "../components/controls";
 import { KindPicker } from "../components/kind-picker";
 import { PictureView } from "../components/tile-art";
+import {
+  NewTerrainFields,
+  NewTerrainSubmit,
+} from "../terrain/new-terrain-form";
+import type { NewTerrainModel } from "../terrain/new-terrain-model";
 import { draftTileEdge } from "../tileset-draft";
 import { buildTiles } from "../tileset-models";
 import type {
@@ -406,6 +411,7 @@ function SubmitBlock({
 /** The new tileset form. The caller owns the draft. */
 export function TilesetForm({
   draft,
+  terrain,
   problem,
   styles,
   onReadStyles,
@@ -415,6 +421,7 @@ export function TilesetForm({
   onSubmit,
 }: {
   draft: TilesetDraft;
+  terrain: NewTerrainModel;
   /** The first thing the draft still needs. */
   problem?: string;
   styles: readonly StyleOption[];
@@ -429,8 +436,11 @@ export function TilesetForm({
   const disabled = submit.state === "sending";
   const style = styles.find(({ id }) => id === draft.output.styleId);
   const sent = style?.id === "" ? undefined : style;
-  const blocked =
+  const joining = draft.kind === "terrain";
+  const request =
     submit.state === "blocked" ? submit.reason : (problem ?? sent?.problem);
+  // A terrain is made here, so what stops a request does not stop it.
+  const blocked = joining ? terrain.blocked : request;
   const { platform, texture } = draft;
   const rows = (
     <OutputRows
@@ -465,7 +475,15 @@ export function TilesetForm({
             }}
           />
         </div>
-        {draft.kind === "platform" ? (
+        {joining && (
+          <NewTerrainFields
+            model={terrain}
+            onPick={(picked) => {
+              onChange({ ...draft, terrain: picked });
+            }}
+          />
+        )}
+        {draft.kind === "platform" && (
           <>
             <div className="tilesets-section tilesets-materials">
               <Material
@@ -496,7 +514,8 @@ export function TilesetForm({
             />
             <div className="tilesets-section tilesets-output">{rows}</div>
           </>
-        ) : (
+        )}
+        {draft.kind === "texture" && (
           <>
             <div className="tilesets-section tilesets-describe">
               <label htmlFor={groundId}>Describe the ground</label>
@@ -539,13 +558,17 @@ export function TilesetForm({
           </>
         )}
       </div>
-      <SubmitBlock
-        draft={draft}
-        style={sent}
-        submit={submit}
-        blocked={blocked}
-        error={error}
-      />
+      {joining ? (
+        <NewTerrainSubmit model={terrain} />
+      ) : (
+        <SubmitBlock
+          draft={draft}
+          style={sent}
+          submit={submit}
+          blocked={blocked}
+          error={error}
+        />
+      )}
     </form>
   );
 }

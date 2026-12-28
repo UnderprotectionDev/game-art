@@ -47,7 +47,7 @@ export const approvalInputSchema = importedSourceInputSchema.extend({
     .nullable(),
 });
 
-const approvalSchema = z.strictObject({
+export const approvalSchema = z.strictObject({
   assetId: z.uuid(),
   revisionId: z.uuid(),
   candidateResultId: z.uuid(),

@@ -1,0 +1,438 @@
+{
+  "startInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000002",
+      "prompt": "Surface: Short mossy grass, hanging roots\nInside: Brown soil with small stones",
+      "candidateCount": 4,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "tileset": {
+        "name": "Forest hills",
+        "content": {
+          "kind": "platform",
+          "surface": "Short mossy grass, hanging roots",
+          "inside": "Brown soil with small stones",
+          "set": 23
+        }
+      },
+      "styleProfileId": "00000000-0000-4000-8000-000000000009",
+      "paletteLock": true
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000003",
+      "prompt": "Forest floor with short grass",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "hd",
+        "targetSize": {
+          "width": 256,
+          "height": 256
+        },
+        "grid": "none",
+        "transparentBackground": false
+      },
+      "tileset": {
+        "name": "Short forest grass",
+        "content": {
+          "kind": "texture",
+          "description": "Forest floor with short grass",
+          "repeats": "sideways"
+        }
+      }
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000004",
+      "prompt": "Surface: Short mossy grass, hanging roots\nInside: Brown soil with small stones",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 32,
+          "height": 32
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "tileset": {
+        "name": "Forest hills",
+        "content": {
+          "kind": "platform",
+          "surface": "Short mossy grass, hanging roots",
+          "inside": "Brown soil with small stones",
+          "set": 47
+        },
+        "replaces": {
+          "tilesetId": "00000000-0000-4000-8000-000000000010",
+          "slotId": "00000000-0000-4000-8000-000000000014"
+        }
+      }
+    }
+  ],
+  "list": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Forest hills",
+      "content": {
+        "kind": "platform",
+        "surface": "Short mossy grass, hanging roots",
+        "inside": "Brown soil with small stones",
+        "set": 23
+      },
+      "tileSize": 64,
+      "artType": "pixelArt",
+      "candidates": [
+        {
+          "resultId": "00000000-0000-4000-8000-000000000021",
+          "slotId": "00000000-0000-4000-8000-000000000012",
+          "ordinal": 2,
+          "madeBy": "ai",
+          "createdAt": "2026-12-28T09:00:00Z"
+        },
+        {
+          "resultId": "00000000-0000-4000-8000-000000000031",
+          "slotId": "00000000-0000-4000-8000-000000000014",
+          "ordinal": 4,
+          "madeBy": "fill",
+          "inputResultId": "00000000-0000-4000-8000-000000000023",
+          "createdAt": "2026-12-28T09:05:00Z"
+        }
+      ],
+      "revisions": []
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000040",
+      "name": "Mossy cave",
+      "content": {
+        "kind": "platform",
+        "surface": "Short mossy grass, hanging roots",
+        "inside": "Brown soil with small stones",
+        "set": 23
+      },
+      "tileSize": 64,
+      "artType": "hd",
+      "candidates": [
+        {
+          "resultId": "00000000-0000-4000-8000-000000000042",
+          "slotId": "00000000-0000-4000-8000-000000000041",
+          "ordinal": 1,
+          "madeBy": "thinPieces",
+          "inputResultId": "00000000-0000-4000-8000-000000000062",
+          "correctionParent": {
+            "assetId": "00000000-0000-4000-8000-000000000060",
+            "revisionId": "00000000-0000-4000-8000-000000000061",
+            "sourceId": "00000000-0000-4000-8000-000000000020",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "createdAt": "2026-12-28T10:00:00Z"
+        }
+      ],
+      "revisions": [
+        {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000060",
+            "revisionId": "00000000-0000-4000-8000-000000000061",
+            "sourceId": "00000000-0000-4000-8000-000000000020",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "number": 1,
+          "name": "Mossy cave",
+          "candidateResultId": "00000000-0000-4000-8000-000000000043",
+          "result": {
+            "resultId": "00000000-0000-4000-8000-000000000061",
+            "sourceId": "00000000-0000-4000-8000-000000000020",
+            "imagePath": "assets/revision-00000000-0000-4000-8000-000000000061/result.png",
+            "recordPath": "assets/revision-00000000-0000-4000-8000-000000000061/result.generation.json",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "width": 768,
+            "height": 128,
+            "hasAlpha": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000050",
+      "name": "Short forest grass",
+      "content": {
+        "kind": "texture",
+        "description": "Forest floor with short grass",
+        "repeats": "everySide"
+      },
+      "tileSize": 64,
+      "artType": "pixelArt",
+      "candidates": [],
+      "revisions": []
+    }
+  ],
+  "inspections": [
+    {
+      "resultId": "00000000-0000-4000-8000-000000000021",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "width": 768,
+      "height": 128,
+      "tileSize": 64,
+      "detail": {
+        "kind": "platform",
+        "set": 23,
+        "atlas": {
+          "columns": 12,
+          "rows": 2
+        },
+        "extras": {
+          "flatTop": 0,
+          "solid": 0
+        },
+        "filled": [],
+        "check": {
+          "missing": [],
+          "blockedSides": [],
+          "joins": {
+            "total": 144,
+            "breaks": [
+              {
+                "join": {
+                  "direction": "sideBySide",
+                  "first": 18,
+                  "second": 19
+                },
+                "pixels": 12
+              },
+              {
+                "join": {
+                  "direction": "stacked",
+                  "first": 9,
+                  "second": 14
+                },
+                "pixels": 3
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "resultId": "00000000-0000-4000-8000-000000000023",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "width": 768,
+      "height": 128,
+      "tileSize": 64,
+      "detail": {
+        "kind": "platform",
+        "set": 23,
+        "atlas": {
+          "columns": 12,
+          "rows": 2
+        },
+        "extras": {
+          "flatTop": 0,
+          "solid": 0
+        },
+        "filled": [],
+        "check": {
+          "missing": [
+            {
+              "tile": 1,
+              "sources": null
+            },
+            {
+              "tile": 14,
+              "sources": [16, 16, 4, 4]
+            }
+          ],
+          "blockedSides": [3],
+          "joins": null
+        }
+      }
+    },
+    {
+      "resultId": "00000000-0000-4000-8000-000000000031",
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "width": 768,
+      "height": 192,
+      "tileSize": 64,
+      "detail": {
+        "kind": "platform",
+        "set": 23,
+        "atlas": {
+          "columns": 12,
+          "rows": 3
+        },
+        "extras": {
+          "flatTop": 3,
+          "solid": 3
+        },
+        "filled": [
+          {
+            "tile": 14,
+            "sources": [16, 16, 4, 4]
+          }
+        ],
+        "check": {
+          "missing": [],
+          "blockedSides": [],
+          "joins": {
+            "total": 144,
+            "breaks": []
+          }
+        }
+      }
+    },
+    {
+      "resultId": "00000000-0000-4000-8000-000000000051",
+      "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "width": 64,
+      "height": 64,
+      "tileSize": 64,
+      "detail": {
+        "kind": "texture",
+        "repeats": "everySide",
+        "seams": {
+          "leftToRight": {
+            "source": 64,
+            "prepared": 0
+          },
+          "topToBottom": {
+            "source": 61,
+            "prepared": 0
+          }
+        }
+      }
+    },
+    {
+      "resultId": "00000000-0000-4000-8000-000000000052",
+      "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "width": 64,
+      "height": 64,
+      "tileSize": 64,
+      "detail": {
+        "kind": "texture",
+        "repeats": "sideways",
+        "seams": {
+          "leftToRight": {
+            "source": 64,
+            "prepared": 0
+          },
+          "topToBottom": null
+        }
+      }
+    }
+  ],
+  "deriveInputs": [
+    {
+      "actionId": "00000000-0000-4000-8000-000000000070",
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000023",
+        "expectedSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "step": {
+          "type": "prepare"
+        }
+      }
+    },
+    {
+      "actionId": "00000000-0000-4000-8000-000000000071",
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000023",
+        "expectedSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "step": {
+          "type": "fill",
+          "tiles": [14]
+        }
+      }
+    },
+    {
+      "actionId": "00000000-0000-4000-8000-000000000072",
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000023",
+        "expectedSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "step": {
+          "type": "extraTiles"
+        }
+      }
+    },
+    {
+      "actionId": "00000000-0000-4000-8000-000000000073",
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000023",
+        "expectedSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "step": {
+          "type": "thinPieces"
+        }
+      }
+    }
+  ],
+  "derived": {
+    "resultId": "00000000-0000-4000-8000-000000000031",
+    "sourceId": "00000000-0000-4000-8000-000000000020",
+    "imagePath": "assets/00000000-0000-4000-8000-000000000031/result.png",
+    "recordPath": "assets/00000000-0000-4000-8000-000000000031/result.generation.json",
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "width": 768,
+    "height": 192,
+    "hasAlpha": true
+  },
+  "approveInputs": [
+    {
+      "actionId": "00000000-0000-4000-8000-000000000080",
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000021",
+        "expectedSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "Forest hills",
+        "acceptFaults": true,
+        "operationId": "00000000-0000-4000-8000-000000000081"
+      }
+    },
+    {
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "resultId": "00000000-0000-4000-8000-000000000042",
+        "expectedSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "acceptFaults": false
+      }
+    }
+  ],
+  "approval": {
+    "assetId": "00000000-0000-4000-8000-000000000060",
+    "revisionId": "00000000-0000-4000-8000-000000000061",
+    "candidateResultId": "00000000-0000-4000-8000-000000000043",
+    "revision": {
+      "resultId": "00000000-0000-4000-8000-000000000061",
+      "sourceId": "00000000-0000-4000-8000-000000000020",
+      "imagePath": "assets/revision-00000000-0000-4000-8000-000000000061/result.png",
+      "recordPath": "assets/revision-00000000-0000-4000-8000-000000000061/result.generation.json",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "width": 768,
+      "height": 128,
+      "hasAlpha": true
+    }
+  },
+  "errors": [
+    "ACTION_CONFLICT",
+    "PROJECT_REQUIRED",
+    "ARTIFACT_UNAVAILABLE",
+    "SHEET_UNREADABLE",
+    "STEP_NOT_ALLOWED",
+    "TILES_MISSING",
+    "FAULTS_NOT_ACCEPTED",
+    "PROCESSING_LIMIT",
+    "STALE_PREVIEW",
+    "ALREADY_APPROVED",
+    "CORRECTION_PARENT_INVALID",
+    "NAME_REQUIRED",
+    "WRITE_FAILED"
+  ]
+}

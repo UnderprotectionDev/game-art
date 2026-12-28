@@ -1,0 +1,18 @@
+{
+  "artType": "pixelArt",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": null,
+  "guideSha256": null,
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. Make one square, full-frame, top-down game ground texture that fills the whole image edge to edge. Short green forest grass seen from directly above: close, calm shades of green with small blades. Even density and even light over the whole image, no vignette, no focal point, no large single features, no border, no text, no perspective. It must be able to repeat seamlessly on all four sides. Pixel art with crisp square pixels on one grid, exactly 80 by 80 logical pixels, so every logical pixel is a clearly visible large square, a limited palette, no antialiasing, no blur.",
+  "requestCount": 1,
+  "seconds": 66,
+  "slotStatus": "candidateTurnIncomplete",
+  "sourceSha256": "332d0719143935eed16d48e464b441443f2c97c01fbd4e5ca2ebfce81b167273",
+  "sourceSize": [1254, 1254],
+  "terminal": "interrupted",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "whole",
+  "storedSha256": "6561e79e0c951eea02ad675d81427d326ad2f2d385be2f378ab784deb9bb0789"
+}

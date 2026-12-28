@@ -1,0 +1,18 @@
+{
+  "artType": "pixelArt",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": "guide-7x7.png",
+  "guideSha256": "cea4371221ac9142de2cb8174d7f2e3abaa11f95b6c213d92124900ebe365b5e",
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. The attached Reference is a layout guide, not a subject. Paint finished platformer game ground exactly over it, keeping the same framing, the same cells and the same outline. Dark grey is solid ground. The light grey band is the top surface a player walks on. Magenta is empty air. Keep every edge, step, hole and inner corner in the same place as in the guide. Give the outline a natural, slightly uneven rock-like edge that wobbles by a few logical pixels around the guide line. Theme: frozen cave. Cold blue-grey layered stone with thin cracks, and a thick white snow cap with a soft uneven lower edge and a few short icicles. The ground texture is even and continuous everywhere, with no large single features. Every walkable surface has the same cap at the same height and thickness. Cliff sides and undersides have a thin darker rim and no cap. Light comes from above and is equal across the whole image. Leave the air one flat pure magenta #FF00FF with a sharp edge against the ground: no shadows, glow, props, characters, text or grid lines. Pixel art with crisp square pixels on one grid, a limited palette, hard edges, no antialiasing, no blur. One guide cell is 32 logical pixels wide, so the whole image is 224 by 224 logical pixels.",
+  "requestCount": 1,
+  "seconds": 55,
+  "slotStatus": "candidateTurnIncomplete",
+  "sourceSha256": "a1943abd3d9868ceb98061d5d699223f510058a83a2a5b6ae9a57a62bfa253aa",
+  "sourceSize": [1254, 1254],
+  "terminal": "interrupted",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "whole",
+  "storedSha256": "d97847f7eeac01ac4836e147b800343e43f50698f21e8fd2614e4f490d3aeda0"
+}

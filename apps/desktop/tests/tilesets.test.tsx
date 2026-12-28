@@ -559,7 +559,8 @@ describe("tilesets area", () => {
           ]}
         />
       );
-      expect(screen.getAllByText("24 thin pieces added")).toHaveLength(2);
+      expect(screen.getByText("24 thin pieces added")).toBeTruthy();
+      expect(screen.getByText("24 thin pieces")).toBeTruthy();
       expect(screen.queryByText(/tiles? filled/u)).toBeNull();
       unmount();
       render(

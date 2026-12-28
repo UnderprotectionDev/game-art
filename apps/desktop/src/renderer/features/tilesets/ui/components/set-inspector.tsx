@@ -48,11 +48,16 @@ type BreakCheck = Extract<SetCheck, { state: "breaks" }>;
 export const setTotal = (check: SetCheck, tiles: number) =>
   check.state === "extended" ? tiles + check.top + check.solid : tiles;
 
+/** A card has room for no more than this. */
+const thinText = ({ thin = [] }: FilledCheck) =>
+  counted(thin.length, "thin piece");
+
 /** "Tile 14 filled", "24 thin pieces added". */
-export function filledText({ tiles, thin = [] }: FilledCheck) {
+export function filledText(check: FilledCheck) {
+  const { tiles } = check;
   const [first] = tiles;
   if (first === undefined) {
-    return `${counted(thin.length, "thin piece")} added`;
+    return `${thinText(check)} added`;
   }
   return tiles.length === 1
     ? `Tile ${first.tile} filled`
@@ -82,7 +87,10 @@ export function setCheckStatus(check: SetCheck) {
       } as const;
     }
     case "filled": {
-      return { text: filledText(check), tone: "success" } as const;
+      return {
+        text: check.tiles.length === 0 ? thinText(check) : filledText(check),
+        tone: "success",
+      } as const;
     }
     case "extended": {
       return {

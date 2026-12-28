@@ -2,6 +2,11 @@ mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
+mod tilesets;
+pub(crate) use tilesets::{
+    StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
+    tileset_approval_content, tileset_facts,
+};
 
 use super::{
     MAX_JSON_BYTES, check_schema_version, leftovers, open_directory, read_bounded, relative_path,
@@ -13,7 +18,7 @@ use crate::{
     ActionId,
     assets::{
         Approval, Candidate, ImportError, LocalInput, LocalInputStep, LocalOperation,
-        ResultMetadata, RevisionContent,
+        ResultLineage, ResultMetadata, RevisionContent,
     },
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
@@ -35,6 +40,7 @@ use crate::{
     library::record::RecordHdDelivery,
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     styles::Palette,
+    tilesets::TilesetRecipe,
 };
 use image::{DynamicImage, ImageDecoder, Limits, codecs::png::PngDecoder};
 use serde::{Deserialize, Serialize};
@@ -159,7 +165,8 @@ impl AiGeneration {
             Some(serde_json::Value::Bool(lock)) => *lock,
             Some(_) => return false,
         };
-        if !requested_lock {
+        if !requested_lock || self.is_tileset() {
+            // A tileset applies its lock to the cut tiles, never to this PNG.
             return self.preparation.is_none() && self.palette_lock_algorithm_version.is_none();
         }
         let palette_valid = self.requested_palette().is_some_and(|palette| {
@@ -542,6 +549,7 @@ fn parse_record_metadata(
                 && ai.reference_evidence_valid()
                 && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
+                && ai.tileset_evidence_valid(&record)
         }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
             seed.parse::<u64>()
@@ -641,6 +649,7 @@ fn parse_record_metadata(
                 && record.has_alpha
         })
     });
+    let tileset_valid = tilesets::tileset_metadata_valid(&record);
     let cleanup_valid = record.local.as_ref().is_none_or(|local| {
         !CleanupRecipe::is_operation(local)
             || CleanupRecipe::from_record(local).is_some_and(|recipe| {
@@ -678,6 +687,7 @@ fn parse_record_metadata(
         || !grid_valid
         || !palette_lock_valid
         || !cleanup_valid
+        || !tileset_valid
         || !color_variant_valid
         || !palette_remap_valid
         || record.result_id.is_nil()
@@ -847,6 +857,7 @@ fn record_palette(record: &GenerationRecord) -> Option<crate::styles::Palette> {
                 .and_then(PaletteRemapRecipe::from_record)
                 .map(|recipe| recipe.palette)
         })
+        .or_else(|| local.and_then(TilesetRecipe::from_record)?.palette)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -888,6 +899,7 @@ fn validate_record_lineage(
     validate_hd_resize_lineage(records, record, cancellation, media)?;
     validate_color_variant_lineage(records, record, cancellation, media)?;
     validate_cleanup_lineage(records, record, cancellation, media)?;
+    tilesets::validate_tileset_lineage(records, record, cancellation, media)?;
     validate_approval_lineage(records, record)?;
     let parent = record.correction_parent.as_ref();
     let approval_input = if let Some(parent) = parent {
@@ -1094,6 +1106,7 @@ fn gallery_records(
     let mut ids = HashSet::new();
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
+    let mut tileset_sizes = HashMap::new();
     for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -1122,10 +1135,6 @@ fn gallery_records(
             RecordKind::Import => CandidateOrigin::Import,
             RecordKind::Local => CandidateOrigin::Local,
         };
-        let parent_result_id = match (&record.kind, record.lineage.as_slice()) {
-            (RecordKind::Local, [id]) => Some(*id),
-            _ => None,
-        };
         if leaves_hd(&record) {
             pixel_results.insert(record.result_id);
         }
@@ -1139,7 +1148,12 @@ fn gallery_records(
         {
             art_type = Some(ArtType::Hd);
         }
+        if tilesets::is_tileset_step(&record) {
+            tileset_sizes.insert(record.result_id, (record.width, record.height));
+        }
         results.push(GalleryRecord {
+            // Edits of a tileset are found below, once every row is known.
+            tileset: tilesets::is_uncut_tileset(&record),
             candidate: GalleryCandidate {
                 result: result_metadata(&record),
                 origin,
@@ -1148,13 +1162,7 @@ fn gallery_records(
                 source_only: preparation.is_some_and(Preparation::incomplete),
             },
             approval: approved_revision(&record).map(|_| named_entry(folder, &record)),
-            lineage: crate::assets::ResultLineage {
-                source_id: record.source_id,
-                source_path: record.source_path,
-                source_sha256: record.source_sha256,
-                parent_result_id,
-                approved: record.asset_id.is_some(),
-            },
+            lineage: result_lineage(&record),
             // The provisional Source record can disappear when preparation
             // commits. A failed or cancelled preparation stays reachable.
             preparation_pending: preparation == Some(Preparation::Pending),
@@ -1178,7 +1186,23 @@ fn gallery_records(
             break;
         }
     }
+    // An edit that keeps the exact size keeps being a tileset.
+    loop {
+        let before = tileset_sizes.len();
+        for entry in &results {
+            let result = &entry.candidate.result;
+            let size = (result.width, result.height);
+            let parent = entry.lineage.parent_result_id;
+            if parent.is_some_and(|parent| tileset_sizes.get(&parent) == Some(&size)) {
+                tileset_sizes.insert(result.result_id, size);
+            }
+        }
+        if tileset_sizes.len() == before {
+            break;
+        }
+    }
     for entry in &mut results {
+        entry.tileset |= tileset_sizes.contains_key(&entry.candidate.result.result_id);
         if pixel_results.contains(&entry.candidate.result.result_id) {
             entry.candidate.art_type = None;
         } else if entry.candidate.art_type.is_none()
@@ -1193,6 +1217,19 @@ fn gallery_records(
         // A provisional Source can depend on a prepared record outside the scan.
         cacheable: unreadable == 0 && !preparation_pending,
     })
+}
+
+fn result_lineage(record: &GenerationRecord) -> ResultLineage {
+    ResultLineage {
+        source_id: record.source_id,
+        source_path: record.source_path.clone(),
+        source_sha256: record.source_sha256.clone(),
+        parent_result_id: match (&record.kind, record.lineage.as_slice()) {
+            (RecordKind::Local, [id]) => Some(*id),
+            _ => None,
+        },
+        approved: record.asset_id.is_some(),
+    }
 }
 
 pub(crate) fn gallery_preview(
@@ -1508,6 +1545,11 @@ fn publish_derived_result(
     target_size: Option<TargetSize>,
     action_id: ActionId,
 ) -> Result<Candidate, PublishError> {
+    tilesets::refuse_uncut_tileset(
+        &RecordLookup::disk(&project.project.folder),
+        input_result_id,
+        &local,
+    )?;
     let expected_hash = png_hash(bytes);
     let id = action_id.get();
     publish(
@@ -1715,6 +1757,9 @@ fn publish_background(
     let decoder = bounded_png_decoder(preserved)?;
     let dimensions = decoder.dimensions();
     if threshold.is_none() && dimensions != (parent.width, parent.height) {
+        return Err(ProjectError::RecordInvalid.into());
+    }
+    if tilesets::is_uncut_tileset(&parent) {
         return Err(ProjectError::RecordInvalid.into());
     }
     let settings = BackgroundRecipe {
@@ -2940,7 +2985,9 @@ fn approved_candidate_result_id(record: &GenerationRecord) -> Option<Uuid> {
     if approved_revision(record).is_some()
         && record.lineage.len() == 1
         && record.local.as_ref().is_some_and(|local| {
-            PixelGridRecipe::is_operation(local) || local.operation == "approveCandidate"
+            PixelGridRecipe::is_operation(local)
+                || TilesetRecipe::is_operation(local)
+                || local.operation == "approveCandidate"
         })
     {
         Some(record.lineage[0])
@@ -3187,6 +3234,22 @@ pub(crate) fn publish_candidate(
             if let Some(motion) = &request.motion {
                 requested_settings.insert("motion".into(), serde_json::json!(motion));
             }
+            let mut sent_settings = BTreeMap::from([(
+                "prompt".into(),
+                serde_json::Value::String(request.provider_prompt()),
+            )]);
+            if let Some(tileset) = &request.tileset {
+                requested_settings
+                    .insert(tilesets::INTENT.into(), serde_json::json!(tileset.intent));
+                requested_settings
+                    .insert(tilesets::ORDINAL.into(), serde_json::json!(tileset.ordinal));
+                if let Some(guide) = &tileset.guide {
+                    sent_settings.insert(
+                        tilesets::GUIDE.into(),
+                        serde_json::json!({ "version": 1, "sha256": png_hash(guide) }),
+                    );
+                }
+            }
             if let Some(direction) = &request.art_direction {
                 requested_settings
                     .insert("styleProfile".into(), serde_json::json!(direction.profile));
@@ -3240,10 +3303,7 @@ pub(crate) fn publish_candidate(
                     protocol_version: CODEX_PROTOCOL_VERSION.into(),
                     prompt: request.prompt.clone(),
                     requested_settings,
-                    sent_settings: BTreeMap::from([(
-                        "prompt".into(),
-                        serde_json::Value::String(request.provider_prompt()),
-                    )]),
+                    sent_settings,
                     actual_settings: BTreeMap::from([
                         ("quality".into(), serde_json::Value::Null),
                         ("seed".into(), serde_json::Value::Null),
@@ -3808,7 +3868,8 @@ pub(crate) fn recover_candidate(
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
     let direction = job.art_direction.as_ref();
-    let locked = direction.and_then(ArtDirection::locked_palette).is_some();
+    let tileset = job.request.tileset.as_ref();
+    let locked = tileset.is_none() && direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
         .join("source.png");
@@ -3873,6 +3934,8 @@ pub(crate) fn recover_candidate(
                 .as_ref()
                 .map(|motion| serde_json::json!(motion))
                 .as_ref()
+        || ai.requested_settings.get(tilesets::INTENT)
+            != tileset.map(|tileset| serde_json::json!(tileset)).as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
         || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
         || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
@@ -4153,6 +4216,7 @@ fn local_operation(record: &GenerationRecord) -> LocalOperation {
         Some(local) if IntegerScaleRecipe::is_operation(local) => LocalOperation::Scale,
         Some(local) if PixelGridRecipe::is_operation(local) => LocalOperation::Grid,
         Some(local) if BackgroundRecipe::is_operation(local) => LocalOperation::Background,
+        Some(local) if TilesetRecipe::is_operation(local) => LocalOperation::Tileset,
         Some(local)
             if PaletteLockRecipe::is_operation(local)
                 || PaletteRemapRecipe::is_operation(local) =>
@@ -4222,6 +4286,13 @@ impl ApprovalCandidate {
     }
     pub(crate) fn approved(&self) -> bool {
         self.record.asset_id.is_some()
+    }
+    pub(crate) fn is_tileset(
+        &self,
+        records: &RecordLookup<'_>,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<bool, ProjectError> {
+        tilesets::is_unapproved_tileset(records, &self.record, cancellation)
     }
     pub(crate) fn preparation(&self) -> Option<Preparation> {
         self.record
@@ -4344,6 +4415,10 @@ impl ApprovalContent {
         self
     }
 
+    pub(crate) fn correction_parent(&self) -> Option<&RevisionReference> {
+        self.correction_parent.as_ref()
+    }
+
     pub(crate) fn validate_png(&self) -> Result<(), ProjectError> {
         validate_png_stream(&self.bytes)
     }
@@ -4405,7 +4480,8 @@ pub(crate) fn publish_approved_revision(
     content: ApprovalContent,
     asset_id: Uuid,
     revision_id: Uuid,
-) -> Result<Approval, ProjectError> {
+    action_id: Option<ActionId>,
+) -> Result<Approval, PublishError> {
     let ApprovalContent {
         record,
         bytes,
@@ -4416,13 +4492,16 @@ pub(crate) fn publish_approved_revision(
     } = content;
     let expected_hash = png_hash(&bytes);
     let candidate_result_id = record.result_id;
-    let result_id = Uuid::new_v4();
-    let revision = publish_result(
+    let (result_id, publication) = match action_id {
+        Some(action_id) => (action_id.get(), Publication::Action(project)),
+        None => (Uuid::new_v4(), Publication::WhileOpen(project)),
+    };
+    let revision = publish(
         &project.project.folder,
         result_id,
         result_id,
         &bytes,
-        Publication::WhileOpen(project),
+        publication,
         ResultSource::Revision(record.source_id),
         |result| {
             if result.sha256 != expected_hash {
@@ -5055,6 +5134,9 @@ fn effective_palette_lock<'a>(
             if let Some(local) = &step.local {
                 if let Some(grid) = PixelGridRecipe::from_record(local) {
                     return grid.palette;
+                }
+                if let Some(tileset) = TilesetRecipe::from_record(local) {
+                    return tileset.palette;
                 }
                 return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
             }

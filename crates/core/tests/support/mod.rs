@@ -161,6 +161,7 @@ impl Studio {
             .clone()
             .unwrap();
         let input = StartJob {
+            tileset: None,
             project_id: self.project_id,
             request_id: Uuid::new_v4(),
             prompt: "Knight walk".into(),

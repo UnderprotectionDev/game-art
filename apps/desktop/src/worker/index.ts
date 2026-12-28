@@ -496,6 +496,18 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.spriteSheet(input),
+    },
+    {
+      list: async (input) => await core.listTilesets(input),
+      inspect: async (input) => await core.inspectTileset(input),
+      derive: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.deriveTileset(input),
+      approve: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveTileset(input),
     }
   )
 );

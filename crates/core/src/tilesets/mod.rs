@@ -1,15 +1,28 @@
-//! Tilesets: local, deterministic work on the one PNG a tileset request returns.
-//! Nothing here reads files, sends requests or saves results.
+//! Tilesets: what a tileset request asks for, the local, deterministic work on
+//! the one PNG it returns, and the project operations on the saved results.
 
+mod atlas;
 mod guide;
+mod layout;
+mod listing;
 mod model;
 mod pixels;
+mod request;
+mod results;
 mod set;
 mod sheet;
 mod texture;
 
+pub use atlas::{ATLAS_COLUMNS, MissingTile, PlatformCheck};
 pub use guide::*;
+pub use layout::{Extras, FilledTile, TilesetStep};
+pub(crate) use layout::{RecordedStep, TilesetLayout, TilesetRecipe};
+pub(crate) use listing::{FactState, TilesetFact};
+pub use listing::{MadeBy, Tileset, TilesetCandidate, TilesetRevision};
 pub use model::*;
+pub(crate) use request::TilesetOrigin;
+pub use request::{TilesetContent, TilesetIntent, TilesetSlot};
+pub use results::*;
 pub use set::*;
 pub use sheet::TileSheet;
 pub use texture::*;

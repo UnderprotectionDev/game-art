@@ -1,4 +1,3 @@
-import { maxPixelGridTargetEdge } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
 import {
@@ -24,6 +23,7 @@ import {
 } from "../../../generation/ui/components/generation-settings-fields";
 import buildHills from "../../assets/build-hills.png";
 import buildThin from "../../assets/build-thin.png";
+import { draftProblem, draftTileEdge } from "../tileset-draft";
 import { buildTiles } from "../tileset-models";
 import type {
   PlatformBuild,
@@ -33,34 +33,11 @@ import type {
   TileSizeChoice,
 } from "../tileset-models";
 import { counted } from "../tileset-text";
+import { TilesetsButton } from "./controls";
 import { KindPicker } from "./kind-picker";
 import { PictureView } from "./tile-art";
 
 type Output = TilesetDraft["output"];
-
-/** The edge of one tile in pixels, or null while the typed size can't be used. */
-function draftTileEdge({ tileSize, customSize }: Output) {
-  const edge = Number(tileSize === "custom" ? customSize : tileSize);
-  return Number.isInteger(edge) && edge >= 1 && edge <= maxPixelGridTargetEdge
-    ? edge
-    : null;
-}
-
-/** The first thing the draft still needs before Generate turns on. */
-function missingInput({ kind, platform, texture, output }: TilesetDraft) {
-  if (kind === "platform" && platform.surface.trim() === "") {
-    return "Describe the surface to turn on Generate.";
-  }
-  if (kind === "platform" && platform.inside.trim() === "") {
-    return "Describe the inside to turn on Generate.";
-  }
-  if (kind === "texture" && texture.ground.trim() === "") {
-    return "Describe the ground to turn on Generate.";
-  }
-  return draftTileEdge(output) === null
-    ? `Enter a tile size from 1 to ${maxPixelGridTargetEdge}.`
-    : undefined;
-}
 
 function Material({
   name,
@@ -179,9 +156,11 @@ function OutputRows({
   styles,
   disabled,
   onChange,
+  onReadStyles,
 }: {
   output: Output;
   styles: readonly StyleOption[];
+  onReadStyles?: () => void;
   disabled: boolean;
   onChange: (output: Output) => void;
 }) {
@@ -249,6 +228,14 @@ function OutputRows({
           ))}
         </NativeSelect>
       </ComposerRow>
+      {onReadStyles && (
+        <p role="alert" className="tilesets-style-note">
+          Your saved style could not be read.{" "}
+          <TilesetsButton size="small" onClick={onReadStyles}>
+            Try again
+          </TilesetsButton>
+        </p>
+      )}
       <ComposerRow label="Candidates">
         <ComposerSegments
           label="Candidates"
@@ -282,7 +269,23 @@ function draftSummary({ kind, platform, output }: TilesetDraft) {
   ].join(" · ");
 }
 
-function WhatIsSent({ draft, style }: { draft: TilesetDraft; style?: string }) {
+/** The one picture a request carries. */
+function sentPicture({ kind, platform }: TilesetDraft, style?: StyleOption) {
+  if (kind === "platform") {
+    return `A guide with the place of each of the ${buildTiles[platform.build]} tiles, added by this app`;
+  }
+  return style?.reference === undefined
+    ? undefined
+    : `The style's reference, ${style.reference}`;
+}
+
+function WhatIsSent({
+  draft,
+  style,
+}: {
+  draft: TilesetDraft;
+  style?: StyleOption;
+}) {
   const texts =
     draft.kind === "texture"
       ? [["Ground", draft.texture.ground]]
@@ -290,6 +293,17 @@ function WhatIsSent({ draft, style }: { draft: TilesetDraft; style?: string }) {
           ["Surface", draft.platform.surface],
           ["Inside", draft.platform.inside],
         ];
+  const rows = [
+    ...texts.map(([label, value]) => [
+      label,
+      value === "" ? "Not written yet" : value,
+    ]),
+    ["Style", style?.label],
+    ["Rules", style?.rules],
+    ["Palette", style?.palette],
+    ["Picture", sentPicture(draft, style)],
+    ["Each request", "Makes 1 candidate"],
+  ].filter(([, value]) => value !== undefined);
   return (
     <Popover>
       <PopoverTrigger
@@ -307,23 +321,19 @@ function WhatIsSent({ draft, style }: { draft: TilesetDraft; style?: string }) {
       <PopoverContent side="top" align="end" className="tilesets-sent-panel">
         <PopoverTitle>Sent to Codex</PopoverTitle>
         <dl>
-          {texts.map(([label, value]) => (
+          {rows.map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{value === "" ? "Not written yet" : value}</dd>
+              <dd>{value}</dd>
             </div>
           ))}
-          {style !== undefined && (
-            <div>
-              <dt>Style</dt>
-              <dd>{style}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Each request</dt>
-            <dd>Makes 1 candidate</dd>
-          </div>
         </dl>
+        {draft.kind === "platform" && style?.reference !== undefined && (
+          <p>
+            The style&apos;s reference picture, {style.reference}, is not sent.
+            A request carries one picture and the guide uses it.
+          </p>
+        )}
         <p>The tiles are cut and checked on this Mac.</p>
       </PopoverContent>
     </Popover>
@@ -338,7 +348,7 @@ function SubmitBlock({
   error,
 }: {
   draft: TilesetDraft;
-  style?: string;
+  style?: StyleOption;
   submit: SubmitState;
   blocked?: string;
   error?: string;
@@ -397,6 +407,7 @@ function SubmitBlock({
 export function TilesetForm({
   draft,
   styles,
+  onReadStyles,
   submit,
   error,
   onChange,
@@ -404,6 +415,7 @@ export function TilesetForm({
 }: {
   draft: TilesetDraft;
   styles: readonly StyleOption[];
+  onReadStyles?: () => void;
   submit: SubmitState;
   /** Why the last send failed. */
   error?: string;
@@ -412,13 +424,18 @@ export function TilesetForm({
 }) {
   const groundId = useId();
   const disabled = submit.state === "sending";
+  const style = styles.find(({ id }) => id === draft.output.styleId);
+  const sent = style?.id === "" ? undefined : style;
   const blocked =
-    submit.state === "blocked" ? submit.reason : missingInput(draft);
+    submit.state === "blocked"
+      ? submit.reason
+      : (draftProblem(draft) ?? sent?.problem);
   const { platform, texture } = draft;
   const rows = (
     <OutputRows
       output={draft.output}
       styles={styles}
+      onReadStyles={onReadStyles}
       disabled={disabled}
       onChange={(output) => {
         onChange({ ...draft, output });
@@ -523,7 +540,7 @@ export function TilesetForm({
       </div>
       <SubmitBlock
         draft={draft}
-        style={styles.find(({ id }) => id === draft.output.styleId)?.label}
+        style={sent}
         submit={submit}
         blocked={blocked}
         error={error}

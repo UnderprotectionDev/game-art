@@ -208,6 +208,35 @@
   padding-inline: 8px !important;
 }
 
+.tilesets-workspace,
+.tilesets-opened {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tilesets-workspace > section[aria-label="Generation usage limit"] {
+  flex: none;
+  margin: 8px 12px;
+}
+.tilesets-opened > .jobs-alert {
+  flex: none;
+}
+.tilesets-editor-surface {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.tilesets-waiting {
+  flex: 1;
+  padding: 24px;
+}
+.tilesets-style-note {
+  color: var(--color-workbench-danger-soft);
+}
+
 /* New tileset */
 .tilesets-new,
 .tilesets-review-screen {
@@ -925,6 +954,29 @@
   gap: 6px;
 }
 
+.tilesets-extra figure > .tilesets-ground {
+  display: block;
+}
+.tilesets-unread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+}
+.tilesets-unread strong {
+  color: var(--color-workbench-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.tilesets-unread p {
+  max-width: 44ch;
+}
+
 /* Texture stage */
 .tilesets-stage[data-kind="texture"] > header > div:last-child {
   display: flex;
@@ -1102,6 +1154,10 @@
   font-size: 15px;
   line-height: 21px;
 }
+.tilesets-candidates > header > .tilesets-button {
+  align-self: center;
+  margin-left: auto;
+}
 .tilesets-candidates > header > p {
   font: 12px/17px var(--font-mono);
 }
@@ -1149,6 +1205,10 @@
 .tilesets-candidate-cards > button > span:last-child > span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The reason a card can't be used is worth a second line. */
+.tilesets-candidate-cards > button [data-tone="danger"] {
+  white-space: normal;
 }
 .tilesets-candidate-cards b {
   font-weight: 400;
@@ -1318,6 +1378,11 @@
 }
 .tilesets-breaks > ul {
   margin-inline: -6px;
+}
+.tilesets-made {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px;
 }
 .tilesets-extra-note {
   gap: 6px;

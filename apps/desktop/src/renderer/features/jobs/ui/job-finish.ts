@@ -5,6 +5,14 @@ import { jobCounts, jobTitle } from "./job-view-model";
 
 const bodyLimit = 120;
 
+function tilesetNouns({
+  content,
+}: NonNullable<GenerationJob["request"]["tileset"]>) {
+  return content.kind === "platform"
+    ? ["tileset", "tilesets"]
+    : ["texture", "textures"];
+}
+
 function noticeTitle(
   job: GenerationJob,
   approved: ReadonlySet<string>,
@@ -16,6 +24,9 @@ function noticeTitle(
     setAside
   );
   const total = job.slots.length;
+  const { tileset } = job.request;
+  const [noun, nouns] =
+    tileset === undefined ? ["image", "images"] : tilesetNouns(tileset);
   // A motion result has no approval to count, but it has just arrived.
   const open =
     job.request.motion === undefined ? unapproved.length : candidates.length;
@@ -27,17 +38,19 @@ function noticeTitle(
     if (unknown.length > 0) {
       return "Generation outcome unknown";
     }
-    return "Generation finished without an image";
+    return noun === "image"
+      ? "Generation finished without an image"
+      : `Generation finished without a ${noun}`;
   }
   if (open === 0) {
     return "Generation finished";
   }
   if (open === total) {
     return open === 1
-      ? "1 image ready to review"
-      : `${open} images ready to review`;
+      ? `1 ${noun} ready to review`
+      : `${open} ${nouns} ready to review`;
   }
-  return `${open} of ${total} images ready to review`;
+  return `${open} of ${total} ${nouns} ready to review`;
 }
 
 /** Something is being generated, or the queue will send it without the user. */

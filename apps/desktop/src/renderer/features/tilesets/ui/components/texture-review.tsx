@@ -4,25 +4,34 @@ import { useId } from "react";
 import { idleStatus } from "../tileset-models";
 import type {
   ActionStatus,
+  ApprovedTextureModel,
   Picture,
   SeamCount,
   TextureCandidate,
   TextureReviewModel,
   TextureReviewView,
+  UnreadCandidate,
 } from "../tileset-models";
-import { sizeText } from "../tileset-text";
+import { counted, sizeText, undoLabels } from "../tileset-text";
 import { CandidateStrip, openCard } from "./candidate-strip";
 import type { CandidateCard } from "./candidate-strip";
-import { ReviewHeader, reviewModes, StageSegments } from "./controls";
+import {
+  ReviewHeader,
+  reviewModes,
+  StageSegments,
+  TilesetsButton,
+} from "./controls";
 import {
   Inspector,
   InspectorFooter,
   InspectorSection,
 } from "./inspector-parts";
+import type { FooterAction } from "./inspector-parts";
 import { PictureView, repeated } from "./tile-art";
 import type { StyleVars } from "./tile-art";
+import { UnreadInspector, UnreadStage } from "./unread-candidate";
 
-export type TextureAction = "approve" | "edit";
+export type TextureAction = "approve" | "edit" | "undo" | "remake";
 type Layout = TextureReviewView["layout"];
 
 /** How wide one tile is drawn in each layout, in whole steps. */
@@ -46,12 +55,12 @@ const layouts = [
 ] as const satisfies readonly (readonly [Layout, string])[];
 
 const clean = ({ prepared }: SeamCount) => prepared === 0;
-const seamList = ({ seams }: TextureCandidate) =>
+type Seams = TextureCandidate["seams"];
+const seamList = (seams: Seams) =>
   seams.topToBottom === undefined
     ? [seams.leftToRight]
     : [seams.leftToRight, seams.topToBottom];
-const repeatsCleanly = (candidate: TextureCandidate) =>
-  seamList(candidate).every(clean);
+const repeatsCleanly = (seams: Seams) => seamList(seams).every(clean);
 
 /** Copies of one picture with the outline around a single tile. */
 function Copies({
@@ -138,7 +147,7 @@ function TextureLayout({
   const copies = one
     ? { columns: 1, rows: 1 }
     : { columns: 3, rows: sideways ? 1 : 3 };
-  const good = repeatsCleanly(candidate);
+  const good = repeatsCleanly(candidate.seams);
   let verdict = "Copies meet without a line";
   if (one) {
     verdict = "The tile you approve";
@@ -271,23 +280,63 @@ function StageHeader({
   );
 }
 
+/** One texture on its own, without the picture it was cut from. */
+export function TextureStage({
+  model,
+  view,
+  onView,
+}: {
+  model: ApprovedTextureModel;
+  view: TextureReviewView;
+  onView: (view: TextureReviewView) => void;
+}) {
+  const width = shownWidth(view.layout, model.size.width);
+  const sideways = model.repeats === "sideways";
+  const one = view.layout === "one";
+  return (
+    <div className="tilesets-stage" data-kind="texture">
+      <StageHeader
+        view={view}
+        zoom={zoomText(width, model.size.width)}
+        onView={onView}
+      />
+      {view.layout === "fill" ? (
+        <FillLayout
+          picture={model.picture}
+          width={width}
+          sideways={sideways}
+          outline={view.outline}
+        />
+      ) : (
+        <div className="tilesets-panes">
+          <section aria-label="Texture">
+            <Copies
+              picture={model.picture}
+              width={width}
+              copies={
+                one
+                  ? { columns: 1, rows: 1 }
+                  : { columns: 3, rows: sideways ? 1 : 3 }
+              }
+              outline={view.outline && !one}
+            />
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const countTone = (count: number) => (count === 0 ? "success" : "danger");
 
-function SeamTable({
-  candidate,
-  edge,
-}: {
-  candidate: TextureCandidate;
-  edge: number;
-}) {
-  const { seams } = candidate;
+export function SeamTable({ seams, edge }: { seams: Seams; edge: number }) {
   const rows = [
     { label: "Left to right", count: seams.leftToRight },
     ...(seams.topToBottom === undefined
       ? []
       : [{ label: "Top to bottom", count: seams.topToBottom }]),
   ];
-  const title = repeatsCleanly(candidate)
+  const title = repeatsCleanly(seams)
     ? "The prepared tile repeats cleanly"
     : "The prepared tile still shows a line";
   return (
@@ -315,15 +364,10 @@ function SeamTable({
   );
 }
 
-function repetitionText(layout: Layout, landmark: string | undefined) {
-  if (layout === "fill") {
-    return landmark === undefined
-      ? "Look for a detail that comes back in every copy. If one stands out, pick a calmer candidate or paint it out in the Editor."
-      : `The seams are clean, but ${landmark} come back in every copy. Pick a calmer candidate, or paint ${landmark} out in the Editor.`;
-  }
-  return landmark === undefined
-    ? "A clean seam can still look like wallpaper. Switch to Fill and look for a detail that comes back in every copy."
-    : `A clean seam can still look like wallpaper. Switch to Fill and watch ${landmark}: they come back in every copy.`;
+function repetitionText(layout: Layout) {
+  return layout === "fill"
+    ? "Look for a detail that comes back in every copy. If one stands out, pick a calmer candidate or paint it out in the Editor."
+    : "A clean seam can still look like wallpaper. Switch to Fill and look for a detail that comes back in every copy.";
 }
 
 function PreparedPreviews({ picture }: { picture: Picture }) {
@@ -362,54 +406,78 @@ function SeamInspector({
     status.pending === undefined || status.pending === action
       ? undefined
       : "Wait for the current step to finish.";
-  const outOfDate = candidate.current
-    ? undefined
-    : "This tile no longer matches its source. Prepare it again before you approve it.";
+  const { made } = candidate;
+  const leftover = seamList(candidate.seams).reduce(
+    (total, { prepared }) => total + prepared,
+    0
+  );
+  const approve: FooterAction = {
+    label:
+      leftover === 0
+        ? `Approve prepared ${candidate.label}`
+        : `Approve ${candidate.label} as it is`,
+    pending: status.pending === "approve",
+    disabledReason: waitingFor("approve"),
+    handleClick: () => {
+      onAction("approve");
+    },
+  };
+  const edit: FooterAction = {
+    label: "Open in Editor",
+    pending: status.pending === "edit",
+    disabledReason: waitingFor("edit"),
+    handleClick: () => {
+      onAction("edit");
+    },
+  };
+  const replaces =
+    model.replacement === undefined
+      ? ""
+      : `Replaces ${model.replacement.current} as ${model.replacement.next}. `;
   return (
     <Inspector
       title={`${candidate.slot} · ${candidate.label} · Seams`}
       note={size}
     >
       <div className="tilesets-inspector-body">
-        <SeamTable candidate={candidate} edge={model.size.height} />
+        <SeamTable seams={candidate.seams} edge={model.size.height} />
         <InspectorSection
           title="Repetition is yours to judge"
           className="tilesets-repetition"
         >
-          <p>{repetitionText(view.layout, candidate.landmark)}</p>
+          <p>{repetitionText(view.layout)}</p>
         </InspectorSection>
         <section className="tilesets-prepared" aria-label="Prepared tile">
           <header>
             <h3>Prepared · {size}</h3>
-            <span data-tone={candidate.current ? "success" : "warning"}>
-              {candidate.current ? "up to date" : "out of date"}
-            </span>
+            <span data-tone="success">up to date</span>
           </header>
           <PreparedPreviews picture={candidate.prepared} />
         </section>
+        {made && (
+          <InspectorSection
+            title="Changed on this Mac"
+            className="tilesets-made"
+          >
+            <p>Started from {made.from}, which stays as it was.</p>
+            <TilesetsButton
+              size="small"
+              pending={status.pending === "undo"}
+              disabledReason={waitingFor("undo")}
+              onClick={() => {
+                onAction("undo");
+              }}
+            >
+              {undoLabels[made.step]}
+            </TilesetsButton>
+          </InspectorSection>
+        )}
       </div>
       <InspectorFooter
-        primary={{
-          label: `Approve prepared ${candidate.label}`,
-          pending: status.pending === "approve",
-          disabledReason: outOfDate ?? waitingFor("approve"),
-          handleClick: () => {
-            onAction("approve");
-          },
-        }}
-        secondary={{
-          label: "Open in Editor",
-          pending: status.pending === "edit",
-          disabledReason: waitingFor("edit"),
-          handleClick: () => {
-            onAction("edit");
-          },
-        }}
+        primary={leftover === 0 ? approve : edit}
+        secondary={leftover === 0 ? edit : approve}
         error={status.error}
-        note={
-          outOfDate ??
-          `Saves exactly the ${size} prepared PNG above. The source PNG stays untouched.`
-        }
+        note={`${replaces}Saves exactly the ${size} prepared PNG above${leftover === 0 ? "" : `, with the ${counted(leftover, "pixel")} that still ${leftover === 1 ? "jumps" : "jump"}`}. The source PNG stays untouched.`}
       />
     </Inspector>
   );
@@ -422,21 +490,27 @@ export function TextureReview({
   onView,
   onSelect,
   onAction,
+  onProgress,
 }: {
   model: TextureReviewModel;
   view: TextureReviewView;
   status?: ActionStatus<TextureAction>;
   onView: (view: TextureReviewView) => void;
   onSelect: (id: string) => void;
-  onAction: (action: TextureAction, candidate: TextureCandidate) => void;
+  onAction: (
+    action: TextureAction,
+    candidate: TextureCandidate | UnreadCandidate
+  ) => void;
+  onProgress?: () => void;
 }) {
-  const candidates = model.slots.filter((slot) => slot.state === "ready");
+  const present = model.slots.filter((slot) => "id" in slot);
+  const candidates = present.filter((slot) => slot.state === "ready");
   const candidate =
-    candidates.find(({ id }) => id === model.selectedId) ?? candidates[0];
+    present.find(({ id }) => id === model.selectedId) ?? present[0];
   if (candidate === undefined) {
     return null;
   }
-  const compare = view.mode === "compare";
+  const compare = view.mode === "compare" && candidates.length > 0;
   const cards = model.slots.map((slot): CandidateCard =>
     slot.state === "ready"
       ? {
@@ -463,7 +537,7 @@ export function TextureReview({
     <div className="tilesets-review-screen">
       <section className="tilesets-review" aria-label={`Review ${model.name}`}>
         <ReviewHeader
-          trail={`Tilesets › ${model.name} · ${candidates.length} of ${model.slots.length} candidates ready`}
+          trail={`Tilesets › ${model.name} · ${present.length} of ${model.slots.length} candidates ready`}
           title={
             compare ? `Compare ${model.name}` : `Review ${candidate.label}`
           }
@@ -478,36 +552,56 @@ export function TextureReview({
             }}
           />
         </ReviewHeader>
-        <div className="tilesets-stage" data-kind="texture">
-          <StageHeader view={view} zoom={zoom} onView={onView} />
-          {compare ? (
-            <CompareTextures
-              model={{ ...model, selectedId: candidate.id }}
-              candidates={candidates}
-              view={view}
-              onSelect={onSelect}
-            />
-          ) : (
-            <TextureLayout candidate={candidate} model={model} view={view} />
-          )}
-        </div>
+        {!compare && candidate.state !== "ready" ? (
+          <UnreadStage candidate={candidate} kind="texture" />
+        ) : (
+          <div className="tilesets-stage" data-kind="texture">
+            <StageHeader view={view} zoom={zoom} onView={onView} />
+            {candidate.state === "ready" && !compare ? (
+              <TextureLayout candidate={candidate} model={model} view={view} />
+            ) : (
+              <CompareTextures
+                model={{ ...model, selectedId: candidate.id }}
+                candidates={candidates}
+                view={view}
+                onSelect={onSelect}
+              />
+            )}
+          </div>
+        )}
         <CandidateStrip
           kind="texture"
           cards={cards}
           hint="Select one to inspect or approve"
           selectedId={candidate.id}
           onSelect={onSelect}
+          onProgress={onProgress}
         />
       </section>
-      <SeamInspector
-        candidate={candidate}
-        model={model}
-        view={view}
-        status={status}
-        onAction={(action) => {
-          onAction(action, candidate);
-        }}
-      />
+      {candidate.state === "ready" ? (
+        <SeamInspector
+          candidate={candidate}
+          model={model}
+          view={view}
+          status={status}
+          onAction={(action) => {
+            onAction(action, candidate);
+          }}
+        />
+      ) : (
+        <UnreadInspector
+          candidate={candidate}
+          kind="Texture"
+          status={status}
+          onRemake={
+            model.replacement === undefined
+              ? () => {
+                  onAction("remake", candidate);
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

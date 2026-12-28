@@ -92,6 +92,13 @@ export interface TilesetDraft {
 export interface StyleOption {
   id: string;
   label: string;
+  /** Saved rules and palette that go out with every request. */
+  rules?: string;
+  palette?: string;
+  /** The style's own reference picture; a request carries one picture. */
+  reference?: string;
+  /** Why it can't be sent. */
+  problem?: string;
 }
 
 export type SubmitState =
@@ -101,12 +108,29 @@ export type SubmitState =
 
 // Candidates
 
-/** A request that has not produced a candidate. */
+/** Drawing one candidate again. */
+export interface SlotRetry {
+  handleRetry: () => void;
+  pending?: boolean;
+  /** Why nothing can be sent now. */
+  disabledReason?: string;
+}
+
+/** A request that has no candidate to show. */
 export type OpenSlot = { slot: string } & (
-  | { state: "drawing"; startedAt: string }
-  | { state: "waiting"; after?: string }
-  | { state: "failed"; reason: string; onRetry?: () => void }
-  | { state: "stopped" }
+  | { state: "drawing"; startedAt?: string }
+  | { state: "waiting"; after?: string; paused?: boolean }
+  | { state: "failed"; reason: string; retry?: SlotRetry }
+  | { state: "stopped"; retry?: SlotRetry }
+  | { state: "setAside" }
+);
+
+/** A candidate whose picture is not on screen: still being read, not cut into
+ * tiles, or not readable. */
+export type UnreadCandidate = { slot: string; id: string; label: string } & (
+  | { state: "checking" }
+  | { state: "unreadable" }
+  | { state: "unavailable"; reason: string; onRetry: () => void }
 );
 
 export interface JoinBreak {
@@ -116,6 +140,9 @@ export interface JoinBreak {
   side: "right" | "below";
 }
 
+/** A drawn ground, or one to draw from a sheet. */
+export type GroundPicture = Picture | { atlas: TileAtlas; layout: TileLayout };
+
 interface VariantStrip {
   label: string;
   tiles: readonly number[];
@@ -123,9 +150,16 @@ interface VariantStrip {
 
 export type SetCheck =
   | { state: "complete"; joins: number }
-  | { state: "breaks"; joins: number; breaks: readonly JoinBreak[] }
+  | {
+      /** Joins that show a line, or outer sides with art on their edge. */
+      state: "breaks";
+      joins: number;
+      breaks: readonly JoinBreak[];
+      blockedSides?: readonly number[];
+    }
   | {
       state: "missing";
+      blockedSides?: readonly number[];
       missing: readonly {
         tile: number;
         reason: string;
@@ -135,19 +169,16 @@ export type SetCheck =
   | {
       state: "filled";
       joins: number;
-      tile: number;
       /** "Top half from tile 16, bottom half from tile 1". */
-      origin: string;
-      from: string;
+      tiles: readonly { tile: number; origin: string }[];
     }
   | {
       state: "extended";
       joins: number;
-      from: string;
       top: number;
       solid: number;
-      before: Picture;
-      after: Picture;
+      before: GroundPicture;
+      after: GroundPicture;
       atlas: TileAtlas;
       strips: readonly VariantStrip[];
     };
@@ -162,6 +193,19 @@ export interface PlatformCandidate {
   /** The tile that stands for the set on its card. */
   cover: number;
   check: SetCheck;
+  made?: LocalStep;
+}
+
+/** What was last done to a candidate here, and the candidate it started from. */
+export interface LocalStep {
+  step: "fill" | "extraTiles" | "thinPieces" | "edit";
+  from: string;
+}
+
+/** The approved Revision a candidate would take the place of. */
+export interface Replacement {
+  current: string;
+  next: string;
 }
 
 export interface PlatformSet {
@@ -172,8 +216,9 @@ export interface PlatformSet {
 }
 
 export interface PlatformReviewModel extends PlatformSet {
-  slots: readonly (PlatformCandidate | OpenSlot)[];
+  slots: readonly (PlatformCandidate | UnreadCandidate | OpenSlot)[];
   selectedId: string;
+  replacement?: Replacement;
 }
 
 export interface GroundSelection {
@@ -203,20 +248,18 @@ export interface TextureCandidate {
   label: string;
   source: Picture;
   prepared: Picture;
-  /** The prepared picture still matches its source and settings. */
-  current: boolean;
   /** Pixels that jump between copies. Sideways textures never stack. */
   seams: { leftToRight: SeamCount; topToBottom?: SeamCount };
-  /** What the eye catches in every copy, e.g. "the flowers". */
-  landmark?: string;
+  made?: LocalStep;
 }
 
 export interface TextureReviewModel {
   name: string;
   size: TileSize;
   repeats: TilesetDraft["texture"]["repeats"];
-  slots: readonly (TextureCandidate | OpenSlot)[];
+  slots: readonly (TextureCandidate | UnreadCandidate | OpenSlot)[];
   selectedId: string;
+  replacement?: Replacement;
 }
 
 export interface TextureReviewView {
@@ -249,6 +292,7 @@ export type ProgressSlot =
       label: string;
       picture: ProgressPicture;
     }
+  | UnreadCandidate
   | OpenSlot;
 
 export interface ProgressModel {
@@ -261,13 +305,27 @@ export interface ProgressModel {
 
 // Approved
 
-export interface ApprovedModel extends PlatformSet {
+export interface ApprovedFacts {
   revision: string;
   from: string;
+  /** Where the PNG is, from the project folder. */
   file: string;
-  atlas: TileAtlas;
-  joins: number;
-  /** The Godot project that already holds this set. */
+  /** The Godot project that already holds it. */
   godotProject?: string;
+  /** Why it can't go to Godot yet. */
+  sendUnavailable?: string;
+}
+
+export interface ApprovedModel extends PlatformSet, ApprovedFacts {
+  atlas: TileAtlas;
+  check: SetCheck;
   additions: readonly ("thin" | "extra")[];
+}
+
+export interface ApprovedTextureModel extends ApprovedFacts {
+  name: string;
+  size: TileSize;
+  repeats: TilesetDraft["texture"]["repeats"];
+  picture: Picture;
+  seams: TextureCandidate["seams"];
 }

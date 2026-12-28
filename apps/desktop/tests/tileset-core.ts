@@ -1,0 +1,275 @@
+import type {
+  Candidate,
+  contract,
+  GenerationJob,
+  Project,
+  Tileset,
+  TilesetContent,
+  TilesetInspection,
+} from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import type { ContractRouterClient } from "@orpc/contract";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import { vi } from "vitest";
+
+type Client = ContractRouterClient<typeof contract>;
+type Slot = GenerationJob["slots"][number];
+type Detail = Extract<TilesetInspection["detail"], { kind: "platform" }>;
+
+export const projectId = "77777777-7777-4777-8777-777777777777";
+/** A readable UUID: `uuid("c401")` shows up as "C-C401". */
+export const uuid = (head: string) =>
+  `${head.padEnd(8, "0")}-0000-4000-8000-000000000000`;
+export const project: Project = {
+  id: projectId,
+  name: "Forest",
+  folder: "/projects/forest",
+  generationRecords: [],
+};
+export const hills: TilesetContent = {
+  kind: "platform",
+  surface: "Moss",
+  inside: "Soil",
+  set: 23,
+};
+
+export const result = (head: string): Candidate => ({
+  resultId: uuid(head),
+  sourceId: uuid("5005"),
+  imagePath: `assets/${head}.png`,
+  recordPath: `assets/${head}.json`,
+  sha256: "a".repeat(64),
+  width: 1024,
+  height: 1024,
+  hasAlpha: true,
+});
+
+const attempt = (fields: Partial<Slot["attempts"][number]>) => ({
+  id: uuid("a77e"),
+  threadId: null,
+  turnId: null,
+  toolId: null,
+  candidate: null,
+  terminal: null,
+  artifactInvalid: false,
+  cleanupReason: null,
+  ...fields,
+});
+export const slots = {
+  done: (ordinal: number, head: string): Slot => ({
+    id: uuid(`51${ordinal}`),
+    ordinal,
+    status: "succeeded",
+    retryEligible: false,
+    attempts: [attempt({ candidate: result(head), terminal: "completed" })],
+  }),
+  running: (ordinal: number): Slot => ({
+    id: uuid(`51${ordinal}`),
+    ordinal,
+    status: "running",
+    retryEligible: false,
+    attempts: [attempt({})],
+  }),
+  failed: (ordinal: number): Slot => ({
+    id: uuid(`51${ordinal}`),
+    ordinal,
+    status: "failed",
+    retryEligible: true,
+    attempts: [attempt({ terminal: "timeout" })],
+  }),
+};
+
+export function tilesetJob(
+  id: string,
+  jobSlots: Slot[],
+  tileset: Partial<NonNullable<GenerationJob["request"]["tileset"]>> = {}
+): GenerationJob {
+  const open = jobSlots.some(({ status }) => status === "running");
+  const content = tileset.content ?? hills;
+  return {
+    id: uuid(id),
+    request: {
+      projectId,
+      requestId: uuid(`${id}f`),
+      prompt:
+        content.kind === "platform"
+          ? `Surface: ${content.surface}\nInside: ${content.inside}`
+          : content.description,
+      candidateCount: jobSlots.length,
+      settings: {
+        artType: "pixelArt",
+        targetSize: { width: 64, height: 64 },
+        grid: "none",
+        transparentBackground: content.kind === "platform",
+      },
+      tileset: { name: "Moss", content, ...tileset },
+    },
+    slots: jobSlots,
+    verifiedCount: 0,
+    succeededCount: 0,
+    canCancel: open,
+    cancelRequested: false,
+    paused: false,
+    persistenceFailure: null,
+  };
+}
+
+export const complete: Detail = {
+  kind: "platform",
+  set: 23,
+  atlas: { columns: 8, rows: 3 },
+  extras: { flatTop: 0, solid: 0 },
+  filled: [],
+  check: { missing: [], blockedSides: [], joins: { total: 144, breaks: [] } },
+};
+export const withoutTiles = (
+  ...missing: Detail["check"]["missing"]
+): Detail => ({
+  ...complete,
+  check: { missing, blockedSides: [], joins: null },
+});
+
+export const savedTileset = (
+  id: string,
+  fields: Partial<Tileset> = {}
+): Tileset => ({
+  id: uuid(id),
+  name: "Moss",
+  content: hills,
+  tileSize: 64,
+  artType: "pixelArt",
+  candidates: [],
+  revisions: [],
+  ...fields,
+});
+export const savedCandidate = (
+  ordinal: number,
+  head: string,
+  fields: Partial<Tileset["candidates"][number]> = {}
+): Tileset["candidates"][number] => ({
+  resultId: uuid(head),
+  slotId: uuid(`51${ordinal}`),
+  ordinal,
+  madeBy: "ai",
+  createdAt: "2026-12-28T10:00:00Z",
+  ...fields,
+});
+export const savedRevision = (
+  number: number,
+  head: string
+): Tileset["revisions"][number] => ({
+  number,
+  name: "Moss",
+  candidateResultId: uuid("c401"),
+  result: result(head),
+  revision: {
+    assetId: uuid("a55e"),
+    revisionId: uuid(`4e${number}`),
+    sourceId: uuid("5005"),
+    sha256: "a".repeat(64),
+  },
+});
+
+function fail(code: string): never {
+  throw new ORPCError(code);
+}
+
+/** What the core holds. Tests change it like the core would. */
+export function fakeCore({
+  jobs = [],
+  tilesets = [],
+  looks = {},
+  setAside = [],
+}: {
+  jobs?: GenerationJob[];
+  tilesets?: Tileset[];
+  /** What each result shows: its checks, or the error it gives. */
+  looks?: Record<string, TilesetInspection["detail"] | string>;
+  setAside?: string[];
+}) {
+  const state = { jobs, tilesets, looks, setAside };
+  const inspect = vi.fn<Client["tilesets"]["inspect"]>(async ({ resultId }) => {
+    await Promise.resolve();
+    const look = state.looks[resultId.slice(0, 4)] ?? complete;
+    if (typeof look === "string") {
+      return fail(look);
+    }
+    return {
+      resultId,
+      sha256: "b".repeat(64),
+      width: 512,
+      height: 192,
+      tileSize: 64,
+      image: "data:image/png;base64,AAAA",
+      source: null,
+      detail: look,
+    };
+  });
+  const list = vi.fn<Client["tilesets"]["list"]>(
+    async () => await Promise.resolve(state.tilesets)
+  );
+  const calls = {
+    start: vi.fn<Client["jobs"]["start"]>(),
+    cancel: vi.fn<Client["jobs"]["cancel"]>(),
+    retry: vi.fn<Client["jobs"]["retry"]>(),
+    derive: vi.fn<Client["tilesets"]["derive"]>(),
+    approve: vi.fn<Client["tilesets"]["approve"]>(),
+    record: vi.fn<Client["library"]["record"]>(),
+    style: vi.fn<Client["styles"]["getStyleProfile"]>(
+      async () => await Promise.resolve(null)
+    ),
+    usage: vi.fn<Client["jobs"]["usageLimit"]>(
+      async () => await Promise.resolve({ state: "available" })
+    ),
+    list,
+    inspect,
+  };
+  const client = {
+    jobs: {
+      list: async () => await Promise.resolve(state.jobs),
+      preview: async () => await Promise.resolve("data:image/png;base64,AAAA"),
+      referencePreview: vi.fn<Client["jobs"]["referencePreview"]>(),
+      journal: async () =>
+        await Promise.resolve({ state: "available", damagedJobIds: [] }),
+      usageLimit: calls.usage,
+      start: calls.start,
+      cancel: calls.cancel,
+      retry: calls.retry,
+      setJournalAside: vi.fn<Client["jobs"]["setJournalAside"]>(),
+      recheckUsageLimit: vi.fn<Client["jobs"]["recheckUsageLimit"]>(),
+      continueAfterLimit: vi.fn<Client["jobs"]["continueAfterLimit"]>(),
+    },
+    tilesets: {
+      list,
+      inspect,
+      derive: calls.derive,
+      approve: calls.approve,
+    },
+    styles: {
+      getStyleProfile: calls.style,
+      listPalettes: async () =>
+        await Promise.resolve({ palettes: [], damaged: [] }),
+    },
+    library: {
+      record: calls.record,
+      list: vi.fn<Client["library"]["list"]>(),
+    },
+    editing: {
+      previewPixelGrid: vi.fn<Client["editing"]["previewPixelGrid"]>(),
+      inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),
+    },
+    projects: {
+      current: async () => await Promise.resolve(project),
+      open: vi.fn<Client["projects"]["open"]>(),
+      create: vi.fn<Client["projects"]["create"]>(),
+      close: vi.fn<Client["projects"]["close"]>(),
+      inspectFolder: vi.fn<Client["projects"]["inspectFolder"]>(),
+    },
+  };
+  return {
+    state,
+    calls,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the calls the tab makes are there.
+    orpc: createTanstackQueryUtils(client as unknown as Client),
+  };
+}

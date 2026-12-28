@@ -78,7 +78,12 @@ function ReadyCard({
         }}
       >
         <span className="jobs-ready-image">
-          <CandidateThumb ctx={ctx} jobId={job.id} candidate={candidate} />
+          <CandidateThumb
+            ctx={ctx}
+            job={job}
+            candidate={candidate}
+            coverSize={240}
+          />
           <span className="jobs-scrim-tag">
             {shortJobId(job)} · {slotName(slot)}
           </span>

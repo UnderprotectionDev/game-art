@@ -5,6 +5,7 @@ import type { RailItem, RailModel, RailStatus } from "../tileset-models";
 import { counted, kindLabels, sizeText } from "../tileset-text";
 import { TilesetsButton } from "./controls";
 import type { Tone } from "./controls";
+import { SetCover } from "./set-cover";
 import { PictureView } from "./tile-art";
 
 function statusText(status: RailStatus): { text: string; tone?: Tone } {
@@ -37,6 +38,17 @@ function statusText(status: RailStatus): { text: string; tone?: Tone } {
   }
 }
 
+function Thumbnail({ picture }: { picture: RailItem["thumbnail"] }) {
+  if (picture === null) {
+    return <span className="tilesets-rail-empty" aria-hidden="true" />;
+  }
+  return "atlas" in picture ? (
+    <SetCover {...picture} size={48} />
+  ) : (
+    <PictureView picture={picture} width={48} height={48} />
+  );
+}
+
 function RailRow({
   item,
   selected,
@@ -61,11 +73,7 @@ function RailRow({
           onSelect(item.id);
         }}
       >
-        {item.thumbnail === null ? (
-          <span className="tilesets-rail-empty" aria-hidden="true" />
-        ) : (
-          <PictureView picture={item.thumbnail} width={48} height={48} />
-        )}
+        <Thumbnail picture={item.thumbnail} />
         <span>
           <strong title={item.name}>{item.name}</strong>{" "}
           <span>

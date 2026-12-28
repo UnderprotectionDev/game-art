@@ -57,7 +57,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import {
@@ -78,8 +78,10 @@ import {
 import type { LibraryStore } from "../../library/ui/library-state";
 import { useSetAsideIds } from "../../library/ui/set-aside";
 import type { LibraryNotes } from "../../library/ui/set-aside";
+import { ResultCover } from "../../tilesets/ui/components/set-cover";
 import {
   reviewDecisions,
+  isPlatformJob,
   tilesetRequest,
 } from "../../tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "../../tilesets/ui/tileset-entries";
@@ -133,6 +135,7 @@ interface Props {
   /** The latest change of the open Project missed the disk. */
   writeFailed?: boolean;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  tilesets?: CoreQueryUtils["tilesets"];
   libraryNotes?: LibraryNotes;
   renderWorkspace?: (
     project: Project,
@@ -219,14 +222,58 @@ function activitySummary(
   return `${job.verifiedCount}/${job.slots.length} ready${suffix}`;
 }
 
+/** A small picture of the first result; `children` stand in without one. */
+function ActivityIcon({
+  job,
+  resultId,
+  jobQueries,
+  tilesets,
+  children,
+}: {
+  job: GenerationJob;
+  resultId: string;
+  jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
+  tilesets?: CoreQueryUtils["tilesets"];
+  children: ReactElement;
+}) {
+  const { projectId } = job.request;
+  const platform = isPlatformJob(job);
+  const preview = useQuery(
+    jobQueries && !platform
+      ? jobQueries.preview.queryOptions({
+          input: { projectId, jobId: job.id, resultId },
+          networkMode: "always",
+          retry: false,
+        })
+      : { queryKey: ["project-titlebar", "no-candidate"], queryFn: skipToken }
+  );
+  if (preview.isSuccess) {
+    return <img src={preview.data} alt="" />;
+  }
+  return platform && tilesets ? (
+    <ResultCover
+      tilesets={tilesets}
+      projectId={projectId}
+      resultId={resultId}
+      size={18}
+    >
+      {children}
+    </ResultCover>
+  ) : (
+    children
+  );
+}
+
 function JobActivity({
   jobs,
   jobQueries,
+  tilesets,
   onClick,
   reviewCount,
 }: {
   jobs: GenerationJob[];
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
+  tilesets?: CoreQueryUtils["tilesets"];
   onClick: () => void;
   reviewCount: number;
 }) {
@@ -243,19 +290,7 @@ function JobActivity({
     .find(
       (attempt) => attempt.candidate !== null && !attempt.artifactInvalid
     )?.candidate;
-  const preview = useQuery(
-    jobQueries && job && candidate
-      ? jobQueries.preview.queryOptions({
-          input: {
-            projectId: job.request.projectId,
-            jobId: job.id,
-            resultId: candidate.resultId,
-          },
-          networkMode: "always",
-          retry: false,
-        })
-      : { queryKey: ["project-titlebar", "no-candidate"], queryFn: skipToken }
-  );
+  const dot = <span className={`status-dot ${tone}`} />;
   return (
     <button
       type="button"
@@ -274,10 +309,17 @@ function JobActivity({
       }
     >
       <span className="workbench-activity-icon" aria-hidden="true">
-        {preview.isSuccess ? (
-          <img src={preview.data} alt="" />
+        {job && candidate ? (
+          <ActivityIcon
+            job={job}
+            resultId={candidate.resultId}
+            jobQueries={jobQueries}
+            tilesets={tilesets}
+          >
+            {dot}
+          </ActivityIcon>
         ) : (
-          <span className={`status-dot ${tone}`} />
+          dot
         )}
       </span>
       {job ? (
@@ -302,6 +344,7 @@ function JobActivity({
 function TitlebarTools({
   jobs,
   jobQueries,
+  tilesets,
   library,
   onNavigate,
   view,
@@ -310,6 +353,7 @@ function TitlebarTools({
   jobs: GenerationJob[];
   reviewCount: number;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
+  tilesets?: CoreQueryUtils["tilesets"];
   library: LibraryStore;
   onNavigate: Navigate;
   view: WorkspaceView;
@@ -332,6 +376,7 @@ function TitlebarTools({
       <JobActivity
         jobs={jobs}
         jobQueries={jobQueries}
+        tilesets={tilesets}
         reviewCount={reviewCount}
         onClick={() => {
           const [job] = jobs;
@@ -944,6 +989,7 @@ function ProjectTitlebar({
   onNavigate,
   onShortcuts,
   jobs,
+  tilesets,
   libraryNotes,
   library,
 }: {
@@ -961,6 +1007,7 @@ function ProjectTitlebar({
   onNavigate: Navigate;
   onShortcuts: () => void;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  tilesets?: CoreQueryUtils["tilesets"];
   libraryNotes?: LibraryNotes;
   library: LibraryStore;
 }) {
@@ -1077,6 +1124,7 @@ function ProjectTitlebar({
           view={view}
           reviewCount={reviewCount}
           jobQueries={jobs}
+          tilesets={tilesets}
           library={library}
           onNavigate={onNavigate}
         />
@@ -1365,6 +1413,7 @@ export function ProjectCreation({
   version,
   renderWorkspace,
   jobs,
+  tilesets,
   libraryNotes,
   coreStatus,
   writeFailed,
@@ -1452,6 +1501,7 @@ export function ProjectCreation({
         onNavigate={navigate}
         onShortcuts={handleShortcuts}
         jobs={jobs}
+        tilesets={tilesets}
         libraryNotes={libraryNotes}
         library={library}
       />

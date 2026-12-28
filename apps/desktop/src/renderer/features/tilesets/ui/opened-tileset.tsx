@@ -15,6 +15,7 @@ import type { SetAction } from "./components/set-inspector";
 import { TextureReview } from "./components/texture-review";
 import { UnreadApproved } from "./components/unread-candidate";
 import { ApproveTileset } from "./forms/approve-tileset";
+import { brokenPlace } from "./tile-layout";
 import { tilesetErrorMessage } from "./tileset-data";
 import type { SeenResult } from "./tileset-data";
 import type {
@@ -30,6 +31,7 @@ import type {
   SetCheck,
   SlotRetry,
   TextureReviewView,
+  TileLayout,
 } from "./tileset-models";
 import { counted } from "./tileset-text";
 import {
@@ -68,12 +70,16 @@ const actionOf = <A extends string>(
 const usualTile = 14;
 
 /** The tile to look at first: one with a problem, if there is one. */
-function firstTile(check: SetCheck | undefined) {
+function firstTile(check: SetCheck | undefined, layout: TileLayout) {
+  if (check?.state === "breaks" && check.breaks[0] !== undefined) {
+    const [join] = check.breaks;
+    return { tile: join.tile, place: brokenPlace(layout, join) ?? 0 };
+  }
   let tile: number | undefined;
   if (check?.state === "missing") {
     tile = check.missing[0]?.tile;
   } else if (check?.state === "breaks") {
-    tile = check.breaks[0]?.tile ?? check.blockedSides?.[0];
+    tile = check.blockedSides?.[0];
   } else if (check?.state === "filled") {
     tile = check.tiles[0]?.tile;
   }
@@ -359,7 +365,10 @@ function PlatformScreen({
   return (
     <PlatformReview
       {...props}
-      view={{ ...view, selection: view.selection ?? firstTile(check) }}
+      view={{
+        ...view,
+        selection: view.selection ?? firstTile(check, props.model[view.ground]),
+      }}
     />
   );
 }
@@ -563,7 +572,7 @@ export function OpenedTileset(props: OpenedProps) {
     );
   }
   return (
-    <div className="tilesets-opened">
+    <div className="tilesets-opened" data-art={entry.artType}>
       {alerts.map((job) => (
         <PersistenceAlert key={job.id} job={job} />
       ))}

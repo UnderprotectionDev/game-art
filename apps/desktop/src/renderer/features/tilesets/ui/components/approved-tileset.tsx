@@ -16,7 +16,7 @@ import type { ApprovedAction } from "./approved-parts";
 import { ReviewHeader, StageSegments, TilesetsButton } from "./controls";
 import { nextSelection, SampleGround, TileDock } from "./ground-stage";
 import { Inspector, InspectorSection } from "./inspector-parts";
-import { groundCoverage, groundTabs } from "./platform-review";
+import { groundCoverage, groundTabs, marksOf } from "./platform-review";
 import { setTotal, SetChecks } from "./set-inspector";
 import { PictureView } from "./tile-art";
 
@@ -83,6 +83,7 @@ export function ApprovedTileset({
               atlas={atlas}
               tiles={tiles}
               layout={layout}
+              marks={marksOf(model.check)}
               selection={selection}
               onSelect={setSelection}
             />

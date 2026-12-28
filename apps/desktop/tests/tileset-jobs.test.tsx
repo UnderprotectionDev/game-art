@@ -6,6 +6,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -64,6 +65,21 @@ const toReview = (
   const { approved, setAside } = reviewDecisions(jobs, records, none);
   return jobs.map(
     (job) => jobCounts(job, approved, setAside).unapproved.length
+  );
+};
+
+const noScreen = () => null;
+const pill = (core: ReturnType<typeof fakeCore>) => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProjectCreation
+        projects={core.orpc.projects}
+        jobs={core.orpc.jobs}
+        tilesets={core.orpc.tilesets}
+        chooseFolder={async () => await Promise.resolve(null)}
+        renderWorkspace={noScreen}
+      />
+    </QueryClientProvider>
   );
 };
 
@@ -166,6 +182,55 @@ describe("tileset jobs outside their tab", () => {
       .getAllByRole("button", { name: /Generate/u })[0]
       ?.closest(".composer-surface");
     expect(generate?.textContent).not.toContain("Moss");
+  });
+
+  it("show the finished ground, never the AI sheet", async () => {
+    const core = fakeCore({ jobs: [twoSets] });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <JobQueue
+          view="jobs"
+          jobs={core.orpc.jobs}
+          tilesets={core.orpc.tilesets}
+          styles={core.orpc.styles}
+          editing={core.orpc.editing}
+          projectId={projectId}
+          diagnosis={undefined}
+        />
+      </QueryClientProvider>
+    );
+    pill(core);
+    const card = await screen.findByRole("button", {
+      name: "Review Moss · S1",
+    });
+    const activity = await screen.findByRole("button", {
+      name: /2 to review/u,
+    });
+    await waitFor(() => {
+      expect(card.querySelector("canvas")).toBeTruthy();
+      expect(activity.querySelector("canvas")).toBeTruthy();
+    });
+    expect(document.querySelector("img")).toBeNull();
+    expect(core.calls.preview).not.toHaveBeenCalled();
+  });
+
+  it("keep a plain mark while the ground can't be shown", async () => {
+    const core = fakeCore({
+      jobs: [twoSets],
+      looks: { c401: "SHEET_UNREADABLE" },
+    });
+    pill(core);
+    const activity = await screen.findByRole("button", {
+      name: /2 to review/u,
+    });
+    await waitFor(() => {
+      expect(core.calls.inspect).toHaveBeenCalledWith(
+        { projectId, resultId: uuid("c401") },
+        expect.anything()
+      );
+    });
+    expect(activity.querySelector("svg, .status-dot")).toBeTruthy();
+    expect(activity.querySelector("canvas, img")).toBeNull();
   });
 
   it("go to the Tilesets tab from any link to the job", async () => {

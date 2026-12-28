@@ -76,6 +76,8 @@ export function TileView({
 }
 
 const nothing: readonly number[] = [];
+/** A tile's width on screen where CSS decides; it never gets wider. */
+const widestCell = 64;
 
 /** A ground built from a sheet. `cell` is a tile's width on screen; without it
  * CSS decides through `--cell`. */
@@ -91,8 +93,15 @@ export function GroundView({
   cell?: number;
 }) {
   const paint = useCallback(
-    (canvas: HTMLCanvasElement) => paintGround(canvas, atlas, layout, missing),
-    [atlas, layout, missing]
+    (canvas: HTMLCanvasElement) =>
+      paintGround(
+        canvas,
+        atlas,
+        layout,
+        missing,
+        Math.ceil((cell ?? widestCell) * window.devicePixelRatio)
+      ),
+    [atlas, cell, layout, missing]
   );
   const { columns, rows } = layoutSize(layout);
   return (

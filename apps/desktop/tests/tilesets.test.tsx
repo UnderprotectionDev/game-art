@@ -67,6 +67,47 @@ function Form({
 const generate = (name: RegExp | string = /^Generate/u) =>
   screen.getByRole("button", { name });
 
+function Texture({
+  leftover = 0,
+  edge = 64,
+  onAction = vi.fn<ComponentProps<typeof TextureReview>["onAction"]>(),
+}: {
+  leftover?: number;
+  edge?: number;
+  onAction?: ComponentProps<typeof TextureReview>["onAction"];
+}) {
+  const [view, setView] = useState<TextureReviewView>({
+    mode: "single",
+    layout: "three",
+    outline: true,
+  });
+  const tile = { src: "data:,", width: edge, height: edge };
+  const slot: TextureCandidate = {
+    state: "ready",
+    slot: "S1",
+    id: "C-1",
+    label: "C-1",
+    source: tile,
+    prepared: tile,
+    seams: { leftToRight: { source: 64, prepared: leftover } },
+  };
+  return (
+    <TextureReview
+      model={{
+        name: "Grass",
+        size: { width: edge, height: edge },
+        repeats: "sideways",
+        slots: [slot],
+        selectedId: "C-1",
+      }}
+      view={view}
+      onView={setView}
+      onSelect={vi.fn<(id: string) => void>()}
+      onAction={onAction}
+    />
+  );
+}
+
 describe("tilesets area", () => {
   afterEach(cleanup);
 
@@ -387,6 +428,63 @@ describe("tilesets area", () => {
       ).toBeTruthy();
     });
 
+    it("goes to the place where a broken join is, on the ground that has it", async () => {
+      const user = userEvent.setup();
+      render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "breaks",
+              joins: 4,
+              breaks: [{ tile: 1, neighbour: 2, side: "below" }],
+            }),
+          ]}
+        />
+      );
+      const broken = { name: "Tile 1 above tile 2" };
+      await user.click(screen.getByRole("button", broken));
+      expect(screen.getByText("Place 2 of 2")).toBeTruthy();
+      await user.click(screen.getByRole("button", { name: "Shuffled" }));
+      expect(
+        screen.getByText("The joins that break are not on this ground")
+      ).toBeTruthy();
+      await user.click(screen.getByRole("button", broken));
+      expect(
+        screen
+          .getByRole("button", { name: "Sample ground" })
+          .getAttribute("aria-pressed")
+      ).toBe("true");
+      expect(screen.getByText("Place 2 of 2")).toBeTruthy();
+    });
+
+    it("lists the tiles with art on an open side and goes to them", async () => {
+      const user = userEvent.setup();
+      render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "breaks",
+              joins: 4,
+              breaks: [],
+              blockedSides: [2],
+            }),
+          ]}
+        />
+      );
+      const list = screen.getByRole("region", {
+        name: "Sides that are not clear",
+      });
+      await user.click(within(list).getByRole("button", { name: /Tile 2/u }));
+      expect(
+        screen.getByRole("region", { name: "Selected tile" }).textContent
+      ).toContain("Tile 2");
+      expect(
+        within(
+          screen.getByRole("group", { name: "Tiles in the set" })
+        ).getByRole("button", { name: /open side is not clear/u })
+      ).toBeTruthy();
+    });
+
     it("names the sides that are blocked and approves them as they are", () => {
       render(
         <Platform
@@ -479,44 +577,6 @@ describe("tilesets area", () => {
   });
 
   const picture = { src: "data:,", width: 64, height: 64 };
-  function Texture({
-    leftover = 0,
-    onAction = vi.fn<ComponentProps<typeof TextureReview>["onAction"]>(),
-  }: {
-    leftover?: number;
-    onAction?: ComponentProps<typeof TextureReview>["onAction"];
-  }) {
-    const [view, setView] = useState<TextureReviewView>({
-      mode: "single",
-      layout: "three",
-      outline: true,
-    });
-    const slot: TextureCandidate = {
-      state: "ready",
-      slot: "S1",
-      id: "C-1",
-      label: "C-1",
-      source: picture,
-      prepared: picture,
-      seams: { leftToRight: { source: 64, prepared: leftover } },
-    };
-    return (
-      <TextureReview
-        model={{
-          name: "Grass",
-          size: { width: 64, height: 64 },
-          repeats: "sideways",
-          slots: [slot],
-          selectedId: "C-1",
-        }}
-        view={view}
-        onView={setView}
-        onSelect={vi.fn<(id: string) => void>()}
-        onAction={onAction}
-      />
-    );
-  }
-
   describe("texture review", () => {
     it("switches layouts and only offers the outline on repeated copies", async () => {
       const user = userEvent.setup();
@@ -531,6 +591,36 @@ describe("tilesets area", () => {
       expect(screen.getByText("6×")).toBeTruthy();
       expect(screen.queryByText("Top to bottom")).toBeNull();
     });
+
+    it.each([
+      [16, ["24×", "8×", "4×"], ["8×", "4×", "4×"]],
+      [48, ["8×", "2×", "1:1"], ["2×", "1:1", "1:1"]],
+      [64, ["6×", "2×", "1:1"], ["2×", "1:1", "1:1"]],
+      [97, ["3×", "1:1", "1:1"], ["1:1", "1:1", "1:1"]],
+      [128, ["3×", "1:1", "1:1"], ["1:1", "1/2×", "1:1"]],
+      [512, ["1/2×", "1/4×", "1/4×"], ["1/4×", "1/8×", "1/4×"]],
+    ])(
+      "draws a %i px tile at a whole zoom and names it",
+      async (edge, single, compared) => {
+        const user = userEvent.setup();
+        render(<Texture edge={edge} />);
+        const zooms = async () => {
+          const shown: (string | undefined)[] = [];
+          for (const name of ["1 tile", "3 × 3", "Fill"]) {
+            // oxlint-disable-next-line no-await-in-loop -- One layout is open at a time.
+            await user.click(screen.getByRole("button", { name }));
+            shown.push(
+              screen.getByRole("group", { name: "Tile layout" })
+                .nextElementSibling?.firstElementChild?.textContent ?? undefined
+            );
+          }
+          return shown;
+        };
+        await expect(zooms()).resolves.toStrictEqual(single);
+        await user.click(screen.getByRole("button", { name: "Compare" }));
+        await expect(zooms()).resolves.toStrictEqual(compared);
+      }
+    );
 
     it("approves a tile that still shows a line only as it is", async () => {
       const user = userEvent.setup();

@@ -116,7 +116,10 @@ import type {
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
 import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
-import { tilesetListOptions } from "./features/tilesets/ui/tileset-data";
+import {
+  BackToTileset,
+  useCheckInTilesets,
+} from "./features/tilesets/ui/back-to-tileset";
 import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
@@ -186,29 +189,6 @@ type ApprovalActions = Pick<
   "renderSavedActions" | "renderParentExport"
 >;
 
-/** A tileset is approved by its own checks, never as one still image. */
-function BackToTileset({
-  label,
-  onBack,
-}: {
-  label: string;
-  onBack: () => void;
-}) {
-  const drafts = useDraftBoundary();
-  return (
-    <Button
-      type="button"
-      size="compact"
-      className="editor-approve"
-      onClick={() => {
-        drafts.request(onBack, "tilesets");
-      }}
-    >
-      {label}
-    </Button>
-  );
-}
-
 /** The Library's approved Revision in the image editor: local edits become
  * corrections of it, or separate Assets once a newer Revision replaced it.
  * Color variants reference it. */
@@ -237,7 +217,7 @@ function RevisionEditorSurface({
   initialTool?: EditorTool;
   onAiEdit: () => void;
   onOpenActive: (entry: RevisionEntry) => void;
-  onOpenTileset: (tilesetId: string) => void;
+  onOpenTileset: (request: TilesetOpenRequest) => void;
   approvalActions: ApprovalActions;
 }) {
   const identity = entry.approvedRevision;
@@ -249,15 +229,12 @@ function RevisionEditorSurface({
       networkMode: "always",
     })
   );
-  const queries = useQueryClient();
-  const tilesets = tilesetListOptions(orpc.tilesets, project.id);
-  const { data: tilesetId } = useQuery({
-    ...tilesets,
-    select: (list) =>
-      list.find(({ revisions: saved }) =>
-        saved.some((item) => item.revision.revisionId === identity.revisionId)
-      )?.id ?? null,
-  });
+  const checkInTilesets = useCheckInTilesets(
+    orpc.tilesets,
+    project.id,
+    identity.revisionId,
+    onOpenTileset
+  );
   const revision = entry.revisionResult;
   const records = project.generationRecords;
   const active = activeRevisionOf(records, entry);
@@ -295,16 +272,8 @@ function RevisionEditorSurface({
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       correctionUnavailable={correctionUnavailable}
       renderApproval={(result, png, kind) => {
-        if (typeof tilesetId === "string") {
-          return (
-            <BackToTileset
-              label="Check in Tilesets"
-              onBack={() => {
-                void queries.invalidateQueries({ queryKey: tilesets.queryKey });
-                onOpenTileset(tilesetId);
-              }}
-            />
-          );
+        if (checkInTilesets !== undefined) {
+          return checkInTilesets;
         }
         const approvedRevision = findApprovedRevision(project, result.resultId);
         const variant = kind === "variant";
@@ -733,8 +702,8 @@ function OpenWorkspace({
               onOpenActive={(active) => {
                 openApproved(active, "editor");
               }}
-              onOpenTileset={(tilesetId) => {
-                onNavigate("tilesets", { tilesetId, screen: "review" });
+              onOpenTileset={(request) => {
+                onNavigate("tilesets", request);
               }}
               onAiEdit={() => {
                 setEditLaunch({
@@ -978,6 +947,7 @@ function OpenWorkspace({
             openClipView({ compare });
           }}
           jobs={orpc.jobs}
+          tilesets={orpc.tilesets}
           editing={orpc.editing}
           styles={orpc.styles}
           projectId={openProject.id}
@@ -1173,6 +1143,7 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      tilesets={orpc.tilesets}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}
       recents={recents}

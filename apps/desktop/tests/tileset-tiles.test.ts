@@ -56,6 +56,43 @@ describe("tiles of a platform set", () => {
     }
   );
 
+  it("keeps the approved sample ground of the 23 set", () => {
+    expect(platformSets[23].sample.map((row) => row.join(" "))).toStrictEqual([
+      "   1 2  1 3 3 3 3 2",
+      "   4 5 6 7 8 9 10 11 12",
+      "1 3 3 13  14 15  14 10 15 ",
+      "16 8 8 17 3 18 19 20 21 8 22 ",
+      "   16 8 8 8 12   23 2",
+      "          16 12",
+    ]);
+  });
+
+  it.each([
+    [23, 95],
+    [47, 220],
+  ] as const)(
+    "shows most joins of the %i set on one ground or the other",
+    (size, wanted) => {
+      const joins = new Set<string>();
+      for (const layout of [
+        platformSets[size].sample,
+        platformSets[size].shuffled,
+      ]) {
+        for (const { tile, column, row } of placesOf(layout)) {
+          const right = layout[row]?.[column + 1] ?? null;
+          const below = layout[row + 1]?.[column] ?? null;
+          if (right !== null) {
+            joins.add(`${tile} beside ${right}`);
+          }
+          if (below !== null) {
+            joins.add(`${tile} above ${below}`);
+          }
+        }
+      }
+      expect(joins.size).toBeGreaterThanOrEqual(wanted);
+    }
+  );
+
   it.each([
     [1, "Open on the top and left, ground on the other two sides"],
     [

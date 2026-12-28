@@ -32,6 +32,9 @@ function statusText(status: RailStatus): { text: string; tone?: Tone } {
     case "failed": {
       return { text: "Nothing was made", tone: "danger" };
     }
+    case "outOfDate": {
+      return { text: "Out of date", tone: "warning" };
+    }
     default: {
       return { text: "Approved", tone: "success" };
     }

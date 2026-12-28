@@ -59,7 +59,7 @@ const thinGroups = [
 
 const exampleNote = "Example art. Yours follows your description.";
 
-function FitIcon({ fits }: { fits: boolean }) {
+export function FitIcon({ fits }: { fits: boolean }) {
   return (
     <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
       <path d={fits ? "M2.5 7.5l3 3 6-7" : "M3 3l8 8M11 3l-8 8"} />

@@ -25,7 +25,6 @@ const kinds = [
     kind: "terrain",
     note: "Joins textures",
     art: { src: kindTerrain, width: 320, height: 192, scale: 0.3, y: -7 },
-    disabledReason: "Terrain is not available yet.",
   },
 ] as const;
 
@@ -45,35 +44,25 @@ export function KindPicker({
       value={[value]}
       disabled={disabled}
       onValueChange={([next]) => {
-        if (next === "platform" || next === "texture") {
-          onChange(next);
+        const picked = kinds.find(({ kind }) => kind === next);
+        if (picked !== undefined) {
+          onChange(picked.kind);
         }
       }}
     >
-      {kinds.map((option) => {
-        const reason =
-          "disabledReason" in option ? option.disabledReason : undefined;
-        return (
-          <ToggleGroupItem
-            key={option.kind}
-            value={option.kind}
-            aria-disabled={reason === undefined ? undefined : true}
-            title={reason}
-          >
-            <PictureView
-              picture={option.art}
-              width={96}
-              height={44}
-              repeat={option.kind === "texture"}
-            />
-            <span>
-              <strong>{kindLabels[option.kind]}</strong>{" "}
-              <span>{option.note}</span>
-            </span>
-            {reason !== undefined && <span className="sr-only"> {reason}</span>}
-          </ToggleGroupItem>
-        );
-      })}
+      {kinds.map(({ kind, note, art }) => (
+        <ToggleGroupItem key={kind} value={kind}>
+          <PictureView
+            picture={art}
+            width={96}
+            height={44}
+            repeat={kind === "texture"}
+          />
+          <span>
+            <strong>{kindLabels[kind]}</strong> <span>{note}</span>
+          </span>
+        </ToggleGroupItem>
+      ))}
     </ToggleGroup>
   );
 }

@@ -45,6 +45,47 @@ export async function click(
   await tick(120);
 }
 
+function press(element: HTMLElement | undefined) {
+  for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+    element?.dispatchEvent(
+      new PointerEvent(name, { bubbles: true, pointerType: "mouse" })
+    );
+  }
+  element?.click();
+}
+
+function hasInk(canvas: HTMLCanvasElement) {
+  const pixel = canvas
+    .getContext("2d")
+    ?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1);
+  return (pixel?.data[3] ?? 0) > 0;
+}
+
+/** Waits until every canvas that matches shows its picture. */
+export async function painted(root: ParentNode, selector: string) {
+  await find(root, selector);
+  const canvases = [...root.querySelectorAll<HTMLCanvasElement>(selector)];
+  const started = Date.now();
+  while (!canvases.every(hasInk)) {
+    if (Date.now() - started > 4000) {
+      throw new Error(`[states] nothing painted: ${selector}`);
+    }
+    // oxlint-disable-next-line eslint/no-await-in-loop -- Each probe waits for the picture.
+    await tick();
+  }
+}
+
+/** Opens a select and takes one of its options. */
+export async function pick(trigger: HTMLElement | undefined, option: RegExp) {
+  press(trigger);
+  const choice = await find(document, '[role="option"]', option);
+  // The list ignores a press that comes with the one that opened it.
+  await tick(500);
+  choice.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+  press(choice);
+  await tick(300);
+}
+
 export async function type(root: ParentNode, selector: string, value: string) {
   const input = await find<HTMLInputElement>(root, selector);
   // oxlint-disable-next-line typescript/unbound-method -- The native setter is immediately called with this input.

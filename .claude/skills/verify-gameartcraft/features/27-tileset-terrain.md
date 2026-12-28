@@ -4,7 +4,13 @@
 
 ## Make
 
-Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** is visible and says it is not available yet. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
+Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures and is described below. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
+
+## Make a terrain
+
+**Terrain** asks for no words. **On top** and **Below** list the approved textures; **Swap** trades them. Four checks show their real values. A texture without an approved candidate is named under them. The right side draws all 32 tiles from the two files, as a ground and as **32 tiles**; nothing is saved until **Build 32 tiles**, which sends no request and works offline.
+
+Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use …** picks one that fits; **Open in Editor** cuts the larger texture again at the smaller size and leaves the original as it is. A saved terrain in the list opens at full width; it reads **Out of date** once a source changed after its approval.
 
 ## Review a platform set
 

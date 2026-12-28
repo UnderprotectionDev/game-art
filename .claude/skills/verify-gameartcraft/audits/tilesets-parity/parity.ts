@@ -1,4 +1,4 @@
-// Compares the twelve approved Tilesets screens with their Paper exports.
+// Compares the approved Tilesets screens with their Paper exports.
 //
 //   bun .claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts \
 //     --baseline /abs/paper/png --out /abs/evidence [--skip-capture]
@@ -42,6 +42,8 @@ const screens = {
   a2PD: "approved",
   a1ED: "texture-seams",
   a275: "texture-fill",
+  a1T0: "terrain-form",
+  a29J: "terrain-misfit",
 };
 
 if (!values["skip-capture"]) {

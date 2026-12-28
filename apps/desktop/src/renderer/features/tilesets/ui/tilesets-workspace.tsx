@@ -2,7 +2,10 @@ import type {
   Candidate,
   CodexDiagnosis,
   Project,
+  Tileset,
+  TilesetCover,
 } from "@gameartcraft/contracts";
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import { useForm } from "@tanstack/react-form";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
@@ -17,7 +20,18 @@ import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import type { ExampleView } from "./components/example-area";
 import { OpenedTileset } from "./opened-tileset";
+import { BuildingTerrain } from "./terrain/building-terrain";
+import { terrainName } from "./terrain/new-terrain-model";
+import {
+  railOrder,
+  terrainCoverResult,
+  terrainRailItem,
+} from "./terrain/new-terrain-rail";
+import { OpenedTerrain } from "./terrain/opened-terrain";
 import { splitTilesets } from "./terrain/terrain-models";
+import type { TerrainEntry, TerrainPlan } from "./terrain/terrain-models";
+import { useNewTerrain } from "./terrain/use-new-terrain";
+import type { NewTerrain } from "./terrain/use-new-terrain";
 import {
   coverOptions,
   inspectOptions,
@@ -88,10 +102,18 @@ function draftItem(draft: TilesetDraft, name: string): RailItem {
     thumbnail: null,
     status: { state: "draft" },
   } as const;
+  if (draft.kind === "terrain") {
+    return { ...base, kind: "terrain", tiles: TERRAIN_TILES };
+  }
   const edge = draftTileEdge(draft.output) ?? 0;
   return draft.kind === "texture"
     ? { ...base, kind: "texture", size: { width: edge, height: edge } }
     : { ...base, kind: "platform", tiles: buildTiles[draft.platform.build] };
+}
+
+/** The draft in the list, once it has a name. */
+function draftItems(draft: TilesetDraft, name: string | null): RailItem[] {
+  return name === null ? [] : [draftItem(draft, name)];
 }
 
 /** Reads the saved tilesets, and again when a job, a set-aside or an approval
@@ -128,9 +150,11 @@ function useTilesets(
       });
     }
   }, [changes, orpc, project.id, queries]);
-  const { generated } = splitTilesets(saved.data ?? []);
+  const { generated, terrains } = splitTilesets(saved.data ?? []);
   return {
     saved,
+    // One that was set aside before its approval has nothing left to show.
+    terrains: terrains.filter(({ head, revision }) => head ?? revision),
     entries: tilesetEntries(jobs.data ?? [], generated, setAside),
   };
 }
@@ -182,6 +206,9 @@ function submitState(
 
 /** The words that were sent are used up; the settings stay for the next one. */
 function withoutSentWords(draft: TilesetDraft): TilesetDraft {
+  if (draft.kind === "terrain") {
+    return { ...draft, terrain: newDraft.terrain };
+  }
   return draft.kind === "platform"
     ? { ...draft, platform: { ...draft.platform, surface: "", inside: "" } }
     : { ...draft, texture: { ...draft.texture, ground: "" } };
@@ -232,16 +259,32 @@ function useDraft(
     form.setFieldValue("kind", next.kind);
     form.setFieldValue("platform", next.platform);
     form.setFieldValue("texture", next.texture);
+    form.setFieldValue("terrain", next.terrain);
     form.setFieldValue("output", next.output);
   };
   return {
     draft,
+    /** The two textures were used; the next terrain starts fresh. */
+    clear: () => {
+      change(withoutSentWords(draft));
+    },
     savedStyleId:
       saved.loading || saved.failed ? undefined : (saved.profile?.id ?? null),
     requestId: start.variables?.requestId,
-    screen: (accepted: boolean) => (
+    screen: (
+      accepted: boolean,
+      terrain: NewTerrain,
+      {
+        handleBuild,
+        handleReview,
+      }: {
+        handleBuild: (plan: TerrainPlan) => void;
+        handleReview: (tilesetId: string) => void;
+      }
+    ) => (
       <NewTileset
         draft={draft}
+        terrain={terrain}
         problem={problem}
         styles={styles}
         onReadStyles={saved.failed ? saved.retry : undefined}
@@ -251,11 +294,33 @@ function useDraft(
         onExample={setExample}
         onChange={change}
         onSubmit={() => {
-          void form.handleSubmit();
+          if (draft.kind !== "terrain") {
+            void form.handleSubmit();
+          } else if (terrain.model.plan !== undefined) {
+            handleBuild(terrain.model.plan);
+          }
         }}
+        onReview={handleReview}
       />
     ),
   };
+}
+
+/** A terrain draft stands in the list while it is open or once the user picked
+ * its textures. */
+function shownDraftName(
+  draft: TilesetDraft,
+  { model }: NewTerrain,
+  open: boolean
+) {
+  if (draft.kind !== "terrain") {
+    return draftName(draft);
+  }
+  const { upper, lower } = draft.terrain;
+  const picked = upper !== "" || lower !== "";
+  return model.upper && model.lower && (open || picked)
+    ? terrainName(model.upper, model.lower)
+    : null;
 }
 
 function railModel(
@@ -274,6 +339,116 @@ function railModel(
   return loading ? { state: "loading" } : { state: "ready", ...ready };
 }
 
+/** Saved work may still be on its way, so an unknown tileset is not gone yet. */
+function shownPlace(
+  opened: Opened | undefined,
+  found: { id: string } | undefined,
+  loading: boolean,
+  fetching: boolean
+) {
+  const waiting =
+    opened !== undefined &&
+    found === undefined &&
+    (loading || (opened.justBuilt === true && fetching));
+  return { waiting, drafting: found === undefined && !waiting };
+}
+
+type Opened = TilesetOpenRequest & { justBuilt?: true };
+
+/** What is open instead of the draft. A request from another tab wins. */
+function useOpened(request: TilesetOpenRequest | undefined) {
+  const [opened, setOpened] = useState<Opened>();
+  const [handled, setHandled] = useState<TilesetOpenRequest>();
+  const [editing, setEditing] = useState<TilesetEditing>();
+  const [building, setBuilding] = useState<TerrainPlan>();
+  if (request !== handled) {
+    setHandled(request);
+    if (request !== undefined) {
+      setOpened(request);
+      setEditing(undefined);
+      setBuilding(undefined);
+    }
+  }
+  return { opened, setOpened, editing, setEditing, building, setBuilding };
+}
+
+/** The saved tilesets and terrains in the list, with their covers. */
+function useSavedRows(
+  tilesets: CoreQueryUtils["tilesets"],
+  projectId: string,
+  active: boolean,
+  {
+    saved,
+    entries,
+    terrains,
+  }: {
+    saved: readonly Tileset[];
+    entries: readonly TilesetEntry[];
+    terrains: readonly TerrainEntry[];
+  }
+) {
+  const rows = [
+    ...entries.map((entry) => ({
+      id: entry.id,
+      resultId: coverResult(entry),
+      item: (cover?: TilesetCover) => railItem(entry, cover),
+    })),
+    ...terrains.map((terrain) => ({
+      id: terrain.id,
+      resultId: terrainCoverResult(terrain),
+      item: (cover?: TilesetCover) => terrainRailItem(terrain, cover),
+    })),
+  ];
+  const reads = useQueries({
+    queries: rows.map(({ resultId }) => ({
+      ...coverOptions(tilesets, projectId, resultId ?? ""),
+      enabled: active && resultId !== undefined,
+    })),
+  });
+  const covers = new Map(
+    rows.flatMap(({ id }, index) => {
+      const cover = reads[index]?.data;
+      return cover === undefined ? [] : [[id, cover] as const];
+    })
+  );
+  const items = new Map(
+    rows.map(({ id, item }) => [id, item(covers.get(id))] as const)
+  );
+  return {
+    covers: new Map([...covers].map(([id, { image }]) => [id, image])),
+    items: railOrder(
+      entries.map(({ id }) => id),
+      terrains,
+      saved
+    ).flatMap((id) => items.get(id) ?? []),
+  };
+}
+
+function Notices({
+  orpc,
+  projectId,
+  gate: { journal, canGenerate },
+}: Pick<TilesetsWorkspaceProps, "orpc"> & {
+  projectId: string;
+  gate: ReturnType<typeof useGenerationGate>;
+}) {
+  return (
+    <>
+      <JournalNotice
+        jobs={orpc.jobs}
+        projectId={projectId}
+        status={journal.status}
+      />
+      <UsageLimitNotice
+        jobs={orpc.jobs}
+        projectId={projectId}
+        status={journal.usage}
+        canGenerate={canGenerate}
+      />
+    </>
+  );
+}
+
 /** The Tilesets tab: the saved tilesets, the unsent draft and whatever is
  * open. */
 export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
@@ -287,50 +462,57 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
   });
   const { journal } = gate;
   const jobs = journal.listing.data ?? [];
-  const { saved, entries } = useTilesets(
+  const { saved, entries, terrains } = useTilesets(
     orpc,
     project,
     journal.listing,
     setAside,
     active
   );
-  const [opened, setOpened] = useState<TilesetOpenRequest>();
-  const [handled, setHandled] = useState<TilesetOpenRequest>();
-  const [editing, setEditing] = useState<TilesetEditing>();
-  if (request !== handled) {
-    setHandled(request);
-    if (request !== undefined) {
-      setOpened(request);
-      setEditing(undefined);
-    }
-  }
+  const { opened, setOpened, editing, setEditing, building, setBuilding } =
+    useOpened(request);
   const entry = entries.find(({ id }) => id === opened?.tilesetId);
+  const terrain = terrains.find(({ id }) => id === opened?.tilesetId);
   const reads = useReads(orpc.tilesets, projectId, entry, active);
-  const covers = useQueries({
-    queries: entries.map((item) => {
-      const id = coverResult(item);
-      return {
-        ...coverOptions(orpc.tilesets, projectId, id ?? ""),
-        enabled: active && id !== undefined,
-      };
-    }),
+  const savedRows = useSavedRows(orpc.tilesets, projectId, active, {
+    saved: saved.data ?? [],
+    entries,
+    terrains,
   });
   const blocked = generationBlock(gate, jobs);
   const draft = useDraft(props, blocked, (tilesetId) => {
     setOpened({ tilesetId, screen: "progress" });
   });
-  const name = draftName(draft.draft);
   const loading =
     saved.isPending || (journal.listing.isPending && !journal.unavailable);
-  // Saved work may still be on its way, so an unknown tileset is not gone yet.
-  const waiting = opened !== undefined && entry === undefined && loading;
-  const drafting = entry === undefined && !waiting;
-
-  const items = entries.map((item, index) =>
-    railItem(item, covers[index]?.data)
+  const { waiting, drafting } = shownPlace(
+    opened,
+    entry ?? terrain,
+    loading,
+    saved.isFetching
   );
+  const joining = draft.draft.kind === "terrain";
+  const newTerrain = useNewTerrain({
+    orpc,
+    projectId,
+    enabled: active && joining && drafting,
+    draft: draft.draft.terrain,
+    saved,
+    entries,
+    covers: savedRows.covers,
+    onEdit: (tilesetId, next) => {
+      setOpened({ tilesetId, screen: "review" });
+      setEditing(next);
+    },
+  });
   const rail = railModel(saved, loading, {
-    items: name === null ? items : [draftItem(draft.draft, name), ...items],
+    items: [
+      ...draftItems(
+        draft.draft,
+        shownDraftName(draft.draft, newTerrain, drafting)
+      ),
+      ...savedRows.items,
+    ],
     selectedId: entry?.id ?? draftId,
   });
 
@@ -350,12 +532,63 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
       </div>
     );
   }
+  // The other tabs show the same notices, so a hidden tab shows none.
+  const notices = active && (
+    <Notices orpc={orpc} projectId={projectId} gate={gate} />
+  );
+  const whole = building ? (
+    <BuildingTerrain
+      orpc={orpc}
+      projectId={projectId}
+      plan={building}
+      onStop={() => {
+        setBuilding(undefined);
+      }}
+      onBuilt={(tilesetId) => {
+        setBuilding(undefined);
+        draft.clear();
+        void saved.refetch();
+        setOpened({ tilesetId, screen: "review", justBuilt: true });
+      }}
+    />
+  ) : (
+    terrain && (
+      <OpenedTerrain
+        key={terrain.id}
+        orpc={orpc}
+        projectId={projectId}
+        entry={terrain}
+        terrains={terrains}
+        active={active}
+        changeSetAside={props.changeSetAside}
+        onClose={() => {
+          setOpened(undefined);
+        }}
+        onEdit={setEditing}
+      />
+    )
+  );
+  if (whole !== undefined) {
+    return (
+      <div className="tilesets-workspace">
+        {notices}
+        <div className="tilesets-area">{whole}</div>
+      </div>
+    );
+  }
   let screen = draft.screen(
-    jobs.some((job) => job.request.requestId === draft.requestId)
+    jobs.some((job) => job.request.requestId === draft.requestId),
+    newTerrain,
+    {
+      handleBuild: setBuilding,
+      handleReview: (tilesetId) => {
+        setOpened({ tilesetId, screen: "review" });
+      },
+    }
   );
   if (waiting) {
     screen = <output className="tilesets-waiting">Opening the tileset…</output>;
-  } else if (entry !== undefined && opened !== undefined) {
+  } else if (entry && opened) {
     screen = (
       <OpenedTileset
         key={entry.id}
@@ -379,35 +612,23 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
   }
   return (
     <div className="tilesets-workspace">
-      {/* The other tabs show the same notices, so a hidden tab shows none. */}
-      {active && (
-        <>
-          <JournalNotice
-            jobs={orpc.jobs}
-            projectId={projectId}
-            status={journal.status}
-          />
-          <UsageLimitNotice
-            jobs={orpc.jobs}
-            projectId={projectId}
-            status={journal.usage}
-            canGenerate={gate.canGenerate}
-          />
-        </>
-      )}
+      {notices}
       <TilesetsArea
         rail={rail}
         drafting={drafting}
         onSelect={(id) => {
+          if (id === draftId) {
+            setOpened(undefined);
+            return;
+          }
           const next = entries.find((item) => item.id === id);
-          setOpened(
-            next && {
-              tilesetId: id,
-              screen: next.slots.some(({ working }) => working)
+          setOpened({
+            tilesetId: id,
+            screen:
+              next?.slots.some(({ working }) => working) === true
                 ? "progress"
                 : "review",
-            }
-          );
+          });
         }}
         onCreate={() => {
           setOpened(undefined);

@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -14,6 +8,10 @@ import { expect, _electron as electron } from "@playwright/test";
 
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
+import {
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -33,20 +31,8 @@ test("offline grid correction and integer scale preserve the Source and remount 
   const bin = test.info().outputPath("bin");
   mkdirSync(bin);
   const marker = test.info().outputPath("provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = marker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -144,7 +130,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
     await expect(
       page.getByRole("textbox", { name: "Project name" })
     ).toBeVisible();
-    await page.context().setOffline(true);
+    await goOffline(page, bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -392,7 +378,7 @@ test("offline grid correction and integer scale preserve the Source and remount 
       });
       await expect
         .poll(async () => await page.evaluate(() => window.devicePixelRatio))
-        .toBe(deviceScaleFactor);
+        .toBeCloseTo(deviceScaleFactor, 6);
       await page.evaluate(() => {
         window.dispatchEvent(new Event("test:resolution-change"));
       });
@@ -444,6 +430,13 @@ test("offline grid correction and integer scale preserve the Source and remount 
         "true"
       );
       await expect(canvas).toHaveAttribute("width", "128");
+      // A chosen magnification stays whole on another display.
+      await activate(editor.getByRole("button", { name: "Zoom in" }));
+      await emulateDpr(2);
+      await expect(
+        editor.getByRole("status", { name: "Zoom level" })
+      ).toHaveText("2×");
+      await expect(canvas).toHaveAttribute("width", "256");
     } finally {
       await page.evaluate(() =>
         window.dispatchEvent(new Event("test:restore-resize"))

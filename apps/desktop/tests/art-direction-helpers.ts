@@ -41,7 +41,7 @@ export async function expectSelectedPalette(page: Page, colors: string[]) {
     colors.map(async (hex, index) => {
       await expect(
         page.getByRole("button", {
-          name: `Colour ${index + 1}: ${hex.toUpperCase()}`,
+          name: `Color ${index + 1}: ${hex.toUpperCase()}`,
         })
       ).toBeVisible();
     })

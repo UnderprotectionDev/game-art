@@ -22,4 +22,6 @@
 
 **Paper 01 entegrasyonu (11 Aralık 2026):** Başlatıcı ve Create formu ayrı kullanıcı durumları; native seçim iptalinde dosya yazılmaz. Salt okunur klasör incelemesi gerçek üst düzey girdi sayısını ve manifest adını gösterir, kilit edinmez. Mevcut dosyalar ve manifest yazımı aynı Rust owner tarafından yönetilir. Core klasör inceleme, React form ve gerçek paketli Electron Create testleri geçti.
 
+**Windows yerel doğrulama (26 Aralık 2026, NTFS):** Derlenmiş Electron uygulaması, çevrimdışı oturumda seçilen klasörde manifesti oluşturdu, mevcut dosyayı korudu ve PNG içe aktardı. İkinci pencere, ilk süreç sahipliği bırakana kadar yazamadı ve sonra aynı projeyi açtı. Otomasyonda native klasör ve PNG seçicilerine geçici yollar verildi.
+
 [Phase Specification](../spec.md)

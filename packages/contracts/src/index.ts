@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { codexDiagnosisSchema } from "./ai-connection/codex";
+import { clipsContract } from "./animations/clip-editor";
 import { approvalContract } from "./assets/approval";
 import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
@@ -13,16 +14,72 @@ import { cleanupContract } from "./editing/manual-cleanup";
 import { editingContract } from "./editing/palette-lock";
 import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
+import { godotContract } from "./exports/godot";
+import { godotClipContract } from "./exports/godot-clip";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
 import { libraryContract } from "./library/gallery";
+import { libraryNotesContract } from "./library/notes";
 import { libraryRecordContract } from "./library/record";
 import { assetTagsContract } from "./library/tags";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 
+export {
+  clipPreviewInputSchema,
+  clipPreviewSchema,
+  clipReviewEditInputSchema,
+  motionClipOptions,
+  motionReplacement,
+  motionSettings,
+  nativeClipPreviewSchema,
+} from "./animations/clip";
+export type {
+  ClipPreview,
+  ClipOptions,
+  ClipPreviewInput,
+  ClipReviewEditInput,
+  ReplacementChoice,
+} from "./animations/clip";
+
+export {
+  approveClipInputSchema,
+  clipDocumentResultSchema,
+  clipErrors,
+  clipFrameLongestMs,
+  clipListResultSchema,
+  clipPixelLimit,
+  editClipInputSchema,
+  nativeOpenedClipResultSchema,
+  nativeSpriteSheetResultSchema,
+  openClipInputSchema,
+  spriteSheetInputSchema,
+} from "./animations/clip-editor";
+export type {
+  ApproveClipInput,
+  ClipAction,
+  ClipAsset,
+  ClipChange,
+  ClipDocument,
+  ClipError,
+  ClipFrame,
+  ClipList,
+  ClipLoopMeasure,
+  ClipLoopNote,
+  ClipTarget,
+  ClipTrack,
+  EditClipInput,
+  OpenClipInput,
+  OpenedClip,
+  SpriteSheet,
+  SpriteSheetInput,
+} from "./animations/clip-editor";
+
+export { workspaceShortcuts } from "./system/shortcuts";
+export { projectChangeSchema } from "./projects/project";
+export type { ProjectChange } from "./projects/project";
 export { codexDiagnosisSchema } from "./ai-connection/codex";
 export type { CodexDiagnosis } from "./ai-connection/codex";
 
@@ -37,8 +94,14 @@ export {
   projectCloseResultSchema,
   workerShutdownResultSchema,
   folderInspectionResultSchema,
+  openedProjectSchema,
+  recentProjectSchema,
+  appCommandSchema,
 } from "./projects/project";
 export type {
+  AppCommand,
+  OpenedProject,
+  RecentProject,
   DamagedRecord,
   Project,
   ProjectResult,
@@ -79,6 +142,9 @@ export type {
   JournalStatusResult,
   JournalSetAsideResult,
 } from "./jobs/job";
+
+export { jobNoticeSchema } from "./jobs/notice";
+export type { JobNotice } from "./jobs/notice";
 
 export { usageLimitSchema } from "./jobs/usage-limit";
 export type { UsageLimit } from "./jobs/usage-limit";
@@ -269,6 +335,19 @@ export type {
   SaveAssetTagsInput,
   SaveAssetTagsResult,
 } from "./library/tags";
+export {
+  libraryNoteErrors,
+  renameAssetInputSchema,
+  renameAssetResultSchema,
+  saveSetAsideInputSchema,
+  setAsideResultSchema,
+} from "./library/notes";
+export type {
+  RenameAssetInput,
+  RenameAssetResult,
+  SaveSetAsideInput,
+  SetAsideResult,
+} from "./library/notes";
 export { libraryRecordResultSchema } from "./library/record";
 export type {
   LibraryRecord,
@@ -287,12 +366,18 @@ export const contract = {
   version: oc.output(versionSchema),
   projects: projectsContract,
   assets: { ...assetsContract, ...approvalContract, ...discardContract },
-  exports: { ...exportsContract, ...writePngContract },
+  exports: {
+    ...exportsContract,
+    ...writePngContract,
+    ...godotContract,
+    ...godotClipContract,
+  },
   library: {
     ...libraryContract,
     ...assetTagsContract,
     record: libraryRecordContract,
   },
+  libraryNotes: libraryNotesContract,
   styles: { ...stylesContract, ...styleProfileContract },
   editing: {
     ...editingContract,
@@ -305,6 +390,7 @@ export const contract = {
     ...cleanupContract,
   },
   jobs: jobsContract,
+  clips: clipsContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc
@@ -321,6 +407,68 @@ export {
   exportInspectionErrorSchema,
 } from "./exports/inspect-png";
 export type { InspectPngResult, InspectedPng } from "./exports/inspect-png";
+export {
+  deliverToGodotInputSchema,
+  godotDeliveryErrors,
+  godotDeliveryErrorSchema,
+  godotDeliveryPlanResultSchema,
+  godotDeliveryPlanSchema,
+  godotDeliveryResultSchema,
+  godotTargetErrors,
+  godotTargetErrorSchema,
+  godotTargetInspectionResultSchema,
+  godotTargetInspectionSchema,
+  godotTargetResultSchema,
+  godotTargetSchema,
+  inspectGodotTargetInputSchema,
+  saveGodotTargetInputSchema,
+} from "./exports/godot";
+export {
+  godotClipCheckPoints,
+  godotClipDeliveryResultSchema,
+  godotClipDeliverySchema,
+  godotClipErrors,
+  godotClipInputSchema,
+  godotClipResultSchema,
+  godotClipViewSchema,
+  godotDeliveryInputSchema,
+  godotDeliveryPathRequestSchema,
+  godotDeliveryPathResultSchema,
+  recordGodotCheckInputSchema,
+  startGodotClipInputSchema,
+} from "./exports/godot-clip";
+export type {
+  GodotClipCheckPoint,
+  GodotClipCheckResult,
+  GodotClipCheckResults,
+  GodotClipContent,
+  GodotClipDelivery,
+  GodotClipDeliveryFile,
+  GodotClipDeliveryResult,
+  GodotClipError,
+  GodotClipFileOnDisk,
+  GodotClipFrame,
+  GodotClipInput,
+  GodotClipOpenFile,
+  GodotClipResult,
+  GodotClipView,
+  GodotDeliveryInput,
+  RecordGodotCheckInput,
+  StartGodotClipInput,
+} from "./exports/godot-clip";
+export type {
+  DeliverToGodotInput,
+  GodotDeliveryPlan,
+  GodotDeliveryPlanResult,
+  GodotDeliveryResult,
+  GodotFolder,
+  GodotTarget,
+  GodotTargetInspection,
+  GodotTargetInspectionResult,
+  GodotTargetResult,
+  InspectGodotTargetInput,
+  SaveGodotTargetInput,
+} from "./exports/godot";
 export {
   exportDestinationInputSchema,
   exportDestinationCheckSchema,

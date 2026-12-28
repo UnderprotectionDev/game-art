@@ -1,4 +1,11 @@
 import {
+  approveClipInputSchema,
+  clipDocumentResultSchema,
+  clipListResultSchema,
+  editClipInputSchema,
+  nativeSpriteSheetResultSchema,
+  openClipInputSchema,
+  spriteSheetInputSchema,
   cleanupInputSchema,
   saveCleanupInputSchema,
   cleanupErrorSchema,
@@ -20,19 +27,29 @@ import {
   savePixelGridInputSchema,
   integerScaleResultSchema,
   integerScaleErrorSchema,
+  godotClipDeliveryResultSchema,
+  godotClipInputSchema,
+  godotClipResultSchema,
+  godotDeliveryInputSchema,
+  godotTargetInspectionResultSchema,
+  inspectGodotTargetInputSchema,
+  recordGodotCheckInputSchema,
+  startGodotClipInputSchema,
 } from "@gameartcraft/contracts";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
+import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
-import { createRouter } from "../src/worker/ipc/router";
+import { createRouter, projectWasClosed } from "../src/worker/ipc/router";
 
 function routerWith(
   result: Awaited<ReturnType<Parameters<typeof createRouter>[3]["create"]>>,
@@ -45,7 +62,10 @@ function routerWith(
   jobPreviews?: Pick<
     Parameters<typeof createRouter>[4],
     "preview" | "referencePreview"
-  >
+  >,
+  libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
+  clips?: Partial<Parameters<typeof createRouter>[11]>,
+  exports?: Partial<Parameters<typeof createRouter>[8]>
 ) {
   return createRouter(
     "0.0.0",
@@ -76,6 +96,9 @@ function routerWith(
       preview: vi.fn<Parameters<typeof createRouter>[4]["preview"]>(),
       referencePreview:
         vi.fn<Parameters<typeof createRouter>[4]["referencePreview"]>(),
+      clipPreview: vi.fn<Parameters<typeof createRouter>[4]["clipPreview"]>(),
+      editClipReview:
+        vi.fn<Parameters<typeof createRouter>[4]["editClipReview"]>(),
       list: vi.fn<Parameters<typeof createRouter>[4]["list"]>(),
       journal: vi.fn<Parameters<typeof createRouter>[4]["journal"]>(),
       setJournalAside:
@@ -182,6 +205,25 @@ function routerWith(
       list: vi.fn<Parameters<typeof createRouter>[8]["list"]>(),
       openWrittenPng:
         vi.fn<Parameters<typeof createRouter>[8]["openWrittenPng"]>(),
+      godotTarget: vi.fn<Parameters<typeof createRouter>[8]["godotTarget"]>(),
+      saveGodotTarget:
+        vi.fn<Parameters<typeof createRouter>[8]["saveGodotTarget"]>(),
+      planGodotDelivery:
+        vi.fn<Parameters<typeof createRouter>[8]["planGodotDelivery"]>(),
+      deliverToGodot:
+        vi.fn<Parameters<typeof createRouter>[8]["deliverToGodot"]>(),
+      inspectGodotTarget:
+        vi.fn<Parameters<typeof createRouter>[8]["inspectGodotTarget"]>(),
+      godotClip: vi.fn<Parameters<typeof createRouter>[8]["godotClip"]>(),
+      startGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotClip"]>(),
+      advanceGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotClip"]>(),
+      returnGodotClip:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotClip"]>(),
+      recordGodotCheck:
+        vi.fn<Parameters<typeof createRouter>[8]["recordGodotCheck"]>(),
+      ...exports,
     },
     {
       catalogNeedsRebuild:
@@ -191,9 +233,314 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[9]["saveAssetTags"]>(),
       preview: vi.fn<Parameters<typeof createRouter>[9]["preview"]>(),
       record: vi.fn<Parameters<typeof createRouter>[9]["record"]>(),
+    },
+    {
+      renameAsset: vi.fn<Parameters<typeof createRouter>[10]["renameAsset"]>(),
+      setAside: vi.fn<Parameters<typeof createRouter>[10]["setAside"]>(),
+      saveSetAside:
+        vi.fn<Parameters<typeof createRouter>[10]["saveSetAside"]>(),
+      ...libraryNotes,
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[11]["list"]>(),
+      open: vi.fn<Parameters<typeof createRouter>[11]["open"]>(),
+      edit: vi.fn<Parameters<typeof createRouter>[11]["edit"]>(),
+      approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
+      spriteSheet: vi.fn<Parameters<typeof createRouter>[11]["spriteSheet"]>(),
+      ...clips,
     }
   );
 }
+
+const withNotes = (notes: Partial<Parameters<typeof createRouter>[10]>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    notes
+  );
+
+describe("Library note oRPC commands", () => {
+  const projectId = examples.project.id;
+  const resultIds = [projectId];
+
+  it("passes a rename and a set aside change to the core", async () => {
+    const renameAsset = vi
+      .fn<Parameters<typeof createRouter>[10]["renameAsset"]>()
+      .mockResolvedValue({ Ok: "Blue Knight" });
+    const saveSetAside = vi
+      .fn<Parameters<typeof createRouter>[10]["saveSetAside"]>()
+      .mockResolvedValue({ Ok: resultIds });
+    const router = withNotes({
+      renameAsset,
+      saveSetAside,
+      setAside: vi
+        .fn<Parameters<typeof createRouter>[10]["setAside"]>()
+        .mockResolvedValue({ Ok: resultIds }),
+    });
+    const rename = { projectId, assetId: projectId, name: "Blue Knight" };
+    await expect(call(router.libraryNotes.renameAsset, rename)).resolves.toBe(
+      "Blue Knight"
+    );
+    expect(renameAsset).toHaveBeenCalledWith(rename);
+    const change = { projectId, resultIds, setAside: true };
+    await expect(
+      call(router.libraryNotes.saveSetAside, change)
+    ).resolves.toStrictEqual(resultIds);
+    expect(saveSetAside).toHaveBeenCalledWith(change);
+    await expect(
+      call(router.libraryNotes.setAside, { projectId })
+    ).resolves.toStrictEqual(resultIds);
+  });
+
+  it("keeps note failures distinct", async () => {
+    const router = withNotes({
+      renameAsset: vi
+        .fn<Parameters<typeof createRouter>[10]["renameAsset"]>()
+        .mockResolvedValue({ Err: "NAME_INVALID" }),
+      saveSetAside: vi
+        .fn<Parameters<typeof createRouter>[10]["saveSetAside"]>()
+        .mockResolvedValue({ Err: "NOTE_WRITE_FAILED" }),
+    });
+    await expect(
+      call(router.libraryNotes.renameAsset, {
+        projectId,
+        assetId: projectId,
+        name: " ",
+      })
+    ).rejects.toMatchObject({ code: "NAME_INVALID", defined: true });
+    await expect(
+      call(router.libraryNotes.saveSetAside, {
+        projectId,
+        resultIds,
+        setAside: false,
+      })
+    ).rejects.toMatchObject({ code: "NOTE_WRITE_FAILED", defined: true });
+  });
+});
+
+const withClips = (clips: Partial<Parameters<typeof createRouter>[11]>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    clips
+  );
+
+describe("Clip oRPC commands", () => {
+  const { projectId } = clipExamples.openInput;
+  const openInput = openClipInputSchema.parse(clipExamples.openInput);
+  const editInput = editClipInputSchema.parse({
+    ...clipExamples.openInput,
+    action: clipExamples.actions[0],
+  });
+  const approveInput = approveClipInputSchema.parse(
+    clipExamples.approveInputs[0]
+  );
+
+  it("passes clip requests to the core and returns its documents", async () => {
+    const saved = clipDocumentResultSchema.parse({ Ok: clipExamples.document });
+    const unsaved = clipDocumentResultSchema.parse({
+      Ok: clipExamples.unsavedDocument,
+    });
+    const edit = vi
+      .fn<Parameters<typeof createRouter>[11]["edit"]>()
+      .mockResolvedValue(unsaved);
+    const approve = vi
+      .fn<Parameters<typeof createRouter>[11]["approve"]>()
+      .mockResolvedValue(saved);
+    const router = withClips({
+      list: async () =>
+        await Promise.resolve(
+          clipListResultSchema.parse({ Ok: clipExamples.list })
+        ),
+      edit,
+      approve,
+    });
+    await expect(call(router.clips.list, { projectId })).resolves.toStrictEqual(
+      clipExamples.list
+    );
+    // A failed write is a document the user can still work with.
+    await expect(call(router.clips.edit, editInput)).resolves.toStrictEqual(
+      clipExamples.unsavedDocument
+    );
+    expect(edit).toHaveBeenCalledWith(editInput);
+    await expect(
+      call(router.clips.approve, approveInput)
+    ).resolves.toStrictEqual(clipExamples.document);
+    expect(approve).toHaveBeenCalledWith(approveInput);
+  });
+
+  it("keeps clip failures distinct", async () => {
+    const router = withClips({
+      open: async () => await Promise.resolve({ Err: "CLIP_UNFINISHED" }),
+      approve: async () => await Promise.resolve({ Err: "EDIT_STALE" }),
+    });
+    await expect(call(router.clips.open, openInput)).rejects.toMatchObject({
+      code: "CLIP_UNFINISHED",
+      defined: true,
+    });
+    await expect(
+      call(router.clips.approve, approveInput)
+    ).rejects.toMatchObject({
+      code: "EDIT_STALE",
+      defined: true,
+    });
+  });
+
+  it("returns a sprite sheet with a preview on write failure and rejects an unknown revision", async () => {
+    const input = spriteSheetInputSchema.parse(
+      clipExamples.spriteSheetInputs[0]
+    );
+    const result = nativeSpriteSheetResultSchema.parse({
+      Ok: clipExamples.spriteSheets[0],
+    });
+    if ("Err" in result) {
+      throw new Error(result.Err);
+    }
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    const preview = { ...result.Ok, picture, failure: "WRITE_FAILED" } as const;
+    const spriteSheet = vi
+      .fn<Parameters<typeof createRouter>[11]["spriteSheet"]>()
+      .mockResolvedValueOnce({ Ok: preview })
+      .mockResolvedValueOnce({ Err: "CLIP_UNAVAILABLE" });
+    const router = withClips({ spriteSheet });
+    await expect(call(router.clips.spriteSheet, input)).resolves.toStrictEqual(
+      preview
+    );
+    expect(spriteSheet).toHaveBeenCalledWith(input);
+    await expect(call(router.clips.spriteSheet, input)).rejects.toMatchObject({
+      code: "CLIP_UNAVAILABLE",
+      defined: true,
+    });
+  });
+});
+
+describe("Godot clip oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotClipInputSchema.parse(godotClipExamples.input);
+  const start = startGodotClipInputSchema.parse(
+    godotClipExamples.startInputs[0]
+  );
+  const delivery = godotDeliveryInputSchema.parse(
+    godotClipExamples.deliveryInput
+  );
+  const check = recordGodotCheckInputSchema.parse(godotClipExamples.checkInput);
+
+  it("returns the folder's inspection and the clip's state", async () => {
+    const [inspection] = godotClipExamples.inspections;
+    const [view] = godotClipExamples.views;
+    const inspect = inspectGodotTargetInputSchema.parse(
+      godotClipExamples.inspectInputs[0]
+    );
+    const inspectGodotTarget = vi
+      .fn<Exports["inspectGodotTarget"]>()
+      .mockResolvedValue(
+        godotTargetInspectionResultSchema.parse({ Ok: inspection })
+      );
+    const godotClip = vi
+      .fn<Exports["godotClip"]>()
+      .mockResolvedValue(godotClipResultSchema.parse({ Ok: view }));
+    const router = exportsRouter({ inspectGodotTarget, godotClip });
+    await expect(
+      call(router.exports.inspectGodotTarget, inspect)
+    ).resolves.toStrictEqual(inspection);
+    await expect(call(router.exports.godotClip, input)).resolves.toStrictEqual(
+      view
+    );
+    expect(inspectGodotTarget).toHaveBeenCalledWith(inspect);
+    expect(godotClip).toHaveBeenCalledWith(input);
+  });
+
+  it("sends each delivery step to its own command", async () => {
+    const [answer] = godotClipExamples.deliveries;
+    const result = godotClipDeliveryResultSchema.parse({ Ok: answer });
+    const startGodotClip = vi
+      .fn<Exports["startGodotClip"]>()
+      .mockResolvedValue(result);
+    const advanceGodotClip = vi
+      .fn<Exports["advanceGodotClip"]>()
+      .mockResolvedValue(result);
+    const returnGodotClip = vi
+      .fn<Exports["returnGodotClip"]>()
+      .mockResolvedValue(result);
+    const recordGodotCheck = vi
+      .fn<Exports["recordGodotCheck"]>()
+      .mockResolvedValue(result);
+    const { exports } = exportsRouter({
+      startGodotClip,
+      advanceGodotClip,
+      returnGodotClip,
+      recordGodotCheck,
+    });
+    const answers = await Promise.all([
+      call(exports.startGodotClip, start),
+      call(exports.advanceGodotClip, delivery),
+      call(exports.returnGodotClip, delivery),
+      call(exports.recordGodotCheck, check),
+    ]);
+    expect(answers).toStrictEqual([answer, answer, answer, answer]);
+    expect(startGodotClip.mock.calls).toStrictEqual([[start]]);
+    expect(advanceGodotClip.mock.calls).toStrictEqual([[delivery]]);
+    expect(returnGodotClip.mock.calls).toStrictEqual([[delivery]]);
+    expect(recordGodotCheck.mock.calls).toStrictEqual([[check]]);
+  });
+
+  it.each(godotClipExamples.errors)("preserves %s", async (code) => {
+    const view = godotClipResultSchema.parse({ Err: code });
+    const step = godotClipDeliveryResultSchema.parse({ Err: code });
+    const { exports } = exportsRouter({
+      godotClip: vi.fn<Exports["godotClip"]>().mockResolvedValue(view),
+      startGodotClip: vi
+        .fn<Exports["startGodotClip"]>()
+        .mockResolvedValue(step),
+      advanceGodotClip: vi
+        .fn<Exports["advanceGodotClip"]>()
+        .mockResolvedValue(step),
+      returnGodotClip: vi
+        .fn<Exports["returnGodotClip"]>()
+        .mockResolvedValue(step),
+      recordGodotCheck: vi
+        .fn<Exports["recordGodotCheck"]>()
+        .mockResolvedValue(step),
+    });
+    const expected = { code, defined: true };
+    await expect(call(exports.godotClip, input)).rejects.toMatchObject(
+      expected
+    );
+    await expect(call(exports.startGodotClip, start)).rejects.toMatchObject(
+      expected
+    );
+    await expect(
+      call(exports.advanceGodotClip, delivery)
+    ).rejects.toMatchObject(expected);
+    await expect(call(exports.returnGodotClip, delivery)).rejects.toMatchObject(
+      expected
+    );
+    await expect(call(exports.recordGodotCheck, check)).rejects.toMatchObject(
+      expected
+    );
+  });
+});
 
 describe("Job preview oRPC commands", () => {
   it("keeps project ownership and artifact failures distinct", async () => {
@@ -241,6 +588,8 @@ describe("Project oRPC commands", () => {
   });
 
   it("returns a reopened project and null after closing", async () => {
+    expect(projectWasClosed({ Ok: null })).toBeTruthy();
+    expect(projectWasClosed({ Err: "PROJECT_ACTIVE" })).toBeFalsy();
     const router = routerWith({ Ok: examples.reopenedProject });
     await expect(call(router.projects.open, undefined)).resolves.toStrictEqual(
       examples.reopenedProject
@@ -251,6 +600,7 @@ describe("Project oRPC commands", () => {
   it.each(["JOB_CLOSE_FAILED", "JOB_DRAIN_TIMEOUT"] as const)(
     "preserves project close failure %s",
     async (code) => {
+      expect(projectWasClosed({ Err: code })).toBeTruthy();
       const router = routerWith({ Ok: examples.project }, { Err: code });
       await expect(
         call(router.projects.close, undefined)
@@ -732,7 +1082,9 @@ describe("Manual cleanup oRPC commands", () => {
     expect(preview).toHaveBeenCalledWith(input);
     await expect(
       call(router.editing.undoCleanup, input)
-    ).resolves.toMatchObject({ strokeCount: 0 });
+    ).resolves.toMatchObject({
+      strokeCount: 0,
+    });
     await expect(
       call(
         router.editing.applyCleanup,
@@ -764,10 +1116,16 @@ describe("Manual cleanup oRPC commands", () => {
       });
       await expect(
         call(router.editing.previewCleanup, cleanupExamples.input)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(router.editing.undoCleanup, cleanupExamples.input)
-      ).rejects.toMatchObject({ code, defined: true });
+      ).rejects.toMatchObject({
+        code,
+        defined: true,
+      });
       await expect(
         call(router.editing.applyCleanup, cleanupExamples.applyInput)
       ).rejects.toMatchObject({ code, defined: true });

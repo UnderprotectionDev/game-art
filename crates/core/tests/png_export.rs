@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -293,6 +293,7 @@ fn export_wire_contract_matches_the_shared_examples() {
 }
 
 #[test]
+#[cfg(unix)]
 fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() {
     use gameartcraft_core::exports::PngExportError;
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -419,6 +420,7 @@ fn leaves_existing_files_and_project_artifacts_intact_without_valid_authority() 
 }
 
 #[test]
+#[cfg(unix)]
 fn save_folder_prefers_the_latest_receipt_and_skips_missing_or_project_folders() {
     use gameartcraft_core::exports::PngExportError;
     use std::os::unix::fs::symlink;
@@ -496,6 +498,7 @@ fn save_folder_prefers_the_latest_receipt_and_skips_missing_or_project_folders()
 fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserves_both_receipts() {
     use gameartcraft_core::exports::{ExportReceiptInput, ListExportsInput, PngExportError};
     use gameartcraft_core::generation::RevisionReference;
+    #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
 
     let root = tempfile::tempdir().unwrap();
@@ -628,6 +631,18 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
     );
 
     let metadata = fs::metadata(&path).unwrap();
+    #[cfg(windows)]
+    let version = format!(
+        "{}:{}",
+        metadata.len(),
+        metadata
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    #[cfg(unix)]
     let version = format!(
         "{}:{}:{}:{}:{}",
         metadata.dev(),
@@ -716,6 +731,7 @@ fn correction_approval_keeps_the_delivery_until_explicit_replacement_and_preserv
 }
 
 #[test]
+#[cfg(unix)]
 fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_it() {
     use gameartcraft_core::exports::{ListExportsInput, PngExportError};
     use std::os::unix::fs::{MetadataExt, symlink};
@@ -853,4 +869,46 @@ fn recovers_interrupted_receipt_only_for_the_published_file_and_never_rewrites_i
             .run(&destination, None),
         Err(PngExportError::DestinationChanged)
     );
+}
+
+#[test]
+fn an_old_revision_with_an_incomplete_png_checksum_cannot_be_delivered() {
+    use sha2::{Digest, Sha256};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let images = folder.join("assets/knight");
+    fs::create_dir_all(&images).unwrap();
+    let png = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
+    let hash = |bytes: &[u8]| {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let old = &png[..png.len() - 1];
+    let record = include_str!("fixtures/approved-knight/assets/knight/revision.generation.json")
+        .replace(&hash(png), &hash(old));
+    fs::write(images.join("revision.png"), old).unwrap();
+    fs::write(images.join("revision.generation.json"), record).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Legacy export").unwrap();
+    let revision = project.generation_records[0]
+        .approved_revision
+        .as_ref()
+        .unwrap();
+    let destination = root.path().join("delivery.png");
+    let export = exports::prepare_png_export(
+        &projects,
+        WritePngInput {
+            project_id: project.id,
+            revision_id: revision.revision_id,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        export.run(&destination, None),
+        Err(exports::PngExportError::InvalidRevisionPng)
+    );
+    assert!(!destination.exists());
+    assert_eq!(fs::read(images.join("revision.png")).unwrap(), old);
 }

@@ -35,6 +35,17 @@ import {
 type Commands = ContractRouterClient<typeof contract>;
 const png = "data:image/png;base64,ZmFrZQ==";
 
+function godotCommands() {
+  return {
+    godotTarget: vi
+      .fn<Commands["exports"]["godotTarget"]>()
+      .mockResolvedValue({ status: "unset" }),
+    saveGodotTarget: vi.fn<Commands["exports"]["saveGodotTarget"]>(),
+    planGodotDelivery: vi.fn<Commands["exports"]["planGodotDelivery"]>(),
+    deliverToGodot: vi.fn<Commands["exports"]["deliverToGodot"]>(),
+  };
+}
+
 function revision(id: string, active: boolean): RevisionEntry {
   return {
     resultId: id,
@@ -88,7 +99,8 @@ function setup(
   revisionId = fixture.input.revisionId,
   start: "page" | "library" = "page",
   preparation: Partial<PreparedPng> = {},
-  issues: ExportHistoryIssue[] = []
+  issues: ExportHistoryIssue[] = [],
+  godot: Partial<ReturnType<typeof godotCommands>> = {}
 ) {
   onlineManager.setOnline(false);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
@@ -158,7 +170,14 @@ function setup(
           { ...entry, correctionParent: fixture.result.revision },
         ];
   const orpc = createTanstackQueryUtils({
-    exports: { list, writePng, openWrittenPng, preparePng },
+    exports: {
+      list,
+      writePng,
+      openWrittenPng,
+      preparePng,
+      ...godotCommands(),
+      ...godot,
+    },
     assets: { approvedRevisionPreview },
   });
   const user = userEvent.setup();
@@ -175,6 +194,7 @@ function setup(
       generationRecords,
     },
     showInFolder,
+    chooseGodotRoot: async () => await Promise.resolve(null),
     chooseDestination,
     onBack: () => {},
     onViewRevision: () => {},
@@ -243,6 +263,48 @@ describe("Approved Revision export", () => {
     await screen.findByText(/decoded now · actual 64 × 64 px/u);
   });
 
+  it("keeps the PNG export disabled while a Godot delivery runs", async () => {
+    const { promise, reject } = Promise.withResolvers<never>();
+    const { user } = setup(undefined, undefined, undefined, undefined, [], {
+      godotTarget: vi
+        .fn<Commands["exports"]["godotTarget"]>()
+        .mockResolvedValue({
+          status: "ready",
+          root: "/games/knight",
+          deliveryFolder: "/games/knight/gameartcraft",
+          resFolder: "res://gameartcraft",
+          godotVersion: "4.8",
+          tested: true,
+        }),
+      planGodotDelivery: vi
+        .fn<Commands["exports"]["planGodotDelivery"]>()
+        .mockResolvedValue({
+          path: "/games/knight/gameartcraft/knight.png",
+          resPath: "res://gameartcraft/knight.png",
+          state: { kind: "new" },
+        }),
+      deliverToGodot: vi
+        .fn<Commands["exports"]["deliverToGodot"]>()
+        .mockReturnValue(promise),
+    });
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    const deliver = await screen.findByRole("button", {
+      name: /^Deliver R\d+ to Godot$/u,
+    });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+      expect(deliver.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(deliver);
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeTruthy();
+    });
+    reject(new Error("failed"));
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+  });
+
   it("shows no receipt when the user cancels Save or verification fails", async () => {
     const { user, chooseDestination, writePng } = setup();
     const button = screen.getByRole("button", { name: "Export PNG" });
@@ -263,6 +325,24 @@ describe("Approved Revision export", () => {
       "The PNG did not match the approved Revision."
     );
     expect(screen.queryByText("Verified written PNG")).toBeNull();
+  });
+
+  it("directs a damaged Revision back to editing instead of retrying the destination", async () => {
+    const { user, writePng } = setup();
+    const button = screen.getByRole("button", { name: "Export PNG" });
+    await waitFor(() => {
+      expect(button.hasAttribute("disabled")).toBeFalsy();
+    });
+    writePng.mockRejectedValueOnce(new ORPCError("INVALID_REVISION_PNG"));
+    await user.click(button);
+    await screen.findByText(/Select another Revision or edit the asset/u);
+    expect(button.hasAttribute("disabled")).toBeTruthy();
+    const choose = screen.getByRole("button", { name: "Choose…" });
+    expect(choose.hasAttribute("disabled")).toBeTruthy();
+    await user.click(choose);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(writePng).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alert").textContent).toContain("invalid PNG");
   });
 
   it("retries the same path after failed validation without reopening Save", async () => {
@@ -408,6 +488,25 @@ describe("Approved Revision export", () => {
     expect(
       screen.queryByRole("status", { name: "Export receipt issues" })
     ).toBeNull();
+  });
+
+  it("keeps the Godot path of a receipt without asking for the current target", async () => {
+    const { user } = setup([
+      {
+        receipt: {
+          ...fixture.result,
+          resPath: "res://gameartcraft/knight.png",
+        },
+        replacedByExportId: null,
+        orderUnknown: false,
+      },
+    ]);
+    await user.click(
+      await screen.findByRole("button", { name: /^View receipt/u })
+    );
+    await expect(
+      screen.findByText("res://gameartcraft/knight.png")
+    ).resolves.toBeTruthy();
   });
 
   it("stages a known path and preserves its receipt when replacement is cancelled", async () => {

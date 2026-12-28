@@ -729,8 +729,8 @@ export function ImportConfirmation({
   useEscapeBack(
     ".import-scene",
     () => {
-      if (!pending && !saved) {
-        onCancel();
+      if (!pending) {
+        (saved ? onContinue : onCancel)();
       }
     },
     true

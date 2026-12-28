@@ -1,0 +1,53 @@
+/* The first screen: the words keep to the lower left, the world gets the rest. */
+@media (min-width: 900px) {
+  .opening > .opening-title {
+    --note: calc(clamp(20px, 5svh, 56px) + 103px);
+    align-items: flex-end;
+    padding-bottom: calc(var(--note) + clamp(18px, 2.6svh, 34px));
+  }
+  .opening h1 {
+    font-size: clamp(3.3rem, min(9.2vw, 13svh), 8.4rem);
+  }
+}
+/* A low window has room for one line between the wizard and the text. */
+@media (min-width: 900px) and (max-height: 1000px) {
+  .opening h1 {
+    max-width: none;
+    font-size: clamp(3rem, min(6.2vw, 10svh), 6.4rem);
+    white-space: nowrap;
+  }
+}
+/* The world opens behind the title, so every letter keeps a dark rim. */
+.opening h1 {
+  filter: drop-shadow(0.022em 0 0 var(--ink))
+    drop-shadow(-0.022em 0 0 var(--ink)) drop-shadow(0 -0.022em 0 var(--ink));
+}
+/* A finger paints sideways and scrolls up and down. */
+.opening {
+  touch-action: pan-y;
+}
+/* Without scripts nobody draws the meadow, so it is a finished picture. */
+@media (scripting: none) {
+  .opening {
+    background: url(/art/world/meadow-still.webp) 50% 0 / 1920px auto no-repeat;
+    image-rendering: pixelated;
+  }
+}
+/* The same step down the map as `startWalk` takes on a low window. */
+@media (scripting: none) and (min-width: 900px) and (max-height: 900px) {
+  .opening {
+    background-position: 50% calc((100svh - 900px) * 0.75);
+  }
+}
+@media (scripting: none) and (max-width: 899px) {
+  .opening {
+    background-position: 50% 230px;
+    background-size: 1280px auto;
+  }
+}
+@media (scripting: none) and (max-width: 480px) {
+  .opening {
+    background: url(/art/world/meadow-still-phone.webp) 50% 0 / 480px auto
+      no-repeat;
+  }
+}

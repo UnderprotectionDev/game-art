@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
@@ -16,6 +10,10 @@ import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import examples from "../../../packages/contracts/tests/fixtures/palette-remap.json" with { type: "json" };
 import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
+import {
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 const editor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
@@ -46,20 +44,8 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
   const bin = resolve(root, "bin");
   mkdirSync(bin);
   const marker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = marker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -75,7 +61,7 @@ test("an offline imported PNG remaps to a reopened palette, previews before publ
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, bin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Editor shell](../mvp-01-single-image-produc
 
 **Yüzey sınırı:** 12.1–12.3 seçili klibin aynı editör bağlamının odaklarıdır (timeline, oynatma, hiza ve onay). 12.4 onaylı Revision’dan hazırlanan paket önizlemesidir; ayrı bir düzenleme ekranı değildir. 12.2 oynatıcısı 11.2 ve 15.3 tarafından da kullanılır; ikinci oynatıcı çizilmez. Godot teslimi 13’e aittir.
 
-**Paper çizim durumu (21 Aralık 2026):** [12 · Clip Editor & Sprite Sheet](https://app.paper.design/file/01MABXD7T9975P82WJQWTJPVR7/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (27 Aralık 2026):** [12 · Clip Editor & Sprite Sheet](https://app.paper.design/file/01MABXD7T9975P82WJQWTJPVR7/Pa1) üzerinde 12.1–12.3 için 14, 12.4 için 4 ekran çizildi. İşaretli artboard’lar Paper’da vardır.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -17,9 +17,11 @@ Ortak: [DS](../design-system.md) · [Editor shell](../mvp-01-single-image-produc
 
 **Artboard’lar**
 
-- [ ] `12.1 · Timeline · Frame selection and reorder · 1440`
-- [ ] `12.1 · Timeline · Hidden frame and double contact duration · 1440`
-- [ ] `12.1 · Timeline · Previous and next onion skin · 1440`
+- [x] `12.1 · Timeline · Frame selection and reorder · 1440`
+- [x] `12.1 · Timeline · Hidden frame and double contact duration · 1440`
+- [x] `12.1 · Timeline · Previous and next onion skin · 1440`
+- [x] `12.1 · Timeline · Playing · 1440`
+- [x] `12.1 · Timeline · Invalid duration · 1440`
 
 ### İçerik ve eylemler
 
@@ -35,8 +37,9 @@ Kare seçili, gizli veya süre değeri geçersiz. Sıra değiştirmek ve oynatma
 
 **Artboard’lar**
 
-- [ ] `12.2 · Playback · Three walk candidates · 1440`
-- [ ] `12.2 · Playback · Loop jump and intentional hold · 1440`
+- [x] `12.2 · Playback · Three walk candidates · 1440`
+- [x] `12.2 · Playback · Loop jump and intentional hold · 1440`
+- [x] `12.2 · Playback · Working edit against R1 · 1440`
 
 ### İçerik ve eylemler
 
@@ -52,9 +55,12 @@ Oynuyor/duraklatıldı, geçiş uyarısı ve kullanıcının seçimi. Uyarının
 
 **Artboard’lar**
 
-- [ ] `12.3 · Alignment · Walk pivot and ground baseline · 1440`
-- [ ] `12.3 · Alignment · Airborne root offset and clip bounds · 1440`
-- [ ] `12.3 · Approval · Saved clip revision and working edit · 1440`
+- [x] `12.3 · Alignment · Walk pivot and ground baseline · 1440`
+- [x] `12.3 · Alignment · Airborne root offset and clip bounds · 1440`
+- [x] `12.3 · Approval · Saved clip revision and working edit · 1440`
+- [x] `12.3 · Approval · R2 saved and reopened · 1440`
+- [x] `12.3 · Approval · R2 could not be saved · 1440`
+- [x] `12.3 · Exit · Last edit not saved · 1440`
 
 ### İçerik ve eylemler
 
@@ -64,14 +70,20 @@ Pivot, ayak çizgisi ve havadaki root offset ayrı kontrollerdir. Yere basan kar
 
 Seçili kare, clipping riski, yerel değişiklik ve kayıtlı Revision. Kayıt hatası ve çıkış uyarısı ortak durumları kullanır.
 
+Paper’da çizilmemiş durumlar uygulamanın mevcut bileşenleriyle çözüldü: ilk onay ve ad alanı, onay sürerken bekleme, kare silme onayı, klip yüklenirken ve okunamadığında gösterilen ekran, bir kez oynayan klip, ikiden az görünür kare, dar pencere ve Library’deki kayıtlı klipler listesi.
+
 **İlgili ticket** [23.04](../../../specs/mvp-02-godot-game-assets/23-clip-editing/tickets/04-align-pivots-and-feet.md)
 
 ## 12.4 · Sprite sheet preview
 
 **Artboard’lar**
 
-- [ ] `12.4 · Sprite Sheet · Visible frames and fixed cells · 1440`
-- [ ] `12.4 · Sprite Sheet · Prepared transparent PNG at 1× · 1440`
+- [x] `12.4 · Sprite Sheet · Visible frames and fixed cells · 1440`
+- [x] `12.4 · Sprite Sheet · Prepared transparent PNG at 1× · 1440`
+- [x] `12.4 · Sprite Sheet · PNG on light ground · 1440`
+- [x] `12.4 · Sprite Sheet · Preparation failed · 1440`
+
+**Ek giriş (27 Aralık 2026, ürün sahibi kararı):** Jobs ve Library'deki kayıtlı klip satırlarında **Sprite sheet** düğmesi bu önizlemeyi açar. Düğme uygulamadadır, Paper'da henüz çizilmedi.
 
 ### İçerik ve eylemler
 

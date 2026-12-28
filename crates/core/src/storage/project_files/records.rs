@@ -3,7 +3,10 @@ pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
 
-use super::{MAX_JSON_BYTES, check_schema_version, leftovers, read_bounded, relative_path};
+use super::{
+    MAX_JSON_BYTES, check_schema_version, leftovers, open_directory, read_bounded, relative_path,
+    sync_directory,
+};
 use crate::library::{
     CandidateOperation, CandidateOrigin, GalleryCandidate, GalleryError, GalleryRecord,
 };
@@ -28,8 +31,8 @@ use crate::{
     },
     generation::{ArtType, Grid, ResolvedReference, RevisionReference, TargetSize},
     jobs::{
-        ArtDirection, AttemptRequest, GenerationAttempt, JobError, ObservedInputImage, Preparation,
-        StartJob, TerminalOutcome,
+        ArtDirection, AttemptRequest, GenerationAttempt, GenerationJob, JobError,
+        ObservedInputImage, Preparation, StartJob, TerminalOutcome,
     },
     library::record::{PendingPreparation, RecordHdDelivery},
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
@@ -412,7 +415,16 @@ fn read_png(
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(), ProjectError> {
-    check_png(folder, relative, hash, expected, palette, cancellation).map_err(record_error)
+    check_png(
+        folder,
+        relative,
+        hash,
+        expected,
+        palette,
+        cancellation,
+        None,
+    )
+    .map_err(record_error)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -433,6 +445,7 @@ fn check_png(
     expected: Option<(u32, u32, bool)>,
     palette: Option<&crate::styles::Palette>,
     cancellation: &tokio_util::sync::CancellationToken,
+    decoded: Option<&mut HashSet<String>>,
 ) -> Result<(), PngProblem> {
     if cancellation.is_cancelled() {
         return Err(PngProblem::Invalid);
@@ -451,15 +464,20 @@ fn check_png(
     let decoder = bounded_png_decoder(&bytes).map_err(png_invalid)?;
     let (width, height) = decoder.dimensions();
     let has_alpha = decoder.color_type().has_alpha();
-    if png_hash(&bytes) != hash || expected.is_some_and(|value| value != (width, height, has_alpha))
-    {
+    let digest = png_hash(&bytes);
+    if digest != hash || expected.is_some_and(|value| value != (width, height, has_alpha)) {
         return Err(PngProblem::Invalid);
     }
     if let Some(palette) = palette {
         let image = DynamicImage::from_decoder(decoder).map_err(png_invalid)?;
         crate::editing::verify_membership(&image, palette, cancellation).map_err(png_invalid)?;
+    } else if decoded.as_ref().is_some_and(|seen| seen.contains(&digest)) {
+        return Ok(());
     } else {
         read_png_pixels(decoder).map_err(png_invalid)?;
+    }
+    if let Some(decoded) = decoded {
+        decoded.insert(digest);
     }
     Ok(())
 }
@@ -489,6 +507,25 @@ fn limited_png_decoder(bytes: &[u8]) -> image::ImageResult<PngDecoder<Cursor<&[u
         )));
     }
     Ok(decoder)
+}
+
+// Validate new inputs and deliveries, without changing which existing
+// hash-verified Sources and Revisions can be reopened.
+pub(crate) fn validate_png_stream(bytes: &[u8]) -> Result<(), ProjectError> {
+    // image stops after the frame. Walk the actual chunks to the first
+    // IEND, including its CRC, without inflating the pixels a second time.
+    let mut stream = png::Decoder::new_with_limits(
+        Cursor::new(bytes),
+        png::Limits {
+            bytes: MAX_PNG_DECODER_BYTES as usize,
+        },
+    );
+    stream.set_ignore_text_chunk(true);
+    stream.set_ignore_iccp_chunk(true);
+    stream
+        .read_info()
+        .and_then(|mut reader| reader.finish())
+        .map_err(record_error)
 }
 
 fn inspect_png(bytes: &[u8]) -> Result<(u32, u32, bool, String), ProjectError> {
@@ -1079,11 +1116,15 @@ impl GalleryRecordFiles {
         use crate::storage::file_version::FileVersion;
 
         let tag_paths = super::asset_tags::tag_record_paths(folder).ok()?;
+        let name_paths = super::library_notes::name_paths(folder).ok()?;
+        let clip_paths = super::clip_revisions::clip_document_paths(folder).ok()?;
         let mut paths: Vec<_> = self
             .0
             .iter()
             .map(|(path, _)| path)
             .chain(&tag_paths)
+            .chain(&name_paths)
+            .chain(&clip_paths)
             .collect();
         paths.sort_unstable();
         let mut digest = Sha256::new();
@@ -1187,7 +1228,7 @@ fn gallery_records(
                 file_name: record.import_name(),
                 operation: candidate_operation(&record),
             },
-            approval: approved_revision(&record).map(|_| record_entry(&record)),
+            approval: approved_revision(&record).map(|_| named_entry(folder, &record)),
             lineage: crate::assets::ResultLineage {
                 source_id: record.source_id,
                 source_path: record.source_path,
@@ -1380,7 +1421,7 @@ pub(crate) fn imported_source_preview(
     encode_preview(image)
 }
 
-fn read_import_png(path: &Path) -> Result<Vec<u8>, ImportError> {
+fn read_import_png(path: &Path, expected_hash: Option<&str>) -> Result<Vec<u8>, ImportError> {
     if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
         return Err(ImportError::FileUnreadable);
     }
@@ -1391,6 +1432,11 @@ fn read_import_png(path: &Path) -> Result<Vec<u8>, ImportError> {
             ImportError::FileUnreadable
         }
     })?;
+    // A replacement may itself be malformed. Report the changed selection first.
+    if expected_hash.is_some_and(|hash| hash != png_hash(&bytes)) {
+        return Err(ImportError::FileChanged);
+    }
+    validate_png_stream(&bytes).map_err(|_| ImportError::InvalidPng)?;
     Ok(bytes)
 }
 
@@ -1424,7 +1470,7 @@ pub(crate) fn inspect_import_png(
     folder: &Path,
     path: &Path,
 ) -> Result<crate::assets::ImportInspection, ImportError> {
-    let bytes = read_import_png(path)?;
+    let bytes = read_import_png(path, None)?;
     let image = decode_import_png(&bytes)?;
     let (width, height) = (image.width(), image.height());
     let pixel_art_eligible = crate::editing::grid_source_within_budget(width, height);
@@ -1460,11 +1506,7 @@ pub(crate) fn import_png(
     target_size: Option<TargetSize>,
     action_id: ActionId,
 ) -> Result<Candidate, ImportError> {
-    let bytes = read_import_png(path)?;
-    // Validate the exact bytes that will be published, not a separate read.
-    if expected_hash.is_some_and(|hash| hash != png_hash(&bytes)) {
-        return Err(ImportError::FileChanged);
-    }
+    let bytes = read_import_png(path, expected_hash)?;
     let image = decode_import_png(&bytes)?;
     if art_type == Some(ArtType::PixelArt)
         && !crate::editing::grid_source_within_budget(image.width(), image.height())
@@ -3612,6 +3654,7 @@ pub(crate) fn publish_candidate(
     observed_input_images: Option<Vec<ObservedInputImage>>,
     preparation: Option<Preparation>,
 ) -> Result<Candidate, ProjectError> {
+    validate_png_stream(bytes)?;
     publish_result(
         folder,
         request.attempt_id,
@@ -3629,6 +3672,9 @@ pub(crate) fn publish_candidate(
                     serde_json::from_value(serde_json::to_value(settings).map_err(record_error)?)
                         .map_err(record_error)?;
                 requested_settings.extend(fields);
+            }
+            if let Some(motion) = &request.motion {
+                requested_settings.insert("motion".into(), serde_json::json!(motion));
             }
             if let Some(direction) = &request.art_direction {
                 requested_settings
@@ -3746,7 +3792,7 @@ pub(crate) fn publish_prepared_candidate(
     let image_path = folder.join(&record.image_path);
     let record_path = image_path.with_extension("generation.json");
     let parent = image_path.parent().ok_or(ProjectError::WriteFailed)?;
-    let directory = fs::File::open(parent).map_err(|_| ProjectError::WriteFailed)?;
+    let directory = open_directory(parent).map_err(|_| ProjectError::WriteFailed)?;
     let png_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let record_temp = parent.join(format!(".{}.tmp", Uuid::new_v4()));
     let mut image_linked = false;
@@ -4022,8 +4068,8 @@ fn publish(
     }
     // Open both parent directories before publication, and persist the assets
     // directory entry before publishing an image result in it.
-    let asset_directory = fs::File::open(&assets).map_err(|_| ProjectError::WriteFailed)?;
-    let project_directory = fs::File::open(folder).map_err(|_| ProjectError::WriteFailed)?;
+    let asset_directory = open_directory(&assets).map_err(|_| ProjectError::WriteFailed)?;
+    let project_directory = open_directory(folder).map_err(|_| ProjectError::WriteFailed)?;
     project_directory
         .sync_all()
         .map_err(|_| ProjectError::WriteFailed)?;
@@ -4050,9 +4096,7 @@ fn publish(
             &temporary_png.with_extension("generation.json"),
             &record_bytes,
         )?;
-        fs::File::open(&staging)
-            .and_then(|file| file.sync_all())
-            .map_err(|_| ProjectError::WriteFailed)?;
+        sync_directory(&staging).map_err(|_| ProjectError::WriteFailed)?;
         let rename = || -> Result<bool, PublishError> {
             // A retry cannot recreate an Action ID reserved by the trash.
             if let Publication::Action(project) = publication
@@ -4161,9 +4205,7 @@ fn replace_record(path: &Path, record: &GenerationRecord) -> Result<(), ProjectE
         }
         write_new(&staging, &bytes)?;
         fs::rename(&staging, path).map_err(record_error)?;
-        fs::File::open(path.parent().ok_or(ProjectError::RecordInvalid)?)
-            .and_then(|file| file.sync_all())
-            .map_err(record_error)
+        sync_directory(path.parent().ok_or(ProjectError::RecordInvalid)?).map_err(record_error)
     })();
     if result.is_err() {
         let _ = fs::remove_file(staging);
@@ -4194,7 +4236,7 @@ pub(crate) fn candidate_preview(
     encode_preview(image)
 }
 
-fn read_verified_candidate_png(
+pub(crate) fn read_verified_candidate_png(
     folder: &Path,
     candidate: &Candidate,
 ) -> Result<Vec<u8>, ProjectError> {
@@ -4267,13 +4309,12 @@ pub(crate) struct RecoveredCandidate {
 /// A record published before the journal update is recoverable by attempt ID.
 pub(crate) fn recover_candidate(
     folder: &Path,
-    job_id: Uuid,
+    job: &GenerationJob,
     slot_id: Uuid,
     attempt: &GenerationAttempt,
-    reference: Option<(&RevisionReference, bool)>,
-    direction: Option<&ArtDirection>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<Option<RecoveredCandidate>, ProjectError> {
+    let direction = job.art_direction.as_ref();
     let locked = direction.and_then(ArtDirection::locked_palette).is_some();
     let source_path = PathBuf::from("assets")
         .join(attempt.id.to_string())
@@ -4302,7 +4343,7 @@ pub(crate) fn recover_candidate(
     };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
-    if let Some((reference, edit)) = reference {
+    if let Some((reference, edit)) = job.reference_evidence() {
         let mut expected = Reference::sent(reference, edit);
         // Earlier records used the character role for the same Revision identity.
         if !edit
@@ -4329,9 +4370,16 @@ pub(crate) fn recover_candidate(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    if ai.job_id != job_id
+    if ai.job_id != job.id
         || ai.slot_id != slot_id
         || ai.attempt_id != attempt.id
+        || ai.requested_settings.get("motion")
+            != job
+                .request
+                .motion
+                .as_ref()
+                .map(|motion| serde_json::json!(motion))
+                .as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
         || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
         || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
@@ -4451,10 +4499,121 @@ fn approved_entries_with_media<'a>(
             return Err(ProjectError::RecordInvalid);
         }
         validate_record_with_media(&records, &record, cancellation, media)?;
-        entries.push(record_entry(&record));
+        entries.push(named_entry(folder, &record));
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok((records, entries))
+}
+
+pub(crate) struct MotionArtifact {
+    pub(crate) motion: crate::animations::Motion,
+    /// The clip's name, or what the user asked for.
+    pub(crate) title: String,
+    pub(crate) completed: bool,
+    pub(crate) reference: RevisionReference,
+    pub(crate) direction: Option<ArtDirection>,
+    pub(crate) candidate: Candidate,
+}
+
+pub(crate) fn motion_artifact(
+    project: &OwnedProject,
+    job_id: Uuid,
+    result_id: Uuid,
+) -> Result<MotionArtifact, ProjectError> {
+    let records = RecordLookup::disk(&project.project.folder);
+    let record = records.index(Some(&project.cancellation))?.get(result_id)?;
+    let ai = record
+        .generation
+        .as_ref()
+        .ok_or(ProjectError::RecordInvalid)?;
+    let motion: crate::animations::Motion = serde_json::from_value(
+        ai.requested_settings
+            .get("motion")
+            .ok_or(ProjectError::RecordInvalid)?
+            .clone(),
+    )
+    .map_err(record_error)?;
+    let [reference] = ai.references.as_slice() else {
+        return Err(ProjectError::RecordInvalid);
+    };
+    if ai.job_id != job_id
+        || record.asset_id.is_some()
+        || record.target_size != crate::animations::Motion::SETTINGS.target_size
+        || !matches!(reference.role.as_str(), "character" | "reference")
+        || record.source_path != record.image_path
+        || record.source_sha256 != record.sha256
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let reference = RevisionReference {
+        asset_id: reference.asset_id.ok_or(ProjectError::RecordInvalid)?,
+        revision_id: reference.revision_id.ok_or(ProjectError::RecordInvalid)?,
+        source_id: reference.source_id,
+        sha256: reference.sha256.clone(),
+    };
+    let palette = match ai.requested_settings.get("palette") {
+        Some(value) if !value.is_null() => Some(
+            ai.requested_palette()
+                .filter(|palette| {
+                    !palette.id.is_nil()
+                        && crate::styles::validate_palette(&palette.name, &palette.colors).is_ok()
+                })
+                .ok_or(ProjectError::RecordInvalid)?,
+        ),
+        _ => None,
+    };
+    if ai
+        .requested_settings
+        .get("styleProfile")
+        .is_some_and(|value| !value.is_null())
+        || ai
+            .requested_settings
+            .get("paletteLock")
+            .is_some_and(|value| value.as_bool() != Some(false))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
+    validate_record_lineage(
+        &records,
+        &record,
+        &project.cancellation,
+        RecordMedia::Required,
+    )?;
+    let title = motion
+        .clip_options()
+        .map_or_else(|| ai.prompt.clone(), |options| options.name.clone());
+    Ok(MotionArtifact {
+        motion,
+        title,
+        completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
+        reference,
+        direction: palette.map(|palette| ArtDirection {
+            profile: None,
+            palette: Some(palette),
+            palette_lock: false,
+        }),
+        candidate: result_metadata(&record),
+    })
+}
+
+impl AiGeneration {
+    fn completed_motion(&self) -> Option<crate::animations::Motion> {
+        (self.terminal_outcome().ok().flatten() == Some(TerminalOutcome::Completed))
+            .then_some(())?;
+        serde_json::from_value(self.requested_settings.get("motion")?.clone()).ok()
+    }
+}
+
+/// The entry with the Asset's current name. The approval record keeps the
+/// name it was approved with.
+fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntry {
+    let mut entry = record_entry(record);
+    if let Some(revision) = &entry.approved_revision
+        && let Some(name) = super::library_notes::changed_asset_name(folder, revision.asset_id)
+    {
+        entry.asset_name = Some(name);
+    }
+    entry
 }
 
 fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
@@ -4467,6 +4626,27 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         approved_revision: revision,
         approved_candidate_result_id: approved_candidate_result_id(record),
         result_id: record.result_id,
+        clip: record.generation.as_ref().and_then(|ai| {
+            let motion = ai.completed_motion()?;
+            let options = motion.clip_options().filter(|options| options.valid());
+            (record.asset_id.is_none()
+                && matches!(
+                    &motion,
+                    crate::animations::Motion::Walk
+                        | crate::animations::Motion::Custom
+                        | crate::animations::Motion::Clip(_)
+                ))
+            .then(|| crate::animations::SavedClip {
+                job_id: ai.job_id,
+                title: options.map_or_else(|| ai.prompt.clone(), |options| options.name.clone()),
+                reference_revision_id: ai
+                    .references
+                    .first()
+                    .and_then(|reference| reference.revision_id),
+                frames: options.map(|options| options.frames),
+                plays: options.map(|options| options.plays),
+            })
+        }),
         source_id: record.source_id,
         record_path: record.image_path.with_extension("generation.json"),
         image_path: record.image_path.clone(),
@@ -4693,6 +4873,13 @@ pub(crate) fn prepare_approval_content(
     correction_parent: Option<RevisionReference>,
 ) -> Result<ApprovalContent, ProjectError> {
     let record = candidate.record;
+    if record
+        .generation
+        .as_ref()
+        .is_some_and(|generation| generation.requested_settings.contains_key("motion"))
+    {
+        return Err(ProjectError::RecordInvalid);
+    }
     let (bytes, target, local) = if let Some(preview) = preview {
         (
             preview.target_png,
@@ -4735,6 +4922,10 @@ impl ApprovalContent {
     pub(crate) fn with_asset_name(mut self, name: Option<String>) -> Self {
         self.asset_name = name;
         self
+    }
+
+    pub(crate) fn validate_png(&self) -> Result<(), ProjectError> {
+        validate_png_stream(&self.bytes)
     }
 
     pub(crate) fn revision_content(&self) -> RevisionContent {
@@ -5021,7 +5212,15 @@ pub(crate) fn list_color_variants(
         if recipe.input_result_id != id {
             continue;
         }
-        validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
+        if let Err(error) =
+            validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)
+        {
+            if cancellation.is_cancelled() {
+                return Err(error);
+            }
+            tracing::warn!(%error, result_id = %record.result_id, "Skipped an unreadable color variant");
+            continue;
+        }
         results.push((record.created_at, path, result_metadata(&record)));
     }
     Ok(newest_first(results))
@@ -5252,6 +5451,7 @@ mod publication_tests {
 
 pub(crate) struct ExportRevision {
     pub(crate) revision: RevisionReference,
+    pub(crate) asset_name: Option<String>,
     pub(crate) source_size: crate::exports::ExportDimensions,
     pub(crate) target_size: Option<crate::exports::ExportDimensions>,
     pub(crate) approved_size: crate::exports::ExportDimensions,
@@ -5328,6 +5528,8 @@ pub(crate) fn export_revision(
     let palette = effective_palette_lock(steps.map(Rc::as_ref));
 
     Ok(ExportRevision {
+        asset_name: super::library_notes::changed_asset_name(folder, revision.asset_id)
+            .or_else(|| record.asset_name.clone()),
         revision,
         source_size: ExportDimensions {
             width: source.width,

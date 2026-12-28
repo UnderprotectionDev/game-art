@@ -19,7 +19,7 @@ use std::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-type ProjectScope = (Uuid, PathBuf);
+pub(crate) type ProjectScope = (Uuid, PathBuf);
 type AttemptIds = (Uuid, Uuid);
 const RETRY_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -185,7 +185,7 @@ fn scope(project: &Project) -> Result<(String, &str), JobError> {
     ))
 }
 
-fn project_scope(project: &Project) -> ProjectScope {
+pub(crate) fn project_scope(project: &Project) -> ProjectScope {
     (project.id, project.folder.clone())
 }
 
@@ -735,7 +735,15 @@ impl JobJournal {
         if let Some(known) = access.pending(&key) {
             return Ok(known.rows.clone());
         }
-        let rows = Self::read_rows(&self.job_connection(&access, &key)?, project)?;
+        let mut rows = JournalRows::default();
+        Self::scan_rows(
+            &self.job_connection(&access, &key)?,
+            project,
+            |row| match row {
+                Ok(job) => rows.jobs.push(job),
+                Err(id) => rows.damaged.push(id),
+            },
+        )?;
         access.known.entry(key).or_default().rows.clone_from(&rows);
         Ok(rows)
     }
@@ -750,20 +758,24 @@ impl JobJournal {
         self.access.lock().map_err(unavailable)
     }
 
-    fn read_rows(connection: &Connection, project: &Project) -> Result<JournalRows, JournalFault> {
+    fn scan_rows(
+        connection: &Connection,
+        project: &Project,
+        mut visit: impl FnMut(Result<GenerationJob, String>),
+    ) -> Result<(), JournalFault> {
         let (project_id, folder) = scope(project).map_err(inaccessible)?;
-        let mut statement = connection.prepare("SELECT job_id, snapshot FROM jobs WHERE project_id = ?1 AND folder = ?2 ORDER BY rowid DESC")?;
-        let mut rows = JournalRows {
-            jobs: Vec::new(),
-            damaged: Vec::new(),
-        };
+        // Collect only rowids from the request index, then fetch snapshots in
+        // reverse insertion order. Sorting full snapshots can spill to disk.
+        let mut statement = connection.prepare(
+            "SELECT job_id, snapshot FROM jobs NOT INDEXED
+             WHERE rowid IN (SELECT rowid FROM jobs WHERE project_id = ?1 AND folder = ?2)
+               AND project_id = ?1 AND folder = ?2
+             ORDER BY rowid DESC",
+        )?;
         for row in statement.query_map(params![project_id, folder], read_job)? {
-            match row? {
-                Ok(job) => rows.jobs.push(job),
-                Err(id) => rows.damaged.push(id),
-            }
+            visit(row?);
         }
-        Ok(rows)
+        Ok(())
     }
 
     /// The ids of this Project's damaged rows, or why no row can be used.
@@ -777,9 +789,14 @@ impl JobJournal {
     fn inspect(&self, project: &Project) -> Result<Vec<String>, JournalFault> {
         let mut connection = self.connect_existing()?;
         let transaction = connection.transaction()?;
-        let rows = Self::read_rows(&transaction, project)?;
+        let mut damaged = Vec::new();
+        Self::scan_rows(&transaction, project, |row| {
+            if let Err(id) = row {
+                damaged.push(id);
+            }
+        })?;
         Self::read_usage_limit(&transaction, Vec::new())?;
-        Ok(rows.damaged)
+        Ok(damaged)
     }
 
     /// Keep a damaged journal under a new name and start an empty one. Returns
@@ -847,4 +864,33 @@ impl JobJournal {
         }
         Ok(kept)
     }
+}
+
+#[test]
+fn list_preserves_scope_and_insertion_order_across_damaged_rows() {
+    let root = tempfile::tempdir().unwrap();
+    let journal = JobJournal::new(&root.path().join("jobs.sqlite3"));
+    let project = Project {
+        id: Uuid::new_v4(),
+        name: "Forest".into(),
+        folder: root.path().to_owned(),
+        generation_records: vec![],
+        damaged_records: vec![],
+    };
+    journal.prepare().unwrap();
+    let db = journal.connect_existing().unwrap();
+    let (id, folder) = scope(&project).unwrap();
+    db.execute(
+        "INSERT INTO jobs (project_id, folder, request_id, job_id, snapshot) VALUES
+         (?1, ?2, 'b', 'first', '{'),
+         (?1, 'copy', 'b', 'other-folder', '{'),
+         ('other', ?2, 'b', 'other-project', '{'),
+         (?1, ?2, 'a', 'second', x'FF'),
+         (?1, ?2, 'c', 'last', '{}')",
+        params![id, folder],
+    )
+    .unwrap();
+    let rows = journal.list(&project).unwrap();
+    assert!(rows.jobs.is_empty());
+    assert_eq!(rows.damaged, ["last", "second", "first"]);
 }

@@ -97,6 +97,14 @@ Yerel review çevrimdışı devam eder; yeni AI işi açmaz. Dar ekranda kart al
 
 **İlgili ticket’lar:** [06.02](../../../specs/mvp-01-single-image-production/06-generation/tickets/02-generate-multiple-candidates-from-text.md) · [10.01](../../../specs/mvp-01-single-image-production/10-pixel-grid-scaling/tickets/01-correct-the-pixel-grid.md) · [12.01](../../../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/01-preview-candidates-at-target-size.md) · [12.02](../../../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/02-adjust-an-uncertain-grid-manually.md) · [12.03](../../../specs/mvp-01-single-image-production/12-target-size-candidate-review/tickets/03-evaluate-grid-detection-on-sample-candidates.md) · [13.01](../../../specs/mvp-01-single-image-production/13-candidate-approval/tickets/01-approve-a-new-asset.md) · [19.01](../../../specs/mvp-01-single-image-production/19-ai-prompt-edit/tickets/01-prompt-based-image-editing.md) · [20.01](../../../specs/mvp-01-single-image-production/20-hd-art/tickets/01-hd-artwork-preparation.md)
 
+### Kenara ayırma (25 Aralık 2026)
+
+İnceleme inspector'ında **Set aside** adayı incelemeden çıkarır, **Bring back** geri alır. Slots başlığındaki **Set aside the other N** (seçim yapıldıysa) veya **Set aside all N** kalanları tek adımda ayırır; bildirimdeki **Undo** geri döndürür. Kenara ayrılan kart soluk görünür, `Set aside` yazar ve yine onaylanabilir. Dosya silinmez.
+
+**Reuse request**, iş ayrıntısında ve incelemede başlığın sağında durur; iş sürerken görünmez. Kullanıcı başka bir uygulamadayken biten ya da duraklayan işi sistem bildirimi haber verir, tıklama işi açar.
+
+Uzun Asset adı karşılaştırma kartına taşmaz; kartta yalnız `Approved` yazar, ad slot kartında iki satıra kadar görünür.
+
 ## 05.4 · Limit ve kurtarma
 
 **Artboard’lar**

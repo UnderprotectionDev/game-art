@@ -33,10 +33,14 @@ export function CancelJob({
   jobs,
   projectId,
   job,
+  label = "Cancel job",
+  variant = "secondary",
 }: {
   jobs: CoreQueryUtils["jobs"];
   projectId: string;
   job: GenerationJob;
+  label?: string;
+  variant?: "secondary" | "quiet";
 }) {
   const queries = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -60,7 +64,7 @@ export function CancelJob({
             render={
               <Button
                 type="button"
-                variant="secondary"
+                variant={variant}
                 size="compact"
                 className="jobs-cancel"
                 disabled={requested}
@@ -68,7 +72,7 @@ export function CancelJob({
               />
             }
           >
-            {requested ? "Cancelling…" : "Cancel job"}
+            {requested ? "Cancelling…" : label}
           </AlertDialogTrigger>
           <AlertDialogContent className="max-h-[calc(100%-2rem)] overflow-auto overscroll-contain">
             <AlertDialogHeader>

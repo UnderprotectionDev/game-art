@@ -12,7 +12,6 @@ import {
 import {
   act,
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -70,13 +69,13 @@ const gallery: Gallery = {
   ],
 };
 
-function renderLibrary() {
-  // jsdom does not lay out, so returning to a card cannot scroll to it.
-  Object.defineProperty(Element.prototype, "scrollIntoView", {
-    configurable: true,
-    value: vi.fn<Element["scrollIntoView"]>(),
-  });
-  const client = createTanstackQueryUtils({
+function libraryClient(
+  list: Client["library"]["list"],
+  catalogNeedsRebuild = vi
+    .fn<Client["library"]["catalogNeedsRebuild"]>()
+    .mockResolvedValue(false)
+) {
+  return createTanstackQueryUtils({
     assets: {
       importPng: vi.fn<Client["assets"]["importPng"]>(),
       inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
@@ -86,15 +85,28 @@ function renderLibrary() {
       importedSourcePreview: vi.fn<Client["assets"]["importedSourcePreview"]>(),
     },
     library: {
-      catalogNeedsRebuild: vi
-        .fn<Client["library"]["catalogNeedsRebuild"]>()
-        .mockResolvedValue(false),
+      catalogNeedsRebuild,
       saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
       record: vi.fn<Client["library"]["record"]>(),
-      list: vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
+      list,
       preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
     },
   });
+}
+
+function renderLibrary(
+  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
+) {
+  // jsdom does not lay out, so returning to a card cannot scroll to it.
+  Object.defineProperty(Element.prototype, "scrollTo", {
+    configurable: true,
+    value: vi.fn<Element["scrollTo"]>(),
+  });
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: vi.fn<Element["scrollIntoView"]>(),
+  });
+  const client = libraryClient(list);
   const library = createLibraryStore();
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -108,6 +120,52 @@ function renderLibrary() {
     </QueryClientProvider>
   );
   return library;
+}
+
+function renderRecovery(
+  list = vi.fn<Client["jobs"]["list"]>().mockResolvedValue([])
+) {
+  const probe = Promise.withResolvers<boolean>();
+  const client = libraryClient(
+    vi
+      .fn<Client["library"]["list"]>()
+      .mockReturnValue(Promise.withResolvers<Gallery>().promise),
+    vi
+      .fn<Client["library"]["catalogNeedsRebuild"]>()
+      .mockReturnValue(probe.promise)
+  );
+  const { jobs } = createTanstackQueryUtils({ jobs: { list } });
+  const queries = new QueryClient();
+  const queryKey = jobs.list.queryKey({ input: examples.input });
+  const view = (projectId: string) => (
+    <QueryClientProvider client={queries}>
+      <PngImport
+        key={projectId}
+        library={createLibraryStore()}
+        assets={client.assets}
+        catalog={client.library}
+        jobs={jobs}
+        projectId={projectId}
+        choosePng={async () => await Promise.resolve(null)}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(examples.input.projectId));
+  return {
+    list,
+    probe,
+    waitForJournal: async (status: "success" | "error") => {
+      await waitFor(() => {
+        expect(queries.getQueryState(queryKey)?.status).toBe(status);
+      });
+    },
+    refresh: async () => {
+      await queries.refetchQueries({ queryKey });
+    },
+    switchProject: (id: string) => {
+      rerender(view(id));
+    },
+  };
 }
 
 function sizedAssetTile() {
@@ -131,33 +189,115 @@ describe("Library gallery", () => {
     onlineManager.setOnline(true);
   });
 
+  it("measures only visible shelf labels until All opens the remaining Assets", async () => {
+    const user = userEvent.setup();
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    // Six 106px tiles fit the 768px fallback viewport, including gaps and insets.
+    const approved = Array.from({ length: 7 }, (_, index) => {
+      const resultId = `result-${index}`;
+      return {
+        ...gallery.approved[0],
+        resultId,
+        assetName: `Knight ${index}`,
+        approvedRevision: {
+          ...gallery.approved[0].approvedRevision,
+          assetId: `asset-${index}`,
+          revisionId: `revision-${index}`,
+        },
+        revisionResult: {
+          ...revision,
+          resultId,
+          width: index === 6 ? 128 : 32,
+        },
+      };
+    });
+    try {
+      renderLibrary(
+        vi
+          .fn<Client["library"]["list"]>()
+          .mockResolvedValue({ ...gallery, approved })
+      );
+      const all = await screen.findByRole("button", { name: "All 7 ›" });
+      expect(screen.getAllByRole("button", { name: /^Knight /u })).toHaveLength(
+        6
+      );
+      expect(segment).not.toHaveBeenCalledWith("Knight 6");
+      Object.defineProperty(all.closest(".library-gallery"), "scrollTo", {
+        value: vi.fn<Element["scrollTo"]>(),
+      });
+      await user.click(all);
+      expect(
+        screen.getByRole("button", {
+          name: "Knight 6",
+          description: `128 × ${revision.height} px`,
+        })
+      ).toBeTruthy();
+    } finally {
+      segment.mockRestore();
+    }
+  });
+
+  it("reuses a fresh journal after a delayed rebuild probe and reads the next Project separately", async () => {
+    const { list, probe, waitForJournal, switchProject } = renderRecovery();
+    await waitForJournal("success");
+    probe.resolve(true);
+    await screen.findByText("Checked 0 jobs against the journal");
+    expect(list).toHaveBeenCalledOnce();
+
+    const next = "22222222-2222-4222-8222-222222222222";
+    const pending = Promise.withResolvers<[]>();
+    list.mockReturnValueOnce(pending.promise);
+    switchProject(next);
+    await screen.findByText("Reading the reconciled job journal");
+    pending.resolve([]);
+    await screen.findByText("Checked 0 jobs against the journal");
+    expect(list.mock.calls.map(([input]) => input.projectId)).toStrictEqual([
+      examples.input.projectId,
+      next,
+    ]);
+  });
+
+  it("shares an in-flight journal read when recovery mounts", async () => {
+    const pending = Promise.withResolvers<[]>();
+    const { list, probe } = renderRecovery(
+      vi.fn<Client["jobs"]["list"]>().mockReturnValue(pending.promise)
+    );
+    probe.resolve(true);
+    await screen.findByText("Reading the reconciled job journal");
+    pending.resolve([]);
+    await screen.findByText("Checked 0 jobs against the journal");
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it.each(["initial", "background"])(
+    "retries a failed %s journal read when recovery mounts",
+    async (phase) => {
+      const list = vi.fn<Client["jobs"]["list"]>().mockResolvedValue([]);
+      if (phase === "initial") {
+        list.mockRejectedValueOnce(new Error("unavailable"));
+      }
+      const { probe, waitForJournal, refresh } = renderRecovery(list);
+      if (phase === "background") {
+        await waitForJournal("success");
+        list.mockRejectedValueOnce(new Error("unavailable"));
+        await refresh();
+      }
+      await waitForJournal("error");
+      probe.resolve(true);
+      await screen.findByText("Checked 0 jobs against the journal");
+      expect(list).toHaveBeenCalledTimes(phase === "initial" ? 2 : 3);
+    }
+  );
+
   it("queries Library once after a burst of search input", async () => {
     const list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery);
-    const client = createTanstackQueryUtils({
-      assets: {
-        importPng: vi.fn<Client["assets"]["importPng"]>(),
-        inspectImport: vi.fn<Client["assets"]["inspectImport"]>(),
-        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
-        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
-        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
-        importedSourcePreview:
-          vi.fn<Client["assets"]["importedSourcePreview"]>(),
-      },
-      library: {
-        catalogNeedsRebuild: vi
-          .fn<Client["library"]["catalogNeedsRebuild"]>()
-          .mockResolvedValue(false),
-        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
-        record: vi.fn<Client["library"]["record"]>(),
-        list,
-        preview: vi.fn<Client["library"]["preview"]>().mockResolvedValue(png),
-      },
-    });
+    const client = libraryClient(list);
     const { projectId } = examples.input;
+    const library = createLibraryStore();
     render(
       <QueryClientProvider client={new QueryClient()}>
         <PngImport
-          library={createLibraryStore()}
+          library={library}
           assets={client.assets}
           catalog={client.library}
           projectId={projectId}
@@ -166,12 +306,13 @@ describe("Library gallery", () => {
       </QueryClientProvider>
     );
     await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
-    const search = screen.getByRole("textbox", { name: "Filter library" });
     list.mockClear();
     vi.useFakeTimers();
 
     for (const value of ["k", "kn", "knight"]) {
-      fireEvent.change(search, { target: { value } });
+      act(() => {
+        library.actions.search(value);
+      });
       act(() => {
         vi.advanceTimersByTime(100);
       });
@@ -185,6 +326,60 @@ describe("Library gallery", () => {
       projectId,
       filter: { text: "knight" },
     });
+  });
+
+  it("numbers interleaved revisions per Asset before filtering the gallery", async () => {
+    const user = userEvent.setup();
+    const [active] = gallery.approved;
+    if (active === undefined) {
+      throw new Error("Missing approved Revision fixture");
+    }
+    const other = {
+      ...active,
+      resultId: "other",
+      revisionResult: { ...revision, resultId: "other" },
+      approvedRevision: {
+        ...active.approvedRevision,
+        assetId: "other-asset",
+        revisionId: "other",
+      },
+    };
+    const previous = (entry: typeof active, resultId: string) => ({
+      ...entry,
+      resultId,
+      activeRevision: false as const,
+      revisionResult: { ...revision, resultId },
+      approvedRevision: { ...entry.approvedRevision, revisionId: resultId },
+    });
+    renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockResolvedValue({
+        ...gallery,
+        approved: [active, other],
+        previous: [
+          previous(active, "middle"),
+          previous(other, "unrelated"),
+          previous(active, "oldest"),
+        ],
+        matchedResults: [active.resultId, "middle"],
+      })
+    );
+
+    const activeTile = await screen.findByTitle(active.resultId);
+    expect(activeTile.textContent).toContain("R3");
+    const inspector = screen.getByRole("complementary", {
+      name: "Selected result",
+    });
+    expect(
+      within(inspector)
+        .getAllByRole("button", { name: /^R\d/u })
+        .map((button) => button.querySelector("strong")?.textContent)
+    ).toStrictEqual(["R3 · active", "R2", "R1"]);
+    await user.click(
+      screen.getByRole("button", { name: /^Previous revisions/u })
+    );
+    const previousTile = await screen.findByTitle("middle");
+    expect(previousTile.textContent).toContain("R2");
+    expect(screen.queryByTitle("oldest")).toBeNull();
   });
 
   it("reports records left out at open and keeps showing healthy Assets", async () => {
@@ -382,6 +577,42 @@ describe("Library gallery", () => {
     expect(library.state.filter).toBe("candidates");
   });
 
+  it("finds a result by the short code its tile shows", async () => {
+    const library = renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockImplementation(
+        async (input) =>
+          await Promise.resolve({
+            ...gallery,
+            // The catalog has no text that contains the short code.
+            ...(input.filter?.text === undefined ? {} : { matchedResults: [] }),
+          })
+      )
+    );
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    act(() => {
+      library.actions.search("a-baaa");
+    });
+    await expect(
+      screen.findByRole("heading", { name: "Search results" })
+    ).resolves.toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /^Asset baaaaaaa/u })
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Candidates/u }));
+    act(() => {
+      library.actions.search("C-9999");
+    });
+    await expect(
+      screen.findByText("No matching Candidates")
+    ).resolves.toBeTruthy();
+    act(() => {
+      library.actions.search("C-3333");
+    });
+    await expect(
+      screen.findByRole("button", { name: /AI Candidate 33333333/u })
+    ).resolves.toBeTruthy();
+  });
+
   it("approves a saved Candidate from Library and keeps it mounted after it leaves its shelf", async () => {
     const user = userEvent.setup();
     const list = vi.fn<Client["library"]["list"]>().mockResolvedValue({
@@ -471,6 +702,76 @@ describe("Library gallery", () => {
   });
 });
 
+describe("PNG import requests", () => {
+  afterEach(cleanup);
+
+  it("imports a PNG dropped during another import after that one", async () => {
+    const client = createTanstackQueryUtils({
+      assets: {
+        importPng: vi.fn<Client["assets"]["importPng"]>(),
+        inspectImport: vi
+          .fn<Client["assets"]["inspectImport"]>()
+          .mockRejectedValue(new Error("Not inspected in this test")),
+        discardImport: vi.fn<Client["assets"]["discardImport"]>(),
+        discardCandidates: vi.fn<Client["assets"]["discardCandidates"]>(),
+        restoreDiscarded: vi.fn<Client["assets"]["restoreDiscarded"]>(),
+        importedSourcePreview:
+          vi.fn<Client["assets"]["importedSourcePreview"]>(),
+      },
+      library: {
+        catalogNeedsRebuild: vi
+          .fn<Client["library"]["catalogNeedsRebuild"]>()
+          .mockResolvedValue(false),
+        saveAssetTags: vi.fn<Client["library"]["saveAssetTags"]>(),
+        record: vi.fn<Client["library"]["record"]>(),
+        list: vi.fn<Client["library"]["list"]>(
+          async () =>
+            await Promise.withResolvers<
+              Awaited<ReturnType<Client["library"]["list"]>>
+            >().promise
+        ),
+        preview: vi.fn<Client["library"]["preview"]>(),
+      },
+    });
+    const library = createLibraryStore();
+    const answer = Promise.withResolvers<string | null>();
+    const choosePng = vi
+      .fn<(file?: File) => Promise<string | null>>()
+      .mockResolvedValue(null)
+      .mockReturnValueOnce(answer.promise);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PngImport
+          library={library}
+          assets={client.assets}
+          catalog={client.library}
+          projectId={examples.input.projectId}
+          choosePng={choosePng}
+          approvedCandidateIds={new Set()}
+          renderCandidateApproval={() => null}
+        />
+      </QueryClientProvider>
+    );
+    const [first, second] = ["first.png", "second.png"].map(
+      (name) => new File([], name)
+    );
+    act(() => {
+      library.actions.requestImport(first);
+    });
+    await waitFor(() => {
+      expect(choosePng).toHaveBeenCalledExactlyOnceWith(first);
+    });
+    act(() => {
+      library.actions.requestImport(second);
+    });
+    expect(choosePng).toHaveBeenCalledOnce();
+    answer.resolve("/art/first.png");
+    await waitFor(() => {
+      expect(choosePng).toHaveBeenLastCalledWith(second);
+    });
+  });
+});
+
 describe("Library shelf labels", () => {
   it("keeps the distinguishing end of long names visible", () => {
     const budget = labelBudget();
@@ -484,6 +785,15 @@ describe("Library shelf labels", () => {
       "Blue Shi…Knight 3",
     ]);
     expect(middleEllipsis("Slime", budget)).toBe("Slime");
+  });
+
+  it("drops one or two letters left of a cut word", () => {
+    expect(middleEllipsis("Necromancer Staff Weapon Icon", 28)).toBe(
+      "Necromancer…Weapon Icon"
+    );
+    expect(middleEllipsis("Su Değirmeni Çarkı — Dönüş 2/8", 27)).toBe(
+      "Su Değirmeni…— Dönüş 2/8"
+    );
   });
 
   it("never splits a grapheme and shrinks with narrow tiles", () => {

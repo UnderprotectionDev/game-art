@@ -1,6 +1,6 @@
 mod export_receipts;
 pub(crate) use export_receipts::{
-    ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity, sync_directory,
+    ExportReceiptScan, ExportReceipts, ExportRecord, ExportStaging, PublicationIdentity,
 };
 
 mod leftovers;
@@ -9,18 +9,66 @@ pub(crate) use leftovers::clean as clean_leftovers;
 mod asset_tags;
 pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags};
 
+mod clip_edits;
+pub(crate) use clip_edits::{ClipWriteError, clear_clip_edit, read_clip_edit, save_clip_edit};
+mod sprite_sheets;
+pub(crate) use sprite_sheets::{sprite_sheet_path, write_sprite_sheet};
+
+mod clip_revisions;
+pub(crate) use clip_revisions::{
+    ClipRevision, SavedPicture, UnreadableRevision, publish_clip_revision, read_clip_names,
+    read_clip_revisions, read_revision_pictures,
+};
+
+mod clip_review;
+pub(crate) use clip_review::{read_clip_review, save_clip_review};
+
+mod library_notes;
+pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_results};
+
+mod godot_target;
+pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot_root};
+
+mod godot_clips;
+pub(crate) use godot_clips::{
+    GodotClipBytes, GodotClipRecord, RecordOf, keep_godot_file, kept_godot_file, read_godot_clips,
+    save_godot_clip,
+};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 
 mod palettes;
 mod records;
 pub(crate) use records::{
-    PublishError, RecordLookup, publish_scale_removal, scale_removal_input, staged_export_source,
+    MotionArtifact, PublishError, RecordLookup, motion_artifact, publish_scale_removal,
+    scale_removal_input, staged_export_source,
 };
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 
 use crate::projects::ProjectError;
+
+#[cfg(not(windows))]
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+#[cfg(windows)]
+pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+}
+
+pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
+    open_directory(path)?.sync_all()
+}
 
 pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
@@ -36,8 +84,9 @@ pub(crate) use records::{
     publish_approved_revision, publish_background_result, publish_candidate, publish_grid_result,
     publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
     publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
-    read_provider_artifact, read_scale_candidate, recover, recover_candidate, reference_preview,
-    resolve_grid_guide, resolve_reference, scale_result_preview, validate_effective_input,
+    read_provider_artifact, read_scale_candidate, read_verified_candidate_png, recover,
+    recover_candidate, reference_preview, resolve_grid_guide, resolve_reference,
+    scale_result_preview, validate_effective_input, validate_png_stream,
     verified_candidate_decoder,
 };
 pub(crate) use records::{
@@ -72,7 +121,10 @@ fn generation_input_fits(
 }
 
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    let file = fs::File::open(path)?;
+    read_file_bounded(&fs::File::open(path)?, limit)
+}
+
+pub(crate) fn read_file_bounded(file: &fs::File, limit: u64) -> io::Result<Vec<u8>> {
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err(io::ErrorKind::InvalidData.into());

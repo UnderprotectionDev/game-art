@@ -530,6 +530,241 @@ pub fn candidate_preview(
     })
 }
 
+pub struct ClipPreview {
+    input: gameartcraft_core::animations::ClipPreviewInput,
+    action: Option<gameartcraft_core::animations::ClipReviewAction>,
+}
+
+#[napi(object)]
+pub struct NativeClipPreview {
+    pub metadata: String,
+    pub pngs: Vec<napi::bindgen_prelude::Buffer>,
+}
+
+impl Task for ClipPreview {
+    type Output = std::result::Result<gameartcraft_core::animations::ClipPreview, JobError>;
+    type JsValue = NativeClipPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let input = &self.input;
+        let operation = with_projects(|projects| {
+            jobs()?.prepare_preview(
+                projects,
+                &input.project_id.to_string(),
+                &input.job_id.to_string(),
+                &input.result_id.to_string(),
+            )
+        })?;
+        Ok(operation.and_then(|operation| match self.action.take() {
+            Some(action) => operation.edit_clip(action),
+            None => operation.clip_with_replacement(input.replacement),
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip preview encoding failed"))?;
+        let mut pngs = Vec::new();
+        if let Ok(clip) = output {
+            pngs.push(display_png(clip.sheet));
+            let replacement = clip.replacement.into_iter().flat_map(|replacement| {
+                let variants = replacement
+                    .head_core
+                    .into_iter()
+                    .flat_map(|core| [core.full, core.scaled, core.partial].into_iter().flatten());
+                std::iter::once(replacement.generated).chain(variants)
+            });
+            pngs.extend(
+                clip.poses
+                    .into_iter()
+                    .flatten()
+                    .chain(replacement)
+                    .map(|pose| display_png(pose.png)),
+            );
+        }
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+
+#[napi]
+pub fn clip_preview(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip preview input"))?;
+    Ok(AsyncTask::new(ClipPreview {
+        input,
+        action: None,
+    }))
+}
+
+#[napi]
+pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
+    let input: gameartcraft_core::animations::ClipReviewEditInput = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip review edit input"))?;
+    Ok(AsyncTask::new(ClipPreview {
+        input: input.clip,
+        action: Some(input.action),
+    }))
+}
+
+use gameartcraft_core::animations::clip_editor::{
+    ApproveClipInput, ClipDocument, ClipEditor, ClipError, ClipList, EditClipInput, OpenClipInput,
+    OpenedClip, SpriteSheet, SpriteSheetInput,
+};
+
+fn clip_editor(project: ProjectAssetsInput) -> Result<std::result::Result<ClipEditor, ClipError>> {
+    let jobs = jobs().map_err(|_| Error::from_reason("Clip editor unavailable"))?;
+    with_projects(|projects| jobs.clip_editor(projects, project.project_id))
+}
+
+pub struct ListClips(ProjectAssetsInput);
+
+impl Task for ListClips {
+    type Output = std::result::Result<ClipList, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(clip_editor(self.0)?.and_then(|clips| clips.list()))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip list result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_clips(input: String) -> Result<AsyncTask<ListClips>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip list input"))?;
+    Ok(AsyncTask::new(ListClips(input)))
+}
+
+pub struct EditClip(EditClipInput);
+
+impl Task for EditClip {
+    type Output = std::result::Result<ClipDocument, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.edit(self.0.target, self.0.action)))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip edit result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn edit_clip(input: String) -> Result<AsyncTask<EditClip>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip edit input"))?;
+    Ok(AsyncTask::new(EditClip(input)))
+}
+
+pub struct ApproveClip(ApproveClipInput);
+
+impl Task for ApproveClip {
+    type Output = std::result::Result<ClipDocument, ClipError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.approve(self.0.clone())))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("clip approval result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn approve_clip(input: String) -> Result<AsyncTask<ApproveClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip approval input"))?;
+    Ok(AsyncTask::new(ApproveClip(input)))
+}
+
+pub struct OpenClip(OpenClipInput);
+
+impl Task for OpenClip {
+    type Output = std::result::Result<OpenedClip, ClipError>;
+    type JsValue = NativeClipPreview;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.open(self.0.target)))
+    }
+
+    /// The metadata names each picture in the order of the PNGs.
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = output.as_ref().map(|opened| {
+            serde_json::json!({
+                "document": opened.document,
+                "pictures": opened.pictures.keys().collect::<Vec<_>>(),
+            })
+        });
+        let metadata = serde_json::to_string(&metadata)
+            .map_err(|_| Error::from_reason("Clip encoding failed"))?;
+        let pngs = output
+            .map(|opened| opened.pictures.into_values().map(display_png).collect())
+            .unwrap_or_default();
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+
+#[napi]
+pub fn open_clip(input: String) -> Result<AsyncTask<OpenClip>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip input"))?;
+    Ok(AsyncTask::new(OpenClip(input)))
+}
+
+#[napi(object)]
+pub struct NativeSpriteSheet {
+    pub metadata: String,
+    pub png: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct PackSpriteSheet(SpriteSheetInput);
+
+impl Task for PackSpriteSheet {
+    type Output = std::result::Result<(SpriteSheet, Vec<u8>), ClipError>;
+    type JsValue = NativeSpriteSheet;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = ProjectAssetsInput {
+            project_id: self.0.project_id,
+        };
+        Ok(clip_editor(project)?.and_then(|clips| clips.sprite_sheet(self.0)))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (result, png) = match output {
+            Ok((sheet, bytes)) => (Ok(sheet), Some(display_png(bytes))),
+            Err(error) => (Err(error), None),
+        };
+        let metadata = serde_json::to_string(&result)
+            .map_err(|_| Error::from_reason("Sprite sheet encoding failed"))?;
+        Ok(NativeSpriteSheet { metadata, png })
+    }
+}
+
+#[napi]
+pub fn sprite_sheet(input: String) -> Result<AsyncTask<PackSpriteSheet>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid sprite sheet input"))?;
+    Ok(AsyncTask::new(PackSpriteSheet(input)))
+}
+
 pub struct ReferencePreview {
     project_id: String,
     revision_id: String,
@@ -874,7 +1109,7 @@ pub fn imported_source_preview(input: String) -> Result<AsyncTask<ImportedSource
 
 use gameartcraft_core::library::{
     Gallery, GalleryArtifactInput, GalleryError, GalleryListInput, GalleryPreviewInput, Library,
-    LibraryRecord, SaveAssetTagsInput,
+    LibraryRecord, RenameAssetInput, SaveAssetTagsInput, SaveSetAsideInput, SetAside,
 };
 
 static LIBRARY: OnceLock<Library> = OnceLock::new();
@@ -972,6 +1207,87 @@ pub fn save_asset_tags(input: String) -> Result<AsyncTask<SaveAssetTags>> {
     let input =
         serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset tags input"))?;
     Ok(AsyncTask::new(SaveAssetTags(input)))
+}
+
+pub struct RenameAsset(RenameAssetInput);
+
+impl Task for RenameAsset {
+    type Output = std::result::Result<String, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.rename_asset(library, self.0.asset_id, &self.0.name)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Asset name result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn rename_asset(input: String) -> Result<AsyncTask<RenameAsset>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Asset name input"))?;
+    Ok(AsyncTask::new(RenameAsset(input)))
+}
+
+pub struct ListSetAside(ProjectAssetsInput);
+
+impl Task for ListSetAside {
+    type Output = std::result::Result<SetAside, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.set_aside()),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Set aside list result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_set_aside(input: String) -> Result<AsyncTask<ListSetAside>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Set aside list input"))?;
+    Ok(AsyncTask::new(ListSetAside(input)))
+}
+
+pub struct SaveSetAside(SaveSetAsideInput);
+
+impl Task for SaveSetAside {
+    type Output = std::result::Result<SetAside, GalleryError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let library = library()?;
+        Ok(
+            with_projects(|projects| library.prepare(projects, self.0.project_id))?
+                .and_then(|gallery| gallery.save_set_aside(&self.0.result_ids, self.0.set_aside)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Set aside result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn save_set_aside(input: String) -> Result<AsyncTask<SaveSetAside>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid Set aside input"))?;
+    Ok(AsyncTask::new(SaveSetAside(input)))
 }
 
 pub struct GalleryPreview(GalleryArtifactInput);
@@ -1814,6 +2130,168 @@ pub fn write_export_png(
         path: PathBuf::from(path),
         confirmed_version,
     }))
+}
+
+pub enum GodotTask {
+    Target(ProjectAssetsInput),
+    InspectTarget(exports::InspectGodotTargetInput, Option<PathBuf>),
+    SaveTarget(exports::SaveGodotTargetInput, PathBuf),
+    Plan(exports::WritePngInput),
+    Deliver(exports::DeliverToGodotInput),
+    Clip(exports::GodotClipInput),
+    StartClip(exports::StartGodotClipInput),
+    AdvanceClip(exports::GodotDeliveryInput),
+    ReturnClip(exports::GodotDeliveryInput),
+    CheckClip(exports::RecordGodotCheckInput),
+    ClipPath(exports::GodotDeliveryInput),
+}
+
+impl Task for GodotTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project_id = match self {
+            Self::Target(input) => input.project_id,
+            Self::InspectTarget(input, _) => input.project_id,
+            Self::SaveTarget(input, _) => input.project_id,
+            Self::Plan(input) => input.project_id,
+            Self::Deliver(input) => input.project_id,
+            Self::Clip(input) => input.project_id,
+            Self::StartClip(input) => input.project_id,
+            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::ClipPath(input) => {
+                input.project_id
+            }
+            Self::CheckClip(input) => input.project_id,
+        };
+        let godot = with_projects(|projects| exports::prepare_godot(projects, project_id))?;
+        let clips = godot.as_ref().map_err(|error| (*error).into());
+        match self {
+            Self::Target(_) => serde_json::to_string(&godot.and_then(|godot| godot.target())),
+            Self::InspectTarget(input, picked) => serde_json::to_string(
+                &godot.and_then(|godot| godot.inspect(input.folder, picked.as_deref())),
+            ),
+            Self::SaveTarget(input, picked) => serde_json::to_string(
+                &godot.and_then(|godot| godot.save_picked(picked, input.folder)),
+            ),
+            Self::Plan(input) => serde_json::to_string(
+                &godot
+                    .map_err(exports::GodotDeliveryError::from)
+                    .and_then(|godot| godot.plan(input.revision_id)),
+            ),
+            Self::Deliver(input) => serde_json::to_string(
+                &godot
+                    .map_err(exports::GodotDeliveryError::from)
+                    .and_then(|godot| godot.deliver(input.revision_id, input.replaces_export_id)),
+            ),
+            Self::Clip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.clip(input.asset_id, input.revision_id)),
+            ),
+            Self::StartClip(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.start_clip(input)))
+            }
+            Self::AdvanceClip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.advance_clip(input.delivery_id)),
+            ),
+            Self::ReturnClip(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.return_clip(input.delivery_id)))
+            }
+            Self::CheckClip(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.record_clip_check(input.delivery_id, input.results)),
+            ),
+            Self::ClipPath(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.clip_delivery_path(input.delivery_id)),
+            ),
+        }
+        .map_err(|_| Error::from_reason("Godot delivery encoding failed"))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
+}
+
+fn godot_input_error(_: serde_json::Error) -> Error {
+    Error::from_reason("Invalid Godot delivery input")
+}
+
+#[napi]
+pub fn get_godot_target(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Target(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn inspect_godot_target(input: String, picked: Option<String>) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::InspectTarget(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+        picked.map(PathBuf::from),
+    )))
+}
+
+#[napi]
+pub fn save_godot_target(input: String, root: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::SaveTarget(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+        PathBuf::from(root),
+    )))
+}
+
+#[napi]
+pub fn plan_godot_delivery(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Plan(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn deliver_to_godot(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Deliver(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::Clip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn start_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::StartClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn advance_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::AdvanceClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn return_godot_clip(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ReturnClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn record_godot_check(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::CheckClip(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_delivery_path(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ClipPath(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
 }
 
 pub struct ApproveCandidate(assets::ApprovalInput);

@@ -16,7 +16,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { backgroundInspectionResultSchema } from "../../../packages/contracts/src";
 import fixture from "../../../packages/contracts/tests/fixtures/background.json";
-import { imageCenter } from "../src/renderer/features/editor/canvas/stage-pan";
 import { initialEditorState } from "../src/renderer/features/editor/store/editor-store";
 import type { EditorState } from "../src/renderer/features/editor/store/editor-store";
 import { AlphaTool } from "../src/renderer/features/editor/ui/workspace/alpha-tool";
@@ -85,7 +84,6 @@ function open(
   );
   const env: EditorEnv = {
     store: createStore({ ...initialEditorState(), steps }),
-    focus: createStore(imageCenter),
     editorId: "editor",
     isOpen: () => true,
     input: { ...fixture.result.candidate, width: 8192, height: 4096 },

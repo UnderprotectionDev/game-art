@@ -72,7 +72,8 @@ export function awaitsTargetSize(
 export interface PngImportProps {
   assets: AssetsQueryUtils;
   projectId: string;
-  choosePng: () => Promise<string | null>;
+  /** Asks for a PNG, or takes the one dropped on the window. */
+  choosePng: (dropped?: File) => Promise<string | null>;
   /** The saved records changed: an import, a removal or its undo. */
   onImported?: () => Promise<void>;
   renderCandidateTools?: (

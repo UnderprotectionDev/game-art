@@ -127,7 +127,7 @@
   flex: none;
   width: 152px;
   height: 152px;
-  margin: 0 -26px;
+  margin: 0 -36px;
 
   & > * {
     position: absolute;
@@ -139,6 +139,8 @@
 .tray {
   position: relative;
   flex: none;
+  display: flex;
+  gap: 12px;
   height: 104px;
   padding: 30px 46px 0;
 
@@ -165,8 +167,7 @@
       0 -2px #14122e;
   }
 }
-.tray > ul button,
-.satchel > ul button {
+.tray > ul button {
   position: relative;
   display: grid;
   place-items: center;
@@ -179,34 +180,6 @@
   }
   &:active {
     translate: 0 2px;
-  }
-}
-/* The bag hangs from the map once the action bar is put away. */
-.satchel {
-  position: absolute;
-  top: calc(100% - 4px);
-  right: 14px;
-
-  & > ul {
-    zoom: 0.8;
-    animation: fit 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
-  }
-  & li {
-    position: relative;
-  }
-  & .slot-name {
-    top: 50%;
-    right: calc(100% + 6px);
-    bottom: auto;
-    left: auto;
-    translate: 0 -50%;
-  }
-  & .bag-window {
-    position: fixed;
-    zoom: 0.75;
-    top: calc((var(--bar) + 18px) / 0.75);
-    right: calc(250px / 0.75);
-    bottom: auto;
   }
 }
 .slot-name {
@@ -233,20 +206,15 @@
   right: 48px;
   left: 48px;
   height: 12px;
-  background: linear-gradient(#ffe08a 33%, #f0a63c 33% 70%, #b8641e 70%);
-  transform-origin: 0 50%;
-  transition: scale 0.3s;
-}
-.cooling {
-  position: absolute;
-  inset: 8px;
-  background: rgb(14 12 34 / 0.78);
-  animation: cool 2.6s linear forwards;
-}
-@keyframes cool {
-  to {
-    clip-path: inset(100% 0 0);
-  }
+  /* Ten marks to a level, like the bars of the old games. */
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 2px),
+      #5a2c12 0 10%
+    ),
+    linear-gradient(#ffe08a 33%, #f0a63c 33% 70%, #b8641e 70%);
+  transition: clip-path 0.3s steps(6);
 }
 .cast-bar {
   position: absolute;
@@ -254,11 +222,6 @@
   width: 256px;
   height: 36px;
   animation: cast 1.1s steps(20) forwards !important;
-
-  /* The open bag stands over the middle of the dock at this stop. */
-  [data-stop="hud"] & {
-    translate: -290px 0;
-  }
 
   & > i:first-child {
     z-index: 1;
@@ -297,208 +260,6 @@
   }
 }
 
-.bag-window {
-  position: absolute;
-  right: 0;
-  bottom: 170px;
-  box-sizing: border-box;
-  width: calc(326px + var(--stretch, 0) * 110px);
-  padding: 36px 26px 34px;
-  /* The window's own blue, also before its picture is there. */
-  background: #171a52 content-box;
-
-  [data-stop="hud"] & {
-    position: fixed;
-    top: calc(var(--bar) + 16px);
-    right: 248px;
-    bottom: auto;
-  }
-  .overlay & > h3 {
-    position: absolute;
-    top: -8px;
-    left: 50%;
-    display: block;
-    width: 192px;
-    height: 44px;
-    font-size: var(--text-data);
-    line-height: 42px;
-    text-align: center;
-    translate: -50% 0;
-
-    & > span {
-      position: relative;
-      background: #14172f;
-    }
-  }
-  & li {
-    --glow: transparent;
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 54px;
-
-    &[data-rarity="common"] {
-      --glow: #8d93b8;
-    }
-    &[data-rarity="fine"] {
-      --glow: #45b6ff;
-    }
-    &[data-rarity="rare"] {
-      --glow: #ffc435;
-    }
-    &[data-rarity="epic"] {
-      --glow: #c069ff;
-    }
-    /* Rarity burns inside the slot, behind the item. */
-    & > .chrome::after,
-    & button > .chrome::after {
-      content: "";
-      position: absolute;
-      inset: 6px;
-      background: color-mix(in srgb, var(--glow) 20%, transparent);
-      box-shadow: inset 0 0 0 2px
-        color-mix(in srgb, var(--glow) 75%, transparent);
-    }
-    &:hover .chrome {
-      filter: brightness(1.35);
-    }
-  }
-  & li button {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 54px;
-    cursor: pointer;
-
-    & > b {
-      position: absolute;
-      right: 7px;
-      bottom: 5px;
-      color: #fff;
-      font-size: 13px;
-      font-weight: 600;
-      line-height: 1;
-      text-shadow:
-        2px 0 #0d0b1e,
-        -2px 0 #0d0b1e,
-        0 2px #0d0b1e,
-        0 -2px #0d0b1e;
-    }
-  }
-  & [data-held="true"] :is(img, b) {
-    opacity: 0.25;
-  }
-}
-.wardrobe {
-  position: relative;
-  height: 270px;
-
-  & > ul {
-    display: grid;
-    grid-template-rows: repeat(5, 54px);
-    grid-auto-flow: column;
-    justify-content: space-between;
-  }
-}
-.doll {
-  position: absolute;
-  inset: 0 58px;
-  display: grid;
-  place-items: center;
-  background: url(/art/world/items/paperdoll.webp) 50% 50% / auto 204px
-    no-repeat;
-  image-rendering: pixelated;
-  pointer-events: none;
-
-  & canvas {
-    /* His boots stand on the dais. */
-    translate: 0 20px;
-  }
-}
-.pockets {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 54px);
-  justify-content: center;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 2px solid #6b4a2c;
-}
-.pages {
-  position: absolute;
-  bottom: 34px;
-  left: 30px;
-  z-index: 1;
-  display: flex;
-  gap: 4px;
-
-  & button {
-    min-width: 38px;
-    height: 28px;
-    border: 2px solid #6b4a2c;
-    color: #b9a98f;
-    font-size: var(--text-data);
-    font-weight: 600;
-    line-height: 22px;
-    cursor: pointer;
-
-    &[aria-pressed="true"] {
-      border-color: #f0a63c;
-      background: #2b2f6b;
-      color: #fff3d6;
-    }
-  }
-}
-.purse {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-  padding-right: 22px;
-  color: #ffd77a;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.item-note {
-  position: absolute;
-  z-index: 5;
-  right: calc(100% + 6px);
-  top: 4px;
-  display: grid;
-  padding: 8px 12px 9px;
-  border: 2px solid var(--glow);
-  background: #0f0e22;
-  color: #c9c3da;
-  font-size: var(--text-data);
-  line-height: 20px;
-  white-space: nowrap;
-  visibility: hidden;
-  pointer-events: none;
-
-  & > b {
-    color: var(--glow);
-    font-size: var(--text-body);
-    font-weight: 600;
-  }
-  li:is(:hover, :focus-within) > & {
-    visibility: visible;
-  }
-}
-.lifted {
-  position: absolute;
-  z-index: 6;
-  top: var(--y, 0);
-  left: var(--x, 0);
-  translate: -50% -50%;
-  scale: 1.25;
-  filter: drop-shadow(0 8px 0 rgb(0 0 0 / 0.4));
-  pointer-events: none;
-}
-
 .unit {
   position: fixed;
   top: calc(var(--bar) + 18px);
@@ -527,14 +288,14 @@
     top: 32px;
     height: 24px;
     background:
-      repeating-linear-gradient(90deg, transparent 0 22px, #5c123055 22px 24px),
+      repeating-linear-gradient(90deg, transparent 0 18px, #5c123088 18px 20px),
       linear-gradient(
         #ffc0a0 2px,
         #ff7a68 2px 8px,
         #e8413f 8px 16px,
         #a81d3a 16px
       );
-    scale: 0.86 1;
+    scale: var(--life, 0.5) 1;
   }
   & .unit-mana {
     top: 70px;
@@ -568,20 +329,78 @@
     font-weight: 700;
     line-height: 20px;
     text-align: center;
+    animation: level 0.9s steps(9);
   }
+}
+/* A new level: the number burns white and falls back into its shield. */
+@keyframes level {
+  from {
+    color: #fff;
+    scale: 2.6;
+    text-shadow:
+      0 0 0 #ffce3e,
+      4px 0 #f0861c,
+      -4px 0 #f0861c;
+  }
+}
+.sweep {
+  position: absolute;
+  inset: 8px;
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.slot-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 26px;
+  padding: 0 4px;
+  border: 2px solid #0f1130;
+  background: #c8352f;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+}
+.buffs {
+  position: absolute;
+  top: 18px;
+  left: calc(100% + 6px);
+  display: flex;
+  gap: 4px;
+
+  & li {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    animation: fit 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  & img {
+    position: absolute;
+    inset: 8px;
+  }
+}
+/* Too little mana: the skills lose their colour until it is back. */
+.dock[data-dry] .tray-spells img {
+  filter: saturate(0.25) brightness(0.7) hue-rotate(20deg);
 }
 .overlay .unit-face {
   position: absolute;
   top: 9px;
   left: 7px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
+  image-rendering: pixelated;
 }
 .tracker {
   position: fixed;
   top: calc(var(--bar) + 142px);
   left: calc(var(--edge) + var(--panel) + 28px);
   width: 216px;
-  padding: 30px 26px 30px 34px;
+  padding: 34px 26px 42px 40px;
   background: #171a52 content-box;
   animation: swing 0.55s 0.3s cubic-bezier(0.25, 1.35, 0.5, 1) backwards;
 
@@ -613,6 +432,17 @@
   }
 }
 
+/* Eight spells: two rows of four, each with its whole name. */
+.effects [data-slot="toggle-group"] {
+  gap: 3px;
+  height: auto;
+  padding: 4px;
+}
+.effects [data-slot="toggle-group-item"] {
+  height: 58px;
+  gap: 3px;
+}
+
 /* The part the list points at. */
 [data-part][data-lit] {
   outline: 3px solid var(--color-workbench-selection);
@@ -620,10 +450,13 @@
   z-index: 2;
 }
 
-@media (max-width: 1420px), (max-height: 820px) {
-  .dock > * {
-    zoom: 0.75;
+/* The hero needs the middle of a laptop screen. */
+@media (max-height: 1000px) {
+  .tracker {
+    display: none;
   }
+}
+@media (max-width: 1420px), (max-height: 820px) {
   .unit {
     zoom: 0.75;
     top: calc((var(--bar) + 18px) / 0.75);
@@ -631,12 +464,6 @@
   }
   .tracker {
     display: none;
-  }
-  .bag-window {
-    [data-stop="hud"] & {
-      top: calc((var(--bar) + 14px) / 0.75);
-      right: calc(190px / 0.75);
-    }
   }
   .minimap > canvas {
     width: 132px;
@@ -652,29 +479,26 @@
     display: none;
   }
 }
-/* Room for the window under the map. */
-@media (min-width: 1700px) and (min-height: 1000px) {
-  [data-stop="hud"] {
-    & .bag-window {
-      top: calc(var(--bar) + 258px);
-      right: 14px;
-    }
-    & .dock {
-      right: 348px;
-    }
-  }
-}
 /* A phone wears the kit while it is the subject. */
 @media (max-width: 600px) and (min-height: 760px) {
   .overlay[data-stop="hud"][data-kit="true"] {
     display: block;
 
     & .minimap,
-    & .bag-window,
+    & .hero-window,
     & .slot-name,
     & .cast-bar,
-    & .tray li:nth-child(n + 5) {
+    & .tray-belt,
+    & .buffs {
       display: none;
+    }
+    & .tray {
+      height: auto;
+      padding: 30px 46px 12px;
+    }
+    & .tray-spells {
+      display: grid;
+      grid-template-columns: repeat(4, 72px);
     }
     & .unit {
       top: calc((var(--bar) + 58px) / 0.75);
@@ -712,17 +536,49 @@
   line-height: 18px;
 }
 @media (min-width: 1001px) {
-  .dock > * {
-    zoom: 0.74;
-  }
-  .overlay[data-stop="hud"] .bag-window {
+  .dock > :not(.hero-window) {
     zoom: 0.75;
-    right: 24px;
-    top: calc((var(--bar) + 18px) / 0.75);
   }
   .overlay[data-stop="hud"] .minimap {
     zoom: 0.58;
-    right: 450px;
+    right: calc((var(--window) + 24px) / 0.58);
+  }
+  .overlay[data-stop="effects"] {
+    --panel: 440px;
+  }
+}
+@media (max-width: 1500px) {
+  .orb {
+    margin: 0 -44px;
+  }
+  .tray {
+    gap: 4px;
+  }
+  [data-side="right"] > .dock {
+    left: 2px;
+  }
+}
+/* Where the row gets too long, the belt hangs over the skills. */
+@media (max-width: 1420px) {
+  .tray > .tray-belt {
+    position: absolute;
+    bottom: calc(100% - 8px);
+    left: 52px;
+  }
+  /* Clear of the window that opens on this side. */
+  [data-side="right"] .tray > .tray-belt {
+    right: 14px;
+    left: auto;
+  }
+  .cast-bar {
+    translate: -60px -30px;
+  }
+  .overlay[data-stop="effects"] .minimap {
+    zoom: 0.58;
+  }
+  .buffs {
+    top: 100%;
+    left: 90px;
   }
 }
 /* The spells are tried on the left, so the hero stands over them. */

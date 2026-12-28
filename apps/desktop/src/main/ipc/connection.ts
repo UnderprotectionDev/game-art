@@ -1,17 +1,41 @@
 import { lstat, realpath } from "node:fs/promises";
+import { extname, isAbsolute, toNamespacedPath } from "node:path";
 
 import {
   exportDestinationInputSchema,
   exportReceiptInputSchema,
+  godotDeliveryInputSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportDestination,
   ExportDestinationInput,
   ExportReceiptInput,
   ExportReceiptDestination,
+  GodotDeliveryInput,
 } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
+
+import type { DesktopStateStore } from "../state/desktop-state";
+
+/** Only an ordinary file whose own path the core named is shown. */
+async function showFileInFolder(file: string) {
+  try {
+    const stats = await lstat(file);
+    if (!stats.isFile()) {
+      return false;
+    }
+    // Rust canonicalize keeps the Windows namespace prefix that Node strips.
+    const canonical = await realpath(file);
+    if (canonical !== file && toNamespacedPath(canonical) !== file) {
+      return false;
+    }
+    shell.showItemInFolder(canonical);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function installConnection(
   window: BrowserWindow,
@@ -22,13 +46,17 @@ export function installConnection(
   selectProjectFolder: (folder: string) => Promise<boolean>,
   selectImportPng: (file: string) => Promise<boolean>,
   selectExportPng: (file: string) => Promise<boolean>,
+  selectGodotRoot: (folder: string) => Promise<boolean>,
   currentFolder: () => Promise<string | null>,
   chooseExportDestination: (
     input: ExportDestinationInput
   ) => Promise<ExportDestination | null>,
   getExportReceipt: (
     input: ExportReceiptInput
-  ) => Promise<ExportReceiptDestination | null>
+  ) => Promise<ExportReceiptDestination | null>,
+  getGodotDeliveryPath: (input: GodotDeliveryInput) => Promise<string | null>,
+  desktopState: DesktopStateStore,
+  notifyJobFinished: (notice: unknown) => boolean
 ) {
   const sendPort = () => {
     if (window.isDestroyed() || window.webContents.getURL() !== url) {
@@ -70,6 +98,11 @@ export function installConnection(
     }
     return await selectCodexExecutable(executable);
   });
+  ipcMain.handle(
+    "job:finished",
+    (event, notice: unknown) =>
+      isTrustedSender(event) && notifyJobFinished(notice)
+  );
   ipcMain.handle("project:show-folder", async (event) => {
     if (!isTrustedSender(event)) {
       return false;
@@ -79,6 +112,31 @@ export function installConnection(
       return false;
     }
     return (await shell.openPath(folder)) === "";
+  });
+  // The renderer may only name folders the user already picked or opened here.
+  let chosenFolder: string | undefined;
+  ipcMain.handle("project:select-folder", async (event, folder: unknown) => {
+    if (
+      !isTrustedSender(event) ||
+      typeof folder !== "string" ||
+      (folder !== chosenFolder && !desktopState.isRecent(folder))
+    ) {
+      return null;
+    }
+    if (!(await selectProjectFolder(folder))) {
+      throw new Error("Core folder selection unavailable");
+    }
+    return folder;
+  });
+  ipcMain.handle("project:recent", (event) =>
+    isTrustedSender(event) ? desktopState.recentProjects() : []
+  );
+  ipcMain.handle("project:forget-recent", (event, folder: unknown) => {
+    if (!isTrustedSender(event) || typeof folder !== "string") {
+      return [];
+    }
+    desktopState.forget(folder);
+    return desktopState.recentProjects();
   });
   ipcMain.handle("project:choose-folder", async (event) => {
     if (!isTrustedSender(event)) {
@@ -95,6 +153,7 @@ export function installConnection(
     if (!(await selectProjectFolder(folder))) {
       throw new Error("Core folder selection unavailable");
     }
+    chosenFolder = folder;
     return folder;
   });
   const choosePng =
@@ -122,10 +181,41 @@ export function installConnection(
       return file;
     };
   ipcMain.handle("import:choose-png", choosePng("Import PNG", selectImportPng));
+  ipcMain.handle("import:drop-png", async (event, file: unknown) => {
+    if (
+      !isTrustedSender(event) ||
+      typeof file !== "string" ||
+      !isAbsolute(file) ||
+      extname(file).toLowerCase() !== ".png"
+    ) {
+      return null;
+    }
+    if (!(await selectImportPng(file))) {
+      throw new Error("Core PNG selection unavailable");
+    }
+    return file;
+  });
   ipcMain.handle(
     "export:choose-png",
     choosePng("Open exported PNG", selectExportPng)
   );
+  ipcMain.handle("godot:choose-root", async (event) => {
+    if (!isTrustedSender(event)) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(window, {
+      title: "Choose Godot project folder",
+      properties: ["openDirectory"],
+    });
+    const [folder] = result.filePaths;
+    if (result.canceled || folder === undefined) {
+      return null;
+    }
+    if (!(await selectGodotRoot(folder))) {
+      throw new Error("Core Godot folder selection unavailable");
+    }
+    return folder;
+  });
   ipcMain.handle("export:choose-destination", async (event, input: unknown) => {
     if (!isTrustedSender(event)) {
       return null;
@@ -140,30 +230,34 @@ export function installConnection(
     const receipt = await getExportReceipt(
       exportReceiptInputSchema.parse(input)
     );
-    if (receipt === null) {
+    return receipt !== null && (await showFileInFolder(receipt.path));
+  });
+  ipcMain.handle("godot:show-delivery", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
       return false;
     }
-    try {
-      const stats = await lstat(receipt.path);
-      if (!stats.isFile() || (await realpath(receipt.path)) !== receipt.path) {
-        return false;
-      }
-      shell.showItemInFolder(receipt.path);
-      return true;
-    } catch {
-      return false;
-    }
+    const path = await getGodotDeliveryPath(
+      godotDeliveryInputSchema.parse(input)
+    );
+    return path !== null && (await showFileInFolder(path));
   });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeListener("core:connected", acknowledge);
     ipcMain.removeHandler("codex:choose-executable");
+    ipcMain.removeHandler("job:finished");
     ipcMain.removeHandler("project:choose-folder");
+    ipcMain.removeHandler("project:select-folder");
+    ipcMain.removeHandler("project:recent");
+    ipcMain.removeHandler("project:forget-recent");
     ipcMain.removeHandler("project:show-folder");
     ipcMain.removeHandler("import:choose-png");
+    ipcMain.removeHandler("import:drop-png");
     ipcMain.removeHandler("export:choose-png");
     ipcMain.removeHandler("export:choose-destination");
+    ipcMain.removeHandler("godot:choose-root");
     ipcMain.removeHandler("export:show-in-folder");
+    ipcMain.removeHandler("godot:show-delivery");
   });
   return sendPort;
 }

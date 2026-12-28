@@ -4,7 +4,7 @@
 
 MVP 1’de onaylanan görsellerden aynı Godot 4 projesinde oynatılabilen animasyon, boyanabilen arazi, kullanılabilen arayüz ve şeffaf efekt teslim etmek.
 
-Başlangıç koşulu: [MVP 1 kabul kaydı (21.03)](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) olumlu sonuçlanır.
+Yerel geliştirme kararı (26 Aralık 2026). Spec 22 ve 25 paralel başlayabilir. [MVP 1 kabul kaydı (21.03)](../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md) açık kalır. 06.03, 13.02 ve 14.02’deki mevcut işlevler kullanılabilir. Bu ticket’ların kalan doğrulamaları MVP 2 geliştirmesini engellemez. Her teslim dilimi kendi kabul ölçütlerini karşılamalıdır. Dağıtım kapalıdır.
 
 ## Kapsam
 

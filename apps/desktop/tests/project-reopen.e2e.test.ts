@@ -7,10 +7,9 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { normalize, resolve, toNamespacedPath } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, _electron as electron } from "@playwright/test";
@@ -18,6 +17,7 @@ import type { BrowserWindow } from "electron";
 
 import { closeApp, test } from "./close-app";
 import { tabTo } from "./jobs-ui-helpers";
+import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -33,17 +33,7 @@ async function launchDesktop() {
   const fixtures = test.info().outputPath("codex-bin");
   mkdirSync(fixtures, { recursive: true });
   // No real account or provider interaction.
-  writeFileSync(resolve(fixtures, "codex"), "#!/bin/sh\nexit 1\n", {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const env = offlineCodexEnvironment(fixtures);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   return await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -94,8 +84,7 @@ test("close and reopen a populated project from a moved folder", async () => {
     }, moved);
     // Open directly launches the native folder picker after closing.
     await expect(open).toBeEnabled();
-    await open.focus();
-    await open.press("Enter");
+    await open.click();
     await expect(page.getByTitle(/2 saved results recovered/u)).toBeVisible();
     await expect(
       page.getByTitle(realpathSync(moved), { exact: true }).first()
@@ -117,10 +106,14 @@ test("close and reopen a populated project from a moved folder", async () => {
       };
     }, revealMarker);
     await page
-      .getByRole("button", { name: "Show project in Finder" })
+      .getByRole("button", {
+        name: /^Show project in (?:Finder|File Explorer)$/u,
+      })
       .press("Enter");
     await expect.poll(() => existsSync(revealMarker)).toBe(true);
-    expect(readFileSync(revealMarker, "utf-8")).toBe(realpathSync(moved));
+    expect(readFileSync(revealMarker, "utf-8")).toBe(
+      toNamespacedPath(realpathSync(moved))
+    );
 
     for (const path of [
       "gameartcraft.json",
@@ -217,6 +210,11 @@ test("open a project with a missing Source and show the recovery path in a narro
     await window.evaluate((native: BrowserWindow) => {
       native.setContentSize(774, 820);
     });
+    // Electron on Windows includes non-client frame pixels in this size.
+    // Exercise the exact CSS width even when the native frame rounds it.
+    if (process.platform === "win32") {
+      await page.setViewportSize({ width: 774, height: 820 });
+    }
     await expect
       .poll(async () => await page.evaluate(() => innerWidth))
       .toBe(774);
@@ -228,14 +226,18 @@ test("open a project with a missing Source and show the recovery path in a narro
     const list = page.getByRole("list", { name: "Damaged records" });
     await expect(
       list.getByRole("list", { name: "Built from a damaged record" })
-    ).toHaveText("Candidate · assets/knight/candidate.generation.json");
+    ).toHaveText(
+      `Candidate · ${normalize("assets/knight/candidate.generation.json")}`
+    );
     await expect(
       list.getByRole("list", { name: "Image file is missing" })
     ).toHaveText(
-      "Source · assets/knight/source.png · Record assets/knight/source.generation.json"
+      `Source · ${normalize("assets/knight/source.png")} · Record ${normalize("assets/knight/source.generation.json")}`
     );
     await expect(
-      page.getByRole("button", { name: "Show project in Finder", exact: true })
+      page.getByRole("button", {
+        name: /^Show project in (?:Finder|File Explorer)$/u,
+      })
     ).toBeInViewport();
     for (const path of files) {
       expect(readFileSync(resolve(folder, path))).toEqual(

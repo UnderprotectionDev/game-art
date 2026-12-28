@@ -25,7 +25,7 @@ import { ProjectCreation } from "../src/renderer/features/projects/ui/project-cr
 function setup(
   surfaces?: Pick<
     Parameters<typeof ProjectCreation>[0],
-    "renderConnection" | "renderWorkspace"
+    "renderConnection" | "renderWorkspace" | "recents" | "writeFailed"
   >
 ) {
   const create = vi
@@ -117,6 +117,18 @@ function setupConnection(disappear = false) {
   });
 }
 
+describe("project status", () => {
+  afterEach(cleanup);
+
+  it.each([
+    [false, "Writable"],
+    [true, "Can’t write"],
+  ])("with a failed write %s says %s", async (writeFailed, status) => {
+    setup({ writeFailed, renderWorkspace: () => null });
+    await expect(screen.findByText(status)).resolves.toBeTruthy();
+  });
+});
+
 describe("AI Connection focus", () => {
   afterEach(cleanup);
 
@@ -164,6 +176,70 @@ describe("Create project", () => {
   afterEach(() => {
     cleanup();
     onlineManager.setOnline(true);
+  });
+
+  it("keeps the open project when the chosen recent project was moved away", async () => {
+    const recent = {
+      name: "Moved",
+      folder: "/projects/moved",
+      openedAt: "2026-12-25T00:00:00.000Z",
+      available: true,
+    };
+    const { close, inspectFolder, open } = setup({
+      renderWorkspace: () => <p>Workspace</p>,
+      recents: {
+        list: async () => await Promise.resolve([recent]),
+        forget: async () => await Promise.resolve([]),
+        select: async (folder) => await Promise.resolve(folder),
+      },
+    });
+    inspectFolder.mockRejectedValueOnce(new ORPCError("INVALID_FOLDER"));
+    const user = userEvent.setup();
+    const choose = async () => {
+      await user.click(
+        await screen.findByRole("button", { name: /Project switcher/u })
+      );
+      await user.click(await screen.findByRole("menuitem", { name: "Moved" }));
+    };
+    await choose();
+    await screen.findByText("No project found in that folder");
+    expect(close).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    // A link to the open project leaves it as it is.
+    inspectFolder.mockResolvedValueOnce({
+      folder: example.project.folder,
+      existingEntries: 3,
+      projectName: example.project.name,
+    });
+    await choose();
+    await waitFor(() => {
+      expect(inspectFolder).toHaveBeenCalledTimes(2);
+    });
+    expect(close).not.toHaveBeenCalled();
+    // Back in place, the same entry switches.
+    inspectFolder.mockResolvedValue({
+      folder: recent.folder,
+      existingEntries: 3,
+      projectName: "Moved",
+    });
+    await choose();
+    await waitFor(() => {
+      expect(open).toHaveBeenCalledOnce();
+    });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the typed form when Create project is asked for again", async () => {
+    setup();
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Create project" })
+    );
+    await user.type(screen.getByLabelText("Project name"), "Ember");
+    await user.keyboard("{Control>}{Shift>}n{/Shift}{/Control}");
+    expect(screen.getByLabelText<HTMLInputElement>("Project name").value).toBe(
+      "Ember"
+    );
   });
 
   it("creates a named project offline in a native-selected folder", async () => {
@@ -248,7 +324,7 @@ describe("Create project", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "A saved generation record or image is invalid."
     );
-    fireEvent.click(screen.getByRole("button", { name: "Close Project" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close project" }));
     await screen.findByRole("alertdialog");
     fireEvent.click(
       screen.getByRole("button", { name: "Stop jobs and close" })
@@ -285,7 +361,7 @@ describe("Create project", () => {
     queryClient.setQueryData(connectionQuery, true);
     fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Close Project" })
+      await screen.findByRole("menuitem", { name: "Close project" })
     );
     await screen.findByRole("button", { name: "Create project" });
     expect(screen.getByText("No project")).toBeTruthy();
@@ -304,7 +380,7 @@ describe("Create project", () => {
     await screen.findByText("Writable", { exact: true });
     fireEvent.click(screen.getByRole("button", { name: /Project switcher/u }));
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Close Project" })
+      await screen.findByRole("menuitem", { name: "Close project" })
     );
     await screen.findByRole("button", { name: "Create project" });
     expect(screen.getByRole("alert").textContent).toContain(

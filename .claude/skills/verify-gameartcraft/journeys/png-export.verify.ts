@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -11,12 +10,18 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, toNamespacedPath } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { activate, importAtSourceSize, launchApp, test } from "../harness";
+import {
+  activate,
+  denyFolder,
+  importAtSourceSize,
+  launchApp,
+  test,
+} from "../harness";
 
 const repo = resolve(import.meta.dirname, "../../../..");
 const sword = resolve(
@@ -162,7 +167,9 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
       };
     });
     await activate(
-      notifications.getByRole("button", { name: "Show in Finder" })
+      notifications.getByRole("button", {
+        name: /^Show in (?:Finder|File Explorer)$/u,
+      })
     );
     await expect
       .poll(
@@ -231,7 +238,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
 
     const locked = resolve(s.root, "locked");
     mkdirSync(locked);
-    chmodSync(locked, 0o500);
+    denyFolder(locked, { mode: 0o500, denied: "(WD)" });
     const refused = resolve(locked, "knight-32.png");
     await s.saveTo(refused);
     await activate(exportPng);
@@ -256,7 +263,7 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     );
     await expect(
       revision.getByRole("button", { name: `Export again to ${renamed}` })
-    ).toHaveAttribute("title", new RegExp(`/${renamed}$`, "u"));
+    ).toHaveAttribute("title", new RegExp(`[\\\\/]${renamed}$`, "u"));
     await s.capture("inspector-long-file-name");
     await activate(
       page.getByRole("button", { name: "Inspect PNG", exact: true })
@@ -343,12 +350,18 @@ test("a user creates a project, imports a PNG, approves it and exports a 32 × 3
     await s.capture("compare-actual");
     await activate(zoom.getByRole("button", { name: "Zoom in" }));
     await expect(cards.nth(0).locator("small")).not.toContainText("1:1");
-    const fixedScale = await cards
-      .nth(0)
+    const widths = await cards
       .locator("img")
-      .evaluate((image) => image.getBoundingClientRect().width / 32);
-    await expect(cards.nth(0).locator("small")).toContainText(`${fixedScale}×`);
-    await expect(cards.nth(1).locator("small")).toContainText(`${fixedScale}×`);
+      .evaluateAll((images) =>
+        images.map((image) => image.getBoundingClientRect().width)
+      );
+    // Fractional display scaling can place the CSS edge between layout units.
+    const dpr = await s.page.evaluate(() => window.devicePixelRatio);
+    const next = Math.floor(dpr) + 1;
+    expect(widths[0] * dpr).toBeCloseTo(32 * next, 0);
+    expect(widths[1] * dpr).toBeCloseTo(64 * next, 0);
+    await expect(cards.nth(0).locator("small")).toContainText(`${next}×`);
+    await expect(cards.nth(1).locator("small")).toContainText(`${next}×`);
     await s.capture("compare-fixed-zoom");
 
     // Side effect: the file on disk is a real 32 × 32 PNG.
@@ -368,6 +381,7 @@ test("damaged receipts and temporarily inaccessible destinations leave other PNG
   const s = await launchApp();
   const delivery = resolve(s.root, "delivery");
   mkdirSync(delivery, { mode: 0o700 });
+  let restore: (() => void) | undefined;
   try {
     const { page } = s;
     await s.pickPath(s.projectFolder);
@@ -468,7 +482,9 @@ test("damaged receipts and temporarily inaccessible destinations leave other PNG
     const pending = second.replace(/\.json$/u, ".deferred");
     const canonical = realpathSync(later);
     renameSync(second, pending);
-    chmodSync(delivery, 0o000);
+    // RD is listing the folder and, inherited, reading its files.
+    restore = denyFolder(delivery, { mode: 0o000, denied: "(OI)(CI)(RD)" });
+    expect(() => readdirSync(delivery)).toThrow();
     await activate(back);
     await activate(receiptButton);
     await expect(notice).toContainText(canonical);
@@ -479,23 +495,31 @@ test("damaged receipts and temporarily inaccessible destinations leave other PNG
     expect(existsSync(second)).toBe(false);
     await s.capture("destination-waiting");
 
-    chmodSync(delivery, 0o700);
+    restore();
     await activate(back);
     await activate(receiptButton);
-    await expect(decoded).toBeVisible();
-    await expect(notice).not.toContainText(canonical);
-    expect(existsSync(pending)).toBe(false);
-    expect(existsSync(second)).toBe(true);
+    // Windows keeps no file identity, so nothing proves that the file at the
+    // destination is this delivery: its record goes on waiting.
+    const identified = process.platform !== "win32";
+    if (identified) {
+      await expect(decoded).toBeVisible();
+      await expect(notice).not.toContainText(canonical);
+    } else {
+      await expect(notice).toContainText(canonical);
+    }
+    expect(existsSync(pending)).toBe(!identified);
+    expect(existsSync(second)).toBe(identified);
+    expect(readFileSync(later).equals(readFileSync(original))).toBe(true);
     expect(statSync(damaged).size).toBe(0);
     await s.capture("destination-recovered");
     copyFileSync(later, test.info().outputPath("second-delivery.png"));
     s.note(`Unreadable receipt stayed empty: png-exports/${damagedName}`);
     s.note(
-      `Second delivery stayed intact and its receipt was restored: png-exports/${secondName}`
+      `Second delivery stayed intact and its receipt ${identified ? "was restored" : "kept waiting"}: png-exports/${secondName}`
     );
     await closeProject(page);
   } finally {
-    chmodSync(delivery, 0o700);
+    restore?.();
     await s.close();
   }
 });
@@ -555,7 +579,8 @@ test("files left by an interrupted export and import are gone after reopening, a
         schemaVersion: 1,
         projectId,
         exportId,
-        destinationFolder: delivery,
+        // The core writes the canonical path, on Windows with its prefix.
+        destinationFolder: toNamespacedPath(delivery),
         revisionImagePath: `assets/${revision}/result.png`,
       })
     );

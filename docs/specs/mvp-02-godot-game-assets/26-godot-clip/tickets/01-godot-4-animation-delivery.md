@@ -8,14 +8,16 @@
 - [23.04 Align Pivots and Feet](../../23-clip-editing/tickets/04-align-pivots-and-feet.md) — onaylı klibin görünür kareleri, süreleri ve pivotları.
 - [25.01 Deliver to a Fixed Location in the Godot Project](../../25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) — Godot proje köküne sabit teslim.
 
-**Status:** ready-for-agent
+**Status:** completed
 
-**Start condition:** MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Acceptance Record](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+**Start condition:** [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) onaylandı.
 
-- [ ] Godot 4'te walk klibi SpriteFrames ve atlasla elle tekrar kurmadan oynar.
-- [ ] Gizli kare yoktur, basış süresi komşunun iki katıdır ve ayak çizgisi uygulamayla eşleşir.
-- [ ] Kırpılmış karelerin kenar payı gerçek import ile denenir.
-- [ ] Atlas ve SpriteFrames aynı walk klibinin karelerini, sürelerini ve ayak hizasını taşır. 25.01 hedef uyumluluk matrisi esas alınır; gerçek SpriteFrames import sürümü ve sonucu kaydedilir, destek aralığı bu ticket’ta yeniden seçilmez.
-- [ ] Godot’ta gerçek SpriteFrames kaydedilip yeniden açılır; tek 64×64 walk klibinin kare sırası, süreleri, gizlenen kare ve ayak hizası doğru oynar. Sekiz yön 33.02’de sınanır.
+- [x] Godot 4'te walk klibi SpriteFrames ve atlasla elle tekrar kurmadan oynar.
+- [x] Gizli kare yoktur, basış süresi komşunun iki katıdır ve ayak çizgisi uygulamayla eşleşir.
+- [x] Kırpılmış karelerin kenar payı gerçek import ile denenir.
+- [x] Atlas ve SpriteFrames aynı walk klibinin karelerini, sürelerini ve ayak hizasını taşır. 25.01 hedef uyumluluk matrisi esas alınır; gerçek SpriteFrames import sürümü ve sonucu kaydedilir, destek aralığı bu ticket’ta yeniden seçilmez.
+- [x] Godot’ta gerçek SpriteFrames kaydedilip yeniden açılır; tek 64×64 walk klibinin kare sırası, süreleri, gizlenen kare ve ayak hizası doğru oynar. Sekiz yön 33.02’de sınanır.
+
+[26.01 kabul ve uyumluluk kaydı](../evidence/26-01-acceptance.md)
 
 [Phase Specification](../spec.md)

@@ -7,7 +7,8 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { sizeText } from "../../candidates/ui/candidate-size";
 import { shortId } from "../../editor/ui/workspace/editor-env";
-import { labelBudget, middleEllipsis } from "./asset-name";
+import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
+import { graphemes, labelBudget, middleEllipsis } from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
@@ -44,6 +45,9 @@ export function itemIsPixelArt(item: LibraryItem) {
 }
 
 function candidateStatus(item: CandidateItem, imported: boolean) {
+  if (item.aside) {
+    return "Set aside";
+  }
   if (imported || !item.waiting || item.work !== undefined) {
     return usedInText(item);
   }
@@ -71,7 +75,12 @@ function CandidateTileDetails({
       </small>
       <span
         className="library-candidate-status"
-        data-used={item.usedIn !== undefined && (imported || !item.waiting)}
+        data-used={
+          !item.aside &&
+          item.usedIn !== undefined &&
+          (imported || !item.waiting)
+        }
+        data-aside={item.aside || undefined}
       >
         {candidateStatus(item, imported)}
       </span>
@@ -146,6 +155,15 @@ function ListMetadata({ item }: { item: LibraryItem }) {
   );
 }
 
+function hasRevisionChip(item: LibraryItem) {
+  return item.kind === "revision" && (item.ordinal ?? 1) > 1;
+}
+
+/** Characters on one of the two label lines below the ledge. */
+function nameBudget(item: LibraryItem, tileWidth?: number) {
+  return labelBudget(tileWidth, hasRevisionChip(item));
+}
+
 function TileLabel({
   item,
   tileWidth,
@@ -153,11 +171,10 @@ function TileLabel({
   item: LibraryItem;
   tileWidth?: number;
 }) {
-  const chip = item.kind === "revision" && (item.ordinal ?? 1) > 1;
-  // Shelf names stay on one line below the ledge; Candidate cards wrap.
+  // Shelf names take two lines below the ledge; Candidate cards wrap freely.
   const shown =
     item.kind === "revision"
-      ? middleEllipsis(item.name, labelBudget(tileWidth, chip))
+      ? middleEllipsis(item.name, nameBudget(item, tileWidth) * 2)
       : item.name;
   return (
     <span className="library-tile-label" title={item.name}>
@@ -169,7 +186,9 @@ function TileLabel({
           <span className="sr-only">{item.name}</span>
         </>
       )}
-      {chip && <small>R{item.ordinal}</small>}
+      {hasRevisionChip(item) && item.kind === "revision" && (
+        <small>R{item.ordinal}</small>
+      )}
     </span>
   );
 }
@@ -378,12 +397,20 @@ const SHELF_LABEL_WIDTH = 106;
 const SHELF_SIZE_HEIGHT = 20;
 const SHELF_GAP = 20;
 const SHELF_INSET = 14;
-const shelfRowStyle = {
-  gap: SHELF_GAP,
-  "--shelf-inset": `${SHELF_INSET}px`,
-  "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
-} satisfies CSSProperties &
-  Record<"--shelf-inset" | "--shelf-size-height", string>;
+const SHELF_LABEL_LINE = 18;
+
+function shelfRowStyle(labelLines: number) {
+  return {
+    gap: SHELF_GAP,
+    "--shelf-inset": `${SHELF_INSET}px`,
+    "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
+    "--shelf-label-height": `${labelLines * SHELF_LABEL_LINE + 6}px`,
+  } satisfies CSSProperties &
+    Record<
+      "--shelf-inset" | "--shelf-size-height" | "--shelf-label-height",
+      string
+    >;
+}
 
 function shelfDimensions(
   item: LibraryItem,
@@ -399,29 +426,44 @@ function shelfDimensions(
       };
 }
 
+function emptyRow() {
+  return {
+    items: [] as LibraryItem[],
+    imageHeight: 0,
+    width: 0,
+    labelLines: 1,
+  };
+}
+
 function packShelf(
   items: LibraryItem[],
   width: number,
   zoom: ShelfProps["zoom"],
-  fit: (item: LibraryItem) => number | undefined
+  fit: (item: LibraryItem) => number | undefined,
+  showAll: boolean
 ) {
-  const rows: { items: LibraryItem[]; imageHeight: number; width: number }[] =
-    [];
-  let row = { items: [] as LibraryItem[], imageHeight: 0, width: 0 };
+  const rows: ReturnType<typeof emptyRow>[] = [];
+  let row = emptyRow();
   for (const item of items) {
     const tile = shelfDimensions(item, zoom, fit(item));
     if (row.items.length > 0 && row.width + SHELF_GAP + tile.width > width) {
       rows.push(row);
-      row = { items: [], imageHeight: 0, width: 0 };
+      if (!showAll) {
+        return { rows, overflow: true };
+      }
+      row = emptyRow();
     }
     row.width += (row.items.length > 0 ? SHELF_GAP : 0) + tile.width;
     row.imageHeight = Math.max(row.imageHeight, tile.height);
     row.items.push(item);
+    if (graphemes(item.name).length > nameBudget(item, tile.width)) {
+      row.labelLines = 2;
+    }
   }
   if (row.items.length > 0) {
     rows.push(row);
   }
-  return rows;
+  return { rows, overflow: false };
 }
 
 function shelfRows({
@@ -440,8 +482,13 @@ function shelfRows({
   const fit = fitFor(props.zoom);
   const innerWidth = Math.max(1, width - 2 * SHELF_INSET);
   return sections.flatMap((shelf) => {
-    const rows = packShelf(shelf.items, innerWidth, props.zoom, fit);
-    const visible = showAll ? rows : rows.slice(0, 1);
+    const { rows: visible, overflow } = packShelf(
+      shelf.items,
+      innerWidth,
+      props.zoom,
+      fit,
+      showAll
+    );
     const heading: TileRow = {
       key: `heading-${JSON.stringify(shelf.key)}`,
       height: 30,
@@ -452,7 +499,7 @@ function shelfRows({
             <span>{shelf.name}</span> <small>{shelf.items.length}</small>
           </h3>
           <span>{sizeRange(shelf.items)}</span>
-          {visible.length < rows.length && (
+          {overflow && (
             <Button
               variant="ghost"
               size={null}
@@ -468,29 +515,38 @@ function shelfRows({
     };
     return [
       ...(showAll ? [] : [heading]),
-      ...visible.map(({ items, imageHeight, width: cardsWidth }) => ({
-        key: items[0].candidate.resultId,
-        height: imageHeight + 62 + SHELF_SIZE_HEIGHT,
-        items,
-        render: () => (
-          <div className="library-shelf-row" style={shelfRowStyle}>
-            {items.map((item) => (
-              <Tile
-                key={item.candidate.resultId}
-                item={item}
-                {...props}
-                fit={fit(item)}
-                tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
+      ...visible.map(
+        ({ items, imageHeight, labelLines, width: cardsWidth }) => ({
+          key: items[0].candidate.resultId,
+          height:
+            imageHeight +
+            62 +
+            (labelLines - 1) * SHELF_LABEL_LINE +
+            SHELF_SIZE_HEIGHT,
+          items,
+          render: () => (
+            <div
+              className="library-shelf-row"
+              style={shelfRowStyle(labelLines)}
+            >
+              {items.map((item) => (
+                <Tile
+                  key={item.candidate.resultId}
+                  item={item}
+                  {...props}
+                  fit={fit(item)}
+                  tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
+                />
+              ))}
+              <span
+                className="library-shelf-ledge"
+                style={{ width: Math.min(cardsWidth, innerWidth) }}
+                aria-hidden="true"
               />
-            ))}
-            <span
-              className="library-shelf-ledge"
-              style={{ width: Math.min(cardsWidth, innerWidth) }}
-              aria-hidden="true"
-            />
-          </div>
-        ),
-      })),
+            </div>
+          ),
+        })
+      ),
     ];
   });
 }
@@ -505,13 +561,20 @@ export function GalleryShelf({
   sections,
   showAll,
   onOpenShelf,
-  ...props
+  zoom,
+  ...rest
 }: ShelfProps & {
   group: GalleryGroup;
   sections: ShelfSection[];
   showAll: boolean;
   onOpenShelf: (shelf: LibraryShelfKey) => void;
 }) {
+  const dpr = usePixelRatio();
+  // Use the same CSS scale for row packing and the rendered thumbnail.
+  const props: ShelfProps = {
+    ...rest,
+    zoom: zoom === "fit" ? zoom : zoom / dpr,
+  };
   const { layout, selectedId, onOpen } = props;
   const selected = group.items.find(
     (item) => item.candidate.resultId === selectedId

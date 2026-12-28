@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import type { UseMutationOptions, UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
-import { useId } from "react";
+import { useId, useMemo } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
@@ -113,9 +113,6 @@ export async function didSave(run: () => Promise<unknown>) {
   }
 }
 
-/** A saved result's PNG at its native size. The cleanup reader verifies
- * the saved PNG without strokes; Library previews are bounded to 256 px and
- * only list results the catalog has indexed, so they are the fallback. */
 /** Width and height from a PNG data URL's IHDR chunk. */
 function pngSize(dataUrl: string) {
   const comma = dataUrl.indexOf(",");
@@ -130,6 +127,9 @@ function pngSize(dataUrl: string) {
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
+/** A saved result's PNG at its native size. The cleanup reader verifies
+ * the saved PNG without strokes; Library previews are bounded to 256 px and
+ * only list results the catalog has indexed, so they are the fallback. */
 export function useSavedResultImage(
   result: Candidate,
   {
@@ -370,8 +370,17 @@ export function usePixelStats(
   alphaOnly: boolean
 ): UseQueryResult<AlphaStats | PixelStats>;
 export function usePixelStats(src: string | undefined, alphaOnly = false) {
+  const client = useQueryClient();
+  // Query hashes even cache hits. Avoid serializing the full PNG on every render.
+  const key = useMemo(() => {
+    const queryKey = ["editor-pixel-stats", src, alphaOnly] as const;
+    const { queryHash } = client.defaultQueryOptions({ queryKey });
+    // Share the cached string so each observer doesn't retain another PNG-sized hash.
+    const cached = client.getQueryCache().get(queryHash);
+    return { queryKey, queryHash: cached?.queryHash ?? queryHash };
+  }, [client, src, alphaOnly]);
   return useQuery({
-    queryKey: ["editor-pixel-stats", src, alphaOnly],
+    ...key,
     enabled: src !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,

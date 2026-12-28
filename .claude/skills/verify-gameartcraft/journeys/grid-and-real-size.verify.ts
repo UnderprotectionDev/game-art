@@ -194,12 +194,15 @@ test("offline grid correction saves 32 × 32 and integer scaling preserves every
       "32×32",
     ]);
     const trueSize = editor.getByRole("region", { name: "True size" });
-    await expect(
-      trueSize.getByRole("img", { name: "1× preview" })
-    ).toHaveAttribute("width", "32");
-    await expect(
-      trueSize.getByRole("img", { name: "2× preview" })
-    ).toHaveAttribute("width", "64");
+    const devicePixels = async (name: string) =>
+      await trueSize
+        .getByRole("img", { name })
+        .evaluate(
+          (image) =>
+            image.getBoundingClientRect().width * window.devicePixelRatio
+        );
+    await expect.poll(async () => await devicePixels("1× preview")).toBe(32);
+    await expect.poll(async () => await devicePixels("2× preview")).toBe(64);
     await s.capture("grid-actual-size-32");
 
     await dock.getByRole("button", { name: "Scale", exact: true }).click();

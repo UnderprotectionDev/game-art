@@ -19,49 +19,23 @@
   translate: -50% 0;
   animation: fit 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
-.comet {
-  position: absolute;
-  top: 6%;
-  left: 78%;
-  width: calc(96 * var(--px));
-  height: calc(24 * var(--px));
-  background: url(/art/world/lair/comet.webp) 0 0 / 100% 100%;
-  opacity: 0;
-  animation: comet 11s 2s linear infinite;
-
-  [data-mood="Dawn"] & {
-    display: none;
-  }
-}
-@keyframes comet {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0);
-  }
-  12% {
-    opacity: 1;
-  }
-  14%,
-  100% {
-    opacity: 0;
-    transform: translate(-62vw, 24vw);
-  }
-}
-
 .lair {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   align-content: start;
-  gap: 34px 60px;
-  min-height: max(900px, 96svh);
+  gap: 28px 60px;
+  min-height: max(940px, 96svh);
   box-sizing: border-box;
-  padding: 118px var(--edge) 380px;
-  background: #17101f;
+  padding: 108px var(--edge) 380px;
+  background: #11081c;
   color: #f2e6da;
   overflow: hidden;
   user-select: none;
 
+  &[data-poke="true"] {
+    cursor: pointer;
+  }
   &[data-grab="true"] {
     cursor: grab;
 
@@ -79,7 +53,8 @@
     position: relative;
   }
   & > nav {
-    grid-row: span 2;
+    grid-column: 2;
+    grid-row: 1;
     display: flex;
     justify-content: flex-end;
     gap: clamp(28px, 4vw, 72px);
@@ -104,38 +79,37 @@
     }
   }
   & > p {
-    max-width: 62ch;
-    color: #cdbfd0;
+    max-width: 56ch;
+    color: #ddd0e0;
     font-size: var(--text-data);
   }
+  /* Under the links, where the hall is plain dark rock. */
   & > .lair-hint {
-    position: absolute;
-    right: var(--edge);
-    bottom: 344px;
-    display: grid;
-    justify-items: end;
-    max-width: 34ch;
-    color: #b9a8c6;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: end;
+    color: #ffd98a;
     text-align: right;
   }
 }
 .lair-head {
   display: grid;
   justify-items: start;
-  gap: 26px;
+  gap: 22px;
 
   & h2 {
-    font-size: clamp(2.6rem, 5.6vw, 6.4rem);
+    font-size: clamp(2.6rem, min(5.6vw, 8.4svh), 6.4rem);
     font-weight: 600;
     line-height: 0.94;
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
 }
-/* The hoard lies over the dragon where the two do not fit side by side. */
+/* A phone sees the whole hall in small: the gold lies over the dragon. */
 @media (max-width: 899px) {
   .lair {
-    padding-bottom: 660px;
+    padding-bottom: 500px;
 
     & > .lair-hint {
       display: none;
@@ -155,6 +129,7 @@
     padding-top: 110px;
 
     & > nav {
+      grid-area: auto;
       justify-content: space-between;
       gap: 16px;
     }

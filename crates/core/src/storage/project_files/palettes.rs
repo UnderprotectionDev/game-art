@@ -1,4 +1,4 @@
-use super::{MAX_JSON_BYTES, check_schema_version, read_bounded};
+use super::{MAX_JSON_BYTES, check_schema_version, read_bounded, sync_directory};
 use crate::{
     projects::{OwnedProject, ProjectError},
     styles::{
@@ -24,7 +24,7 @@ fn directory(folder: &Path, create: bool) -> io::Result<Option<PathBuf>> {
     let directory = folder.join("palettes");
     if create {
         match fs::create_dir(&directory) {
-            Ok(()) => fs::File::open(folder)?.sync_all()?,
+            Ok(()) => sync_directory(folder)?,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
@@ -114,7 +114,7 @@ pub(crate) fn save_palette(
     }
     // A visible publication is successful; don't encourage duplicate saves
     // if a post-publication durability check fails.
-    if let Err(error) = fs::File::open(&directory).and_then(|dir| dir.sync_all()) {
+    if let Err(error) = sync_directory(&directory) {
         tracing::warn!(palette_id = %palette.id, kind = ?error.kind(), "Palette directory sync failed");
     }
     Ok(palette.clone())

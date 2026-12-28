@@ -13,7 +13,12 @@ import type {
   WritePngInput,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -28,6 +33,7 @@ export interface WorkspaceProps {
   chooseDestination: (
     input: ExportDestinationInput
   ) => Promise<ExportDestination | null>;
+  chooseGodotRoot: () => Promise<string | null>;
   showInFolder: (input: ExportReceiptInput) => Promise<boolean>;
   onBack: () => void;
   onViewRevision: (entry: RevisionEntry) => void;
@@ -91,7 +97,7 @@ export function writePngOptions(
   } as const;
 }
 
-function errorCode(error: unknown): unknown {
+export function errorCode(error: unknown): unknown {
   return error instanceof ORPCError ? error.code : undefined;
 }
 
@@ -314,6 +320,9 @@ export function useExportFlow(
     assetName,
     revisionLabel
   );
+  // A finished delivery opens its receipt, which resets the PNG export.
+  const delivering =
+    useIsMutating({ mutationKey: exports.deliverToGodot.mutationKey() }) > 0;
   const history = useQuery(
     exports.list.queryOptions({
       input: { projectId, assetId },
@@ -348,6 +357,7 @@ export function useExportFlow(
   const replacementId = receipt?.replacedByExportId ?? null;
   return {
     ...navigation,
+    busy: navigation.busy || delivering,
     file,
     receipts,
     history,

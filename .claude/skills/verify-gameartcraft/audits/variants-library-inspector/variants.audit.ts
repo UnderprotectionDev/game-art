@@ -1,6 +1,5 @@
 // Library inspector variants: the same four states and one search video for
 // the shipped Library (`current`, no hash) and each `#__variant=` direction.
-import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
@@ -15,9 +14,11 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { unixProviderPath } from "../../../../../apps/desktop/tests/offline-codex-environment";
+import { closeAuditApp, test, trackApp } from "../../harness";
 import { buildLibrary } from "./fixture";
 
 declare global {
@@ -78,7 +79,7 @@ for (const [width, height] of sizes) {
           k !== "ELECTRON_RUN_AS_NODE" && v !== undefined ? [[k, v]] : []
         )
       );
-      env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+      env.PATH = unixProviderPath(bin, env.PATH);
       env.CODEX_HOME = resolve(root, "codex-home");
       const electronPath: unknown = createRequire(
         resolve(desktop, "package.json")
@@ -92,6 +93,7 @@ for (const [width, height] of sizes) {
         executablePath: electronPath,
         recordVideo: { dir: videos, size: { width, height } },
       });
+      trackApp(app);
       const t0 = Date.now();
       const dir = resolve(out, String(width), variant);
       mkdirSync(dir, { recursive: true });
@@ -133,10 +135,12 @@ for (const [width, height] of sizes) {
           caret: "hide",
         });
       };
-      const corePid = await app.evaluate(
-        ({ app: a }) =>
-          a.getAppMetrics().find((m) => m.name === "GameArtCraft Core")?.pid
-      );
+      const currentCorePid = async () =>
+        await app.evaluate(
+          ({ app: a }) =>
+            a.getAppMetrics().find((m) => m.name === "GameArtCraft Core")?.pid
+        );
+      const corePid = await currentCorePid();
       const segment = { start: 0, end: 0 };
       let loadingCaught = false;
       try {
@@ -147,48 +151,60 @@ for (const [width, height] of sizes) {
         }, folder);
         // The core is frozen the moment the Library mounts still loading,
         // so the catalog cannot land before the screenshot.
+        let acceptingFreeze = true;
         let frozen = false;
-        await page.exposeFunction("__variantLoading", () => {
-          if (corePid !== undefined && !frozen) {
-            process.kill(corePid, "SIGSTOP");
-            frozen = true;
-          }
-        });
-        await page.evaluate(() => {
-          const look = () => {
-            if (
-              document.querySelector('.library-workbench[data-ready="false"]')
-            ) {
-              observer.disconnect();
-              void window.__variantLoading?.();
-            }
-          };
-          const observer = new MutationObserver(look);
-          observer.observe(document.body, {
-            subtree: true,
-            childList: true,
-            attributes: true,
-            attributeFilter: ["data-ready"],
-          });
-        });
-        await page
-          .getByRole("button", { name: /^Open project/u })
-          .first()
-          .click();
-        await page.waitForSelector(".library-workbench", {
-          state: "attached",
-          timeout: 30_000,
-        });
-        await expect
-          .poll(() => frozen, { timeout: 5000 })
-          .toBe(true)
-          .catch(() => null);
         try {
+          await page.exposeFunction("__variantLoading", async () => {
+            const current = await currentCorePid();
+            if (
+              acceptingFreeze &&
+              corePid !== undefined &&
+              corePid === current &&
+              !frozen
+            ) {
+              process.kill(corePid, "SIGSTOP");
+              frozen = true;
+            }
+          });
+          await page.evaluate(() => {
+            const look = () => {
+              if (
+                document.querySelector('.library-workbench[data-ready="false"]')
+              ) {
+                observer.disconnect();
+                void window.__variantLoading?.();
+              }
+            };
+            const observer = new MutationObserver(look);
+            observer.observe(document.body, {
+              subtree: true,
+              childList: true,
+              attributes: true,
+              attributeFilter: ["data-ready"],
+            });
+          });
+          await page
+            .getByRole("button", { name: /^Open project/u })
+            .first()
+            .click();
+          await page.waitForSelector(".library-workbench", {
+            state: "attached",
+            timeout: 30_000,
+          });
+          await expect
+            .poll(() => frozen, { timeout: 5000 })
+            .toBe(true)
+            .catch(() => null);
           await hidePicker(page, true);
           await page.waitForTimeout(300);
           await shot("1-first-load");
         } finally {
-          if (corePid !== undefined && frozen) {
+          acceptingFreeze = false;
+          if (
+            corePid !== undefined &&
+            frozen &&
+            (await currentCorePid()) === corePid
+          ) {
             process.kill(corePid, "SIGCONT");
           }
         }
@@ -210,7 +226,7 @@ for (const [width, height] of sizes) {
         await shot("2-selected");
 
         // 3. A search that hides the selected Asset.
-        const search = page.getByRole("textbox", { name: "Filter library" });
+        const search = page.getByRole("textbox", { name: "Search assets" });
         await search.fill(HIDING_SEARCH);
         await page.waitForTimeout(1500);
         await shot("3-search-hides-selected");
@@ -250,20 +266,7 @@ for (const [width, height] of sizes) {
         );
       } finally {
         const video = page.video();
-        const { pid } = app.process();
-        await Promise.race([app.close(), sleep(8000)]).catch(() => null);
-        if (pid !== undefined) {
-          try {
-            execFileSync("pkill", ["-KILL", "-P", String(pid)]);
-          } catch {
-            /* none */
-          }
-          try {
-            process.kill(pid, "SIGKILL");
-          } catch {
-            /* gone */
-          }
-        }
+        await closeAuditApp(app, page);
         const path = await video?.path().catch(() => null);
         if (path !== null && path !== undefined) {
           await sleep(500);

@@ -15,7 +15,7 @@ Theme dosyasında dilim sınırları, normal ve devre dışı görünümler haz�
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 4. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 4. teslim dilimindedir.
 
 Panel sınırları ve desteklenen düğme durumları Theme’e taşınır. Beklemede durumu ayrı PNG ve manifest girdisiyle izlenir.
 
@@ -47,7 +47,6 @@ Godot’ta Theme’i uygula ve tek durum güncellendiğinde diğer sahne bağlan
 Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

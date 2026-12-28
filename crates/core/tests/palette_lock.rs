@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ProjectAssetsInput},
@@ -8,6 +8,54 @@ use gameartcraft_core::{
 };
 use std::fs;
 use uuid::Uuid;
+
+#[test]
+fn remap_repeated_rgb_preserves_full_precision_palette_order_and_each_alpha() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("tones.png");
+    // 257 is halfway between the red samples 514 and 0. Values on
+    // either side must stay distinct even when their high or low bytes match.
+    let reds = [257u16, 256, 257, 1, 257, 258, 257];
+    let alphas = [65535, 1, 33, 65535, 0, 17, 65535];
+    image::ImageBuffer::from_fn(reds.len() as u32, 1, |x, _| {
+        image::Rgba([reds[x as usize], 0, 0, alphas[x as usize]])
+    })
+    .save(&external)
+    .unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Offline").unwrap().id;
+    let source =
+        assets::import_png(&projects, ProjectAssetsInput { project_id }, &external).unwrap();
+    for (colors, tied) in [(["#020000", "#000000"], 514), (["#000000", "#020000"], 0)] {
+        let palette = styles::save_palette(
+            &projects,
+            SavePaletteInput {
+                editing_id: None,
+                project_id,
+                name: format!("Tie {tied}"),
+                colors: colors.map(str::to_owned).to_vec(),
+            },
+        )
+        .unwrap();
+        let preview = editing::preview_palette_remap(
+            &projects,
+            editing::PaletteRemapInput {
+                project_id,
+                result_id: source.result_id,
+                palette_id: palette.id,
+            },
+        )
+        .unwrap();
+        assert!(preview.changed);
+        let decoded = image::load_from_memory(&preview.after_png).unwrap();
+        let expected = [tied, 0, tied, 0, 257, 514, tied];
+        for (x, pixel) in decoded.as_rgba16().unwrap().pixels().enumerate() {
+            assert_eq!(pixel.0, [expected[x], 0, 0, alphas[x]]);
+        }
+    }
+}
 
 #[test]
 fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
@@ -67,7 +115,10 @@ fn reopened_palette_locks_actual_png_without_changing_source_or_alpha() {
         serde_json::from_slice(&fs::read(folder.join(&result.candidate.record_path)).unwrap())
             .unwrap();
     assert_eq!(record["kind"], "local");
-    assert_eq!(record["sourcePath"], serde_json::json!(source.image_path));
+    assert_eq!(
+        record["sourcePath"],
+        source.image_path.to_str().unwrap().replace('\\', "/")
+    );
     assert_eq!(record["sourceSha256"], source.sha256);
     assert_eq!(record["local"]["operation"], "paletteLock");
     assert_eq!(
@@ -687,6 +738,104 @@ fn palette_remap_previews_without_publication_then_saves_exact_pixels_to_a_new_c
         editing::list_palette_remap_results(&projects, scope).unwrap(),
         listed
     );
+}
+
+#[test]
+fn a_grid_step_after_a_palette_step_still_corrects_the_approved_revision() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("art");
+    fs::create_dir(&folder).unwrap();
+    let external = root.path().join("source.png");
+    fs::write(&external, include_bytes!("fixtures/palette-lock.png")).unwrap();
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Palette lineage").unwrap();
+    let scope = ProjectAssetsInput {
+        project_id: project.id,
+    };
+    let source = assets::import_png(&projects, scope, &external).unwrap();
+    let approve = |candidate: &gameartcraft_core::jobs::Candidate, correction_parent| {
+        let name = match correction_parent {
+            None => Some("Test Asset".into()),
+            Some(_) => None,
+        };
+        assets::approve(
+            &projects,
+            assets::ApprovalInput {
+                project_id: project.id,
+                result_id: candidate.result_id,
+                expected_sha256: candidate.sha256.clone(),
+                prepared: None,
+                correction_parent,
+                name,
+                tags: vec![],
+                operation_id: None,
+            },
+        )
+        .unwrap()
+    };
+    let approved = approve(&source, None);
+    let palette = styles::save_palette(
+        &projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: project.id,
+            name: "Blue and black".into(),
+            colors: vec!["#000000".into(), "#0000FF".into()],
+        },
+    )
+    .unwrap();
+    let remap = editing::PaletteRemapInput {
+        project_id: project.id,
+        result_id: approved.revision.result_id,
+        palette_id: palette.id,
+    };
+    let preview = editing::preview_palette_remap(&projects, remap).unwrap();
+    let recolored = editing::apply_palette_remap(
+        &projects,
+        editing::ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: preview.sha256,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        editing::ApplyPixelGridInput {
+            colors: None,
+            trim: false,
+            sampling: None,
+            guide_revision_id: None,
+            project_id: project.id,
+            result_id: recolored.result_id,
+            target_size: gameartcraft_core::generation::TargetSize {
+                width: recolored.width,
+                height: recolored.height,
+            },
+            manual_grid: Some(editing::PixelGrid {
+                pitch_x: 1.0,
+                pitch_y: 1.0,
+                phase_x: 0.0,
+                phase_y: 0.0,
+            }),
+            fit: editing::GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let next = approve(
+        &corrected,
+        Some(gameartcraft_core::generation::RevisionReference {
+            asset_id: approved.asset_id,
+            revision_id: approved.revision_id,
+            source_id: approved.revision.source_id,
+            sha256: approved.revision.sha256.clone(),
+        }),
+    );
+    assert_eq!(next.asset_id, approved.asset_id);
+    assert_ne!(next.revision_id, approved.revision_id);
 }
 
 #[test]

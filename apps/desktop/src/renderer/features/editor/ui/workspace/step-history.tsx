@@ -6,16 +6,11 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
-import {
-  useFormatForAria,
-  useFormatForDisplay,
-  useHotkey,
-} from "@tanstack/react-hotkeys";
+import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { useSelector } from "@tanstack/react-store";
-import { useRef } from "react";
 
+import { ariaShortcut, editorShortcuts } from "../../../../shortcuts";
 import { editorHistory, goToStep } from "../../store/editor-store";
-import type { EditorTool } from "../../store/editor-store";
 import { useEditorSaving } from "./editor-current";
 import { dims, shortId, useEditorEnv } from "./editor-env";
 import { RedoIcon, UndoIcon } from "./tool-icons";
@@ -25,9 +20,6 @@ export interface HistoryAction {
   disabled: boolean;
   handleClick: () => void;
 }
-
-const undoKeys = "Mod+Z";
-const redoKeys = "Mod+Shift+Z";
 
 /** Why the saved steps cannot change right now, if they cannot. */
 function useStepBlocker() {
@@ -70,64 +62,29 @@ function useStepHistory() {
 }
 
 /** Undo and Redo: the tool's own draft first, else this session's saved
- * steps. ⌘Z and ⇧⌘Z do the same outside text fields. */
-export function HistoryButtons({
-  tool,
-  undo: draftUndo,
-  redo: draftRedo,
-}: {
-  tool: EditorTool;
+ * steps. The buttons and the shortcuts run the same actions. */
+export function useHistoryActions(draft: {
   undo?: HistoryAction;
   redo?: HistoryAction;
 }) {
-  const { store } = useEditorEnv();
   const steps = useStepHistory();
-  const undo = draftUndo ?? steps.undo;
-  const redo = draftRedo ?? steps.redo;
-  const group = useRef<HTMLSpanElement>(null);
-  const formatAria = useFormatForAria();
-  const formatDisplay = useFormatForDisplay();
-  // Every visited tool stays mounted; only the one on screen listens.
-  const listening = useSelector(
-    store,
-    (state) => state.tool === tool && state.leaveRequested !== true
-  );
-  const press = (action: HistoryAction) => {
-    // The Library and Jobs can each keep an editor open in a hidden tab.
-    if (group.current?.closest("[hidden]") === null) {
-      action.handleClick();
-    }
-  };
-  useHotkey(
-    undoKeys,
-    () => {
-      press(undo);
-    },
-    {
-      enabled: listening && !undo.disabled,
-      ignoreInputs: true,
-      conflictBehavior: "allow",
-    }
-  );
-  useHotkey(
-    redoKeys,
-    () => {
-      press(redo);
-    },
-    {
-      enabled: listening && !redo.disabled,
-      ignoreInputs: true,
-      conflictBehavior: "allow",
-    }
-  );
+  return { undo: draft.undo ?? steps.undo, redo: draft.redo ?? steps.redo };
+}
+
+export type HistoryActions = ReturnType<typeof useHistoryActions>;
+
+export function HistoryButtons({ undo, redo }: HistoryActions) {
+  const display = useFormatForDisplay();
   return (
-    <span className="editor-capsule-history" ref={group}>
+    <span className="editor-capsule-history">
       <Button
         variant="ghost"
         size="icon-sm"
         aria-label={undo.label}
-        aria-keyshortcuts={formatAria(undoKeys)}
-        title={`${undo.label} (${formatDisplay(undoKeys)})`}
+        aria-keyshortcuts={
+          undo.disabled ? undefined : ariaShortcut(editorShortcuts.undo)
+        }
+        title={`${undo.label} (${display(editorShortcuts.undo)})`}
         disabled={undo.disabled}
         onClick={undo.handleClick}
       >
@@ -137,8 +94,10 @@ export function HistoryButtons({
         variant="ghost"
         size="icon-sm"
         aria-label={redo.label}
-        aria-keyshortcuts={formatAria(redoKeys)}
-        title={`${redo.label} (${formatDisplay(redoKeys)})`}
+        aria-keyshortcuts={
+          redo.disabled ? undefined : ariaShortcut(editorShortcuts.redo)
+        }
+        title={`${redo.label} (${display(editorShortcuts.redo)})`}
         disabled={redo.disabled}
         onClick={redo.handleClick}
       >

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -22,7 +22,11 @@ import { PNG } from "pngjs";
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
-import { offlineCodexEnvironment } from "./offline-codex-environment";
+import {
+  allowStartupCheck,
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -41,22 +45,43 @@ async function whileCatalogWritesAreBlocked(
   catalog: string,
   action: () => Promise<void>
 ) {
-  // Both commands take the flock(2) lock that the core uses.
-  const [command, ...options] =
-    process.platform === "linux"
-      ? ["/usr/bin/flock"]
-      : ["/usr/bin/lockf", "-k"];
-  const lock = spawn(
-    command,
-    [
-      ...options,
-      catalog.replace(/\.sqlite3$/u, ".lock"),
+  const path = catalog.replace(/\.sqlite3$/u, ".lock");
+  let command: string;
+  let args: string[];
+  if (process.platform === "win32") {
+    // Use the same OS lock as the Rust core and release it on stdin EOF.
+    command = test.info().outputPath("catalog-lock.exe");
+    execFileSync(
+      "rustc",
+      ["--crate-name", "catalog_lock", "-", "-o", command],
+      {
+        cwd: test.info().outputDir,
+        windowsHide: true,
+        input: `fn main() {
+        let file = std::fs::OpenOptions::new().create(true).write(true).truncate(false)
+            .open(std::env::args_os().nth(1).unwrap()).unwrap();
+        file.try_lock().unwrap();
+        println!("ready");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+      }`,
+      }
+    );
+    args = [path];
+  } else {
+    command =
+      process.platform === "linux" ? "/usr/bin/flock" : "/usr/bin/lockf";
+    args = [
+      ...(process.platform === "linux" ? [] : ["-k"]),
+      path,
       "/bin/sh",
       "-c",
       "printf ready; /bin/cat >/dev/null",
-    ],
-    { stdio: ["pipe", "pipe", "inherit"] }
-  );
+    ];
+  }
+  const lock = spawn(command, args, {
+    stdio: ["pipe", "pipe", "inherit"],
+    windowsHide: true,
+  });
   const released = once(lock, "close");
   try {
     await Promise.race([
@@ -86,23 +111,12 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
   const providerMarker = test.info().outputPath("provider-called");
   cpSync(fixture, folder, { recursive: true });
   mkdirSync(fakeBin, { recursive: true });
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${fakeBin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = providerMarker;
+
+  const env = offlineCodexEnvironment(fakeBin);
   const userDataArg = `--user-data-dir=${userData}`;
-  const launch = async () =>
-    await electron.launch(
+  const launch = async () => {
+    allowStartupCheck(fakeBin);
+    return await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
         ? {
             env,
@@ -114,6 +128,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
           }
         : { env, executablePath: electronPath, args: [desktop, userDataArg] }
     );
+  };
 
   const catalog = resolve(
     userData,
@@ -123,7 +138,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
   const first = await launch();
   try {
     const page = await first.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, fakeBin);
     await selectFolderOrPng(first, folder);
     const openProject = page.getByRole("button", { name: "Open Project" });
     const candidates = page.getByRole("button", { name: /^Candidates 2$/u });
@@ -233,7 +248,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, fakeBin);
     await selectFolderOrPng(reopened, moved);
     const window = await reopened.browserWindow(page);
     await window.evaluate((appWindow: BrowserWindow) => {
@@ -326,7 +341,7 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
       .getByRole("navigation", { name: "Shelves" })
       .getByRole("button", { name: "Characters 1" })
       .click();
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("dragon");
     await expect(
       page.getByRole("heading", { name: "No matching Assets" })
@@ -364,9 +379,8 @@ test("rebuilds a corrupt offline Project catalog from portable records after a m
     await expect(selectedAsset.getByText("Image missing")).toBeVisible();
     await captureApproval(page, "10.1-media-missing");
     writeFileSync(revisionPng, "not a PNG");
-    await selectedAsset
-      .getByRole("button", { name: "Retry image" })
-      .press("Enter");
+    // Returning from detail restores card focus on the next frame.
+    await selectedAsset.getByRole("button", { name: "Retry image" }).click();
     await expect(selectedAsset.getByText("Can't decode PNG")).toBeVisible();
     await captureApproval(page, "10.1-media-invalid");
     writeFileSync(revisionPng, revisionBytes);
@@ -516,7 +530,17 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
             "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
           ),
         }
-      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+      : {
+          env,
+          executablePath: electronPath,
+          args: [
+            desktop,
+            userDataArg,
+            ...(process.platform === "win32"
+              ? ["--force-device-scale-factor=1"]
+              : []),
+          ],
+        }
   );
   try {
     const page = await app.firstWindow();

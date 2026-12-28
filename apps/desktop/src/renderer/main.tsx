@@ -19,7 +19,6 @@ import {
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
 import { ErrorBoundary } from "@gameartcraft/ui/components/error-boundary";
-import { Toaster } from "@gameartcraft/ui/components/sonner";
 import {
   onlineManager,
   QueryClient,
@@ -29,7 +28,7 @@ import {
 } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { StatesGate } from "#ux-audit";
@@ -37,6 +36,17 @@ import { StatesGate } from "#ux-audit";
 import { ConnectionDiagnostics } from "./features/ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "./features/ai-connection/ui/connection-status";
 import { useConnection } from "./features/ai-connection/ui/use-connection";
+import { useOnline } from "./features/ai-connection/ui/use-online";
+import { ClipSurface } from "./features/animations/ui/clip-editor/clip-surface";
+import type {
+  ClipRequest,
+  ClipView,
+} from "./features/animations/ui/clip-editor/clip-surface";
+import {
+  clipListQuery,
+  useClipWriteFailed,
+} from "./features/animations/ui/clip-editor/use-clip-document";
+import { AssetClips } from "./features/animations/ui/saved-clips";
 import type {
   PrepareResult,
   SavedApproval,
@@ -74,6 +84,8 @@ import {
 import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
+import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
+import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import {
   ExportAgainButton,
   QuickExportButton,
@@ -85,6 +97,7 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "./features/generation/ui/generation-availability";
+import { useJobFinish } from "./features/jobs/ui/job-finish";
 import {
   hasActiveJobs,
   idleJobPollMs,
@@ -94,11 +107,18 @@ import {
 import { JobQueue } from "./features/jobs/ui/job-queue";
 import type { JobOpenRequest } from "./features/jobs/ui/job-view-model";
 import { assetDisplayName } from "./features/library/ui/asset-name";
+import { RenameAssetDialog } from "./features/library/ui/asset-rename";
+import type { RenameTarget } from "./features/library/ui/asset-rename";
 import type { LibraryStore } from "./features/library/ui/library-state";
+import {
+  useChangeSetAside,
+  useSetAsideIds,
+} from "./features/library/ui/set-aside";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
 import type { WorkspaceView } from "./features/projects/ui/project-creation";
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
+import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -107,8 +127,15 @@ import {
   chooseImportPng,
   chooseExportPng,
   chooseExportDestination,
+  chooseGodotRoot,
+  forgetRecentProject,
+  recentProjects,
+  selectProjectFolder,
   showProjectFolder,
   showExportInFolder,
+  showGodotDelivery,
+  notifyJobFinished,
+  subscribeToAppCommands,
 } from "./ipc/system";
 
 import "@ui-sdk/core/layer.css";
@@ -126,7 +153,11 @@ import "./features/exports/ui/export-workspace.css";
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
 const queryClient = new QueryClient();
-const clearOfRailAndStatusBar = { right: 356, bottom: 46 };
+const recents = {
+  list: recentProjects,
+  forget: forgetRecentProject,
+  select: selectProjectFolder,
+};
 
 function keepLabel(result: Candidate) {
   return `Keep ${shortId("C", result.resultId)}`;
@@ -299,6 +330,7 @@ function OpenWorkspace({
   view,
   diagnosis,
   codexEnabled,
+  codexChecking,
   aiEditUnavailableReason,
   library,
   onNavigate,
@@ -310,6 +342,7 @@ function OpenWorkspace({
   view: WorkspaceView;
   diagnosis?: CodexDiagnosis;
   codexEnabled?: boolean;
+  codexChecking?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
   onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
@@ -328,16 +361,27 @@ function OpenWorkspace({
   }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
-    mode?: "reference";
+    mode?: "reference" | "motion";
   }>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
     browseVersion: number;
   }>();
-  const online = useSyncExternalStore(
-    (notify) => onlineManager.subscribe(notify),
-    () => onlineManager.isOnline()
-  );
+  const [clipView, setClipView] = useState<ClipView>();
+  const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
+  const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
+  const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const [renaming, setRenaming] = useState<RenameTarget>();
+  const online = useOnline();
+  // The palette an editor asked for, and the view that editor is in.
+  const [paletteRequest, setPaletteRequest] = useState<{
+    id: number;
+    from?: WorkspaceView;
+    seed?: PaletteSeed;
+  }>();
+  if (paletteRequest?.from !== undefined && view !== "art-direction") {
+    setPaletteRequest({ id: paletteRequest.id });
+  }
   const approvedCandidateIds = new Set(
     openProject.generationRecords.flatMap((entry) =>
       entry.approvedCandidateResultId === undefined
@@ -345,9 +389,18 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
+  useJobFinish(
+    openProject.id,
+    jobList,
+    approvedCandidateIds,
+    setAside,
+    (notice) => {
+      void notifyJobFinished(notice);
+    }
+  );
   const openApproved = (
     entry: RevisionEntry,
-    edit: boolean,
+    destination: "selection" | "editor" | "page",
     onOpen?: () => void
   ) => {
     drafts.request(() => {
@@ -361,10 +414,13 @@ function OpenWorkspace({
         shelf: undefined,
         pinned: undefined,
         selectedId: entry.revisionResult.resultId,
-        detail: undefined,
+        detail:
+          destination === "page"
+            ? { resultId: entry.revisionResult.resultId }
+            : undefined,
       }));
       setRevisionEditorRequest(
-        edit
+        destination === "editor"
           ? {
               browseVersion: nextBrowseVersion,
               editor: {
@@ -408,6 +464,32 @@ function OpenWorkspace({
     requestedRevision !== undefined
       ? { request: exportRequest, entry: requestedRevision }
       : undefined;
+  const openClipView = (next: ClipRequest) => {
+    drafts.request(() => {
+      setClipView({
+        ...next,
+        from: view === "jobs" ? "jobs" : "library",
+        browseVersion: library.state.browseVersion,
+      });
+      setExportRequest(undefined);
+      onNavigate("library");
+    }, "library");
+  };
+  const closeClipView = () => {
+    void queries.invalidateQueries({
+      queryKey: clipListQuery(orpc.clips, openProject.id).queryKey,
+    });
+    setClipView(undefined);
+    if (clipView?.from === "jobs") {
+      onNavigate("jobs");
+    }
+  };
+  const openedClip =
+    clipView?.browseVersion === browseVersion ? clipView : undefined;
+  const showClip =
+    view === "library" &&
+    openedClip !== undefined &&
+    exportSelection === undefined;
   const showExport = view === "library" && exportSelection !== undefined;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
@@ -427,7 +509,7 @@ function OpenWorkspace({
                 type="button"
                 variant={secondary ? "secondary" : "default"}
                 onClick={() => {
-                  openApproved(entry, false);
+                  openApproved(entry, "selection");
                 }}
               />
             }
@@ -442,7 +524,7 @@ function OpenWorkspace({
                   variant="secondary"
                   disabled={entry.activeRevision !== true}
                   onClick={() => {
-                    openApproved(entry, true);
+                    openApproved(entry, "editor");
                   }}
                 />
               }
@@ -457,7 +539,7 @@ function OpenWorkspace({
                   disabled={quickExport.pending}
                   focusableWhenDisabled
                   onClick={() => {
-                    openApproved(entry, false, () => {
+                    openApproved(entry, "selection", () => {
                       quickExport.exportPng(entry);
                     });
                   }}
@@ -513,14 +595,42 @@ function OpenWorkspace({
     catalog,
     projectId: openProject.id,
     online,
+    aiUnavailableReason: aiEditUnavailableReason,
     approvedCandidateIds,
-    onOpenPalettes: () => {
+    onNewPalette: () => {
+      setPaletteRequest((previous) => ({
+        id: (previous?.id ?? 0) + 1,
+        from: view,
+      }));
       onNavigate("art-direction");
     },
   } satisfies Partial<EditorWorkspaceProps>;
   return (
     <div className="workspace-surfaces">
-      <Toaster offset={clearOfRailAndStatusBar} />
+      {openedClip && (
+        <ClipSurface
+          clips={orpc.clips}
+          project={openProject}
+          view={openedClip}
+          hidden={!showClip}
+          onView={setClipView}
+          onShowInLibrary={(entry) => {
+            openApproved(
+              activeRevisionOf(openProject.generationRecords, entry) ?? entry,
+              "page"
+            );
+          }}
+          renderGodot={(place) => (
+            <GodotClipDelivery
+              key={place.revision.revisionId}
+              {...{ orpc, place, chooseGodotRoot }}
+              project={openProject}
+              showDelivery={showGodotDelivery}
+            />
+          )}
+          onBack={closeClipView}
+        />
+      )}
       {exportSelection && (
         <div className="library-surface" hidden={!showExport}>
           <ExportWorkspace
@@ -530,12 +640,13 @@ function OpenWorkspace({
             entry={exportSelection.entry}
             intent={exportSelection.request.intent}
             chooseDestination={chooseExportDestination}
+            chooseGodotRoot={chooseGodotRoot}
             showInFolder={showExportInFolder}
             onBack={() => {
               setExportRequest(undefined);
             }}
             onViewRevision={(entry) => {
-              openApproved(entry, false, () => {
+              openApproved(entry, "selection", () => {
                 setExportRequest(undefined);
               });
             }}
@@ -543,7 +654,7 @@ function OpenWorkspace({
         </div>
       )}
       <div
-        hidden={view !== "library" || showExport}
+        hidden={view !== "library" || showExport || showClip}
         className="library-surface"
       >
         <PngImport
@@ -579,7 +690,7 @@ function OpenWorkspace({
               editorProps={editorProps}
               approvalActions={approvalActions}
               onOpenActive={(active) => {
-                openApproved(active, true);
+                openApproved(active, "editor");
               }}
               onAiEdit={() => {
                 setEditLaunch({
@@ -653,12 +764,40 @@ function OpenWorkspace({
                 previous={previous}
               />
             ),
+            renderAnimations: (ids) => (
+              <AssetClips
+                clips={orpc.clips}
+                projectId={openProject.id}
+                records={openProject.generationRecords}
+                revisionIds={ids}
+                openClip={(target) => {
+                  openClipView({ target });
+                }}
+                openSheet={(target) => {
+                  openClipView({ target, sheet: true });
+                }}
+                review={(jobId) => {
+                  onNavigate("jobs", { jobId, mode: "review" });
+                }}
+              />
+            ),
             onReviewExport: (revisionId) => {
               openExportPage(revisionId, { kind: "prepare" });
             },
             onExportReceipts: (revisionId) => {
               openExportPage(revisionId, { kind: "history" });
             },
+            onExport: quickExport.exportPng,
+            onRename: setRenaming,
+            onPalette: (seed) => {
+              setPaletteRequest((previous) => ({
+                id: (previous?.id ?? 0) + 1,
+                seed,
+              }));
+              onNavigate("art-direction");
+            },
+            setAside,
+            changeSetAside,
           }}
           exportInspection={
             <ExportInspection
@@ -714,6 +853,12 @@ function OpenWorkspace({
           styles={orpc.styles}
           jobs={orpc.jobs}
           project={openProject}
+          newPaletteRequest={paletteRequest}
+          onPaletteSaved={() => {
+            if (paletteRequest?.from !== undefined) {
+              onNavigate(paletteRequest.from);
+            }
+          }}
         />
       </div>
       <div
@@ -732,7 +877,29 @@ function OpenWorkspace({
           openComposer={() => {
             onNavigate("generate");
           }}
+          openMotionComposer={(revisionId) => {
+            setEditLaunch({ revisionId, mode: "motion" });
+            onNavigate("generate");
+          }}
+          openReference={(revisionId) => {
+            const entry = openProject.generationRecords
+              .filter(isRevisionEntry)
+              .find((item) => item.approvedRevision.revisionId === revisionId);
+            if (entry) {
+              openApproved(entry, "selection");
+            }
+          }}
           projectName={openProject.name}
+          clips={orpc.clips}
+          openClip={(target) => {
+            openClipView({ target });
+          }}
+          openClipSheet={(target) => {
+            openClipView({ target, sheet: true });
+          }}
+          compareClips={(compare) => {
+            openClipView({ compare });
+          }}
           jobs={orpc.jobs}
           editing={orpc.editing}
           styles={orpc.styles}
@@ -841,8 +1008,19 @@ function OpenWorkspace({
           )}
           diagnosis={diagnosis}
           codexEnabled={codexEnabled}
+          codexChecking={codexChecking}
+          setAside={setAside}
+          changeSetAside={changeSetAside}
         />
       </div>
+      <RenameAssetDialog
+        orpc={orpc}
+        projectId={openProject.id}
+        target={renaming}
+        onClose={() => {
+          setRenaming(undefined);
+        }}
+      />
     </div>
   );
 }
@@ -864,6 +1042,7 @@ function ProjectWorkspace({
       select: (project) => project?.id ?? null,
     })
   );
+  const writeFailed = useClipWriteFailed(orpc.clips, projectId);
   const usageOptions = usageLimitOptions(orpc.jobs);
   const readUsage = () =>
     queries.getQueryData<UsageLimit>(usageOptions.queryKey);
@@ -873,6 +1052,8 @@ function ProjectWorkspace({
     staleTime: 0,
     refetchInterval: (query) =>
       hasActiveJobs(query.state.data, readUsage()) ? 500 : idleJobPollMs,
+    // A covered window still has to notice when a job finishes.
+    refetchIntervalInBackground: true,
   });
   const activeJobs = hasActiveJobs(journal, readUsage());
   const connection = useConnection(
@@ -905,7 +1086,8 @@ function ProjectWorkspace({
   const aiAvailability = generationAvailability(
     checked,
     connection.online,
-    connection.enabled
+    connection.enabled,
+    connection.checking
   );
   const aiEditUnavailableReason = allowsGeneration(
     checked,
@@ -918,10 +1100,23 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}
+      recents={recents}
+      subscribeToCommands={subscribeToAppCommands}
       codexStatus={codexStatus}
+      godotStatus={
+        projectId === undefined || projectId === null ? undefined : (
+          <GodotTargetStatus
+            key={projectId}
+            exports={orpc.exports}
+            projectId={projectId}
+          />
+        )
+      }
       version={version}
       coreStatus={coreStatus}
+      writeFailed={writeFailed}
       renderConnection={(project, backLabel, onBack) => (
         <ConnectionDiagnostics
           state={connection}
@@ -948,6 +1143,7 @@ function ProjectWorkspace({
           view={view}
           diagnosis={checked}
           codexEnabled={connection.enabled}
+          codexChecking={connection.checking}
           aiEditUnavailableReason={aiEditUnavailableReason}
           library={library}
           onNavigate={navigate}

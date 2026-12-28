@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -1510,7 +1510,10 @@ fn saved_palette_lock_candidate_can_be_gridded_from_its_immutable_source() {
             .unwrap();
     assert_eq!(record["lineage"], serde_json::json!([locked.result_id]));
     assert_eq!(record["sourceId"], serde_json::json!(source.source_id));
-    assert_eq!(record["sourcePath"], serde_json::json!(source.image_path));
+    assert_eq!(
+        record["sourcePath"],
+        source.image_path.to_str().unwrap().replace('\\', "/")
+    );
     assert_eq!(record["sourceSha256"], source.sha256);
     assert_eq!(fs::read(folder.join(&source.image_path)).unwrap(), original);
     assert_eq!(fs::read(&locked_path).unwrap(), locked_png);

@@ -104,7 +104,7 @@ export function savedSelection(
 }
 
 /** Names what each result was made from: an Asset, an imported file or AI. */
-function originNames(gallery: Gallery) {
+function originNames(gallery: Gallery, jobNames: ReadonlyMap<string, string>) {
   const revisions = [...gallery.approved, ...gallery.previous];
   const assets = new Map(
     revisions.map((entry) => [entry.resultId, assetDisplayName(entry)])
@@ -134,7 +134,9 @@ function originNames(gallery: Gallery) {
       const sibling = revisions.find(
         (entry) => entry.sourceId === candidate.result.sourceId
       );
-      return sibling === undefined ? "AI Candidate" : assetDisplayName(sibling);
+      return sibling === undefined
+        ? (jobNames.get(candidate.result.sourceId) ?? "AI Candidate")
+        : assetDisplayName(sibling);
     }
     return imported.fileName === undefined
       ? "Imported PNG"
@@ -160,7 +162,8 @@ function usedInAssets(entries: readonly RevisionEntry[]) {
 function newestWork(
   gallery: Gallery,
   imported: GalleryCandidate,
-  titleOf: (saved: GalleryCandidate) => string
+  titleOf: (saved: GalleryCandidate) => string,
+  setAside: ReadonlySet<string>
 ): ImportWork | undefined {
   const { resultId: importId, sourceId } = imported.result;
   const entries = [...gallery.approved, ...gallery.previous].filter(
@@ -171,7 +174,8 @@ function newestWork(
     (item) =>
       item.origin === "local" &&
       item.result.sourceId === sourceId &&
-      resultId(item) !== importId
+      resultId(item) !== importId &&
+      !setAside.has(resultId(item))
   );
   const parents = new Map(
     results.map((item) => [resultId(item), item.parentResultId])
@@ -207,6 +211,9 @@ export function openWorkLabel(work: ImportWork) {
     : `Open ${shortId("C", resultId(work.saved))} · ${sizeText(work.saved.result)}`;
 }
 
+const none: ReadonlySet<string> = new Set();
+const unnamed: ReadonlyMap<string, string> = new Map();
+
 /**
  * Library items for unapproved results and imports. A local edit hides the
  * steps it was made from; those stay reachable as its `earlier` steps. An AI
@@ -214,10 +221,20 @@ export function openWorkLabel(work: ImportWork) {
  */
 export function candidateItems(
   gallery: Gallery | undefined,
-  /** Stays a visible card even when a newer result was made from it. */
-  shownId?: string
+  {
+    shownId,
+    setAside = none,
+    jobNames = unnamed,
+  }: {
+    /** Stays a visible card even when a newer result was made from it. */
+    shownId?: string;
+    /** Results reviewed and not wanted. */
+    setAside?: ReadonlySet<string>;
+    /** The name each AI result would be approved with, by its Source. */
+    jobNames?: ReadonlyMap<string, string>;
+  } = {}
 ): {
-  /** Newest result of each edit chain. */
+  /** Newest result of each edit chain, set aside or not. */
   heads: CandidateItem[];
   imports: CandidateItem[];
   /** Folded and visible Candidates. */
@@ -226,7 +243,7 @@ export function candidateItems(
   if (gallery === undefined) {
     return { heads: [], imports: [], all: [] };
   }
-  const nameOf = originNames(gallery);
+  const nameOf = originNames(gallery, jobNames);
   const waiting = new Map(
     gallery.candidates.map((item) => [resultId(item), item])
   );
@@ -250,7 +267,7 @@ export function candidateItems(
     }
     return saved.origin === "local"
       ? `${nameOf(saved)} · ${stepLabel(saved)}`
-      : `AI Candidate ${shortened}`;
+      : (jobNames.get(saved.result.sourceId) ?? `AI Candidate ${shortened}`);
   };
   const items = new Map<string, CandidateItem>();
   const itemOf = (saved: GalleryCandidate): CandidateItem => {
@@ -271,6 +288,7 @@ export function candidateItems(
       name: titleOf(saved),
       earlier: step === undefined ? [] : [step, ...step.earlier],
       waiting: waiting.has(id),
+      aside: waiting.has(id) && setAside.has(id),
       continued: children.has(id),
       usedIn:
         saved.origin === "import"
@@ -278,7 +296,7 @@ export function candidateItems(
           : undefined,
       work:
         saved.origin === "import"
-          ? newestWork(gallery, saved, titleOf)
+          ? newestWork(gallery, saved, titleOf, setAside)
           : undefined,
     };
     items.set(id, item);

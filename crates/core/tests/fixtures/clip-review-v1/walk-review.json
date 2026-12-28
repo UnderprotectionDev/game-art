@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "resultId": "ecf8fc2d-e9b6-40bf-826c-c897c677e2d2",
+  "state": {
+    "keyframes": [true, false, true, true],
+    "replacements": [
+      null,
+      {
+        "result": {
+          "jobId": "e5078f7c-7baa-437d-a8e4-bf786f6a2338",
+          "resultId": "292eb0bc-2f6c-4bbc-baf8-a0c4f7ca6d1f"
+        },
+        "choice": "generated"
+      },
+      null,
+      null
+    ],
+    "rejected": [null, null, null, null]
+  }
+}

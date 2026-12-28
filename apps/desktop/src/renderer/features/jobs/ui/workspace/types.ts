@@ -1,11 +1,18 @@
-import type { ApplyPixelGridInput, Project } from "@gameartcraft/contracts";
+import type {
+  ApplyPixelGridInput,
+  ClipTarget,
+  GenerationJob,
+  Project,
+} from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
+import type { ChangeSetAside } from "../../../library/ui/set-aside";
 import type { Candidate } from "../job-view-model";
 
 export type JobsQueryUtils = CoreQueryUtils["jobs"];
@@ -65,10 +72,22 @@ export interface JobsContext {
   connected: boolean;
   paused: boolean;
   approved: ReadonlySet<string>;
+  /** Reviewed and not wanted; still saved and still approvable. */
+  setAside: ReadonlySet<string>;
+  changeSetAside?: ChangeSetAside;
+  /** Fills the Generate draft with a job's request; sends nothing. */
+  reuseRequest?: (job: GenerationJob) => void;
   renderCandidateTools?: RenderCandidateTools;
   /** Opens the full-surface editor; set by the Jobs workspace. */
   openEditor?: (request: EditorRequest) => void;
   renderCandidateApproval?: RenderCandidateApproval;
+  clips?: ClipsQueryUtils;
+  /** Opens a clip in the clip editor. */
+  openClip?: (target: ClipTarget) => void;
+  /** Opens an approved clip as its sprite sheet. */
+  openClipSheet?: (target: ClipTarget) => void;
+  /** Opens up to three clips side by side, the first one being reviewed. */
+  compareClips?: (targets: readonly ClipTarget[]) => void;
 }
 
 export interface EditorRequest {

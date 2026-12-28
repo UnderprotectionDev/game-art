@@ -9,7 +9,7 @@ import {
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
@@ -23,7 +23,7 @@ import {
   openJob,
   slotCard,
 } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, scratchRoot } from "../harness";
+import { activate, test, launchApp, scratchRoot } from "../harness";
 import type { Session } from "../harness";
 import {
   approve,

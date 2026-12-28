@@ -60,7 +60,7 @@ pub struct ApprovalInput {
 pub const ASSET_NAME_MAX_CHARS: usize = 80;
 
 /// Trimmed display name, 1 to 80 characters without control characters.
-fn valid_asset_name(name: Option<&str>) -> Result<String, ApprovalError> {
+pub(crate) fn valid_asset_name(name: Option<&str>) -> Result<String, ApprovalError> {
     let name = name.map(str::trim).unwrap_or_default();
     if name.is_empty()
         || name.chars().count() > ASSET_NAME_MAX_CHARS
@@ -125,8 +125,8 @@ pub(crate) struct LocalInput(pub(crate) Vec<LocalInputStep>);
 
 impl LocalInput {
     /// A background or grid correction belongs to the Revision it consumed.
-    /// Grid can inherit that parent through background preparation; integer
-    /// scaling retains the parent of its verified grid input.
+    /// Grid can inherit that parent through background, cleanup or palette
+    /// preparation. Integer scaling retains the parent of its verified grid input.
     fn correction_parent(&self) -> Option<&RevisionReference> {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
@@ -144,7 +144,12 @@ impl LocalInput {
                     if let Some(revision) = &input.revision {
                         return Some(revision);
                     }
-                    if !matches!(input.operation, LocalOperation::Background) {
+                    if !matches!(
+                        input.operation,
+                        LocalOperation::Background
+                            | LocalOperation::Cleanup
+                            | LocalOperation::Palette
+                    ) {
                         return None;
                     }
                 }
@@ -359,6 +364,10 @@ impl ApprovalOperation {
                 Err(ApprovalError::AlreadyApproved)
             };
         }
+        // Export rejects an incomplete PNG, so a new Revision must not hold one.
+        content
+            .validate_png()
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if self.project.cancellation.is_cancelled() {
             return Err(ApprovalError::ProjectRequired);
         }

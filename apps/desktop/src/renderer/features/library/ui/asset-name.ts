@@ -1,3 +1,8 @@
+import {
+  ASSET_NAME_MAX_LENGTH,
+  assetNameSchema,
+  trimUnicodeWhitespace,
+} from "@gameartcraft/contracts";
 import type { Project } from "@gameartcraft/contracts";
 
 type RevisionEntry = Pick<Project["generationRecords"][number], "assetName"> & {
@@ -10,6 +15,16 @@ export function assetDisplayName({
   approvedRevision,
 }: RevisionEntry) {
   return assetName ?? `Asset ${approvedRevision.assetId.slice(0, 8)}`;
+}
+
+/** Why this text cannot name an Asset, or null when it can. */
+export function nameProblem(name: string) {
+  if (assetNameSchema.safeParse(name).success) {
+    return null;
+  }
+  return trimUnicodeWhitespace(name) === ""
+    ? "Enter an Asset name."
+    : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
 }
 
 const LABEL_MAX_WIDTH = 132;
@@ -30,6 +45,15 @@ export function labelBudget(tileWidth = LABEL_MAX_WIDTH, chip = false) {
   return Math.max(LABEL_MIN_CHARS, Math.floor(width / LABEL_CHAR_WIDTH));
 }
 
+const isSpace = (part: string | undefined) => part?.trim() === "";
+
+/** One or two letters left of a cut word say nothing: "Hawk S…" reads better
+ * as "Hawk…". `inner` faces the cut, `next` is the first part cut away. */
+function dropStub(inner: string[], next: string | undefined) {
+  const stub = inner.findIndex(isSpace);
+  return isSpace(next) || stub === -1 || stub > 2 ? inner : inner.slice(stub);
+}
+
 /**
  * Shortens a name in the middle so the distinguishing end stays visible:
  * "Blue Shield Knight 3" becomes "Blue Shi…Knight 3".
@@ -40,10 +64,11 @@ export function middleEllipsis(name: string, budget: number) {
     return name;
   }
   const kept = Math.max(2, budget - 1);
-  const tail = Math.ceil(kept / 2);
-  const head = kept - tail;
-  return `${parts.slice(0, head).join("").trimEnd()}…${parts
-    .slice(parts.length - tail)
-    .join("")
-    .trimStart()}`;
+  const tailStart = parts.length - Math.ceil(kept / 2);
+  const headEnd = kept - Math.ceil(kept / 2);
+  const head = dropStub(parts.slice(0, headEnd).toReversed(), parts[headEnd])
+    .toReversed()
+    .join("");
+  const tail = dropStub(parts.slice(tailStart), parts[tailStart - 1]).join("");
+  return `${head.trimEnd()}…${tail.trimStart()}`;
 }

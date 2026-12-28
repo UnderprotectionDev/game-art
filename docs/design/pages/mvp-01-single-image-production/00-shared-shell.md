@@ -47,10 +47,17 @@ Kurallar:
 
 İçerik başlığı aktif yüzeyi ve seçili öğeyi gösterir. Jobs özeti tamamlanmış/istenen aday, aksiyon gerektiren hata veya limit; arka planda üretim devam ederken galeri/yerel düzenleme açık kalır. Proje değiştirirken eski iş/selection olayları yeni projeye yansımaz. Project yokken 01.1 açılır; AI tanısı bu durumda da erişilebilir.
 
+### Kısayollar ve dönüş (25 Aralık 2026)
+
+- ⌘1–4 sekmeler, ⌘K arama, ⌘I Import PNG, ⌘O / ⇧⌘N / ⇧⌘W proje aç, oluştur, kapat, ⌘/ kısayol listesi. Durum çubuğundaki **Shortcuts** aynı listeyi açar.
+- Escape bir düzeyi kapatır veya geri gider: menü ve pencere, Import, Export, Asset detayı, editör. Kaydedilmemiş iş varsa önce sorar.
+- Jobs sekmesinin rozeti sekmenin köşesinde durur ve yalnız sayı gösterir; iş başlayınca veya bitince sekmeler yerinden oynamaz. Rozetin anlamı (`4 to review`) ipucunda ve ekran okuyucu açıklamasında yazar.
+- Library araması tek yerdedir: başlık çubuğu. Library içinde ikinci arama alanı yoktur.
+
 ### Durumlar
 
 - Dar pencerede navigasyon kısaltılır veya açılır; aktif Project, identity, Jobs ve AI durumu kaybolmaz.
-- Native File menüsü ve görünür Open/Import eylemleri aynı davranışı çağırır. Klasör açma, aday seçme, iş iptali klavyeyle mümkün; kısayollar Paper'da seçilir.
+- Native File menüsü ve görünür Open/Import eylemleri aynı davranışı çağırır. Klasör açma, aday seçme, iş iptali klavyeyle mümkün; kısayollar yukarıdadır.
 - Uygulama ve çekirdek sürümü erişilebilir (03.04 ilk iskelette doğrudan pencere içeriği; final kabukta küçük About/diagnostics satırı yeterli).
 
 **İlgili ticket’lar:** [03.04](../../../specs/mvp-01-single-image-production/03-codex-connection/tickets/04-desktop-walking-skeleton.md) · [21.03](../../../specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)

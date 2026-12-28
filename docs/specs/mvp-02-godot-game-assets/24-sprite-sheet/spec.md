@@ -15,7 +15,7 @@ Düzenlenmiş klibin görünür kareleri tek bir sprite sheet olarak paketlenir.
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 1. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 1. teslim dilimindedir.
 
 Raster paket yalnız görünür kareleri kullanır. Hücre düzeni, sıra ve pivot hizası onaylı klipten okunur.
 
@@ -41,7 +41,6 @@ Sheet hücreleri gizli kare içeren bir yürüyüşün onaylı oynatma sırasıy
 ## Further Notes
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

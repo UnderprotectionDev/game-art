@@ -100,6 +100,22 @@ function referencePlaceholder(
   return empty ? "No approved Revisions yet" : "Choose an approved Revision";
 }
 
+function pickerLabel(edit: boolean, required: boolean | undefined) {
+  if (edit) {
+    return "Choose Source Revision";
+  }
+  return required === true
+    ? "Choose Reference"
+    : "Approved Revision Reference (optional)";
+}
+
+function sourceLabel(edit: boolean, fromProfile: boolean) {
+  if (edit) {
+    return "Source · read-only";
+  }
+  return fromProfile ? "From the Style Profile" : "Approved Revision";
+}
+
 export function ReferenceField({
   records,
   names,
@@ -111,6 +127,8 @@ export function ReferenceField({
   reference,
   edit,
   pinned,
+  required,
+  showPreview = true,
 }: {
   records: Project["generationRecords"];
   names?: StyleProfile["referenceNames"];
@@ -122,6 +140,8 @@ export function ReferenceField({
   reference?: ComposerReference;
   edit: boolean;
   pinned: boolean;
+  required?: boolean;
+  showPreview?: boolean;
 }) {
   const empty = !records.some(
     (record) => record.approvedRevision?.revisionId !== undefined
@@ -135,12 +155,6 @@ export function ReferenceField({
     profileEntry === undefined
       ? undefined
       : referenceOption(profileEntry, names);
-  let sourceLabel = "Approved Revision";
-  if (edit) {
-    sourceLabel = "Source · read-only";
-  } else if (profileRevisionId !== undefined && value === undefined) {
-    sourceLabel = "From the Style Profile";
-  }
   return (
     <section
       className="composer-reference"
@@ -149,62 +163,57 @@ export function ReferenceField({
       {!edit && (
         <div className="composer-section-heading">
           <h3>Reference</h3>
-          <span>one approved Revision</span>
+          {required !== true && <span>one approved Revision</span>}
         </div>
       )}
-      <div
-        className="composer-reference-card"
-        data-selected={reference !== undefined}
-      >
-        {reference && (
-          <>
-            <span className="composer-reference-image">
-              {reference.data !== undefined && (
-                <img src={reference.data} alt="Selected approved Revision" />
+      {reference && showPreview && (
+        <div className="composer-reference-card" data-selected>
+          <span className="composer-reference-image">
+            {reference.data !== undefined && (
+              <img src={reference.data} alt="Selected approved Revision" />
+            )}
+          </span>
+          <div className="composer-reference-info">
+            <strong title={reference.revisionId}>{reference.name}</strong>
+            <span>
+              {sourceLabel(
+                edit,
+                value === undefined && profileRevisionId !== undefined
               )}
+              {reference.detail === undefined ? "" : ` · ${reference.detail}`}
             </span>
-            <div className="composer-reference-info">
-              <strong title={reference.revisionId}>{reference.name}</strong>
-              <span>
-                {sourceLabel}
-                {reference.detail === undefined ? "" : ` · ${reference.detail}`}
-              </span>
-            </div>
-          </>
-        )}
-        {!pinned && (
-          <NativeSelect
-            aria-label={
-              edit
-                ? "Choose Source Revision"
-                : "Approved Revision Reference (optional)"
-            }
-            value={value ?? ""}
-            onChange={(event) => {
-              onSelect(event.target.value || undefined);
-            }}
-            onBlur={onBlur}
-            disabled={disabled || (empty && profileRevisionId === undefined)}
-          >
-            <NativeSelectOption value="">
-              {referencePlaceholder(profileOption, empty)}
-            </NativeSelectOption>
-            {records.flatMap((record) => {
-              const id = record.approvedRevision?.revisionId;
-              const status =
-                record.activeRevision === true ? "Active" : "Previous";
-              return id === undefined
-                ? []
-                : [
-                    <NativeSelectOption key={id} value={id}>
-                      {referenceOption(record, names)}
-                      {edit ? ` · ${status}` : ""}
-                    </NativeSelectOption>,
-                  ];
-            })}
-          </NativeSelect>
-        )}
-      </div>
+          </div>
+        </div>
+      )}
+      {!pinned && (
+        <NativeSelect
+          aria-label={pickerLabel(edit, required)}
+          required={required}
+          value={value ?? ""}
+          onChange={(event) => {
+            onSelect(event.target.value || undefined);
+          }}
+          onBlur={onBlur}
+          disabled={disabled || (empty && profileRevisionId === undefined)}
+        >
+          <NativeSelectOption value="">
+            {referencePlaceholder(profileOption, empty)}
+          </NativeSelectOption>
+          {records.flatMap((record) => {
+            const id = record.approvedRevision?.revisionId;
+            const status =
+              record.activeRevision === true ? "Active" : "Previous";
+            return id === undefined
+              ? []
+              : [
+                  <NativeSelectOption key={id} value={id}>
+                    {referenceOption(record, names)}
+                    {edit ? ` · ${status}` : ""}
+                  </NativeSelectOption>,
+                ];
+          })}
+        </NativeSelect>
+      )}
       {empty && !pinned && profileRevisionId === undefined && (
         <p className="composer-reference-empty">
           Approve a Candidate in Jobs or the Library first.

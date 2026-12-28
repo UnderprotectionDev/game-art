@@ -175,24 +175,38 @@ const AIR: Partial<
     n: 20,
   },
   lane: { colours: ["#ffbe3e", "#ffe9a8"], x: 3, y: -9, w: 1, h: 1, n: 26 },
-  // The lane under each palette it can be painted in.
-  harvest: {
-    colours: ["#e87f2f", "#f7b03e", "#b9323f"],
+  canyon: {
+    colours: ["#d1b72f", "#b4672f", "#a4442d"],
     x: -22,
     y: 20,
     w: 3,
     h: 2,
-    n: 64,
+    n: 56,
   },
-  snowfall: {
-    colours: ["#ffffff", "#ffffff", "#e0ecff"],
-    x: -14,
-    y: 30,
+  cartridge: {
+    colours: ["#fcfcfc", "#f8b800"],
+    x: 0,
+    y: -10,
+    w: 3,
+    h: 3,
+    n: 26,
+  },
+  handheld: {
+    colours: ["#0f380f", "#306230"],
+    x: 10,
+    y: 14,
     w: 2,
     h: 2,
-    n: 130,
+    n: 30,
   },
-  moonlit: { colours: ["#ffe978", "#c9ff8a"], x: 4, y: -5, w: 2, h: 2, n: 80 },
+  console: {
+    colours: ["#ff004d", "#29adff", "#ffec27", "#00e436"],
+    x: 0,
+    y: 34,
+    w: 3,
+    h: 3,
+    n: 60,
+  },
   snow: {
     colours: ["#ffffff", "#ffffff", "#c6d8ea"],
     x: -16,
@@ -252,7 +266,7 @@ export function drawAir(
     const t = (time / 1000) * pace;
     const sway = Math.sin(t * 2 + index) * 8;
     if (
-      (region === "marsh" || region === "cavern" || region === "moonlit") &&
+      (region === "marsh" || region === "cavern") &&
       Math.sin(time / 400 + index * 3) < 0
     ) {
       continue;

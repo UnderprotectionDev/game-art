@@ -300,7 +300,8 @@ describe("package tool glob compatibility", () => {
         resolveVersion(createRequire(builder.resolve("@electron/asar")), "glob")
       ).toBe("14.0.7");
       await asar.createPackage(source, archive);
-      expect(asar.listPackage(archive)).toStrictEqual(["/entry.js"]);
+      const entries = [path.join(path.sep, "entry.js")];
+      expect(asar.listPackage(archive)).toStrictEqual(entries);
       const temp = createRequire(desktop.resolve("temp"));
       const launcher = createRequire(
         createRequire(import.meta.url).resolve("@lhci/cli/package.json")
@@ -317,11 +318,16 @@ describe("package tool glob compatibility", () => {
           ).toBe("14.0.7");
           const scratch = path.join(root, `scratch.${index}`);
           await writeFile(scratch, "temporary");
-          await promisify(cleanup)(path.join(root, `*.${index}`));
+          // Glob patterns use forward slashes even on Windows.
+          const pattern = path
+            .join(root, `*.${index}`)
+            .split(path.sep)
+            .join("/");
+          await promisify(cleanup)(pattern);
           await expect(readFile(scratch)).rejects.toMatchObject({
             code: "ENOENT",
           });
-          expect(asar.listPackage(archive)).toStrictEqual(["/entry.js"]);
+          expect(asar.listPackage(archive)).toStrictEqual(entries);
         })
       );
     } finally {

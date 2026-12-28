@@ -103,7 +103,7 @@ test("a project with damaged records opens, lists them and still edits and expor
         };
       }, marker);
       const reveal = page.getByRole("button", {
-        name: "Show project in Finder",
+        name: /^Show project in (?:Finder|File Explorer)$/u,
         exact: true,
       });
       await expect(reveal).toBeInViewport();
@@ -260,7 +260,7 @@ test("Library summarizes Previous revisions and Imported PNGs in their own searc
       toolbar.getByText(`${previousCount} ${revisionNoun}`, { exact: false })
     ).toBeVisible();
 
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("no-such-asset-00000");
     await expect(
       toolbar.getByText(`0 of ${previousCount} ${revisionNoun}`, {

@@ -13,6 +13,8 @@ import {
 import { FileWarningIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
+import { fileManager } from "../../../file-manager";
+
 const kinds: Record<DamagedRecord["kind"], string> = {
   source: "Source",
   candidate: "Candidate",
@@ -60,23 +62,25 @@ export function DamagedRecordsNotice({
         <FileWarningIcon aria-hidden="true" />
         <AlertTitle>{title}</AlertTitle>
         <AlertDescription>
-          <p>
-            {hidden} hidden and left unchanged in the project folder. Everything
-            else works.
-          </p>
           <Collapsible open={open} onOpenChange={setOpen}>
-            <CollapsibleTrigger
-              render={<Button variant="secondary" size="sm" />}
-            >
-              {open ? "Hide files" : "Show files"}
-            </CollapsibleTrigger>
+            <div className="library-damaged-summary">
+              <p>
+                {hidden} hidden and left unchanged in the project folder. Your
+                other records open as usual.
+              </p>
+              <CollapsibleTrigger
+                render={<Button variant="secondary" size="sm" />}
+              >
+                {open ? "Hide files" : "Show files"}
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent>
               {groups.has("missingImage") && (
                 <p>
-                  Use <strong>Show project in Finder</strong> to locate the
-                  project. Restore the missing PNGs from a backup at the paths
-                  below, then close and reopen the project. Leave the record
-                  files and dependent results in place.
+                  Use <strong>Show project in {fileManager}</strong> to locate
+                  the project. Restore the missing PNGs from a backup at the
+                  paths below, then close and reopen the project. Leave the
+                  record files and dependent results in place.
                 </p>
               )}
               <ul aria-label="Damaged records" className="library-damaged-list">

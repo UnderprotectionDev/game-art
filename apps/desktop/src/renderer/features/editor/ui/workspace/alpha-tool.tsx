@@ -202,7 +202,7 @@ function AlphaFacts({
   input: Candidate;
   alpha: BackgroundInspection;
 }) {
-  const { hd, store, focus } = useEditorEnv();
+  const { hd, store } = useEditorEnv();
   const png = useResultImage(input);
   const stats = usePixelStats(png.data, true);
   const label = useResultLabel(input);
@@ -245,16 +245,17 @@ function AlphaFacts({
               variant="secondary"
               onClick={() => {
                 const edge = stats.data && edgePixel(stats.data);
-                if (edge !== undefined) {
-                  focus.setState(() => ({
-                    x: (edge.x + 0.5) / input.width,
-                    y: (edge.y + 0.5) / input.height,
-                  }));
-                }
                 store.setState((previous) => ({
                   ...previous,
                   compare: "after",
                   zoom: 16,
+                  // Moves the edge pixel to the middle of the canvas.
+                  pan: edge
+                    ? {
+                        x: 0.5 - (edge.x + 0.5) / input.width,
+                        y: 0.5 - (edge.y + 0.5) / input.height,
+                      }
+                    : previous.pan,
                 }));
               }}
             >

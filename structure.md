@@ -22,6 +22,7 @@
 │   │   ├── src/
 │   │   │   ├── main/
 │   │   │   │   ├── ipc/
+│   │   │   │   ├── state/
 │   │   │   │   └── workers/
 │   │   │   ├── preload/
 │   │   │   ├── renderer/

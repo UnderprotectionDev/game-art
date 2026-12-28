@@ -8,8 +8,9 @@ import {
 
 import type { Point } from "./route";
 
-/** CSS pixels per star pixel. */
-const SIZE = 3;
+/** CSS pixels per star pixel, the same as in the drawings behind. */
+const sizeOf = (node: Element) =>
+  Number(getComputedStyle(node).getPropertyValue("--zoom")) || 3;
 /** Stars in one figure; the next click starts another. */
 const FIGURE = 6;
 const NAMES = [
@@ -70,10 +71,15 @@ interface Star {
 /** Stars the visitor hangs in the sky, joined into figures. */
 export function Constellations({
   stage,
+  answer,
 }: {
   stage: RefObject<HTMLDivElement | null>;
+  /** Asked first: true when the click was for somebody else. */
+  answer: (x: number, y: number) => boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const zoom = useRef(3);
+  const answerRef = useRef(answer);
   const figures = useRef<Star[][]>([]);
   const isStill = useStaticMotion();
   const [named, setNamed] = useState<{ name: string; at: Point } | null>(null);
@@ -84,16 +90,18 @@ export function Constellations({
     if (!node || !context) {
       return;
     }
-    const width = Math.ceil(node.clientWidth / SIZE);
-    const height = Math.ceil(node.clientHeight / SIZE);
+    const size = zoom.current;
+    const width = Math.ceil(node.clientWidth / size);
+    const height = Math.ceil(node.clientHeight / size);
     if (node.width !== width || node.height !== height) {
+      zoom.current = sizeOf(node);
       node.width = width;
       node.height = height;
     }
     context.clearRect(0, 0, width, height);
-    const side = innerWidth / SIZE;
+    const side = innerWidth / size;
     const left = (width - side) / 2;
-    const seen = innerHeight / SIZE;
+    const seen = innerHeight / size;
     const top = height - seen;
     const isNarrow = innerWidth < 900;
     const hat = HAT.map(([x, y], index) => ({
@@ -127,6 +135,7 @@ export function Constellations({
   const paintRef = useRef(paint);
   useEffect(() => {
     paintRef.current = paint;
+    answerRef.current = answer;
     if (isStill) {
       paint(0);
     }
@@ -149,12 +158,16 @@ export function Constellations({
       if (!box || isPanel || isDrag || isApart) {
         return;
       }
+      if (answerRef.current(clientX, clientY)) {
+        return;
+      }
+      const size = zoom.current;
       const at: Point = [
-        Math.round((clientX - box.left) / SIZE),
-        Math.round((clientY - box.top) / SIZE),
+        Math.round((clientX - box.left) / size),
+        Math.round((clientY - box.top) / size),
       ];
       // Mountains stand in front of the lower sky.
-      if (at[1] * SIZE > box.height * 0.6) {
+      if (at[1] * size > box.height * 0.6) {
         return;
       }
       const now = performance.now();
@@ -172,8 +185,8 @@ export function Constellations({
         setNamed({
           name: NAMES[(xs[0] ?? 0) % NAMES.length] ?? "",
           at: [
-            ((Math.min(...xs) + Math.max(...xs)) / 2) * SIZE,
-            (Math.max(...ys) + 8) * SIZE,
+            ((Math.min(...xs) + Math.max(...xs)) / 2) * size,
+            (Math.max(...ys) + 8) * size,
           ],
         });
       }

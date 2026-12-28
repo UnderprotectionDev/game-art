@@ -1,0 +1,178 @@
+.godot-target-rail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.godot-target-rail .godot-rail-section[data-list] {
+  gap: 12px;
+}
+
+.godot-target-rail .godot-rail-section > p:not(.godot-path-empty) {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+
+.godot-target-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 24px;
+}
+
+.godot-target-tree > p {
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-label-text);
+}
+
+.godot-target-tree ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.godot-target-tree li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  color: var(--color-workbench-text);
+  border-radius: 6px;
+}
+
+.godot-target-tree li[data-depth="1"] {
+  padding-left: 36px;
+}
+
+.godot-target-tree li[data-depth="2"] {
+  padding-left: 62px;
+}
+
+.godot-target-tree li[data-tone="success"] {
+  color: var(--color-workbench-success);
+}
+
+.godot-target-tree li[data-tone="info"] {
+  color: var(--color-workbench-info);
+}
+
+.godot-target-tree li[data-tone="danger"] {
+  color: var(--color-workbench-danger-soft);
+}
+
+.godot-target-tree li[data-tone="muted"] {
+  color: var(--color-workbench-label-text);
+}
+
+.godot-target-tree
+  li:is([data-tone="success"], [data-tone="danger"], [data-tone="info"]) {
+  background: var(--color-workbench-surface-quiet);
+}
+
+.godot-target-tree li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 14px/18px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.godot-target-tree
+  li:is(
+    [data-depth="0"],
+    [data-tone="success"],
+    [data-tone="danger"],
+    [data-tone="info"]
+  )
+  > span {
+  font-weight: 700;
+}
+
+.godot-target-tree small {
+  font: 13px/18px var(--font-sans);
+}
+
+.godot-target-tree li:not([data-tone]) small {
+  color: var(--color-workbench-muted-text);
+}
+
+.godot-target-tree svg,
+.godot-target-example svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.godot-target-tree li[data-tone="muted"] svg {
+  stroke-dasharray: 3 3;
+}
+
+.godot-target-example {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+}
+
+.godot-target-example > div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(330px, 100%);
+  padding: 18px 20px;
+  color: var(--color-workbench-muted-text);
+  border: 1px dashed var(--color-workbench-border-strong);
+  border-radius: 8px;
+}
+
+.godot-target-example > div span {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: 14px/18px var(--font-mono);
+}
+
+.godot-target-example > div span + span {
+  padding-left: 26px;
+  color: var(--color-workbench-text);
+}
+
+.godot-target-example svg {
+  width: 18px;
+  height: 18px;
+}
+
+.godot-target-example span:first-child svg {
+  width: 22px;
+  height: 22px;
+  color: var(--color-workbench-label-text);
+}
+
+.godot-target-example small {
+  font: 12px/16px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+
+.godot-target-example > strong {
+  font: 600 15px/22px var(--font-sans);
+}
+
+.godot-target-example > p {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+
+.godot-target-example-path {
+  font: 700 14px/20px var(--font-mono);
+  color: var(--color-workbench-info);
+}

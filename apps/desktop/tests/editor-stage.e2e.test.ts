@@ -25,7 +25,7 @@ const toolButton = (page: Page, name: string) =>
   active(page)
     .getByRole("toolbar", { name: "Editor tools" })
     .getByRole("button", { name, exact: true });
-const pane = (page: Page) => active(page).locator(".editor-pane-scroll").last();
+const pane = (page: Page) => active(page).locator(".editor-pane").last();
 const resultId = async (page: Page) =>
   (await editor(page).getAttribute("data-result-id")) ?? "";
 
@@ -77,17 +77,17 @@ async function openBlob({ page, pickPath, projectFolder, root }: Session) {
   await expect(editor(page)).toBeVisible();
 }
 
-test("a zoomed image moves by drag and wheel and keeps its place across tools", async () => {
+test("a zoomed image moves by drag, zooms by wheel and keeps its place across tools", async () => {
   const session = await launchApp();
   const { page } = session;
   try {
     await openBlob(session);
     await toolButton(page, "Inspect").click();
-    await expect(pane(page)).toHaveAttribute("data-overflow", "false");
+    await expect(pane(page)).toHaveAttribute("data-overflows", "false");
     const zoomIn = button(page, "Zoom in");
     await expect(async () => {
       await zoomIn.click();
-      await expect(pane(page)).toHaveAttribute("data-overflow", "true", {
+      await expect(pane(page)).toHaveAttribute("data-overflows", "true", {
         timeout: 500,
       });
     }).toPass();
@@ -122,13 +122,16 @@ test("a zoomed image moves by drag and wheel and keeps its place across tools", 
     await page.mouse.up();
     const [, dragged = 0] = await middle();
     expect(dragged).toBeLessThan(0.5);
-    await page.mouse.wheel(0, 200);
-    await expect
-      .poll(async () => {
-        const [, wheeled = 0] = await middle();
-        return wheeled;
-      })
-      .toBeGreaterThan(dragged);
+    const width = async () => {
+      const image = await active(page)
+        .locator(".editor-image")
+        .last()
+        .boundingBox();
+      return image?.width ?? 0;
+    };
+    const wide = await width();
+    await page.mouse.wheel(0, -200);
+    await expect.poll(width).toBeGreaterThan(wide);
     await session.capture("panned");
 
     const place = await middle();
@@ -138,7 +141,7 @@ test("a zoomed image moves by drag and wheel and keeps its place across tools", 
     ).toHaveAttribute("data-interactive", "true");
     await expect.poll(middle).toEqual(place);
     await button(page, "Fit").click();
-    await expect(pane(page)).toHaveAttribute("data-overflow", "false");
+    await expect(pane(page)).toHaveAttribute("data-overflows", "false");
   } finally {
     await session.close();
   }

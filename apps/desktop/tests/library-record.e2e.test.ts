@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { dirname, normalize, resolve } from "node:path";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { _electron as electron, expect } from "@playwright/test";
@@ -19,6 +19,11 @@ import type { BrowserWindow } from "electron";
 import savedAi from "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.generation.json" with { type: "json" };
 import examples from "../../../packages/contracts/tests/fixtures/library-record.json" with { type: "json" };
 import { closeApp, test } from "./close-app";
+import {
+  allowStartupCheck,
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 const desktop = resolve(import.meta.dirname, "..");
 const fixture = resolve(
@@ -145,7 +150,7 @@ function writeVariantProject(folder: string) {
 
 async function openProject(app: ElectronApplication, folder: string) {
   const page = await app.firstWindow();
-  await page.context().setOffline(true);
+  await goOffline(page, test.info().outputPath("bin"));
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () =>
       await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -180,23 +185,12 @@ test("reopens an approved variant's saved AI Record and verified reference offli
   const bin = test.info().outputPath("bin");
   const marker = test.info().outputPath("provider-called");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = marker;
+
+  const env = offlineCodexEnvironment(bin);
   const dataArg = `--user-data-dir=${data}`;
-  const launch = async () =>
-    await electron.launch(
+  const launch = async () => {
+    allowStartupCheck(bin);
+    return await electron.launch(
       process.env.PACKAGED_SMOKE === "1"
         ? {
             env,
@@ -208,6 +202,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
           }
         : { env, executablePath: electronPath, args: [desktop, dataArg] }
     );
+  };
 
   const first = await launch();
   try {
@@ -222,10 +217,15 @@ test("reopens an approved variant's saved AI Record and verified reference offli
   const reopened = await launch();
   try {
     const page = await openProject(reopened, moved);
+    // A reopened window is fitted to the display, and small CI displays
+    // would otherwise get the narrow layout.
+    await reopened.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
+    });
     const inspector = page.getByRole("complementary", {
       name: "Selected result",
     });
-    const search = page.getByRole("textbox", { name: "Filter library" });
+    const search = page.getByRole("textbox", { name: "Search assets" });
     await search.fill("tiny knight icon");
     const gallery = page.getByRole("region", { name: /^Approved assets/u });
     await expect(gallery.getByRole("button", { name: /^Asset /u })).toHaveCount(
@@ -315,7 +315,7 @@ test("reopens an approved variant's saved AI Record and verified reference offli
       lineage.getByRole("img", { name: "Original Source preview" })
     ).toBeVisible();
     await expect(
-      record.getByText(savedAi.imagePath, { exact: true }).first()
+      record.getByText(normalize(savedAi.imagePath), { exact: true }).first()
     ).toBeVisible();
 
     const accessibility = await new AxeBuilder({ page })

@@ -19,6 +19,10 @@ import {
   backgroundListResultSchema,
   codexDiagnosisSchema,
   approvalResultSchema,
+  clipDocumentResultSchema,
+  clipListResultSchema,
+  nativeOpenedClipResultSchema,
+  nativeSpriteSheetResultSchema,
   paletteLockResultSchema,
   paletteRemapResultSchema,
   paletteRemapListResultSchema,
@@ -42,9 +46,12 @@ import {
   listPalettesResultSchema,
   jobResultSchema,
   jobErrorSchema,
+  nativeClipPreviewSchema,
   catalogNeedsRebuildResultSchema,
   galleryListResultSchema,
   saveAssetTagsResultSchema,
+  renameAssetResultSchema,
+  setAsideResultSchema,
   galleryPreviewMetadataResultSchema,
   galleryPreviewResultSchema,
   libraryRecordResultSchema,
@@ -53,6 +60,13 @@ import {
   discardResultSchema,
   restoreResultSchema,
   exportDimensionsResultSchema,
+  godotTargetResultSchema,
+  godotTargetInspectionResultSchema,
+  godotClipResultSchema,
+  godotClipDeliveryResultSchema,
+  godotDeliveryPathResultSchema,
+  godotDeliveryPlanResultSchema,
+  godotDeliveryResultSchema,
   writePngResultSchema,
   preparePngResultSchema,
   exportHistoryResultSchema,
@@ -81,7 +95,13 @@ import type {
   AlphaThresholdInput,
   AlphaThresholdWriteInput,
   StartJob,
+  ClipPreviewInput,
+  ClipReviewEditInput,
   ApprovalInput,
+  ApproveClipInput,
+  EditClipInput,
+  OpenClipInput,
+  SpriteSheetInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -102,12 +122,21 @@ import type {
   GalleryPreviewInput,
   LibraryRecordInput,
   SaveAssetTagsInput,
+  RenameAssetInput,
+  SaveSetAsideInput,
   ImportedSourceInput,
   BackgroundInspectionInput,
   InspectPngResult,
   ExportReceiptInput,
   ListExportsInput,
   ReopenWrittenPngResult,
+  DeliverToGodotInput,
+  GodotClipInput,
+  GodotDeliveryInput,
+  InspectGodotTargetInput,
+  RecordGodotCheckInput,
+  SaveGodotTargetInput,
+  StartGodotClipInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -156,6 +185,104 @@ function jobPreview(result: unknown) {
     throw new TypeError("Missing native job preview image");
   }
   return { Ok: png };
+}
+
+function decodeClipPreview(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip preview result");
+  }
+  const metadata: unknown = decode(Reflect.get(result, "metadata"));
+  if (typeof metadata !== "object" || metadata === null) {
+    throw new TypeError("Invalid clip preview metadata");
+  }
+  if ("Err" in metadata) {
+    return { Err: jobErrorSchema.parse(metadata.Err) };
+  }
+  if (!("Ok" in metadata)) {
+    throw new TypeError("Missing clip preview");
+  }
+  const clip = nativeClipPreviewSchema.parse(metadata.Ok);
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs)) {
+    throw new TypeError("Invalid clip preview buffers");
+  }
+  let index = 0;
+  const nextPng = () => {
+    const png = pngDataUrl(pngs[index]);
+    index += 1;
+    if (png === null) {
+      throw new TypeError("Missing clip preview buffer");
+    }
+    return png;
+  };
+  const sheet = nextPng();
+  const pose = (frame: (typeof clip.poses)[number]) =>
+    frame && { ...frame, png: nextPng() };
+  return {
+    Ok: {
+      ...clip,
+      sheet,
+      poses: clip.poses.map(pose),
+      replacement: clip.replacement && {
+        ...clip.replacement,
+        generated: { ...clip.replacement.generated, png: nextPng() },
+        headCore: clip.replacement.headCore && {
+          full:
+            clip.replacement.headCore.full &&
+            pose(clip.replacement.headCore.full),
+          scaled:
+            clip.replacement.headCore.scaled &&
+            pose(clip.replacement.headCore.scaled),
+          partial:
+            clip.replacement.headCore.partial &&
+            pose(clip.replacement.headCore.partial),
+        },
+      },
+    },
+  };
+}
+
+function decodeOpenedClip(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip result");
+  }
+  const opened = nativeOpenedClipResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in opened) {
+    return opened;
+  }
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs) || pngs.length !== opened.Ok.pictures.length) {
+    throw new TypeError("Invalid clip pictures");
+  }
+  const pictures = Object.fromEntries(
+    opened.Ok.pictures.map((picture, index) => {
+      const png = pngDataUrl(pngs[index]);
+      if (png === null) {
+        throw new TypeError("Missing clip picture");
+      }
+      return [picture, png];
+    })
+  );
+  return { Ok: { document: opened.Ok.document, pictures } };
+}
+
+function decodeSpriteSheet(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid sprite sheet result");
+  }
+  const sheet = nativeSpriteSheetResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in sheet) {
+    return sheet;
+  }
+  const picture = pngDataUrl(Reflect.get(result, "png"));
+  if (picture === null) {
+    throw new TypeError("Missing sprite sheet PNG");
+  }
+  return { Ok: { ...sheet.Ok, picture } };
 }
 
 const cleanupPreview = (result: unknown) => {
@@ -225,6 +352,9 @@ export const loadCore = (directory: string, appData: string) => {
       "catalogNeedsRebuild",
       "listGallery",
       "saveAssetTags",
+      "renameAsset",
+      "listSetAside",
+      "saveSetAside",
       "galleryPreview",
       "inspectLibraryRecord",
       "coreVersion",
@@ -234,6 +364,13 @@ export const loadCore = (directory: string, appData: string) => {
       "codexEnabled",
       "setCodexEnabled",
       "candidatePreview",
+      "clipPreview",
+      "editClipReview",
+      "listClips",
+      "openClip",
+      "editClip",
+      "approveClip",
+      "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
       "cancelGenerationJob",
@@ -260,6 +397,17 @@ export const loadCore = (directory: string, appData: string) => {
       "getExportReceipt",
       "getExportSaveFolder",
       "checkExportDestination",
+      "getGodotTarget",
+      "saveGodotTarget",
+      "planGodotDelivery",
+      "deliverToGodot",
+      "inspectGodotTarget",
+      "godotClip",
+      "startGodotClip",
+      "advanceGodotClip",
+      "returnGodotClip",
+      "recordGodotCheck",
+      "godotDeliveryPath",
       "applyPaletteLock",
       "previewCleanup",
       "undoCleanup",
@@ -329,6 +477,13 @@ export const loadCore = (directory: string, appData: string) => {
     startGenerationJob,
     retryGenerationSlot,
     candidatePreview,
+    clipPreview,
+    editClipReview,
+    listClips,
+    openClip,
+    editClip,
+    approveClip,
+    spriteSheet,
     referencePreview,
     approvedRevisionPreview,
     cancelGenerationJob,
@@ -354,6 +509,17 @@ export const loadCore = (directory: string, appData: string) => {
     getExportReceipt,
     getExportSaveFolder,
     checkExportDestination,
+    getGodotTarget,
+    saveGodotTarget,
+    planGodotDelivery,
+    deliverToGodot,
+    inspectGodotTarget,
+    godotClip,
+    startGodotClip,
+    advanceGodotClip,
+    returnGodotClip,
+    recordGodotCheck,
+    godotDeliveryPath,
     applyPaletteLock,
     previewCleanup,
     undoCleanup,
@@ -398,6 +564,9 @@ export const loadCore = (directory: string, appData: string) => {
     catalogNeedsRebuild,
     listGallery,
     saveAssetTags,
+    renameAsset,
+    listSetAside,
+    saveSetAside,
     galleryPreview,
     inspectLibraryRecord,
     importedSourcePreview,
@@ -430,6 +599,21 @@ export const loadCore = (directory: string, appData: string) => {
     async saveAssetTags(input: SaveAssetTagsInput) {
       return saveAssetTagsResultSchema.parse(
         decode(await saveAssetTags(JSON.stringify(input)))
+      );
+    },
+    async renameAsset(input: RenameAssetInput) {
+      return renameAssetResultSchema.parse(
+        decode(await renameAsset(JSON.stringify(input)))
+      );
+    },
+    async listSetAside(input: ProjectAssetsInput) {
+      return setAsideResultSchema.parse(
+        decode(await listSetAside(JSON.stringify(input)))
+      );
+    },
+    async saveSetAside(input: SaveSetAsideInput) {
+      return setAsideResultSchema.parse(
+        decode(await saveSetAside(JSON.stringify(input)))
       );
     },
     async inspectLibraryRecord(input: LibraryRecordInput) {
@@ -771,6 +955,62 @@ export const loadCore = (directory: string, appData: string) => {
         )
       );
     },
+    async godotTarget({ projectId }: ProjectAssetsInput) {
+      return godotTargetResultSchema.parse(
+        decode(await getGodotTarget(JSON.stringify({ projectId })))
+      );
+    },
+    async inspectGodotTarget(input: InspectGodotTargetInput, picked?: string) {
+      return godotTargetInspectionResultSchema.parse(
+        decode(await inspectGodotTarget(JSON.stringify(input), picked))
+      );
+    },
+    async saveGodotTarget(input: SaveGodotTargetInput, picked: string) {
+      return godotTargetResultSchema.parse(
+        decode(await saveGodotTarget(JSON.stringify(input), picked))
+      );
+    },
+    async godotClip(input: GodotClipInput) {
+      return godotClipResultSchema.parse(
+        decode(await godotClip(JSON.stringify(input)))
+      );
+    },
+    async startGodotClip(input: StartGodotClipInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await startGodotClip(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotClip(input: GodotDeliveryInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await advanceGodotClip(JSON.stringify(input)))
+      );
+    },
+    async returnGodotClip(input: GodotDeliveryInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await returnGodotClip(JSON.stringify(input)))
+      );
+    },
+    async recordGodotCheck(input: RecordGodotCheckInput) {
+      return godotClipDeliveryResultSchema.parse(
+        decode(await recordGodotCheck(JSON.stringify(input)))
+      );
+    },
+    async godotDeliveryPath(input: GodotDeliveryInput) {
+      const result = godotDeliveryPathResultSchema.parse(
+        decode(await godotDeliveryPath(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
+    },
+    async planGodotDelivery(input: WritePngInput) {
+      return godotDeliveryPlanResultSchema.parse(
+        decode(await planGodotDelivery(JSON.stringify(input)))
+      );
+    },
+    async deliverToGodot(input: DeliverToGodotInput) {
+      return godotDeliveryResultSchema.parse(
+        decode(await deliverToGodot(JSON.stringify(input)))
+      );
+    },
     async writeExportPng(
       input: WritePngInput,
       file: string,
@@ -878,6 +1118,33 @@ export const loadCore = (directory: string, appData: string) => {
       );
       return jobPreview(bytes);
     },
+    async previewClip(input: ClipPreviewInput) {
+      return decodeClipPreview(await clipPreview(JSON.stringify(input)));
+    },
+    async editClipReview(input: ClipReviewEditInput) {
+      return decodeClipPreview(await editClipReview(JSON.stringify(input)));
+    },
+    async listClips(input: ProjectAssetsInput) {
+      return clipListResultSchema.parse(
+        decode(await listClips(JSON.stringify(input)))
+      );
+    },
+    async openClip(input: OpenClipInput) {
+      return decodeOpenedClip(await openClip(JSON.stringify(input)));
+    },
+    async spriteSheet(input: SpriteSheetInput) {
+      return decodeSpriteSheet(await spriteSheet(JSON.stringify(input)));
+    },
+    async editClip(input: EditClipInput) {
+      return clipDocumentResultSchema.parse(
+        decode(await editClip(JSON.stringify(input)))
+      );
+    },
+    async approveClip(input: ApproveClipInput) {
+      return clipDocumentResultSchema.parse(
+        decode(await approveClip(JSON.stringify(input)))
+      );
+    },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);
       return jobPreview(bytes);
@@ -951,7 +1218,11 @@ export const loadCore = (directory: string, appData: string) => {
       return projectCloseResultSchema.parse(decode(await closeProject()));
     },
     async waitForClosedProjects() {
-      await waitForClosedProjects();
+      const drained: unknown = await waitForClosedProjects();
+      if (typeof drained !== "boolean") {
+        throw new TypeError("Invalid project drain result");
+      }
+      return drained;
     },
     async currentProjectIdentity() {
       return projectIdentitySchema

@@ -1,19 +1,17 @@
 use gameartcraft_core::{assets, editing::CleanupInput, editing::SaveCleanupInput};
 
-// Project-backed tests require the Unix directory lock. The shared contract
-// test also runs on Windows because it doesn't open a Project.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use gameartcraft_core::{
     assets::{ApprovalInput, ProjectAssetsInput},
     editing::{self, CleanupPoint},
     projects::Projects,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use image::{Rgba, RgbaImage};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use std::fs;
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn one_drag_is_one_undo_and_approval_preserves_the_input_revision_and_source() {
     let root = tempfile::tempdir().unwrap();
@@ -263,7 +261,7 @@ fn shared_cleanup_contract_roundtrips_requests_metadata_and_errors() {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_immutable() {
     use editing::{AlphaProfile, ApplyBackgroundInput, BackgroundMethod};
@@ -358,7 +356,7 @@ fn cleanup_after_background_keeps_the_prepared_candidate_and_preserved_alpha_imm
     );
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     let root = tempfile::tempdir().unwrap();
@@ -424,7 +422,7 @@ fn sixteen_bit_and_hidden_rgb_are_restored_exactly() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_it() {
     let root = tempfile::tempdir().unwrap();
@@ -534,7 +532,7 @@ fn sized_eraser_removes_a_large_visible_residue_in_one_stroke_and_undo_restores_
     );
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo() {
     let root = tempfile::tempdir().unwrap();
@@ -613,7 +611,7 @@ fn viewport_limited_brush_cannot_erase_hidden_pixels_and_reopens_with_exact_undo
     );
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
     use editing::{ApplyPixelGridInput, GridFit};
@@ -719,4 +717,50 @@ fn saved_cleanup_can_be_cleaned_again_and_pixel_grid_keeps_both_erasures() {
         .len(),
         1
     );
+
+    let cleaned = clean(&projects, approved.revision.result_id, 7);
+    let corrected = editing::apply_pixel_grid(
+        &projects,
+        ApplyPixelGridInput {
+            colors: None,
+            trim: false,
+            project_id: project.id,
+            result_id: cleaned.result_id,
+            target_size: TargetSize {
+                width: 16,
+                height: 16,
+            },
+            manual_grid: None,
+            fit: GridFit::Pad,
+            palette_id: None,
+            alpha_threshold: None,
+            sampling: None,
+            guide_revision_id: None,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let next = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id: project.id,
+            result_id: corrected.result_id,
+            expected_sha256: corrected.sha256,
+            prepared: None,
+            correction_parent: Some(gameartcraft_core::generation::RevisionReference {
+                asset_id: approved.asset_id,
+                revision_id: approved.revision_id,
+                source_id: approved.revision.source_id,
+                sha256: approved.revision.sha256,
+            }),
+            name: None,
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(next.asset_id, approved.asset_id);
+    assert_ne!(next.revision_id, approved.revision_id);
+    projects.close();
+    projects.open(&folder).unwrap();
 }

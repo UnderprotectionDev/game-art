@@ -14,6 +14,7 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
 
 import { closeApp, test } from "./close-app";
+import { unixProviderPath } from "./offline-codex-environment";
 
 const fixture = (account: string) => `#!/bin/sh
 if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
@@ -50,7 +51,7 @@ test("compiled Electron round trip and worker recovery", async () => {
   const selected = resolve(fixtures, "selected-codex");
   writeFileSync(installed, fixture("null"), { mode: 0o755 });
   writeFileSync(selected, fixture('{"type":"apiKey"}'), { mode: 0o755 });
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     packaged
@@ -100,10 +101,14 @@ test("compiled Electron round trip and worker recovery", async () => {
           commands: item.submenu?.items.map((command) => command.role) ?? [],
         }))
       );
+      // File and View are our own menus, so they have no role.
       expect(menu?.map((item) => item.role)).toEqual([
         "appmenu",
+        undefined,
         "editmenu",
+        undefined,
         "windowmenu",
+        "help",
       ]);
       expect(menu?.flatMap((item) => item.commands)).toEqual(
         expect.arrayContaining(["quit", "copy", "paste"])
@@ -272,9 +277,16 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["chooseCodexExecutable", "function"],
       ["chooseExportDestination", "function"],
       ["chooseExportPng", "function"],
+      ["chooseGodotRoot", "function"],
       ["chooseImportPng", "function"],
       ["chooseProjectFolder", "function"],
+      ["dropImportPng", "function"],
+      ["forgetRecentProject", "function"],
+      ["notifyJobFinished", "function"],
+      ["recentProjects", "function"],
+      ["selectProjectFolder", "function"],
       ["showExportInFolder", "function"],
+      ["showGodotDelivery", "function"],
       ["showProjectFolder", "function"],
     ]);
     expect(
@@ -402,7 +414,7 @@ test("development renderer origin connects automatically", async () => {
           : []
       )
     );
-    env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+    env.PATH = unixProviderPath(fixtures, env.PATH);
     env.ELECTRON_RENDERER_URL = `http://127.0.0.1:${address.port}`;
     const desktopApp = await electron.launch({
       env,

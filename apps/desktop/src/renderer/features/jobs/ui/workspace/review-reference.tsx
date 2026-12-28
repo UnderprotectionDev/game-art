@@ -7,6 +7,7 @@ import type { RevisionEntry } from "../../../candidates/ui/import-session";
 import {
   ActualPreview,
   fitScale,
+  fitSourceScale,
   ScaledImage,
   scaleLabel,
   usePreviewBox,
@@ -67,7 +68,7 @@ export function ReferenceCard({
   const size = reference.revisionResult;
   const source = usePreviewBox();
   const scale = Math.min(zoom, fitScale(box, size, dpr));
-  const sourceScale = fitScale(source.box, size, source.dpr);
+  const sourceScale = fitSourceScale(source.box, size, source.dpr);
   const image = useQuery(
     ctx.jobs.referencePreview.queryOptions({
       input: { projectId: ctx.projectId, revisionId },

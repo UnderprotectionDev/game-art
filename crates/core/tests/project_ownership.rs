@@ -1,6 +1,6 @@
 // The integration test binary doubles as an independently launched execution
 // owner. Control files live outside the project and never participate in its lock.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::projects::{Project, ProjectError, Projects};
 use std::{
@@ -140,8 +140,14 @@ fn creation_race(crash: bool) {
     }
     let mut first = Owner::start(&art, root.path().join("first"));
     // A different spelling of the same folder must not create another owner.
-    let alias = root.path().join("alias");
-    std::os::unix::fs::symlink(&art, &alias).unwrap();
+    #[cfg(unix)]
+    let alias = {
+        let alias = root.path().join("alias");
+        std::os::unix::fs::symlink(&art, &alias).unwrap();
+        alias
+    };
+    #[cfg(windows)]
+    let alias = root.path().join("art/../art");
     let mut second = Owner::start(&alias, root.path().join("second"));
     first.command("create");
     second.command("create");
@@ -196,7 +202,10 @@ fn creation_race(crash: bool) {
         fs::read(art.join("record.json")).unwrap(),
         b"{\"existing\":true}"
     );
-    assert_eq!(fs::read_dir(&art).unwrap().count(), 4);
+    assert_eq!(
+        fs::read_dir(&art).unwrap().count(),
+        4 + usize::from(cfg!(windows))
+    );
 }
 
 #[test]

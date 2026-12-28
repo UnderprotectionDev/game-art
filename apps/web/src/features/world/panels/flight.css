@@ -1,0 +1,181 @@
+/* The clip editor: twelve clips, and the twelve drawings of the picked one. */
+#flight .panel {
+  width: min(100%, 1010px);
+  margin-inline: auto;
+}
+.timeline > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 164px;
+  align-items: center;
+  gap: 8px 12px;
+}
+.clip-picker {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  height: auto;
+
+  & [data-slot="toggle-group-item"] {
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    min-width: 0;
+    padding: 2px 0 5px;
+    font-size: 13px;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+}
+/* A window on the drawing at the art's own size. */
+.clip-picture {
+  position: relative;
+  width: 56px;
+  height: 46px;
+  overflow: hidden;
+
+  & canvas {
+    position: absolute;
+    top: -26px;
+    left: -16px;
+    margin: 0 !important;
+  }
+}
+.pace {
+  display: grid;
+  gap: 8px;
+}
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  & .data {
+    flex: none;
+    width: 6ch;
+    white-space: nowrap;
+  }
+}
+.skin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.film {
+  --px: 1px;
+
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  overflow: hidden;
+
+  &[data-length="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  & button {
+    position: relative;
+    height: calc(56 * var(--px) + 20px);
+    border: 1px solid #41457f;
+    border-radius: 3px;
+    background: #24275a;
+    overflow: hidden;
+    cursor: pointer;
+
+    &[data-running="true"] {
+      background: #3a3f86;
+      box-shadow: inset 0 3px #ffd98a;
+    }
+    &[aria-pressed="true"] {
+      border-color: #ffd98a;
+      box-shadow: inset 0 0 0 1px #ffd98a;
+    }
+  }
+  /* The number has a strip of its own, clear of wings and spells. */
+  & code {
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    inset-inline: 0;
+    background: #14163a;
+    color: #d9dcff;
+    font-size: 12px;
+    line-height: 20px;
+    text-align: center;
+  }
+  & [data-running="true"] code {
+    background: #ffd98a;
+    color: #1c1430;
+  }
+  & canvas {
+    position: absolute;
+    top: calc(-18 * var(--px));
+    left: 50%;
+    width: calc(88 * var(--px)) !important;
+    height: calc(80 * var(--px)) !important;
+    margin: 0 !important;
+    translate: -50% 0;
+  }
+  /* An owl on its feet stands at the foot of its cell. */
+  &[data-clip="rest"] canvas {
+    top: calc(-24 * var(--px));
+  }
+  /* Only a hint of the frame before: it must not read as a second owl. */
+  & .ghost {
+    opacity: 0.26;
+  }
+}
+@media (min-width: 1400px) {
+  #flight .panel {
+    width: min(100%, 1300px);
+  }
+  .film {
+    --px: 2px;
+  }
+}
+@media (max-width: 900px) {
+  #flight .panel {
+    width: 100%;
+  }
+  .timeline > header {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .clip-picker {
+    order: -1;
+    grid-column: 1/-1;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+    & [data-slot="toggle-group-item"] {
+      padding: 0 0 3px;
+      font-size: 11px;
+      line-height: 14px;
+    }
+  }
+  .clip-picture {
+    width: 50px;
+    height: 40px;
+
+    & canvas {
+      top: -28px;
+      left: -19px;
+    }
+  }
+  .pace {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+  }
+  .film {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 3px;
+
+    & button {
+      height: 70px;
+    }
+    & code {
+      line-height: 15px;
+    }
+  }
+}

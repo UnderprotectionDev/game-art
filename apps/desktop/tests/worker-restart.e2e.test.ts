@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
-import { closeApp, test } from "./close-app";
+import { closeApp, terminateTestApp, test } from "./close-app";
 import { offlineCodexEnvironment } from "./offline-codex-environment";
 import { crashWorker, trackWorkerForks } from "./worker-fault";
 
@@ -88,7 +88,7 @@ async function withWorkerTracking(
         await closeApp(app);
       } else {
         // Failed assertions can leave a quit confirmation waiting for input.
-        child.kill("SIGKILL");
+        terminateTestApp(child);
       }
     }
   }

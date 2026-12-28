@@ -284,12 +284,36 @@ describe("Library Candidate items", () => {
   });
 
   it("keeps the result the editor last showed as its own card", () => {
-    const { heads } = candidateItems(chain, grid.result.resultId);
+    const { heads } = candidateItems(chain, {
+      shownId: grid.result.resultId,
+    });
     expect(heads.map((item) => item.name)).toStrictEqual([
       "AI Candidate 33333333",
       "01-fener-bekcisi · 64×64 erased",
       "01-fener-bekcisi · 64×64 grid",
     ]);
+  });
+
+  it("marks a set aside result and no longer calls it the import's newest work", () => {
+    const { heads } = candidateItems(chain);
+    const newest = heads.find((item) => item.saved.origin === "local");
+    const id = newest?.candidate.resultId ?? "";
+    const next = candidateItems(chain, { setAside: new Set([id]) });
+    expect(
+      next.heads.filter((item) => item.aside).map((item) => item.name)
+    ).toStrictEqual([newest?.name]);
+    expect(next.imports.map(({ aside }) => aside)).toStrictEqual([false]);
+    const [newer] = next.imports.map((item) => item.work);
+    expect(newer?.kind === "result" && newer.saved.result.resultId).not.toBe(
+      id
+    );
+  });
+
+  it("names AI results after their job", () => {
+    const { heads } = candidateItems(chain, {
+      jobNames: new Map([[aiCandidate.result.sourceId, "Fern 2"]]),
+    });
+    expect(heads.map((item) => item.name)).toContain("Fern 2");
   });
 
   it("shows both results when two edits start from one step", () => {

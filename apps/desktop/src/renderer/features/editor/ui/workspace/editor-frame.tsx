@@ -1,5 +1,6 @@
 import type { Candidate } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
 import {
@@ -7,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@gameartcraft/ui/components/tooltip";
+import { useFormatForDisplay, useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import {
   Toggle as DockToggle,
@@ -18,14 +20,25 @@ import {
   ToolbarSeparator,
 } from "@ui-sdk/react/toolbar";
 import { Fragment, useCallback, useEffect, useId, useRef } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useDockVariant } from "#ux-audit";
 
 import {
+  acceptsShortcuts,
+  ariaShortcut,
+  editorShortcuts,
+  toolShortcuts,
+} from "../../../../shortcuts";
+import {
   ApprovalOnCanvas,
   ApprovalPlacement,
 } from "../../../candidates/ui/approval-placement";
+import { manualGrid } from "../../../image-viewer/store/grid-settings";
+import {
+  scaledSize,
+  usePixelRatio,
+} from "../../../image-viewer/ui/preview-scale";
 import {
   fitScale,
   hasUnsavedWork,
@@ -36,6 +49,7 @@ import {
 } from "../../store/editor-store";
 import type {
   CompareMode,
+  EditorState,
   EditorStep,
   EditorTool,
   StageZoom,
@@ -55,8 +69,14 @@ import type { Tone } from "./inspector-kit";
 import { KeepChoice, KeepQuestion } from "./keep-choice";
 import { StageCanvas } from "./stage-canvas";
 import type { StageImage } from "./stage-canvas";
-import { HistoryButtons, StepsChip, useShowStep } from "./step-history";
-import type { HistoryAction } from "./step-history";
+import { panStyle, useStageViewport } from "./stage-viewport";
+import {
+  HistoryButtons,
+  StepsChip,
+  useHistoryActions,
+  useShowStep,
+} from "./step-history";
+import type { HistoryAction, HistoryActions } from "./step-history";
 import { ArrowIcon, BackIcon, LockIcon, ToolIcon } from "./tool-icons";
 
 export interface StageStatus {
@@ -179,14 +199,11 @@ function SourceChip() {
   );
 }
 
-function inputDetail(kind: string, readOnly: boolean, size: string) {
-  if (kind !== "revision") {
-    return `input · ${size}`;
-  }
-  return readOnly ? `actual · ${size}` : "input · read-only";
+function inputDetail(kind: string, size: string) {
+  return `${kind === "revision" ? "actual" : "input"} · ${size}`;
 }
 
-function InputChip({ readOnly }: { readOnly: boolean }) {
+function InputChip() {
   const { identity, input, store } = useEditorEnv();
   const current = useSelector(store, (state) => state.steps.length === 0);
   const { blocker, show } = useShowStep();
@@ -205,7 +222,7 @@ function InputChip({ readOnly }: { readOnly: boolean }) {
       <ResultThumb result={input} />
       <span>
         <b>{identity.inputLabel}</b>
-        <small>{inputDetail(identity.kind, readOnly, dims(input))}</small>
+        <small>{inputDetail(identity.kind, dims(input))}</small>
       </span>
     </button>
   );
@@ -425,7 +442,10 @@ function identitySubtitle(
   /** The prepared result Candidate once saved steps exist. */
   prepared?: string
 ) {
-  if (readOnly || prepared === undefined) {
+  if (readOnly) {
+    return `${identity.subtitle} · read-only`;
+  }
+  if (prepared === undefined) {
     return identity.subtitle;
   }
   const ready = `Result ${shortId("C", prepared)} saved`;
@@ -433,6 +453,15 @@ function identitySubtitle(
   return identity.kind === "revision"
     ? `${identity.subtitle} · ${ready}`
     : ready;
+}
+
+/** Unsaved work asks before the editor closes. */
+function leaveEditor({ store, onBack }: ReturnType<typeof useEditorEnv>) {
+  if (hasUnsavedWork(store.get())) {
+    store.setState((state) => ({ ...state, leaveRequested: true }));
+  } else {
+    onBack(store.get().steps.at(-1)?.result);
+  }
 }
 
 function IdentityBar({
@@ -449,13 +478,9 @@ function IdentityBar({
   loading: boolean;
 }) {
   const env = useEditorEnv();
-  const { identity, input, store, onBack } = env;
+  const { identity, input, store } = env;
   const handleBack = () => {
-    if (hasUnsavedWork(store.get())) {
-      store.setState((state) => ({ ...state, leaveRequested: true }));
-    } else {
-      onBack(store.get().steps.at(-1)?.result);
-    }
+    leaveEditor(env);
   };
   const staleLeave = useSelector(
     store,
@@ -512,7 +537,7 @@ function IdentityBar({
       <div className="editor-lineage" aria-label="Lineage">
         <SourceChip />
         <ArrowIcon />
-        <InputChip readOnly={readOnly} />
+        <InputChip />
         {draft !== undefined && (
           <>
             <ArrowIcon />
@@ -549,6 +574,21 @@ function IdentityBar({
 
 /** `resized`: Before and After have different sizes, so one zoom level does
  * not suit both. */
+function withCompare(
+  state: EditorState,
+  compare: CompareMode,
+  resized: boolean
+): EditorState {
+  return {
+    ...state,
+    compare,
+    zoom:
+      resized && (state.compare === "before") !== (compare === "before")
+        ? "fit"
+        : state.zoom,
+  };
+}
+
 function CompareToggle({ resized }: { resized: boolean }) {
   const { store } = useEditorEnv();
   const compare = useSelector(store, (state) => state.compare);
@@ -566,14 +606,7 @@ function CompareToggle({ resized }: { resized: boolean }) {
         const [mode] = next;
         const match = options.find(([option]) => option === mode);
         if (match !== undefined) {
-          store.setState((state) => ({
-            ...state,
-            compare: match[0],
-            zoom:
-              resized && (state.compare === "before") !== (mode === "before")
-                ? "fit"
-                : state.zoom,
-          }));
+          store.setState((state) => withCompare(state, match[0], resized));
         }
       }}
     >
@@ -587,10 +620,10 @@ function CompareToggle({ resized }: { resized: boolean }) {
 }
 
 function StatusCapsule({
-  tool,
+  history,
   status,
 }: {
-  tool: EditorTool;
+  history: HistoryActions;
   status: StageStatus;
 }) {
   return (
@@ -601,30 +634,39 @@ function StatusCapsule({
           <b>{status.title}</b>
           <small>{status.detail}</small>
         </span>
-        <HistoryButtons tool={tool} undo={status.undo} redo={status.redo} />
+        <HistoryButtons {...history} />
       </output>
     </div>
   );
 }
 
-function scaleCaption(scale: number | "actual") {
-  if (scale === "actual") {
-    return "1:1";
+function cssScale(scale: number | "actual", dpr: number) {
+  return scale === "actual" ? 1 / dpr : scale;
+}
+
+function scaleCaption(scale: number | "actual", factor: number, dpr: number) {
+  if (factor !== 1) {
+    const input = zoomLabel(cssScale(scale, dpr) * factor, dpr);
+    const output = scale === "actual" ? "1:1" : zoomLabel(scale, dpr);
+    return `Input ${input} · Output ${output}`;
   }
-  return scale < 1 ? `fit ${zoomLabel(scale)}` : zoomLabel(scale);
+  return scale === "actual" ? "1:1" : zoomLabel(scale, dpr);
 }
 
 function ZoomControls({ readout }: { readout: number | "actual" }) {
   const { store } = useEditorEnv();
+  const display = useFormatForDisplay();
   const zoom = useSelector(store, (state) => state.zoom);
   const set = (next: typeof zoom) => {
     store.setState((state) => ({ ...state, zoom: next }));
   };
-  const base = readout === "actual" ? 1 : readout;
+  const dpr = usePixelRatio();
+  const base = cssScale(readout, dpr);
   return (
     <Toolbar aria-label="Zoom" className="editor-zoom">
       <ToolbarButton
         data-zoom="actual"
+        title={`Actual pixels ${display(editorShortcuts.actual)}`}
         aria-pressed={zoom === "actual"}
         onClick={() => {
           set("actual");
@@ -633,6 +675,7 @@ function ZoomControls({ readout }: { readout: number | "actual" }) {
         1:1
       </ToolbarButton>
       <ToolbarButton
+        title={`Fit ${display(editorShortcuts.fit)}`}
         aria-pressed={zoom === "fit"}
         onClick={() => {
           set("fit");
@@ -643,19 +686,21 @@ function ZoomControls({ readout }: { readout: number | "actual" }) {
       <ToolbarSeparator />
       <ToolbarButton
         aria-label="Zoom out"
+        title={`Zoom out ${display(editorShortcuts.zoomOut)}`}
         onClick={() => {
-          set(stepZoom(base, -1));
+          set(stepZoom(base, -1, dpr) * dpr);
         }}
       >
         −
       </ToolbarButton>
       <output aria-label="Zoom level" className="editor-zoom-readout">
-        {zoomLabel(readout)}
+        {zoomLabel(readout, dpr)}
       </output>
       <ToolbarButton
         aria-label="Zoom in"
+        title={`Zoom in ${display(editorShortcuts.zoomIn)}`}
         onClick={() => {
-          set(stepZoom(base, 1));
+          set(stepZoom(base, 1, dpr) * dpr);
         }}
       >
         +
@@ -705,44 +750,84 @@ function useStageSize() {
 function paneScale(
   zoom: StageZoom,
   pane: PaneSize,
-  image: { width: number; height: number },
-  follows?: { width: number; height: number },
-  fitTo?: PaneSize
+  image: { width: number; height: number; smooth?: boolean },
+  dpr: number,
+  {
+    after,
+    split = false,
+    fitTo,
+  }: {
+    after?: { width: number; height: number; smooth?: boolean };
+    split?: boolean;
+    fitTo?: PaneSize;
+  } = {}
 ): number | "actual" {
   if (zoom === "actual") {
     return "actual";
   }
-  if (fitTo !== undefined) {
-    return zoom === "fit" ? fitScale(pane, fitTo) : zoom;
-  }
   if (zoom === "fit") {
-    return fitScale(pane, image);
+    const target =
+      after !== undefined &&
+      after.width === image.width &&
+      after.height === image.height
+        ? after
+        : image;
+    return fitScale(pane, fitTo ?? image, dpr, target.smooth);
   }
-  return follows === undefined
-    ? zoom
-    : (zoom * Math.max(follows.width, follows.height)) /
+  const css = zoom / dpr;
+  return !split || after === undefined || fitTo !== undefined
+    ? css
+    : (css * Math.max(after.width, after.height)) /
         Math.max(image.width, image.height);
+}
+
+/** The image's size at the zoom scale; a Scale preview stands for a larger
+ * image than the one it draws. */
+function stageSize({ width, height, zoomFactor = 1 }: StageImage) {
+  return { width: width * zoomFactor, height: height * zoomFactor };
+}
+
+/** Tools that draw on the image or drag its grid keep the primary button. */
+function isPannable(pane: StagePane) {
+  return (
+    isImage(pane) &&
+    pane.interactive !== true &&
+    (pane.overlay === undefined ||
+      manualGrid(pane.overlay.store.get()) === null)
+  );
 }
 
 function PaneView({
   pane,
   scale,
-  readout,
+  size,
 }: {
   pane: StagePane;
   scale: number | "actual";
-  readout: number | "actual";
+  size: PaneSize;
 }) {
-  const { store, focus } = useEditorEnv();
+  const { store } = useEditorEnv();
+  const pan = useSelector(store, (state) => state.pan);
+  const dpr = usePixelRatio();
+  const shown = cssScale(scale, dpr);
+  const image = isImage(pane) ? stageSize(pane) : undefined;
+  const overflows =
+    image !== undefined &&
+    (image.width * shown > size.width || image.height * shown > size.height);
   const facts = [
     ...pane.caption,
-    ...(isImage(pane) ? [scaleCaption(scale), ...(pane.tail ?? [])] : []),
+    ...(isImage(pane)
+      ? [scaleCaption(scale, pane.zoomFactor ?? 1, dpr), ...(pane.tail ?? [])]
+      : []),
   ];
   return (
     <section
       className="editor-pane"
       aria-label={`${pane.role} image`}
       data-role={pane.role}
+      data-pannable={isPannable(pane)}
+      data-overflows={overflows}
+      style={image && panStyle(pan, image, shown, size)}
     >
       <div className="editor-pane-label">
         <b>{pane.role}</b>
@@ -758,19 +843,7 @@ function PaneView({
         </span>
       </div>
       {isImage(pane) ? (
-        <StageCanvas
-          image={pane}
-          scale={scale}
-          pan={{
-            focus,
-            onZoom: (direction) => {
-              const from = readout === "actual" ? 1 : readout;
-              const zoom = stepZoom(from, direction);
-              store.setState((state) => ({ ...state, zoom }));
-              return zoom !== from;
-            },
-          }}
-        />
+        <StageCanvas image={pane} scale={scale} />
       ) : (
         <p
           className="editor-pane-message"
@@ -821,12 +894,15 @@ function DockTile({
   dimmed?: boolean;
   reason?: string;
 }) {
+  const display = useFormatForDisplay();
+  const inert = disabled === true || dimmed === true;
   const tile = (
     <DockToggle
       value={tool}
+      aria-keyshortcuts={inert ? undefined : ariaShortcut(toolShortcuts[tool])}
       className="editor-tile"
       data-dimmed={dimmed}
-      disabled={disabled === true || dimmed === true}
+      disabled={inert}
       focusableWhenDisabled={disabled === true || dimmed === true}
     >
       <ToolIcon tool={tool} />
@@ -851,35 +927,55 @@ function DockTile({
       )}
     </DockToggle>
   );
-  if (reason === undefined) {
-    return tile;
-  }
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="editor-tile-wrap" />}>
         {tile}
       </TooltipTrigger>
-      <TooltipContent className="editor-tooltip">{reason}</TooltipContent>
+      {reason === undefined ? (
+        <TooltipContent>
+          {label} <Kbd>{display(toolShortcuts[tool])}</Kbd>
+        </TooltipContent>
+      ) : (
+        <TooltipContent className="editor-tooltip">{reason}</TooltipContent>
+      )}
     </Tooltip>
   );
 }
 
-function aiEditReason(revision: boolean, online: boolean, inputLabel: string) {
+function aiEditBlock(
+  revision: boolean,
+  active: boolean,
+  unavailable: string | undefined,
+  inputLabel: string
+) {
   if (!revision) {
-    return `${inputLabel} is a Candidate. Approve it, then edit the Revision.`;
+    return {
+      title: "AI edit works on Revisions",
+      reason: `${inputLabel} is a Candidate. Approve it, then edit the Revision.`,
+    };
   }
-  return online
+  if (!active) {
+    return {
+      title: "AI edit starts from the active Revision",
+      reason: `A newer Revision replaced ${inputLabel}. Open that one to use AI edit.`,
+    };
+  }
+  return unavailable === undefined
     ? undefined
-    : "AI Edit is unavailable offline. Local tools keep working.";
+    : {
+        title: "AI edit needs Codex",
+        reason: `${unavailable} Local tools keep working.`,
+      };
 }
 
 function AiEditTile({
   disabled,
-  reason,
+  block,
   onClick,
 }: {
   disabled: boolean;
-  reason?: string;
+  block?: { title: string; reason: string };
   onClick?: () => void;
 }) {
   const button = (
@@ -899,7 +995,7 @@ function AiEditTile({
       )}
     </ToolbarButton>
   );
-  if (reason === undefined) {
+  if (block === undefined) {
     return button;
   }
   return (
@@ -908,24 +1004,56 @@ function AiEditTile({
         {button}
       </TooltipTrigger>
       <TooltipContent className="editor-tooltip">
-        <b>AI edit works on Revisions</b>
-        <span>{reason}</span>
+        <b>{block.title}</b>
+        <span>{block.reason}</span>
       </TooltipContent>
     </Tooltip>
   );
 }
 
-function ToolDock({ hint }: { hint?: string }) {
-  const { store, hd, hdDelivery, identity, onAiEdit, online } = useEditorEnv();
-  const tool = useSelector(store, (state) => state.tool);
-  const steps = useSelector(store, (state) => state.steps);
+/** The tools this image offers, for the dock and for the keyboard. */
+function useEditorTools() {
+  const { store, hd, hdDelivery, identity } = useEditorEnv();
   const readOnly = useSelector(store, (state) => state.readOnly);
   const revision = identity.kind === "revision";
   const hdRevision = revision && hdDelivery !== undefined;
   const tools = hd ? hdTools : pixelTools;
   const localTools = hdRevision ? [...tools, ["grid", "Grid"] as const] : tools;
   const canVariant = revision && (!hd || hdRevision);
-  const aiReason = aiEditReason(revision, online, identity.inputLabel);
+  const choose = (chosen: string | undefined) => {
+    const match = [...localTools, ["variant", "Variant"] as const].find(
+      ([id]) => id === chosen
+    );
+    if (match === undefined) {
+      return;
+    }
+    store.setState((state) =>
+      selectTool(
+        match[0] === "variant" ? { ...state, readOnly: false } : state,
+        match[0]
+      )
+    );
+  };
+  const available = (id: EditorTool) =>
+    id === "variant"
+      ? canVariant
+      : localTools.some(([tool]) => tool === id) &&
+        (!readOnly || id === "inspect");
+  return { localTools, canVariant, readOnly, revision, choose, available };
+}
+
+function ToolDock({ hint }: { hint?: string }) {
+  const { store, identity, onAiEdit, aiUnavailableReason } = useEditorEnv();
+  const { localTools, canVariant, readOnly, revision, choose } =
+    useEditorTools();
+  const tool = useSelector(store, (state) => state.tool);
+  const steps = useSelector(store, (state) => state.steps);
+  const aiBlock = aiEditBlock(
+    revision,
+    onAiEdit !== undefined,
+    aiUnavailableReason,
+    identity.inputLabel
+  );
   const count = (id: EditorTool) =>
     steps.filter((step) => step.tool === id).length;
   const { rows } = useChecks();
@@ -944,16 +1072,7 @@ function ToolDock({ hint }: { hint?: string }) {
         deselectable={false}
         onValueChange={(next) => {
           const [chosen] = next;
-          const all = [...localTools, ["variant", "Variant"] as const];
-          const match = all.find(([id]) => id === chosen);
-          if (match !== undefined) {
-            store.setState((state) =>
-              selectTool(
-                match[0] === "variant" ? { ...state, readOnly: false } : state,
-                match[0]
-              )
-            );
-          }
+          choose(typeof chosen === "string" ? chosen : undefined);
         }}
       >
         {localTools.map(([id, label]) => (
@@ -984,8 +1103,8 @@ function ToolDock({ hint }: { hint?: string }) {
         />
       </DockGroup>
       <AiEditTile
-        disabled={aiReason !== undefined || onAiEdit === undefined}
-        reason={aiReason}
+        disabled={aiBlock !== undefined}
+        block={aiBlock}
         onClick={onAiEdit}
       />
     </Toolbar>
@@ -1000,9 +1119,13 @@ const mattes = [
 ] as const;
 
 function TrueSize({ image }: { image: TrueSizeImage }) {
+  const dpr = usePixelRatio();
   const { store, hd } = useEditorEnv();
   const matte = useSelector(store, (state) => state.matte);
   const longest = Math.max(image.width, image.height);
+  const previousEdge = image.previous
+    ? Math.max(image.previous.width, image.previous.height) / dpr
+    : 0;
   return (
     <section className="editor-true-size" aria-label="True size">
       <header>
@@ -1036,10 +1159,9 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
               <span className="editor-true-well">
                 <img
                   className="editor-true-crop"
+                  style={scaledSize(image, 1, dpr)}
                   src={image.src}
                   alt="Center crop at 1:1"
-                  width={image.width}
-                  height={image.height}
                 />
               </span>
               <figcaption>1:1 center</figcaption>
@@ -1052,9 +1174,7 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                   data-enlarged={image.enlarged === true || undefined}
                 />
               </span>
-              <figcaption>
-                whole · {Math.round((112 / longest) * 100)}%
-              </figcaption>
+              <figcaption>whole · fit</figcaption>
             </figure>
           </>
         ) : (
@@ -1065,37 +1185,40 @@ function TrueSize({ image }: { image: TrueSizeImage }) {
                   <img
                     src={image.previous.src}
                     alt="Previous result at 1:1"
-                    width={image.previous.width}
-                    height={image.previous.height}
+                    style={scaledSize(image.previous, 1, dpr)}
                   />
                 </span>
-                <figcaption>{image.previous.label} · 1×</figcaption>
+                <figcaption>
+                  {image.previous.label} · 1×
+                  {previousEdge > 128 ? " · center crop" : ""}
+                </figcaption>
               </figure>
             )}
             {/* A 2× copy of a sprite over 64 px would crowd the inspector
                 out of the side column; 1:1 is the true size that matters. */}
-            {(longest <= 64 ? [1, 2] : [1]).map((scale) => (
-              <figure
-                key={scale}
-                data-tall={
-                  (scale > 1 && image.height * scale > 100) || undefined
-                }
-              >
-                <span className="editor-true-well">
-                  <img
-                    src={image.src}
-                    alt={`${scale}× preview`}
-                    width={image.width * scale}
-                    height={image.height * scale}
-                  />
-                </span>
-                <figcaption>
-                  {image.previous
-                    ? `${image.resultLabel ?? "Result"} · ${scale}×`
-                    : `${scale}×`}
-                </figcaption>
-              </figure>
-            ))}
+            {(longest <= 64 && previousEdge <= 64 ? [1, 2] : [1]).map(
+              (scale) => (
+                <figure
+                  key={scale}
+                  data-tall={
+                    (scale > 1 && image.height * scale > 100 * dpr) || undefined
+                  }
+                >
+                  <span className="editor-true-well">
+                    <img
+                      src={image.src}
+                      alt={`${scale}× preview`}
+                      style={scaledSize(image, scale, dpr)}
+                    />
+                  </span>
+                  <figcaption>
+                    {image.previous
+                      ? `${image.resultLabel ?? "Result"} · ${scale}×`
+                      : `${scale}×`}
+                  </figcaption>
+                </figure>
+              )
+            )}
           </>
         )}
       </div>
@@ -1109,27 +1232,27 @@ function CanvasPanes({
   split,
   beforeScale,
   afterScale,
-  readout,
+  size,
 }: {
+  size: PaneSize;
   before: StagePane | undefined;
   after: StagePane;
   split: boolean;
   beforeScale: number | "actual";
   afterScale: number | "actual";
-  readout: number | "actual";
 }) {
   if (before === undefined) {
-    return <PaneView pane={after} scale={afterScale} readout={readout} />;
+    return <PaneView pane={after} scale={afterScale} size={size} />;
   }
   if (split) {
     return (
       <>
-        <PaneView pane={before} scale={beforeScale} readout={readout} />
-        <PaneView pane={after} scale={afterScale} readout={readout} />
+        <PaneView pane={before} scale={beforeScale} size={size} />
+        <PaneView pane={after} scale={afterScale} size={size} />
       </>
     );
   }
-  return <PaneView pane={before} scale={beforeScale} readout={readout} />;
+  return <PaneView pane={before} scale={beforeScale} size={size} />;
 }
 
 /** Tools that cannot start from a damaged image and do not say so themselves. */
@@ -1148,7 +1271,10 @@ function useReadableTool({
   tool,
   status,
   inspector,
-}: Pick<EditorFrameProps, "tool" | "status" | "inspector">) {
+}: Pick<EditorFrameProps, "tool" | "status" | "inspector">): Pick<
+  EditorFrameProps,
+  "status" | "inspector"
+> & { damaged: boolean } {
   const { result } = useEditorCurrent();
   const image = useResultImage(result);
   const resultLabel = useResultLabel(result);
@@ -1174,6 +1300,112 @@ function SideExtras({
       {notice}
       {trueSize !== undefined && <TrueSize image={trueSize} />}
     </>
+  );
+}
+
+const allTools = [...new Set([...pixelTools, ...hdTools].map(([id]) => id))];
+
+function useEditorHotkeys(
+  frame: RefObject<HTMLElement | null>,
+  { undo, redo }: HistoryActions,
+  readout: number | "actual",
+  resized: boolean
+) {
+  const env = useEditorEnv();
+  const { store } = env;
+  const { choose, available } = useEditorTools();
+  const enabled = () => acceptsShortcuts(frame.current);
+  const zoomBy = (direction: 1 | -1) => {
+    store.setState((state) => ({
+      ...state,
+      zoom:
+        stepZoom(
+          cssScale(readout, window.devicePixelRatio),
+          direction,
+          window.devicePixelRatio
+        ) * window.devicePixelRatio,
+    }));
+  };
+  const show = (compare: CompareMode) => {
+    store.setState((state) =>
+      withCompare(state, state.compare === compare ? "after" : compare, resized)
+    );
+  };
+  useHotkeys(
+    [
+      ...allTools.map((id) => ({
+        hotkey: toolShortcuts[id],
+        callback: () => {
+          choose(id);
+        },
+        options: { enabled: () => available(id) && enabled() },
+      })),
+      {
+        hotkey: editorShortcuts.undo,
+        callback: undo.handleClick,
+        options: { enabled: () => !undo.disabled && enabled() },
+      },
+      {
+        hotkey: editorShortcuts.redo,
+        callback: redo.handleClick,
+        options: { enabled: () => !redo.disabled && enabled() },
+      },
+      {
+        hotkey: editorShortcuts.zoomIn,
+        callback: () => {
+          zoomBy(1);
+        },
+      },
+      {
+        hotkey: editorShortcuts.zoomInShifted,
+        callback: () => {
+          zoomBy(1);
+        },
+      },
+      {
+        hotkey: editorShortcuts.zoomOut,
+        callback: () => {
+          zoomBy(-1);
+        },
+      },
+      {
+        hotkey: editorShortcuts.fit,
+        callback: () => {
+          store.setState((state) => ({ ...state, zoom: "fit" }));
+        },
+      },
+      {
+        hotkey: editorShortcuts.actual,
+        callback: () => {
+          store.setState((state) => ({ ...state, zoom: "actual" }));
+        },
+      },
+      {
+        hotkey: editorShortcuts.before,
+        callback: () => {
+          show("before");
+        },
+      },
+      {
+        hotkey: editorShortcuts.split,
+        callback: () => {
+          show("split");
+        },
+      },
+      {
+        hotkey: editorShortcuts.back,
+        callback: () => {
+          leaveEditor(env);
+        },
+      },
+    ],
+    {
+      enabled,
+      ignoreInputs: true,
+      ignoreDefaultPrevented: true,
+      // Every visited tool stays mounted; only the shown one is enabled.
+      conflictBehavior: "allow",
+    }
   );
 }
 
@@ -1208,20 +1440,39 @@ export function EditorFrame({
   const pane = split
     ? { width: Math.floor((size.width - 1) / 2), height: size.height }
     : size;
+  const dpr = usePixelRatio();
   const afterScale = isImage(after)
-    ? paneScale(zoom, pane, after, undefined, fitTo)
+    ? paneScale(zoom, pane, after, dpr, { fitTo })
     : 1;
   const beforeScale = isImage(before)
-    ? paneScale(
-        zoom,
-        pane,
-        before,
-        split && isImage(after) ? after : undefined,
-        fitTo
-      )
+    ? paneScale(zoom, pane, before, dpr, {
+        after: isImage(after) ? after : undefined,
+        split,
+        fitTo,
+      })
     : 1;
   const showBefore = compare === "before" && before !== undefined;
   const readout = showBefore ? beforeScale : afterScale;
+  const frame = useRef<HTMLDivElement>(null);
+  const history = useHistoryActions(status);
+  useEditorHotkeys(frame, history, readout, differentSizes(before, after));
+  const zoomed = showBefore ? before : after;
+  const attach = useStageViewport({
+    image: isImage(zoomed) ? stageSize(zoomed) : undefined,
+    pane,
+    scale: cssScale(readout, dpr),
+  });
+  const stage = useCallback(
+    (element: HTMLElement | null) => {
+      const stopMeasuring = measure(element);
+      const detach = attach(element);
+      return () => {
+        stopMeasuring();
+        detach();
+      };
+    },
+    [measure, attach]
+  );
   const trueSizeImage =
     trueSize ??
     (isImage(after)
@@ -1240,7 +1491,7 @@ export function EditorFrame({
           unapplied: !showBefore && pending !== undefined,
         }}
       >
-        <div className="editor-frame" data-tool={tool}>
+        <div ref={frame} className="editor-frame" data-tool={tool}>
           <IdentityBar
             active={active}
             draft={draft}
@@ -1250,16 +1501,19 @@ export function EditorFrame({
           />
           <div className="editor-viewbar">
             <CompareToggle resized={differentSizes(before, after)} />
-            <StatusCapsule tool={tool} status={status} />
+            <StatusCapsule history={history} status={status} />
             <ZoomControls readout={readout} />
           </div>
           <div className="editor-stage">
             <fieldset
-              ref={measure}
+              ref={stage}
               className="editor-canvas"
               data-split={split}
               data-matte={matte}
               aria-label="Canvas"
+              aria-description="Scroll to zoom, drag or use arrow keys to pan."
+              // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard pan belongs to this focusable canvas viewport.
+              tabIndex={0}
             >
               <CanvasPanes
                 before={split || showBefore ? before : undefined}
@@ -1267,7 +1521,7 @@ export function EditorFrame({
                 split={split}
                 beforeScale={beforeScale}
                 afterScale={afterScale}
-                readout={readout}
+                size={pane}
               />
             </fieldset>
             <ToolDock hint={dockHint} />

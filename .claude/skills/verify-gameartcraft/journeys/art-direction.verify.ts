@@ -635,7 +635,7 @@ test("Alevli applies its art type and locked palette to one fake generation and 
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await s.capture("previous-stage-and-new-hd-draft");
     await expect(page.getByLabel("Draft request")).toContainText(
-      /1 request.*HD.*Source size/u
+      /HD.*Source size/u
     );
     await expect(
       page.getByRole("region", { name: "Generation Jobs" })

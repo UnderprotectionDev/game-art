@@ -7,7 +7,7 @@ import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Layers, Layers2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FocusEvent } from "react";
 
 import {
@@ -15,51 +15,43 @@ import {
   useStaticMotion,
 } from "@/features/product/ui/motion/motion-control";
 
-import { useLook } from "./choices";
-import { owlColours } from "./colour";
-import { loadImage, repaint } from "./images";
+import { descent } from "./engine-state";
 import type { Picture } from "./images";
 import { Lair } from "./lair";
+import { drawDressed, openWardrobe, ROOM } from "./outfits";
+import { feathered, HEIGHT, usePlumage, WIDTH } from "./owl";
+import { FRAMES, PACE, poseOf } from "./owl-clips";
 import { Constellations } from "./stars";
-import { LAYERS, MOODS, Paints, useMoods, Village, Weather } from "./valley";
+import { useVillage } from "./use-village";
+import { LAYERS, Paints, useMoods } from "./valley";
+import { MOODS } from "./village-art";
+
+import "./valley.css";
 
 /** The visitor's own owl, on its way over the valley. */
 function Courier() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const sheet = useRef<Picture | null>(null);
-  const owl = useLook("owl");
-  const feather = useLook("feather");
-  const bag = useLook("bag");
-  const recolour = useMemo(
-    () => owlColours(owl, feather, bag),
-    [owl, feather, bag]
-  );
-  const draw = (frame: number) => {
+  const { owl, feather, outfit } = usePlumage();
+  const draw = (frame: number, clock: number) => {
     const context = canvas.current?.getContext("2d");
     if (!context || !sheet.current) {
       return;
     }
-    context.clearRect(0, 0, 64, 64);
-    const row = owl === 0 ? 8 : owl * 2 + 1;
-    context.drawImage(
-      sheet.current,
-      frame * 64,
-      row * 64,
-      64,
-      64,
-      0,
-      0,
-      64,
-      64
-    );
+    context.clearRect(0, 0, WIDTH, HEIGHT);
+    const cell = { owl, clip: "carry", frame, outfit, clock } as const;
+    drawDressed(context, sheet.current, cell, ROOM.side, ROOM.top);
   };
   useEffect(() => {
     let isActive = true;
     const load = async () => {
-      const image = await loadImage("owls");
+      const [painted] = await Promise.all([
+        feathered(owl, feather),
+        openWardrobe(),
+      ]);
       if (isActive) {
-        sheet.current = repaint(image, recolour);
-        draw(2);
+        sheet.current = painted;
+        draw(poseOf("carry"), 0);
       }
     };
     // oxlint-disable-next-line promise/prefer-await-to-then -- The sky stays empty.
@@ -70,12 +62,14 @@ function Courier() {
   });
   useFrameLoop(
     (time) => {
-      draw(Math.floor(time / 90) % 8);
+      draw(Math.floor(time / PACE.carry) % FRAMES, time);
       return true;
     },
     { target: canvas }
   );
-  return <canvas className="courier" height={64} ref={canvas} width={64} />;
+  return (
+    <canvas className="courier" height={HEIGHT} ref={canvas} width={WIDTH} />
+  );
 }
 
 /** Tabbing in from the shelves lands on the finished view, not mid-fade. */
@@ -89,6 +83,9 @@ function settle({ currentTarget, target }: FocusEvent<HTMLElement>) {
   }
 }
 
+/** CSS pixels the ground moves for a full look to the side, as in the CSS. */
+const GROUND = 300;
+
 /** The last scene is itself a layered picture, open for a look inside. */
 export function Ending() {
   const root = useRef<HTMLElement>(null);
@@ -97,6 +94,10 @@ export function Ending() {
   const [isNear, setIsNear] = useState(false);
   const [isApart, setIsApart] = useState(false);
   const { mood, setMood, shown } = useMoods(isNear);
+  const { back, street, front, open, lean, look, touch } = useVillage(
+    stage,
+    shown.at(-1)
+  );
 
   useGSAP(
     () => {
@@ -134,20 +135,30 @@ export function Ending() {
         ...dusk,
         end: () => ScrollTrigger.maxScroll(window) + 1000,
         toggleClass: { targets: ".world", className: "is-night" },
+        onToggle: ({ isActive }) => {
+          open(isActive);
+        },
       });
       gsap
         .timeline({
           defaults: { ease: "none" },
-          scrollTrigger: { ...dusk, scrub: true },
+          scrollTrigger: {
+            ...dusk,
+            scrub: true,
+            // The way down leads through the clouds of the harbour.
+            onUpdate: ({ progress }) => {
+              descent.share = progress;
+            },
+          },
         })
         // Opacity alone keeps the heading available to screen readers.
         .to("#export > div", { opacity: 0, duration: 0.35 })
-        .to(".nightfall", { opacity: 1, duration: 0.5 }, 0.1)
+        .to(".nightfall", { opacity: 1, duration: 0.3 }, 0.42)
         .fromTo(
           stage.current,
           { opacity: 0 },
-          { opacity: 1, duration: 0.45 },
-          0.3
+          { opacity: 1, duration: 0.3 },
+          0.46
         )
         .to({}, { duration: 0.25 });
       const scene = stage.current;
@@ -169,6 +180,7 @@ export function Ending() {
         ease: "power3.out",
         onUpdate: () => {
           scene.style.setProperty("--drift", state.drift.toFixed(4));
+          lean(state.drift * GROUND);
         },
       });
       // Moving looks around a little; dragging pulls the layers apart.
@@ -183,12 +195,22 @@ export function Ending() {
         from = { x: event.clientX, drift: state.drift };
         scene.dataset.held = "true";
       };
-      const move = ({ clientX, pointerType }: PointerEvent) => {
+      const move = ({
+        clientX,
+        clientY,
+        pointerType,
+        target,
+      }: PointerEvent) => {
         if (from) {
           const next = from.drift - ((clientX - from.x) / innerWidth) * 2.4;
           glide(Math.max(-1, Math.min(1, next)));
         } else if (pointerType === "mouse") {
           glide((clientX / innerWidth - 0.5) * 0.7);
+          const isOpen =
+            scene.dataset.apart !== "true" &&
+            target instanceof Node &&
+            scene.contains(target);
+          scene.toggleAttribute("data-hot", isOpen && look(clientX, clientY));
         }
       };
       const release = () => {
@@ -231,17 +253,23 @@ export function Ending() {
                 {id === "far" ? <p className="wordmark">GameArtCraft</p> : null}
                 {id === "sky" ? (
                   <>
-                    <Constellations stage={stage} />
-                    <i className="comet" />
+                    <Constellations answer={touch} stage={stage} />
+                    <canvas className="feast feast-back" ref={back} />
                     <Courier />
                   </>
                 ) : null}
-                {id === "near" ? <Village moods={shown} /> : null}
+                {id === "near" ? (
+                  <canvas className="feast feast-street" ref={street} />
+                ) : null}
               </div>
               <b>{name}</b>
             </div>
           ))}
-          <Weather mood={shown.at(-1)} />
+          <canvas
+            aria-hidden="true"
+            className="feast feast-front"
+            ref={front}
+          />
           <div className="surface layers">
             <ToggleGroup
               aria-label="Light over the valley"
@@ -274,7 +302,7 @@ export function Ending() {
               <p>
                 {isApart
                   ? "Five drawings make this one picture."
-                  : "Click the sky to hang a star."}
+                  : "Click the sky, a lantern or anyone in the street."}
               </p>
             </div>
           </div>

@@ -13,6 +13,7 @@ Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/
 - A full image limit stays with its account. Another account can generate after **Recheck usage limit** and **Continue generation**.
 - Slots that were never sent wait without an error. One **Continue** sends them all, also when another process already reopened the usage limit.
 - One damaged job row is reported and left unchanged while the other jobs work.
+- A system notification reports a finished or paused job while the user is in another app. Clicking it opens the job. A cancelled job stays silent.
 
 ## How to get to it (user POV)
 
@@ -43,3 +44,5 @@ A slot can show **Drawing…** before fake Codex receives the request. Poll `cod
 Open Jobs after reopening a project. Active lists running jobs, jobs that need a decision, and finished jobs with candidates to review. It also keeps the selected job visible and counts that row. All includes completed and cancelled jobs. Reviewable lists jobs with unapproved candidates. Check that each card opens its own slot.
 
 After cancellation, select **Running** and check why the selected job is outside that filter. Open its preserved Candidate in Editor, switch to Library and return to **Jobs** to resume editing with the same draft. The editor’s **Jobs** breadcrumb returns to job review and asks before leaving an unsaved draft. **Jobs overview** returns to the overview.
+
+Hidden runs never show a real notification, and no user path reaches one, so journeys do not cover it. `apps/desktop/tests/job-notice.e2e.test.ts` records what the window sends and stands in for the click; `apps/desktop/tests/job-finish.test.tsx` covers the focus rule and the wording.

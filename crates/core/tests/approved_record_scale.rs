@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 //! Measures how reads that validate every approved Revision grow with the
 //! Project. Run it by hand in release:
 //! `cargo test --release -p gameartcraft-core --test approved_record_scale -- --ignored --nocapture`

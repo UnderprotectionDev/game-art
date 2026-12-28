@@ -1,12 +1,24 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { app, BrowserWindow, Menu, net, protocol } from "electron";
+import type { AppCommand, OpenedProject } from "@gameartcraft/contracts";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  net,
+  Notification,
+  protocol,
+} from "electron";
 import type { WebContents } from "electron";
 
 import { installConnection } from "./ipc/connection";
 import { createExportDestinationChooser } from "./ipc/export-destination";
+import { createJobNotifier } from "./ipc/job-notice";
 import { installQuitConfirmation } from "./ipc/quit";
+import { installApplicationMenu } from "./menu";
+import { createDesktopState } from "./state/desktop-state";
+import { keepWindowBounds, restoredBounds } from "./state/window-bounds";
 import { createCoreWorker } from "./workers/core-worker";
 
 // The Playwright runner opts into a hidden, non-activating instance. Normal
@@ -53,10 +65,14 @@ function developmentRenderer() {
 }
 
 const start = async () => {
+  const desktopState = createDesktopState(app.getPath("userData"));
+  const savedBounds = desktopState.windowBounds();
+  const forcedScale = app.commandLine.getSwitchValue(
+    "force-device-scale-factor"
+  );
   const window = new BrowserWindow({
     show: !backgroundTest,
-    width: 1440,
-    height: 900,
+    ...restoredBounds(savedBounds),
     minWidth: 760,
     minHeight: 550,
     ...(process.platform === "darwin"
@@ -66,6 +82,13 @@ const start = async () => {
         }
       : {}),
     webPreferences: {
+      // On Windows a hidden renderer can stop producing frames for capture.
+      // Offscreen rendering fixes the device scale at 1, so leave other
+      // requested scales on the native (still hidden) rendering path.
+      offscreen:
+        backgroundTest &&
+        process.platform === "win32" &&
+        (!forcedScale || Number(forcedScale) === 1),
       backgroundThrottling: !backgroundTest,
       devTools: !app.isPackaged,
       preload: path.join(app.getAppPath(), "out/preload/index.cjs"),
@@ -74,6 +97,10 @@ const start = async () => {
       nodeIntegration: false,
     },
   });
+  if (savedBounds?.maximized === true && !backgroundTest) {
+    window.maximize();
+  }
+  keepWindowBounds(window, desktopState);
   const url = app.isPackaged ? packagedRenderer() : developmentRenderer();
   const canWriteClipboard = (
     contents: WebContents | null,
@@ -98,6 +125,11 @@ const start = async () => {
   window.webContents.on("will-navigate", (event) => {
     event.preventDefault();
   });
+  const sendCommand = (command: AppCommand) => {
+    if (!window.isDestroyed() && window.webContents.getURL() === url) {
+      window.webContents.send("app:command", command);
+    }
+  };
   const worker = createCoreWorker();
   const reconnect = installConnection(
     window,
@@ -112,10 +144,50 @@ const start = async () => {
     async (folder) => await worker.selectProjectFolder(folder),
     async (file) => await worker.selectImportPng(file),
     async (file) => await worker.selectExportPng(file),
+    async (folder) => await worker.selectGodotRoot(folder),
     worker.currentFolder,
     createExportDestinationChooser(window, worker),
-    async (input) => await worker.getExportReceipt(input)
+    async (input) => await worker.getExportReceipt(input),
+    async (input) => await worker.getGodotDeliveryPath(input),
+    desktopState,
+    createJobNotifier({
+      focused: () => window.isDestroyed() || window.isFocused(),
+      // Hidden test runs never put a banner on the user's screen.
+      create: ({ title, body }) =>
+        !backgroundTest && Notification.isSupported()
+          ? new Notification({ title, body })
+          : null,
+      open: (job) => {
+        if (window.isDestroyed()) {
+          return;
+        }
+        if (window.isMinimized()) {
+          window.restore();
+        }
+        window.show();
+        window.focus();
+        sendCommand({ type: "job:review", ...job });
+      },
+    })
   );
+  let openProject: OpenedProject | null = null;
+  const updateMenu = () => {
+    installApplicationMenu({
+      project: openProject,
+      recent: desktopState.recentProjects(),
+      send: sendCommand,
+    });
+  };
+  updateMenu();
+  desktopState.onRecentChange(updateMenu);
+  worker.onProjectChange((project) => {
+    openProject = project;
+    if (project === null) {
+      updateMenu();
+    } else {
+      desktopState.remember(project);
+    }
+  });
   const sendCoreStatus = (status: "core:disconnected" | "core:failed") => {
     if (!window.isDestroyed() && window.webContents.getURL() === url) {
       window.webContents.send(status);
@@ -129,6 +201,48 @@ const start = async () => {
   });
   worker.onRestart(reconnect);
   installQuitConfirmation(window, url, worker);
+  // The worker still owns the Project. Ask before retrying a crash loop.
+  let lastRecovery = -Infinity;
+  const recoverRenderer = async () => {
+    const now = performance.now();
+    if (now - lastRecovery < 60_000) {
+      const { response } = await dialog.showMessageBox(window, {
+        type: "error",
+        message: "GameArtCraft stopped responding again.",
+        detail:
+          "Reload the workspace to reconnect to the project. Unsaved edits may have been lost.",
+        buttons: ["Reload workspace", "Quit"],
+        cancelId: 0,
+      });
+      if (response === 1) {
+        app.quit();
+        return;
+      }
+      if (!window.isDestroyed()) {
+        lastRecovery = performance.now();
+        window.webContents.reload();
+      }
+      return;
+    }
+    lastRecovery = now;
+    window.webContents.reload();
+    await dialog.showMessageBox(window, {
+      type: "warning",
+      message: "GameArtCraft reloaded the workspace after a problem.",
+      detail: "Saved work is unchanged. Unsaved edits may have been lost.",
+      buttons: ["OK"],
+    });
+  };
+  window.webContents.on("render-process-gone", (_event, details) => {
+    if (details.reason === "clean-exit" || window.isDestroyed()) {
+      return;
+    }
+    console.error("Renderer exited", {
+      reason: details.reason,
+      exitCode: details.exitCode,
+    });
+    void recoverRenderer();
+  });
   await window.loadURL(url);
 };
 // Await readiness inside an asynchronous function, not at module top level.
@@ -140,15 +254,6 @@ const run = async () => {
       app.setActivationPolicy("accessory");
     }
     await app.whenReady();
-    if (app.isPackaged) {
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          { role: process.platform === "darwin" ? "appMenu" : "fileMenu" },
-          { role: "editMenu" },
-          { role: "windowMenu" },
-        ])
-      );
-    }
     await start();
   } catch (error) {
     console.error("Desktop startup failed", error);

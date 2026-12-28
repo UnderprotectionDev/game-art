@@ -32,12 +32,16 @@ Kanonik viewer tüm Review, Library Detail ve Export'ta kullanılır. Görüntü
 
 Canvas merkezde; öneri Original / Result toggle veya yan yana görünüm, 1:1, Fit, zoom in/out (numeric oran), pan/scroll, checkerboard ve alternatif zemin. 1:1 = görüntü pikseli : çizim yüzeyi pikseli 1:1; Retina/device scale hesaba katılır, CSS zoom etiketiyle geçiştirilmez. Dar pencerede gerekirse scroll; otomatik fit'e kayma yok. Pixel nearest büyütme, HD'de uygun görüntü örneklemesi; görünüm ayarı PNG'yi değiştirmez. Kullanıcı 1:1 ile büyütme arasında geçebilir; yeniden açılan teslim PNG'sinin ölçüsü gerçek decode'dan (32 veya 64), kayıt hedefinden kopyalanmaz. Fiziksel ekran değişimi kabulü 11.01.
 
+Fare tekerleği ve trackpad imlecin altındaki noktaya doğru yakınlaştırır; sürükleme görüntüyü kaydırır, araç çizerken Space veya orta düğme kullanılır. Araçlar tek harfle seçilir (V, G, S, C, A, P, E, R); araç değişince klavye odağı araç çubuğunda kalır.
+
 ### State ve araç sahipliği
 
-- Aday üzerinden yerel düzenleme yeni düzenleme sonucu üretir; onaylı Revision salt okunur. Edit locally / AI Edit / Create variant girişleri yeni aday sonucuna götürür; **Edit locally** etkin Revision'ı araçlar açık olarak açar, yerine yenisi geçmiş Revision salt okunur görüntülenir. Onay önizlemesi Review'dan taşınır; yeni ayar yoksa piksel sonucu aynı.
+- Aday üzerinden yerel düzenleme yeni düzenleme sonucu üretir; onaylı Revision'ın kaydı değişmez. Revision doğrudan düzenlenebilir açılır; başlıkta durumu (Active / Previous Revision) yazar ve ilk düzenleme yeni bir Candidate üretir. Yalnız açıkken yerini yenisi almış Revision `read-only` olur. Edit locally / AI Edit / Create variant girişleri yeni aday sonucuna götürür. Onay önizlemesi Review'dan taşınır; yeni ayar yoksa piksel sonucu aynı.
 - Girdi Candidate/Revision kimliği ve korunmuş Source, hesaplanan geçici önizleme ve son geçerli Candidate sonucu ayrı gösterilir. 14.01 arka plan ayrımı ve 15.01 palet eşitlemesi yeni aday sonucu ister; 14.02 eşik ayarı aynı adayın eşik öncesi girdisinden yeniden hesaplanır, 16.01 açık düzenleme üzerinde Undo çalışır. Her slider değişimi veya silgi hareketi yeni kalıcı Candidate ID üretir diye varsayılmaz.
 - Kalıcı kimliğin ne zaman ayrıldığı (Apply / açık yerel düzenleme oturumu), kayıt sınırı ve Undo kapsamı [Paper’da tasarım sırasında görüşülecek](../../README.md#paperda-tasarım-sırasında-görüşülecek-konular). Apply, otomatik kayıt ve açık düzenleme seçenekleri editör çizilirken değerlendirilir; girdi kimliği, geçici sonuç ve kalıcı sonuç kimliği ayrı kalır. Seçilen kayıt davranışı sonra ilgili spec/ticket'lara işlenir. Yerel önizleme/ara adım yeni AI Job oluşturmaz.
 - Preview hesaplanıyor / ready / stale / invalid / save failed ayrı; eski görüntü yeni ayarın sonucu diye etiketlenmez. Onay, gösterilen güncel geçerli piksel sonucuna ve kesin Candidate kimliğine bağlanır (gerekli kalıcı kayıt tamamlanmadan başarı gösterilmez). Kayıt başarısızsa önceki geçerli kayıt ve aktif Revision değişmez. Form, seçili araç ve zoom geçici UI; gerçek RGBA ve apply/undo core.
+- Grid uygulanmamış ham piksel sanatında Scale ve Eraser görüntüyü göstermeye devam eder, ilk adımı (**Set the pixel grid first** / **Set the size first**) söyler ve **Open Grid** ile doğru araca götürür.
+- Proje paleti yoksa Palette aracındaki **New palette…** Art Direction'da yeni palet açar; kaydedince aynı görüntüye ve araca dönülür.
 - Bozuk kaynak/önizleme hatasında gerçek kimlik, Retry; boş canvas gerçek saydam resim değil. Onay/export başarı göstergesi yok. Worker recovery ve bağlantı ayrımı 10.
 - Editor ana görünümünde Local etiketli araçlar; AI Edit sadece onaylı Revision kaynağıyla [04.2](04-generation-composer.md#042--ai-prompt-edit), bağlantı yokken gerekçeli engel. Import ve mevcut Candidate yerel olarak düzenlenebilir.
 
@@ -51,7 +55,7 @@ Canvas merkezde; öneri Original / Result toggle veya yan yana görünüm, 1:1, 
   - Önizlemesiz seçim onay panelini Inspect üzerinde açar; arkada onaylanan görsel görünür. Panel **Cancel** ile kapanırsa sonraki Keep yeniden sorar.
 - Görsel tuvale gelene kadar Keep kapalıdır ve nedenini söyler.
 - Onay panelindeki **Prepare at …** paneli kapatıp Grid'i o ölçüyle açar.
-- Panele sığmayan görsel kaydırma tekerleği, orta tuş veya (Eraser ve renk seçimi dışında) sürükleme ile gezilir. Ctrl + tekerlek ve kıstırma hareketi imlecin altındaki noktayı sabit tutarak yakınlaştırır. Araç değiştirince ve Split'te aynı bölge görünür. Before ve After farklı ölçüdeyse aynı orantıyla gösterilir.
+- Panele sığmayan görsel tekerlek ve kıstırma ile imlecin altındaki nokta sabit kalarak yakınlaşır; sürükleme, orta tuş, Space veya ok tuşlarıyla gezilir. Araç değiştirince ve Split'te aynı bölge görünür. Before ve After farklı ölçüdeyse aynı orantıyla gösterilir.
 - Değiştirilmiş ama uygulanmamış Grid, Scale veya Alpha ayarıyla editörden çıkarken **Leave without applying?** sorulur. Tek değişiklik açık araçtaysa ve önizlemesi hazırsa **Apply and leave** önce kaydeder. Araç değiştirmek ayarı korur ve sormaz.
 - Apply, kayıtlı sonuç önizlemeyle aynı piksellere sahipse kapalıdır ve nedenini söyler. Çift tıklama tek kayıt üretir.
 - **Image background** seçimi True size ile ana tuvale birlikte uygulanır.
@@ -146,7 +150,7 @@ Cutout ayrık parçaları **After** tuvalinde vurgular ve **RESULT** bölümünd
 **Palette ve remap (ilk iki artboard)**
 
 - Kayıtlı [Palette](03-art-direction.md#031--palette) seçici, swatch'lar ve hex değerleri.
-- Kayıtlı palet yoksa araç bunu söyler ve **Open palettes** ile Art Direction'a götürür.
+- Kayıtlı palet yoksa araç bunu söyler ve **New palette…** ile Art Direction'da yeni palet açar.
 - Palette Lock teknik kısıt; Remap to palette ayrı yerel dönüşüm, yeni aday sonucu. Source ve saydamlık korunur.
 - Before/after, palette dışı renk ve doğrulama. Kilit kapalıyken palet dışı renkler zorlanmaz; HD yalnız açık seçimle.
 
@@ -178,7 +182,7 @@ Cutout ayrık parçaları **After** tuvalinde vurgular ve **RESULT** bölümünd
 
 ### İçerik ve eylemler
 
-Fırça ölçüsü sprite pikseliyle verilir: 64 piksele kadar 1–4, 128 piksele kadar 1, 2, 4 ve 8, daha büyük görselde uzun kenarın 1/256'sından başlayan dört ölçü. Büyütülmüş sprite'ta fırça katsayıyla büyür ve bloklara oturur; silgi hiçbir sprite pikselini bölmez. Hiçbir piksel silmeyen hareket sayılmaz. Silgi araç seçimi, görünür imleç/ölçü (öneri), zoom/pan, Undo son hareket, Redo geri alınan hareket. Bir sürükleme bir geri alınabilir düzenleme; geri alma RGBA'yı geri getirir, Source ve onaylı Revision değişmez. Sonuç açık düzenleme önizlemesinde görünür; kesin Candidate kimliği ve kayıt sınırı 06.1 çizilirken Paper’da belirlenir. Undo yoksa neden disabled, hata sırasında önceki geçerli sonuç korunur. Yerel araçların hepsi offline çalışır; AI eylemi farklı etiket ve gerekçeyle devre dışı. Geniş HD görselde de aynı etkileşim. Katman, fırçayla çizim, timeline veya maskeli AI edit yok.
+Fırça ölçüsü sprite pikseliyle verilir: 64 piksele kadar 1–4, 128 piksele kadar 1, 2, 4 ve 8, daha büyük görselde uzun kenarın 1/256'sından başlayan ölçüler ve ince iş için 1 px. Büyütülmüş sprite'ta fırça katsayıyla büyür ve bloklara oturur; silgi hiçbir sprite pikselini bölmez. Hiçbir piksel silmeyen hareket sayılmaz. Silgi araç seçimi, görünür imleç/ölçü (öneri), zoom/pan, Undo son hareket, Redo geri alınan hareket. Bir sürükleme bir geri alınabilir düzenleme; geri alma RGBA'yı geri getirir, Source ve onaylı Revision değişmez. Sonuç açık düzenleme önizlemesinde görünür; kesin Candidate kimliği ve kayıt sınırı 06.1 çizilirken Paper’da belirlenir. Undo yoksa neden disabled, hata sırasında önceki geçerli sonuç korunur. Yerel araçların hepsi offline çalışır; AI eylemi farklı etiket ve gerekçeyle devre dışı. Geniş HD görselde de aynı etkileşim. Katman, fırçayla çizim, timeline veya maskeli AI edit yok.
 
 ### Durumlar
 

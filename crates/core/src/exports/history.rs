@@ -1,16 +1,18 @@
-use super::staging::{remove_opened, same_open_file, temp_path};
-use super::write_png::{PngExportError, external_destination, external_folder};
+use super::staging::{
+    open_locked_temp, read_prefix, remove_opened, same_open_file, temp_metadata, temp_path,
+};
+use super::write_png::{PngExportError, external_destination, external_folder, read_unchanged};
 use super::{ExportInspection, ExportInspectionError, InspectedPng, InspectedReceipt, WrittenPng};
 use crate::{
     projects::{OwnedProject, Projects},
     storage::project_files::{
-        self, ExportReceiptScan, ExportReceipts, ExportStaging, PublicationIdentity,
+        self, ExportReceiptScan, ExportReceipts, ExportRecord, ExportStaging, PublicationIdentity,
     },
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File, TryLockError},
+    fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
     sync::Arc,
@@ -85,7 +87,7 @@ pub enum ExportHistoryError {
 }
 
 pub struct ExportHistory {
-    project: Arc<OwnedProject>,
+    pub(super) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_export_history(
@@ -139,7 +141,7 @@ pub(super) fn match_inspected_file(
 }
 
 impl ExportHistory {
-    fn access<T>(
+    pub(super) fn access<T>(
         &self,
         read: impl FnOnce(ExportReceiptScan) -> T,
     ) -> Result<T, ExportHistoryError> {
@@ -152,7 +154,8 @@ impl ExportHistory {
             if self.project.cancellation.is_cancelled() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
-            let (_, view) = recover_receipts(&self.project, None)?;
+            let (_, mut view) = recover_receipts(&self.project, None)?;
+            super::godot::name_earlier_deliveries(&self.project, &mut view);
             Ok(read(view))
         };
         let result = run().map_err(|error| {
@@ -228,7 +231,11 @@ impl ExportHistory {
         fallback_folders: &[PathBuf],
     ) -> Result<Option<ExportSaveFolder>, ExportHistoryError> {
         let latest = match self.access(|view| view.receipts) {
-            Ok(records) => records.into_iter().next().map(|record| record.receipt.path),
+            Ok(records) => records
+                .into_iter()
+                .map(|record| record.receipt)
+                .find(|receipt| receipt.res_path.is_none())
+                .map(|receipt| receipt.path),
             Err(ExportHistoryError::HistoryUnavailable) => None,
             Err(error) => return Err(error),
         };
@@ -358,7 +365,7 @@ pub(super) fn recover_receipts(
         let result = if existing.is_some() {
             store.discard(&intent.file)
         } else {
-            match recover_publication(project, &record.receipt, record.identity)
+            match recover_publication(project, record, &view.receipts)
                 .unwrap_or(Publication::Unconfirmed)
             {
                 Publication::Confirmed => {
@@ -458,37 +465,6 @@ fn clean_trace_temp(project: &OwnedProject, id: Uuid, trace: &ExportStaging) -> 
     Ok(true)
 }
 
-fn read_prefix(mut file: &File, mut png: &[u8]) -> io::Result<bool> {
-    let mut buffer = [0; 8192];
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            return Ok(true);
-        }
-        let Some(rest) = png.strip_prefix(&buffer[..read]) else {
-            return Ok(false);
-        };
-        png = rest;
-    }
-}
-
-fn temp_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn open_locked_temp(path: &Path, metadata: &fs::Metadata) -> io::Result<Option<File>> {
-    let file = File::open(path)?;
-    match file.try_lock() {
-        Ok(()) if same_open_file(metadata, &file.metadata()?) => Ok(Some(file)),
-        Ok(()) | Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
-}
-
 fn sync_parent(path: &Path) -> io::Result<()> {
     project_files::sync_directory(path.parent().ok_or(io::ErrorKind::InvalidData)?)
 }
@@ -501,11 +477,13 @@ enum Publication {
 
 fn recover_publication(
     project: &OwnedProject,
-    receipt: &WrittenPng,
-    identity: Option<PublicationIdentity>,
+    record: &ExportRecord,
+    committed: &[ExportRecord],
 ) -> io::Result<Publication> {
     use Publication::{Confirmed, Disproved, Unconfirmed};
 
+    let receipt = &record.receipt;
+    let identity = record.identity;
     let path = &receipt.path;
     if !path.parent().is_some_and(Path::is_dir) {
         return Ok(Unconfirmed);
@@ -515,6 +493,9 @@ fn recover_publication(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Disproved),
         Err(error) => return Err(error),
     };
+    if metadata.is_file() && identity.is_none() && receipt.res_path.is_some() {
+        return Ok(recover_godot_delivery(project, record, committed));
+    }
     let check = |metadata: &fs::Metadata| {
         if !metadata.is_file() {
             return Some(Disproved);
@@ -549,4 +530,87 @@ fn recover_publication(
         return Ok(Unconfirmed);
     }
     Ok(check(&fs::symlink_metadata(path)?).unwrap_or(Confirmed))
+}
+
+/// Windows records no file identity, so only the bytes can settle whether an
+/// interrupted delivery reached its path. Anything else stays unconfirmed.
+fn recover_godot_delivery(
+    project: &OwnedProject,
+    record: &ExportRecord,
+    committed: &[ExportRecord],
+) -> Publication {
+    let receipt = &record.receipt;
+    let path = &receipt.path;
+    let hash = |path: &Path| {
+        let metadata = fs::symlink_metadata(path).ok()?;
+        let (_, bytes) = read_unchanged(path, &metadata)?;
+        Some(project_files::png_hash(&bytes))
+    };
+    let found = hash(path).filter(|_| {
+        external_destination(path, &project.project.folder).is_ok_and(|external| external == *path)
+    });
+    let Some(found) = found else {
+        return Publication::Unconfirmed;
+    };
+    let mut earlier = committed
+        .iter()
+        .filter(|earlier| earlier.receipt.revision.sha256 == found);
+    let delivered_before = earlier.clone().any(|earlier| earlier.receipt.path == *path);
+    let same_asset =
+        |earlier: &ExportRecord| earlier.receipt.revision.asset_id == receipt.revision.asset_id;
+    let intended = &receipt.revision.sha256;
+    let staged = path
+        .parent()
+        .map(|parent| temp_path(parent, receipt.export_id));
+    // Replacing a delivery renames the staged file away.
+    let still_staged = || {
+        staged
+            .as_deref()
+            .and_then(hash)
+            .is_some_and(|staged| staged == *intended)
+    };
+    if found == *intended {
+        // A moved Godot project can bring these bytes along from its old path.
+        let mut chosen_roots = None;
+        let may_have_moved = record.replaces_export_id.is_some()
+            && earlier.any(|earlier| {
+                same_asset(earlier)
+                    && (earlier.receipt.res_path == receipt.res_path
+                        || super::godot::earlier_res_path(
+                            project,
+                            &earlier.receipt,
+                            &mut chosen_roots,
+                        ) == receipt.res_path)
+            });
+        if !delivered_before && !may_have_moved {
+            return Publication::Confirmed;
+        }
+        // The path did not hold these bytes when the delivery started, so the
+        // staged file tells whether it is the delivery that brought them.
+        let replaced_other_bytes = record.replaces_export_id.is_none_or(|replaced| {
+            committed.iter().any(|earlier| {
+                earlier.receipt.export_id == replaced
+                    && earlier.receipt.revision.sha256 != *intended
+            })
+        });
+        let staged_gone = staged.as_deref().is_some_and(|staged| {
+            fs::symlink_metadata(staged).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+        });
+        return if replaced_other_bytes && staged_gone {
+            Publication::Confirmed
+        } else if replaced_other_bytes && record.replaces_export_id.is_some() && still_staged() {
+            Publication::Disproved
+        } else {
+            Publication::Unconfirmed
+        };
+    }
+    let still_replaceable = delivered_before
+        || earlier.any(|earlier| {
+            same_asset(earlier) && record.replaces_export_id == Some(earlier.receipt.export_id)
+        });
+    if still_replaceable && still_staged() {
+        Publication::Disproved
+    } else {
+        Publication::Unconfirmed
+    }
 }

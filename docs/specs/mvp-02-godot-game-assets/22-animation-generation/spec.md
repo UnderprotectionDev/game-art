@@ -15,7 +15,7 @@ Kullanıcı hazır hareketi seçer veya kendi hareketini tarif ederek onaylı ka
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 1. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 1. teslim dilimindedir.
 
 İlk MVP 2 diliminde klip üretimi, düzenlenmiş oynatma ve hizalama, sprite sheet ve gerçek Godot 4 oynatma birlikte uçtan uca değerlendirilecektir.
 
@@ -61,7 +61,6 @@ Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri 
 ## Further Notes
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

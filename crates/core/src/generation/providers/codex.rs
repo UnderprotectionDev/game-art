@@ -193,6 +193,13 @@ fn discover(selected: Option<&Path>) -> Option<PathBuf> {
 // and Electron-specific environment flags. Codex owns its own persisted auth.
 fn command(path: &Path) -> Command {
     let mut cmd = Command::new(path);
+    #[cfg(windows)]
+    {
+        // Electron has no parent console. Keep both version checks and the
+        // stdio app-server from allocating a terminal on each attempt.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd.env_clear().kill_on_drop(true).stderr(Stdio::null());
     for name in [
         "HOME",

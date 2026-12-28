@@ -1,14 +1,21 @@
 import { randomUUID } from "node:crypto";
 
-import { exportDialogRequestSchema } from "@gameartcraft/contracts";
+import {
+  exportDialogRequestSchema,
+  godotDeliveryPathRequestSchema,
+} from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
   ImportResult,
+  OpenedProject,
+  ProjectResult,
+  ProjectChange,
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { createExportSelection } from "./export-selection";
-import { createRouter } from "./ipc/router";
+import { createGodotTarget } from "./godot-target";
+import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
 
 const [appVersion, directory, appData] = process.argv.slice(-3);
@@ -21,7 +28,7 @@ let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
 // Each action owns a separate single-use selection. Closing a project or
 // choosing again invalidates any in-flight lookup of the previous project.
-function createPngSelection() {
+function createPathSelection() {
   let selected:
     | {
         file: string;
@@ -99,6 +106,7 @@ function createPngSelection() {
         current.busy = false;
       }
     },
+    current: () => selected,
     consume() {
       const value = selected;
       clear();
@@ -121,8 +129,25 @@ function createPngSelection() {
     },
   };
 }
-const importSelection = createPngSelection();
-const exportSelection = createPngSelection();
+
+/** Main lists recent folders and enables menu items from this. */
+function reportProject(project: OpenedProject | null) {
+  const message: ProjectChange = {
+    type: "project:changed",
+    project: project && { name: project.name, folder: project.folder },
+  };
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Electron's parentPort takes only a message.
+  process.parentPort.postMessage(message);
+}
+function reportOpened(result: ProjectResult) {
+  if ("Ok" in result) {
+    reportProject(result.Ok);
+  }
+  return result;
+}
+const importSelection = createPathSelection();
+const exportSelection = createPathSelection();
+const godotSelection = createPathSelection();
 const destinationSelection = createExportSelection(
   async (projectId) => {
     const project = await core.currentProjectIdentity();
@@ -162,22 +187,28 @@ const handler = new RPCHandler(
       create: async (name) =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
-          : await core.createProject(selectedProjectFolder, name),
+          : reportOpened(await core.createProject(selectedProjectFolder, name)),
       current: async () => await core.currentProject(),
       open: async () =>
         shuttingDown || selectedProjectFolder === undefined
           ? { Err: "FOLDER_REQUIRED" }
-          : await core.openProject(selectedProjectFolder),
+          : reportOpened(await core.openProject(selectedProjectFolder)),
       close: async () => {
         importSelection.clear();
         exportSelection.clear();
+        godotSelection.clear();
         destinationSelection.clear();
         selectedProjectFolder = undefined;
         try {
-          return await core.closeProject();
+          const result = await core.closeProject();
+          if (projectWasClosed(result)) {
+            reportProject(null);
+          }
+          return result;
         } finally {
           importSelection.clear();
           exportSelection.clear();
+          godotSelection.clear();
           destinationSelection.clear();
         }
       },
@@ -200,6 +231,8 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.continueAfterLimit(projectId),
       preview: async (input) => await core.previewCandidate(input),
+      clipPreview: async (input) => await core.previewClip(input),
+      editClipReview: async (input) => await core.editClipReview(input),
       referencePreview: async (input) => await core.previewReference(input),
       list: async (projectId) => await core.listJobs(projectId),
       journal: async (projectId) => await core.journalStatus(projectId),
@@ -406,14 +439,83 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.openWrittenPng(input);
       },
+      async godotTarget(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotTarget(input);
+      },
+      ...createGodotTarget(godotSelection, core, () => shuttingDown),
+      async godotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotClip(input);
+      },
+      async startGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.startGodotClip(input);
+      },
+      async advanceGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.advanceGodotClip(input);
+      },
+      async returnGodotClip(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.returnGodotClip(input);
+      },
+      async recordGodotCheck(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.recordGodotCheck(input);
+      },
+      async planGodotDelivery(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.planGodotDelivery(input);
+      },
+      async deliverToGodot(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.deliverToGodot(input);
+      },
     },
     {
       catalogNeedsRebuild: async (input) =>
         await core.catalogNeedsRebuild(input),
       list: async (input) => await core.listGallery(input),
-      saveAssetTags: async (input) => await core.saveAssetTags(input),
+      saveAssetTags: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveAssetTags(input),
       preview: async (input) => await core.galleryPreview(input),
       record: async (input) => await core.inspectLibraryRecord(input),
+    },
+    {
+      renameAsset: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.renameAsset(input),
+      setAside: async (input) => await core.listSetAside(input),
+      saveSetAside: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveSetAside(input),
+    },
+    {
+      list: async (input) => await core.listClips(input),
+      open: async (input) => await core.openClip(input),
+      edit: async (input) =>
+        shuttingDown ? { Err: "PROJECT_REQUIRED" } : await core.editClip(input),
+      approve: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveClip(input),
+      spriteSheet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.spriteSheet(input),
     }
   )
 );
@@ -438,12 +540,21 @@ process.parentPort.on("message", (event) => {
     shuttingDown = true;
     importSelection.clear();
     exportSelection.clear();
+    godotSelection.clear();
     destinationSelection.clear();
     const [reply] = event.ports;
     void (async () => {
       try {
         const result = await core.closeProject();
-        await core.waitForClosedProjects().catch(() => null);
+        try {
+          if (!(await core.waitForClosedProjects())) {
+            console.warn("Project lease drain timed out during shutdown");
+          }
+        } catch (error) {
+          console.warn("Project lease drain failed during shutdown", {
+            name: error instanceof Error ? error.name : "Unknown",
+          });
+        }
         reply?.postMessage(result, []);
       } catch {
         reply?.postMessage({ Err: "WORKER_SHUTDOWN_UNCONFIRMED" }, []);
@@ -500,11 +611,32 @@ process.parentPort.on("message", (event) => {
     })();
     return;
   }
-  const importFile = selection(message, "import:select", "file");
-  const exportFile = selection(message, "export:select", "file");
-  const selectedFile = importFile ?? exportFile;
-  if (selectedFile !== null) {
-    const slot = importFile === null ? exportSelection : importSelection;
+  const shownDelivery = godotDeliveryPathRequestSchema.safeParse(message);
+  if (shownDelivery.success) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const path = await core.godotDeliveryPath(shownDelivery.data.input);
+        reply?.postMessage(path, []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const picked = (
+    [
+      ["import:select", importSelection],
+      ["export:select", exportSelection],
+      ["godot:select", godotSelection],
+    ] as const
+  )
+    .map(([type, slot]) => ({ slot, file: selection(message, type, "file") }))
+    .find(({ file }) => file !== null);
+  if (picked !== undefined && picked.file !== null) {
+    const { slot, file: selectedFile } = picked;
     const [reply] = event.ports;
     void (async () => {
       try {

@@ -15,7 +15,7 @@ Kullanıcı platformer tileset’i veya seamless doku üretir; tekrar eden yerle
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 2. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 2. teslim dilimindedir.
 
 ### Generate Tilesets and Seamless Textures
 
@@ -61,7 +61,6 @@ Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri 
 Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [26.02 Verify the Animation Delivery Slice](../26-godot-clip/tickets/02-verify-the-animation-delivery-slice.md)
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

@@ -9,7 +9,9 @@
 **Status:** completed
 
 - [x] Paketlenmiş (imzasız) uygulama açıldığında pencerede çekirdekten oRPC ile dönen uygulama ve çekirdek sürümü görünür.
-- [x] Native eklenti ASAR arşivi dışından yüklenir. Preload ürün komutları için yalnız portu aktarır. Main’in sahip olduğu yedi dar sistem işlevini açar (`chooseCodexExecutable`, `chooseProjectFolder`, `showProjectFolder`, `chooseImportPng`, `chooseExportPng`, `chooseExportDestination`, `showExportInFolder`). Genel IPC veya Node erişimi yoktur. [Duman testi](../../../../../apps/desktop/tests/smoke.e2e.test.ts) tam listeyi doğrular.
+- [x] Native eklenti ASAR arşivi dışından yüklenir. Preload ürün komutları için yalnız portu aktarır. Main’in sahip olduğu dar sistem işlevlerini açar. Genel IPC veya Node erişimi yoktur. [Duman testi](../../../../../apps/desktop/tests/smoke.e2e.test.ts) tam listeyi doğrular.
+
+  Güncel MVP 1 yüzeyinde Codex seçimi (`chooseCodexExecutable`), proje klasörleri (`chooseProjectFolder`, `selectProjectFolder`, `showProjectFolder`, `recentProjects`, `forgetRecentProject`), PNG alma ve teslim (`chooseImportPng`, `dropImportPng`, `chooseExportPng`, `chooseExportDestination`, `showExportInFolder`) ve iş bildirimi (`notifyJobFinished`) bulunur.
 - [x] İşçi süreci zorla sonlandırıldığında ana süreç işçiyi yeniden başlatır ve sonraki sürüm isteği başarılı döner.
 - [x] `verify` komutu dosya değiştirmeden biçim, lint, tip ve hızlı test sonuçlarını bildirir; biçimi bozuk bir dosyada başarısız olur.
 - [x] Ana CI her PR’da frozen lockfile kurulumu, TypeScript ve Rust kalite kontrolleri ile testleri çalıştırır. Paket duman testi native bağımlılık, Electron, paketleme veya süreç köprüsü değiştiğinde ve yayın öncesinde çalışır. Zorunlu bir kontrol başarısızsa birleşim kontrolü de başarısız olur.

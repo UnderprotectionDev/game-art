@@ -199,7 +199,7 @@ function CandidateInspector() {
 
 function RevisionInspector() {
   const env = useEditorEnv();
-  const { store, identity, input, onAiEdit, online, hd } = env;
+  const { store, identity, input, onAiEdit, aiUnavailableReason, hd } = env;
   const { size } = useSourceImage(input);
   const target = useTargetSize();
   // inputLabel is "A-01 / R1"; the title leads with the Asset name.
@@ -238,7 +238,7 @@ function RevisionInspector() {
       <InspectorActions>
         <ActionButton
           variant="secondary"
-          disabled={hd}
+          disabled={hd && env.hdDelivery === undefined}
           onClick={() => {
             store.setState((state) =>
               selectTool({ ...state, readOnly: false }, "variant")
@@ -249,7 +249,8 @@ function RevisionInspector() {
         </ActionButton>
         <ActionButton
           variant="secondary"
-          disabled={onAiEdit === undefined || !online}
+          disabled={onAiEdit === undefined || aiUnavailableReason !== undefined}
+          title={aiUnavailableReason}
           onClick={onAiEdit}
         >
           AI Edit

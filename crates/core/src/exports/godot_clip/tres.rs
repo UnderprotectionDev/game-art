@@ -1,0 +1,260 @@
+//! Reads the sections and values of a Godot text resource.
+const MAX_DEPTH: usize = 16;
+
+pub(super) enum Value {
+    Number(f64),
+    /// A `String` or a `StringName`.
+    Text(String),
+    Bool(bool),
+    List(Vec<Value>),
+    Map(Vec<(Value, Value)>),
+    /// `Rect2(…)`, `SubResource("…")` and the like.
+    Call(String, Vec<Value>),
+}
+
+pub(super) struct Section {
+    pub(super) kind: String,
+    attributes: Vec<(String, Value)>,
+    pub(super) properties: Vec<(String, Value)>,
+}
+
+impl Section {
+    pub(super) fn attribute(&self, name: &str) -> Option<&Value> {
+        self.attributes
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    }
+}
+
+impl Value {
+    pub(super) fn number(&self) -> Option<f64> {
+        match self {
+            Self::Number(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    pub(super) fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    pub(super) fn list(&self) -> Option<&[Self]> {
+        match self {
+            Self::List(values) => Some(values),
+            _ => None,
+        }
+    }
+
+    pub(super) fn map(&self) -> Option<&[(Self, Self)]> {
+        match self {
+            Self::Map(entries) => Some(entries),
+            _ => None,
+        }
+    }
+
+    /// Godot 4.8 saves a loop as the number 1.
+    pub(super) fn truth(&self) -> Option<bool> {
+        match self {
+            Self::Bool(truth) => Some(*truth),
+            Self::Number(0.0) => Some(false),
+            Self::Number(1.0) => Some(true),
+            _ => None,
+        }
+    }
+
+    fn arguments(&self, function: &str) -> Option<&[Self]> {
+        match self {
+            Self::Call(name, arguments) if name == function => Some(arguments),
+            _ => None,
+        }
+    }
+
+    /// The id inside `SubResource("id")` or `ExtResource("id")`.
+    pub(super) fn reference(&self, function: &str) -> Option<&str> {
+        match self.arguments(function)? {
+            [id] => id.text(),
+            _ => None,
+        }
+    }
+
+    /// Whole numbers only; ours always are.
+    pub(super) fn numbers<const N: usize>(&self, function: &str) -> Option<[i32; N]> {
+        let numbers = self
+            .arguments(function)?
+            .iter()
+            .map(|argument| {
+                let number = argument.number()?;
+                let whole = number.fract() == 0.0 && number.abs() <= f64::from(i32::MAX);
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    reason = "The range was checked and the value is whole"
+                )]
+                whole.then_some(number as i32)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        numbers.try_into().ok()
+    }
+}
+
+pub(super) fn parse(text: &str) -> Option<Vec<Section>> {
+    let mut reader = Reader(text);
+    let mut sections: Vec<Section> = Vec::new();
+    loop {
+        reader.skip();
+        if reader.0.is_empty() {
+            return Some(sections);
+        }
+        if reader.take('[') {
+            sections.push(reader.header()?);
+        } else {
+            let (key, rest) = reader.0.split_once('=')?;
+            reader.0 = rest;
+            let value = reader.value(0)?;
+            let key = key.trim().to_owned();
+            sections.last_mut()?.properties.push((key, value));
+        }
+    }
+}
+
+struct Reader<'a>(&'a str);
+
+impl<'a> Reader<'a> {
+    /// Skips white space and `;` comments.
+    fn skip(&mut self) {
+        loop {
+            self.0 = self.0.trim_start();
+            if !self.0.starts_with(';') {
+                return;
+            }
+            self.0 = self.0.split_once('\n').map_or("", |(_, rest)| rest);
+        }
+    }
+
+    fn take(&mut self, expected: char) -> bool {
+        self.skip();
+        let rest = self.0.strip_prefix(expected);
+        self.0 = rest.unwrap_or(self.0);
+        rest.is_some()
+    }
+
+    fn word(&mut self, part: impl Fn(char) -> bool) -> &'a str {
+        self.skip();
+        let end = self.0.find(|character| !part(character));
+        let (word, rest) = self.0.split_at(end.unwrap_or(self.0.len()));
+        self.0 = rest;
+        word
+    }
+
+    fn name(&mut self) -> Option<&'a str> {
+        let name = self.word(|character| character.is_ascii_alphanumeric() || character == '_');
+        (!name.is_empty()).then_some(name)
+    }
+
+    fn header(&mut self) -> Option<Section> {
+        let kind = self.name()?.to_owned();
+        let mut attributes = Vec::new();
+        while !self.take(']') {
+            let name = self.name()?.to_owned();
+            if !self.take('=') {
+                return None;
+            }
+            attributes.push((name, self.value(0)?));
+        }
+        Some(Section {
+            kind,
+            attributes,
+            properties: Vec::new(),
+        })
+    }
+
+    fn items<T>(
+        &mut self,
+        end: char,
+        mut item: impl FnMut(&mut Self) -> Option<T>,
+    ) -> Option<Vec<T>> {
+        let mut items = Vec::new();
+        while !self.take(end) {
+            items.push(item(self)?);
+            if !self.take(',') && !self.0.starts_with(end) {
+                return None;
+            }
+        }
+        Some(items)
+    }
+
+    fn value(&mut self, depth: usize) -> Option<Value> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        self.skip();
+        match self.0.chars().next()? {
+            '[' => {
+                self.take('[');
+                Some(Value::List(
+                    self.items(']', |reader| reader.value(depth + 1))?,
+                ))
+            }
+            '{' => {
+                self.take('{');
+                let entries = self.items('}', |reader| {
+                    let key = reader.value(depth + 1)?;
+                    if !reader.take(':') {
+                        return None;
+                    }
+                    Some((key, reader.value(depth + 1)?))
+                })?;
+                Some(Value::Map(entries))
+            }
+            '&' => {
+                self.take('&');
+                self.text()
+            }
+            '"' => self.text(),
+            '-' | '+' | '.' | '0'..='9' => {
+                let number = self.word(|character| {
+                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '+')
+                });
+                number.parse().ok().map(Value::Number)
+            }
+            _ => {
+                let name = self.name()?;
+                match name {
+                    "true" => return Some(Value::Bool(true)),
+                    "false" => return Some(Value::Bool(false)),
+                    _ => {}
+                }
+                if !self.take('(') {
+                    return None;
+                }
+                let arguments = self.items(')', |reader| reader.value(depth + 1))?;
+                Some(Value::Call(name.to_owned(), arguments))
+            }
+        }
+    }
+
+    fn text(&mut self) -> Option<Value> {
+        if !self.take('"') {
+            return None;
+        }
+        let mut text = String::new();
+        let mut characters = self.0.char_indices();
+        while let Some((index, character)) = characters.next() {
+            match character {
+                '"' => {
+                    self.0 = &self.0[index + 1..];
+                    return Some(Value::Text(text));
+                }
+                '\\' => match characters.next()?.1 {
+                    escaped @ ('"' | '\\') => text.push(escaped),
+                    _ => return None,
+                },
+                _ => text.push(character),
+            }
+        }
+        None
+    }
+}

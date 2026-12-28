@@ -107,7 +107,9 @@ export async function approve(
 
 export async function selectAsset(page: Page, name: string) {
   await library(page).click();
-  await activate(page.getByRole("button", { name: /^All assets \d+$/u }));
+  // Clicking the active Library tab restores card focus on the next frame. Enter can
+  // land on that card and reopen its detail instead of selecting the shelf.
+  await page.getByRole("button", { name: /^All assets \d+$/u }).click();
   await tile(page, name).press("Space");
   return page
     .getByRole("complementary", { name: "Selected result" })

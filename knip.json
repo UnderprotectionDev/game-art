@@ -24,6 +24,7 @@
         "tests/*.{ts,tsx}"
       ],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
+      "ignoreBinaries": ["icacls.exe", "taskkill.exe", "rustc"],
       "ignoreDependencies": ["electron-updater", "@gameartcraft/native"]
     },
     "apps/web": {

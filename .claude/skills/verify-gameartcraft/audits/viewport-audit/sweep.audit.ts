@@ -388,7 +388,7 @@ const surfaces: [string, Step][] = [
     async (_s, page) => {
       await library(page);
       await page
-        .getByRole("textbox", { name: "Filter library" })
+        .getByRole("textbox", { name: "Search assets" })
         .fill("Büyülü Mantar");
       await page
         .getByRole("button", { name: "Büyülü Mantar Kümesi — Mor Varyant" })

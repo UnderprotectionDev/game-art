@@ -14,6 +14,10 @@ import type { Locator, Page } from "@playwright/test";
 
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
+import {
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel (same fixture as the core seam).
 const potion = Buffer.from(
@@ -74,22 +78,10 @@ test("offline color mapping updates all matches and approves a separate Asset", 
   const providerMarker = resolve(root, "provider-called");
   mkdirSync(folder, { recursive: true });
   mkdirSync(fakeBin);
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    { mode: 0o755 }
-  );
+
   const external = resolve(root, "potion.png");
   writeFileSync(external, potion);
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
-  env.PROVIDER_MARKER = providerMarker;
+  const env = offlineCodexEnvironment(fakeBin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -105,7 +97,7 @@ test("offline color mapping updates all matches and approves a separate Asset", 
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, fakeBin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });

@@ -5,19 +5,22 @@ type Point = readonly [number, number];
 
 /** Rows of `loader.webp` that move: a cell, and where the figure stands. */
 const ROWS = {
-  hover: { v: 0, w: 160, h: 160 },
-  acts: { v: 160, w: 160, h: 160 },
-  flame: { v: 320, w: 102, h: 60 },
-  fighter: { v: 380, w: 100, h: 90 },
-  magic: { v: 470, w: 102, h: 102 },
-  conjurer: { v: 572, w: 100, h: 90 },
+  fly: { u: 0, v: 0, w: 224, h: 208 },
+  acts: { u: 0, v: 208, w: 224, h: 208 },
+  flame: { u: 0, v: 624, w: 208, h: 96 },
+  fighter: { u: 448, v: 416, w: 100, h: 90 },
+  magic: { u: 1048, v: 416, w: 102, h: 102 },
+  conjurer: { u: 448, v: 506, w: 100, h: 90 },
 } as const;
-/** Frames of the dragon that is hit, and of the one that has lost. */
-const ACT = { inhale: 0, breathe: 1, hurt: 2, curl: 3, limp: 4, tumble: 5 };
+const SHEET = 1792;
+/** First frame of each act of the dragon. */
+const ACT = { inhale: 0, breathe: 2, hurt: 4, dazed: 6, burst: 7 };
+/** Milliseconds of one drawing of the wing beat. */
+const WING = 88;
 const POSE = { wind: 0, strike: 1, follow: 2, guard: 3, cheer: 4, hop: 5 };
 /** Open mouth and chest of the dragon, from the middle of its cell. */
-const MOUTH = { x: -58, y: 3 };
-const CHEST = { x: -34, y: 8 };
+const MOUTH = { x: -88, y: 6 };
+const CHEST = { x: -50, y: 22 };
 /** Middle of the feet of the wizard in his cell. */
 const FEET_X = 45;
 /** Light of the staff as it strikes, from the feet. */
@@ -30,14 +33,23 @@ const BEAT = 520;
 const BEATS = 4;
 const FLIGHT = 200;
 const FIRE = BEAT * 1.5;
+/** The last blow: a stop, the light in its scales, and then it breaks up. */
+const STOP = 130;
+const CRACK = 160;
+const BREAK = STOP + CRACK * 3;
+const SCATTER = 1050;
+/** Side of a piece of the broken dragon. */
+const SHARD = 3;
+const COLOURS = ["#8fd14f", "#4fb0ff", "#ffd45e", "#ff8fb4", "#5ee0c8"];
+/** A star the visitor throws. */
+const THROW = 230;
 /** Spells of the arena, and the share of the loading that calls them. */
 const SPELLS = [
-  { at: 0.24, row: 3 },
-  { at: 0.52, row: 2 },
-  { at: 0.82, row: 0 },
+  { at: 0.24, row: 7 },
+  { at: 0.52, row: 6 },
+  { at: 0.8, row: 4 },
 ] as const;
-const SPELL = { size: 144, foot: 112, frames: 12, frame: 52 };
-const GOLD = ["#fffbe0", "#ffe08a", "#ffb23e", "#8ff4e4"];
+const SPELL = { size: 144, foot: 112, frames: 10, frame: 56 };
 
 /** Digits of three by five pixels, row by row. */
 const DIGITS = [
@@ -64,11 +76,13 @@ function cell(
   frame: number,
   [x, y]: Point
 ) {
-  const { v, w, h } = ROWS[row];
+  const { u, v, w, h } = ROWS[row];
+  // A long act goes on in the next row of the sheet.
+  const at = u + frame * w;
   context.drawImage(
     sheet,
-    frame * w,
-    v,
+    at % SHEET,
+    v + Math.floor(at / SHEET) * h,
     w,
     h,
     Math.round(x),
@@ -80,13 +94,13 @@ function cell(
 
 /** It grows, burns, breaks up and smokes. */
 function flameFrame(part: number, time: number) {
-  if (part < 0.24) {
-    return part < 0.12 ? 0 : 1;
+  if (part < 0.2) {
+    return part < 0.1 ? 0 : 1;
   }
-  if (part > 0.82) {
-    return part > 0.92 ? 5 : 4;
+  if (part > 0.84) {
+    return part > 0.93 ? 7 : 6;
   }
-  return 2 + (Math.floor(time / 80) % 2);
+  return 2 + (Math.floor(time / 70) % 4);
 }
 
 function strikePose(within: number) {
@@ -103,6 +117,46 @@ interface Wound {
   y: number;
 }
 
+interface Shard {
+  x: number;
+  y: number;
+  colour: string;
+}
+interface Star {
+  from: Point;
+  to: Point;
+  at: number;
+  hasLanded: boolean;
+}
+
+/** The pieces of the last drawing of the dragon, from the middle of its cell. */
+function shatter(sheet: Picture): Shard[] {
+  const { w, h } = ROWS.acts;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) {
+    return [];
+  }
+  cell(context, sheet, "acts", ACT.burst + 2, [0, 0]);
+  const { data } = context.getImageData(0, 0, w, h);
+  const shards: Shard[] = [];
+  for (let y = 1; y < h; y += SHARD) {
+    for (let x = 1; x < w; x += SHARD) {
+      const at = (y * w + x) * 4;
+      if ((data[at + 3] ?? 0) > 0) {
+        const own = `rgb(${data[at]} ${data[at + 1]} ${data[at + 2]})`;
+        // Half of the pieces are the colours it had swallowed.
+        const pick = noise(x, y) * COLOURS.length * 2;
+        const colour = COLOURS[Math.floor(pick)] ?? own;
+        shards.push({ x: x - w / 2, y: y - h / 2, colour });
+      }
+    }
+  }
+  return shards;
+}
+
 /** The wizard and the dragon; every blow takes what has been loaded since. */
 export class LoaderFight {
   private readonly sheet: Picture;
@@ -114,6 +168,11 @@ export class LoaderFight {
   private wounds: Wound[] = [];
   private cast: { row: number; at: number } | null = null;
   private called = 0;
+  private struckAt = -Infinity;
+  private stars: Star[] = [];
+  private shards: Shard[] | null = null;
+  private orb: Point = [0, 0];
+  private home: Point = [0, 0];
 
   public constructor(sheet: Picture) {
     this.sheet = sheet;
@@ -122,8 +181,44 @@ export class LoaderFight {
   /** Where the dragon hovers beside a wizard with its feet at a place. */
   public static lair(width: number, [feetX, feetY]: Point): Point {
     return width > 300
-      ? [Math.round(Math.max(feetX + 196, width * 0.66)), feetY - 66]
-      : [Math.round(width * 0.62), feetY - 148];
+      ? [Math.round(Math.max(feetX + 216, width * 0.67)), feetY - 84]
+      : [Math.round(width * 0.62) + 40, feetY - 156];
+  }
+
+  /** What is won back so far: a blow brings a wave, the rest seeps in. */
+  public given(share: number) {
+    return share >= 1 ? 1 : Math.max(this.counted, share - 0.14);
+  }
+
+  /** The visitor helps: a star flies from the staff to a place. */
+  public throwStar(to: Point, time: number) {
+    if (this.stars.length < 6) {
+      this.stars.push({ from: this.orb, to, at: time, hasLanded: false });
+    }
+  }
+
+  /** Places where a star has come down since the last picture. */
+  public landed(time: number) {
+    const down = this.stars.filter(
+      ({ at, hasLanded }) => !hasLanded && time - at >= THROW
+    );
+    for (const thrown of down) {
+      thrown.hasLanded = true;
+    }
+    return down.map(({ to }) => to);
+  }
+
+  /** A blow shakes the picture for a moment, the last one the most. */
+  public shake(time: number, won: number): Point {
+    const isLast = won >= BREAK - 40;
+    const age = isLast ? won - BREAK + 40 : time - this.struckAt;
+    const span = isLast ? 360 : 110;
+    if (time === 0 || age < 0 || age >= span) {
+      return [0, 0];
+    }
+    const power = Math.ceil((isLast ? 4 : 1) * (1 - age / span));
+    const turn = Math.floor(age / 34);
+    return [turn % 2 === 0 ? power : -power, turn % 4 < 2 ? 0 : power];
   }
 
   /**
@@ -153,17 +248,18 @@ export class LoaderFight {
     }
 
     // The dragon comes in from the right and then rides on its wing beats.
-    const enter = (1 - ease(age / 700)) * 220;
+    const enter = (1 - ease(age / 700)) * 260;
     const boss: Point = [
       homeX + enter + Math.sin(time / 1100) * 4,
-      homeY + Math.sin(time / 420) * 4,
+      homeY + Math.sin(time / 900) * 3,
     ];
     const chest: Point = [boss[0] + CHEST.x, boss[1] + CHEST.y];
+    this.orb = [feet[0] + ORB.x, feet[1] + ORB.y];
     if (won < 0) {
       const isStruck = this.cast !== null || isHit;
       this.drawBoss(context, boss, time, isStruck, isFire ? fire : -1);
     } else {
-      this.drawFall(context, boss, won);
+      this.drawEnd(context, boss, won);
     }
     this.drawSpell(context, boss, time);
 
@@ -174,8 +270,7 @@ export class LoaderFight {
       this.drawFire(context, mouth, shield, fire, time);
     }
     if (isCasting) {
-      const orb: Point = [feet[0] + ORB.x, feet[1] + ORB.y];
-      this.drawBolt(context, orb, chest, within, time);
+      this.drawBolt(context, this.orb, chest, within, time);
     }
     if (isHit && this.blow !== beat) {
       this.blow = beat;
@@ -184,7 +279,25 @@ export class LoaderFight {
     if (won >= 0) {
       this.finish(context, chest, time, won);
     }
+    this.drawStars(context, time);
     this.drawWounds(context, time);
+  }
+
+  private drawStars(context: CanvasRenderingContext2D, time: number) {
+    const { w, h } = ROWS.magic;
+    this.stars = this.stars.filter(({ at }) => time - at < THROW + 210);
+    for (const { from, to, at } of this.stars) {
+      const flown = (time - at) / THROW;
+      const isFlying = flown < 1;
+      const x = isFlying ? from[0] + (to[0] - from[0]) * flown : to[0];
+      const arc = isFlying ? Math.sin(flown * Math.PI) * 26 : 0;
+      const y = (isFlying ? from[1] + (to[1] - from[1]) * flown : to[1]) - arc;
+      const frame = isFlying ? 3 : 3 + Math.floor((time - at - THROW) / 70);
+      cell(context, this.sheet, "magic", Math.min(5, frame), [
+        x - w / 2,
+        y - h / 2,
+      ]);
+    }
   }
 
   /** The last blow is the brightest, and takes all that is left. */
@@ -249,6 +362,7 @@ export class LoaderFight {
   private wound(share: number, time: number, [x, y]: Point, beat: number) {
     const amount = Math.round((share - this.counted) * 999);
     this.counted = share;
+    this.struckAt = time;
     if (amount > 0) {
       const aside = ((beat % 3) - 1) * 26;
       this.wounds.push({ amount, at: time, x: x + aside, y: y - 44 });
@@ -263,44 +377,68 @@ export class LoaderFight {
     isStruck: boolean,
     fire: number
   ) {
-    const { w, h } = ROWS.hover;
-    const shake = isStruck ? (Math.floor(time / 45) % 2) * 4 - 2 : 0;
-    const at: Point = [x - w / 2 + shake + (isStruck ? 5 : 0), y - h / 2];
+    const { w, h } = ROWS.fly;
+    const push = isStruck ? 6 : 0;
+    const at: Point = [x - w / 2 + push, y - h / 2];
     if (fire >= 0) {
-      const isOpen = fire > BEAT * 0.5;
-      const act = isOpen ? ACT.breathe : ACT.inhale;
+      const act =
+        fire > BEAT * 0.5
+          ? ACT.breathe + (Math.floor(time / 140) % 2)
+          : ACT.inhale + (fire > 90 ? 1 : 0);
       cell(context, this.sheet, "acts", act, at);
+    } else if (this.cast !== null && time - this.cast.at > 420) {
+      cell(context, this.sheet, "acts", ACT.dazed, at);
     } else if (isStruck) {
-      const isLong = this.cast !== null && Math.floor(time / 180) % 2 === 0;
-      cell(context, this.sheet, "acts", isLong ? ACT.curl : ACT.hurt, at);
+      const isFolded = time - this.struckAt < 80;
+      cell(context, this.sheet, "acts", ACT.hurt + (isFolded ? 1 : 0), at);
     } else {
-      cell(context, this.sheet, "hover", Math.floor(time / 105) % 6, at);
+      cell(context, this.sheet, "fly", Math.floor(time / WING) % 8, at);
     }
   }
 
-  /** Beaten, it hangs for a moment and then tumbles into the clouds. */
-  private drawFall(
+  /** Light breaks out of its scales; what is left flies on as `drawShards`. */
+  private drawEnd(
     context: CanvasRenderingContext2D,
     [x, y]: Point,
     won: number
   ) {
     const { w, h } = ROWS.acts;
-    const drop = Math.max(0, won - 380) / 1000;
-    const act = won < 380 ? ACT.limp : ACT.tumble;
-    const sink = drop * drop * 420 - Math.sin(Math.min(1, won / 380) * 3) * 10;
-    cell(context, this.sheet, "acts", act, [
-      x - w / 2 + drop * 40,
-      y - h / 2 + sink,
-    ]);
-    for (let index = 0; index < 40; index += 1) {
-      const age = (won / 900 + noise(index, 31) * 0.4) % 1;
-      const angle = index * 2.4;
-      const reach = ease(age) * (50 + noise(index, 32) * 70);
-      const size = age < 0.5 ? 3 : 2;
-      context.fillStyle = GOLD[index % GOLD.length] ?? "#fff";
+    this.home = [x, y];
+    if (won < BREAK) {
+      const act =
+        won < STOP ? ACT.hurt : ACT.burst + Math.floor((won - STOP) / CRACK);
+      const tremble = won < STOP ? 0 : (Math.floor(won / 32) % 2) * 2 - 1;
+      cell(context, this.sheet, "acts", act, [x - w / 2 + tremble, y - h / 2]);
+    } else if (won < BREAK + 90) {
+      context.fillStyle = "#fffbe0";
+      disc(context, x, y, 96 - (won - BREAK) * 0.5);
+    }
+  }
+
+  /** The dragon in pieces: they fly over the page that opens. */
+  public drawShards(context: CanvasRenderingContext2D, won: number) {
+    const age = (won - BREAK) / SCATTER;
+    if (age < 0 || age >= 1) {
+      return;
+    }
+    this.shards ??= shatter(this.sheet);
+    const [homeX, homeY] = this.home;
+    const spread = ease(age);
+    for (const [index, { x, y, colour }] of this.shards.entries()) {
+      const wild = noise(index, 71);
+      // The pieces go out one by one.
+      if (age > 0.35 + noise(index, 72) * 0.65) {
+        continue;
+      }
+      const reach = 1 + spread * (1.2 + wild * 4.4);
+      const swirl = spread * (wild - 0.5) * 0.9;
+      const awayX = x * Math.cos(swirl) - y * Math.sin(swirl);
+      const awayY = x * Math.sin(swirl) + y * Math.cos(swirl);
+      const size = age < 0.5 ? SHARD : SHARD - 1;
+      context.fillStyle = age < 0.07 ? "#fffbe0" : colour;
       context.fillRect(
-        Math.round(x + Math.cos(angle) * reach),
-        Math.round(y + Math.sin(angle) * reach * 0.8 + age * age * 30),
+        Math.round(homeX + awayX * reach),
+        Math.round(homeY + awayY * reach + age * age * 70),
         size,
         size
       );

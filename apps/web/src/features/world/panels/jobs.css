@@ -1,0 +1,226 @@
+/* On a low screen the title keeps clear of the chimneys. */
+@media (max-height: 1000px) and (min-width: 901px) {
+  #jobs > .beat-title {
+    padding-top: calc(var(--bar) + 12px);
+  }
+}
+/* On the lowest ones it stands on the road, between the two pairs of kilns. */
+@media (max-height: 800px) and (min-width: 901px) {
+  #jobs > .beat-title h2 {
+    width: 6em;
+    margin-left: calc(54vw - var(--edge) - 2.6em);
+    font-size: 50px;
+  }
+}
+/* The queue, four kilns seen from the front, and what the job says. */
+.walk[data-touch] {
+  cursor: pointer;
+}
+.jobs {
+  grid-template-columns: minmax(190px, 1fr) auto minmax(230px, 1fr);
+  align-items: center;
+  gap: 22px;
+}
+.queue {
+  display: grid;
+  gap: 4px;
+  overflow: hidden;
+
+  & li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding: 7px 12px 8px;
+    border-radius: var(--radius-control);
+    font-size: var(--text-data);
+
+    & span {
+      color: var(--color-workbench-muted-text);
+      font-size: var(--text-label);
+      font-variant-numeric: tabular-nums;
+    }
+    &[data-open="true"] {
+      background: var(--color-workbench-panel-hover);
+      box-shadow: inset 0 0 0 1px var(--color-workbench-selection);
+    }
+  }
+}
+.job-slots {
+  /* CSS pixels per art pixel, and the rows of the kiln that show. */
+  --dot: 2px;
+  --rows: 50;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 10px;
+
+  & li {
+    padding: 7px;
+    border: 1px solid var(--color-pixel-edge);
+    border-radius: var(--radius-card);
+    background: var(--color-workbench-panel);
+    box-shadow: var(--shadow-raised);
+  }
+  & li[data-pointed="true"] {
+    border-color: #ffe08a;
+    box-shadow:
+      var(--shadow-raised),
+      0 0 0 1px #ffe08a;
+  }
+  & .checker {
+    position: relative;
+    width: calc(66 * var(--dot));
+    height: calc(var(--rows) * var(--dot));
+  }
+  & canvas {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    translate: -50% 0;
+  }
+  & .oven {
+    position: absolute;
+    inset: 0;
+    background: url("/art/world/kilns.webp") no-repeat;
+    background-size: calc(792 * var(--dot)) calc(84 * var(--dot));
+    background-position: var(--from) 100%;
+    image-rendering: pixelated;
+  }
+  & p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+  & b {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 6px 2px;
+    border-radius: var(--radius-control);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  & [data-state="Waiting"] .oven {
+    --from: calc(-726 * var(--dot));
+    opacity: 0.45;
+  }
+  & [data-state="Running"] {
+    & .oven {
+      --from: calc(-66 * var(--dot));
+      animation: stoke 0.66s steps(6) infinite;
+    }
+    & b {
+      color: #ffcf6a;
+    }
+    & svg {
+      animation: turn 0.9s linear infinite;
+    }
+  }
+  & [data-state="Verified"] {
+    & b {
+      color: var(--color-workbench-success);
+    }
+    & canvas {
+      animation: hop-out 0.5s cubic-bezier(0.3, 1.7, 0.5, 1);
+    }
+  }
+  /* Plain at first sight: a red card around a dead kiln. */
+  & li[data-state="Failed"] {
+    border-color: #ff6b57;
+    background: #4a1a2c;
+    box-shadow: 0 0 0 1px #ff6b57;
+
+    & .oven {
+      --from: calc(-462 * var(--dot));
+      animation: smoulder 0.72s steps(4) infinite;
+    }
+    & b {
+      background: #ff6b57;
+      color: #1c0a14;
+      font-weight: 700;
+    }
+  }
+}
+@keyframes stoke {
+  to {
+    background-position-x: calc(-462 * var(--dot));
+  }
+}
+@keyframes smoulder {
+  to {
+    background-position-x: calc(-726 * var(--dot));
+  }
+}
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes hop-out {
+  from {
+    translate: -50% 70%;
+  }
+}
+.job-log {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+
+  & p {
+    min-height: 24px;
+    color: var(--color-workbench-muted-text);
+    font-size: var(--text-data);
+
+    &[data-state="Failed"] {
+      color: var(--color-workbench-danger-soft);
+    }
+    &[data-state="Verified"] {
+      color: var(--color-workbench-success);
+    }
+  }
+  & [aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+@media (max-height: 800px) and (min-width: 901px) {
+  .job-slots {
+    --rows: 41;
+  }
+  .queue li {
+    padding-block: 4px 5px;
+  }
+}
+@media (max-width: 900px) {
+  .jobs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .queue li:not([data-open="true"]) {
+    display: none;
+  }
+  .job-slots {
+    --dot: 1px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+
+    & li {
+      display: grid;
+      justify-items: center;
+      padding: 5px 2px 4px;
+    }
+    & canvas {
+      width: 64px !important;
+      height: 64px !important;
+    }
+    & code {
+      display: none;
+    }
+    & b {
+      gap: 3px;
+      padding-inline: 3px;
+      font-size: var(--text-caption);
+    }
+  }
+}

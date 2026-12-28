@@ -164,7 +164,7 @@ describe("Saved palettes", () => {
         .map((item) => item.querySelector(".sr-only")?.textContent)
     ).toStrictEqual(
       examples.palette.colors.map(
-        (hex, i) => `Colour ${i + 1}: ${hex.toUpperCase()}`
+        (hex, i) => `Color ${i + 1}: ${hex.toUpperCase()}`
       )
     );
   });
@@ -173,7 +173,7 @@ describe("Saved palettes", () => {
     setup([examples.palette]);
     const user = userEvent.setup();
     const sidebar = within(screen.getByRole("complementary"));
-    await user.click(await screen.findByRole("button", { name: "Add colour" }));
+    await user.click(await screen.findByRole("button", { name: "Add color" }));
     const hex = screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" });
     await user.clear(hex);
     await user.type(hex, "DEADBE");
@@ -213,6 +213,29 @@ describe("Saved palettes", () => {
     ).resolves.toBeDefined();
   });
 
+  it("saves a three-digit hex as the full colour", async () => {
+    const { savePalette } = setup([examples.palette]);
+    const user = userEvent.setup();
+    const list = await screen.findByRole("list", {
+      name: "Selected palette colors",
+    });
+    const [swatch] = within(list).getAllByRole("button");
+    if (swatch === undefined) {
+      throw new Error("Missing swatch");
+    }
+    await user.click(swatch);
+    // The swatch the user pressed keeps the keyboard focus in the draft.
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    const hex = screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" });
+    await user.clear(hex);
+    await user.type(hex, "#0f8");
+    await user.tab();
+    expect(hex.value).toBe("00ff88");
+    await user.click(screen.getByRole("button", { name: "Save palette" }));
+    await screen.findByText("Saved to project");
+    expect(savePalette.mock.lastCall?.[0].colors[0]).toBe("#00ff88");
+  });
+
   it("supports individual colour editing, validation, failure recovery and cancellation", async () => {
     const { savePalette } = setup();
     savePalette.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
@@ -236,8 +259,8 @@ describe("Saved palettes", () => {
     expect(save.disabled).toBeTruthy();
     await user.click(hex);
     await user.paste(examples.palette.colors.join(" "));
-    await user.click(screen.getByRole("button", { name: "Add colour" }));
-    await user.click(screen.getByRole("button", { name: "Remove colour" }));
+    await user.click(screen.getByRole("button", { name: "Add color" }));
+    await user.click(screen.getByRole("button", { name: "Remove color" }));
     await user.click(save);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Could not save the palette.");
@@ -246,7 +269,7 @@ describe("Saved palettes", () => {
     ).toHaveLength(16);
     await user.click(save);
     await screen.findByText("Saved to project");
-    await user.click(screen.getByRole("button", { name: "Add colour" }));
+    await user.click(screen.getByRole("button", { name: "Add color" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
       screen.getByRole("list", { name: "Selected palette colors" }).children

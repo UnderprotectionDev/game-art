@@ -17,6 +17,7 @@ import type { ReactNode, RefObject } from "react";
 
 import { usePixelStats } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { scaledSize, usePixelRatio } from "../../image-viewer/ui/preview-scale";
 import type { PreparedSelection } from "./prepared-selection";
 
 type Size = Pick<Candidate, "width" | "height">;
@@ -63,6 +64,7 @@ function RasterPreview({
   scale: number;
 }) {
   const { png, size } = image;
+  const dpr = usePixelRatio();
   return (
     <div className="approval-raster">
       {png === undefined ? (
@@ -71,9 +73,8 @@ function RasterPreview({
         <img
           src={png}
           alt={alt}
-          width={size.width * scale}
-          height={size.height * scale}
           style={{
+            ...scaledSize(size, scale, dpr),
             imageRendering:
               Math.max(size.width, size.height) <= 128 ? "pixelated" : "auto",
           }}
@@ -92,9 +93,13 @@ function ResultPreview({
   stale?: boolean;
   title?: string;
 }) {
+  const dpr = usePixelRatio();
   const longest = Math.max(image.size.width, image.size.height);
   const available = image.png !== undefined;
-  const scale = Math.max(1, Math.min(3, Math.floor(106 / longest)));
+  const scale = Math.max(
+    1,
+    Math.floor(Math.min(3 * dpr, (106 * dpr) / longest))
+  );
   return (
     <div className="approval-result">
       <RasterPreview image={image} alt="Candidate to approve" scale={scale} />
@@ -107,15 +112,14 @@ function ResultPreview({
         <p className="approval-mono">
           {available ? "" : "Expected "}
           {stale && available ? "Out of date" : dimensions(image.size)}
-          {available && longest <= 106 ? ` · ${scale}×` : ""}
+          {available && longest <= 106 * dpr ? ` · ${scale}×` : ""}
         </p>
         {available && longest <= 64 && (
           <div className="approval-actual">
             <img
               src={image.png}
               alt=""
-              width={image.size.width}
-              height={image.size.height}
+              style={scaledSize(image.size, 1, dpr)}
             />
             <span>1:1</span>
           </div>
@@ -134,6 +138,7 @@ function CorrectionPreview({
   image: Raster;
   label: string;
 }) {
+  const dpr = usePixelRatio();
   const parentSize = parent.size;
   const longest = Math.max(
     parentSize?.width ?? 0,
@@ -141,8 +146,10 @@ function CorrectionPreview({
     image.size.width,
     image.size.height
   );
-  const sameScale = parentSize !== undefined && longest <= 128;
-  const scale = sameScale ? Math.min(2, Math.floor(136 / longest)) : 1;
+  const sameScale = parentSize !== undefined && longest <= 128 * dpr;
+  const scale = sameScale
+    ? Math.max(1, Math.floor(Math.min(2 * dpr, (136 * dpr) / longest)))
+    : 1;
   return (
     <>
       <div className="approval-compare">

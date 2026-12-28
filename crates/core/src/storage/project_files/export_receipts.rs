@@ -1,7 +1,8 @@
-use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path};
+use super::{MAX_JSON_BYTES, leftovers, read_bounded, relative_path, sync_directory};
 use crate::exports::WrittenPng;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs::{self, File, Metadata},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -57,6 +58,10 @@ pub(crate) struct ExportRecord {
     pub(crate) sequence: u64,
     pub(crate) receipt: WrittenPng,
     pub(crate) identity: Option<PublicationIdentity>,
+    /// The Godot delivery whose verified bytes this one replaces. It can have
+    /// another path when the Godot project moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) replaces_export_id: Option<Uuid>,
 }
 
 pub(crate) struct PendingExportRecord {
@@ -80,6 +85,8 @@ pub(crate) struct ExportReceiptScan {
     pub(crate) receipts: Vec<ExportRecord>,
     pub(crate) intents: Vec<PendingExportRecord>,
     pub(crate) unreadable: Vec<PathBuf>,
+    /// Receipts whose `resPath` was inferred. They may be ordinary exports.
+    pub(crate) inferred_deliveries: HashSet<Uuid>,
 }
 
 impl ExportReceiptScan {
@@ -281,6 +288,7 @@ impl ExportReceipts {
         receipt: &WrittenPng,
         sequence: u64,
         identity: Option<PublicationIdentity>,
+        replaces_export_id: Option<Uuid>,
     ) -> io::Result<()> {
         self.ensure_durable_directory()?;
         let bytes = serde_json::to_vec(&ExportRecord {
@@ -289,6 +297,7 @@ impl ExportReceipts {
             sequence,
             receipt: receipt.clone(),
             identity,
+            replaces_export_id,
         })?;
         let stage = self.directory.join(format!(".{}.tmp", receipt.export_id));
         let mut file = File::create_new(&stage)?;
@@ -326,14 +335,4 @@ fn torn_trace(bytes: &[u8], project_id: Uuid, export_id: Uuid) -> bool {
         "{{\"schemaVersion\":1,\"projectId\":\"{project_id}\",\"exportId\":\"{export_id}\",\"destinationFolder\":\""
     );
     leftovers::agrees_with_head(bytes, head.as_bytes())
-}
-
-#[cfg(unix)]
-pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
-}
-
-#[cfg(not(unix))]
-pub(crate) fn sync_directory(_: &Path) -> io::Result<()> {
-    Ok(())
 }

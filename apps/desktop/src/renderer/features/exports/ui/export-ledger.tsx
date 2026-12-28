@@ -67,7 +67,7 @@ function paletteRow(
   let value = "—";
   if (verified) {
     value = facts?.colors
-      ? `${facts.colors.size} colours · 0 px outside`
+      ? `${facts.colors.size} colors · 0 px outside`
       : "Saved Palette Lock verified";
   }
   let expected = `${palette ?? ""} · 0 px outside`;

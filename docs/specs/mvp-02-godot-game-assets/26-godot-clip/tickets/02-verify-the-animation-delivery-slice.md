@@ -8,12 +8,14 @@
 - [25.02 Redeliver to the Same Path](../../25-godot-delivery/tickets/02-redeliver-to-the-same-path.md)
 - [22.02 Set Keyframes and Regenerate a Single Frame](../../22-animation-generation/tickets/02-set-keyframes-and-regenerate-a-single-frame.md)
 
-**Status:** ready-for-agent
+**Status:** completed
 
-**Start condition:** MVP kabulünün olumlu kaydı gerekir. [21.03 Verify the Packaged MVP in a Game](../../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
+**Start condition:** [MVP 2 yerel geliştirmesi](../../../../prd/mvp-02-godot-game-assets.md) onaylandı.
 
-- [ ] Şövalyenin yürüyüşünü üret, tek kareyi yenile, pivot ve basış süresini düzenle. Onaylı görünür karelerden sheet al ve Godot’ta walk klibini elle kurmadan oynat.
-- [ ] Aynı teslim yeniden yazıldığında sahne bağlantısı, gizlenen kare, göreli süre ve ayak hizası kontrol edilir.
-- [ ] Kullanılan girdiler, çıktı ve gözlenen sonuç kaydedilir. Başarısız kabulde sonraki dilim bekler.
+- [x] Şövalyenin yürüyüşünü üret, tek kareyi yenile, pivot ve basış süresini düzenle. Onaylı görünür karelerden sheet al ve Godot’ta walk klibini elle kurmadan oynat.
+- [x] Aynı teslim yeniden yazıldığında sahne bağlantısı, gizlenen kare, göreli süre ve ayak hizası kontrol edilir.
+- [x] Kullanılan girdiler, çıktı ve gözlenen sonuç kaydedilir. Başarısız kabulde sonraki dilim bekler.
+
+[26.02 birinci dilim kabul kaydı](../evidence/26-02-acceptance.md)
 
 [Phase Specification](../spec.md)

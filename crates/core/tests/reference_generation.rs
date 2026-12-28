@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     jobs::{
@@ -98,6 +98,7 @@ fn fresh_revision_can_be_referenced_and_its_pose_approved_as_an_independent_asse
         candidate_count: 4,
         reference_revision_id: None,
         edit_revision_id: None,
+        motion: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -354,6 +355,7 @@ fn approved_revision_is_pinned_and_new_candidate_has_independent_lineage() {
         candidate_count: 1,
         reference_revision_id: Some(REVISION.parse().unwrap()),
         edit_revision_id: None,
+        motion: None,
         style_profile_id: None,
         palette_id: None,
         palette_lock: false,
@@ -478,6 +480,7 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 candidate_count: 1,
                 reference_revision_id: Some(REVISION.parse().unwrap()),
                 edit_revision_id: None,
+                motion: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -569,6 +572,7 @@ fn object_reference_uses_subject_neutral_generation_and_preserves_reference_evid
                 settings: Some(Default::default()),
                 reference_revision_id: None,
                 edit_revision_id: None,
+                motion: None,
                 style_profile_id: None,
                 palette_id: None,
                 palette_lock: false,
@@ -758,6 +762,7 @@ fn selected_style_profile_is_snapshotted_and_locked_without_leaking_into_off_job
         jobs.start_with_provider(
             &projects,
             StartJob {
+                motion: None,
                 style_profile_id: None,
                 ..on.clone()
             },
@@ -1185,6 +1190,7 @@ fn assert_preparation_failure_preserves_source(cancel: bool) {
                 settings: Some(Default::default()),
                 reference_revision_id: None,
                 edit_revision_id: None,
+                motion: None,
                 style_profile_id: None,
                 palette_id: Some(palette.id),
                 palette_lock: true,

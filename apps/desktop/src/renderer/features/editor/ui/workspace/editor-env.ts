@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { PrepareResult } from "../../../candidates/ui/approval-panel";
 import type { HdDelivery } from "../../../image-viewer/ui/hd-delivery-summary";
-import type { StageFocus } from "../../canvas/stage-pan";
 import type {
   EditorState,
   EditorTool,
@@ -92,9 +91,9 @@ export interface EditorEnv {
   hdSource?: Candidate;
   target?: { width: number; height: number };
   gridStart?: GridStart;
-  /** The point every canvas pane keeps in its middle. */
-  focus: Store<StageFocus>;
   online: boolean;
+  /** Why Codex cannot take an AI Edit now; local tools never wait for it. */
+  aiUnavailableReason?: string;
   approvedCandidateIds: ReadonlySet<string>;
   correctionUnavailable?: CorrectionUnavailable;
   renderApproval: (
@@ -104,8 +103,8 @@ export interface EditorEnv {
     options?: EditorApprovalOptions
   ) => ReactNode;
   onAiEdit?: () => void;
-  /** Opens the project's palettes in Art Direction. */
-  onOpenPalettes?: () => void;
+  /** Starts a palette in Art Direction; saving it returns to this editor. */
+  onNewPalette?: () => void;
   /** What each tool shows but has not saved, for the question on leaving. */
   pendingChanges: Store<Partial<Record<EditorTool, PendingChange>>>;
   cancelLeave: () => void;

@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "apps/**"
+      - "apps/web/**"
+      - "apps/desktop/package.json" # Bun installs all workspaces.
       - "packages/**"
       - "bun.lock"
       - "patches/**"

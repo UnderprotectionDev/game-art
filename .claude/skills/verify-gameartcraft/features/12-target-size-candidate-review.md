@@ -9,7 +9,7 @@ Spec [12-target-size-candidate-review](../../../../docs/specs/mvp-01-single-imag
 
 ## How to get to it (user POV)
 
-Choose **Review candidates** in Generate or open **N to review** in the titlebar. Compare opens on the first unapproved Candidate. In job detail, **Review C-…** opens Compare on that slot. Select the card marked **Grid uncertain** and choose **Adjust grid**. Change **Pitch X/Y** and **Phase X/Y** and wait for **up to date**. Check **Compare** again, then return to **Single** and choose **Keep C-… with this grid** to see the selected preview in the approval dialog.
+Choose **Review candidates** in Generate or open **N to review** in the titlebar. The Jobs tab badge shows only the number; its description is `N to review`. Compare opens on the first unapproved Candidate. In job detail, **Review C-…** opens Compare on that slot. Select the card marked **Grid uncertain** and choose **Adjust grid**. Change **Pitch X/Y** and **Phase X/Y** and wait for **up to date**. Check **Compare** again, then return to **Single** and choose **Keep C-… with this grid** to see the selected preview in the approval dialog.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

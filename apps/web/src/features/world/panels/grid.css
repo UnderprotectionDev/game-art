@@ -1,0 +1,40 @@
+/* The counter beside the frozen mirror. */
+.frost {
+  gap: 12px;
+
+  & [data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+  & [data-slot="toggle-group-item"][aria-pressed="true"] {
+    background: #ffe5a3;
+    color: #241929;
+    box-shadow:
+      inset 0 -3px #d89337,
+      0 0 0 1px #201421;
+  }
+  & dl {
+    display: grid;
+    gap: 6px;
+  }
+  & dl > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 6px;
+    /* The rule under each number runs dry as the glass clears. */
+    background: linear-gradient(#ff8fc6, #ff8fc6) 0 100% /
+      calc((1 - var(--done)) * 100%) 3px no-repeat;
+    box-shadow: inset 0 -3px #2f3370;
+  }
+  & dt {
+    color: #c6c7dc;
+    font-size: 14px;
+  }
+  & dd {
+    color: #ffe5a8;
+    font: 700 18px/22px var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -21,7 +21,8 @@ type Availability = ReturnType<typeof generationAvailability>;
 export const sessionMessages: Record<Availability, string> = {
   disabled: "Codex is off. Enable it in AI Connection.",
   offline: "Offline. Generation and AI Edit require a connection.",
-  notVerified: "Session capability not verified. Check AI Connection.",
+  checking: "Checking Codex…",
+  notVerified: "Codex is not ready. Check AI Connection.",
   unavailable: "Image generation unavailable in this session.",
   firstGeneration: "First generation will verify the image tool.",
   verified:

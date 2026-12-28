@@ -172,6 +172,10 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     );
     await expect(approval).toBeHidden();
     await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("navigation", { name: "Generation jobs" }),
+      "Escape leaves the editor after the approval closes"
+    ).toBeVisible();
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: /^All assets/u }).click();
     await page
@@ -255,12 +259,6 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     expect(readFileSync(resolve(assets, source, "source.png"))).toEqual(
       sourcePng
     );
-    // The Jobs tab still shows the editor the delivery was prepared in.
-    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
-    await editor
-      .getByRole("navigation", { name: "Editor location" })
-      .getByRole("button", { name: "Jobs", exact: true })
-      .click();
     await openJob(page, title);
     await expect(slotFacts(page)).toContainText("HD red cape");
     await s.capture("hd-source-to-approved-delivery");

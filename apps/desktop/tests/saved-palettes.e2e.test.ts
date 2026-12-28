@@ -4,7 +4,6 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
-  writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -19,6 +18,10 @@ import {
   onlyPaletteId,
 } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
+import {
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 test("a named sixteen-color palette is saved and selectable after moving and reopening an offline project", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -32,22 +35,8 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
   const bin = resolve(root, "bin");
   mkdirSync(bin);
   const providerMarker = resolve(root, "provider-called");
-  writeFileSync(
-    resolve(bin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
-  env.PROVIDER_MARKER = providerMarker;
+
+  const env = offlineCodexEnvironment(bin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -63,7 +52,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, bin);
     expect(await page.evaluate(() => navigator.onLine)).toBeFalsy();
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
@@ -118,9 +107,7 @@ test("a named sixteen-color palette is saved and selectable after moving and reo
     expect(
       readFileSync(resolve(moved, "palettes", `${paletteId}.json`))
     ).toEqual(bytes);
-    await page
-      .getByRole("button", { name: "Colour 1: #1A1010" })
-      .press("Enter");
+    await page.getByRole("button", { name: "Color 1: #1A1010" }).press("Enter");
     await expect(
       page.getByRole("textbox", { name: "Palette name" })
     ).toHaveValue("Ember 16");

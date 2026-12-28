@@ -1,7 +1,11 @@
-import type { CodexDiagnosis, Project } from "@gameartcraft/contracts";
+import type {
+  CodexDiagnosis,
+  GenerationJob,
+  Project,
+} from "@gameartcraft/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useOnline } from "../../ai-connection/ui/use-online";
@@ -12,6 +16,7 @@ import {
   allowsGeneration,
   generationAvailability,
 } from "../../generation/ui/generation-availability";
+import type { ChangeSetAside } from "../../library/ui/set-aside";
 import {
   jobListOptions,
   journalStatusOptions,
@@ -24,6 +29,7 @@ import { UsageLimitNotice } from "./usage-limit-notice";
 import { JobsWorkspace } from "./workspace/jobs-workspace";
 import type { ListingState } from "./workspace/jobs-workspace";
 import type {
+  JobsContext,
   JobsQueryUtils,
   RenderCandidateApproval,
   RenderCandidateTools,
@@ -31,6 +37,7 @@ import type {
   ReviewedRequests,
 } from "./workspace/types";
 
+const nothingSetAside: ReadonlySet<string> = new Set();
 const emptyGenerationRecords: Project["generationRecords"] = [];
 
 function ignoreOpenJob(_jobId: string): void {
@@ -75,18 +82,30 @@ export function JobQueue({
   projectId,
   diagnosis,
   codexEnabled,
+  codexChecking,
   generationRecords = emptyGenerationRecords,
   projectName = "",
   view,
   openJob,
   openConnection,
   openComposer,
+  openMotionComposer,
+  openReference,
   reviewRequest,
   editLaunch,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
-}: {
+  setAside = nothingSetAside,
+  changeSetAside,
+  clips,
+  openClip,
+  openClipSheet,
+  compareClips,
+}: Pick<
+  JobsContext,
+  "clips" | "openClip" | "openClipSheet" | "compareClips"
+> & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
     Partial<Pick<CoreQueryUtils["library"], "record">>;
@@ -95,19 +114,30 @@ export function JobQueue({
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
   codexEnabled?: boolean;
+  codexChecking?: boolean;
   view: "generate" | "jobs";
   openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   openComposer?: () => void;
+  openMotionComposer?: (revisionId: string) => void;
+  openReference?: (revisionId: string) => void;
   reviewRequest?: JobOpenRequest;
-  editLaunch?: { revisionId: string; mode?: "reference" };
+  editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
+  setAside?: ReadonlySet<string>;
+  changeSetAside?: ChangeSetAside;
   renderCandidateTools?: RenderCandidateTools;
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
+  const [reuse, setReuse] = useState<{ job: GenerationJob }>();
   const online = useOnline();
-  const availability = generationAvailability(diagnosis, online, codexEnabled);
+  const availability = generationAvailability(
+    diagnosis,
+    online,
+    codexEnabled,
+    codexChecking
+  );
   const canGenerate = allowsGeneration(diagnosis, online, codexEnabled);
   const journal = useJournal(jobs, projectId);
   const { listing, usage, usageError } = journal;
@@ -175,6 +205,7 @@ export function JobQueue({
       <div className="composer-surface" hidden={view === "jobs"}>
         <GenerateForm
           editLaunch={editLaunch}
+          reuse={reuse}
           jobs={jobs}
           revisionRecord={catalog?.record}
           styles={styles}
@@ -183,18 +214,22 @@ export function JobQueue({
           generationRecords={generationRecords}
           availability={availability}
           listing={jobList}
+          setAside={setAside}
           openJob={reviewJob}
           openConnection={openConnection}
+          openReference={openReference}
           usageError={usageError}
           journalUnavailable={journal.unavailable}
           renderStage={(draft, accepted) => (
             <GenerationStage
               draft={draft}
               job={
-                draft.mode === "edit"
+                draft.mode === "edit" || draft.mode === "motion"
                   ? accepted
                   : (jobList.find(
-                      (item) => item.request.editRevisionId === undefined
+                      (item) =>
+                        item.request.editRevisionId === undefined &&
+                        item.request.motion === undefined
                     ) ?? accepted)
               }
               listing={jobList}
@@ -207,12 +242,13 @@ export function JobQueue({
               openConnection={openConnection}
               listingError={listingState === "failed"}
               generationRecords={generationRecords}
+              setAside={setAside}
             />
           )}
         />
       </div>
       <div className="jobs-surface flex-col" hidden={view !== "jobs"}>
-        {!canGenerate && (
+        {!canGenerate && availability !== "checking" && (
           <output className="text-caption border-pixel-edge text-workbench-muted-text border-b px-4 py-2">
             {sessionMessages[availability]}
           </output>
@@ -227,11 +263,23 @@ export function JobQueue({
             connected: canGenerate && !journal.unavailable,
             paused: usage !== undefined && usage.state !== "available",
             approved,
+            setAside,
+            changeSetAside,
             revisions,
             generationRecords,
             reviewed,
+            reuseRequest:
+              openComposer &&
+              ((job) => {
+                setReuse({ job });
+                openComposer();
+              }),
             renderCandidateTools,
             renderCandidateApproval,
+            clips,
+            openClip,
+            openClipSheet,
+            compareClips,
           }}
           listing={listing.data}
           listingState={listingState}
@@ -239,6 +287,8 @@ export function JobQueue({
           projectName={projectName}
           reviewRequest={reviewRequest}
           openComposer={openComposer}
+          openMotionComposer={openMotionComposer}
+          openReference={openReference}
         />
       </div>
     </div>

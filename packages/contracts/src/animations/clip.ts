@@ -1,0 +1,142 @@
+import { z } from "zod";
+
+import { trimUnicodeWhitespace } from "../text";
+
+const pose = z.number().int().min(0).max(3);
+const replacementTarget = z.strictObject({
+  clipJobId: z.uuid(),
+  clipResultId: z.uuid(),
+  pose,
+});
+const replacementResult = z.strictObject({
+  jobId: z.uuid(),
+  resultId: z.uuid(),
+});
+const clipPreset = z.enum(["walk", "custom"]);
+const clipPlays = z.enum(["loop", "once"]);
+const clipOptions = z.strictObject({
+  preset: clipPreset,
+  name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
+  frames: z.literal([4, 6, 8]),
+  plays: clipPlays,
+});
+export type ClipOptions = z.infer<typeof clipOptions>;
+export const motionSchema = z.union([
+  clipPreset,
+  z.strictObject({ clip: clipOptions }),
+  z.strictObject({ replacement: replacementTarget }),
+]);
+export function motionClipOptions(
+  motion: z.infer<typeof motionSchema> | undefined
+) {
+  return typeof motion === "object" && "clip" in motion
+    ? motion.clip
+    : undefined;
+}
+export function motionReplacement(
+  motion: z.infer<typeof motionSchema> | undefined
+) {
+  return typeof motion === "object" && "replacement" in motion
+    ? motion.replacement
+    : undefined;
+}
+export const motionSettings = {
+  artType: "pixelArt",
+  targetSize: { width: 64, height: 64 },
+  grid: "none",
+  transparentBackground: true,
+} as const;
+
+const clipIdentity = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  resultId: z.uuid(),
+});
+export const clipPreviewInputSchema = clipIdentity.extend({
+  replacement: replacementResult.optional(),
+});
+export type ClipPreviewInput = z.infer<typeof clipPreviewInputSchema>;
+
+const replacementChoice = z.enum([
+  "generated",
+  "fullHeadCore",
+  "scaledHeadCore",
+  "partialHeadCore",
+]);
+export type ReplacementChoice = z.infer<typeof replacementChoice>;
+
+export const clipReviewEditInputSchema = z.strictObject({
+  clip: clipIdentity,
+  action: z.discriminatedUnion("type", [
+    z.strictObject({
+      type: z.literal("setKeyframe"),
+      pose,
+      selected: z.boolean(),
+    }),
+    z.strictObject({
+      type: z.literal("setProblem"),
+      pose,
+      marked: z.boolean(),
+    }),
+    z.strictObject({
+      type: z.literal("applyReplacement"),
+      result: replacementResult,
+      previousResultId: z.uuid(),
+      choice: replacementChoice,
+      identityApproved: z.literal(true),
+      poseApproved: z.literal(true),
+    }),
+    z.strictObject({
+      type: z.literal("rejectReplacement"),
+      result: replacementResult,
+    }),
+  ]),
+});
+export type ClipReviewEditInput = z.infer<typeof clipReviewEditInputSchema>;
+
+const groundRow = z.number().int().min(1).max(62);
+const frameMetadata = z.strictObject({ groundRow });
+const png = z.string().startsWith("data:image/png;base64,");
+function clipPreviewWith<Frame extends z.ZodType<{ groundRow: number }>>(
+  frame: Frame
+) {
+  return z.strictObject({
+    poses: z.array(frame.nullable()).length(4),
+    referenceRevisionId: z.uuid(),
+    paletteId: z.uuid().nullable(),
+    playbackCells: z.union([
+      z.array(pose).length(4),
+      z.array(pose).length(6),
+      z.array(pose).length(8),
+    ]),
+    plays: clipPlays.default("loop"),
+    keyframes: z.array(z.boolean()).length(4),
+    problems: z.array(z.boolean()).length(4),
+    appliedResults: z.array(replacementResult.nullable()).length(4),
+    rejectedResults: z.array(replacementResult.nullable()).length(4),
+    replacement: z
+      .strictObject({
+        pose,
+        generated: frame,
+        headCore: z
+          .strictObject({
+            full: frame.nullable(),
+            scaled: frame.nullable(),
+            partial: frame.nullable(),
+          })
+          .nullable(),
+      })
+      .nullable(),
+  });
+}
+
+function previewFrame() {
+  return frameMetadata.extend({ png });
+}
+
+export const clipPreviewSchema = clipPreviewWith(previewFrame()).extend({
+  sheet: png,
+});
+export type ClipPreview = z.infer<typeof clipPreviewSchema>;
+
+export const nativeClipPreviewSchema = clipPreviewWith(frameMetadata);

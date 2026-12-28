@@ -107,15 +107,19 @@ function brushOptions(width: number, height: number, block: number) {
     return steps.map((step) => String(step * block));
   }
   const unit = Math.min(16, Math.max(1, Math.round(longest / 256)));
-  return [1, 3, 8, 16].map((step) => String(step * unit * block));
+  const steps = [1, 3, 8, 16].map((step) => step * unit);
+  // The first size reaches a single pixel, also on a large image.
+  return (unit === 1 ? steps : [1, ...steps]).map((step) =>
+    String(step * block)
+  );
 }
 
 /** Sprites start with the finest brush; on a large image that one is only a
  * few pixels wide, so work starts with a size that is easy to see. */
 function chosenBrush(options: string[], brush: number | undefined) {
-  return options[
-    brush ?? (Number(options[1]) > 2 * Number(options[0]) ? 2 : 0)
-  ];
+  const first = options.length - 4;
+  const large = Number(options[first + 1]) > 2 * Number(options[first]);
+  return options[brush ?? (large ? first + 2 : first)];
 }
 
 /** Side of one sprite pixel: the factor of a scaled image, else 1. */
@@ -591,6 +595,11 @@ function useStrokeCanvas(
   return { attach, onFrame };
 }
 
+/** The image needs Grid before its pixels can be erased. */
+function needsPreparation(error: unknown) {
+  return errorCode(error).data === "PREPARATION_REQUIRED";
+}
+
 function eraserStatus({
   applying,
   failed,
@@ -609,7 +618,7 @@ function eraserStatus({
   input: { ready: boolean; error: unknown };
 }): StageStatus {
   if (input.error !== null) {
-    const unprepared = errorCode(input.error).data === "PREPARATION_REQUIRED";
+    const unprepared = needsPreparation(input.error);
     return {
       tone: unprepared ? "warning" : "danger",
       title: unprepared ? "Set the size first" : "Eraser unavailable",
@@ -702,7 +711,21 @@ function eraserBeforePane(
   };
 }
 
+/** The raw image stays visible while the eraser waits for Grid. */
+function unpreparedPane(
+  before: ReturnType<typeof useResultImage>,
+  result: Candidate,
+  resultLabel: string
+): StagePane {
+  const pane = eraserBeforePane(before, result, false, resultLabel);
+  return pane === undefined
+    ? { role: "After", caption: [dims(result)], message: "Reading image…" }
+    : { ...pane, role: "After", canvasLabel: "Image without a pixel grid" };
+}
+
 function eraserAfterPane({
+  unprepared,
+  before,
   current,
   initial,
   result,
@@ -711,6 +734,8 @@ function eraserAfterPane({
   canvas,
   resultLabel,
 }: {
+  unprepared: boolean;
+  before: ReturnType<typeof useResultImage>;
   current: CleanupPreview | null;
   initial: { isError: boolean; error: unknown };
   result: Candidate;
@@ -723,6 +748,9 @@ function eraserAfterPane({
     interactive: boolean;
   };
 }): StagePane {
+  if (unprepared) {
+    return unpreparedPane(before, result, resultLabel);
+  }
   if (current === null) {
     return {
       role: "After",
@@ -863,7 +891,7 @@ function EraserUnavailable({
   const { store, hd } = useEditorEnv();
   const code = errorCode(error).data;
   // Only another size helps here; Grid cannot read a damaged image either.
-  const unprepared = code === "PREPARATION_REQUIRED";
+  const unprepared = needsPreparation(error);
   const needsGrid = unprepared || (!hd && code === "PROCESSING_LIMIT");
   return (
     <InspectorPanel title="Eraser">
@@ -1170,6 +1198,7 @@ export function EraserTool() {
       full: false,
     }));
   };
+  const unprepared = needsPreparation(inputError);
   const status: StageStatus = {
     ...eraserStatus({
       applying: apply.isPending,
@@ -1234,6 +1263,8 @@ export function EraserTool() {
         status={status}
         before={eraserBeforePane(before, result, env.hd, resultLabel)}
         after={eraserAfterPane({
+          unprepared,
+          before,
           current,
           initial,
           result,

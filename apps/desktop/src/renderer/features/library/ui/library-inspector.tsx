@@ -9,6 +9,7 @@ import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ApprovalBlock } from "../../candidates/ui/approval-panel";
 import { sizeBlock } from "../../candidates/ui/candidate-size";
@@ -27,6 +28,7 @@ import type { CandidateRemoval } from "./candidate-removal";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
+import { RenameButton, SetAsideButton } from "./item-actions";
 import { openWorkLabel, stepLabel, usedInText } from "./library-candidates";
 import type { LibraryDetailActions } from "./library-detail";
 import { candidateOriginLabel, originText } from "./library-provenance";
@@ -39,7 +41,7 @@ function px(size: { width: number; height: number }) {
   return `${size.width} × ${size.height} px`;
 }
 
-/** The largest whole scale that still leaves room for the 1:1 inset. */
+/** The largest whole scale that fits the preview well. */
 function previewScale(size: { width: number; height: number }) {
   return Math.min(4, Math.floor(Math.min(150 / size.width, 140 / size.height)));
 }
@@ -51,6 +53,7 @@ function InspectorHead({
   title,
   id,
   status,
+  rename,
   onOpen,
 }: {
   kind: "Asset" | "Candidate";
@@ -59,6 +62,7 @@ function InspectorHead({
   title: string;
   id?: string;
   status?: string;
+  rename?: ReactNode;
   /** Candidates leave it out; their footer holds the next step. */
   onOpen?: () => void;
 }) {
@@ -76,7 +80,10 @@ function InspectorHead({
         {id !== undefined && (
           <>
             {" "}
-            <span className="whitespace-nowrap">· {id}</span>
+            <span className="whitespace-nowrap">
+              · {id}
+              {rename}
+            </span>
           </>
         )}
       </h2>
@@ -160,7 +167,7 @@ function InspectorPreview({
               style={style}
             />
           </span>
-          {width <= 64 && height <= 64 && (
+          {zoom !== 1 && width <= 40 && height <= 40 && (
             <span className="library-inspector-inset" aria-hidden="true">
               <img
                 src={src}
@@ -531,7 +538,7 @@ function AssetFooter({
         <div>
           {handlers.onReveal && (
             <Button variant="quiet" onClick={handleReveal}>
-              Show in Finder
+              Show in {fileManager}
             </Button>
           )}
           <Button variant="quiet" onClick={handleRecord}>
@@ -637,6 +644,7 @@ function AssetInspector({
       title={item.name}
       id={shortId("A", assetId)}
       status={active ? "Active Revision" : "Previous Revision"}
+      rename={<RenameButton item={item} onRename={actions?.onRename} />}
       onOpen={handleOpen}
     />
   );
@@ -693,6 +701,9 @@ function AssetInspector({
             })}
           </div>
         </section>
+        {actions?.renderAnimations?.(
+          revisions.map(({ entry }) => entry.approvedRevision.revisionId)
+        )}
         <AssetDetails
           item={item}
           revisions={revisions}
@@ -902,16 +913,26 @@ function CandidateReviewAction({
   );
 }
 
-function candidateInspectorTone(approved: boolean, missing: boolean) {
+function candidateInspectorTone(
+  approved: boolean,
+  missing: boolean,
+  aside: boolean
+) {
   if (missing) {
     return "danger";
   }
-  return approved ? "success" : "review";
+  if (approved) {
+    return "success";
+  }
+  return aside ? "muted" : "review";
 }
 
 function candidateChip(item: CandidateItem, approved: boolean, sized: boolean) {
   if (approved) {
     return "Approved";
+  }
+  if (item.aside) {
+    return "Set aside";
   }
   if (!item.waiting) {
     return "In use";
@@ -1031,14 +1052,17 @@ function SourceApprovals({
         <Button
           key={item.candidate.resultId}
           variant="link"
-          className="library-inspector-approval"
-          title={item.entry.approvedRevision.revisionId}
+          title={item.name}
+          className="library-inspector-approval max-w-full"
           onClick={() => {
             handleRevision(item);
           }}
         >
-          {item.name} · {shortId("A", item.entry.approvedRevision.assetId)}/R
-          {item.ordinal ?? 1}
+          <span className="truncate">{item.name}</span>
+          <span className="shrink-0">
+            · {shortId("A", item.entry.approvedRevision.assetId)}/R
+            {item.ordinal ?? 1}
+          </span>
         </Button>
       ))}
     </section>
@@ -1050,9 +1074,11 @@ function CandidateFooterRow({
   continued,
   damaged,
   disabled,
+  actions,
   handlers: { onEdit, removal, removable },
 }: {
   item: CandidateItem;
+  actions?: LibraryDetailActions;
   /** The footer's main action opens newer work made from this import. */
   continued: boolean;
   damaged: boolean;
@@ -1071,6 +1097,7 @@ function CandidateFooterRow({
       <Button variant="quiet" disabled={disabled} onClick={handleEdit}>
         {continued || original ? "Edit original" : "Open in Editor"}
       </Button>
+      <SetAsideButton item={item} actions={actions} variant="quiet" />
       {removal && removable && (
         <RemoveCandidate item={item} resultIds={removable} removal={removal} />
       )}
@@ -1135,7 +1162,8 @@ function CandidateInspector({
           }
           tone={candidateInspectorTone(
             handlers.approved || !item.waiting,
-            data.missing
+            data.missing,
+            item.aside
           )}
           title={item.name}
         />
@@ -1208,6 +1236,7 @@ function CandidateInspector({
           continued={work !== undefined}
           damaged={data.missing}
           disabled={data.src === undefined && !data.missing}
+          actions={actions}
           handlers={handlers}
         />
         <RemoveResultsFirst

@@ -1,6 +1,10 @@
-import { ASSET_NAME_MAX_LENGTH } from "@gameartcraft/contracts";
+import {
+  ASSET_NAME_MAX_LENGTH,
+  motionClipOptions,
+} from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
+import { clipDisplayName } from "../../animations/ui/motion-presets";
 import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 
@@ -90,6 +94,14 @@ export function slotNames(slots: Slot[]) {
 }
 
 export function jobTitle(job: GenerationJob) {
+  const clip = motionClipOptions(job.request.motion);
+  if (clip !== undefined) {
+    return clip.name;
+  }
+  const { motion, prompt } = job.request;
+  if (motion !== undefined && clipDisplayName(prompt) !== prompt) {
+    return clipDisplayName(prompt);
+  }
   const [firstPart] = job.request.prompt.split(/\n|[,.](?=\s)/u);
   const title = firstPart?.trim() ?? "";
   return title === "" ? job.request.prompt : title;
@@ -141,7 +153,9 @@ export function targetLabel(job: GenerationJob) {
 
 export function pixelTarget(job: GenerationJob) {
   const { settings } = job.request;
-  return settings?.artType === "pixelArt" && settings.targetSize !== null
+  return job.request.motion === undefined &&
+    settings?.artType === "pixelArt" &&
+    settings.targetSize !== null
     ? settings.targetSize
     : undefined;
 }
@@ -164,11 +178,12 @@ export function canApprove(slot: Slot) {
   );
 }
 
-/** The next slot, wrapping around, whose Candidate review can still approve. */
+/** The next slot, wrapping around, whose Candidate review can still approve.
+ * `decided` holds the approved and the set aside results. */
 export function nextUnapprovedSlot(
   job: GenerationJob,
   current: Slot,
-  approved: ReadonlySet<string>
+  decided: ReadonlySet<string>
 ): Slot | undefined {
   // Approving one AI Edit supersedes the Revision its siblings were made from.
   if (job.request.editRevisionId !== undefined) {
@@ -181,7 +196,7 @@ export function nextUnapprovedSlot(
       return (
         candidate !== undefined &&
         canApprove(slot) &&
-        !approved.has(candidate.resultId) &&
+        !decided.has(candidate.resultId) &&
         !awaitsHdResize(job, candidate)
       );
     }
@@ -195,16 +210,34 @@ export interface JobCounts {
   failed: Slot[];
   unknown: Slot[];
   cancelled: Slot[];
+  approved: Slot[];
+  setAside: Slot[];
+  /** Still to review: neither approved nor set aside. Motion results are
+   * decided in their clip's review, never approved here. */
   unapproved: Slot[];
 }
 
+const none: ReadonlySet<string> = new Set();
+
 export function jobCounts(
   job: GenerationJob,
-  approved: ReadonlySet<string>
+  approved: ReadonlySet<string>,
+  setAside = none
 ): JobCounts {
   const of = (...statuses: Slot["status"][]) =>
     job.slots.filter((slot) => statuses.includes(slot.status));
   const candidates = job.slots.filter((slot) => slotCandidate(slot));
+  const {
+    approved: kept = [],
+    setAside: aside = [],
+    open = [],
+  } = Object.groupBy(candidates, (slot) => {
+    const id = slotCandidate(slot)?.resultId ?? "";
+    if (approved.has(id)) {
+      return "approved";
+    }
+    return setAside.has(id) ? "setAside" : "open";
+  });
   return {
     candidates,
     running: of("running"),
@@ -212,10 +245,9 @@ export function jobCounts(
     failed: of("failed", "preparationFailed"),
     unknown: of("unknown"),
     cancelled: of("cancelled"),
-    unapproved: candidates.filter((slot) => {
-      const candidate = slotCandidate(slot);
-      return candidate !== undefined && !approved.has(candidate.resultId);
-    }),
+    approved: kept,
+    setAside: aside,
+    unapproved: job.request.motion === undefined ? open : [],
   };
 }
 
@@ -449,7 +481,11 @@ export function turnFact(slot: Slot): Fact {
   }
 }
 
-export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
+export function approvalFact(
+  slot: Slot,
+  approved: ReadonlySet<string>,
+  setAside = none
+): Fact {
   const candidate = slotCandidate(slot);
   if (candidate === undefined) {
     return {
@@ -459,14 +495,22 @@ export function approvalFact(slot: Slot, approved: ReadonlySet<string>): Fact {
       mark: "○",
     };
   }
-  return approved.has(candidate.resultId)
-    ? { label: "Approval", value: "Approved", tone: "success", mark: "✓" }
-    : {
-        label: "Approval",
-        value: "Pending · review result",
-        tone: "muted",
-        mark: "○",
-      };
+  if (approved.has(candidate.resultId)) {
+    return {
+      label: "Approval",
+      value: "Approved",
+      tone: "success",
+      mark: "✓",
+    };
+  }
+  return {
+    label: "Approval",
+    value: setAside.has(candidate.resultId)
+      ? "Set aside"
+      : "Pending · review result",
+    tone: "muted",
+    mark: "○",
+  };
 }
 
 const paletteLockFacts: Record<NonNullable<Attempt["preparation"]>, Fact> = {

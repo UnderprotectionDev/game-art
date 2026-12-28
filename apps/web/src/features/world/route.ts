@@ -27,8 +27,6 @@ export interface WorldData {
   lights: Point[];
   /** Where the four candidates sit. */
   perches: Point[];
-  /** Where the familiars of the recipe land. */
-  yard: Point[];
   people: Point[];
   /** The four kilns of the running job, left to right. */
   kilns: Point[];

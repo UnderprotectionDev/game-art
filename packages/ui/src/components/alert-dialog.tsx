@@ -62,11 +62,16 @@ function AlertDialogContent({
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       popupRef.current = node;
-      if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
+      const cleanup = typeof ref === "function" ? ref(node) : undefined;
+      if (ref && typeof ref !== "function") {
         ref.current = node;
       }
+      return typeof cleanup === "function"
+        ? () => {
+            popupRef.current = null;
+            cleanup();
+          }
+        : undefined;
     },
     [ref]
   );

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import {
   candidateName,
+  jobCounts,
   nextUnapprovedSlot,
 } from "../src/renderer/features/jobs/ui/job-view-model";
 
@@ -126,5 +127,32 @@ describe("Next Candidate", () => {
         1
       )
     ).toBeUndefined();
+  });
+});
+
+const ordinals = (slots: { ordinal: number }[]) =>
+  slots.map(({ ordinal }) => ordinal);
+
+describe("Job counts", () => {
+  it("counts a set aside Candidate as neither approved nor to review", () => {
+    const { approved, setAside, unapproved } = jobCounts(
+      jobOf(4),
+      new Set(["result-1", "result-2"]),
+      // An approval wins over an earlier decision to set the result aside.
+      new Set(["result-2", "result-3"])
+    );
+    expect(ordinals(approved)).toStrictEqual([1, 2]);
+    expect(ordinals(setAside)).toStrictEqual([3]);
+    expect(ordinals(unapproved)).toStrictEqual([4]);
+  });
+
+  it("leaves a motion result to its clip's review", () => {
+    const job = jobOf(1);
+    const { candidates, unapproved } = jobCounts(
+      { ...job, request: { ...job.request, motion: "walk" } },
+      new Set()
+    );
+    expect(ordinals(candidates)).toStrictEqual([1]);
+    expect(unapproved).toStrictEqual([]);
   });
 });

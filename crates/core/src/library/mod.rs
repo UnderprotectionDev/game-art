@@ -1,11 +1,14 @@
+mod notes;
 pub(crate) mod record;
 mod tags;
 
+pub use notes::{RenameAssetInput, SaveSetAsideInput, SetAside};
 pub use record::{LibraryRecord, PendingPreparation, RecordScaleInput};
 pub(crate) use tags::normalize_tags;
 pub use tags::{GalleryFilter, GalleryListInput, SaveAssetTagsInput};
 
 use crate::{
+    animations::clip_display_name,
     assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
     generation::{ArtType, TargetSize},
     projects::{GenerationRecordEntry, OwnedProject, Projects},
@@ -47,6 +50,12 @@ pub enum GalleryError {
     TagsInvalid,
     #[error("Could not save Asset tags")]
     TagsWriteFailed,
+    #[error("Enter an Asset name with 1 to 80 characters")]
+    NameInvalid,
+    #[error("Choose a saved Candidate first")]
+    CandidateRequired,
+    #[error("Could not save the change")]
+    NoteWriteFailed,
     #[error("Enter a valid Library filter")]
     FilterInvalid,
 }
@@ -173,10 +182,14 @@ enum IndexedResult<'a> {
     Hidden,
 }
 
+/// The approved clips drawn from any Revision of an Asset, by their shown name.
+type ClipNames = HashMap<Uuid, Vec<String>>;
+
 impl IndexedResult<'_> {
     fn search_fields(
         &self,
         asset_tags: &tags::AssetTags,
+        clip_names: &ClipNames,
         prompt: Option<&str>,
         source_name: Option<&str>,
     ) -> (Option<String>, Vec<String>) {
@@ -201,7 +214,7 @@ impl IndexedResult<'_> {
                 };
                 let asset_id = revision.asset_id;
                 let tag_keys = tags::tag_keys(asset_tags, asset_id);
-                let search = format!(
+                let mut search = format!(
                     "Asset {}\n{}\n{asset_id}\n{}\n{}\n{}",
                     &asset_id.to_string()[..8],
                     entry.asset_name.as_deref().unwrap_or_default(),
@@ -209,6 +222,10 @@ impl IndexedResult<'_> {
                     entry.result_id,
                     entry.image_path.display(),
                 );
+                for name in clip_names.get(&asset_id).into_iter().flatten() {
+                    search.push('\n');
+                    search.push_str(name);
+                }
                 (search, tag_keys)
             }
             Self::Hidden => return (None, vec![]),
@@ -425,6 +442,7 @@ impl OpenGallery {
             .map_err(|_| GalleryError::RecordInvalid)?;
         drop(known);
         let asset_tags = self.read_tags(&revisions);
+        let clip_names = self.read_clip_names(&revisions);
         self.ensure_open()?;
 
         let records_by_id: HashMap<_, _> = records
@@ -448,6 +466,8 @@ impl OpenGallery {
                 Some((record.lineage.source_id, name))
             })
             .collect();
+        let clips_read = clip_names.is_some();
+        let clip_names = clip_names.unwrap_or_default();
         let mut prompts = HashMap::new();
         let revisions: HashMap<_, _> = revisions
             .into_iter()
@@ -470,7 +490,7 @@ impl OpenGallery {
                 let prompt = saved_prompt(record, &records_by_id, &mut prompts);
                 let source_name = source_names.get(&record.lineage.source_id).copied();
                 let (search_text, tag_keys) =
-                    summary.search_fields(&asset_tags, prompt, source_name);
+                    summary.search_fields(&asset_tags, &clip_names, prompt, source_name);
                 catalog::Row {
                     result_id,
                     record_path: &candidate.result.record_path,
@@ -483,7 +503,7 @@ impl OpenGallery {
             })
             .collect();
         let snapshot = fingerprint
-            .filter(|_| cacheable && asset_tags.values().all(Option::is_some))
+            .filter(|_| cacheable && clips_read && asset_tags.values().all(Option::is_some))
             .map(|fingerprint| (fingerprint, &asset_tags));
         let indexed = library
             .catalog
@@ -528,6 +548,28 @@ impl OpenGallery {
         let files = GalleryRecordFiles::scan(&self.0);
         self.ensure_open()?;
         files.map_err(|_| GalleryError::RecordInvalid)
+    }
+
+    /// Nothing when the clips cannot be listed; that index is not kept.
+    fn read_clip_names(&self, revisions: &[GenerationRecordEntry]) -> Option<ClipNames> {
+        let clips = project_files::read_clip_names(&self.0.project.folder)
+            .inspect_err(|error| {
+                tracing::warn!(kind = ?error.kind(), "Clip names unavailable in the Library");
+            })
+            .ok()?;
+        let assets: HashMap<_, _> = revisions
+            .iter()
+            .filter_map(|entry| entry.approved_revision.as_ref())
+            .map(|revision| (revision.revision_id, revision.asset_id))
+            .collect();
+        let mut names = ClipNames::new();
+        for clip in clips {
+            if let Some(&asset_id) = assets.get(&clip.reference_revision_id) {
+                let name = clip_display_name(&clip.name).to_owned();
+                names.entry(asset_id).or_default().push(name);
+            }
+        }
+        Some(names)
     }
 
     fn records_and_revisions(

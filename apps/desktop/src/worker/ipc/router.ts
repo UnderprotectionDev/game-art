@@ -61,6 +61,9 @@ import type {
   JobResult,
   JobListResult,
   CandidatePreviewInput,
+  ClipPreviewInput,
+  ClipReviewEditInput,
+  ClipPreview,
   ReferencePreviewInput,
   UsageLimitResult,
   JournalStatusResult,
@@ -77,6 +80,19 @@ import type {
   RestoreResult,
   ImportInspectionResult,
   InspectPngResult,
+  DeliverToGodotInput,
+  GodotTargetResult,
+  GodotTargetInspectionResult,
+  GodotClipDeliveryResult,
+  GodotClipInput,
+  GodotClipResult,
+  GodotDeliveryInput,
+  InspectGodotTargetInput,
+  RecordGodotCheckInput,
+  SaveGodotTargetInput,
+  StartGodotClipInput,
+  GodotDeliveryPlanResult,
+  GodotDeliveryResult,
   WritePngRequest,
   ListExportsInput,
   ExportHistoryResult,
@@ -91,15 +107,39 @@ import type {
   GalleryListResult,
   SaveAssetTagsInput,
   SaveAssetTagsResult,
+  RenameAssetInput,
+  RenameAssetResult,
+  SaveSetAsideInput,
+  SetAsideResult,
   GalleryPreviewInput,
   LibraryRecordInput,
   GalleryPreviewResult,
   LibraryRecordResult,
+  ApproveClipInput,
+  ClipDocument,
+  ClipError,
+  ClipList,
+  EditClipInput,
+  OpenClipInput,
+  OpenedClip,
+  SpriteSheet,
+  SpriteSheetInput,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
 
+type ClipResult<T> = { Ok: T } | { Err: ClipError };
+
 type JobPreviewResult = { Ok: string } | Extract<JobResult, { Err: string }>;
+
+// Jobs can report a persistence or drain error after releasing the session.
+export function projectWasClosed(result: ProjectCloseResult) {
+  return (
+    "Ok" in result ||
+    result.Err === "JOB_CLOSE_FAILED" ||
+    result.Err === "JOB_DRAIN_TIMEOUT"
+  );
+}
 
 export function createRouter(
   appVersion: string,
@@ -123,6 +163,12 @@ export function createRouter(
     recheckUsageLimit: () => Promise<UsageLimitResult>;
     continueAfterLimit: (projectId: string) => Promise<UsageLimitResult>;
     preview: (input: CandidatePreviewInput) => Promise<JobPreviewResult>;
+    clipPreview: (
+      input: ClipPreviewInput
+    ) => Promise<{ Ok: ClipPreview } | Extract<JobResult, { Err: string }>>;
+    editClipReview: (
+      input: ClipReviewEditInput
+    ) => Promise<{ Ok: ClipPreview } | Extract<JobResult, { Err: string }>>;
     referencePreview: (
       input: ReferencePreviewInput
     ) => Promise<JobPreviewResult>;
@@ -254,6 +300,32 @@ export function createRouter(
     openWrittenPng: (
       input: ExportReceiptInput
     ) => Promise<ReopenWrittenPngResult>;
+    godotTarget: (input: ProjectAssetsInput) => Promise<GodotTargetResult>;
+    inspectGodotTarget: (
+      input: InspectGodotTargetInput
+    ) => Promise<GodotTargetInspectionResult>;
+    saveGodotTarget: (
+      input: SaveGodotTargetInput
+    ) => Promise<GodotTargetResult>;
+    godotClip: (input: GodotClipInput) => Promise<GodotClipResult>;
+    startGodotClip: (
+      input: StartGodotClipInput
+    ) => Promise<GodotClipDeliveryResult>;
+    advanceGodotClip: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipDeliveryResult>;
+    returnGodotClip: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipDeliveryResult>;
+    recordGodotCheck: (
+      input: RecordGodotCheckInput
+    ) => Promise<GodotClipDeliveryResult>;
+    planGodotDelivery: (
+      input: WritePngInput
+    ) => Promise<GodotDeliveryPlanResult>;
+    deliverToGodot: (
+      input: DeliverToGodotInput
+    ) => Promise<GodotDeliveryResult>;
   },
   library: {
     catalogNeedsRebuild: (
@@ -263,10 +335,59 @@ export function createRouter(
     saveAssetTags: (input: SaveAssetTagsInput) => Promise<SaveAssetTagsResult>;
     preview: (input: GalleryPreviewInput) => Promise<GalleryPreviewResult>;
     record: (input: LibraryRecordInput) => Promise<LibraryRecordResult>;
+  },
+  libraryNotes: {
+    renameAsset: (input: RenameAssetInput) => Promise<RenameAssetResult>;
+    setAside: (input: ProjectAssetsInput) => Promise<SetAsideResult>;
+    saveSetAside: (input: SaveSetAsideInput) => Promise<SetAsideResult>;
+  },
+  clips: {
+    list: (input: ProjectAssetsInput) => Promise<ClipResult<ClipList>>;
+    open: (input: OpenClipInput) => Promise<ClipResult<OpenedClip>>;
+    edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
+    approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
+    spriteSheet: (input: SpriteSheetInput) => Promise<ClipResult<SpriteSheet>>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    clips: {
+      list: os.clips.list.handler(async ({ input, errors }) => {
+        const result = await clips.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      open: os.clips.open.handler(async ({ input, errors }) => {
+        const result = await clips.open(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      edit: os.clips.edit.handler(async ({ input, errors }) => {
+        const result = await clips.edit(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      approve: os.clips.approve.handler(async ({ input, errors }) => {
+        const result = await clips.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      spriteSheet: os.clips.spriteSheet.handler(async ({ input, errors }) => {
+        const result = await clips.spriteSheet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     exports: {
       inspectPng: os.exports.inspectPng.handler(async ({ input, errors }) => {
         const result = await exports.inspectPng(input);
@@ -296,6 +417,92 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      godotTarget: os.exports.godotTarget.handler(async ({ input, errors }) => {
+        const result = await exports.godotTarget(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      inspectGodotTarget: os.exports.inspectGodotTarget.handler(
+        async ({ input, errors }) => {
+          const result = await exports.inspectGodotTarget(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotClip: os.exports.godotClip.handler(async ({ input, errors }) => {
+        const result = await exports.godotClip(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      startGodotClip: os.exports.startGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.startGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      advanceGodotClip: os.exports.advanceGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.advanceGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      returnGodotClip: os.exports.returnGodotClip.handler(
+        async ({ input, errors }) => {
+          const result = await exports.returnGodotClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      recordGodotCheck: os.exports.recordGodotCheck.handler(
+        async ({ input, errors }) => {
+          const result = await exports.recordGodotCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      saveGodotTarget: os.exports.saveGodotTarget.handler(
+        async ({ input, errors }) => {
+          const result = await exports.saveGodotTarget(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      planGodotDelivery: os.exports.planGodotDelivery.handler(
+        async ({ input, errors }) => {
+          const result = await exports.planGodotDelivery(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      deliverToGodot: os.exports.deliverToGodot.handler(
+        async ({ input, errors }) => {
+          const result = await exports.deliverToGodot(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       openWrittenPng: os.exports.openWrittenPng.handler(
         async ({ input, errors }) => {
           const result = await exports.openWrittenPng(input);
@@ -657,6 +864,33 @@ export function createRouter(
         }
       ),
     },
+    libraryNotes: {
+      renameAsset: os.libraryNotes.renameAsset.handler(
+        async ({ input, errors }) => {
+          const result = await libraryNotes.renameAsset(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      setAside: os.libraryNotes.setAside.handler(async ({ input, errors }) => {
+        const result = await libraryNotes.setAside(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveSetAside: os.libraryNotes.saveSetAside.handler(
+        async ({ input, errors }) => {
+          const result = await libraryNotes.saveSetAside(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     library: {
       catalogNeedsRebuild: os.library.catalogNeedsRebuild.handler(
         async ({ input, errors }) => {
@@ -809,6 +1043,22 @@ export function createRouter(
         }
         return preview.Ok;
       }),
+      clipPreview: os.jobs.clipPreview.handler(async ({ input, errors }) => {
+        const result = await jobs.clipPreview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      editClipReview: os.jobs.editClipReview.handler(
+        async ({ input, errors }) => {
+          const result = await jobs.editClipReview(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       referencePreview: os.jobs.referencePreview.handler(
         async ({ input, errors }) => {
           const preview = await jobs.referencePreview(input);

@@ -17,7 +17,6 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { hdDeliveryOf } from "../../../image-viewer/ui/hd-delivery-summary";
-import { imageCenter } from "../../canvas/stage-pan";
 import {
   hasUnsavedWork,
   openSettings,
@@ -67,7 +66,6 @@ export type EditorWorkspaceProps = Omit<
   | "cancelLeave"
   | "pendingChanges"
   | "store"
-  | "focus"
   | "editorId"
   | "isOpen"
   | "hd"
@@ -376,7 +374,6 @@ export function EditorWorkspace({
         initialTool !== "variant"
     )
   );
-  const focus = useCreateStore(imageCenter);
   const pendingChanges = useCreateStore<
     Partial<Record<EditorTool, PendingChange>>
   >({});
@@ -423,7 +420,6 @@ export function EditorWorkspace({
       editorId,
       isOpen: () => open.current,
       store,
-      focus,
       hd,
       hdDelivery,
       hdSource,
@@ -441,7 +437,6 @@ export function EditorWorkspace({
       pendingChanges,
       editorId,
       store,
-      focus,
       hd,
       hdDelivery,
       hdSource,

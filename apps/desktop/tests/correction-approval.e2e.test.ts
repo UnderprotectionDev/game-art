@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   mkdirSync,
@@ -6,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import { userInfo } from "node:os";
 import { resolve } from "node:path";
 
 import { expect, _electron as electron } from "@playwright/test";
@@ -15,6 +17,7 @@ import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import { createPalette, onlyPaletteId } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
+import { offlineCodexEnvironment } from "./offline-codex-environment";
 
 const fixture = resolve(
   import.meta.dirname,
@@ -112,19 +115,7 @@ async function launchCorrectionApp() {
   }
   const folder = test.info().outputPath("project");
   mkdirSync(folder, { recursive: true });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  // The existing correction regression is also offline; never let its
-  // startup connection diagnostics locate a real account or provider.
-  const bin = test.info().outputPath("bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(resolve(bin, "codex"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  const env = offlineCodexEnvironment(test.info().outputPath("bin"));
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -274,9 +265,7 @@ async function checkLargeRevision(pixelArt: boolean) {
     await expect(
       viewer.getByRole("status", { name: "Editor status" })
     ).toContainText("Editing from Revision R1");
-    await expect(viewer.getByLabel("Lineage")).toContainText(
-      "input · read-only"
-    );
+    await expect(viewer.getByLabel("Lineage")).toContainText("actual · ");
     const starting = viewer.getByRole("img", { name: /\/ R1 result$/u });
     await expect(starting).toBeVisible();
     await viewer.getByRole("button", { name: "1:1" }).click();
@@ -301,7 +290,7 @@ async function checkLargeRevision(pixelArt: boolean) {
               ],
             }))
         )
-        .toEqual({ width: 5000, edge: [255, 160, 64, 255] });
+        .toEqual({ width: expect.closeTo(5000, 4), edge: [255, 160, 64, 255] });
     }
     if (pixelArt) {
       const tools = viewer.getByRole("toolbar", { name: "Editor tools" });
@@ -523,7 +512,17 @@ test("offline correction keeps the earlier Revision active until approval succee
     await correction.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(revisionState(page, "Active Revision")).toBeVisible();
     await approve.press("Enter");
-    chmodSync(folder, 0o555);
+    // Windows chmod does not block creation of the Revision staging directory.
+    // Restrict just this fresh test directory, without inheritance.
+    const windows = process.platform === "win32";
+    const account = userInfo().username;
+    if (windows) {
+      execFileSync("icacls.exe", [folder, "/deny", `${account}:(AD)`], {
+        windowsHide: true,
+      });
+    } else {
+      chmodSync(folder, 0o555);
+    }
     try {
       await correction
         .getByRole("button", { name: "Approve new Revision" })
@@ -535,12 +534,16 @@ test("offline correction keeps the earlier Revision active until approval succee
       await captureApproval(page, "correction-local-failed", true);
       await expect(revisionState(page, "Active Revision")).toBeVisible();
     } finally {
-      chmodSync(folder, 0o755);
+      if (windows) {
+        execFileSync("icacls.exe", [folder, "/remove:d", account], {
+          windowsHide: true,
+        });
+      } else {
+        chmodSync(folder, 0o755);
+      }
     }
     await correction.getByRole("button", { name: "Retry save" }).press("Enter");
-    await expect(
-      revisionState(page, "Previous Revision · read-only")
-    ).toBeVisible();
+    await expect(revisionState(page, "Previous Revision")).toBeVisible();
     await expect(
       correction.getByText("Approved", { exact: true })
     ).toBeVisible();

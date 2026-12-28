@@ -1,272 +1,245 @@
-import { useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Chrome } from "./frame";
-import { Sprite } from "./sprite";
+import { attributes, changesOf, items, move, PAGE, places } from "./hero";
+import type { Spot } from "./hero";
+import { hero, workOn } from "./hero-state";
+import { Doll } from "./living";
+import { useShared } from "./state";
 
-type Rarity = "common" | "fine" | "rare" | "epic";
-interface Item {
-  id: string;
-  name: string;
-  kind: string;
-  rarity: Rarity;
-  count?: number;
-}
+/** What a second press on the held piece does. */
+const USES = {
+  life: "Press again to drink",
+  mind: "Press again to drink",
+  mana: "Press again to drink",
+  talent: "Press again to read",
+} as const;
 
-/** What the wizard wears, from hat to boots, on both sides of him. */
-const worn: Item[] = [
-  { id: "hat", name: "Old Star Hat", kind: "Head", rarity: "rare" },
-  { id: "amulet", name: "Tidestone Amulet", kind: "Neck", rarity: "epic" },
-  { id: "cloak", name: "Midnight Cloak", kind: "Back", rarity: "rare" },
-  { id: "robe", name: "Academy Robe", kind: "Chest", rarity: "fine" },
-  { id: "belt", name: "Potion Belt", kind: "Waist", rarity: "common" },
-  { id: "staff", name: "Amberroot Staff", kind: "Main hand", rarity: "epic" },
-  { id: "tome", name: "Tome of First Light", kind: "Off hand", rarity: "rare" },
-  { id: "gloves", name: "Kiln Gloves", kind: "Hands", rarity: "fine" },
-  { id: "ring", name: "Ring of Late Hours", kind: "Finger", rarity: "epic" },
-  { id: "boots", name: "Road Boots", kind: "Feet", rarity: "common" },
-];
-const carried: Item[] = [
-  {
-    id: "potion-red",
-    name: "Red Potion",
-    kind: "Restores life",
-    rarity: "common",
-    count: 24,
-  },
-  {
-    id: "potion-blue",
-    name: "Blue Potion",
-    kind: "Restores mana",
-    rarity: "common",
-    count: 18,
-  },
-  {
-    id: "elixir",
-    name: "Glasshouse Elixir",
-    kind: "Lasts ten minutes",
-    rarity: "fine",
-    count: 3,
-  },
-  {
-    id: "scroll",
-    name: "Sealed Scroll",
-    kind: "Teaches a spell",
-    rarity: "rare",
-    count: 2,
-  },
-  {
-    id: "wand",
-    name: "Violet Wand",
-    kind: "Main hand",
-    rarity: "rare",
-  },
-  {
-    id: "phoenix-feather",
-    name: "Phoenix Feather",
-    kind: "Reagent",
-    rarity: "epic",
-  },
-  {
-    id: "ember-ore",
-    name: "Ember Ore",
-    kind: "Reagent",
-    rarity: "fine",
-    count: 41,
-  },
-  {
-    id: "crystal",
-    name: "Cavern Crystal",
-    kind: "Reagent",
-    rarity: "fine",
-    count: 12,
-  },
-  {
-    id: "dragon-scale",
-    name: "Dragon Scale",
-    kind: "Reagent",
-    rarity: "epic",
-    count: 5,
-  },
-  { id: "rune", name: "Waking Rune", kind: "Socket stone", rarity: "rare" },
-  {
-    id: "moonstone",
-    name: "Moonstone",
-    kind: "Socket stone",
-    rarity: "rare",
-    count: 2,
-  },
-  {
-    id: "mushroom",
-    name: "Moonmarsh Cap",
-    kind: "Reagent",
-    rarity: "common",
-    count: 33,
-  },
-  {
-    id: "herb",
-    name: "Greenhouse Herbs",
-    kind: "Reagent",
-    rarity: "common",
-    count: 57,
-  },
-  { id: "key", name: "Night Library Key", kind: "Quest item", rarity: "rare" },
-  {
-    id: "map-piece",
-    name: "Torn Map",
-    kind: "Quest item",
-    rarity: "fine",
-  },
-];
-/** Pockets on one page of the bag. */
-const PAGE = 20;
+/** A short screen shows half a page of pockets at a time. */
+const SHORT = "(max-height: 820px)";
+const usePage = () =>
+  useSyncExternalStore(
+    (listen) => {
+      const query = matchMedia(SHORT);
+      query.addEventListener("change", listen);
+      return () => {
+        query.removeEventListener("change", listen);
+      };
+    },
+    () => (matchMedia(SHORT).matches ? PAGE / 2 : PAGE),
+    () => PAGE
+  );
 
-function labelOf(item: Item | null, index: number) {
-  if (!item) {
-    return `Empty pocket ${index + 1}`;
+const isSame = (one: Spot | null, other: Spot) => one === other;
+
+/** What lies in a pocket or is worn at a place. */
+export function idAt(spot: Spot | null) {
+  if (spot === null) {
+    return null;
   }
-  return item.count === undefined ? item.name : `${item.name}, ${item.count}`;
+  const { worn, pockets } = hero.state;
+  return typeof spot === "number" ? (pockets[spot]?.id ?? null) : worn[spot];
 }
 
-function Picture({ item }: { item: Item }) {
+export function Picture({ id }: { id: string }) {
   return (
     <img
       alt=""
-      height={42}
-      src={`/art/world/items/${item.id}.webp`}
-      width={42}
+      className="item"
+      height={28}
+      src={`/art/world/items/${id}.webp`}
+      width={28}
     />
   );
 }
 
-function Note({ item }: { item: Item }) {
+/** The card of a piece: what it is, and what would change with it on. */
+function Card({ id, isWorn, isHeld }: CardProps) {
+  const item = items[id];
+  const state = useShared(hero, (current) => current);
+  if (!item) {
+    return null;
+  }
+  const changes = isWorn ? [] : changesOf(state, id);
+  const old = item.place ? state.worn[item.place] : null;
+  const against = old === null ? undefined : items[old];
+  const next = isWorn ? "Press twice to take off" : "Press twice to wear";
+  const use = item.use ? USES[item.use] : null;
   return (
-    <span className="item-note">
+    <span className="item-card" data-rarity={item.rarity}>
       <b>{item.name}</b>
-      {item.kind}
+      <span>{item.kind}</span>
+      {isWorn ? (
+        <span className="item-stats">
+          {attributes.map(({ id: key, name }) => {
+            const value = item.stats?.[key];
+            return value === undefined ? null : (
+              <span key={key}>
+                <em>{value > 0 ? `+${value}` : value}</em> {name}
+              </span>
+            );
+          })}
+        </span>
+      ) : null}
+      {changes.length > 0 ? (
+        <span className="item-stats">
+          {against ? <i>Instead of {against.name}</i> : null}
+          {changes.map(({ id: key, by }) => (
+            <span data-change={by > 0 ? "up" : "down"} key={key}>
+              <em>{by > 0 ? `+${by}` : `−${-by}`}</em>{" "}
+              {attributes.find((one) => one.id === key)?.name}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {item.place || use ? (
+        <small>{isHeld && item.place ? "Pick a place" : (use ?? next)}</small>
+      ) : null}
     </span>
   );
 }
+interface CardProps {
+  id: string;
+  isWorn: boolean;
+  isHeld: boolean;
+}
 
-/** Dressed wizard above, bag below; a click lifts an item, the next drops it. */
-export function Inventory() {
-  const root = useRef<HTMLElement>(null);
-  const [pockets, setPockets] = useState<(Item | null)[]>(() =>
-    Array.from({ length: PAGE * 2 }, (_, index) => carried[index] ?? null)
-  );
-  const [page, setPage] = useState(0);
-  const [held, setHeld] = useState<number | null>(null);
-  const lifted = held === null ? null : pockets[held];
-  const swap = (to: number) => {
-    if (held === null) {
-      if (pockets[to]) {
-        setHeld(to);
+/** Dressed wizard above, pockets below. One press lifts, the next puts down. */
+export function Inventory({
+  held,
+  onHold,
+}: {
+  held: Spot | null;
+  onHold: (spot: Spot | null) => void;
+}) {
+  const { worn, pockets } = useShared(hero, (state) => state);
+  const size = usePage();
+  const [chosen, setChosen] = useState(0);
+  const count = pockets.length / size;
+  const page = Math.min(chosen, count - 1);
+  const heldId = idAt(held);
+  const heldPlace = heldId === null ? undefined : items[heldId]?.place;
+  useEffect(() => {
+    const drop = ({ key }: KeyboardEvent) => {
+      if (key === "Escape") {
+        onHold(null);
       }
+    };
+    window.addEventListener("keydown", drop);
+    return () => {
+      window.removeEventListener("keydown", drop);
+    };
+  }, [onHold]);
+  const press = (spot: Spot) => {
+    if (held === null) {
+      onHold(idAt(spot) === null ? null : spot);
       return;
     }
-    setPockets((current) =>
-      current.map((item, index) => {
-        if (index === to) {
-          return current[held] ?? null;
-        }
-        return index === held ? (current[to] ?? null) : item;
-      })
-    );
-    setHeld(null);
+    if (isSame(held, spot)) {
+      workOn(spot);
+    } else {
+      hero.setState((now) => move(now, held, spot));
+    }
+    onHold(null);
   };
   return (
-    <section
-      aria-label="Inventory"
-      className="bag-window"
-      data-part="bag"
-      onPointerMove={({ clientX, clientY }) => {
-        const node = root.current;
-        const box = node?.getBoundingClientRect();
-        if (node && box) {
-          // The window may be drawn smaller than its own pixels.
-          const scale = box.width / node.offsetWidth;
-          node.style.setProperty("--x", `${(clientX - box.left) / scale}px`);
-          node.style.setProperty("--y", `${(clientY - box.top) / scale}px`);
-        }
-      }}
-      ref={root}
-    >
-      <Chrome part="window" />
-      <h3>
-        <Chrome part="title" />
-        <span>Inventory</span>
-      </h3>
+    <>
       <div className="wardrobe">
         <ul aria-label="Worn">
-          {worn.map((item) => (
-            <li data-rarity={item.rarity} key={item.id}>
-              <Chrome part="slot" />
-              <Picture item={item} />
-              <Note item={item} />
-            </li>
-          ))}
+          {places.map(({ id: spot, name }) => {
+            const id = worn[spot];
+            const item = id === null ? undefined : items[id];
+            return (
+              <li
+                data-fits={heldPlace === spot && held !== spot}
+                data-held={held === spot}
+                data-rarity={item?.rarity}
+                key={spot}
+              >
+                <button
+                  aria-label={`${name}: ${item?.name ?? "empty"}`}
+                  aria-pressed={held === spot}
+                  onClick={() => {
+                    press(spot);
+                  }}
+                  type="button"
+                >
+                  <Chrome part="slot" />
+                  {id === null ? null : <Picture id={id} />}
+                </button>
+                {id !== null && held === null ? (
+                  <Card id={id} isHeld={false} isWorn />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
         <div aria-hidden="true" className="doll">
-          <Sprite cell={80} scale={2} sheet="hero" />
+          <i className="candle" />
+          <Doll worn={JSON.stringify(worn)} />
+          <i className="candle" />
         </div>
       </div>
       <ul aria-label="Carried" className="pockets">
-        {pockets.slice(page * PAGE, (page + 1) * PAGE).map((item, spot) => {
-          const index = page * PAGE + spot;
+        {pockets.slice(page * size, (page + 1) * size).map((stack, place) => {
+          const spot = page * size + place;
+          const item = stack ? items[stack.id] : undefined;
+          const pieces = stack?.count;
+          const name = item?.name ?? `Empty pocket ${spot + 1}`;
           return (
             // Pockets stay where they are; only what is in them moves.
             <li
-              data-held={index === held}
+              data-held={held === spot}
               data-rarity={item?.rarity}
               // oxlint-disable-next-line react/no-array-index-key -- The index is the pocket.
-              key={spot}
+              key={place}
             >
               <button
-                aria-label={labelOf(item, index)}
-                aria-pressed={index === held}
+                aria-label={pieces === undefined ? name : `${name}, ${pieces}`}
+                aria-pressed={held === spot}
                 onClick={() => {
-                  swap(index);
+                  press(spot);
                 }}
                 type="button"
               >
                 <Chrome part="slot" />
-                {item ? <Picture item={item} /> : null}
-                {item?.count === undefined ? null : <b>{item.count}</b>}
+                {stack ? <Picture id={stack.id} /> : null}
+                {pieces === undefined ? null : <b>{pieces}</b>}
               </button>
-              {item && held === null ? <Note item={item} /> : null}
+              {stack && (held === null || held === spot) ? (
+                <Card id={stack.id} isHeld={held === spot} isWorn={false} />
+              ) : null}
             </li>
           );
         })}
       </ul>
-      <div className="pages">
-        {["I", "II"].map((name, index) => (
-          <button
-            aria-label={`Bag page ${name}`}
-            aria-pressed={page === index}
-            key={name}
-            onClick={() => {
-              setPage(index);
-            }}
-            type="button"
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <p className="purse">
-        <img
-          alt="Gold"
-          height={28}
-          src="/art/world/items/coins.webp"
-          width={28}
-        />
-        12,480
-      </p>
-      <Chrome part="grip" />
-      {lifted ? (
-        <span aria-hidden="true" className="lifted">
-          <Picture item={lifted} />
-        </span>
-      ) : null}
-    </section>
+      <footer className="window-foot">
+        <div className="pages">
+          {["I", "II", "III", "IV"].slice(0, count).map((name, index) => (
+            <button
+              aria-label={`Bag page ${name}`}
+              aria-pressed={page === index}
+              key={name}
+              onClick={() => {
+                setChosen(index);
+              }}
+              type="button"
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="purse">
+          <img
+            alt="Gold"
+            className="item"
+            height={28}
+            src="/art/world/items/coins.webp"
+            width={28}
+          />
+          12,480
+        </p>
+      </footer>
+    </>
   );
 }

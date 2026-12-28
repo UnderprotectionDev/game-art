@@ -23,6 +23,7 @@ import {
   InspectorShell,
   OpenInEditor,
   RetryAction,
+  ReuseRequest,
   SlotFacts,
   SlotHistory,
 } from "./inspector";
@@ -418,6 +419,19 @@ function SlotActions({
 }) {
   const candidate = slotCandidate(slot);
   const others = counts.unapproved.filter((other) => other.id !== slot.id);
+  if (candidate && job.request.motion !== undefined) {
+    return (
+      <Button
+        type="button"
+        className="jobs-action"
+        onClick={() => {
+          openReview("single", slot.id);
+        }}
+      >
+        Review clip candidate
+      </Button>
+    );
+  }
   const reviewOthers = others.length > 0 && (
     <Button
       type="button"
@@ -610,6 +624,7 @@ export function JobDetail(
             {counts.candidates.length === 1 ? "PNG" : "PNGs"}
             {parts.map((part) => ` · ${part}`).join("")}
           </p>
+          <ReuseRequest ctx={ctx} job={job} />
           <CancelJob
             key={job.id}
             jobs={ctx.jobs}

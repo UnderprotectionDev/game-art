@@ -461,6 +461,8 @@ button.editor-chip:focus-visible {
 .editor-pane {
   position: relative;
   display: grid;
+  /* A fixed track keeps an image larger than the pane centered in it. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   min-width: 0;
   min-height: 0;
@@ -505,53 +507,22 @@ button.editor-chip:focus-visible {
 .editor-pane-message[role="alert"] {
   color: var(--color-workbench-danger-soft);
 }
-/* The room around the image stays inside the margins of a fitted image. */
-.editor-pane-scroll {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  padding: 36px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-}
-.editor-pane-scroll:focus-visible {
-  outline: 2px solid var(--color-workbench-focus);
-  outline-offset: -2px;
-}
-/* Auto margins center a small image and leave no unreachable edge on a large
-   one. */
-.editor-pane-scroll > .editor-image {
-  margin: auto;
-}
-.editor-pane-scroll[data-overflow="true"][data-drag-pans="true"] {
-  cursor: grab;
-}
-.editor-pane-scroll[data-panning="true"],
-.editor-pane-scroll[data-panning="true"] canvas {
-  cursor: grabbing !important;
-}
-.editor-pan-hint {
-  position: absolute;
-  bottom: 12px;
-  z-index: 1;
-  display: none;
-  padding: 5px 9px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-workbench-label-text);
-  pointer-events: none;
-  background: var(--color-workbench-sidebar);
-  border: 1px solid var(--color-workbench-border);
-  border-radius: var(--radius-control);
-}
-.editor-pane-scroll[data-overflow="true"] + .editor-pan-hint {
-  display: block;
-}
 .editor-image {
   position: relative;
   display: grid;
   line-height: 0;
+  transform: translate(var(--stage-pan-x, 0), var(--stage-pan-y, 0));
+}
+.editor-canvas:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -2px;
+}
+.editor-pane[data-pannable="true"][data-overflows="true"] {
+  cursor: grab;
+}
+.editor-canvas[data-panning="true"] .editor-pane,
+.editor-canvas[data-panning="true"] canvas {
+  cursor: grabbing;
 }
 .editor-image canvas {
   display: block;
@@ -652,6 +623,10 @@ button.editor-chip:focus-visible {
 .editor-tile svg {
   flex-shrink: 0;
 }
+.editor-tile:has(.editor-tile-hint) svg {
+  width: 15px;
+  height: 15px;
+}
 .editor-tile:hover:not([data-disabled]) {
   color: var(--color-workbench-text);
   background: var(--color-workbench-panel);
@@ -680,8 +655,12 @@ button.editor-chip:focus-visible {
   line-height: 15px;
 }
 .editor-tile-hint {
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 12px;
   color: var(--color-workbench-muted-text);
 }
@@ -743,7 +722,7 @@ button.editor-chip:focus-visible {
   pointer-events: auto;
 }
 .editor-inspector {
-  /* Keeps visually hidden labels from growing the page. */
+  /* Contains hidden inputs and labels, which would scroll the whole page. */
   position: relative;
   display: flex;
   flex: 0 1 auto;
@@ -948,7 +927,7 @@ button.editor-chip:focus-visible {
   flex: 1 1 0;
   min-width: max-content;
 }
-.editor-actions > .editor-notice {
+.editor-actions > :is(.editor-notice, .editor-hint) {
   flex-basis: 100%;
   min-width: 0;
 }
@@ -1315,6 +1294,7 @@ button.editor-chip:focus-visible {
 .editor-true-well {
   position: relative;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   /* Grows with the image: a shrunken picture is not its true size. */
   min-width: 56px;
@@ -1324,6 +1304,15 @@ button.editor-chip:focus-visible {
   border: 1px solid var(--color-workbench-well-edge);
   border-radius: var(--radius-card);
   box-shadow: var(--editor-well-shadow);
+}
+.editor-true-size-row figure:not([data-kind]) .editor-true-well {
+  width: max-content;
+  height: max-content;
+  min-width: 56px;
+  min-height: 56px;
+  max-width: 130px;
+  max-height: 130px;
+  border-radius: 0;
 }
 /* A short window needs the height for the inspector; the canvas already
  * shows the image enlarged. */
@@ -1335,6 +1324,7 @@ button.editor-chip:focus-visible {
 .editor-true-well img {
   flex: none;
   max-width: none;
+  max-height: none;
   image-rendering: pixelated;
 }
 .editor-true-size-row figure[data-kind] .editor-true-well {
@@ -1372,4 +1362,59 @@ button.editor-chip:focus-visible {
 body:has(.editor-tool-mount:not([hidden]) .editor-dock)
   [data-sonner-toaster].toaster {
   --offset-bottom: 118px !important;
+}
+
+/* Narrow windows keep the dock on one row: smaller tiles first, then icons
+ * whose names stay in the tooltip and for screen readers. */
+@media (max-width: 1060px) {
+  .editor-tile {
+    width: 54px;
+  }
+}
+@media (max-width: 940px) {
+  .editor-dock,
+  .editor-dock-group {
+    gap: 2px;
+  }
+  .editor-dock-separator {
+    height: 24px;
+  }
+  .editor-tile {
+    width: 32px;
+    height: 36px;
+  }
+  .editor-tile-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+  .editor-tile-hint {
+    display: none;
+  }
+  /* With nothing to undo or redo, the status text takes that room. */
+  .editor-capsule-history:not(:has(button:enabled)) {
+    display: none;
+  }
+  .editor-tile-count {
+    top: -3px;
+    right: -3px;
+  }
+  .editor-tile-review {
+    top: 3px;
+    right: 3px;
+  }
+  .editor-tile-lock {
+    top: 0;
+    right: 1px;
+  }
+}
+
+/* Short windows give the tool settings the room of the True size card. */
+@media (max-height: 620px) {
+  .editor-true-size {
+    display: none;
+  }
 }

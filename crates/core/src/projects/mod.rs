@@ -10,6 +10,8 @@ use std::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+const PROJECT_LOCK_NAME: &str = ".gameartcraft.lock";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Project {
@@ -70,6 +72,8 @@ pub enum DamageReason {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GenerationRecordEntry {
     pub result_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<crate::animations::SavedClip>,
     pub source_id: Uuid,
     pub image_path: PathBuf,
     pub record_path: PathBuf,
@@ -144,7 +148,17 @@ pub fn inspect_folder(path: &Path) -> Result<FolderInspection, ProjectError> {
         .map_err(|_| ProjectError::InvalidFolder)?;
     let existing_entries = fs::read_dir(&folder)
         .map_err(|_| ProjectError::InvalidFolder)?
-        .try_fold(0_u64, |count, entry| entry.map(|_| count + 1))
+        .try_fold(0_u64, |count, entry| {
+            let entry = entry?;
+            if cfg!(windows)
+                && entry.file_name().eq_ignore_ascii_case(PROJECT_LOCK_NAME)
+                && entry.file_type()?.is_file()
+                && entry.metadata()?.len() == 0
+            {
+                return Ok(count);
+            }
+            Ok::<_, std::io::Error>(count + 1)
+        })
         .map_err(|_| ProjectError::InvalidFolder)?;
     let project_name = project_files::read_manifest(&folder)
         .ok()
@@ -165,8 +179,11 @@ pub(crate) struct OwnedProject {
     // A token check alone cannot order cancellation against the publishing rename.
     publication: Mutex<u64>,
     pub(crate) approval: std::sync::Mutex<()>,
+    pub(crate) clip_review: std::sync::Mutex<()>,
+    pub(crate) clip_edits: std::sync::Mutex<crate::animations::clip_editor::ClipSessions>,
     pub(crate) style_writes: std::sync::Mutex<()>,
     pub(crate) export_receipts: std::sync::Mutex<()>,
+    pub(crate) godot_clips: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
     /// Results reserved by the project's trash journal.
@@ -314,8 +331,46 @@ impl Drop for ProjectOwnership {
     }
 }
 
+#[cfg(not(windows))]
+fn open_ownership_file(folder: &Path) -> Result<File, ProjectError> {
+    File::open(folder).map_err(|_| ProjectError::InvalidFolder)
+}
+
+#[cfg(windows)]
+fn open_ownership_file(folder: &Path) -> Result<File, ProjectError> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+    // Windows cannot byte-lock a directory handle. Keep the lock file at a
+    // stable path and deny deletion while an owner or contender has it open.
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(folder.join(PROJECT_LOCK_NAME))
+        .map_err(|error| {
+            tracing::warn!(kind = ?error.kind(), "Project lock file open failed");
+            ProjectError::FolderNotWritable
+        })?;
+    let metadata = file.metadata().map_err(|_| ProjectError::WriteFailed)?;
+    if !metadata.is_file()
+        || metadata.len() != 0
+        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    {
+        return Err(ProjectError::WriteFailed);
+    }
+    Ok(file)
+}
+
 fn acquire(folder: &Path) -> Result<ProjectOwnership, ProjectError> {
-    let file = File::open(folder).map_err(|_| ProjectError::InvalidFolder)?;
+    let file = open_ownership_file(folder)?;
     match file.try_lock() {
         Ok(()) => {
             let ownership = ProjectOwnership(file);
@@ -508,9 +563,12 @@ impl Projects {
             _ownership: ownership,
             cancellation: CancellationToken::new(),
             publication: Mutex::new(0),
+            clip_review: std::sync::Mutex::new(()),
+            clip_edits: std::sync::Mutex::default(),
             approval: std::sync::Mutex::new(()),
             style_writes: std::sync::Mutex::new(()),
             export_receipts: std::sync::Mutex::new(()),
+            godot_clips: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
             discarded: Mutex::new(discarded),

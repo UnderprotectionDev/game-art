@@ -99,7 +99,8 @@ impl ExportInspection {
             let png = project_files::read_bounded(path, project_files::MAX_PNG_BYTES)
                 .map_err(|_| ExportInspectionError::FileUnreadable)?;
             self.ensure_open()?;
-            let decoder = project_files::bounded_png_decoder(&png)
+            let decoder = project_files::validate_png_stream(&png)
+                .and_then(|()| project_files::bounded_png_decoder(&png))
                 .map_err(|_| ExportInspectionError::InvalidPng)?;
             let (width, height) = decoder.dimensions();
             project_files::read_png_pixels(decoder)
@@ -125,6 +126,28 @@ pub fn inspect_png(
 ) -> Result<InspectedPng, ExportInspectionError> {
     prepare_png_inspection(projects, input)?.run_with_receipt(path)
 }
+
+pub(crate) mod file_name;
+mod godot;
+pub use godot::{
+    DeliverToGodotInput, GodotDeliveryError, GodotDeliveryPlan, GodotDeliveryRefusal,
+    GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError, prepare_godot,
+};
+
+mod godot_clip;
+pub use godot_clip::{
+    GodotCheck, GodotCheckResult, GodotCheckResults, GodotClipContent, GodotClipDelivery,
+    GodotClipDeliveryFile, GodotClipDisk, GodotClipEditedTiming, GodotClipError, GodotClipFailure,
+    GodotClipFile, GodotClipFileBefore, GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame,
+    GodotClipInput, GodotClipOpenFile, GodotClipScenes, GodotClipStatus, GodotClipTarget,
+    GodotClipTiming, GodotClipView, GodotDeliveryInput, RecordGodotCheckInput, StartGodotClipInput,
+};
+
+mod godot_inspection;
+pub use godot_inspection::{
+    GodotEntry, GodotEntryKind, GodotFolder, GodotTargetCheck, GodotTargetChecks,
+    GodotTargetInspection, GodotWorkingFiles, InspectGodotTargetInput, SaveGodotTargetInput,
+};
 
 mod history;
 pub use history::{

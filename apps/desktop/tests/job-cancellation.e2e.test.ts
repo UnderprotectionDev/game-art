@@ -14,7 +14,7 @@ import { expect, _electron as electron } from "@playwright/test";
 import type { BrowserWindow } from "electron";
 
 import { captureApproval } from "./approval-evidence";
-import { closeApp, test } from "./close-app";
+import { closeApp, terminateTestApp, test } from "./close-app";
 import {
   inSequence,
   jobStatus,
@@ -23,6 +23,7 @@ import {
   slotFacts,
   tabTo,
 } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 function provider(home: string, png: string) {
   return `#!/usr/bin/env node
@@ -128,7 +129,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
         : []
     )
   );
-  env.PATH = `${fixtures}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const holdPng = resolve(home, "hold-png");
   const requestCountPath = resolve(home, "requests");
@@ -341,7 +342,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     // Success already awaited the real quit. On failure, a pending quit
     // confirmation would also block Playwright's graceful close.
     if (appProcess.exitCode === null && appProcess.signalCode === null) {
-      appProcess.kill("SIGKILL");
+      terminateTestApp(appProcess);
     }
   }
   expect(readFileSync(requestCountPath, "utf-8")).toBe("6");
@@ -373,6 +374,11 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
   const reopened = await launch();
   try {
     const page = await reopened.firstWindow();
+    // A reopened window is fitted to the display, and small CI displays
+    // would otherwise get the narrow layout.
+    await reopened.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
+    });
     await reopened.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [selected] });

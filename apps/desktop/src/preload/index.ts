@@ -1,8 +1,10 @@
 import type {
   ExportDestinationInput,
   ExportReceiptInput,
+  GodotDeliveryInput,
+  JobNotice,
 } from "@gameartcraft/contracts";
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 ipcRenderer.on("core:port", (event) => {
   window.postMessage("core:port", "*", event.ports);
@@ -15,6 +17,9 @@ ipcRenderer.on("core:failed", () => {
 });
 ipcRenderer.on("app:confirm-quit", (event, impact: unknown) => {
   window.postMessage({ type: "app:confirm-quit", impact }, "*", event.ports);
+});
+ipcRenderer.on("app:command", (_event, command: unknown) => {
+  window.postMessage({ type: "app:command", command }, "*");
 });
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
   if (
@@ -35,12 +40,26 @@ contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
   },
   showExportInFolder: async (input: ExportReceiptInput): Promise<boolean> =>
     (await ipcRenderer.invoke("export:show-in-folder", input)) === true,
+  showGodotDelivery: async (input: GodotDeliveryInput): Promise<boolean> =>
+    (await ipcRenderer.invoke("godot:show-delivery", input)) === true,
   chooseExportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("export:choose-png");
     return typeof result === "string" ? result : null;
   },
+  chooseGodotRoot: async (): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke("godot:choose-root");
+    return typeof result === "string" ? result : null;
+  },
   chooseImportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("import:choose-png");
+    return typeof result === "string" ? result : null;
+  },
+  // Only a real dropped or picked file has a path; the page cannot make one up.
+  dropImportPng: async (file: File): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke(
+      "import:drop-png",
+      webUtils.getPathForFile(file)
+    );
     return typeof result === "string" ? result : null;
   },
   showProjectFolder: async (): Promise<boolean> =>
@@ -49,6 +68,19 @@ contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
     const result: unknown = await ipcRenderer.invoke("project:choose-folder");
     return typeof result === "string" ? result : null;
   },
+  selectProjectFolder: async (folder: string): Promise<string | null> => {
+    const result: unknown = await ipcRenderer.invoke(
+      "project:select-folder",
+      folder
+    );
+    return typeof result === "string" ? result : null;
+  },
+  recentProjects: async (): Promise<unknown> =>
+    await ipcRenderer.invoke("project:recent"),
+  forgetRecentProject: async (folder: string): Promise<unknown> =>
+    await ipcRenderer.invoke("project:forget-recent", folder),
+  notifyJobFinished: async (notice: JobNotice): Promise<boolean> =>
+    (await ipcRenderer.invoke("job:finished", notice)) === true,
   chooseCodexExecutable: async (): Promise<boolean> =>
     (await ipcRenderer.invoke("codex:choose-executable")) === true,
 });

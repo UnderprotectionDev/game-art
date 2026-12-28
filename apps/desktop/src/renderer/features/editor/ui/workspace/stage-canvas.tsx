@@ -1,13 +1,11 @@
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import type { Store } from "@tanstack/react-store";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 
 import type {
   AttachCanvasInteraction,
   GridOverlay,
 } from "../../../image-viewer/canvas/grid-canvas";
-import { manualGrid } from "../../../image-viewer/store/grid-settings";
 import { connectStageCanvas } from "../../canvas/stage-canvas";
 import type {
   PixelProbe,
@@ -15,8 +13,6 @@ import type {
   StagePresentation,
   StageSource,
 } from "../../canvas/stage-canvas";
-import { connectStagePan, imageCenter } from "../../canvas/stage-pan";
-import type { StageFocus } from "../../canvas/stage-pan";
 
 export interface StageImage {
   role: "Before" | "After";
@@ -71,72 +67,12 @@ function hex(rgba: PixelProbe["rgba"]) {
     .toUpperCase()}`;
 }
 
-/** Stays until the first move, which shows that the image can move. */
-function PanHint({ focus }: { focus: Store<StageFocus> }) {
-  const unmoved = useSelector(focus, (state) => state === imageCenter);
-  return unmoved ? (
-    <span className="editor-pan-hint">Scroll to move the image</span>
-  ) : null;
-}
-
-interface StagePan {
-  focus: Store<StageFocus>;
-  /** One zoom step; false at the limit. */
-  onZoom: (direction: 1 | -1) => boolean;
-}
-
-/** Scrolls an image that is larger than its pane. */
-function PanView({
-  pan: { focus, onZoom },
-  dragPans,
-  children,
-}: {
-  pan: StagePan;
-  dragPans: () => boolean;
-  children: ReactNode;
-}) {
-  const latest = useRef({ dragPans, onZoom });
-  useLayoutEffect(() => {
-    latest.current = { dragPans, onZoom };
-  });
-  const attach = useCallback(
-    (element: HTMLDivElement | null) => {
-      const image = element?.querySelector<HTMLElement>(".editor-image");
-      if (!element || !image) {
-        return () => {
-          /* Nothing to scroll. */
-        };
-      }
-      return connectStagePan(element, image, focus, {
-        dragPans: () => latest.current.dragPans(),
-        onZoom: (direction) => latest.current.onZoom(direction),
-      });
-    },
-    [focus]
-  );
-  return (
-    <>
-      <div
-        ref={attach}
-        className="editor-pane-scroll"
-        data-drag-pans={dragPans()}
-      >
-        {children}
-      </div>
-      <PanHint focus={focus} />
-    </>
-  );
-}
-
 export function StageCanvas({
   image,
   scale,
-  pan,
 }: {
   image: StageImage;
   scale: number | "actual";
-  /** Absent where the image always fits. */
-  pan?: StagePan;
 }) {
   const onFrameChange = image.onFrame;
   const source = useBridge<StageSource>({
@@ -192,35 +128,20 @@ export function StageCanvas({
         displayed !== undefined &&
         image.frameVersion !== undefined &&
         displayed <= image.frameVersion));
-  const picture = (
-    <div className="editor-image" data-status={status}>
-      <canvas
-        ref={attach}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
-        role="img"
-        aria-label={image.canvasLabel}
-        data-interactive={canInteract}
-        data-editable={editable}
-        className="transparency-checker"
-      />
-      {image.annotations}
-    </div>
-  );
   return (
     <>
-      {pan === undefined ? (
-        picture
-      ) : (
-        <PanView
-          pan={pan}
-          dragPans={() =>
-            image.interactive !== true &&
-            (overlay === undefined || manualGrid(overlay.store.get()) === null)
-          }
-        >
-          {picture}
-        </PanView>
-      )}
+      <div className="editor-image" data-status={status}>
+        <canvas
+          ref={attach}
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The live Canvas 2D surface is not a static image.
+          role="img"
+          aria-label={image.canvasLabel}
+          data-interactive={canInteract}
+          data-editable={editable}
+          className="transparency-checker"
+        />
+        {image.annotations}
+      </div>
       {status === "loading" && displayed === undefined && (
         <output className="editor-pane-message">Reading image…</output>
       )}

@@ -61,6 +61,10 @@ Yanıtı kaybolan PNG içe alma, yerel düzenleme veya Palette oluşturma isteğ
 Bir üretimden, içe aktarımdan veya düzenlemeden elde edilen, kullanıcı onayını bekleyen görsel sonuç. Özgün kaynak ve yerel düzeltmeleriyle hazırlanmış onay önizlemesi birbirinden ayırt edilir.
 _Avoid_: Approved Asset, Revision
 
+**Set Aside** (Kenara ayrılmış):
+İncelenmiş ama şimdilik istenmeyen Candidate’ın durumu; dosyası ve kaydı yerinde kalır, incelemeye geri alınabilir veya onaylanabilir.
+_Avoid_: Deleted, Rejected, Trashed
+
 **Asset**:
 Kullanıcının onayladığı, oyunda bağımsız kullanılabilecek tekil veya bileşik görsel öğenin kalıcı kimliği; yeni poz veya ayrı kullanılacak renk varyantı başka bir asset sayılır.
 _Avoid_: Candidate, Export
@@ -83,6 +87,10 @@ _Avoid_: Asset Task List
 
 **Target Size** (Hedef ölçü):
 Kaynak veya sağlayıcının üretim çözünürlüğünden bağımsız olarak, hazırlanacak görsel için istenen piksel boyutları.
+
+**Godot Target** (Godot hedefi):
+Bir Project için bir kez seçilen Godot projesinin kökü. Onaylı teslimler bu kökteki sabit `res://gameartcraft` klasörüne yazılır.
+_Avoid_: Export folder, Target Size
 
 **Export** (Dışa aktarım):
 Belirli bir onaylı revizyondan (bileşik teslimde seçilen onaylı revizyonlardan), belirli bir teslim hedefi ve formatı için üretilen çıktı; asset'in kendisi değildir.
@@ -137,6 +145,17 @@ Bir animasyon klibindeki tek görsel durum; klipte kendine ait sıra ve süreye 
 
 **Pivot** (Pivot):
 Bir görsel veya animasyon karesinin hizalanmasında kullanılan konum referansı.
+
+**Ground Line** (Ayak çizgisi):
+Bir klipte yere basan bütün karelerin ayaklarının durduğu ortak yatay çizgi.
+_Avoid_: Baseline
+
+**Root Offset**:
+Bir karenin ayaklarının ayak çizgisinden bilerek ne kadar yukarıda duracağını söyleyen piksel değeri.
+
+**Working Edit** (Çalışma düzenlemesi):
+Bir klipte kaydedilmiş ama henüz yeni bir Revision olarak onaylanmamış değişiklikler.
+_Avoid_: Draft, Revision
 
 **Sprite Sheet**:
 Sprite'ların veya animasyon karelerinin tek görselde düzenlenmiş hâli; klibin zamanlama bilgisiyle aynı kavram değildir.

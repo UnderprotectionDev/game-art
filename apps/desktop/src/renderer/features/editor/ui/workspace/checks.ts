@@ -6,7 +6,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { offPalette } from "../../canvas/pixel-stats";
+import { offPaletteCount } from "../../canvas/pixel-stats";
 import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
 import type { EditorStep, EditorTool } from "../../store/editor-store";
 import { savedPalette } from "./chosen-palette";
@@ -118,7 +118,7 @@ function paletteCheck(
   stats: PixelStats,
   palette: { name: string; colors: readonly string[] }
 ): CheckRowProps {
-  const off = offPalette(stats, palette.colors).length;
+  const off = offPaletteCount(stats, palette.colors);
   const colors = `${stats.colors.size} ${stats.colors.size === 1 ? "color" : "colors"}`;
   if (off === 0) {
     return {

@@ -128,7 +128,17 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
             "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
           ),
         }
-      : { env, executablePath: electronPath, args: [desktop, userDataArg] }
+      : {
+          env,
+          executablePath: electronPath,
+          args: [
+            desktop,
+            userDataArg,
+            ...(process.platform === "win32"
+              ? ["--force-device-scale-factor=1"]
+              : []),
+          ],
+        }
   );
   try {
     const page = await app.firstWindow();
@@ -142,8 +152,8 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     }, paletteProject);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    if (process.platform === "linux") {
-      // The Linux menu bar takes its height from the 1440 × 900 window.
+    if (process.platform === "linux" || process.platform === "win32") {
+      // Account for the native frame and menu outside the renderer.
       await app.evaluate(({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
       });
@@ -180,12 +190,14 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       await document.fonts.ready;
     });
     const screenshot = async (name: string) => {
-      await page.screenshot({
-        path: resolve(paper ?? test.info().outputDir, `${name}.app.png`),
-        animations: "disabled",
-        caret: name === "profile-draft" ? "initial" : "hide",
-        scale: "css",
-      });
+      if (paper !== undefined) {
+        await page.screenshot({
+          path: resolve(paper, `${name}.app.png`),
+          animations: "disabled",
+          caret: name === "profile-draft" ? "initial" : "hide",
+          scale: "css",
+        });
+      }
       if (!name.endsWith("narrow")) {
         expect(await page.locator(".ad-sidebar").boundingBox()).toMatchObject({
           x: 0,
@@ -238,7 +250,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     await page.getByRole("button", { name: "Save palette" }).click();
     await expect(page.getByText("Saved to project")).toBeVisible();
     await start("Ember 16", ember);
-    await page.getByRole("button", { name: "Colour 14: #E04A3C" }).click();
+    await page.getByRole("button", { name: "Color 14: #E04A3C" }).click();
     await expect(page.getByRole("textbox", { name: "Hex" })).toHaveValue(
       "E04A3C"
     );
@@ -256,7 +268,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     await page.getByRole("textbox", { name: "Hex" }).fill("E04A3C");
     await page.getByRole("button", { name: "Hide editor" }).click();
     await expect(page.getByRole("textbox", { name: "Hex" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Colour 14: #E04A3C" }).click();
+    await page.getByRole("button", { name: "Color 14: #E04A3C" }).click();
     await page.getByRole("button", { name: "Save palette" }).click();
     await expect(page.getByText("Saved to project")).toBeVisible();
     await page.getByRole("button", { name: "Project switcher" }).press("Enter");
@@ -335,7 +347,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       page.getByRole("tab", { name: "Library", exact: true })
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      page.getByRole("textbox", { name: "Filter library" })
+      page.getByRole("textbox", { name: "Search assets" })
     ).toHaveValue("asset");
     await page.getByRole("textbox", { name: "Search assets" }).fill("");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();

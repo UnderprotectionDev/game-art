@@ -9,11 +9,12 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { _electron as electron, expect, test } from "@playwright/test";
+import { _electron as electron, expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 
 import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
+import { terminateTestApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import {
   approveButton,
@@ -21,6 +22,7 @@ import {
   openJob,
   reviewSelected,
 } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 const tab = (page: Page, name: string) =>
   page.getByRole("tab", { name, exact: true });
@@ -71,7 +73,7 @@ async function withProject(
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -112,8 +114,9 @@ async function withProject(
     const process = app.process();
     if (process.exitCode === null && process.signalCode === null) {
       const exited = once(process, "exit");
-      process.kill("SIGKILL");
-      await exited;
+      if (terminateTestApp(process)) {
+        await exited;
+      }
     }
   }
 }
@@ -183,6 +186,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
   test.setTimeout(90_000);
 
   await withProject(async (app, page, source) => {
+    await page.clock.install();
     await generate(page, "Draft sprite");
     await generate(page, "Other sprite");
     await openJob(page, "Draft sprite");
@@ -239,8 +243,8 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
     await expect(leave(page)).toBeHidden();
     await tab(page, "Jobs").click();
     await expectDraft();
-    // Let the idle Jobs listing poll again before checking the cancelled request.
-    await page.waitForTimeout(31_000);
+    // An idle Jobs poll must not reopen the cancelled request and lose the draft.
+    await page.clock.fastForward(31_000);
     await expectDraft();
 
     await tab(page, "Library").click();

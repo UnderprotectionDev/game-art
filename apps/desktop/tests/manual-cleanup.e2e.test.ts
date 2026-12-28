@@ -14,6 +14,10 @@ import type { Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
+import {
+  goOffline,
+  offlineCodexEnvironment,
+} from "./offline-codex-environment";
 
 // 3×2 RGBA potion: shared red cork, three liquid shades, partial alpha,
 // hidden RGB and a nonmatching neutral pixel.
@@ -52,24 +56,10 @@ test("offline eraser groups a drag into one undo and saves a correction without 
   const providerMarker = resolve(root, "provider-called");
   mkdirSync(folder, { recursive: true });
   mkdirSync(fakeBin);
-  writeFileSync(
-    resolve(fakeBin, "codex"),
-    '#!/bin/sh\ntouch "$PROVIDER_MARKER"\nexit 1\n',
-    {
-      mode: 0o755,
-    }
-  );
+
   const external = resolve(root, "potion.png");
   writeFileSync(external, potion);
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
-  env.PROVIDER_MARKER = providerMarker;
+  const env = offlineCodexEnvironment(fakeBin);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -85,7 +75,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
   );
   try {
     const page = await app.firstWindow();
-    await page.context().setOffline(true);
+    await goOffline(page, fakeBin);
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () =>
         await Promise.resolve({ canceled: false, filePaths: [path] });
@@ -180,13 +170,19 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     const strokes = (count: string) =>
       inspector(page).getByText(count, { exact: true });
     const drag = async () => {
+      // Undo can restore pixels before the canvas accepts the next stroke.
+      await expect(canvas).toHaveAttribute("data-interactive", "true");
       const rect = await canvas.boundingBox();
       if (!rect) {
         throw new Error("Cleanup canvas hidden");
       }
-      await page.mouse.move(rect.x + rect.width / 6, rect.y + rect.height / 4);
+      await canvas.hover({
+        position: { x: rect.width / 6, y: rect.height / 4 },
+      });
       await page.mouse.down();
-      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4);
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 4, {
+        steps: 4,
+      });
       await page.mouse.up();
       await expect(strokes("1 stroke")).toBeVisible();
       await expect
@@ -221,12 +217,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     expect(readdirSync(assetDir)).toEqual(previous);
     await page.getByRole("button", { name: "Edit locally" }).click();
     await tool(page, "Eraser");
-    await expect(canvas).toHaveAttribute("data-interactive", "true");
     await drag();
-    await expect(strokes("1 stroke")).toBeVisible();
-    await expect
-      .poll(pixels)
-      .toEqual([[0, 0, 0, 0], [0, 0, 0, 0], ...originalPixels.slice(2)]);
     const undo = active(page).getByRole("button", { name: "Undo stroke" });
     const apply = editor(page).getByRole("button", {
       name: "Save as new Candidate",
@@ -247,6 +238,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     // Pointer capture sees the entire excursion above the canvas. Do not
     // erase the middle pixel on the top edge merely because the pointer
     // travelled outside it.
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     const bounds = await canvas.boundingBox();
     if (!bounds) {
       throw new Error("Cleanup canvas hidden");
@@ -257,7 +249,16 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     const outside = bounds.y - 8;
     const pointer = await canvas.evaluateHandle(
       (element: HTMLCanvasElement) => {
-        const position = { x: -1, y: -1 };
+        const position = { x: -1, y: -1, endedBy: "pending" };
+        const finish = (event: Event) => {
+          position.endedBy = event.type;
+          element.removeEventListener("pointerup", finish, true);
+          element.removeEventListener("pointercancel", finish, true);
+          element.removeEventListener("lostpointercapture", finish, true);
+        };
+        element.addEventListener("pointerup", finish, true);
+        element.addEventListener("pointercancel", finish, true);
+        element.addEventListener("lostpointercapture", finish, true);
         const move = (event: PointerEvent) => {
           if (element.hasPointerCapture(event.pointerId)) {
             position.x = event.clientX;
@@ -290,6 +291,12 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await moveCapturedPointer(right, outside);
     await moveCapturedPointer(right, topPixel);
     await page.mouse.up();
+    await expect
+      .poll(async () => {
+        const position = await pointer.jsonValue();
+        return position.endedBy;
+      })
+      .toBe("pointerup");
     await pointer.dispose();
     await expect(strokes("1 stroke")).toBeVisible();
     await expect(
@@ -367,9 +374,7 @@ test("offline eraser groups a drag into one undo and saves a correction without 
     await expect(approve.getByText("Approved", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     // The opened Revision is now the previous one.
-    await expect(
-      active(page).getByText(/^Previous Revision · read-only/u)
-    ).toBeVisible();
+    await expect(active(page).getByText(/^Previous Revision ·/u)).toBeVisible();
     const newRevision = readdirSync(assetDir).find(
       (dir) => dir.startsWith("revision-") && dir !== redDir
     );
@@ -429,18 +434,8 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
   const external = resolve(root, "large.png");
   const fakeBin = resolve(root, "bin");
   mkdirSync(fakeBin);
-  writeFileSync(resolve(fakeBin, "codex"), "#!/bin/sh\nexit 1\n", {
-    mode: 0o755,
-  });
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = [fakeBin, env.PATH ?? "/usr/bin:/bin"].join(":");
+  const env = offlineCodexEnvironment(fakeBin);
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
       ? {
@@ -475,7 +470,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       ctx.fillStyle = "#f0f";
       ctx.fillRect(545, 340, 20, 20);
       ctx.fillStyle = "#1f5";
-      ctx.fillRect(610, 300, 20, 20);
+      ctx.fillRect(610, 500, 20, 20);
       return canvas.toDataURL("image/png").split(",")[1];
     });
     if (png === undefined) {
@@ -533,11 +528,6 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
       name: "Save as new Candidate",
     });
     const placement = async () => await canvas.boundingBox();
-    // 1:1 opens on the centre; bring the coloured areas into view.
-    await canvas.hover();
-    const centred = await placement();
-    await page.mouse.wheel(0, -80);
-    await expect.poll(placement).not.toEqual(centred);
     const placed = await placement();
     const pixels = async () =>
       await canvas.evaluate((element: HTMLCanvasElement) => {
@@ -607,7 +597,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     // Diagonal down-right, diagonal up-left, and vertical upwards.
     await rapidDrag([600, 400], [629, 429]);
     await rapidDrag([564, 359], [545, 340]);
-    await rapidDrag([620, 319], [620, 300]);
+    await rapidDrag([620, 519], [620, 500]);
     await expect(strokes("3 strokes")).toBeVisible();
     await expect(save).toBeEnabled();
     const alphas = async () =>
@@ -622,7 +612,7 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         return [
           [600, 400, 30, 30],
           [545, 340, 20, 20],
-          [610, 300, 20, 20],
+          [610, 500, 20, 20],
           [660, 400, 20, 30],
         ].map(([x, y, w, h]) => {
           if (
@@ -669,7 +659,9 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
         bottom,
         x,
         reentryX: x + 60,
-        hiddenY: Math.floor(((bottom - image.top) * 1254) / image.height),
+        // The first fully hidden row. At 1x scale the pane edge can cross a
+        // row, and a partly visible row is erasable.
+        hiddenY: Math.ceil(((bottom - image.top) * 1254) / image.height),
         startX: Math.floor(((x - image.left) * 1254) / image.width),
       };
     });

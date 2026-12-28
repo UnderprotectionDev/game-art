@@ -6,7 +6,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@gameartcraft/ui/components/tabs";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -16,11 +16,13 @@ import {
 import { Fragment, useCallback, useState } from "react";
 import type { ReactNode, Ref } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useEscapeBack } from "../../../shared/escape-back";
 import type { ApprovalBlock } from "../../candidates/ui/approval-panel";
 import { sizeBlock } from "../../candidates/ui/candidate-size";
 import type { PngImportProps } from "../../candidates/ui/import-session";
+import { decodeCanvasPixels } from "../../editor/canvas/pick-color";
 import type { EditorTool } from "../../editor/store/editor-store";
 import { stepZoom, zoomLabel } from "../../editor/store/editor-store";
 import {
@@ -34,17 +36,25 @@ import {
   unrecordedExportLabel,
 } from "../../exports/ui/export-data";
 import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
+import {
+  paletteColors,
+  sampledColors,
+} from "../../styles/ui/palette-from-image";
+import type { PaletteSeed } from "../../styles/ui/palette-from-image";
+import type { RenameTarget } from "./asset-rename";
 import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { useLibraryCamera } from "./library-camera";
+import { RenameButton, SetAsideButton } from "./item-actions";
+import { comparisonZoom, useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { openWorkLabel, usedInText } from "./library-candidates";
 import { LibraryCard } from "./library-card";
 import { candidateOriginLabel } from "./library-provenance";
 import { RecordPanel } from "./library-record";
 import type { ImportWork, LibraryItem } from "./library-state";
+import type { ChangeSetAside } from "./set-aside";
 
 export interface LibraryDetailActions {
   exports: CoreQueryUtils["exports"];
@@ -59,8 +69,16 @@ export interface LibraryDetailActions {
     entry: RevisionItem["entry"],
     previous: WrittenPng
   ) => ReactNode;
+  /** The animations drawn from any of these Revisions. */
+  renderAnimations?: (revisionIds: readonly string[]) => ReactNode;
   onReviewExport: (revisionId: string) => void;
   onExportReceipts: (revisionId: string) => void;
+  onExport?: (entry: RevisionItem["entry"]) => void;
+  onRename?: (target: RenameTarget) => void;
+  onPalette?: (seed: PaletteSeed) => void;
+  /** Results taken out of review. */
+  setAside?: ReadonlySet<string>;
+  changeSetAside?: ChangeSetAside;
 }
 
 function DetailImage({
@@ -172,7 +190,9 @@ function ComparedRevision({
   caption,
   zoom,
   actual,
+  fitState,
 }: {
+  fitState: LibraryCamera["comparisonFit"][number];
   item: LibraryItem;
   src: string;
   caption: ReactNode;
@@ -180,7 +200,8 @@ function ComparedRevision({
   actual: boolean;
 }) {
   const { width, height } = item.candidate;
-  const [fitZoom, setFitZoom] = useState<number>();
+  const dpr = usePixelRatio();
+  const [fitZoom, setFitZoom] = fitState;
   const measure = useCallback(
     (image: HTMLImageElement | null) => {
       if (!image || zoom !== "fit") {
@@ -201,13 +222,16 @@ function ComparedRevision({
       observer.observe(image);
       return () => {
         observer.disconnect();
+        setFitZoom(undefined);
       };
     },
-    [zoom, width, height]
+    [zoom, width, height, setFitZoom]
   );
   const fit =
-    fitZoom === undefined ? "Fit" : `Fit · ${Number(fitZoom.toFixed(2))}×`;
-  let displayedZoom = zoom === "fit" ? fit : zoomLabel(zoom);
+    fitZoom === undefined
+      ? "Fit"
+      : `Fit · ${Number((fitZoom * dpr).toFixed(2))}×`;
+  let displayedZoom = zoom === "fit" ? fit : zoomLabel(zoom, dpr);
   if (actual) {
     displayedZoom = "1:1";
   }
@@ -221,6 +245,51 @@ function ComparedRevision({
         {dims(item.candidate)} · {displayedZoom}
       </small>
     </figure>
+  );
+}
+
+function PreviewIssue({
+  item,
+  issue,
+  retrying,
+  onRetry,
+  onShowFolder,
+  onRecord,
+}: {
+  item: LibraryItem;
+  issue: NonNullable<ReturnType<typeof galleryMediaIssue>>;
+  retrying: boolean;
+  onRetry: () => void;
+  onShowFolder?: () => void;
+  onRecord: () => void;
+}) {
+  return (
+    <div className="library-image-error" role="alert">
+      <ImageOffIcon aria-hidden="true" />
+      <h2>{issue.title}</h2>
+      <p className="wrap-anywhere">
+        {issue.detail} <code>{item.candidate.imagePath}</code>
+      </p>
+      <p>Other Revisions and the Generation Record are still available.</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button
+          size="sm"
+          disabled={retrying}
+          focusableWhenDisabled
+          onClick={onRetry}
+        >
+          {retrying ? "Reading image…" : "Retry image"}
+        </Button>
+        {onShowFolder && (
+          <Button variant="secondary" size="sm" onClick={onShowFolder}>
+            Show project in {fileManager}
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" onClick={onRecord}>
+          Open Record
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -243,7 +312,7 @@ function PreviewBody({
   src?: string;
   camera: LibraryCamera;
   target?: { width: number; height: number } | null;
-  comparison?: { item: LibraryItem; src: string };
+  comparison?: { item: LibraryItem; src: string; exported: boolean };
   loading: boolean;
   issue?: ReturnType<typeof galleryMediaIssue>;
   retrying: boolean;
@@ -251,9 +320,10 @@ function PreviewBody({
   onShowFolder?: () => void;
   onRecord: () => void;
 }) {
+  const dpr = usePixelRatio();
   const { zoom, scale } = camera;
   const compareZoom = zoom === "fit" ? "fit" : scale;
-  const readout = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  const readout = zoom === "actual" ? "1:1" : zoomLabel(scale, dpr);
   return (
     <section className="library-detail-stage" aria-label="Image preview">
       {comparison === undefined && (
@@ -277,32 +347,14 @@ function PreviewBody({
       )}
       {loading && <output>Reading saved image…</output>}
       {issue && (
-        <div className="library-image-error" role="alert">
-          <ImageOffIcon aria-hidden="true" />
-          <h2>{issue.title}</h2>
-          <p className="wrap-anywhere">
-            {issue.detail} <code>{item.candidate.imagePath}</code>
-          </p>
-          <p>Other Revisions and the Generation Record are still available.</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              size="sm"
-              disabled={retrying}
-              focusableWhenDisabled
-              onClick={onRetry}
-            >
-              {retrying ? "Reading image…" : "Retry image"}
-            </Button>
-            {onShowFolder && (
-              <Button variant="secondary" size="sm" onClick={onShowFolder}>
-                Show project in Finder
-              </Button>
-            )}
-            <Button variant="secondary" size="sm" onClick={onRecord}>
-              Open Record
-            </Button>
-          </div>
-        </div>
+        <PreviewIssue
+          item={item}
+          issue={issue}
+          retrying={retrying}
+          onRetry={onRetry}
+          onShowFolder={onShowFolder}
+          onRecord={onRecord}
+        />
       )}
       {src !== undefined &&
         (comparison ? (
@@ -310,30 +362,33 @@ function PreviewBody({
             <header>
               <h2>Compare revisions</h2>
               <small>
-                Last exported vs{" "}
+                {comparison.exported
+                  ? "Last exported"
+                  : itemName(comparison.item)}{" "}
+                vs{" "}
                 {item.kind === "revision" && item.entry.activeRevision === true
                   ? "active"
                   : "selected"}
               </small>
             </header>
             <div className="library-compare-grid">
-              {[
-                { ...comparison, exported: true },
-                { item, src, exported: false },
-              ].map((side) => (
-                <ComparedRevision
-                  key={side.item.candidate.resultId}
-                  item={side.item}
-                  src={side.src}
-                  caption={compareCaption(
-                    side.item,
-                    side.exported,
-                    exportLabelFor
-                  )}
-                  zoom={compareZoom}
-                  actual={zoom === "actual"}
-                />
-              ))}
+              {[comparison, { item, src, exported: false }].map(
+                (side, index) => (
+                  <ComparedRevision
+                    key={side.item.candidate.resultId}
+                    fitState={camera.comparisonFit[index === 0 ? 0 : 1]}
+                    item={side.item}
+                    src={side.src}
+                    caption={compareCaption(
+                      side.item,
+                      side.exported,
+                      exportLabelFor
+                    )}
+                    zoom={compareZoom}
+                    actual={zoom === "actual"}
+                  />
+                )
+              )}
             </div>
             <small>
               {zoom === "fit" ? "Fit each image" : `Same ${readout} scale`}
@@ -604,7 +659,15 @@ function TrueSize({
                   />
                 )}
               </div>
-              <figcaption>{sample.label}</figcaption>
+              <figcaption>
+                {sample.label}
+                {sample.zoom !== "fit" &&
+                !sample.label.includes("crop") &&
+                ((sample.item.candidate.width * sample.zoom) / dpr > 74 ||
+                  (sample.item.candidate.height * sample.zoom) / dpr > 70)
+                  ? " · crop"
+                  : ""}
+              </figcaption>
             </figure>
           ))}
           <small>
@@ -686,6 +749,7 @@ function DetailDock({
   revisions,
   onRevision,
   canCompare,
+  compareLabel,
   comparing,
   onCompare,
   exportLabelFor,
@@ -694,6 +758,7 @@ function DetailDock({
   "item" | "catalog" | "projectId" | "revisions" | "onRevision"
 > & {
   canCompare: boolean;
+  compareLabel: string;
   comparing: boolean;
   onCompare: () => void;
   exportLabelFor: (revisionId: string) => string;
@@ -729,18 +794,21 @@ function DetailDock({
                 </Fragment>
               )
           )}
-          <Button
-            className="library-dock-compare"
-            variant="ghost"
-            size={null}
-            disabled={!canCompare}
-            aria-pressed={comparing}
-            aria-label={comparing ? "Close compare" : "Compare last exported"}
-            onClick={onCompare}
-          >
-            <Columns2Icon />
-            {comparing ? "Close compare" : "Compare"}
-          </Button>
+          {/* One Revision has nothing to be compared with. */}
+          {revisions.length > 1 && (
+            <Button
+              className="library-dock-compare"
+              variant="ghost"
+              size={null}
+              disabled={!canCompare}
+              aria-pressed={comparing}
+              aria-label={comparing ? "Close compare" : compareLabel}
+              onClick={onCompare}
+            >
+              <Columns2Icon />
+              {comparing ? "Close compare" : "Compare"}
+            </Button>
+          )}
         </>
       ) : (
         <small>
@@ -804,7 +872,7 @@ function useRevisionComparison({
     savedExport: entries?.find(
       (entry) => entry.receipt.revision.revisionId === revision?.revisionId
     ),
-    canCompare: exported !== undefined,
+    canCompare: baseline !== undefined,
     exportLabelFor: (revisionId: string) => {
       const entry = entries?.find(
         ({ receipt }) => receipt.revision.revisionId === revisionId
@@ -820,7 +888,11 @@ function useRevisionComparison({
     ),
     pair:
       baseline && baselinePreview.isSuccess
-        ? { item: baseline, src: baselinePreview.data }
+        ? {
+            item: baseline,
+            src: baselinePreview.data,
+            exported: exported !== undefined,
+          }
         : undefined,
   };
 }
@@ -956,12 +1028,18 @@ function ViewingStatus({
   );
 }
 
-function CompareStatus({ from, to }: { from: LibraryItem; to: LibraryItem }) {
+interface Comparison {
+  from: LibraryItem;
+  to: LibraryItem;
+  exported: boolean;
+}
+
+function CompareStatus({ from, to, exported }: Comparison) {
   return (
     <>
       <i aria-hidden="true" />
       <span>
-        <b>Compare · last exported</b>
+        <b>{exported ? "Compare · last exported" : "Compare revisions"}</b>
         <small>
           {itemName(from)} → {itemName(to)} ·{" "}
           {dims(from.candidate) === dims(to.candidate)
@@ -975,7 +1053,7 @@ function CompareStatus({ from, to }: { from: LibraryItem; to: LibraryItem }) {
 
 function zoomStatus(
   missing: boolean,
-  compare: { from: LibraryItem; to: LibraryItem } | undefined,
+  compare: Comparison | undefined,
   item: LibraryItem,
   revisions: LibraryItem[]
 ) {
@@ -998,19 +1076,27 @@ function DetailZoom({
   camera,
 }: {
   item: LibraryItem;
-  compare?: { from: LibraryItem; to: LibraryItem };
+  compare?: Comparison;
   revisions: LibraryItem[];
   missing: boolean;
   available: boolean;
   camera: LibraryCamera;
 }) {
+  const dpr = usePixelRatio();
   const { zoom, scale, setZoom } = camera;
   const compareFits = compare !== undefined && zoom === "fit";
-  const steppingScale = compareFits ? 1 : scale;
-  const step = (direction: 1 | -1) => {
-    setZoom(stepZoom(steppingScale, direction));
+  const [[left], [right]] = camera.comparisonFit;
+  const nextScale = (direction: 1 | -1) => {
+    if (!compareFits) {
+      return stepZoom(scale, direction, dpr);
+    }
+    return left === undefined || right === undefined
+      ? undefined
+      : comparisonZoom(left, right, direction, dpr);
   };
-  let amount = zoom === "actual" ? "1:1" : zoomLabel(scale);
+  const smaller = nextScale(-1);
+  const larger = nextScale(1);
+  let amount = zoom === "actual" ? "1:1" : zoomLabel(scale, dpr);
   if (compareFits) {
     amount = "Fit";
   }
@@ -1047,23 +1133,33 @@ function DetailZoom({
           size="sm"
           variant="ghost"
           aria-label="Zoom out"
-          disabled={!available || stepZoom(steppingScale, -1) === steppingScale}
+          disabled={
+            !available ||
+            smaller === undefined ||
+            (!compareFits && smaller === scale)
+          }
           onClick={() => {
-            step(-1);
+            if (smaller !== undefined) {
+              setZoom(smaller);
+            }
           }}
         >
           −
         </Button>
-        <small data-active={zoom !== "fit"}>
-          {zoom === "fit" ? "Fit" : amount}
-        </small>
+        <small data-active={zoom !== "fit"}>{amount}</small>
         <Button
           size="sm"
           variant="ghost"
           aria-label="Zoom in"
-          disabled={!available || stepZoom(steppingScale, 1) === steppingScale}
+          disabled={
+            !available ||
+            larger === undefined ||
+            (!compareFits && larger === scale)
+          }
           onClick={() => {
-            step(1);
+            if (larger !== undefined) {
+              setZoom(larger);
+            }
           }}
         >
           +
@@ -1134,8 +1230,25 @@ function RevisionActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show in Finder
+          Show in {fileManager}
         </Button>
+      )}
+      {ready && actions.aiUnavailableReason !== undefined && (
+        <div className="library-ai-notice library-card-wide">
+          <p>
+            {active ? "AI Edit and references wait" : "References wait"} for
+            Codex. {actions.aiUnavailableReason}
+          </p>
+          <Button
+            size="compact"
+            variant="link"
+            onClick={() => {
+              actions.onConnection();
+            }}
+          >
+            AI Connection ↗
+          </Button>
+        </div>
       )}
     </>
   );
@@ -1143,6 +1256,9 @@ function RevisionActions({
 
 /** A used import is finished work, not something waiting for approval. */
 function candidateState(item: LibraryItem) {
+  if (item.kind !== "revision" && item.aside) {
+    return "Set aside";
+  }
   return item.kind === "import" && (!item.waiting || item.work !== undefined)
     ? usedInText(item)
     : "Approval pending";
@@ -1243,19 +1359,29 @@ function CandidateActions({
           size="compact"
           onClick={onShowFolder}
         >
-          Show project in Finder
+          Show project in {fileManager}
         </Button>
       )}
     </>
   );
 }
 
-function RevisionPalette({ src, label }: { src?: string; label: string }) {
+function RevisionPalette({
+  src,
+  label,
+  name,
+  onPalette,
+}: {
+  src?: string;
+  label: string;
+  name: string;
+  onPalette?: (seed: PaletteSeed) => void;
+}) {
   const { data, isError } = usePixelStats(src);
   const count = data?.colors.size;
   let status = isError ? "Unavailable" : "Loading…";
   if (count !== undefined) {
-    status = `${count} ${count === 1 ? "colour" : "colours"}`;
+    status = `${count} ${count === 1 ? "color" : "colors"}`;
   }
   const colors = [...(data?.colors ?? [])]
     .toSorted(([, first], [, second]) => second - first)
@@ -1279,12 +1405,86 @@ function RevisionPalette({ src, label }: { src?: string; label: string }) {
             />
           ))}
         </div>
-        <small className="library-palette-caption">
-          Palette inspection · selected {label}
-        </small>
+        <div className="library-palette-footer">
+          <small className="library-palette-caption">Most used · {label}</small>
+          {onPalette && data && colors.length > 0 && (
+            <Button
+              variant="link"
+              size={null}
+              onClick={() => {
+                onPalette({ name, colors: paletteColors(data.colors) });
+              }}
+            >
+              New palette…
+            </Button>
+          )}
+        </div>
       </div>
     </LibraryCard>
   );
+}
+
+/** An HD image has too many colours to list; its palette is made on request. */
+function HdPalette({
+  src,
+  name,
+  onPalette,
+}: {
+  src: string;
+  name: string;
+  onPalette: (seed: PaletteSeed) => void;
+}) {
+  const read = useMutation({
+    networkMode: "always",
+    mutationFn: async () => {
+      const pixels = await decodeCanvasPixels(src);
+      const colors = pixels ? paletteColors(sampledColors(pixels)) : [];
+      if (colors.length === 0) {
+        throw new Error("No visible colors");
+      }
+      return colors;
+    },
+    onSuccess: (colors) => {
+      onPalette({ name, colors });
+    },
+  });
+  return (
+    <LibraryCard className="library-card-compact" title="Palette">
+      <div className="library-card-section">
+        <div className="library-palette-footer">
+          <small className="library-palette-caption">
+            {read.isError
+              ? "The colors could not be read."
+              : "Main image colors"}
+          </small>
+          <Button
+            variant="link"
+            size={null}
+            disabled={read.isPending}
+            focusableWhenDisabled
+            onClick={() => {
+              read.mutate();
+            }}
+          >
+            {read.isPending ? "Reading colors…" : "New palette…"}
+          </Button>
+        </div>
+      </div>
+    </LibraryCard>
+  );
+}
+
+function DetailPalette({
+  pixel,
+  ...props
+}: Parameters<typeof RevisionPalette>[0] & { pixel: boolean }) {
+  const { src, name, onPalette } = props;
+  if (pixel) {
+    return <RevisionPalette {...props} />;
+  }
+  return src !== undefined && onPalette ? (
+    <HdPalette src={src} name={name} onPalette={onPalette} />
+  ) : null;
 }
 
 function ExportSummary({
@@ -1400,6 +1600,14 @@ function DetailInspector({
   );
   return (
     <aside className="library-detail-aside" aria-label="Result inspector">
+      {item.kind === "revision" &&
+        actions?.renderAnimations?.(
+          props.revisions.flatMap((revision) =>
+            revision.kind === "revision"
+              ? [revision.entry.approvedRevision.revisionId]
+              : []
+          )
+        )}
       <DetailIdentity
         item={item}
         target={target}
@@ -1414,8 +1622,14 @@ function DetailInspector({
           <CandidateActions props={props} media={media} />
         )}
       </DetailIdentity>
-      {!missing && media.pixel && item.kind === "revision" && (
-        <RevisionPalette src={src} label={`R${item.ordinal ?? 1}`} />
+      {!missing && item.kind === "revision" && (
+        <DetailPalette
+          pixel={media.pixel}
+          src={src}
+          label={`R${item.ordinal ?? 1}`}
+          name={item.name}
+          onPalette={actions?.onPalette}
+        />
       )}
       {!missing && <TrueSize item={item} src={src} comparison={pair} />}
       {missing && (
@@ -1441,22 +1655,13 @@ function DetailPreview({
   media: DetailMedia;
   onRecord: () => void;
 }) {
-  const {
-    item,
-    catalog,
-    projectId,
-    revisions,
-    actions,
-    onRevision,
-    onShowFolder,
-  } = props;
+  const { item, catalog, projectId, revisions, onRevision, onShowFolder } =
+    props;
   const { src, missing, preview, pair, canCompare } = media;
   const { width, height } = item.candidate;
-  const camera = useLibraryCamera({ width, height });
+  const camera = useLibraryCamera({ width, height }, !itemIsPixelArt(item));
   const [compareRequested, setCompareRequested] = useState(false);
   const comparing = compareRequested && canCompare;
-  const active = item.kind === "revision" && item.entry.activeRevision === true;
-  const aiReason = actions?.aiUnavailableReason;
   return (
     <>
       <DetailZoom
@@ -1466,6 +1671,7 @@ function DetailPreview({
             ? {
                 from: pair.item,
                 to: item,
+                exported: pair.exported,
               }
             : undefined
         }
@@ -1476,19 +1682,6 @@ function DetailPreview({
       />
       <div className="library-detail-grid">
         <div className="library-detail-center">
-          {aiReason !== undefined && active ? (
-            <div className="library-ai-notice" title={aiReason}>
-              <strong>{aiReason}</strong>
-              <Button
-                size="compact"
-                variant="secondary"
-                onClick={actions?.onConnection}
-              >
-                AI Connection ↗
-              </Button>
-              <span>Local editing and PNG export remain available.</span>
-            </div>
-          ) : undefined}
           <PreviewBody
             item={item}
             src={src}
@@ -1512,6 +1705,11 @@ function DetailPreview({
             revisions={revisions.toReversed()}
             onRevision={onRevision}
             canCompare={canCompare && src !== undefined && pair !== undefined}
+            compareLabel={
+              pair && !pair.exported
+                ? `Compare with ${itemName(pair.item)}`
+                : "Compare last exported"
+            }
             exportLabelFor={media.exportLabelFor}
             comparing={comparing}
             onCompare={() => {
@@ -1538,14 +1736,17 @@ function DetailHeaderActions({
   };
   if (item.kind !== "revision") {
     return (
-      <Button
-        variant="secondary"
-        size="compact"
-        disabled={!ready}
-        onClick={handleEdit}
-      >
-        Open in Editor
-      </Button>
+      <>
+        <SetAsideButton item={item} actions={actions} size="compact" />
+        <Button
+          variant="secondary"
+          size="compact"
+          disabled={!ready}
+          onClick={handleEdit}
+        >
+          Open in Editor
+        </Button>
+      </>
     );
   }
   return (
@@ -1573,6 +1774,13 @@ function DetailHeaderActions({
   );
 }
 
+function candidateStatus({ item, approved }: DetailProps) {
+  if (approved) {
+    return "Approved";
+  }
+  return candidateState(item);
+}
+
 function DetailHeader({
   props,
   tab,
@@ -1584,7 +1792,7 @@ function DetailHeader({
   ready: boolean;
   onReview: () => void;
 }) {
-  const { item, catalog, projectId, onBack, revisions, shelf } = props;
+  const { item, catalog, projectId, onBack, revisions, shelf, actions } = props;
   const thumbnail = useGalleryPreview(
     catalog,
     projectId,
@@ -1641,13 +1849,14 @@ function DetailHeader({
           <h1>
             {item.name} · {label}
           </h1>
+          <RenameButton item={item} onRename={actions?.onRename} />
           <span>
             {item.kind === "revision"
               ? [
                   `${revisions.length} ${revisions.length === 1 ? "Revision" : "Revisions"}`,
                   `R${activeOrdinal ?? item.ordinal ?? 1} active`,
                 ].join(" · ")
-              : candidateState(item)}
+              : candidateStatus(props)}
           </span>
           {item.kind === "revision" && (
             <AssetTagEditor

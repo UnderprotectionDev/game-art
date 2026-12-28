@@ -59,7 +59,7 @@ export async function findKnight(s: Session) {
 
   await reopenProject(s);
   await activate(page.getByRole("button", { name: /^All assets \d+$/u }));
-  const search = page.getByRole("textbox", { name: "Filter library" });
+  const search = page.getByRole("textbox", { name: "Search assets" });
   await search.fill("unrelated dragon");
   await expect(knightTile).toBeHidden();
   await search.fill(knight);
@@ -144,7 +144,7 @@ export async function offlineImport(s: Session) {
   await page.context().setOffline(true);
   await reopenProject(s);
   const revision = await selectAsset(page, `${knight} R2`);
-  const search = page.getByRole("textbox", { name: "Filter library" });
+  const search = page.getByRole("textbox", { name: "Search assets" });
   await search.fill(knight);
   await expect(tile(page, `${knight} R2`)).toBeVisible();
   await search.clear();

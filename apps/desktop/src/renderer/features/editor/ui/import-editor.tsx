@@ -46,7 +46,7 @@ export function RevisionEditor({
           subtitle:
             entry.activeRevision === true
               ? "Active Revision"
-              : "Previous Revision · read-only",
+              : "Previous Revision",
           inputLabel: label,
           onBack,
         },

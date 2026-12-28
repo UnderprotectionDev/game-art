@@ -19,7 +19,14 @@ export type EditorTool =
   | "variant";
 
 export type CompareMode = "before" | "after" | "split";
+/** A number is device pixels per image pixel, so it survives a display change. */
 export type StageZoom = "fit" | "actual" | number;
+/** Offset of the image centre, as a share of the shown image. */
+export interface StagePan {
+  x: number;
+  y: number;
+}
+const centered: StagePan = { x: 0, y: 0 };
 
 /** A locally saved result made in this open editor. Later tools continue
  * from the current one; the input Candidate or Revision is never changed. */
@@ -83,6 +90,7 @@ export interface EditorState {
   visited: readonly EditorTool[];
   compare: CompareMode;
   zoom: StageZoom;
+  pan: StagePan;
   /** Saved steps up to the one on screen, oldest first. */
   steps: readonly EditorStep[];
   /** Steps Undo went back over, the next Redo last. They stay saved. */
@@ -136,6 +144,7 @@ export function initialEditorState(
     visited: [tool],
     compare: preferredCompare[tool],
     zoom: "fit",
+    pan: centered,
     steps: [],
     undone: [],
     settings: {},
@@ -295,7 +304,9 @@ export function selectTool(state: EditorState, tool: EditorTool): EditorState {
         // Its preview is on screen again, so its settings count again.
         skipped: state.skipped?.filter((id) => id !== tool),
         compare: preferredCompare[tool],
-        zoom: resizes(state.tool) || resizes(tool) ? "fit" : state.zoom,
+        ...(resizes(state.tool) || resizes(tool)
+          ? { zoom: "fit" as const, pan: centered }
+          : undefined),
         visited: state.visited.includes(tool)
           ? state.visited
           : [...state.visited, tool],
@@ -361,41 +372,55 @@ const reductionMargin = 40;
  * the pane are shown at the exact reduction. */
 export function fitScale(
   pane: { width: number; height: number },
-  image: { width: number; height: number }
+  image: { width: number; height: number },
+  dpr: number,
+  smooth = false
 ) {
-  const raw = Math.min(
-    (pane.width - stageMargin * 2) / image.width,
-    (pane.height - stageMargin * 2) / image.height
-  );
-  if (raw < 1) {
-    // Reductions keep a narrower frame: no whole-pixel lattice to show.
-    return Math.min(
+  if (smooth) {
+    const available = Math.min(
       (pane.width - reductionMargin * 2) / image.width,
       (pane.height - reductionMargin * 2) / image.height
     );
+    return Number.isFinite(available) && available > 0 ? available : 1 / dpr;
   }
-  if (!Number.isFinite(raw) || raw <= 0) {
-    return 1;
-  }
+  const raw =
+    dpr *
+    Math.min(
+      (pane.width - stageMargin * 2) / image.width,
+      (pane.height - stageMargin * 2) / image.height
+    );
   if (raw < 1) {
-    return raw;
+    // Reductions keep a narrower frame: no whole-pixel lattice to show.
+    const reduced = Math.min(
+      (pane.width - reductionMargin * 2) / image.width,
+      (pane.height - reductionMargin * 2) / image.height
+    );
+    if (!Number.isFinite(reduced) || reduced <= 0) {
+      return 1 / dpr;
+    }
+    return reduced * dpr >= 1 ? Math.floor(reduced * dpr) / dpr : reduced;
   }
-  return steps.findLast((step) => step >= 1 && step <= raw) ?? 1;
+  if (!Number.isFinite(raw)) {
+    return 1 / dpr;
+  }
+  return (steps.findLast((step) => step >= 1 && step <= raw) ?? 1) / dpr;
 }
 
-export function stepZoom(scale: number, direction: 1 | -1) {
+export function stepZoom(css: number, direction: 1 | -1, dpr: number) {
+  const scale = css * dpr;
   const next =
     direction === 1
       ? steps.find((step) => step > scale + 1e-6)
       : steps.toReversed().find((step) => step < scale - 1e-6);
-  return next ?? scale;
+  return next === undefined ? css : next / dpr;
 }
 
-export function zoomLabel(scale: number | "actual") {
+export function zoomLabel(scale: number | "actual", dpr: number) {
   if (scale === "actual") {
     return "1×";
   }
-  return scale >= 1
-    ? `${Math.round(scale)}×`
-    : `${Math.max(1, Math.round(scale * 100))}%`;
+  const physical = Number((scale * dpr).toFixed(6));
+  return Number.isInteger(physical) && physical >= 1
+    ? `${physical}×`
+    : `${Math.max(1, Math.round(physical * 100))}%`;
 }

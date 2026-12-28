@@ -3,130 +3,65 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
-import { useGSAP } from "@gsap/react";
-import { gsap } from "gsap";
-import { useRef, useState } from "react";
-import type { CSSProperties, PointerEvent } from "react";
-
-import { useStaticMotion } from "@/features/product/ui/motion/motion-control";
 
 import { useLook } from "../choices";
-import { ORIGINALS, Sprite } from "../sprite";
+import { COLOURS, glass, PANES, settled } from "../ridge-state";
+import { useShared } from "../state";
 
-type View = "Source" | "Lens" | "Prepared";
-const views: View[] = ["Source", "Lens", "Prepared"];
+const mix = (from: number, to: number, share: number) =>
+  Math.round(from + (to - from) * share);
 
-/** The generated picture under a lens that shows its repaired pixels. */
+/** Counts what the wiped glass has already put in order. */
 export function Grid() {
-  const root = useRef<HTMLDivElement>(null);
-  const isStill = useStaticMotion();
   const owl = useLook("owl");
-  const [view, setView] = useState<View>("Lens");
-  const [at, setAt] = useState({ x: 50, y: 60 });
-  const drift = useRef<gsap.core.Tween | null>(null);
-
-  useGSAP(
-    () => {
-      if (isStill) {
-        return;
-      }
-      const spot = { turn: 0 };
-      // Until a hand takes over, the lens looks the owl up and down.
-      drift.current = gsap.to(spot, {
-        turn: Math.PI * 2,
-        duration: 7,
-        ease: "none",
-        repeat: -1,
-        onUpdate: () => {
-          setAt({
-            x: 50 + Math.sin(spot.turn) * 13,
-            y: 55 - Math.cos(spot.turn) * 10,
-          });
-        },
-        scrollTrigger: {
-          trigger: root.current,
-          start: "top 90%",
-          end: "bottom top",
-          toggleActions: "play pause resume pause",
-        },
-      });
-    },
-    { dependencies: [isStill], scope: root }
-  );
-
-  const take = (next: { x: number; y: number }) => {
-    drift.current?.kill();
-    setAt(next);
-  };
-  const follow = (event: PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    take({
-      x: ((event.clientX - box.left) / box.width) * 100,
-      y: ((event.clientY - box.top) / box.height) * 100,
-    });
-  };
-  const style: CSSProperties & Record<"--x" | "--y", string> = {
-    "--x": `${at.x}%`,
-    "--y": `${at.y}%`,
-  };
+  const { pane, share } = useShared(glass, (state) => state);
+  const done = useShared(settled, (state) => state);
+  const [raw, clean] = COLOURS[owl] ?? COLOURS[0];
+  const size = mix(1254, 64, done);
+  const rows = [
+    { name: "Colours", value: mix(raw, clean, done).toLocaleString("en-US") },
+    { name: "Size", value: `${size} × ${size}` },
+    { name: "Backdrop", value: `${mix(100, 0, done)}%` },
+  ];
   return (
-    <div className="surface editor">
-      <header>
-        <ToggleGroup
-          aria-label="Picture"
-          onValueChange={([next]) => {
-            const known = views.find((name) => name === next);
-            if (known) {
-              setView(known);
-            }
-          }}
-          value={[view]}
-        >
-          {views.map((name) => (
-            <ToggleGroupItem key={name} value={name}>
-              {name}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </header>
-      <div
-        className="stage"
-        data-view={view}
-        onPointerMove={follow}
-        ref={root}
-        style={style}
+    <div className="surface frost">
+      <ToggleGroup
+        aria-label="Picture"
+        onValueChange={([next]) => {
+          const known = PANES.find((name) => name === next);
+          if (known) {
+            glass.setState(() => ({ pane: known, share: null }));
+          }
+        }}
+        value={[pane]}
       >
-        <img
-          alt="The owl as generated, with uneven pixels on a flat pink background"
-          draggable={false}
-          height={384}
-          src={ORIGINALS[owl]}
-          width={384}
-        />
-        <div aria-hidden="true" className="stage-fixed checker">
-          <Sprite cell={64} row={owl * 2} scale={3} sheet="owls" />
-        </div>
-        <i aria-hidden="true" className="lens" />
-      </div>
-      <footer>
-        <span className="checker">
-          <Sprite cell={64} row={owl * 2} scale={1} sheet="owls" />
-        </span>
-        <div>
-          <p className="data">1254 × 1254 → 64 × 64</p>
-          {view === "Lens" ? (
-            <Slider
-              aria-label="Lens position"
-              max={100}
-              min={0}
-              onValueChange={(value) => {
-                take({ x: [value].flat().at(0) ?? 50, y: 60 });
-              }}
-              value={[Math.round(at.x)]}
-            />
-          ) : null}
-        </div>
-      </footer>
+        {PANES.map((name) => (
+          <ToggleGroupItem key={name} value={name}>
+            {name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <dl style={{ ["--done" as string]: done }}>
+        {rows.map(({ name, value }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Slider
+        aria-label="Wipe the glass"
+        disabled={pane !== "Wipe"}
+        max={100}
+        min={0}
+        onValueChange={(value) => {
+          glass.setState(() => ({
+            pane: "Wipe",
+            share: ([value].flat().at(0) ?? 0) / 100,
+          }));
+        }}
+        value={[Math.round((share ?? done) * 100)]}
+      />
     </div>
   );
 }

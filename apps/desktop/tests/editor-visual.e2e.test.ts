@@ -11,6 +11,7 @@ import { createPalette } from "./art-direction-helpers";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider } from "./fake-codex";
 import { openJob } from "./jobs-ui-helpers";
+import { unixProviderPath } from "./offline-codex-environment";
 
 /*
  * Paper 06 · Image Editor states produced by the real Electron app at
@@ -54,14 +55,18 @@ const dragStroke = async (
   await page.waitForTimeout(400);
 };
 
-const shot = async (page: Page, name: string) => {
+// Only the explicit Paper evidence run consumes screenshots. CI retains traces on failure.
+const shot = async (page: Page, name: string, settleMs = 0) => {
+  if (paper === undefined) {
+    return;
+  }
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(250 + settleMs);
   await page.mouse.move(0, 899);
   await page.screenshot({
-    path: resolve(paper ?? test.info().outputDir, `${name}.app.png`),
+    path: resolve(paper, `${name}.app.png`),
     animations: "disabled",
     caret: "hide",
     scale: "css",
@@ -122,7 +127,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
         : []
     )
   );
-  env.PATH = `${bin}:${env.PATH ?? "/usr/bin:/bin"}`;
+  env.PATH = unixProviderPath(bin, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -194,12 +199,10 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await expect(
       inspector(page).getByRole("heading", { name: "FRAMING", exact: true })
     ).toBeVisible();
-    await page.waitForTimeout(500);
-    await shot(page, "06.2-grid-pad-crop");
+    await shot(page, "06.2-grid-pad-crop", 500);
     await inspector(page).getByRole("button", { name: "Reset" }).click();
     await inspector(page).getByLabel("Grid pitch X").fill("31.5");
-    await page.waitForTimeout(500);
-    await shot(page, "06.2-grid-manual-pitch");
+    await shot(page, "06.2-grid-manual-pitch", 500);
     await inspector(page).getByRole("button", { name: "Reset" }).click();
     await expect(inspector(page).getByText(/ready to apply/u)).toBeVisible({
       timeout: 20_000,
@@ -209,32 +212,28 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     // 06.1 · Inspect the prepared Candidate.
     await tool(page, "Inspect");
     await expect(inspector(page).getByText("CHECKS")).toBeVisible();
-    await page.waitForTimeout(500);
-    await shot(page, "06.1-inspect-candidate");
+    await shot(page, "06.1-inspect-candidate", 500);
     await editor(page).getByRole("button", { name: "1:1" }).click();
     await shot(page, "06.1-actual-size");
     await editor(page).getByRole("button", { name: "Fit" }).first().click();
 
     // 06.2 · Integer scale.
     await tool(page, "Scale");
-    await page.waitForTimeout(500);
-    await shot(page, "06.2-integer-scale");
+    await shot(page, "06.2-integer-scale", 500);
 
     // 06.5 · Palette check (nothing applied).
     await tool(page, "Palette");
     await inspector(page)
       .getByRole("combobox", { name: "Palette" })
       .selectOption({ index: 0 });
-    await page.waitForTimeout(800);
-    await shot(page, "06.5-palette-lock");
+    await shot(page, "06.5-palette-lock", 800);
 
     // 06.4 · The grid-prepared input already has binary alpha (#131).
     await tool(page, "Alpha");
     await expect(
       inspector(page).getByText("Edges are already clean")
     ).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(500);
-    await shot(page, "06.4-alpha");
+    await shot(page, "06.4-alpha", 500);
 
     // 06.6 · Eraser draft, undo, offline.
     await tool(page, "Eraser");
@@ -249,14 +248,11 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       await dragStroke(page, box, [0.08, 0.7, 0.1]);
       await dragStroke(page, box, [0.72, 0.31, 0.8]);
     }
-    await page.waitForTimeout(800);
-    await shot(page, "06.6-eraser-draft");
+    await shot(page, "06.6-eraser-draft", 800);
     await editor(page).getByRole("button", { name: /^Undo/u }).click();
-    await page.waitForTimeout(800);
-    await shot(page, "06.6-eraser-undo");
+    await shot(page, "06.6-eraser-undo", 800);
     await page.context().setOffline(true);
-    await page.waitForTimeout(500);
-    await shot(page, "06.6-offline");
+    await shot(page, "06.6-offline", 500);
     await page.context().setOffline(false);
     await editor(page).getByRole("button", { name: "Discard draft" }).click();
 
@@ -283,8 +279,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .getByRole("button", { name: "Edit locally" })
       .click();
     await expect(editor(page)).toBeVisible();
-    await page.waitForTimeout(800);
-    await shot(page, "06.1-revision-read-only");
+    await shot(page, "06.1-revision-read-only", 800);
     await editor(page)
       .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Library" })
@@ -343,11 +338,9 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
     await expect(openHd).toBeEnabled({ timeout: 30_000 });
     await openHd.click();
     await expect(editor(page)).toBeVisible();
-    await page.waitForTimeout(800);
-    await shot(page, "06.1-inspect-hd");
+    await shot(page, "06.1-inspect-hd", 800);
     await tool(page, "HD size");
-    await page.waitForTimeout(500);
-    await shot(page, "06.3-hd-source-size");
+    await shot(page, "06.3-hd-source-size", 500);
 
     // 06.5 · Palette remap preview on an imported PNG.
     await page.getByRole("tab", { name: "Library", exact: true }).click();
@@ -370,8 +363,7 @@ test("Image Editor Paper states in a real 1440 × 900 Electron project", async (
       .click();
     await page.waitForTimeout(1500);
     await editor(page).getByRole("button", { name: "Split" }).click();
-    await page.waitForTimeout(500);
-    await shot(page, "06.5-palette-remap");
+    await shot(page, "06.5-palette-remap", 500);
     await inspector(page).getByRole("button", { name: "Reset" }).click();
 
     // 06.5 · Approve the potion, then map three reds to blues on its Revision.

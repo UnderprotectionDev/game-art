@@ -186,7 +186,7 @@ async function keyboardPass(page: Page) {
 async function openAsset(page: Page, name: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: /^All assets/u }).click();
-  await page.getByRole("textbox", { name: "Filter library" }).fill(name);
+  await page.getByRole("textbox", { name: "Search assets" }).fill(name);
   await page.getByRole("button", { name }).first().click();
   await page
     .getByRole("complementary", { name: "Selected result" })

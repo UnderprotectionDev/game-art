@@ -15,7 +15,7 @@ PNG, atlas ve SpriteFrames ile walk klibi Godot 4’te elle kurulmadan oynar; gi
 
 ## Implementation Decisions
 
-Bu yetenek MVP 2 kapsamındadır; MVP kabulü tamamlandıktan sonra ele alınır. Kabul edilmiş 1. teslim diliminin ürün yolculuğuna katkı verir.
+Bu özellik MVP 2’nin 1. teslim dilimindedir.
 
 Atlas ve SpriteFrames aynı walk klibinin karelerini, sürelerini ve ayak hizasını taşır. 26.01 gerçek import testinde 25.01 uyumluluk matrisindeki hedefi ve SpriteFrames desteğini kaydeder. Parallax2D özellik sınırı ilgili teslimde ayrıca doğrulanır.
 
@@ -48,7 +48,6 @@ Teslimi Godot 4’te oynatıp basış süresini, ayak çizgisini ve kırpılmı�
 ## Further Notes
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
-- MVP 2 çalışması, paketlenmiş MVP’nin çevrimiçi ve çevrimdışı kabul senaryoları tamamlandıktan sonra başlar. [Stage Decision](../../mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md)
 
 ### Local Tickets
 

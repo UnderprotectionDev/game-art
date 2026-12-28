@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { ComponentProps } from "react";
 
+import { fileManager } from "../../../file-manager";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { sizeLabel } from "../../image-viewer/ui/hd-delivery-summary";
@@ -84,7 +85,7 @@ export function useQuickExport({
               );
             }}
           >
-            Show in Finder
+            Show in {fileManager}
           </Button>
           <Button
             variant="secondary"

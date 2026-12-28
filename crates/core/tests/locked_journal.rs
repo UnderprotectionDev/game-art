@@ -1,5 +1,5 @@
 //! A journal that cannot be written after a paid request must not cost the PNG.
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     jobs::{
@@ -139,6 +139,7 @@ impl Desk {
                     settings: Some(Default::default()),
                     reference_revision_id: None,
                     edit_revision_id: None,
+                    motion: None,
                     style_profile_id: None,
                     palette_id: None,
                     palette_lock: false,
@@ -252,6 +253,81 @@ fn a_png_that_arrives_while_the_journal_is_locked_is_a_candidate_and_joins_its_a
             .unwrap();
         assert_eq!(reread[0].slots[0].attempts, locked.slots[0].attempts);
     }
+}
+
+#[test]
+fn a_provider_frame_with_a_truncated_iend_crc_is_not_published() {
+    let desk = Desk::new();
+    desk.start_and_submit();
+    fs::write(
+        desk.root.path().join("knight.png"),
+        &KNIGHT[..KNIGHT.len() - 1],
+    )
+    .unwrap();
+    desk.draw.send(()).unwrap();
+    desk.draw.send(()).unwrap();
+    assert!(desk.jobs.wait_for_project(desk.project_id, EVENTUALLY));
+    let view = desk.view().unwrap();
+    assert_eq!(view.verified_count, 0);
+    assert!(view.slots[0].attempts[0].candidate.is_none());
+    assert!(!desk.root.path().join("project/assets").exists());
+}
+
+#[test]
+fn closing_a_copy_does_not_wait_for_the_original_folders_worker() {
+    let mut desk = Desk::new();
+    desk.start_and_submit();
+    assert_eq!(
+        desk.jobs
+            .close_project_session(&mut desk.projects, Duration::ZERO),
+        Err(ProjectError::JobDrainTimeout)
+    );
+    let copy = desk.root.path().join("copy");
+    fs::create_dir(&copy).unwrap();
+    fs::copy(
+        desk.root.path().join("project/gameartcraft.json"),
+        copy.join("gameartcraft.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        desk.jobs
+            .open_project(&mut desk.projects, &copy)
+            .unwrap()
+            .id,
+        desk.project_id
+    );
+    assert_eq!(
+        desk.jobs
+            .close_project_session(&mut desk.projects, Duration::ZERO),
+        Ok(())
+    );
+    desk.draw.send(()).unwrap();
+    assert!(desk.jobs.wait_for_project(desk.project_id, EVENTUALLY));
+    assert_eq!(desk.submissions(), 1);
+}
+
+#[test]
+fn late_shutdown_does_not_block_submission_in_the_next_project() {
+    let mut desk = Desk::new();
+    desk.start_and_submit();
+    let lock = desk.lock("IMMEDIATE");
+    assert_eq!(
+        desk.jobs
+            .close_project_session(&mut desk.projects, Duration::ZERO),
+        Err(ProjectError::JobDrainTimeout)
+    );
+    desk.draw.send(()).unwrap();
+    assert!(desk.jobs.wait_for_project(desk.project_id, EVENTUALLY));
+    drop(lock);
+
+    let second = desk.root.path().join("second");
+    fs::create_dir(&second).unwrap();
+    desk.project_id = desk.projects.create(&second, "Second").unwrap().id;
+    desk.start_and_submit();
+    assert_eq!(desk.submissions(), 2);
+    desk.draw.send(()).unwrap();
+    desk.draw.send(()).unwrap();
+    assert!(desk.jobs.wait_for_project(desk.project_id, EVENTUALLY));
 }
 
 #[test]

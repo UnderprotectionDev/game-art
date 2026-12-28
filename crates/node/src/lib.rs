@@ -2744,5 +2744,127 @@ pub fn list_cleanup_results(input: String) -> Result<AsyncTask<ListCleanupResult
     Ok(AsyncTask::new(ListCleanupResults(input)))
 }
 
+use gameartcraft_core::tilesets::{
+    self, ApproveTilesetInput, DeriveTilesetInput, InspectedTileset, Tileset, TilesetWorkError,
+};
+
+pub struct ListTilesets(ProjectAssetsInput);
+impl Task for ListTilesets {
+    type Output = std::result::Result<Vec<Tileset>, TilesetWorkError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(tilesets::ProjectTilesets::list),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Tileset list encoding failed"))
+    }
+}
+#[napi]
+pub fn list_tilesets(input: String) -> Result<AsyncTask<ListTilesets>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid tileset list input"))?;
+    Ok(AsyncTask::new(ListTilesets(input)))
+}
+
+/// The pictures travel next to the metadata, never inside it.
+#[napi(object)]
+pub struct NativeTilesetInspection {
+    pub metadata: String,
+    pub image: Option<napi::bindgen_prelude::Buffer>,
+    /// Only for a texture.
+    pub source: Option<napi::bindgen_prelude::Buffer>,
+}
+
+pub struct InspectTileset(ImportedSourceInput);
+impl Task for InspectTileset {
+    type Output = std::result::Result<InspectedTileset, TilesetWorkError>;
+    type JsValue = NativeTilesetInspection;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.inspect(self.0.result_id)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let (result, image, source) = match output {
+            Ok(seen) => (
+                Ok(seen.inspection),
+                Some(display_png(seen.image)),
+                seen.source.map(display_png),
+            ),
+            Err(error) => (Err(error), None, None),
+        };
+        let metadata = serde_json::to_string(&result)
+            .map_err(|_| Error::from_reason("Tileset inspection encoding failed"))?;
+        Ok(NativeTilesetInspection {
+            metadata,
+            image,
+            source,
+        })
+    }
+}
+#[napi]
+pub fn inspect_tileset(input: String) -> Result<AsyncTask<InspectTileset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid tileset inspection input"))?;
+    Ok(AsyncTask::new(InspectTileset(input)))
+}
+
+pub struct DeriveTileset(DeriveTilesetInput, ActionId);
+impl Task for DeriveTileset {
+    type Output = std::result::Result<gameartcraft_core::assets::Candidate, TilesetWorkError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.derive(self.0.clone(), self.1)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Tileset step encoding failed"))
+    }
+}
+#[napi]
+pub fn derive_tileset(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<DeriveTileset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid tileset step input"))?;
+    let action_id = parse_action_id(action_id)?;
+    Ok(AsyncTask::new(DeriveTileset(input, action_id)))
+}
+
+pub struct ApproveTileset(ApproveTilesetInput, ActionId);
+impl Task for ApproveTileset {
+    type Output = std::result::Result<gameartcraft_core::assets::Approval, TilesetWorkError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.approve(self.0.clone(), self.1)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Tileset approval encoding failed"))
+    }
+}
+#[napi]
+pub fn approve_tileset(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<ApproveTileset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid tileset approval input"))?;
+    let action_id = parse_action_id(action_id)?;
+    Ok(AsyncTask::new(ApproveTileset(input, action_id)))
+}
+
 #[cfg(test)]
 mod project_lock_tests;

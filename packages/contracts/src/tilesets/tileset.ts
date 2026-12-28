@@ -32,7 +32,7 @@ const png = z.string().startsWith("data:image/png;base64,");
 
 /** Local work on a tileset. Every step writes a new result and leaves the one
  * it started from as it was. None of them sends an AI request. */
-export const tilesetStepSchema = z.discriminatedUnion("type", [
+const tilesetStepSchema = z.discriminatedUnion("type", [
   /** Only the cut and the join work, for opening the set in the Editor. */
   z.strictObject({ type: z.literal("prepare") }),
   z.strictObject({
@@ -73,7 +73,7 @@ const tilesetRevisionSchema = z.strictObject({
   candidateResultId: z.uuid(),
   result: resultMetadataSchema,
 });
-export const tilesetSchema = z.strictObject({
+const tilesetSchema = z.strictObject({
   /** The job that first asked for it. */
   id: z.uuid(),
   name: z.string().min(1),

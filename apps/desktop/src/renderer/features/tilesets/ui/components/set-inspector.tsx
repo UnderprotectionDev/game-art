@@ -12,6 +12,7 @@ import type {
   TileLayout,
 } from "../tileset-models";
 import {
+  breaksText,
   counted,
   listed,
   sizeText,
@@ -24,6 +25,8 @@ import {
   Inspector,
   InspectorFooter,
   InspectorSection,
+  remakeButton,
+  stepButton,
 } from "./inspector-parts";
 import type { Check, FooterAction } from "./inspector-parts";
 import { TileView } from "./tile-art";
@@ -38,11 +41,28 @@ export type SetAction =
   | "remake";
 
 type MissingCheck = Extract<SetCheck, { state: "missing" }>;
+type FilledCheck = Extract<SetCheck, { state: "filled" }>;
 type BreakCheck = Extract<SetCheck, { state: "breaks" }>;
 
 /** The tiles in the saved picture, extra pictures of a tile included. */
 export const setTotal = (check: SetCheck, tiles: number) =>
   check.state === "extended" ? tiles + check.top + check.solid : tiles;
+
+/** A card has room for no more than this. */
+const thinText = ({ thin = [] }: FilledCheck) =>
+  counted(thin.length, "thin piece");
+
+/** "Tile 14 filled", "24 thin pieces added". */
+export function filledText(check: FilledCheck) {
+  const { tiles } = check;
+  const [first] = tiles;
+  if (first === undefined) {
+    return `${thinText(check)} added`;
+  }
+  return tiles.length === 1
+    ? `Tile ${first.tile} filled`
+    : `${counted(tiles.length, "tile")} filled`;
+}
 
 export function setCheckStatus(check: SetCheck) {
   // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- The default is a set that passes.
@@ -62,17 +82,13 @@ export function setCheckStatus(check: SetCheck) {
         } as const;
       }
       return {
-        text: `${counted(length, "join")} ${length === 1 ? "breaks" : "break"}`,
+        text: breaksText(length, "join"),
         tone: "warning",
       } as const;
     }
     case "filled": {
-      const [first] = check.tiles;
       return {
-        text:
-          check.tiles.length === 1 && first !== undefined
-            ? `Tile ${first.tile} filled`
-            : `${counted(check.tiles.length, "tile")} filled`,
+        text: check.tiles.length === 0 ? thinText(check) : filledText(check),
         tone: "success",
       } as const;
     }
@@ -198,6 +214,12 @@ function JudgeSection({
   };
   if (check.state === "extended") {
     first = { ...first, note: "Is the top row less of a stamp now?" };
+  } else if (check.state === "filled" && check.tiles.length === 0) {
+    first = {
+      label: "The thin pieces",
+      state: "look",
+      note: "Do they look like the tiles around them?",
+    };
   } else if (check.state === "filled") {
     first = {
       label: `The filled ${check.tiles.length === 1 ? "tile" : "tiles"}`,
@@ -247,10 +269,9 @@ function TileSubject({
     check.state === "missing"
       ? check.missing.find((entry) => entry.tile === tile)
       : undefined;
-  const filled =
-    check.state === "filled"
-      ? check.tiles.find((entry) => entry.tile === tile)
-      : undefined;
+  const [filled, thin] = (
+    check.state === "filled" ? [check.tiles, check.thin ?? []] : [[], []]
+  ).map((made) => made.find((entry) => entry.tile === tile));
   let title = `Tile ${tile}`;
   let text = tiles.find(({ number }) => number === tile)?.description;
   if (missing) {
@@ -259,6 +280,9 @@ function TileSubject({
   } else if (filled) {
     title = `Tile ${tile}, filled`;
     text = filled.origin;
+  } else if (thin) {
+    title = `Tile ${tile}, thin piece`;
+    text = thin.origin;
   }
   const places = placesOf(layout).filter((place) => place.tile === tile).length;
   return (
@@ -349,33 +373,37 @@ function BreakList({
   );
 }
 
+type Step = (kind: SetAction, text: string) => FooterAction;
+interface Repair {
+  made?: LocalStep;
+  /** It would take the place of an approved Revision. */
+  replacement: boolean;
+}
+
 interface Footer {
-  primary: FooterAction;
+  primary?: FooterAction;
   secondary?: FooterAction;
   note: string;
 }
 
 function missingFooter(
-  { check, replacement }: { check: MissingCheck; replacement: boolean },
-  action: (kind: SetAction, text: string) => FooterAction,
+  { check, made, replacement }: Repair & { check: MissingCheck },
+  action: Step,
+  remake: FooterAction,
   aiUnavailable: string | undefined
 ): Footer {
   const gaps = check.missing.map(({ tile }) => tile);
   const undrawn = check.missing.filter(({ fillable }) => !fillable);
-  const again = action("remake", "Make this candidate again");
-  const remake = {
-    ...again,
-    disabledReason: again.disabledReason ?? aiUnavailable,
-  };
   if (undrawn.length > 0) {
     const reason = `No other tile holds the parts of ${tilesText(undrawn.map(({ tile }) => tile))}, so this Mac can't fill ${undrawn.length === 1 ? "it" : "them"}.`;
-    return replacement
+    return made
       ? {
-          primary: action("edit", "Open in Editor"),
-          note: `${reason} Draw ${undrawn.length === 1 ? "it" : "them"} in the Editor.`,
+          primary: action("undo", undoLabels[made.step]),
+          secondary: replacement ? undefined : remake,
+          note: reason,
         }
       : {
-          primary: remake,
+          primary: replacement ? undefined : remake,
           note: `${reason} ${aiUnavailable ?? "Making it again sends 1 request."}`,
         };
   }
@@ -409,26 +437,31 @@ function faultText({ breaks, blockedSides = [] }: BreakCheck) {
   ]);
 }
 
-/** The footer has room for the undo once nothing is wrong with the set. */
+/** The undo is a footer button when it is the way out of a fault, or when
+ * nothing is wrong and the step made the set what it is. */
 function footerUndo(check: SetCheck, made: LocalStep | undefined) {
-  return made?.step === "edit" ||
-    check.state === "missing" ||
-    check.state === "breaks"
-    ? undefined
-    : made;
+  if (check.state === "missing") {
+    return check.missing.some(({ fillable }) => !fillable) ? made : undefined;
+  }
+  if (check.state === "breaks") {
+    return check.breaks.length > 0 ? made : undefined;
+  }
+  return made?.step === "edit" ? undefined : made;
 }
 
 function footerOf(
   { label, check, made }: PlatformCandidate,
   replacement: Replacement | undefined,
   tiles: number,
-  aiUnavailable: string | undefined,
-  action: (kind: SetAction, text: string) => FooterAction
+  action: Step,
+  remake: FooterAction,
+  aiUnavailable: string | undefined
 ): Footer {
   if (check.state === "missing") {
     return missingFooter(
-      { check, replacement: replacement !== undefined },
+      { check, made, replacement: replacement !== undefined },
       action,
+      remake,
       aiUnavailable
     );
   }
@@ -438,14 +471,29 @@ function footerOf(
     replacement === undefined
       ? ""
       : `Replaces ${replacement.current} as ${replacement.next}. `;
-  if (check.state === "breaks") {
-    return {
-      primary: edit,
-      secondary: { ...approve, label: `Approve ${label} as it is` },
-      note: `${replaces}Saves all ${tiles} tiles as one set, with ${faultText(check)}.`,
-    };
-  }
   const step = footerUndo(check, made);
+  if (check.state === "breaks") {
+    const asItIs = { ...approve, label: `Approve ${label} as it is` };
+    const note = `${replaces}Saves all ${tiles} tiles as one set, with ${faultText(check)}.`;
+    if (check.breaks.length === 0) {
+      return { primary: edit, secondary: asItIs, note };
+    }
+    // The Editor only erases, and a hole breaks a join too.
+    if (step !== undefined) {
+      return {
+        primary: action("undo", undoLabels[step.step]),
+        secondary: asItIs,
+        note,
+      };
+    }
+    return replacement === undefined
+      ? {
+          primary: remake,
+          secondary: asItIs,
+          note: `${aiUnavailable ?? "Making it again sends 1 request."} Approving saves all ${tiles} tiles as one set, with ${faultText(check)}.`,
+        }
+      : { primary: asItIs, note };
+  }
   if (step === undefined) {
     return {
       primary: approve,
@@ -503,17 +551,8 @@ export function SetInspector({
 }) {
   const { check, atlas, made } = candidate;
   const blocked = blockedSidesOf(check);
-  const step = (action: SetAction, label: string): FooterAction => ({
-    label,
-    pending: status.pending === action,
-    disabledReason:
-      status.pending !== undefined && status.pending !== action
-        ? "Wait for the current step to finish."
-        : undefined,
-    handleClick: () => {
-      onAction(action);
-    },
-  });
+  const step: Step = (action, label) =>
+    stepButton(status, onAction, action, label);
   return (
     <Inspector
       title={`${candidate.slot} · ${candidate.label} · Set check`}
@@ -559,8 +598,9 @@ export function SetInspector({
           candidate,
           replacement,
           tiles.length,
-          status.aiUnavailable,
-          step
+          step,
+          remakeButton(status, onAction),
+          status.aiUnavailable
         )}
         error={status.error}
       />

@@ -230,18 +230,16 @@ fn art_on_an_open_side_is_reported() {
 
 #[test]
 fn thin_pieces_complete_the_47_set() {
-    let token = CancellationToken::new();
     for (tile_size, art_type) in [
         (17, ArtType::PixelArt),
         (64, ArtType::PixelArt),
         (96, ArtType::Hd),
     ] {
         let set = joined(&painted(GUIDE_GROUND), tile_size, art_type);
-        let all = set.with_thin_pieces(&token).unwrap();
-        assert!(
-            set.iter()
-                .all(|(number, image)| all.get(number) == Some(image))
-        );
+        let mut all = set.clone();
+        for thin in set.missing(PlatformSet::AnyShape) {
+            all.insert(thin, set.compose(thin).unwrap().image).unwrap();
+        }
         let check = all.check(PlatformSet::AnyShape);
         assert_eq!((check.missing, check.blocked_sides), (vec![], vec![]));
         let joins = check.joins.unwrap();

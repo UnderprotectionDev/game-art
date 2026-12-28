@@ -263,6 +263,9 @@ export const jobErrors = {
   RETRY_NOT_ELIGIBLE: {
     message: "Only the current eligible terminal attempt can be retried.",
   },
+  TILESET_EDIT_UNAVAILABLE: {
+    message: "AI edit can't change a tileset. Change it in the Tilesets tab.",
+  },
   PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
   INVALID_REQUEST: { message: "Enter a valid generation request." },
   INPUT_TOO_LARGE: {
@@ -299,6 +302,7 @@ export const jobErrors = {
 export const jobErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "RETRY_NOT_ELIGIBLE",
+  "TILESET_EDIT_UNAVAILABLE",
   "INVALID_REQUEST",
   "INPUT_TOO_LARGE",
   "JOURNAL_UNAVAILABLE",

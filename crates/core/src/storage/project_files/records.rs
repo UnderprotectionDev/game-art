@@ -1062,6 +1062,8 @@ impl GalleryRecordFiles {
             .collect();
         paths.sort_unstable();
         let mut digest = Sha256::new();
+        // Entries saved before they told tilesets apart are read again.
+        digest.update(b"tilesets");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;
@@ -1106,7 +1108,7 @@ fn gallery_records(
     let mut ids = HashSet::new();
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
-    let mut tileset_sizes = HashMap::new();
+    let mut tileset_steps = HashSet::new();
     for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -1149,7 +1151,7 @@ fn gallery_records(
             art_type = Some(ArtType::Hd);
         }
         if tilesets::is_tileset_step(&record) {
-            tileset_sizes.insert(record.result_id, (record.width, record.height));
+            tileset_steps.insert(record.result_id);
         }
         results.push(GalleryRecord {
             // Edits of a tileset are found below, once every row is known.
@@ -1186,23 +1188,29 @@ fn gallery_records(
             break;
         }
     }
-    // An edit that keeps the exact size keeps being a tileset.
-    loop {
-        let before = tileset_sizes.len();
-        for entry in &results {
-            let result = &entry.candidate.result;
-            let size = (result.width, result.height);
-            let parent = entry.lineage.parent_result_id;
-            if parent.is_some_and(|parent| tileset_sizes.get(&parent) == Some(&size)) {
-                tileset_sizes.insert(result.result_id, size);
-            }
-        }
-        if tileset_sizes.len() == before {
-            break;
-        }
-    }
+    let tilesets: HashSet<_> = {
+        let rows: HashMap<_, _> = results
+            .iter()
+            .map(|entry| (entry.candidate.result.result_id, entry))
+            .collect();
+        rows.values()
+            .filter(|entry| {
+                let parent =
+                    |entry: &&GalleryRecord| rows.get(&entry.lineage.parent_result_id?).copied();
+                // A damaged lineage can name itself.
+                let lineage = std::iter::successors(Some(**entry), parent).take(rows.len());
+                tilesets::latest_step(lineage, |entry| {
+                    let result = &entry.candidate.result;
+                    let size = (result.width, result.height);
+                    (size, tileset_steps.contains(&result.result_id))
+                })
+                .is_some()
+            })
+            .map(|entry| entry.candidate.result.result_id)
+            .collect()
+    };
     for entry in &mut results {
-        entry.tileset |= tileset_sizes.contains_key(&entry.candidate.result.result_id);
+        entry.tileset |= tilesets.contains(&entry.candidate.result.result_id);
         if pixel_results.contains(&entry.candidate.result.result_id) {
             entry.candidate.art_type = None;
         } else if entry.candidate.art_type.is_none()
@@ -4179,6 +4187,7 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
         active_revision: None,
         correction_parent: record.correction_parent.clone(),
         asset_name: revision.as_ref().and(record.asset_name.clone()),
+        tileset: revision.is_some() && tilesets::is_tileset_step(record),
         approved_revision: revision,
         approved_candidate_result_id: approved_candidate_result_id(record),
         result_id: record.result_id,

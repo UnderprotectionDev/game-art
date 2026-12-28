@@ -53,6 +53,8 @@ pub enum TilesetWorkError {
     StalePreview,
     #[error("The tileset has already been approved")]
     AlreadyApproved,
+    #[error("Another candidate of this tileset is approved")]
+    SetDecided,
     #[error("The correction must belong to the active parent Revision")]
     CorrectionParentInvalid,
     #[error("Enter an Asset name of 1 to 80 characters")]
@@ -340,21 +342,44 @@ impl ProjectTilesets {
             return Err(TilesetWorkError::FaultsNotAccepted);
         }
         let recipe = opened.recipe(RecordedStep::Approve { accepted_faults });
-        commit_approval(
+        let tileset_id = opened.stored.origin.place().tileset_id;
+        let mut decided = false;
+        let approval = commit_approval(
             &self.project,
             action_id,
             input.name.as_deref(),
             |records, cancellation| {
-                project_files::tileset_approval_content(
+                let content = project_files::tileset_approval_content(
                     records,
                     &opened.stored.result,
                     opened.png,
                     &recipe,
                     cancellation,
-                )
+                )?;
+                // Read while no other approval can be saved.
+                if content.correction_parent().is_none() {
+                    let folder = &self.project.project.folder;
+                    let facts = project_files::tileset_facts(folder, cancellation)?;
+                    decided = listing::group(facts).iter().any(|tileset| {
+                        let revisions = &tileset.revisions;
+                        tileset.id == tileset_id
+                            && tileset.active_revision_id.is_some()
+                            // The same approval again returns what it saved.
+                            && !revisions
+                                .iter()
+                                .any(|revision| revision.candidate_result_id == input.result_id)
+                    });
+                    if decided {
+                        return Err(ProjectError::RecordInvalid);
+                    }
+                }
+                Ok(content)
             },
-        )
-        .map_err(|error| match error {
+        );
+        if decided {
+            return Err(TilesetWorkError::SetDecided);
+        }
+        approval.map_err(|error| match error {
             ApprovalCommitError::ActionConflict => TilesetWorkError::ActionConflict,
             ApprovalCommitError::Approval(error) => match error {
                 ApprovalError::ProjectRequired => TilesetWorkError::ProjectRequired,
@@ -365,6 +390,7 @@ impl ProjectTilesets {
                 ApprovalError::ArtifactUnavailable
                 | ApprovalError::StalePreview
                 | ApprovalError::PreparationRequired
+                | ApprovalError::TilesetCheckRequired
                 | ApprovalError::TagsInvalid => TilesetWorkError::ArtifactUnavailable,
             },
         })

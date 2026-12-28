@@ -120,6 +120,11 @@ async function draftEdit(user: ReturnType<typeof userEvent.setup>) {
   return { prompt, preview, submit };
 }
 
+const optionsOf = (name: string) =>
+  within(screen.getByRole("combobox", { name }))
+    .getAllByRole<HTMLOptionElement>("option")
+    .map(({ value }) => value);
+
 describe("AI prompt edit", () => {
   afterEach(cleanup);
 
@@ -293,6 +298,22 @@ describe("AI prompt edit", () => {
         { editRevisionId: active.revisionId, prompt: "Kılıcı mavi yap" },
       ]);
     });
+  });
+
+  it("does not offer a tileset as the source of an edit", async () => {
+    setup(
+      vi.fn<Client["jobs"]["start"]>(),
+      generationRecords.map((entry) => ({ ...entry, tileset: true as const }))
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "AI edit" }));
+    expect(optionsOf("Choose Source Revision")).not.toContain(
+      correctionParent.revisionId
+    );
+    await user.click(screen.getByRole("button", { name: "From reference" }));
+    expect(optionsOf("Approved Revision Reference (optional)")).toContain(
+      correctionParent.revisionId
+    );
   });
 
   it("restores the unsent generation output and prompt after AI Edit", async () => {

@@ -105,6 +105,8 @@ pub enum ApprovalError {
     NameRequired,
     #[error("Enter valid Asset tags")]
     TagsInvalid,
+    #[error("Only a tileset that passed its own checks can follow a tileset Revision")]
+    TilesetCheckRequired,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -355,6 +357,12 @@ impl ApprovalOperation {
                 .any(|entry| entry.approved_revision.as_ref() == Some(parent))
         }) {
             return Err(ApprovalError::CorrectionParentInvalid);
+        }
+        if entries
+            .iter()
+            .any(|entry| entry.tileset && entry.approved_revision == parent)
+        {
+            return Err(ApprovalError::TilesetCheckRequired);
         }
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();

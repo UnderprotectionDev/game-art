@@ -1,56 +1,77 @@
 import { describe, expect, it } from "vitest";
 
-import { placesOf } from "../src/renderer/features/tilesets/ui/tile-layout";
-import type { TileLayout } from "../src/renderer/features/tilesets/ui/tileset-models";
-import { platformSets } from "../src/renderer/features/tilesets/ui/tileset-tiles";
+import model from "../../../packages/contracts/tests/fixtures/tile-model.json";
+import {
+  brokenPlace,
+  placesOf,
+} from "../src/renderer/features/tilesets/ui/tile-layout";
+import type { JoinBreak } from "../src/renderer/features/tilesets/ui/tileset-models";
+import {
+  joinGround,
+  platformSets,
+} from "../src/renderer/features/tilesets/ui/tileset-tiles";
 
-// Ground around each tile, copied from the numbering table of the approved
-// design. N=1 E=2 S=4 W=8 NE=16 SE=32 SW=64 NW=128, tile 1 first.
-const masks = [
-  38, 76, 110, 23, 139, 46, 95, 155, 191, 255, 223, 137, 77, 55, 205, 19, 175,
-  127, 239, 78, 27, 141, 39, 0, 4, 2, 8, 1, 6, 12, 10, 5, 3, 9, 14, 7, 13, 11,
-  15, 47, 79, 31, 143, 111, 63, 207, 159,
-];
-
-function maskAt(layout: TileLayout, column: number, row: number) {
-  const ground = (dx: number, dy: number) =>
-    (layout[row + dy]?.[column + dx] ?? null) !== null;
-  const [n, e, s, w] = [
-    ground(0, -1),
-    ground(1, 0),
-    ground(0, 1),
-    ground(-1, 0),
-  ];
+const sets = [23, 47] as const;
+const joinsOf = (size: (typeof sets)[number]): JoinBreak[] => {
+  const { sideBySide, stacked } = model.joins[size];
   return [
-    n,
-    e,
-    s,
-    w,
-    n && e && ground(1, -1),
-    s && e && ground(1, 1),
-    s && w && ground(-1, 1),
-    n && w && ground(-1, -1),
-  ].reduce((sum, set, bit) => sum + (set ? 2 ** bit : 0), 0);
-}
+    ...sideBySide.map(([tile = 0, neighbour = 0]) => ({
+      tile,
+      neighbour,
+      side: "right" as const,
+    })),
+    ...stacked.map(([tile = 0, neighbour = 0]) => ({
+      tile,
+      neighbour,
+      side: "below" as const,
+    })),
+  ];
+};
 
 describe("tiles of a platform set", () => {
-  it.each([23, 47] as const)(
-    "puts every tile of the %i set where its neighbours fit",
-    (size) => {
-      const { sample, shuffled, tiles } = platformSets[size];
-      expect(tiles.map(({ number }) => number)).toStrictEqual(
-        Array.from({ length: size }, (_, index) => index + 1)
+  it("is the model the core cuts and checks with", () => {
+    // Both grounds use every tile, so equal grounds mean equal masks.
+    const { sample23, shuffled23, sample47, shuffled47 } = model.grounds;
+    expect(platformSets[23]).toMatchObject({
+      sample: sample23.tiles,
+      shuffled: shuffled23.tiles,
+    });
+    expect(platformSets[47]).toMatchObject({
+      sample: sample47.tiles,
+      shuffled: shuffled47.tiles,
+    });
+  });
+
+  it.each(sets)("puts every tile of the %i set on both grounds", (size) => {
+    const { sample, shuffled, tiles } = platformSets[size];
+    const numbers = tiles.map(({ number }) => number);
+    expect(numbers).toStrictEqual(
+      Array.from({ length: size }, (_, index) => index + 1)
+    );
+    for (const layout of [sample, shuffled]) {
+      expect(new Set(placesOf(layout).map(({ tile }) => tile))).toStrictEqual(
+        new Set(numbers)
       );
-      for (const layout of [sample, shuffled]) {
-        const places = placesOf(layout);
-        expect(new Set(places.map(({ tile }) => tile)).size).toBe(size);
-        for (const { tile, column, row } of places) {
-          expect({
-            tile,
-            column,
-            row,
-            mask: maskAt(layout, column, row),
-          }).toStrictEqual({ tile, column, row, mask: masks[tile - 1] });
+    }
+  });
+
+  it.each([
+    [23, 144],
+    [47, 338],
+  ] as const)(
+    "gives every join of the %i set a ground of its own",
+    (size, total) => {
+      const joins = joinsOf(size);
+      expect(joins).toHaveLength(total);
+      for (const join of joins) {
+        const layout = joinGround(join, size);
+        expect({ join, place: brokenPlace(layout, join) }).not.toStrictEqual({
+          join,
+          place: undefined,
+        });
+        for (const { tile } of placesOf(layout)) {
+          expect(tile).toBeGreaterThan(0);
+          expect(tile).toBeLessThanOrEqual(size);
         }
       }
     }
@@ -66,32 +87,6 @@ describe("tiles of a platform set", () => {
       "          16 12",
     ]);
   });
-
-  it.each([
-    [23, 95],
-    [47, 220],
-  ] as const)(
-    "shows most joins of the %i set on one ground or the other",
-    (size, wanted) => {
-      const joins = new Set<string>();
-      for (const layout of [
-        platformSets[size].sample,
-        platformSets[size].shuffled,
-      ]) {
-        for (const { tile, column, row } of placesOf(layout)) {
-          const right = layout[row]?.[column + 1] ?? null;
-          const below = layout[row + 1]?.[column] ?? null;
-          if (right !== null) {
-            joins.add(`${tile} beside ${right}`);
-          }
-          if (below !== null) {
-            joins.add(`${tile} above ${below}`);
-          }
-        }
-      }
-      expect(joins.size).toBeGreaterThanOrEqual(wanted);
-    }
-  );
 
   it.each([
     [1, "Open on the top and left, ground on the other two sides"],

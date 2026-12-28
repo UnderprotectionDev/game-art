@@ -237,15 +237,13 @@ function entryOf(
   }
   const job = related.find((item) => item.id === id);
   const revision = activeRevision(saved);
-  const slots = slotsOf(job, saved, related, setAside);
   if (revision !== undefined) {
-    // Approving one candidate decides the set. Later work only shows up as a
-    // change to the approved Revision.
-    const changes = slots.filter(
-      ({ head }) => head?.correctionParent !== undefined
-    );
-    return { id, ...facts, slots: changes, revision, job };
+    // The set is decided: the core lists the changes to it, and what the first
+    // requests still answer is no part of it.
+    const slots = slotsOf(undefined, saved, [], setAside);
+    return { id, ...facts, slots, revision, job };
   }
+  const slots = slotsOf(job, saved, related, setAside);
   const open = slots.some(
     ({ head, working, work }) =>
       head !== undefined ||

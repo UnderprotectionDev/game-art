@@ -11,11 +11,11 @@ import type {
   PictureCrop,
 } from "../tileset-models";
 import { sizeText } from "../tileset-text";
-import { approvedButton, ApprovedFooter, WhereItIs } from "./approved-parts";
+import { ApprovedFooter, WhereItIs } from "./approved-parts";
 import type { ApprovedAction } from "./approved-parts";
 import { ReviewHeader, StageSegments, TilesetsButton } from "./controls";
 import { nextSelection, SampleGround, TileDock } from "./ground-stage";
-import { Inspector, InspectorSection } from "./inspector-parts";
+import { Inspector, InspectorSection, stepButton } from "./inspector-parts";
 import { groundCoverage, groundTabs, marksOf } from "./platform-review";
 import { setTotal, SetChecks } from "./set-inspector";
 import { PictureView } from "./tile-art";
@@ -120,7 +120,7 @@ export function ApprovedTileset({
               <ul>
                 {model.additions.map((id) => {
                   const { name, note, art } = additions[id];
-                  const add = approvedButton(status, onAction, id, "Add");
+                  const add = stepButton(status, onAction, id, "Add");
                   return (
                     <li key={id}>
                       <PictureView picture={art} width={72} height={54} />

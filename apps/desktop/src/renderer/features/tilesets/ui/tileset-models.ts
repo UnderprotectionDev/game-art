@@ -154,6 +154,13 @@ interface VariantStrip {
   tiles: readonly number[];
 }
 
+/** A tile this Mac put together from others. */
+interface FilledTile {
+  tile: number;
+  /** "Top half from tile 16, bottom half from tile 1". */
+  origin: string;
+}
+
 export type SetCheck =
   | { state: "complete"; joins: number }
   | {
@@ -175,8 +182,10 @@ export type SetCheck =
   | {
       state: "filled";
       joins: number;
-      /** "Top half from tile 16, bottom half from tile 1". */
-      tiles: readonly { tile: number; origin: string }[];
+      /** Tiles that were missing. */
+      tiles: readonly FilledTile[];
+      /** Thin pieces, which no answer draws. */
+      thin?: readonly FilledTile[];
     }
   | {
       state: "extended";
@@ -234,10 +243,14 @@ export interface GroundSelection {
 }
 
 export type GroundTab = "sample" | "shuffled";
+/** `join` is a small ground around one broken join. */
+export type ShownGround = GroundTab | "join";
 
 export interface PlatformReviewView {
   mode: "single" | "compare";
   ground: GroundTab;
+  /** Shows the ground around this join, while the candidate still breaks it. */
+  join?: JoinBreak;
   extra: "before" | "after" | "split";
   selection: GroundSelection;
 }
@@ -316,8 +329,6 @@ export interface ApprovedFacts {
   from: string;
   /** Where the PNG is, from the project folder. */
   file: string;
-  /** The Godot project that already holds it. */
-  godotProject?: string;
   /** Why it can't go to Godot yet. */
   sendUnavailable?: string;
 }

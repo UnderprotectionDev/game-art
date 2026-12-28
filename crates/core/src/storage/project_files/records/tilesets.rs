@@ -76,15 +76,15 @@ impl AiGeneration {
     }
 }
 
-/// The saved request a replacement stands in for must ask for the same tiles.
+/// The place of the candidate a replacement stands in for, from the record of
+/// its answer. That request must have asked for the same tiles.
 pub(crate) fn replaced_tileset_ordinal(
     folder: &Path,
     wanted: &TilesetIntent,
-    settings: Option<GenerationSettings>,
+    settings: GenerationSettings,
     cancellation: &CancellationToken,
 ) -> Result<u32, ProjectError> {
     let slot = wanted.replaces.ok_or(ProjectError::RecordInvalid)?;
-    let settings = settings.ok_or(ProjectError::RecordInvalid)?;
     let records = RecordLookup::disk(folder);
     records
         .index(Some(cancellation))?
@@ -94,10 +94,7 @@ pub(crate) fn replaced_tileset_ordinal(
         .filter_map(|record| record.generation.as_ref()?.tileset())
         .find(|origin| (origin.job_id, origin.slot_id) == (slot.tileset_id, slot.slot_id))
         .filter(|origin| {
-            origin.intent.replaces.is_none()
-                && origin.intent.content == wanted.content
-                && origin.art_type == settings.art_type
-                && Some(origin.tile_size) == settings.target_size.map(|size| size.width)
+            wanted.asks_like(settings, &origin.intent, origin.art_type, origin.tile_size)
         })
         .map(|origin| origin.ordinal)
         .ok_or(ProjectError::RecordInvalid)
@@ -110,8 +107,20 @@ struct Resolved {
     layout: Option<TilesetLayout>,
 }
 
-/// Follow a result to its AI answer, newest record first. A result that lost
-/// the exact size of its layout has stopped being a tileset.
+/// The tileset step a result still shows, from its lineage, newest first. An
+/// edit that keeps the exact size stays a tileset; any other size ends it.
+pub(super) fn latest_step<T>(
+    lineage: impl IntoIterator<Item = T>,
+    describe: impl Fn(&T) -> ((u32, u32), bool),
+) -> Option<T> {
+    let mut lineage = lineage.into_iter().peekable();
+    let (size, _) = describe(lineage.peek()?);
+    lineage
+        .take_while(|step| describe(step).0 == size)
+        .find(|step| describe(step).1)
+}
+
+/// Follow a result to its AI answer, newest record first.
 fn resolve(lineage: &[Rc<GenerationRecord>]) -> Option<Resolved> {
     let (selected, answer) = (lineage.first()?, lineage.last()?);
     let origin = answer.generation.as_ref()?.tileset()?;
@@ -122,10 +131,10 @@ fn resolve(lineage: &[Rc<GenerationRecord>]) -> Option<Resolved> {
         });
     }
     let size = (selected.width, selected.height);
-    let recipe = lineage
-        .iter()
-        .take_while(|step| (step.width, step.height) == size)
-        .find_map(|step| step.local.as_ref().and_then(TilesetRecipe::from_record))?;
+    let step = latest_step(lineage, |step| {
+        ((step.width, step.height), is_tileset_step(step))
+    })?;
+    let recipe = step.local.as_ref().and_then(TilesetRecipe::from_record)?;
     (recipe.layout.dimensions() == size
         && recipe
             .layout

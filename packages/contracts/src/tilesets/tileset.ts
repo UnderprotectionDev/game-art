@@ -80,10 +80,13 @@ const tilesetSchema = z.strictObject({
   content: tilesetContentSchema,
   tileSize,
   artType: artTypeSchema,
-  /** One per slot at most, in slot order. */
+  /** One per slot at most, in slot order. Approving one decides the set, so
+   * from then on only work on the active Revision is listed. */
   candidates: z.array(tilesetCandidateSchema),
-  /** Oldest first. The last one is active. */
+  /** Oldest first. */
   revisions: z.array(tilesetRevisionSchema),
+  /** Missing until a candidate is approved. */
+  activeRevisionId: z.uuid().optional(),
 });
 export type Tileset = z.infer<typeof tilesetSchema>;
 export type TilesetCandidate = z.infer<typeof tilesetCandidateSchema>;
@@ -205,6 +208,10 @@ export const tilesetErrors = {
   },
   STALE_PREVIEW: { message: "The preview changed. Review it again." },
   ALREADY_APPROVED: { message: "This candidate is already approved." },
+  SET_DECIDED: {
+    message:
+      "Another candidate of this tileset is already approved. Change the approved tileset instead.",
+  },
   CORRECTION_PARENT_INVALID: approvalErrors.CORRECTION_PARENT_INVALID,
   NAME_REQUIRED: approvalErrors.NAME_REQUIRED,
   WRITE_FAILED: {
@@ -223,6 +230,7 @@ export const tilesetErrorSchema = z.enum([
   "PROCESSING_LIMIT",
   "STALE_PREVIEW",
   "ALREADY_APPROVED",
+  "SET_DECIDED",
   "CORRECTION_PARENT_INVALID",
   "NAME_REQUIRED",
   "WRITE_FAILED",

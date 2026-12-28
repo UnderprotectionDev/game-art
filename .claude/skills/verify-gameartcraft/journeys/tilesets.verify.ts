@@ -148,9 +148,15 @@ async function reviewHills(s: Session) {
   await expect(s.page.getByText("144 of 144")).toBeVisible();
 }
 
+/** The approved set with its picture, not the line while it is read. */
+async function expectApprovedSet(page: Page) {
+  await expect(page.getByText("Approved set")).toBeVisible();
+  await expect(page.locator(".tilesets-stage-ground canvas")).toBeVisible();
+}
+
 async function nameAndApprove(page: Page) {
   await activate(button(page, "Approve new Asset"));
-  await expect(page.getByText("Approved set")).toBeVisible();
+  await expectApprovedSet(page);
 }
 
 /** The current mark covers exactly the selected tile on the ground. */
@@ -248,6 +254,7 @@ test("make a platform tileset, inspect its tiles and approve it", async () => {
   await activate(button(page, /^Review .* S1$/u));
   await page.getByRole("tab", { name: "Tilesets", exact: true }).click();
   await activate(button(page, "Compare"));
+  await expect(page.locator(".tilesets-compare canvas")).toHaveCount(2);
   await s.capture("compare");
   await activate(button(page, "Shuffled"));
   await s.capture("compare-shuffled");
@@ -258,8 +265,7 @@ test("make a platform tileset, inspect its tiles and approve it", async () => {
   await s.capture("set-check");
   await activate(page.getByRole("button", { name: /^Approve C-/u }));
   await s.capture("name");
-  await activate(page.getByRole("button", { name: "Approve new Asset" }));
-  await expect(page.getByText("Approved set")).toBeVisible();
+  await nameAndApprove(page);
   await s.capture("approved");
   expect(approvedSizes(s)).toEqual(["768 × 128"]);
   await page.getByRole("tab", { name: "Library", exact: true }).click();
@@ -291,18 +297,24 @@ test("make a seamless texture and approve the prepared tile", async () => {
     page.getByText("The prepared tile repeats cleanly")
   ).toBeVisible();
   await s.capture("texture-seams");
-  // Rubbing out one side leaves a line; rubbing out its other side ends it.
+  // A hole shows as a line where copies meet, on one side or on both.
   await activate(button(page, "Open in Editor"));
-  await eraseEdges(page, [{ x: 63, y: 20 }], { width: 64 });
+  await eraseEdges(
+    page,
+    [
+      { x: 63, y: 20 },
+      { x: 0, y: 20 },
+    ],
+    { width: 64 }
+  );
   await activate(button(page, "Check this texture"));
   await expect(
     page.getByText("A line still shows where copies meet")
   ).toBeVisible();
   await expect(button(page, /^Approve C-.* as it is$/u)).toBeVisible();
-  await s.capture("texture-line-left");
-  await activate(button(page, "Open in Editor"));
-  await eraseEdges(page, [{ x: 0, y: 20 }], { width: 64 });
-  await activate(button(page, "Check this texture"));
+  await expect(button(page, "Open in Editor")).toHaveCount(0);
+  await s.capture("texture-hole-both-sides");
+  await activate(button(page, "Undo the edits"));
   await expect(
     page.getByText("The prepared tile repeats cleanly")
   ).toBeVisible();
@@ -353,7 +365,7 @@ test("fill a missing tile, and draw a candidate again when nothing can fill it",
   await s.close();
 });
 
-test("see a join break after an edit, repair it in the Editor and keep one as it is", async () => {
+test("see a hole in a join, take it back and keep one as it is", async () => {
   const s = await launchApp({ codex: "fake" });
   const { page } = s;
   await openTilesets(s);
@@ -375,14 +387,22 @@ test("see a join break after an edit, repair it in the Editor and keep one as it
   await s.capture("break-compare");
   await activate(button(page, "Single"));
   await activate(button(page, "Sample ground"));
-  // The same pixels on every tile that shares this side.
+  await activate(button(page, "Undo the edits"));
+  await expect(page.getByText("144 of 144")).toBeVisible();
+  // The same hole in every tile that shares this side is still a hole.
   await activate(button(page, "Open in Editor"));
   await eraseEdges(page, [
+    { x: 5 * 64 - 1, y: 24 },
     { x: 5 * 64, y: 24 },
     { x: 8 * 64 - 1, y: 64 + 24 },
     { x: 8 * 64, y: 64 + 24 },
   ]);
   await activate(button(page, "Check this set"));
+  await expect(page.getByText("142 of 144")).toBeVisible();
+  await expect(page.locator(".tilesets-sample-break").first()).toBeVisible();
+  await expect(button(page, "Open in Editor")).toHaveCount(0);
+  await s.capture("hole-both-sides");
+  await activate(button(page, "Undo the edits"));
   await expect(page.getByText("144 of 144")).toBeVisible();
   await expect(page.locator(".tilesets-sample-break")).toHaveCount(0);
   await s.capture("repaired");
@@ -392,6 +412,17 @@ test("see a join break after an edit, repair it in the Editor and keep one as it
   // An edit that starts in the Library goes through the same checks.
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: /^All assets/u }).click();
+  await expect(button(page, "AI edit…")).toBeDisabled();
+  await expect(button(page, "AI edit…")).toHaveAttribute(
+    "title",
+    "AI edit can't change a tileset. Change it in the Tilesets tab."
+  );
+  await s.capture("library-ai-edit-off");
+  await activate(button(page, "Open Asset"));
+  await expect(button(page, "Use as reference")).toBeEnabled();
+  await expect(button(page, "AI Edit")).toBeDisabled();
+  await s.capture("library-detail-ai-edit-off");
+  await activate(button(page, "Library"));
   await activate(button(page, "Edit locally"));
   await eraseEdges(page, [{ x: 2 * 64 - 1, y: 64 + 40 }]);
   await expect(button(page, /^(?:Keep|Approve)/u)).toHaveCount(0);
@@ -399,8 +430,19 @@ test("see a join break after an edit, repair it in the Editor and keep one as it
   await activate(button(page, "Check in Tilesets"));
   await expect(page.locator(".tilesets-sample-break").first()).toBeVisible();
   await s.capture("library-edit-checked");
+  // Neither ground has tile 14 beside tile 11, so it gets one of its own.
+  const around = button(page, "Around tiles 14 and 11");
+  await expect(around).toHaveCount(0);
+  await button(page, "Tile 14 beside tile 11").click();
+  await expect(around).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".tilesets-sample-break").first()).toBeVisible();
+  await expectMarkOnTile(page, 14);
+  await expectNoOverflow(page);
+  await s.capture("join-ground");
+  await activate(button(page, "Sample ground"));
+  await expect(around).toHaveCount(0);
   await activate(button(page, /^Approve C-.* as it is$/u));
-  await expect(page.getByText("Approved set")).toBeVisible();
+  await expectApprovedSet(page);
   await s.capture("approved-as-it-is");
   expect(approvedSizes(s)).toEqual(["768 × 128", "768 × 128"]);
   expect(
@@ -450,6 +492,7 @@ test("add thin pieces and extra tiles offline and find them after a restart", as
   await page.context().setOffline(true);
   await activate(button(page, "Add thin pieces"));
   await expect(page.getByText("338 of 338")).toBeVisible();
+  await expect(page.getByText("24 thin pieces added")).toBeVisible();
   await s.capture("thin-pieces");
   await expectNoOverflow(page);
   await activate(button(page, "Shuffled"));
@@ -484,6 +527,48 @@ test("add thin pieces and extra tiles offline and find them after a restart", as
     await again.page.getByRole("tab", { name: "Library", exact: true }).click();
     await again.capture("library-after-restart");
     expect(approvedSizes(again)).toEqual(files);
+  } finally {
+    await again.close({ keepRoot: true });
+    rmSync(s.root, { recursive: true, force: true });
+  }
+});
+
+test("ask again for a slot that was stopped, also after a restart", async () => {
+  const s = await launchApp({ codex: "fake" });
+  const { page } = s;
+  await openTilesets(s);
+  s.plan(1, "complete", sheet("platform-guide-7x7"));
+  s.plan(2, "pending");
+  await describeHills(page, 2);
+  await activate(button(page, /^Generate 2/u));
+  await expect(page.getByText("Ready to review").first()).toBeVisible();
+  await activate(button(page, "Stop S2"));
+  await expect(button(page, "Try S2 again")).toBeEnabled();
+  await s.capture("stopped");
+  await s.close({ keepRoot: true });
+
+  const again = await launchApp({ codex: "fake", root: s.root });
+  try {
+    again.plan(3, "complete", sheet("platform-snow-even"));
+    await again.pickPath(again.projectFolder);
+    await activate(button(again.page, /Ormanci/u).first());
+    await again.page
+      .getByRole("tab", { name: "Tilesets", exact: true })
+      .click();
+    await activate(button(again.page, /^Short mossy grass/u));
+    await activate(button(again.page, "Show requests"));
+    await activate(button(again.page, "Try S2 again"));
+    await expect(button(again.page, "Try S2 again")).toHaveCount(0);
+    await expect(
+      again.page
+        .getByRole("list", { name: "Candidates" })
+        .getByText("Ready to review")
+    ).toHaveCount(2);
+    await again.capture("made-after-restart");
+    await activate(button(again.page, /^Review C-/u));
+    await button(again.page, /^S2 /u).click();
+    await expect(again.page.getByText("144 of 144")).toBeVisible();
+    await again.capture("second-candidate");
   } finally {
     await again.close({ keepRoot: true });
     rmSync(s.root, { recursive: true, force: true });

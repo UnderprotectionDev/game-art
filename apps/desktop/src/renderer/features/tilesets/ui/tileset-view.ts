@@ -13,7 +13,7 @@ import {
   tilesetErrorCode,
   tilesetErrorMessage,
 } from "./tileset-data";
-import type { SeenResult } from "./tileset-data";
+import type { PlatformDetail, SeenResult } from "./tileset-data";
 import { wasSetAside } from "./tileset-entries";
 import type { SlotHead, TilesetEntry, TilesetSlot } from "./tileset-entries";
 import type {
@@ -431,7 +431,35 @@ export function coverResult(entry: TilesetEntry) {
 
 const railEdge = 48;
 
-function railStatus(entry: TilesetEntry): RailItem["status"] {
+/** The fewest tiles to blame for the faults of an approved set: a tile with a
+ * hole breaks the join with each of its neighbours. */
+function brokenTiles({ check }: PlatformDetail) {
+  const tiles = new Set(check.blockedSides);
+  let open = (check.joins?.breaks ?? []).map(({ join }) => [
+    join.first,
+    join.second,
+  ]);
+  while (open.length > 0) {
+    const counts = Map.groupBy(
+      open.flatMap((pair) => [...new Set(pair)]),
+      (tile) => tile
+    );
+    const [[worst] = []] = [...counts].toSorted(
+      ([, a], [, b]) => b.length - a.length
+    );
+    if (worst === undefined) {
+      break;
+    }
+    tiles.add(worst);
+    open = open.filter((pair) => !pair.includes(worst));
+  }
+  return tiles.size;
+}
+
+function railStatus(
+  entry: TilesetEntry,
+  cover: SeenResult | undefined
+): RailItem["status"] {
   const ready = entry.slots.filter(
     ({ head, working }) => head !== undefined && !working
   ).length;
@@ -441,7 +469,11 @@ function railStatus(entry: TilesetEntry): RailItem["status"] {
   if (ready > 0) {
     return { state: "review", count: ready };
   }
-  return { state: entry.revision === undefined ? "failed" : "approved" };
+  if (entry.revision === undefined) {
+    return { state: "failed" };
+  }
+  const tiles = cover?.kind === "platform" ? brokenTiles(cover.detail) : 0;
+  return tiles === 0 ? { state: "approved" } : { state: "breaks", tiles };
 }
 
 export function railItem(
@@ -450,7 +482,11 @@ export function railItem(
 ): RailItem {
   const cover = coverResult(entry);
   const data = cover === undefined ? undefined : reads.get(cover)?.data;
-  const base = { id: entry.id, name: entry.name, status: railStatus(entry) };
+  const base = {
+    id: entry.id,
+    name: entry.name,
+    status: railStatus(entry, data),
+  };
   if (entry.content.kind === "texture") {
     return {
       ...base,

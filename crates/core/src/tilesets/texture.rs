@@ -4,7 +4,7 @@
 use super::{
     TilesetError,
     pixels::{Ends, Side, cover_left, drawn_pixel, face_back, face_left, resample},
-    set::same_pixel,
+    set::{Touch, matched},
 };
 use crate::generation::ArtType;
 use image::{RgbaImage, imageops};
@@ -26,7 +26,8 @@ pub struct PreparedTexture {
     pub prepared: RgbaImage,
 }
 
-/// Edge pixels that differ from the pixel they touch in the next copy.
+/// Edge pixels that are not drawn or differ from the pixel they touch in the
+/// next copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EdgeJumps {
@@ -118,7 +119,7 @@ pub fn measure_edges(tile: &RgbaImage) -> EdgeJumps {
         };
     }
     let differs = |a: (u32, u32), b: (u32, u32)| {
-        !same_pixel(*tile.get_pixel(a.0, a.1), *tile.get_pixel(b.0, b.1))
+        matched(*tile.get_pixel(a.0, a.1), *tile.get_pixel(b.0, b.1)) != Touch::Drawn
     };
     EdgeJumps {
         left_to_right: (0..height)

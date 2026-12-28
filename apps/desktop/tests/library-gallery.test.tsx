@@ -28,6 +28,7 @@ import {
   labelBudget,
   middleEllipsis,
 } from "../src/renderer/features/library/ui/asset-name";
+import type { LibraryDetailActions } from "../src/renderer/features/library/ui/library-detail";
 import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
 const png = "data:image/png;base64,aW1hZ2U=";
@@ -92,7 +93,8 @@ function libraryClient(
 }
 
 function renderLibrary(
-  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
+  list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery),
+  detailActions?: LibraryDetailActions
 ) {
   // jsdom does not lay out, so it can't scroll to a card or back to the top.
   // The gallery can be a new element by the time it scrolls.
@@ -113,6 +115,7 @@ function renderLibrary(
         catalog={client.library}
         projectId={examples.input.projectId}
         choosePng={async () => await Promise.resolve(null)}
+        detailActions={detailActions}
       />
     </QueryClientProvider>
   );
@@ -544,6 +547,50 @@ describe("Library gallery", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(sizedAssetTile());
     });
+  });
+
+  it("keeps AI edit off for a tileset and says where to change it", async () => {
+    const user = userEvent.setup();
+    const reason =
+      "AI edit can't change a tileset. Change it in the Tilesets tab.";
+    const tilesets = {
+      ...gallery,
+      approved: gallery.approved.map((entry) => ({
+        ...entry,
+        tileset: true as const,
+      })),
+    };
+    const onReference = vi.fn<LibraryDetailActions["onReference"]>();
+    renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockResolvedValue(tilesets),
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the actions these buttons read are needed.
+      {
+        exports: createTanstackQueryUtils({
+          list: vi
+            .fn<Client["exports"]["list"]>()
+            .mockResolvedValue({ entries: [], issues: [] }),
+        }),
+        renderExport: () => null,
+        renderExportAgain: () => null,
+        onReference,
+      } as unknown as LibraryDetailActions
+    );
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    sizedAssetTile().focus();
+    const inspector = within(
+      await screen.findByRole("complementary", { name: "Selected result" })
+    );
+    const edit = await inspector.findByRole("button", { name: "AI edit…" });
+    expect(edit).toHaveProperty("disabled", true);
+    expect(edit.getAttribute("title")).toBe(reason);
+    await user.pointer({ keys: "[MouseRight]", target: sizedAssetTile() });
+    const item = await screen.findByRole("menuitem", { name: "AI edit…" });
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    expect(item.getAttribute("title")).toBe(reason);
+    await user.click(
+      screen.getByRole("menuitem", { name: "Use as reference…" })
+    );
+    expect(onReference).toHaveBeenCalledOnce();
   });
 
   it("opens the selected Candidate from the inspector and keeps the Candidates view", async () => {

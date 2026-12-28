@@ -12,6 +12,7 @@ import { PlatformReview } from "../../tilesets/ui/components/platform-review";
 import { ProgressScreen } from "../../tilesets/ui/components/progress-screen";
 import type { SetAction } from "../../tilesets/ui/components/set-inspector";
 import { TextureReview } from "../../tilesets/ui/components/texture-review";
+import { draftProblem } from "../../tilesets/ui/tileset-draft";
 import type {
   ActionStatus,
   PlatformReviewModel,
@@ -160,6 +161,7 @@ function FormScreen({
     <Area rail={rail ?? railOf(first.id, first)} drafting>
       <NewTileset
         draft={draft}
+        problem={draftProblem(draft)}
         styles={styles}
         submit={submit}
         error={error}

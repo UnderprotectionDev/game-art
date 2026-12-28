@@ -252,7 +252,10 @@ fn local_tiles_for_thin_ground_and_less_repetition() {
     let source = load("platform-snow-even");
     let sheet = TileSheet::read(&source, GUIDE_GROUND, 32, ArtType::PixelArt, &token).unwrap();
     let set = sheet.joined(&token).unwrap();
-    let all = set.with_thin_pieces(&token).unwrap();
+    let mut all = set.clone();
+    for thin in set.missing(PlatformSet::AnyShape) {
+        all.insert(thin, set.compose(thin).unwrap().image).unwrap();
+    }
     let check = all.check(PlatformSet::AnyShape);
     let extra = set.extra_tiles(&token).unwrap();
     let flat = Ground::new(&[

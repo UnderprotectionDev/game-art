@@ -3,7 +3,7 @@
 use super::{
     Extras, FilledTile, GUIDE_GROUND, JoinBreak, JoinCheck, PlatformSet, SetCheck, TextureRepeat,
     TileNumber, TileSet, TileSheet, TilesetError, TilesetStep, layout::TilesetLayout,
-    measure_edges, pixels::check as check_open,
+    measure_edges, pixels::check as check_open, sheet::shows_its_ground,
 };
 use crate::generation::ArtType;
 use image::{RgbaImage, imageops};
@@ -74,7 +74,8 @@ impl PlatformTiles {
     }
 
     /// Read the cells back. The pixels decide what is there: an edited atlas can
-    /// have lost a tile that its record still names.
+    /// have lost a tile that its record still names. A tile counts as there by
+    /// the rule a generated sheet is read with.
     pub(super) fn from_atlas(
         atlas: &RgbaImage,
         tile_size: u32,
@@ -92,7 +93,7 @@ impl PlatformTiles {
         let mut index = 0;
         for tile in wanted.tiles() {
             let picture = cell(index);
-            if picture.pixels().any(|pixel| pixel[3] > 0) {
+            if shows_its_ground(&picture) {
                 set.insert(tile, picture)?;
             }
             index += 1;

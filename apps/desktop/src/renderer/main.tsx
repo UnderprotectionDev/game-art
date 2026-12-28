@@ -268,6 +268,7 @@ function RevisionEditorSurface({
       {...editorProps}
       input={revision}
       initialTool={initialTool}
+      tileset={entry.tileset}
       {...originProps(origin, "revision")}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       correctionUnavailable={correctionUnavailable}
@@ -890,6 +891,7 @@ function OpenWorkspace({
             <EditorWorkspace
               key={input.resultId}
               surface="tilesets"
+              tileset
               {...editorProps}
               input={input}
               {...originProps(origin, "candidate")}

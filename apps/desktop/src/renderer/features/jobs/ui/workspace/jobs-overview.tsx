@@ -82,7 +82,7 @@ function ReadyCard({
             ctx={ctx}
             job={job}
             candidate={candidate}
-            coverSize={240}
+            coverSize="fill"
           />
           <span className="jobs-scrim-tag">
             {shortJobId(job)} · {slotName(slot)}

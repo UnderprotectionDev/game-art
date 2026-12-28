@@ -13,6 +13,7 @@ import type {
   StyleProfile,
   TilesetContent,
 } from "@gameartcraft/contracts";
+import { z } from "zod";
 
 import { graphemes } from "../../library/ui/asset-name";
 import {
@@ -58,29 +59,56 @@ export function draftTileEdge({
     : null;
 }
 
-const draftTexts = ({ kind, platform, texture }: TilesetDraft) =>
-  kind === "platform"
-    ? ([
-        ["surface", platform.surface],
-        ["inside", platform.inside],
-      ] as const)
-    : ([["ground", texture.ground]] as const);
+const describedWords = (name: string) =>
+  z
+    .string()
+    .transform(plainWords)
+    .pipe(
+      z
+        .string()
+        .min(1, `Describe the ${name} to turn on Generate.`)
+        .max(
+          TILESET_TEXT_MAX_LENGTH,
+          `Shorten the ${name} to ${TILESET_TEXT_MAX_LENGTH.toLocaleString("en-US")} characters.`
+        )
+    );
+const outputSchema = z
+  .custom<TilesetDraft["output"]>()
+  .transform((output, context) => {
+    const edge = draftTileEdge(output);
+    if (edge === null) {
+      context.addIssue(
+        `Enter a tile size from ${TILE_SIZE_MIN} to ${maxTileEdge(output.artType)}.`
+      );
+      return z.NEVER;
+    }
+    return { artType: output.artType, candidates: output.candidates, edge };
+  });
+
+/** What a draft needs before it can be sent. Only the open kind counts. */
+const draftSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("platform"),
+    platform: z.object({
+      surface: describedWords("surface"),
+      inside: describedWords("inside"),
+      build: z.enum(["hills", "thin"]),
+    }),
+    output: outputSchema,
+  }),
+  z.object({
+    kind: z.literal("texture"),
+    texture: z.object({
+      ground: describedWords("ground"),
+      repeats: z.enum(["every", "sideways"]),
+    }),
+    output: outputSchema,
+  }),
+]);
 
 /** The first thing the draft still needs before Generate turns on. */
-export function draftProblem(draft: TilesetDraft) {
-  for (const [name, text] of draftTexts(draft)) {
-    const { length } = plainWords(text);
-    if (length === 0) {
-      return `Describe the ${name} to turn on Generate.`;
-    }
-    if (length > TILESET_TEXT_MAX_LENGTH) {
-      return `Shorten the ${name} to ${TILESET_TEXT_MAX_LENGTH.toLocaleString("en-US")} characters.`;
-    }
-  }
-  return draftTileEdge(draft.output) === null
-    ? `Enter a tile size from ${TILE_SIZE_MIN} to ${maxTileEdge(draft.output.artType)}.`
-    : undefined;
-}
+export const draftProblem = (draft: TilesetDraft) =>
+  draftSchema.safeParse(draft).error?.issues[0]?.message;
 
 function draftContent({
   kind,
@@ -136,25 +164,28 @@ function tilesetName(content: TilesetContent) {
 
 /** What the draft will be called, or null while nothing is described. */
 export function draftName(draft: TilesetDraft) {
-  const [[, text]] = draftTexts(draft);
-  return plainWords(text) === "" ? null : tilesetName(draftContent(draft));
+  const content = draftContent(draft);
+  const text =
+    content.kind === "platform" ? content.surface : content.description;
+  return text === "" ? null : tilesetName(content);
 }
 
-/** The request the draft sends. Callers check `draftProblem` first. */
+/** The request the draft sends, or null while it still needs something. */
 export function draftJob(
   draft: TilesetDraft,
   styleProfileId?: string
 ): Omit<StartJob, "projectId" | "requestId"> | null {
-  const edge = draftTileEdge(draft.output);
-  if (edge === null || draftProblem(draft) !== undefined) {
+  const checked = draftSchema.safeParse(draft);
+  if (!checked.success) {
     return null;
   }
+  const { artType, candidates, edge } = checked.data.output;
   const content = draftContent(draft);
   return {
     prompt: tilesetPrompt(content),
-    candidateCount: draft.output.candidates,
+    candidateCount: candidates,
     settings: {
-      artType: draft.output.artType,
+      artType,
       targetSize: { width: edge, height: edge },
       grid: "none",
       transparentBackground: draft.kind === "platform",

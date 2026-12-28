@@ -21,6 +21,7 @@ import { inspectOptions, tilesetListOptions } from "./tileset-data";
 import {
   draftJob,
   draftName,
+  draftProblem,
   draftTileEdge,
   newDraft,
   styleOptions,
@@ -48,7 +49,7 @@ import type { GenerationBlock } from "./use-tileset-requests";
 export interface TilesetEditing {
   input: Candidate;
   hd: boolean;
-  origin: EditorOrigin;
+  origin: Omit<EditorOrigin, "onBack">;
   /** Goes back to the checks. */
   checkLabel: string;
 }
@@ -68,7 +69,9 @@ export interface TilesetsWorkspaceProps {
   setAside: ReadonlySet<string>;
   changeSetAside: ChangeSetAside;
   openConnection: () => void;
-  renderEditor: (editing: TilesetEditing) => ReactNode;
+  renderEditor: (
+    editing: TilesetEditing & { origin: EditorOrigin }
+  ) => ReactNode;
 }
 
 const draftId = "draft";
@@ -179,13 +182,32 @@ function withoutSentWords(draft: TilesetDraft): TilesetDraft {
     : { ...draft, texture: { ...draft.texture, ground: "" } };
 }
 
+const validateDraft = ({ value }: { value: TilesetDraft }) =>
+  draftProblem(value);
+
 function useDraft(
   { orpc, project, active, openConnection }: TilesetsWorkspaceProps,
   blocked: GenerationBlock | undefined,
   onStarted: (tilesetId: string) => void
 ) {
-  const form = useForm({ defaultValues: newDraft });
+  const form = useForm({
+    defaultValues: newDraft,
+    validators: { onMount: validateDraft, onChange: validateDraft },
+    onSubmit: ({ value }) => {
+      const input = draftJob(value, styleId === "" ? undefined : styleId);
+      if (input !== null) {
+        start.send(input, (job) => {
+          change(withoutSentWords(value));
+          onStarted(job.id);
+        });
+      }
+    },
+  });
   const typed = useSelector(form.store, ({ values }) => values);
+  const problem = useSelector(
+    form.store,
+    ({ errorMap }) => errorMap.onChange ?? errorMap.onMount
+  );
   const saved = useSavedStyle(orpc.styles, project.id, active);
   const start = useStartTileset(orpc.jobs, project.id);
   const [example, setExample] = useState<ExampleView>("example");
@@ -214,6 +236,7 @@ function useDraft(
     screen: (accepted: boolean) => (
       <NewTileset
         draft={draft}
+        problem={problem}
         styles={styles}
         onReadStyles={saved.failed ? saved.retry : undefined}
         submit={submitState(start.pending, blocked, openConnection)}
@@ -222,13 +245,7 @@ function useDraft(
         onExample={setExample}
         onChange={change}
         onSubmit={() => {
-          const input = draftJob(draft, styleId === "" ? undefined : styleId);
-          if (input !== null) {
-            start.send(input, (job) => {
-              change(withoutSentWords(draft));
-              onStarted(job.id);
-            });
-          }
+          void form.handleSubmit();
         }}
       />
     ),

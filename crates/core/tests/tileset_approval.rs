@@ -9,11 +9,11 @@ use gameartcraft_core::{
     assets::{self, Approval, ApprovalError, ApprovalInput},
     editing::{
         self, ApplyPixelGridInput, CleanupError, CleanupInput, CleanupPoint, CleanupStroke,
-        GridFit, PixelGridError, SaveCleanupInput,
+        GridFit, PixelGrid, PixelGridError, SaveCleanupInput,
     },
     exports::{self, WritePngInput},
     generation::{ArtType, TargetSize},
-    jobs::StartJob,
+    jobs::{JobError, StartJob},
     library::{GalleryPreviewInput, Library},
     tilesets::{MadeBy, PlatformSet, TextureRepeat, TilesetSlot, TilesetStep, TilesetWorkError},
 };
@@ -151,18 +151,6 @@ fn missing_tiles_block_approval_until_they_are_filled_or_drawn_again() {
         input.accept_faults = true;
         assert_eq!(studio.approve(input), Err(TilesetWorkError::TilesMissing));
     }
-    let filled = studio
-        .derive(
-            ids[0],
-            TilesetStep::Fill {
-                tiles: vec![tile(14)],
-            },
-        )
-        .unwrap();
-    studio
-        .approve(studio.approve_input(filled.result_id))
-        .unwrap();
-
     let mut again = studio.request(platform(PlatformSet::Hills));
     again.tileset.as_mut().unwrap().replaces = Some(TilesetSlot {
         tileset_id: job.id,
@@ -170,15 +158,131 @@ fn missing_tiles_block_approval_until_they_are_filled_or_drawn_again() {
     });
     let replacement = studio.generate(again, vec![fixture("platform-snow-even.png")]);
     let [tileset] = studio.list().try_into().ok().unwrap();
-    assert_eq!((tileset.id, tileset.revisions.len()), (job.id, 1));
+    assert_eq!((tileset.id, tileset.active_revision_id), (job.id, None));
     // The new answer took the place of the one it stands in for.
-    let [head] = tileset.candidates.try_into().ok().unwrap();
+    let [first, head] = tileset.candidates.try_into().ok().unwrap();
+    assert_eq!(first.result_id, ids[0]);
     assert_eq!(head.result_id, result_id(&replacement, 0));
     assert_eq!(head.slot_id, job.slots[1].id);
     assert_eq!(head.ordinal, slot(head.slot_id).ordinal);
     // Undo brings the old answer back.
     studio.set_aside(head.result_id, true);
-    assert_eq!(studio.candidate().result_id, ids[1]);
+    assert_eq!(studio.list()[0].candidates[1].result_id, ids[1]);
+    let tiles = vec![tile(14)];
+    let filled = studio.derive(ids[0], TilesetStep::Fill { tiles }).unwrap();
+    studio
+        .approve(studio.approve_input(filled.result_id))
+        .unwrap();
+}
+
+#[test]
+fn approving_one_candidate_decides_the_set() {
+    let mut studio = Studio::new();
+    let mut input = studio.request(platform(PlatformSet::Hills));
+    input.candidate_count = 2;
+    let job = studio.generate(input, vec![fixture("platform-snow-even.png")]);
+    let ids = [0, 1].map(|index| result_id(&job, index));
+    let chosen = studio.approve_input(ids[0]);
+    let first = studio.approve(chosen.clone()).unwrap();
+    for reopened in [false, true] {
+        if reopened {
+            studio.reopen();
+        }
+        let [tileset] = studio.list().try_into().ok().unwrap();
+        assert!(tileset.candidates.is_empty(), "the other one is decided");
+        assert_eq!(tileset.active_revision_id, Some(first.revision_id));
+        assert_eq!(
+            studio.approve(studio.approve_input(ids[1])),
+            Err(TilesetWorkError::SetDecided)
+        );
+        // A second confirmation of the same approval is not another candidate.
+        assert_eq!(studio.approve(chosen.clone()).as_ref(), Ok(&first));
+    }
+    // Only work on the approved Revision goes on.
+    let extra = studio
+        .derive(first.revision.result_id, TilesetStep::ExtraTiles {})
+        .unwrap();
+    assert_eq!(studio.candidate().result_id, extra.result_id);
+    let second = studio
+        .approve(studio.approve_input(extra.result_id))
+        .unwrap();
+    let [tileset] = studio.list().try_into().ok().unwrap();
+    assert_eq!(tileset.active_revision_id, Some(second.revision_id));
+    assert_eq!(tileset.revisions.len(), 2);
+}
+
+/// A Revision that no tileset check has seen must never replace a checked one.
+#[test]
+fn only_the_tileset_approval_adds_a_revision_to_a_tileset() {
+    let studio = Studio::new();
+    let approval = studio.approve(studio.approve_input(snow(&studio))).unwrap();
+    let project = studio.gallery();
+    let entry = |id| project.approved.iter().find(|entry| entry.result_id == id);
+    assert!(entry(approval.revision.result_id).unwrap().tileset);
+    assert_eq!(project.approved.iter().filter(|e| e.tileset).count(), 1);
+
+    let mut edit = studio.request(platform(PlatformSet::Hills));
+    edit.tileset = None;
+    edit.edit_revision_id = Some(approval.revision_id);
+    assert_eq!(
+        studio.start(edit.clone(), vec![]).err(),
+        Some(JobError::TilesetEditUnavailable)
+    );
+    assert!(studio.sent().is_empty());
+    // It still works as a reference, and other Assets can still be edited.
+    edit.reference_revision_id = edit.edit_revision_id.take();
+    studio.generate(edit.clone(), vec![fixture("texture-dirt.png")]);
+    edit.reference_revision_id = None;
+    edit.request_id = Uuid::new_v4();
+    edit.edit_revision_id = Some(KNIGHT_REVISION.parse().unwrap());
+    studio.generate(edit, vec![fixture("texture-dirt.png")]);
+
+    // Cut down to another size, the picture is no tileset any more.
+    let small = TargetSize {
+        width: 3 * TILE,
+        height: TILE / 2,
+    };
+    let grid = ApplyPixelGridInput {
+        sampling: None,
+        guide_revision_id: None,
+        project_id: studio.project_id,
+        result_id: approval.revision.result_id,
+        target_size: small,
+        manual_grid: Some(PixelGrid {
+            pitch_x: 4.0,
+            pitch_y: 4.0,
+            phase_x: 0.0,
+            phase_y: 0.0,
+        }),
+        fit: GridFit::Pad,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let smaller = editing::apply_pixel_grid(&studio.projects, grid).unwrap();
+    let parent = studio.list()[0].revisions[0].revision.clone();
+    let mut input = ApprovalInput {
+        project_id: studio.project_id,
+        result_id: smaller.candidate.result_id,
+        expected_sha256: smaller.candidate.sha256.clone(),
+        prepared: None,
+        correction_parent: Some(parent),
+        name: Some("Small".into()),
+        tags: vec![],
+        operation_id: None,
+    };
+    assert_eq!(
+        assets::approve(&studio.projects, input.clone()),
+        Err(ApprovalError::TilesetCheckRequired)
+    );
+    assert_eq!(studio.list()[0].revisions.len(), 1);
+    // As an Asset of its own it replaces nothing.
+    input.correction_parent = None;
+    let separate = assets::approve(&studio.projects, input).unwrap();
+    assert_ne!(separate.asset_id, approval.asset_id);
+    assert_eq!(
+        studio.list()[0].active_revision_id,
+        Some(approval.revision_id)
+    );
 }
 
 #[test]

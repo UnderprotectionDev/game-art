@@ -148,30 +148,7 @@ impl TileSheet {
         if !self.ground.is_ground(column as i32, row as i32) {
             return false;
         }
-        let cell = self.cell(column, row);
-        let size = self.tile_size;
-        // One pixel more than the guide's own margin, for an uneven outline.
-        let margin = size / GUIDE_MARGIN + 1;
-        Quadrant::ALL.into_iter().all(|quadrant| {
-            let (mut wanted, mut shown) = (0, 0);
-            for along in margin..size / 2 {
-                for across in margin..size / 2 {
-                    let x = if quadrant.is_right() {
-                        size - 1 - across
-                    } else {
-                        across
-                    };
-                    let y = if quadrant.is_bottom() {
-                        size - 1 - along
-                    } else {
-                        along
-                    };
-                    wanted += 1;
-                    shown += u32::from(cell.get_pixel(x, y)[3] >= VISIBLE_ALPHA);
-                }
-            }
-            shown * 100 >= wanted * DRAWN_PERCENT
-        })
+        shows_its_ground(&self.cell(column, row))
     }
 
     fn drawn_cells(&self) -> Vec<(u32, u32, TileNumber)> {
@@ -195,6 +172,34 @@ impl TileSheet {
                 })
         })
     }
+}
+
+/// Whether a picture shows enough of its ground to count as a tile, on a sheet
+/// as in a saved atlas. Every quarter has ground, whatever its neighbours are.
+pub(super) fn shows_its_ground(tile: &RgbaImage) -> bool {
+    let size = tile.width();
+    // One pixel more than the guide's own margin, for an uneven outline.
+    let margin = size / GUIDE_MARGIN + 1;
+    Quadrant::ALL.into_iter().all(|quadrant| {
+        let (mut wanted, mut shown) = (0, 0);
+        for along in margin..size / 2 {
+            for across in margin..size / 2 {
+                let x = if quadrant.is_right() {
+                    size - 1 - across
+                } else {
+                    across
+                };
+                let y = if quadrant.is_bottom() {
+                    size - 1 - along
+                } else {
+                    along
+                };
+                wanted += 1;
+                shown += u32::from(tile.get_pixel(x, y)[3] >= VISIBLE_ALPHA);
+            }
+        }
+        shown * 100 >= wanted * DRAWN_PERCENT
+    })
 }
 
 /// How far join work may reach into a tile.

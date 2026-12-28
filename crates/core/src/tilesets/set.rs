@@ -7,7 +7,9 @@ use super::{
         EAST, Join, JoinDirection, NORTH, PlatformSet, Quadrant, QuadrantKind, SOUTH, TileNumber,
         WEST,
     },
-    pixels::{CLEAR, Ends, Side, check, cover_left, face_back, face_left, transpose},
+    pixels::{
+        CLEAR, Ends, Side, VISIBLE_ALPHA, check, cover_left, face_back, face_left, transpose,
+    },
     sheet::join_band,
 };
 use crate::generation::ArtType;
@@ -51,12 +53,12 @@ impl JoinCheck {
     }
 }
 
-/// Two tiles whose touching pixel lines differ.
+/// Two tiles whose touching pixel lines differ or share a hole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinBreak {
     pub join: Join,
-    /// Pixels that differ, out of one tile side.
+    /// Pixels that differ or are not drawn, out of one tile side.
     pub pixels: u32,
 }
 
@@ -146,15 +148,15 @@ impl TileSet {
         let breaks = joins.iter().filter_map(|&join| {
             let (first, second) = (self.get(join.first)?, self.get(join.second)?);
             let last = self.tile_size - 1;
-            let pixels = (0..self.tile_size)
-                .filter(|&along| {
-                    let (a, b) = match join.direction {
-                        JoinDirection::SideBySide => ((last, along), (0, along)),
-                        JoinDirection::Stacked => ((along, last), (along, 0)),
-                    };
-                    !same_pixel(*first.get_pixel(a.0, a.1), *second.get_pixel(b.0, b.1))
-                })
-                .count() as u32;
+            let line = (0..self.tile_size).map(|along| {
+                let (a, b) = match join.direction {
+                    JoinDirection::SideBySide => ((last, along), (0, along)),
+                    JoinDirection::Stacked => ((along, last), (along, 0)),
+                };
+                let (a, b) = (first.get_pixel(a.0, a.1), second.get_pixel(b.0, b.1));
+                matched(*a, *b)
+            });
+            let pixels = broken_pixels(&line.collect::<Vec<_>>(), join.open_ends());
             (pixels > 0).then_some(JoinBreak { join, pixels })
         });
         JoinCheck {
@@ -213,18 +215,6 @@ impl TileSet {
             image,
             sources: std::array::from_fn(|_| quarters.next().expect("Four quarters")),
         })
-    }
-
-    /// Tiles 24 to 47, for ground one tile thick.
-    pub fn with_thin_pieces(&self, cancellation: &CancellationToken) -> Result<Self, TilesetError> {
-        let mut set = self.clone();
-        for tile in self.missing(PlatformSet::AnyShape) {
-            check(cancellation)?;
-            if !PlatformSet::Hills.contains(tile) {
-                set.put(tile, self.compose(tile)?.image);
-            }
-        }
-        Ok(set)
     }
 
     /// Three more pictures each for the flat top and the solid tile. The art is
@@ -304,8 +294,50 @@ impl TileSet {
     }
 }
 
-pub(super) fn same_pixel(a: Rgba<u8>, b: Rgba<u8>) -> bool {
-    a == b || (a[3] == CLEAR[3] && b[3] == CLEAR[3])
+/// Two pixels that touch.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Touch {
+    Drawn,
+    /// Nothing is drawn on either side: a hole, unless the ground is open here.
+    Clear,
+    Different,
+}
+
+pub(super) fn matched(a: Rgba<u8>, b: Rgba<u8>) -> Touch {
+    let clear = |pixel: Rgba<u8>| pixel[3] < VISIBLE_ALPHA;
+    if a != b && (a[3], b[3]) != (CLEAR[3], CLEAR[3]) {
+        Touch::Different
+    } else if clear(a) {
+        Touch::Clear
+    } else {
+        Touch::Drawn
+    }
+}
+
+/// How far the outline of the ground may lie inside an open end of a join: an
+/// eighth of the tile, rounded up. The guide leaves a tenth clear. On the real
+/// sheets of 27.03, at 16 to 512 pixels, and on the design art (8 of 64) no
+/// open end is clear for longer: the snow sheet reaches 10 of 79 and 16 of 128.
+fn open_end(tile_size: u32) -> usize {
+    tile_size.div_ceil(8) as usize
+}
+
+/// Pixels of the shared line that differ or show a hole. Clear pixels belong
+/// there only in one run from an open end, no longer than [`open_end`].
+fn broken_pixels(line: &[Touch], open_ends: [bool; 2]) -> u32 {
+    let clear = |touch: &&Touch| **touch == Touch::Clear;
+    let runs = [
+        line.iter().take_while(clear).count(),
+        line.iter().rev().take_while(clear).count(),
+    ];
+    let mut allowed = 0;
+    for (run, open) in runs.into_iter().zip(open_ends) {
+        if open {
+            allowed += run.min(open_end(line.len() as u32));
+        }
+    }
+    let broken = line.iter().filter(|&&touch| touch != Touch::Drawn).count();
+    (broken - allowed) as u32
 }
 
 fn open_sides_are_clear(tile: TileNumber, image: &RgbaImage) -> bool {

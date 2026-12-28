@@ -33,7 +33,7 @@ import type {
   TextureReviewView,
   TileLayout,
 } from "./tileset-models";
-import { counted } from "./tileset-text";
+import { breaksText, counted } from "./tileset-text";
 import {
   approvedModel,
   failedAgain,
@@ -81,7 +81,7 @@ function firstTile(check: SetCheck | undefined, layout: TileLayout) {
   } else if (check?.state === "breaks") {
     tile = check.blockedSides?.[0];
   } else if (check?.state === "filled") {
-    tile = check.tiles[0]?.tile;
+    tile = (check.tiles[0] ?? check.thin?.[0])?.tile;
   }
   return { tile: tile ?? usualTile, place: 0 };
 }
@@ -97,9 +97,7 @@ function faultsOf(seen: SeenResult) {
   const { joins, blockedSides } = seen.detail.check;
   const breaks = joins?.breaks.length ?? 0;
   const parts = [
-    ...(breaks === 0
-      ? []
-      : [`${counted(breaks, "join")} ${breaks === 1 ? "breaks" : "break"}`]),
+    ...(breaks === 0 ? [] : [breaksText(breaks, "join")]),
     ...(blockedSides.length === 0
       ? []
       : [`${counted(blockedSides.length, "tile")} with a blocked side`]),
@@ -224,9 +222,6 @@ function openEditor(
         title: `Edit ${from.label}`,
         subtitle,
         inputLabel: from.label,
-        onBack: () => {
-          // The tab decides where back goes.
-        },
       },
     });
   });
@@ -398,7 +393,7 @@ function OpenedReview({
   const { byResult } = reviewable(entry);
   const selectResult = (resultId: string) => {
     if (view.mode === "single") {
-      setView({ ...view, selection: undefined });
+      setView({ ...view, selection: undefined, join: undefined });
     }
     onOpen({ slotId: byResult(resultId)?.slot.id });
   };

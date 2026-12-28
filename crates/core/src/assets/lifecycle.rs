@@ -140,13 +140,14 @@ impl KnownApprovals {
         Ok(entries)
     }
 
-    pub(crate) fn is_active(
+    /// The entry of a Revision while it is the active one of its Asset.
+    pub(crate) fn active_entry(
         &self,
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
         revision: &RevisionReference,
-    ) -> Result<bool, ProjectError> {
-        Ok(self.read(folder, cancellation)?.iter().any(|entry| {
+    ) -> Result<Option<GenerationRecordEntry>, ProjectError> {
+        Ok(self.read(folder, cancellation)?.into_iter().find(|entry| {
             entry.active_revision == Some(true)
                 && entry.approved_revision.as_ref() == Some(revision)
         }))

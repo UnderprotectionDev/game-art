@@ -2,7 +2,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 
 import type { RailItem, RailModel, RailStatus } from "../tileset-models";
-import { counted, kindLabels, sizeText } from "../tileset-text";
+import { breaksText, counted, kindLabels, sizeText } from "../tileset-text";
 import { TilesetsButton } from "./controls";
 import type { Tone } from "./controls";
 import { SetCover } from "./set-cover";
@@ -25,7 +25,7 @@ function statusText(status: RailStatus): { text: string; tone?: Tone } {
     }
     case "breaks": {
       return {
-        text: `${counted(status.tiles, "tile")} ${status.tiles === 1 ? "breaks" : "break"}`,
+        text: breaksText(status.tiles, "tile"),
         tone: "danger",
       };
     }

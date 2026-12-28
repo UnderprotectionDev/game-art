@@ -1,8 +1,6 @@
 import type { ActionStatus, UnreadCandidate } from "../tileset-models";
 import { ReviewHeader, TilesetsButton } from "./controls";
-import { Inspector, InspectorFooter } from "./inspector-parts";
-
-const waitForStep = "Wait for the current step to finish.";
+import { Inspector, InspectorFooter, remakeButton } from "./inspector-parts";
 
 function unreadText(candidate: UnreadCandidate) {
   // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- The default is still being read.
@@ -110,15 +108,7 @@ export function UnreadInspector({
         <InspectorFooter
           primary={
             state === "unreadable"
-              ? onRemake && {
-                  label: "Make this candidate again",
-                  pending: status.pending === "remake",
-                  disabledReason:
-                    status.pending === undefined || status.pending === "remake"
-                      ? status.aiUnavailable
-                      : waitForStep,
-                  handleClick: onRemake,
-                }
+              ? onRemake && remakeButton(status, onRemake)
               : { label: "Try again", handleClick: candidate.onRetry }
           }
           error={status.error}

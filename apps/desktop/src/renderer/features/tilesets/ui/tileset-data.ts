@@ -16,7 +16,7 @@ import type {
 } from "./tileset-models";
 
 type Tilesets = CoreQueryUtils["tilesets"];
-type PlatformDetail = Extract<
+export type PlatformDetail = Extract<
   TilesetInspection["detail"],
   { kind: "platform" }
 >;
@@ -117,7 +117,9 @@ export function tilesetErrorMessage(error: unknown, fallback: string) {
 }
 
 export function activeRevision(
-  tileset: Pick<Tileset, "revisions"> | undefined
+  tileset: Pick<Tileset, "revisions" | "activeRevisionId"> | undefined
 ): TilesetRevision | undefined {
-  return tileset?.revisions.at(-1);
+  return tileset?.revisions.find(
+    ({ revision }) => revision.revisionId === tileset.activeRevisionId
+  );
 }

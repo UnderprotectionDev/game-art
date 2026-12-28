@@ -26,6 +26,8 @@ import {
   Inspector,
   InspectorFooter,
   InspectorSection,
+  remakeButton,
+  stepButton,
 } from "./inspector-parts";
 import type { FooterAction } from "./inspector-parts";
 import { PictureView, repeated } from "./tile-art";
@@ -383,7 +385,7 @@ export function SeamTable({ seams, edge }: { seams: Seams; edge: number }) {
 
 function repetitionText(layout: Layout) {
   return layout === "fill"
-    ? "Look for a detail that comes back in every copy. If one stands out, pick a calmer candidate or paint it out in the Editor."
+    ? "Look for a detail that comes back in every copy. If one stands out, pick a calmer candidate."
     : "A clean seam can still look like wallpaper. Switch to Fill and look for a detail that comes back in every copy.";
 }
 
@@ -423,34 +425,30 @@ function SeamInspector({
   onAction: (action: TextureAction) => void;
 }) {
   const size = sizeText(model.size);
-  const waitingFor = (action: TextureAction) =>
-    status.pending === undefined || status.pending === action
-      ? undefined
-      : "Wait for the current step to finish.";
   const { made } = candidate;
   const leftover = seamList(candidate.seams).reduce(
     (total, { prepared }) => total + prepared,
     0
   );
-  const approve: FooterAction = {
-    label:
-      leftover === 0
-        ? `Approve prepared ${candidate.label}`
-        : `Approve ${candidate.label} as it is`,
-    pending: status.pending === "approve",
-    disabledReason: waitingFor("approve"),
-    handleClick: () => {
-      onAction("approve");
-    },
-  };
-  const edit: FooterAction = {
-    label: "Open in Editor",
-    pending: status.pending === "edit",
-    disabledReason: waitingFor("edit"),
-    handleClick: () => {
-      onAction("edit");
-    },
-  };
+  const step = (action: TextureAction, label: string) =>
+    stepButton(status, onAction, action, label);
+  const good = leftover === 0;
+  const approve = step(
+    "approve",
+    good
+      ? `Approve prepared ${candidate.label}`
+      : `Approve ${candidate.label} as it is`
+  );
+  const undo = made && step("undo", undoLabels[made.step]);
+  let repair: FooterAction | undefined;
+  if (!good) {
+    // The Editor only erases, and a hole on an edge shows as a line too.
+    repair =
+      undo ??
+      (model.replacement === undefined
+        ? remakeButton(status, onAction)
+        : undefined);
+  }
   const replaces =
     model.replacement === undefined
       ? ""
@@ -475,7 +473,7 @@ function SeamInspector({
           </header>
           <PreparedPreviews picture={candidate.prepared} />
         </section>
-        {made && (
+        {made && undo && good && (
           <InspectorSection
             title="Changed on this Mac"
             className="tilesets-made"
@@ -483,22 +481,20 @@ function SeamInspector({
             <p>Started from {made.from}, which stays as it was.</p>
             <TilesetsButton
               size="small"
-              pending={status.pending === "undo"}
-              disabledReason={waitingFor("undo")}
-              onClick={() => {
-                onAction("undo");
-              }}
+              pending={undo.pending}
+              disabledReason={undo.disabledReason}
+              onClick={undo.handleClick}
             >
-              {undoLabels[made.step]}
+              {undo.label}
             </TilesetsButton>
           </InspectorSection>
         )}
       </div>
       <InspectorFooter
-        primary={leftover === 0 ? approve : edit}
-        secondary={leftover === 0 ? edit : approve}
+        primary={repair ?? approve}
+        secondary={good ? step("edit", "Open in Editor") : repair && approve}
         error={status.error}
-        note={`${replaces}Saves exactly the ${size} prepared PNG above${leftover === 0 ? "" : `, with the ${counted(leftover, "pixel")} that still ${leftover === 1 ? "jumps" : "jump"}`}. The source PNG stays untouched.`}
+        note={`${replaces}Saves exactly the ${size} prepared PNG above${good ? "" : `, with the ${counted(leftover, "pixel")} that still ${leftover === 1 ? "jumps" : "jump"}`}. The source PNG stays untouched.`}
       />
     </Inspector>
   );

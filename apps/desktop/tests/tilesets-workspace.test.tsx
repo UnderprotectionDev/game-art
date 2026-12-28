@@ -90,6 +90,10 @@ const expectAlert = async (text: RegExp | string) => {
 const openMoss = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await button(/^Moss/u));
 };
+const pair = (first: number, second: number) => ({
+  join: { direction: "stacked" as const, first, second },
+  pixels: 3,
+});
 const oneSet = (head = "c401", fields = {}) => ({
   jobs: [tilesetJob("10b1", [slots.done(1, "c401")])],
   tilesets: [
@@ -467,6 +471,73 @@ describe("tilesets tab", () => {
       projectId,
       jobId: uuid("10b1"),
     });
+  });
+
+  it("asks again for a slot that stopped before anything was sent", async () => {
+    const user = userEvent.setup();
+    const core = fakeCore({
+      jobs: [tilesetJob("10b1", [slots.done(1, "c401"), slots.stopped(2)])],
+      tilesets: [
+        savedTileset("10b1", { candidates: [savedCandidate(1, "c401")] }),
+      ],
+    });
+    core.calls.start.mockRejectedValue(new Error("lost"));
+    open(core, {
+      request: { tilesetId: uuid("10b1"), screen: "progress" },
+    });
+    await user.click(await button("Try S2 again"));
+    expect(core.calls.start.mock.calls[0]?.[0]).toMatchObject({
+      candidateCount: 1,
+      settings: { artType: "pixelArt", targetSize: { width: 64, height: 64 } },
+      tileset: {
+        replaces: { tilesetId: uuid("10b1"), slotId: uuid("512") },
+      },
+    });
+    expect(core.calls.retry).not.toHaveBeenCalled();
+  });
+
+  it("shows the Revision the core calls active", async () => {
+    const user = userEvent.setup();
+    const first = savedRevision(1, "4e01");
+    const saved = savedTileset("10b1", {
+      revisions: [first, savedRevision(2, "4e02")],
+      activeRevisionId: first.revision.revisionId,
+    });
+    // A late answer to the first request is not a change to the approved set.
+    open(
+      fakeCore({
+        jobs: [
+          tilesetJob("10b1", [slots.done(1, "c401"), slots.done(2, "c402")]),
+        ],
+        tilesets: [saved],
+      })
+    );
+    await openMoss(user);
+    await expect(screen.findByText("R1 · from C-C401")).resolves.toBeTruthy();
+  });
+
+  it("says in the list that an approved set still breaks", async () => {
+    open(
+      fakeCore({
+        tilesets: [
+          savedTileset("10b1", { revisions: [savedRevision(1, "4e01")] }),
+        ],
+        looks: {
+          "4e01": {
+            ...complete,
+            check: {
+              missing: [],
+              blockedSides: [],
+              joins: {
+                total: 144,
+                breaks: [pair(9, 14), pair(9, 10), pair(5, 9)],
+              },
+            },
+          },
+        },
+      })
+    );
+    await expect(button(/^Moss.*1 tile breaks$/u)).resolves.toBeTruthy();
   });
 
   it("opens the candidate another surface asks for", async () => {

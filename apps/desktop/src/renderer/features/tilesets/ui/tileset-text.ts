@@ -16,6 +16,10 @@ export const counted = (count: number, noun: string) =>
 
 export const sizeText = ({ width, height }: TileSize) => `${width} × ${height}`;
 
+/** "2 joins break". */
+export const breaksText = (count: number, noun: string) =>
+  `${counted(count, noun)} ${count === 1 ? "breaks" : "break"}`;
+
 const list = new Intl.ListFormat("en", { type: "conjunction" });
 export const listed = (names: readonly string[]) => list.format(names);
 

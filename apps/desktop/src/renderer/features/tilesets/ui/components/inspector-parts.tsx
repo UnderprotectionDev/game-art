@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 
+import type { ActionStatus } from "../tileset-models";
 import { TilesetsButton } from "./controls";
 
 export function Inspector({
@@ -107,6 +108,46 @@ export interface FooterAction {
   handleClick: () => void;
   pending?: boolean;
   disabledReason?: string;
+}
+
+/** A button that starts a step. One step runs at a time. */
+export function stepButton<A extends string>(
+  status: ActionStatus<A>,
+  onAction: (action: A) => void,
+  action: A,
+  label: string
+): FooterAction {
+  const pending = status.pending === action;
+  return {
+    label,
+    pending,
+    disabledReason:
+      status.pending === undefined || pending
+        ? undefined
+        : "Wait for the current step to finish.",
+    handleClick: () => {
+      onAction(action);
+    },
+  };
+}
+
+/** Asks the AI for the candidate again. */
+export function remakeButton(
+  status: ActionStatus<string>,
+  onRemake: (action: "remake") => void
+): FooterAction {
+  const button = stepButton(
+    status,
+    () => {
+      onRemake("remake");
+    },
+    "remake",
+    "Make this candidate again"
+  );
+  return {
+    ...button,
+    disabledReason: button.disabledReason ?? status.aiUnavailable,
+  };
 }
 
 /** The buttons a screen ends with, and what pressing them does. */

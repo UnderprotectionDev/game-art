@@ -7,19 +7,27 @@ import type { SetPicture } from "../tileset-models";
 import { coverGround } from "../tileset-tiles";
 import { GroundView } from "./tile-art";
 
+/** How wide a cover is; `fill` takes the whole box around it. */
+export type CoverSize = number | "fill";
+
 /** A platform set in one small square: a corner of its ground under the sky. */
 export function SetCover({
   atlas,
   missing,
   size,
-}: SetPicture & { size: number }) {
+}: SetPicture & { size: CoverSize }) {
+  const fill = size === "fill";
   return (
-    <span className="tilesets-cover" style={{ width: size, height: size }}>
+    <span
+      className="tilesets-cover"
+      data-fill={fill || undefined}
+      style={fill ? undefined : { width: size, height: size }}
+    >
       <GroundView
         atlas={atlas}
         layout={coverGround}
         missing={missing}
-        cell={size / coverGround.length}
+        cell={fill ? undefined : size / coverGround.length}
       />
     </span>
   );
@@ -37,7 +45,7 @@ export function ResultCover({
   tilesets: CoreQueryUtils["tilesets"];
   projectId: string;
   resultId: string;
-  size: number;
+  size: CoverSize;
   /** Stands in until the tiles are known. */
   children?: ReactElement;
 }) {

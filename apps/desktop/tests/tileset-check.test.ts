@@ -50,7 +50,7 @@ describe("set check", () => {
     });
   });
 
-  it("says when only a new request can draw a tile", () => {
+  it("says when this Mac can't put a tile together", () => {
     const check = setCheck(
       {
         ...complete,
@@ -67,7 +67,7 @@ describe("set check", () => {
         {
           fillable: false,
           reason:
-            "Solid ground. No other tile holds the parts it needs, so only a new request can draw it.",
+            "Solid ground. No other tile holds the parts it needs, so this Mac can't put it together.",
         },
       ],
     });
@@ -133,6 +133,30 @@ describe("set check", () => {
         },
       ],
     });
+  });
+
+  it("keeps added thin pieces apart from tiles that were missing", () => {
+    const thin = Array.from({ length: 24 }, (_, index) => ({
+      tile: 24 + index,
+      sources: [1, 2, 3, 4],
+    }));
+    const set = { ...complete, set: 47 as const };
+    expect(setCheck({ ...set, filled: thin }, atlas)).toStrictEqual({
+      state: "filled",
+      joins: 144,
+      tiles: [],
+      thin: thin.map(({ tile }) => ({
+        tile,
+        origin:
+          "Top left from tile 1, top right from tile 2, bottom left from tile 3, bottom right from tile 4",
+      })),
+    });
+    expect(
+      setCheck(
+        { ...set, filled: [{ tile: 14, sources: [16, 16, 1, 1] }, ...thin] },
+        atlas
+      )
+    ).toMatchObject({ state: "filled", tiles: [{ tile: 14 }] });
   });
 
   it("numbers extra flat tops and extra solid tiles after the set", () => {

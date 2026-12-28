@@ -1624,14 +1624,6 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
-.jobs-ready-image .tilesets-cover {
-  width: 100% !important;
-  height: 100% !important;
-}
-.jobs-ready-image .tilesets-ground {
-  width: 100% !important;
-  height: auto !important;
-}
 .jobs-scrim-tag {
   position: absolute;
   top: 8px;

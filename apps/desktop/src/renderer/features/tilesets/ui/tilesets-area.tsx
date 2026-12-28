@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import { ExampleArea } from "./components/example-area";
 import type { ExampleView } from "./components/example-area";
-import { TilesetForm } from "./components/tileset-form";
 import { TilesetRail } from "./components/tileset-rail";
+import { TilesetForm } from "./forms/tileset-form";
 import type {
   RailModel,
   StyleOption,
@@ -41,6 +41,7 @@ export function TilesetsArea({
 /** The new tileset form next to what it will make. */
 export function NewTileset({
   draft,
+  problem,
   styles,
   onReadStyles,
   submit,
@@ -51,6 +52,8 @@ export function NewTileset({
   onSubmit,
 }: {
   draft: TilesetDraft;
+  /** The first thing the draft still needs. */
+  problem?: string;
   styles: readonly StyleOption[];
   /** Set when the saved style could not be read. */
   onReadStyles?: () => void;
@@ -65,6 +68,7 @@ export function NewTileset({
     <div className="tilesets-new">
       <TilesetForm
         draft={draft}
+        problem={problem}
         styles={styles}
         onReadStyles={onReadStyles}
         submit={submit}

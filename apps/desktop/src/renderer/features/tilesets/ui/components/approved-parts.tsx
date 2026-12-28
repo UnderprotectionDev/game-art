@@ -1,7 +1,7 @@
 import { formatPath } from "@gameartcraft/ui/lib/data-format";
 
 import type { ActionStatus, ApprovedFacts } from "../tileset-models";
-import { InspectorFooter } from "./inspector-parts";
+import { InspectorFooter, stepButton } from "./inspector-parts";
 
 export type ApprovedAction = "thin" | "extra" | "send" | "edit";
 
@@ -23,28 +23,11 @@ export function WhereItIs({
       </div>
       <div>
         <dt>In Godot</dt>
-        <dd>{facts.godotProject ?? "Not sent yet"}</dd>
+        <dd>Not sent yet</dd>
       </div>
     </dl>
   );
 }
-
-export const approvedButton = (
-  status: ActionStatus<ApprovedAction>,
-  onAction: (action: ApprovedAction) => void,
-  action: ApprovedAction,
-  label: string
-) => ({
-  label,
-  pending: status.pending === action,
-  disabledReason:
-    status.pending !== undefined && status.pending !== action
-      ? "Wait for the current step to finish."
-      : undefined,
-  handleClick: () => {
-    onAction(action);
-  },
-});
 
 export function ApprovedFooter({
   facts,
@@ -55,14 +38,14 @@ export function ApprovedFooter({
   status: ActionStatus<ApprovedAction>;
   onAction: (action: ApprovedAction) => void;
 }) {
-  const send = approvedButton(status, onAction, "send", "Send to Godot");
+  const send = stepButton(status, onAction, "send", "Send to Godot");
   return (
     <InspectorFooter
       primary={{
         ...send,
         disabledReason: facts.sendUnavailable ?? send.disabledReason,
       }}
-      secondary={approvedButton(status, onAction, "edit", "Open in Editor")}
+      secondary={stepButton(status, onAction, "edit", "Open in Editor")}
       error={status.error}
       note={
         facts.sendUnavailable ??

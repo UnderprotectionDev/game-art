@@ -2,6 +2,7 @@ import type { GenerationJob } from "@gameartcraft/contracts";
 
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
 import { ResultCover } from "../../../tilesets/ui/components/set-cover";
+import type { CoverSize } from "../../../tilesets/ui/components/set-cover";
 import { isPlatformJob } from "../../../tilesets/ui/tileset-entries";
 import { pngInvalid, slotCandidate, slotName } from "../job-view-model";
 import type { Candidate, Slot } from "../job-view-model";
@@ -72,8 +73,8 @@ export function CandidateThumb({
   coverSize = 32,
   ...props
 }: Parameters<typeof CandidateImage>[0] & {
-  /** The widest a platform set's cover gets; CSS may show it smaller. */
-  coverSize?: number;
+  /** How large a platform set's cover is. */
+  coverSize?: CoverSize;
 }) {
   const { ctx, job, candidate } = props;
   if (!isPlatformJob(job)) {

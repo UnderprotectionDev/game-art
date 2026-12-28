@@ -1,12 +1,7 @@
-import type { TilesetInspection } from "@gameartcraft/contracts";
-
+import type { PlatformDetail } from "./tileset-data";
+import { buildTiles } from "./tileset-models";
 import type { SetCheck, TileAtlas, TileLayout } from "./tileset-models";
 import { openWall, platformSets } from "./tileset-tiles";
-
-type PlatformDetail = Extract<
-  TilesetInspection["detail"],
-  { kind: "platform" }
->;
 
 const flatTop = 3;
 const solidGround = 10;
@@ -48,7 +43,7 @@ function missingReason(
       ? `${description}.`
       : `Walls open on the ${wall} need it.`;
   if (sources === null) {
-    return `${use} No other tile holds the parts it needs, so only a new request can draw it.`;
+    return `${use} No other tile holds the parts it needs, so this Mac can't put it together.`;
   }
   const from = [...new Set(sources)].toSorted((a, b) => a - b);
   if (from.length === 1) {
@@ -132,16 +127,20 @@ export function setCheck(detail: PlatformDetail, atlas: TileAtlas): SetCheck {
       ],
     };
   }
-  return filled.length > 0
-    ? {
-        state: "filled",
-        joins: total,
-        tiles: filled.map(({ tile, sources }) => ({
-          tile,
-          origin: originText(sources),
-        })),
-      }
-    : { state: "complete", joins: total };
+  if (filled.length === 0) {
+    return { state: "complete", joins: total };
+  }
+  const made = filled.map(({ tile, sources }) => ({
+    tile,
+    origin: originText(sources),
+  }));
+  const thin = made.filter(({ tile }) => tile > buildTiles.hills);
+  return {
+    state: "filled",
+    joins: total,
+    tiles: made.filter(({ tile }) => tile <= buildTiles.hills),
+    ...(thin.length > 0 && { thin }),
+  };
 }
 
 /** The tile that stands for the set, a present one if possible. */

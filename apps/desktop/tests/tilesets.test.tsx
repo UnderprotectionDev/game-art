@@ -9,6 +9,7 @@ import { PlatformReview } from "../src/renderer/features/tilesets/ui/components/
 import { ProgressScreen } from "../src/renderer/features/tilesets/ui/components/progress-screen";
 import { TextureReview } from "../src/renderer/features/tilesets/ui/components/texture-review";
 import { TilesetRail } from "../src/renderer/features/tilesets/ui/components/tileset-rail";
+import { draftProblem } from "../src/renderer/features/tilesets/ui/tileset-draft";
 import type {
   PlatformCandidate,
   PlatformReviewView,
@@ -53,6 +54,7 @@ function Form({
   return (
     <NewTileset
       draft={value}
+      problem={draftProblem(value)}
       styles={[{ id: "", label: "No style" }]}
       submit={{ state: "ready" }}
       example={example}
@@ -70,10 +72,12 @@ const generate = (name: RegExp | string = /^Generate/u) =>
 function Texture({
   leftover = 0,
   edge = 64,
+  made,
   onAction = vi.fn<ComponentProps<typeof TextureReview>["onAction"]>(),
 }: {
   leftover?: number;
   edge?: number;
+  made?: TextureCandidate["made"];
   onAction?: ComponentProps<typeof TextureReview>["onAction"];
 }) {
   const [view, setView] = useState<TextureReviewView>({
@@ -90,6 +94,7 @@ function Texture({
     source: tile,
     prepared: tile,
     seams: { leftToRight: { source: 64, prepared: leftover } },
+    made,
   };
   return (
     <TextureReview
@@ -457,6 +462,122 @@ describe("tilesets area", () => {
       expect(screen.getByText("Place 2 of 2")).toBeTruthy();
     });
 
+    it("shows the ground around a broken join that neither ground has", async () => {
+      const user = userEvent.setup();
+      render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "breaks",
+              joins: 4,
+              breaks: [{ tile: 9, neighbour: 14, side: "below" }],
+            }),
+            candidate("S2", "C-2"),
+          ]}
+        />
+      );
+      const around = { name: "Around tiles 9 and 14" };
+      await user.click(
+        screen.getByRole("button", { name: "Tile 9 above tile 14" })
+      );
+      expect(
+        screen.getByRole("button", around).getAttribute("aria-pressed")
+      ).toBe("true");
+      expect(screen.getByText("A line shows in 1 place")).toBeTruthy();
+      expect(
+        document.querySelectorAll('.tilesets-sample-break[data-side="below"]')
+      ).toHaveLength(1);
+      await user.click(screen.getByRole("button", { name: "Sample ground" }));
+      expect(screen.queryByRole("button", around)).toBeNull();
+      expect(
+        screen.getByText("The joins that break are not on this ground")
+      ).toBeTruthy();
+    });
+
+    it.each([
+      [undefined, "Make this candidate again", "remake"],
+      [{ step: "edit", from: "C-1" }, "Undo the edits", "undo"],
+      [{ step: "extraTiles", from: "C-1" }, "Remove extra tiles", "undo"],
+    ] as const)(
+      "offers a way out of a broken join that works (%o)",
+      async (made, name, action) => {
+        const user = userEvent.setup();
+        const onAction = vi.fn<Review["onAction"]>();
+        render(
+          <Platform
+            slots={[{ ...candidate("S1", "C-9", breaks), made }]}
+            onAction={onAction}
+          />
+        );
+        // The Editor can only erase, and a hole is a break too.
+        expect(
+          screen.queryByRole("button", { name: "Open in Editor" })
+        ).toBeNull();
+        await user.click(screen.getByRole("button", { name }));
+        expect(onAction).toHaveBeenCalledWith(
+          action,
+          expect.objectContaining({ id: "C-9" })
+        );
+      }
+    );
+
+    it("takes back an edit that left a tile no one can fill", () => {
+      render(
+        <Platform
+          replacement={{ current: "R1", next: "R2" }}
+          slots={[
+            {
+              ...candidate("S1", "C-9", {
+                state: "missing",
+                missing: [{ tile: 2, reason: "Nobody.", fillable: false }],
+              }),
+              made: { step: "edit", from: "R1" },
+            },
+          ]}
+        />
+      );
+      expect(
+        screen.getByRole("button", { name: "Undo the edits" })
+      ).toBeTruthy();
+      expect(screen.queryByText(/Editor/u)).toBeNull();
+    });
+
+    it("counts thin pieces as added, not as filled", () => {
+      const thin = Array.from({ length: 24 }, (_, index) => ({
+        tile: 24 + index,
+        origin: "Copied from tile 1",
+      }));
+      const { unmount } = render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "filled",
+              joins: 338,
+              tiles: [],
+              thin,
+            }),
+          ]}
+        />
+      );
+      expect(screen.getAllByText("24 thin pieces added")).toHaveLength(2);
+      expect(screen.queryByText(/tiles? filled/u)).toBeNull();
+      unmount();
+      render(
+        <Platform
+          slots={[
+            candidate("S1", "C-1", {
+              state: "filled",
+              joins: 338,
+              tiles: [{ tile: 2, origin: "Copied from tile 1" }],
+              thin,
+            }),
+          ]}
+        />
+      );
+      expect(screen.getByText("Tile 2 filled")).toBeTruthy();
+      expect(screen.getByText("Tile 2 filled in 2 places")).toBeTruthy();
+    });
+
     it("lists the tiles with art on an open side and goes to them", async () => {
       const user = userEvent.setup();
       render(
@@ -619,6 +740,27 @@ describe("tilesets area", () => {
         await expect(zooms()).resolves.toStrictEqual(single);
         await user.click(screen.getByRole("button", { name: "Compare" }));
         await expect(zooms()).resolves.toStrictEqual(compared);
+      }
+    );
+
+    it.each([
+      [undefined, "Make this candidate again", "remake"],
+      [{ step: "edit", from: "C-1" }, "Undo the edits", "undo"],
+    ] as const)(
+      "offers a way out of a line that works (%o)",
+      async (made, name, action) => {
+        const user = userEvent.setup();
+        const onAction =
+          vi.fn<ComponentProps<typeof TextureReview>["onAction"]>();
+        render(<Texture leftover={12} made={made} onAction={onAction} />);
+        expect(
+          screen.queryByRole("button", { name: "Open in Editor" })
+        ).toBeNull();
+        await user.click(screen.getByRole("button", { name }));
+        expect(onAction).toHaveBeenCalledWith(
+          action,
+          expect.objectContaining({ id: "C-1" })
+        );
       }
     );
 

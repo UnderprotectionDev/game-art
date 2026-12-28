@@ -4,7 +4,7 @@ import {
   placesOf,
   wholeWidth,
 } from "../tile-layout";
-import { idleStatus } from "../tileset-models";
+import { buildTiles, idleStatus } from "../tileset-models";
 import type {
   ActionStatus,
   GroundPicture,
@@ -14,17 +14,19 @@ import type {
   PlatformReviewModel,
   PlatformReviewView,
   SetCheck,
+  ShownGround,
   TileLayout,
   UnreadCandidate,
 } from "../tileset-models";
 import { counted, tilesText } from "../tileset-text";
+import { joinGround } from "../tileset-tiles";
 import { CandidateStrip, openCard } from "./candidate-strip";
 import type { CandidateCard } from "./candidate-strip";
 import { ReviewHeader, reviewModes, StageSegments } from "./controls";
 import type { Tone } from "./controls";
 import { nextSelection, SampleGround, TileDock } from "./ground-stage";
 import type { GroundMarks } from "./ground-stage";
-import { SetInspector, setCheckStatus } from "./set-inspector";
+import { filledText, SetInspector, setCheckStatus } from "./set-inspector";
 import type { SetAction } from "./set-inspector";
 import { GroundView, PictureView, TileView } from "./tile-art";
 import { UnreadInspector, UnreadStage } from "./unread-candidate";
@@ -59,12 +61,11 @@ function groundStatus(
   }
   if (check.state === "filled") {
     const filled = check.tiles.map(({ tile }) => tile);
-    const name =
-      filled.length === 1
-        ? `Tile ${filled[0]}`
-        : counted(filled.length, "tile");
     return {
-      text: `${name} filled in ${counted(placeCount(layout, filled), "place")}`,
+      text:
+        filled.length === 0
+          ? filledText(check)
+          : `${filledText(check)} in ${counted(placeCount(layout, filled), "place")}`,
       tone: "success",
     };
   }
@@ -98,7 +99,9 @@ export function marksOf(check: SetCheck): GroundMarks {
       };
     }
     case "filled": {
-      return { filled: check.tiles.map(({ tile }) => tile) };
+      return {
+        filled: [...check.tiles, ...(check.thin ?? [])].map(({ tile }) => tile),
+      };
     }
     case "breaks": {
       return { breaks: check.breaks, blocked: check.blockedSides };
@@ -109,7 +112,11 @@ export function marksOf(check: SetCheck): GroundMarks {
   }
 }
 
-/** The place of a broken join: on the shown ground, or on the other one. */
+const setOf = ({ tiles }: PlatformReviewModel) =>
+  tiles.length > buildTiles.hills ? buildTiles.thin : buildTiles.hills;
+
+/** The place of a broken join: on the shown ground, on the other one, or on a
+ * small ground of its own when neither has it. */
 function showBreak(
   model: PlatformReviewModel,
   view: PlatformReviewView,
@@ -119,11 +126,50 @@ function showBreak(
   for (const ground of [view.ground, other] as const) {
     const place = brokenPlace(model[ground], join);
     if (place !== undefined) {
-      return { ...view, ground, selection: { tile: join.tile, place } };
+      return {
+        ...view,
+        ground,
+        join: undefined,
+        selection: { tile: join.tile, place },
+      };
     }
   }
-  return { ...view, selection: { tile: join.tile, place: 0 } };
+  return {
+    ...view,
+    // Every candidate has its own broken joins, so nothing is compared here.
+    mode: "single",
+    join,
+    selection: {
+      tile: join.tile,
+      place: brokenPlace(joinGround(join, setOf(model)), join) ?? 0,
+    },
+  };
 }
+
+/** The join the ground is drawn around, while this candidate breaks it. */
+function shownJoin(
+  { mode, join }: PlatformReviewView,
+  candidate: PlatformCandidate | UnreadCandidate
+) {
+  return mode === "single" &&
+    join !== undefined &&
+    candidate.state === "ready" &&
+    candidate.check.state === "breaks" &&
+    candidate.check.breaks.some(
+      ({ tile, neighbour, side }) =>
+        tile === join.tile && neighbour === join.neighbour && side === join.side
+    )
+    ? join
+    : undefined;
+}
+
+const joinTab = ({ tile, neighbour }: JoinBreak) =>
+  [
+    "join",
+    tile === neighbour
+      ? `Around tile ${tile}`
+      : `Around tiles ${tile} and ${neighbour}`,
+  ] as const;
 
 /** Tiles of a drawn repetition ground are at most this wide. */
 const repetitionCell = 64;
@@ -199,11 +245,14 @@ function ExtraTilesStage({
 
 function GroundHeader({
   view,
+  join,
   text,
   tone,
   onView,
 }: {
   view: PlatformReviewView;
+  /** The ground of this join is shown. */
+  join?: JoinBreak;
   text: string;
   tone?: Tone;
   onView: (view: PlatformReviewView) => void;
@@ -212,12 +261,18 @@ function GroundHeader({
     <header>
       <StageSegments
         label="Ground"
-        value={view.ground}
-        options={groundTabs}
-        onChange={(ground) => {
+        value={join === undefined ? view.ground : "join"}
+        options={
+          join === undefined ? groundTabs : [...groundTabs, joinTab(join)]
+        }
+        onChange={(ground: ShownGround) => {
+          if (ground === "join") {
+            return;
+          }
           onView({
             ...view,
             ground,
+            join: undefined,
             selection: { ...view.selection, place: 0 },
           });
         }}
@@ -231,12 +286,14 @@ function SingleStage({
   model,
   candidate,
   layout,
+  join,
   view,
   onView,
 }: {
   model: PlatformReviewModel;
   candidate: PlatformCandidate;
   layout: TileLayout;
+  join?: JoinBreak;
   view: PlatformReviewView;
   onView: (view: PlatformReviewView) => void;
 }) {
@@ -269,6 +326,7 @@ function SingleStage({
     <div className="tilesets-stage">
       <GroundHeader
         view={view}
+        join={join}
         onView={onView}
         text={status.text}
         tone={status.tone}
@@ -387,7 +445,9 @@ export function PlatformReview({
   if (candidate === undefined) {
     return null;
   }
-  const layout = model[view.ground];
+  const join = shownJoin(view, candidate);
+  const layout =
+    join === undefined ? model[view.ground] : joinGround(join, setOf(model));
   const compare = view.mode === "compare" && candidates.length > 0;
   let stage = (
     <CompareStage
@@ -406,6 +466,7 @@ export function PlatformReview({
           model={model}
           candidate={candidate}
           layout={layout}
+          join={join}
           view={view}
           onView={onView}
         />
@@ -466,8 +527,8 @@ export function PlatformReview({
           onTile={(tile) => {
             onView({ ...view, selection: { tile, place: 0 } });
           }}
-          onBreak={(join) => {
-            onView(showBreak(model, view, join));
+          onBreak={(broken) => {
+            onView(showBreak(model, view, broken));
           }}
           onAction={(action) => {
             onAction(action, candidate);

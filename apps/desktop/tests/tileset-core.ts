@@ -70,6 +70,14 @@ export const slots = {
     retryEligible: false,
     attempts: [attempt({})],
   }),
+  /** Stopped before a request was sent, so there is nothing to send again. */
+  stopped: (ordinal: number): Slot => ({
+    id: uuid(`51${ordinal}`),
+    ordinal,
+    status: "cancelled",
+    retryEligible: false,
+    attempts: [],
+  }),
   failed: (ordinal: number): Slot => ({
     id: uuid(`51${ordinal}`),
     ordinal,
@@ -140,6 +148,7 @@ export const savedTileset = (
   artType: "pixelArt",
   candidates: [],
   revisions: [],
+  activeRevisionId: fields.revisions?.at(-1)?.revision.revisionId,
   ...fields,
 });
 export const savedCandidate = (

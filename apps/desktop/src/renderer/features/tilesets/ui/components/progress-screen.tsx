@@ -158,7 +158,7 @@ function SlotCard({
   );
 }
 
-export type ProgressAction = "review" | "stop";
+export type ProgressAction = "stop";
 
 /** A tileset while its candidates are being drawn. */
 export function ProgressScreen({
@@ -233,7 +233,6 @@ export function ProgressScreen({
             primary={
               chosen && {
                 label: `Review ${chosen.label}`,
-                pending: status.pending === "review",
                 handleClick: () => {
                   onReview(chosen.id);
                 },

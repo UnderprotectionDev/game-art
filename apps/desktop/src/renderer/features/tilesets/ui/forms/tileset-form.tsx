@@ -23,7 +23,10 @@ import {
 } from "../../../generation/ui/components/generation-settings-fields";
 import buildHills from "../../assets/build-hills.png";
 import buildThin from "../../assets/build-thin.png";
-import { draftProblem, draftTileEdge } from "../tileset-draft";
+import { TilesetsButton } from "../components/controls";
+import { KindPicker } from "../components/kind-picker";
+import { PictureView } from "../components/tile-art";
+import { draftTileEdge } from "../tileset-draft";
 import { buildTiles } from "../tileset-models";
 import type {
   PlatformBuild,
@@ -33,9 +36,6 @@ import type {
   TileSizeChoice,
 } from "../tileset-models";
 import { counted } from "../tileset-text";
-import { TilesetsButton } from "./controls";
-import { KindPicker } from "./kind-picker";
-import { PictureView } from "./tile-art";
 
 type Output = TilesetDraft["output"];
 
@@ -406,6 +406,7 @@ function SubmitBlock({
 /** The new tileset form. The caller owns the draft. */
 export function TilesetForm({
   draft,
+  problem,
   styles,
   onReadStyles,
   submit,
@@ -414,6 +415,8 @@ export function TilesetForm({
   onSubmit,
 }: {
   draft: TilesetDraft;
+  /** The first thing the draft still needs. */
+  problem?: string;
   styles: readonly StyleOption[];
   onReadStyles?: () => void;
   submit: SubmitState;
@@ -427,9 +430,7 @@ export function TilesetForm({
   const style = styles.find(({ id }) => id === draft.output.styleId);
   const sent = style?.id === "" ? undefined : style;
   const blocked =
-    submit.state === "blocked"
-      ? submit.reason
-      : (draftProblem(draft) ?? sent?.problem);
+    submit.state === "blocked" ? submit.reason : (problem ?? sent?.problem);
   const { platform, texture } = draft;
   const rows = (
     <OutputRows

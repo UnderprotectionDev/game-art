@@ -1,8 +1,8 @@
 # 14 · Tilesets & Terrain
 
-Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [TileSet teslimi](13-godot-delivery.md#134--tileset-delivery). Tile üretimi, dikiş incelemesi ve bağlı geçiş atlası.
+Ortak: [DS](../design-system.md) · [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [TileSet teslimi](13-godot-delivery.md#134--tileset-delivery). Tile üretimi, dikiş incelemesi ve bağlı geçiş atlası.
 
-**Yüzey sınırı:** 14.1 üretimi ortak Composer ve Review bağlamında yapar. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
+**Yüzey sınırı:** 14.1 kendi Tilesets sekmesindedir; üretim formu, aday incelemesi ve onay burada yapılır. Generate formunda ve tek görsel incelemesinde tileset görünmez. Jobs, tileset işini sayar ve listeler; açılınca Tilesets sekmesinde ilgili tileset ve aday seçilir. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
 
 **Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
 
@@ -22,7 +22,9 @@ Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production
 
 ### İçerik ve eylemler
 
-Platformer tileset’i veya seamless doku için hedef ölçü ve üretim girdileri Composer’da görünür. Sonuçta seçili tile tek başına ve tekrarlı komşuluk içinde incelenir. Kaynak doku ve yerel hazırlanan sonuç karşılaştırılır. Karşı kenar uyumu ile fark edilen tekrar deseni kullanıcıya ayrı gösterilir.
+Platformer tileset’i veya seamless doku için tile ölçüsü ve üretim girdileri Tilesets sekmesindeki formda görünür. Gönderilmemiş taslak sekme değişince korunur. Sonuçta seçili tile tek başına ve tekrarlı komşuluk içinde incelenir. Kaynak doku ve yerel hazırlanan sonuç karşılaştırılır. Karşı kenar uyumu ile fark edilen tekrar deseni kullanıcıya ayrı gösterilir.
+
+Eksik tile, kaynağı varsa bu bilgisayarda doldurulur; yoksa aday yeniden üretilir. Kesilemeyen bir görsel de yalnız yeniden üretilebilir. İlk onay ad sorar ve seti tek Asset olarak kaydeder. İnce parçalar ve ek tile’lar onaydan sonra eklenir; sonuç yeni Revision olarak ayrıca onaylanır.
 
 ### Durumlar
 

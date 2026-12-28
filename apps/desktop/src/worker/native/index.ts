@@ -23,6 +23,11 @@ import {
   clipListResultSchema,
   nativeOpenedClipResultSchema,
   nativeSpriteSheetResultSchema,
+  nativeTilesetInspectionResultSchema,
+  tilesetApprovalResultSchema,
+  tilesetListResultSchema,
+  nativeTilesetCoverResultSchema,
+  tilesetStepResultSchema,
   paletteLockResultSchema,
   paletteRemapResultSchema,
   paletteRemapListResultSchema,
@@ -102,6 +107,8 @@ import type {
   EditClipInput,
   OpenClipInput,
   SpriteSheetInput,
+  ApproveTilesetInput,
+  DeriveTilesetInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -285,6 +292,24 @@ function decodeSpriteSheet(result: unknown) {
   return { Ok: { ...sheet.Ok, picture } };
 }
 
+function decodeTilesetInspection(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid tileset inspection result");
+  }
+  const seen = nativeTilesetInspectionResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in seen) {
+    return seen;
+  }
+  const image = pngDataUrl(Reflect.get(result, "image"));
+  if (image === null) {
+    throw new TypeError("Missing tileset picture");
+  }
+  const source = pngDataUrl(Reflect.get(result, "source"));
+  return { Ok: { ...seen.Ok, image, source } };
+}
+
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid native cleanup preview");
@@ -370,6 +395,11 @@ export const loadCore = (directory: string, appData: string) => {
       "openClip",
       "editClip",
       "approveClip",
+      "listTilesets",
+      "inspectTileset",
+      "coverTileset",
+      "deriveTileset",
+      "approveTileset",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -483,6 +513,11 @@ export const loadCore = (directory: string, appData: string) => {
     openClip,
     editClip,
     approveClip,
+    listTilesets,
+    inspectTileset,
+    coverTileset,
+    deriveTileset,
+    approveTileset,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -1143,6 +1178,43 @@ export const loadCore = (directory: string, appData: string) => {
     async approveClip(input: ApproveClipInput) {
       return clipDocumentResultSchema.parse(
         decode(await approveClip(JSON.stringify(input)))
+      );
+    },
+    async listTilesets(input: ProjectAssetsInput) {
+      return tilesetListResultSchema.parse(
+        decode(await listTilesets(JSON.stringify(input)))
+      );
+    },
+    async coverTileset(input: ImportedSourceInput) {
+      const result = await coverTileset(JSON.stringify(input), appData);
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid tileset cover result");
+      }
+      const metadata = nativeTilesetCoverResultSchema.parse(
+        decode(Reflect.get(result, "result"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      const image = pngDataUrl(Reflect.get(result, "png"));
+      if (image === null) {
+        throw new TypeError("Missing tileset cover");
+      }
+      return { Ok: { ...metadata.Ok, image } };
+    },
+    async inspectTileset(input: ImportedSourceInput) {
+      return decodeTilesetInspection(
+        await inspectTileset(JSON.stringify(input))
+      );
+    },
+    async deriveTileset({ actionId, input }: DeriveTilesetInput) {
+      return tilesetStepResultSchema.parse(
+        decode(await deriveTileset(JSON.stringify(input), actionId))
+      );
+    },
+    async approveTileset({ actionId, input }: ApproveTilesetInput) {
+      return tilesetApprovalResultSchema.parse(
+        decode(await approveTileset(JSON.stringify(input), actionId))
       );
     },
     async previewReference(input: ReferencePreviewInput) {

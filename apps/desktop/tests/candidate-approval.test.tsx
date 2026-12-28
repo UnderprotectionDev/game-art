@@ -123,6 +123,25 @@ describe("New Asset approval", () => {
     expect(dialog.getByText("80 / 80 characters.")).toBeTruthy();
   });
 
+  it("says why a picture can't take a tileset's place", async () => {
+    const user = userEvent.setup();
+    const approve = vi
+      .fn<Client["assets"]["approve"]>()
+      .mockRejectedValue(new ORPCError("TILESET_CHECK_REQUIRED"));
+    setup(approve, { correction: true });
+    await user.click(screen.getByRole("button", { name: "Review approval" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(
+      dialog.getByRole("button", { name: "Approve new Revision" })
+    );
+    await expect(
+      dialog.findByText(
+        "This picture can't replace a tileset, because its tiles can't be checked any more. Make changes in the Tilesets tab."
+      )
+    ).resolves.toBeTruthy();
+    expect(dialog.getByText("Approval blocked")).toBeTruthy();
+  });
+
   it("allows keyboard review of an incomplete turn and cancels without saving", async () => {
     const user = userEvent.setup();
     const approve = vi.fn<Client["assets"]["approve"]>();

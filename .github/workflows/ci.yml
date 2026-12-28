@@ -519,7 +519,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits --test reference_generation
+      - run: cargo test -p gameartcraft-core --locked --test generation_jobs --test codex_generation --test job_contract --test job_recovery --test usage_limits --test reference_generation --test tileset_requests
       # Fails when recovery or search of 500 Assets passes its limit in tech-stack.md.
       - run: cargo test --release --locked -p gameartcraft-core --test library_catalog benchmark_library_catalog -- --ignored --nocapture
   pixel-regression:
@@ -534,7 +534,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test palette_lock --test reference_generation
-      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup --test hd_resize --test clip_editing
+      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup --test hd_resize --test clip_editing --test tilesets --test tileset_strategy_replay --test tileset_review --test tileset_approval
   coverage-report:
     needs: [coverage, rust-coverage]
     runs-on: ubuntu-latest

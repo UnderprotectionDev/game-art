@@ -15,6 +15,8 @@ const localWriteProcedures = new Set([
   "editing.applyPixelGrid",
   "editing.removeIntegerScale",
   "styles.savePalette",
+  "tilesets.approve",
+  "tilesets.derive",
 ]);
 
 // A worker reconnect remounts the workspace and drops its mutation state.

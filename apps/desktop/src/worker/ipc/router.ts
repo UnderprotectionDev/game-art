@@ -124,6 +124,13 @@ import type {
   OpenedClip,
   SpriteSheet,
   SpriteSheetInput,
+  ApproveTilesetInput,
+  DeriveTilesetInput,
+  TilesetApprovalResult,
+  TilesetInspectionResult,
+  TilesetListResult,
+  TilesetCoverResult,
+  TilesetStepResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
 import { implement } from "@orpc/server";
@@ -347,10 +354,54 @@ export function createRouter(
     edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
     approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
     spriteSheet: (input: SpriteSheetInput) => Promise<ClipResult<SpriteSheet>>;
+  },
+  tilesets: {
+    list: (input: ProjectAssetsInput) => Promise<TilesetListResult>;
+    inspect: (input: ImportedSourceInput) => Promise<TilesetInspectionResult>;
+    cover: (input: ImportedSourceInput) => Promise<TilesetCoverResult>;
+    derive: (input: DeriveTilesetInput) => Promise<TilesetStepResult>;
+    approve: (input: ApproveTilesetInput) => Promise<TilesetApprovalResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    tilesets: {
+      list: os.tilesets.list.handler(async ({ input, errors }) => {
+        const result = await tilesets.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      cover: os.tilesets.cover.handler(async ({ input, errors }) => {
+        const result = await tilesets.cover(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      inspect: os.tilesets.inspect.handler(async ({ input, errors }) => {
+        const result = await tilesets.inspect(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      derive: os.tilesets.derive.handler(async ({ input, errors }) => {
+        const result = await tilesets.derive(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      approve: os.tilesets.approve.handler(async ({ input, errors }) => {
+        const result = await tilesets.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     clips: {
       list: os.clips.list.handler(async ({ input, errors }) => {
         const result = await clips.list(input);

@@ -1,0 +1,54 @@
+{
+  "platform-guide-12x6": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 99.2,
+    "sourcePixelsPerTile": 147,
+    "wholeTiles": 23
+  },
+  "platform-guide-5x5": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 99.3,
+    "sourcePixelsPerTile": 250,
+    "wholeTiles": 12
+  },
+  "platform-guide-7x7": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 99.7,
+    "sourcePixelsPerTile": 179,
+    "wholeTiles": 23
+  },
+  "platform-moss-hd": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 99.5,
+    "sourcePixelsPerTile": 179,
+    "wholeTiles": 23
+  },
+  "platform-snow": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 98.6,
+    "sourcePixelsPerTile": 179,
+    "wholeTiles": 23
+  },
+  "platform-snow-even": {
+    "openSidesNotClear": 0,
+    "percentWhereTheGuideWantsIt": 98.7,
+    "sourcePixelsPerTile": 179,
+    "wholeTiles": 23
+  },
+  "platform-text": {
+    "piecesWidthHeight": [
+      [251, 238],
+      [356, 358],
+      [121, 119],
+      [122, 121],
+      [120, 114],
+      [114, 114],
+      [116, 112],
+      [113, 112],
+      [118, 111],
+      [115, 113],
+      [112, 113],
+      [112, 113]
+    ]
+  }
+}

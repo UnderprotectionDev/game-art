@@ -1,6 +1,9 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
+import { ResultCover } from "../../../tilesets/ui/components/set-cover";
+import type { CoverSize } from "../../../tilesets/ui/components/set-cover";
+import { isPlatformJob } from "../../../tilesets/ui/tileset-entries";
 import { pngInvalid, slotCandidate, slotName } from "../job-view-model";
 import type { Candidate, Slot } from "../job-view-model";
 import type { JobsContext } from "./types";
@@ -52,17 +55,41 @@ const glyphs: Record<string, string> = {
   unknown: "?",
 };
 
-export function CandidateThumb({
+function CandidateImage({
   ctx,
-  jobId,
+  job,
   candidate,
 }: {
   ctx: JobsContext;
-  jobId: string;
+  job: GenerationJob;
   candidate: Candidate;
 }) {
-  const image = useCandidateImage(ctx.jobs, ctx.projectId, jobId, candidate);
+  const image = useCandidateImage(ctx.jobs, ctx.projectId, job.id, candidate);
   return image.data === undefined ? null : <img src={image.data} alt="" />;
+}
+
+/** What a candidate looks like when it is small. */
+export function CandidateThumb({
+  coverSize = 32,
+  ...props
+}: Parameters<typeof CandidateImage>[0] & {
+  /** How large a platform set's cover is. */
+  coverSize?: CoverSize;
+}) {
+  const { ctx, job, candidate } = props;
+  if (!isPlatformJob(job)) {
+    return <CandidateImage {...props} />;
+  }
+  return (
+    ctx.tilesets && (
+      <ResultCover
+        tilesets={ctx.tilesets}
+        projectId={ctx.projectId}
+        resultId={candidate.resultId}
+        size={coverSize}
+      />
+    )
+  );
 }
 
 /** One slot's mark: its checked PNG, or the glyph for why there is none. */
@@ -98,7 +125,7 @@ export function SlotThumb({
       data-aside={aside || undefined}
     >
       {candidate && (
-        <CandidateThumb ctx={ctx} jobId={job.id} candidate={candidate} />
+        <CandidateThumb ctx={ctx} job={job} candidate={candidate} />
       )}
       {(state === "running" || state === "stopping") && <Spinner />}
       {state === "waiting" && slotName(slot)}

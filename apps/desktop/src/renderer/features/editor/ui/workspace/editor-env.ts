@@ -94,6 +94,8 @@ export interface EditorEnv {
   online: boolean;
   /** Why Codex cannot take an AI Edit now; local tools never wait for it. */
   aiUnavailableReason?: string;
+  /** Only the Tilesets tab changes a tileset, so AI Edit is off. */
+  tileset?: boolean;
   approvedCandidateIds: ReadonlySet<string>;
   correctionUnavailable?: CorrectionUnavailable;
   renderApproval: (

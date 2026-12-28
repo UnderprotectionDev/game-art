@@ -1,3 +1,4 @@
+import { jobErrors } from "@gameartcraft/contracts";
 import type { Candidate } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Kbd } from "@gameartcraft/ui/components/kbd";
@@ -944,11 +945,18 @@ function DockTile({
 }
 
 function aiEditBlock(
+  tileset: boolean,
   revision: boolean,
   active: boolean,
   unavailable: string | undefined,
   inputLabel: string
 ) {
+  if (tileset) {
+    return {
+      title: "AI edit is off for tilesets",
+      reason: jobErrors.TILESET_EDIT_UNAVAILABLE.message,
+    };
+  }
   if (!revision) {
     return {
       title: "AI edit works on Revisions",
@@ -1043,12 +1051,14 @@ function useEditorTools() {
 }
 
 function ToolDock({ hint }: { hint?: string }) {
-  const { store, identity, onAiEdit, aiUnavailableReason } = useEditorEnv();
+  const { store, identity, onAiEdit, aiUnavailableReason, tileset } =
+    useEditorEnv();
   const { localTools, canVariant, readOnly, revision, choose } =
     useEditorTools();
   const tool = useSelector(store, (state) => state.tool);
   const steps = useSelector(store, (state) => state.steps);
   const aiBlock = aiEditBlock(
+    tileset === true,
     revision,
     onAiEdit !== undefined,
     aiUnavailableReason,

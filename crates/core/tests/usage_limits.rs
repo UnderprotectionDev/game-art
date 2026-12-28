@@ -54,6 +54,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         settings: Some(Default::default()),
         reference_revision_id: None,
         edit_revision_id: None,
+        tileset: None,
         motion: None,
         style_profile_id: None,
         palette_id: None,
@@ -391,7 +392,10 @@ done
 
     #[test]
     fn reference_attempt_removes_its_scratch_directory() {
-        use gameartcraft_core::generation::{ResolvedReference, RevisionReference};
+        use gameartcraft_core::{
+            generation::{ResolvedReference, RevisionReference},
+            tilesets::{PlatformSet, TilesetContent, TilesetIntent},
+        };
         use sha2::{Digest, Sha256};
         use std::{env, process::Command};
 
@@ -415,64 +419,85 @@ done
             return;
         }
 
-        let home = tempfile::tempdir().unwrap();
-        let reference = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
-        let generated = include_bytes!("fixtures/populated-project/assets/knight/source.png");
-        fs::write(home.path().join("source.png"), generated).unwrap();
-        let connection = Connection::default();
-        connection.diagnose(Some(&executable(home.path()))).unwrap();
-        let request = AttemptRequest {
-            motion: None,
-            job_id: Uuid::new_v4(),
-            slot_id: Uuid::new_v4(),
-            attempt_id: Uuid::new_v4(),
-            prompt: "Raise the knight's sword".into(),
-            candidate_count: 1,
-            settings: Some(Default::default()),
-            reference: Some(ResolvedReference {
-                identity: RevisionReference {
-                    asset_id: Uuid::new_v4(),
-                    revision_id: Uuid::new_v4(),
-                    source_id: Uuid::new_v4(),
-                    sha256: Sha256::digest(reference)
-                        .iter()
-                        .map(|byte| format!("{byte:02x}"))
-                        .collect(),
-                },
-                bytes: reference.to_vec(),
-            }),
-            art_direction: None,
-            edit: false,
-            cancellation: Default::default(),
-        };
-        let scratch = env::temp_dir().join(format!("gameartcraft-turn-{}", request.attempt_id));
-        let provider = connection.provider().unwrap();
-        let outcome = provider.generate(&request, &mut |event| {
-            if let ProviderEvent::Bound { .. } = event {
-                assert_eq!(fs::read(scratch.join("reference.png")).unwrap(), reference);
-            }
-            true
-        });
-        assert_eq!(outcome, TerminalOutcome::Completed);
-        let thread: serde_json::Value =
-            serde_json::from_slice(&fs::read(home.path().join("thread-request.json")).unwrap())
-                .unwrap();
-        assert_eq!(thread["params"]["environments"], serde_json::json!([]));
-        assert!(
-            thread["params"]["developerInstructions"]
-                .as_str()
-                .unwrap()
-                .contains("num_last_images_to_include to 1")
-        );
-        assert_eq!(
-            fs::read(home.path().join("generated_images/thread/image.png")).unwrap(),
-            generated
-        );
-        assert!(
-            !scratch.try_exists().unwrap(),
-            "attempt scratch directory still exists: {}",
-            scratch.display()
-        );
+        // A layout guide takes the place of the Reference picture.
+        for guided in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let reference = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
+            let generated = include_bytes!("fixtures/populated-project/assets/knight/source.png");
+            fs::write(home.path().join("source.png"), generated).unwrap();
+            let connection = Connection::default();
+            connection.diagnose(Some(&executable(home.path()))).unwrap();
+            let request = AttemptRequest {
+                tileset: guided.then(|| gameartcraft_core::jobs::TilesetAttempt {
+                    intent: TilesetIntent {
+                        name: "Cave".into(),
+                        content: TilesetContent::Platform {
+                            surface: "Moss".into(),
+                            inside: "Stone".into(),
+                            set: PlatformSet::Hills,
+                        },
+                        replaces: None,
+                    },
+                    ordinal: 1,
+                    guide: Some(generated.to_vec()),
+                }),
+                motion: None,
+                job_id: Uuid::new_v4(),
+                slot_id: Uuid::new_v4(),
+                attempt_id: Uuid::new_v4(),
+                prompt: "Raise the knight's sword".into(),
+                candidate_count: 1,
+                settings: Some(Default::default()),
+                reference: (!guided).then(|| ResolvedReference {
+                    identity: RevisionReference {
+                        asset_id: Uuid::new_v4(),
+                        revision_id: Uuid::new_v4(),
+                        source_id: Uuid::new_v4(),
+                        sha256: Sha256::digest(reference)
+                            .iter()
+                            .map(|byte| format!("{byte:02x}"))
+                            .collect(),
+                    },
+                    bytes: reference.to_vec(),
+                }),
+                art_direction: None,
+                edit: false,
+                cancellation: Default::default(),
+            };
+            let scratch = env::temp_dir().join(format!("gameartcraft-turn-{}", request.attempt_id));
+            let provider = connection.provider().unwrap();
+            let attached = if guided {
+                &generated[..]
+            } else {
+                &reference[..]
+            };
+            let outcome = provider.generate(&request, &mut |event| {
+                if let ProviderEvent::Bound { .. } = event {
+                    assert_eq!(fs::read(scratch.join("reference.png")).unwrap(), attached);
+                }
+                true
+            });
+            assert_eq!(outcome, TerminalOutcome::Completed);
+            let thread: serde_json::Value =
+                serde_json::from_slice(&fs::read(home.path().join("thread-request.json")).unwrap())
+                    .unwrap();
+            assert_eq!(thread["params"]["environments"], serde_json::json!([]));
+            assert!(
+                thread["params"]["developerInstructions"]
+                    .as_str()
+                    .unwrap()
+                    .contains("num_last_images_to_include to 1")
+            );
+            assert_eq!(
+                fs::read(home.path().join("generated_images/thread/image.png")).unwrap(),
+                generated
+            );
+            assert!(
+                !scratch.try_exists().unwrap(),
+                "attempt scratch directory still exists: {}",
+                scratch.display()
+            );
+        }
     }
 
     #[test]

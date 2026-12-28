@@ -325,7 +325,8 @@ pub use discard::*;
 
 mod lifecycle;
 pub(crate) use approval::{
-    LocalInput, LocalInputStep, LocalOperation, PreparationFacts, RevisionContent,
+    ApprovalCommitError, LocalInput, LocalInputStep, LocalOperation, PreparationFacts,
+    RevisionContent, commit_approval,
 };
 pub(crate) use lifecycle::{
     KnownApprovals, ResultLineage, consumed_candidates, mark_active_revisions, untrusted_assets,

@@ -223,7 +223,7 @@
   object-fit: contain;
   image-rendering: pixelated;
 }
-.jobs-thumb[data-aside] img,
+.jobs-thumb[data-aside] :is(img, .tilesets-cover),
 .jobs-compare-card[data-aside]:not([aria-pressed="true"]) img {
   opacity: 0.45;
 }

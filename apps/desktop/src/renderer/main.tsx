@@ -115,10 +115,20 @@ import {
   useSetAsideIds,
 } from "./features/library/ui/set-aside";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
-import type { WorkspaceView } from "./features/projects/ui/project-creation";
+import type {
+  Navigate,
+  WorkspaceView,
+} from "./features/projects/ui/project-creation";
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
 import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
+import {
+  BackToTileset,
+  useCheckInTilesets,
+} from "./features/tilesets/ui/back-to-tileset";
+import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
+import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
+import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -149,6 +159,7 @@ import "./features/generation/ui/generation-composer.css";
 import "./features/jobs/ui/workspace/jobs.css";
 import "./features/candidates/ui/approval.css";
 import "./features/exports/ui/export-workspace.css";
+import "./features/tilesets/ui/tilesets.css";
 
 // The first renderer may mount after the network has already gone offline.
 onlineManager.setOnline(navigator.onLine);
@@ -192,6 +203,7 @@ function RevisionEditorSurface({
   initialTool,
   onAiEdit,
   onOpenActive,
+  onOpenTileset,
   approvalActions,
 }: {
   orpc: CoreQueryUtils;
@@ -207,6 +219,7 @@ function RevisionEditorSurface({
   initialTool?: EditorTool;
   onAiEdit: () => void;
   onOpenActive: (entry: RevisionEntry) => void;
+  onOpenTileset: (request: TilesetOpenRequest) => void;
   approvalActions: ApprovalActions;
 }) {
   const identity = entry.approvedRevision;
@@ -217,6 +230,12 @@ function RevisionEditorSurface({
       retry: false,
       networkMode: "always",
     })
+  );
+  const checkInTilesets = useCheckInTilesets(
+    orpc.tilesets,
+    project.id,
+    identity.revisionId,
+    onOpenTileset
   );
   const revision = entry.revisionResult;
   const records = project.generationRecords;
@@ -251,10 +270,14 @@ function RevisionEditorSurface({
       {...editorProps}
       input={revision}
       initialTool={initialTool}
+      tileset={entry.tileset}
       {...originProps(origin, "revision")}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       correctionUnavailable={correctionUnavailable}
       renderApproval={(result, png, kind, options) => {
+        if (checkInTilesets !== undefined) {
+          return checkInTilesets;
+        }
         const approvedRevision = findApprovedRevision(project, result.resultId);
         const variant = kind === "variant";
         const separate =
@@ -336,6 +359,7 @@ function OpenWorkspace({
   onNavigate,
   openConnection,
   reviewRequest,
+  tilesetRequest,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
@@ -345,9 +369,10 @@ function OpenWorkspace({
   codexChecking?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
-  onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
+  onNavigate: Navigate;
   openConnection: () => void;
   reviewRequest?: JobOpenRequest;
+  tilesetRequest?: TilesetOpenRequest;
 }) {
   const queries = useQueryClient();
   const drafts = useDraftBoundary();
@@ -389,11 +414,16 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
+  const decisions = reviewDecisions(
+    jobList ?? [],
+    openProject.generationRecords,
+    setAside
+  );
   useJobFinish(
     openProject.id,
     jobList,
-    approvedCandidateIds,
-    setAside,
+    decisions.approved,
+    decisions.setAside,
     (notice) => {
       void notifyJobFinished(notice);
     }
@@ -692,6 +722,9 @@ function OpenWorkspace({
               onOpenActive={(active) => {
                 openApproved(active, "editor");
               }}
+              onOpenTileset={(request) => {
+                onNavigate("tilesets", request);
+              }}
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,
@@ -861,6 +894,40 @@ function OpenWorkspace({
           }}
         />
       </div>
+      <div hidden={view !== "tilesets"} className="tilesets-surface">
+        <TilesetsWorkspace
+          orpc={orpc}
+          project={openProject}
+          active={view === "tilesets"}
+          diagnosis={diagnosis}
+          codexEnabled={codexEnabled}
+          codexChecking={codexChecking}
+          request={tilesetRequest}
+          setAside={setAside}
+          changeSetAside={changeSetAside}
+          openConnection={openConnection}
+          renderEditor={({ input, hd, origin, checkLabel }) => (
+            <EditorWorkspace
+              key={input.resultId}
+              surface="tilesets"
+              tileset
+              {...editorProps}
+              input={input}
+              {...originProps(origin, "candidate")}
+              hd={hd}
+              initialTool="inspect"
+              renderApproval={() => (
+                <BackToTileset
+                  label={checkLabel}
+                  onBack={() => {
+                    origin.onBack();
+                  }}
+                />
+              )}
+            />
+          )}
+        />
+      </div>
       <div
         hidden={view !== "generate" && view !== "jobs"}
         className="generation-workspace"
@@ -870,8 +937,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
-          openJob={(jobId, mode = "detail") => {
-            onNavigate("jobs", { jobId, mode });
+          openJob={(jobId, mode, slotId) => {
+            onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}
           openConnection={openConnection}
           openComposer={() => {
@@ -901,6 +968,7 @@ function OpenWorkspace({
             openClipView({ compare });
           }}
           jobs={orpc.jobs}
+          tilesets={orpc.tilesets}
           editing={orpc.editing}
           styles={orpc.styles}
           projectId={openProject.id}
@@ -1100,6 +1168,7 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      tilesets={orpc.tilesets}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}
       recents={recents}
@@ -1134,7 +1203,8 @@ function ProjectWorkspace({
         library,
         navigate,
         openConnection,
-        reviewRequest
+        reviewRequest,
+        tilesetRequest
       ) => (
         <OpenWorkspace
           key={project.id}
@@ -1149,6 +1219,7 @@ function ProjectWorkspace({
           onNavigate={navigate}
           openConnection={openConnection}
           reviewRequest={reviewRequest}
+          tilesetRequest={tilesetRequest}
         />
       )}
     />

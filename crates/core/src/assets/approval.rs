@@ -1,14 +1,16 @@
 use super::ResultMetadata;
 use crate::{
+    ActionId,
     editing::{self, ApplyPixelGridInput, GridPreviewMetadata, PixelGridError, PixelGridOperation},
     generation::RevisionReference,
     jobs::Preparation,
     library::normalize_tags,
-    projects::{OwnedProject, Projects},
+    projects::{GenerationRecordEntry, OwnedProject, ProjectError, Projects},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 /// Verified lineage facts, interpreted here rather than in persistence or UI.
@@ -101,6 +103,8 @@ pub enum ApprovalError {
     NameRequired,
     #[error("Enter valid Asset tags")]
     TagsInvalid,
+    #[error("Only a tileset that passed its own checks can follow a tileset Revision")]
+    TilesetCheckRequired,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -112,6 +116,7 @@ pub(crate) enum LocalOperation {
     HdResize,
     Cleanup,
     Palette,
+    Tileset,
     Other,
 }
 
@@ -127,7 +132,7 @@ impl LocalInput {
     /// A background or grid correction belongs to the Revision it consumed.
     /// Grid can inherit that parent through background, cleanup or palette
     /// preparation. Integer scaling retains the parent of its verified grid input.
-    fn correction_parent(&self) -> Option<&RevisionReference> {
+    pub(crate) fn correction_parent(&self) -> Option<&RevisionReference> {
         for (result, input) in self.0.iter().zip(self.0.iter().skip(1)) {
             match result.operation {
                 LocalOperation::HdResize => continue,
@@ -135,7 +140,8 @@ impl LocalInput {
                 | LocalOperation::ScaleRemoved
                 | LocalOperation::Cleanup
                 | LocalOperation::Background
-                | LocalOperation::Palette => {
+                | LocalOperation::Palette
+                | LocalOperation::Tileset => {
                     if let Some(revision) = &input.revision {
                         return Some(revision);
                     }
@@ -293,6 +299,14 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
+        // The checks of a tileset belong to its own approval, and the AI answer
+        // behind it is an uncut sheet.
+        if selected
+            .is_tileset(&records, &self.project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+        {
+            return Err(ApprovalError::ArtifactUnavailable);
+        }
         // A prepared preview settles the target size of a grid result only.
         if project_files::pending_preparation(
             &records,
@@ -336,6 +350,12 @@ impl ApprovalOperation {
         }) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
+        if entries
+            .iter()
+            .any(|entry| entry.tileset && entry.approved_revision == parent)
+        {
+            return Err(ApprovalError::TilesetCheckRequired);
+        }
         if preview.as_ref().is_some_and(|preview| {
             let (source_path, source_sha256) = selected.source();
             selected.identity().source_id != preview.metadata.input_candidate.source_id
@@ -348,74 +368,146 @@ impl ApprovalOperation {
         let content =
             project_files::prepare_approval_content(folder, selected, preview, parent.clone())
                 .map_err(|_| ApprovalError::ArtifactUnavailable)?;
-        // Repeated confirmation or a lost response returns the previous
-        // identity only for the same exact reviewed content and recipe.
-        if let Some(existing) = project_files::existing_approval(
-            &records,
-            &entries,
-            &content,
-            &self.project.cancellation,
-        )
-        .map_err(|_| ApprovalError::ArtifactUnavailable)?
-        {
-            return if existing.content == content.revision_content() {
-                Ok(existing.approval)
-            } else {
-                Err(ApprovalError::AlreadyApproved)
-            };
-        }
-        // Export rejects an incomplete PNG, so a new Revision must not hold one.
-        content
-            .validate_png()
-            .map_err(|_| ApprovalError::ArtifactUnavailable)?;
-        if self.project.cancellation.is_cancelled() {
-            return Err(ApprovalError::ProjectRequired);
-        }
-        let (asset_id, asset_name, tags) = if let Some(parent) = parent {
-            let Some(entry) = entries.iter().find(|entry| {
-                entry.active_revision == Some(true)
-                    && entry.approved_revision.as_ref() == Some(&parent)
-            }) else {
-                return Err(ApprovalError::CorrectionParentInvalid);
-            };
-            (parent.asset_id, entry.asset_name.clone(), vec![])
-        } else {
-            (
-                Uuid::new_v4(),
-                Some(valid_asset_name(self.input.name.as_deref())?),
-                normalize_tags(&self.input.tags).map_err(|_| ApprovalError::TagsInvalid)?,
-            )
-        };
-        drop(records);
-        let write_error = || {
-            if self.project.cancellation.is_cancelled() {
-                ApprovalError::ProjectRequired
-            } else {
-                ApprovalError::WriteFailed
-            }
-        };
-        let first_tags = if tags.is_empty() {
-            None
-        } else {
-            Some(
-                project_files::FirstApprovalTags::publish(&self.project, asset_id, &tags)
-                    .map_err(|_| write_error())?,
-            )
-        };
-        let approval = project_files::publish_approved_revision(
+        commit_content(
             &self.project,
-            content.with_asset_name(asset_name),
-            asset_id,
-            Uuid::new_v4(),
-        );
-        if let Some(tags) = first_tags {
-            tags.finish(approval.is_ok());
-        }
-        let approval = approval.map_err(|_| write_error())?;
-        self.project
-            .known_approvals
-            .remember(&approval)
-            .map_err(|_| ApprovalError::WriteFailed)?;
-        Ok(approval)
+            records,
+            &entries,
+            content,
+            self.input.name.as_deref(),
+            &self.input.tags,
+            None,
+        )
+        .map_err(|error| match error {
+            ApprovalCommitError::Approval(error) => error,
+            // Only a named action can meet itself again.
+            ApprovalCommitError::ActionConflict => ApprovalError::WriteFailed,
+        })
     }
+}
+
+/// Why reviewed content did not become a Revision.
+pub(crate) enum ApprovalCommitError {
+    Approval(ApprovalError),
+    ActionConflict,
+}
+
+impl From<ApprovalError> for ApprovalCommitError {
+    fn from(error: ApprovalError) -> Self {
+        Self::Approval(error)
+    }
+}
+
+/// Approve content that its own feature has checked. The single directory
+/// rename publishes the picture and the approval together, so a retry after a
+/// crash finds either nothing or the whole Revision.
+pub(crate) fn commit_approval(
+    project: &OwnedProject,
+    action_id: ActionId,
+    name: Option<&str>,
+    content: impl FnOnce(
+        &project_files::RecordLookup<'_>,
+        &CancellationToken,
+    ) -> Result<project_files::ApprovalContent, ProjectError>,
+) -> Result<Approval, ApprovalCommitError> {
+    let _guard = project
+        .approval
+        .lock()
+        .map_err(|_| ApprovalError::WriteFailed)?;
+    let folder = &project.project.folder;
+    let records = project_files::RecordLookup::disk(folder);
+    let entries = project
+        .known_approvals
+        .read(folder, &project.cancellation)
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    let content =
+        content(&records, &project.cancellation).map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    commit_content(
+        project,
+        records,
+        &entries,
+        content,
+        name,
+        &[],
+        Some(action_id),
+    )
+}
+
+/// The caller holds the Project's approval lock.
+fn commit_content(
+    project: &OwnedProject,
+    records: project_files::RecordLookup<'_>,
+    entries: &[GenerationRecordEntry],
+    content: project_files::ApprovalContent,
+    name: Option<&str>,
+    tags: &[String],
+    action_id: Option<ActionId>,
+) -> Result<Approval, ApprovalCommitError> {
+    // Repeated confirmation or a lost response returns the previous
+    // identity only for the same exact reviewed content and recipe.
+    if let Some(existing) =
+        project_files::existing_approval(&records, entries, &content, &project.cancellation)
+            .map_err(|_| ApprovalError::ArtifactUnavailable)?
+    {
+        return if existing.content == content.revision_content() {
+            Ok(existing.approval)
+        } else {
+            Err(ApprovalError::AlreadyApproved.into())
+        };
+    }
+    // Export rejects an incomplete PNG, so a new Revision must not hold one.
+    content
+        .validate_png()
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    if project.cancellation.is_cancelled() {
+        return Err(ApprovalError::ProjectRequired.into());
+    }
+    let (asset_id, asset_name, tags) = if let Some(parent) = content.correction_parent() {
+        let Some(entry) = entries.iter().find(|entry| {
+            entry.active_revision == Some(true) && entry.approved_revision.as_ref() == Some(parent)
+        }) else {
+            return Err(ApprovalError::CorrectionParentInvalid.into());
+        };
+        (parent.asset_id, entry.asset_name.clone(), vec![])
+    } else {
+        (
+            Uuid::new_v4(),
+            Some(valid_asset_name(name)?),
+            normalize_tags(tags).map_err(|_| ApprovalError::TagsInvalid)?,
+        )
+    };
+    drop(records);
+    let write_error = || {
+        if project.cancellation.is_cancelled() {
+            ApprovalError::ProjectRequired
+        } else {
+            ApprovalError::WriteFailed
+        }
+    };
+    let first_tags = if tags.is_empty() {
+        None
+    } else {
+        Some(
+            project_files::FirstApprovalTags::publish(project, asset_id, &tags)
+                .map_err(|_| write_error())?,
+        )
+    };
+    let approval = project_files::publish_approved_revision(
+        project,
+        content.with_asset_name(asset_name),
+        asset_id,
+        Uuid::new_v4(),
+        action_id,
+    );
+    if let Some(tags) = first_tags {
+        tags.finish(approval.is_ok());
+    }
+    let approval = approval.map_err(|error| match error {
+        project_files::PublishError::ActionConflict => ApprovalCommitError::ActionConflict,
+        project_files::PublishError::Project(_) => write_error().into(),
+    })?;
+    project
+        .known_approvals
+        .remember(&approval)
+        .map_err(|_| ApprovalError::WriteFailed)?;
+    Ok(approval)
 }

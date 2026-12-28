@@ -12,7 +12,7 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
 import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
 import { scaledSize, usePixelRatio } from "../../image-viewer/ui/preview-scale";
-import { findApprovedRevision } from "./approved-revision";
+import { aiEditReason, findApprovedRevision } from "./approved-revision";
 import { CandidateApproval } from "./candidate-approval";
 
 type Entry = Project["generationRecords"][number];
@@ -179,7 +179,7 @@ export function RevisionCorrection({
           {onAiEdit && entry.activeRevision === true && (
             <AiEditAction
               onClick={onAiEdit}
-              unavailableReason={aiEditUnavailableReason}
+              unavailableReason={aiEditReason(entry, aiEditUnavailableReason)}
             />
           )}
           {entry.activeRevision === true && (

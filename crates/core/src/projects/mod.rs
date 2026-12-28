@@ -91,6 +91,9 @@ pub struct GenerationRecordEntry {
     /// Absent on Assets approved before names existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asset_name: Option<String>,
+    /// A Revision of a tileset, which only the tileset approval can follow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tileset: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, thiserror::Error)]

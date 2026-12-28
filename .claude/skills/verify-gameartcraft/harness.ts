@@ -172,6 +172,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   env.CODEX_HOME = home;
   const userData = `--user-data-dir=${resolve(root, "user-data")}`;
 
+  // Pixel comparisons need sRGB values, not those of the display in use.
+  const switches =
+    process.env.GAC_SRGB_CAPTURE === "1"
+      ? [userData, "--force-color-profile=srgb"]
+      : [userData];
+
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
     "electron"
   );
@@ -181,8 +187,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   const app = await electron.launch(
     process.env.GAC_VERIFY_PACKAGED === "1" ||
       process.env.PACKAGED_SMOKE === "1"
-      ? { env, args: [userData], executablePath: packagedBinary }
-      : { env, args: [desktop, userData], executablePath: electronPath }
+      ? { env, args: switches, executablePath: packagedBinary }
+      : { env, args: [desktop, ...switches], executablePath: electronPath }
   );
   trackApp(app);
   const page = await app.firstWindow();

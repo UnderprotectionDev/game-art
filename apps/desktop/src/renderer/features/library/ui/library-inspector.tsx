@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { ApprovalBlock } from "../../candidates/ui/approval-panel";
+import { aiEditReason } from "../../candidates/ui/approved-revision";
 import { sizeBlock } from "../../candidates/ui/candidate-size";
 import type { PngImportProps } from "../../candidates/ui/import-session";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
@@ -512,7 +513,7 @@ function AssetFooter({
 }) {
   const { revisionId } = item.entry.approvedRevision;
   const saved = latestRevisionExport(data.exports, revisionId);
-  const aiReason = actions?.aiUnavailableReason;
+  const aiReason = aiEditReason(item.entry, actions?.aiUnavailableReason);
   const handleRetry = () => {
     data.retry();
   };

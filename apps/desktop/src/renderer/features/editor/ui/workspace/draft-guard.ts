@@ -5,7 +5,7 @@ import { markDraft, markUnapplied } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { useEditorEnv } from "./editor-env";
 
-export type EditorSurface = "library" | "jobs";
+export type EditorSurface = "library" | "jobs" | "tilesets";
 
 type RequestLeave = (proceed: () => void) => void;
 

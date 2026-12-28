@@ -3,8 +3,9 @@
 export const workspaceShortcuts = {
   library: "Mod+1",
   generate: "Mod+2",
-  jobs: "Mod+3",
-  "art-direction": "Mod+4",
+  tilesets: "Mod+3",
+  jobs: "Mod+4",
+  "art-direction": "Mod+5",
   search: "Mod+K",
   importPng: "Mod+I",
   openProject: "Mod+O",

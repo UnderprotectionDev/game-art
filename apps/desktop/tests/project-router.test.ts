@@ -35,6 +35,13 @@ import {
   inspectGodotTargetInputSchema,
   recordGodotCheckInputSchema,
   startGodotClipInputSchema,
+  approveTilesetInputSchema,
+  deriveTilesetInputSchema,
+  nativeTilesetInspectionResultSchema,
+  tilesetApprovalResultSchema,
+  tilesetErrorSchema,
+  tilesetListResultSchema,
+  tilesetStepResultSchema,
 } from "@gameartcraft/contracts";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
@@ -49,6 +56,7 @@ import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-c
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
+import tilesetExamples from "../../../packages/contracts/tests/fixtures/tilesets.json";
 import { createRouter, projectWasClosed } from "../src/worker/ipc/router";
 
 function routerWith(
@@ -65,7 +73,8 @@ function routerWith(
   >,
   libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
   clips?: Partial<Parameters<typeof createRouter>[11]>,
-  exports?: Partial<Parameters<typeof createRouter>[8]>
+  exports?: Partial<Parameters<typeof createRouter>[8]>,
+  tilesets?: Partial<Parameters<typeof createRouter>[12]>
 ) {
   return createRouter(
     "0.0.0",
@@ -248,6 +257,14 @@ function routerWith(
       approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
       spriteSheet: vi.fn<Parameters<typeof createRouter>[11]["spriteSheet"]>(),
       ...clips,
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[12]["list"]>(),
+      inspect: vi.fn<Parameters<typeof createRouter>[12]["inspect"]>(),
+      cover: vi.fn<Parameters<typeof createRouter>[12]["cover"]>(),
+      derive: vi.fn<Parameters<typeof createRouter>[12]["derive"]>(),
+      approve: vi.fn<Parameters<typeof createRouter>[12]["approve"]>(),
+      ...tilesets,
     }
   );
 }
@@ -420,6 +437,106 @@ describe("Clip oRPC commands", () => {
       code: "CLIP_UNAVAILABLE",
       defined: true,
     });
+  });
+});
+
+describe("Tileset oRPC commands", () => {
+  type Tilesets = Parameters<typeof createRouter>[12];
+  const withTilesets = (tilesets: Partial<Tilesets>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      tilesets
+    );
+  const [step] = tilesetExamples.deriveInputs.map((input) =>
+    deriveTilesetInputSchema.parse(input)
+  );
+  const [approval] = tilesetExamples.approveInputs.map((input) =>
+    approveTilesetInputSchema.parse(input)
+  );
+  if (step === undefined || approval === undefined) {
+    throw new Error("Tileset examples are missing");
+  }
+  const { projectId, resultId } = step.input;
+
+  it("lists and shows tilesets from the core", async () => {
+    const native = nativeTilesetInspectionResultSchema.parse({
+      Ok: tilesetExamples.inspections[0],
+    });
+    if ("Err" in native) {
+      throw new Error(native.Err);
+    }
+    const image = "data:image/png;base64,iVBORw0KGgo=";
+    const seen = { ...native.Ok, image, source: null };
+    const inspect = vi
+      .fn<Tilesets["inspect"]>()
+      .mockResolvedValue({ Ok: seen });
+    const router = withTilesets({
+      list: async () =>
+        await Promise.resolve(
+          tilesetListResultSchema.parse({ Ok: tilesetExamples.list })
+        ),
+      inspect,
+    });
+    await expect(
+      call(router.tilesets.list, { projectId })
+    ).resolves.toStrictEqual(tilesetExamples.list);
+    await expect(
+      call(router.tilesets.inspect, { projectId, resultId })
+    ).resolves.toStrictEqual(seen);
+    expect(inspect).toHaveBeenCalledWith({ projectId, resultId });
+  });
+
+  it("passes a step and an approval on with their action ids", async () => {
+    const derive = vi
+      .fn<Tilesets["derive"]>()
+      .mockResolvedValue(
+        tilesetStepResultSchema.parse({ Ok: tilesetExamples.derived })
+      );
+    const approve = vi
+      .fn<Tilesets["approve"]>()
+      .mockResolvedValue(
+        tilesetApprovalResultSchema.parse({ Ok: tilesetExamples.approval })
+      );
+    const router = withTilesets({ derive, approve });
+    await expect(call(router.tilesets.derive, step)).resolves.toStrictEqual(
+      tilesetExamples.derived
+    );
+    expect(derive).toHaveBeenCalledWith(step);
+    await expect(
+      call(router.tilesets.approve, approval)
+    ).resolves.toStrictEqual(tilesetExamples.approval);
+    expect(approve).toHaveBeenCalledWith(approval);
+  });
+
+  it.each(tilesetErrorSchema.options)("keeps %s distinct", async (Err) => {
+    const fail = async () => await Promise.resolve({ Err });
+    const router = withTilesets({
+      list: fail,
+      inspect: fail,
+      derive: fail,
+      approve: fail,
+    });
+    const expected = { code: Err, defined: true };
+    await expect(
+      call(router.tilesets.list, { projectId })
+    ).rejects.toMatchObject(expected);
+    await expect(
+      call(router.tilesets.inspect, { projectId, resultId })
+    ).rejects.toMatchObject(expected);
+    await expect(call(router.tilesets.derive, step)).rejects.toMatchObject(
+      expected
+    );
+    await expect(call(router.tilesets.approve, approval)).rejects.toMatchObject(
+      expected
+    );
   });
 });
 

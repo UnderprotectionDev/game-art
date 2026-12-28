@@ -602,6 +602,10 @@ test("keeps large Shelves and List viewport-sized and restores keyboard focus", 
       .getByRole("button", { name: "Library", exact: true })
       .press("Enter");
     await expect(all).toBeVisible();
+    // The title takes the focus a frame later, and would take the key too.
+    await expect(
+      page.getByRole("heading", { name: "All assets", exact: true, level: 1 })
+    ).toBeFocused();
     await small.press("Enter");
     const taggedDetail = page.getByRole("region", { name: "Asset detail" });
     await expect(

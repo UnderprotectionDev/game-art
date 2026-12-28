@@ -26,6 +26,7 @@ import { assetTagsContract } from "./library/tags";
 import { projectsContract } from "./projects/project";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
+import { tilesetsContract } from "./tilesets/tileset";
 
 export {
   clipPreviewInputSchema,
@@ -76,6 +77,42 @@ export type {
   SpriteSheet,
   SpriteSheetInput,
 } from "./animations/clip-editor";
+
+export {
+  TILE_SIZE_MAX,
+  TILE_SIZE_MIN,
+  TILESET_TEXT_MAX_LENGTH,
+  tilesetIntentSchema,
+  tilesetPrompt,
+} from "./tilesets/intent";
+export type { TilesetContent, TilesetIntent } from "./tilesets/intent";
+export {
+  approveTilesetInputSchema,
+  deriveTilesetInputSchema,
+  nativeTilesetInspectionResultSchema,
+  nativeTilesetCoverResultSchema,
+  tilesetApprovalResultSchema,
+  tilesetErrors,
+  tilesetErrorSchema,
+  tilesetListResultSchema,
+  tilesetStepResultSchema,
+} from "./tilesets/tileset";
+export type {
+  ApproveTilesetInput,
+  DeriveTilesetInput,
+  Tileset,
+  TilesetApprovalResult,
+  TilesetCandidate,
+  TilesetCover,
+  TilesetCoverResult,
+  TilesetErrorCode,
+  TilesetInspection,
+  TilesetInspectionResult,
+  TilesetListResult,
+  TilesetRevision,
+  TilesetStep,
+  TilesetStepResult,
+} from "./tilesets/tileset";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -391,6 +428,7 @@ export const contract = {
   },
   jobs: jobsContract,
   clips: clipsContract,
+  tilesets: tilesetsContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc

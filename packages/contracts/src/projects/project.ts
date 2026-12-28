@@ -33,6 +33,8 @@ export const generationRecordEntrySchema = z.strictObject({
   revisionResult: resultMetadataSchema.optional(),
   /** Display name of the Asset; absent for Assets approved before names. */
   assetName: z.string().min(1).optional(),
+  /** A Revision of a tileset: only the tileset approval adds the next one. */
+  tileset: z.literal(true).optional(),
 });
 /** A record left out at open; its files stay unchanged in the folder. */
 const damagedRecordSchema = z.strictObject({
@@ -88,6 +90,7 @@ export const appCommandSchema = z.discriminatedUnion("type", [
       "import:png",
       "view:library",
       "view:generate",
+      "view:tilesets",
       "view:jobs",
       "view:art-direction",
       "help:shortcuts",

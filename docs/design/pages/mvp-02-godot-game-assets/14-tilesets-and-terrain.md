@@ -1,10 +1,10 @@
 # 14 · Tilesets & Terrain
 
-Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production/04-generation-composer.md) · [Review](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [TileSet teslimi](13-godot-delivery.md#134--tileset-delivery). Tile üretimi, dikiş incelemesi ve bağlı geçiş atlası.
+Ortak: [DS](../design-system.md) · [Jobs](../mvp-01-single-image-production/05-jobs-and-candidate-review.md) · [TileSet teslimi](13-godot-delivery.md#134--tileset-delivery). Tile üretimi, dikiş incelemesi ve bağlı geçiş atlası.
 
-**Yüzey sınırı:** 14.1 üretimi ortak Composer ve Review bağlamında yapar. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
+**Yüzey sınırı:** 14.1 kendi Tilesets sekmesindedir; üretim formu, aday incelemesi ve onay burada yapılır. Generate formunda ve tek görsel incelemesinde tileset görünmez. Jobs, tileset işini sayar ve listeler; açılınca Tilesets sekmesinde ilgili tileset ve aday seçilir. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
 
-**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır. 14.1’in 12 ekranı Tilesets sekmesinde çizildi; listesi verify becerisinin [parity.ts](../../../../.claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts) dosyasındadır. 14.2’nin yedi, 14.3’ün dört ekranı da çizili; ikisi spec 28’e aittir ve uygulamada yoktur.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -16,13 +16,21 @@ Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production
 
 **Artboard’lar**
 
-- [ ] `14.1 · Generate · Platformer tileset or seamless texture · 1440`
-- [ ] `14.1 · Seam Preview · Individual tile and repeated layout · 1440`
-- [ ] `14.1 · Seam Preview · Visible seam and prepared result · 1440`
+Hepsi Tilesets sekmesindedir, 1440 × 900.
+
+- Yeni tileset: platform formu, 23 tile görünümü, ince parçalı form, kesintisiz doku formu
+- Üretim sürerken: adayların ilerlemesi
+- Platform incelemesi: set denetimi, ek tile’lar, eksik tile, doldurulmuş eksik tile
+- Onaylı set
+- Doku incelemesi: 3 × 3 dikiş ve Fill
 
 ### İçerik ve eylemler
 
-Platformer tileset’i veya seamless doku için hedef ölçü ve üretim girdileri Composer’da görünür. Sonuçta seçili tile tek başına ve tekrarlı komşuluk içinde incelenir. Kaynak doku ve yerel hazırlanan sonuç karşılaştırılır. Karşı kenar uyumu ile fark edilen tekrar deseni kullanıcıya ayrı gösterilir.
+Platformer tileset’i veya seamless doku için tile ölçüsü ve üretim girdileri Tilesets sekmesindeki formda görünür. Gönderilmemiş taslak sekme değişince korunur. Sonuçta seçili tile tek başına ve tekrarlı komşuluk içinde incelenir. Kaynak doku ve yerel hazırlanan sonuç karşılaştırılır. Karşı kenar uyumu ile fark edilen tekrar deseni kullanıcıya ayrı gösterilir.
+
+Eksik tile, kaynağı varsa bu bilgisayarda doldurulur; yoksa aday yeniden üretilir. Kesilemeyen bir görsel de yalnız yeniden üretilebilir. İlk onay ad sorar ve seti tek Asset olarak kaydeder. Ek tile’lar eksiksiz bir adaya onaydan önce de eklenebilir. Onaylı sete ince parçalar ve ek tile’lar eklenince sonuç yeni Revision olarak ayrıca onaylanır.
+
+Birleşimi bozan delik, yapılan değişiklik geri alınarak veya aday yeniden üretilerek düzelir; Editör yalnız sildiği için onarım yolu olarak sunulmaz. Örnek zeminlerin ikisinde de bulunmayan bozuk birleşim, çevresinden türetilen küçük bir zeminde gösterilir. Bu görünüm Paper’da yoktur, mevcut zemin seçicisini ve hata işaretini kullanır. Onaylı tileset AI edit almaz.
 
 ### Durumlar
 

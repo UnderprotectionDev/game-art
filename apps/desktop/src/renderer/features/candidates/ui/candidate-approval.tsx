@@ -168,7 +168,8 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
     }
     case "ALREADY_APPROVED":
     case "CORRECTION_PARENT_INVALID":
-    case "PROJECT_REQUIRED": {
+    case "PROJECT_REQUIRED":
+    case "TILESET_CHECK_REQUIRED": {
       return {
         title: "Approval blocked",
         detail: approvalErrors[code].message,

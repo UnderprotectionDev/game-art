@@ -1,0 +1,18 @@
+{
+  "artType": "pixelArt",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": null,
+  "guideSha256": null,
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. Make a platformer tileset atlas: a square sheet with 5 columns and 5 rows of equal square tiles that touch each other with no gaps and no grid lines. The first 23 cells in reading order are the ground tiles of a blob autotile set for terrain at least two tiles thick: outer corners, flat top, walls, underside, inner corners, and one solid fill tile. The last two cells stay empty. Tiles that are neighbours in a level must continue into each other without a seam. Theme: forest hills. Warm brown packed dirt with a few small pebbles, and a short green grass cap with small tufts hanging over its lower edge. Light comes from above. Outside the ground is flat pure magenta #FF00FF. No text, props or shadows. Pixel art with crisp square pixels on one grid, a limited palette, hard edges, no antialiasing, no blur.",
+  "requestCount": 1,
+  "seconds": 65,
+  "slotStatus": "succeeded",
+  "sourceSha256": "b238010d1457ff7cf237d3a51fe0920e775de07f5d4234ce36fd9abab3d46be1",
+  "sourceSize": [1254, 1254],
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "half size, nearest",
+  "storedSha256": "2ff60b170d1092ec6205a6b8422849e0d52289b691b231603716ef3084aea033"
+}

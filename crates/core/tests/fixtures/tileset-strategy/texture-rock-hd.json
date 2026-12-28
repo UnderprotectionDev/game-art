@@ -1,0 +1,18 @@
+{
+  "artType": "hd",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": null,
+  "guideSha256": null,
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. Make one square, full-frame, top-down game ground texture that fills the whole image edge to edge. Weathered grey mountain rock with moss in the cracks, seen from directly above. Even density and even light over the whole image, no vignette, no focal point, no large single features, no border, no text, no perspective. It must be able to repeat seamlessly on all four sides. Detailed hand-painted HD game art, not pixel art.",
+  "requestCount": 1,
+  "seconds": 60,
+  "slotStatus": "candidateTurnIncomplete",
+  "sourceSha256": "b2959abf15eb3c5b12a7df02a020fce6644718742a0bc943b97dea93571cbfcd",
+  "sourceSize": [1254, 1254],
+  "terminal": "interrupted",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "836 x 836 pixels from 209, 209",
+  "storedSha256": "f3cf898abb269cb8078ffcde53d2768aca09cfe90b3882c5aeb8d914c3f070ee"
+}

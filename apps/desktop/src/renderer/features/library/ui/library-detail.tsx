@@ -20,6 +20,7 @@ import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { useEscapeBack } from "../../../shared/escape-back";
 import type { ApprovalBlock } from "../../candidates/ui/approval-panel";
+import { aiEditReason } from "../../candidates/ui/approved-revision";
 import { sizeBlock } from "../../candidates/ui/candidate-size";
 import type { PngImportProps } from "../../candidates/ui/import-session";
 import { decodeCanvasPixels } from "../../editor/canvas/pick-color";
@@ -1186,6 +1187,7 @@ function RevisionActions({
   const active = item.entry.activeRevision === true;
   const ready = media.src !== undefined;
   const aiDisabled = !ready || actions.aiUnavailableReason !== undefined;
+  const editable = active && item.entry.tileset !== true;
   return (
     <>
       {media.pixel && active && (
@@ -1204,7 +1206,7 @@ function RevisionActions({
         <Button
           variant="secondary"
           size="compact"
-          disabled={aiDisabled}
+          disabled={aiDisabled || !editable}
           onClick={() => {
             actions.onAiEdit(revisionId);
           }}
@@ -1233,10 +1235,15 @@ function RevisionActions({
           Show in {fileManager}
         </Button>
       )}
+      {ready && active && !editable && (
+        <div className="library-ai-notice library-card-wide">
+          <p>{aiEditReason(item.entry)}</p>
+        </div>
+      )}
       {ready && actions.aiUnavailableReason !== undefined && (
         <div className="library-ai-notice library-card-wide">
           <p>
-            {active ? "AI Edit and references wait" : "References wait"} for
+            {editable ? "AI Edit and references wait" : "References wait"} for
             Codex. {actions.aiUnavailableReason}
           </p>
           <Button

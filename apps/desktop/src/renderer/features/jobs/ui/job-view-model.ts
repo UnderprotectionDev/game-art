@@ -14,6 +14,7 @@ export type Candidate = NonNullable<Attempt["candidate"]>;
 export interface JobOpenRequest {
   jobId: string;
   mode: "detail" | "review";
+  slotId?: string;
 }
 
 /** Presentation tone shared by slot thumbnails, tiles and history marks. */
@@ -94,6 +95,10 @@ export function slotNames(slots: Slot[]) {
 }
 
 export function jobTitle(job: GenerationJob) {
+  const { tileset } = job.request;
+  if (tileset !== undefined) {
+    return tileset.name;
+  }
   const clip = motionClipOptions(job.request.motion);
   if (clip !== undefined) {
     return clip.name;

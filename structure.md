@@ -106,8 +106,11 @@
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
 │   │   │   │   │   ├── tilesets/
+│   │   │   │   │   │   ├── assets/
+│   │   │   │   │   │   ├── canvas/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── components/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── forms/
 │   │   │   │   │   ├── ui-kits/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

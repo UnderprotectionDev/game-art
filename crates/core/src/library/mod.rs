@@ -170,6 +170,8 @@ pub(crate) struct GalleryRecord {
     pub approval: Option<GenerationRecordEntry>,
     pub lineage: ResultLineage,
     pub preparation_pending: bool,
+    /// Reviewed with the project's tilesets until it is approved.
+    pub tileset: bool,
     pub generation_prompt: Option<String>,
     pub published: Option<OffsetDateTime>,
 }
@@ -480,6 +482,8 @@ impl OpenGallery {
                 let result_id = candidate.result.result_id;
                 let summary = if let Some(revision) = revisions.get(&result_id) {
                     IndexedResult::Revision(Box::new(std::borrow::Cow::Borrowed(revision)))
+                } else if record.tileset {
+                    IndexedResult::Hidden
                 } else if !record.preparation_pending && !consumed.contains(&result_id) {
                     IndexedResult::Candidate(std::borrow::Cow::Borrowed(candidate))
                 } else if candidate.origin == CandidateOrigin::Import {

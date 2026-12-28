@@ -22,9 +22,10 @@ use crate::generation::ArtType;
 use image::{Rgba, RgbaImage, imageops};
 use tokio_util::sync::CancellationToken;
 
-/// A cell counts as drawn when each quarter shows at least this share of the
-/// ground the guide asked for.
-const DRAWN_PERCENT: u32 = 75;
+/// A cell counts as drawn when each quarter shows at least half of the ground the
+/// guide asked for. Less than that is a hole, more is a tile in the wrong shape,
+/// which the join check reports.
+const DRAWN_PERCENT: u32 = 50;
 /// A join may move the outline by at most a tenth of the tile, the clear margin
 /// the guide leaves.
 const LARGEST_OUTLINE_STEP: u32 = GUIDE_MARGIN;
@@ -34,6 +35,11 @@ const REFUSED: u64 = u64::MAX / 8;
 const BACKGROUND_TOLERANCE: u8 = 72;
 /// Art pixels next to the background that a generated edge mixes with it.
 const TINTED_RIM: u32 = 4;
+/// Farther in, up to this depth, only pixels that still lean towards the
+/// background colour count as tinted.
+const DEEPEST_TINT: u32 = 12;
+/// How far the background's strong channels must stand above its weak ones.
+const TINT_LEAN: u8 = 30;
 /// Largest difference between the sheet's shape and the ground's shape.
 const SHAPE_TOLERANCE_PERCENT: f64 = 5.0;
 
@@ -436,6 +442,13 @@ fn remove_background(
         let pixel: &Rgba<u8> = source.get_pixel(x, y);
         (0..3).all(|channel| pixel[channel].abs_diff(key[channel]) <= BACKGROUND_TOLERANCE)
     };
+    let leans_to_background = |x, y| {
+        let pixel: &Rgba<u8> = source.get_pixel(x, y);
+        let strong = (0..3).filter(|&c| key[c] > 170).map(|c| pixel[c]).min();
+        let weak = (0..3).filter(|&c| key[c] < 85).map(|c| pixel[c]).max();
+        matches!((strong, weak), (Some(strong), Some(weak))
+            if strong.saturating_sub(weak) > TINT_LEAN)
+    };
     // The frame around the ground belongs to the background too.
     seeds.extend(crate::editing::border(width, height));
     let mut air = vec![false; width as usize * height as usize];
@@ -476,7 +489,7 @@ fn remove_background(
     let mut rim = pixels_of(width, height)
         .filter(|&(x, y)| !air[at(x, y)] && neighbours(x, y).any(|(x, y)| air[at(x, y)]))
         .collect::<Vec<_>>();
-    for _ in 0..TINTED_RIM {
+    for depth in 1..=DEEPEST_TINT {
         for &(x, y) in &rim {
             tinted[at(x, y)] = true;
         }
@@ -484,13 +497,17 @@ fn remove_background(
             .iter()
             .flat_map(|&(x, y)| neighbours(x, y))
             .filter(|&(x, y)| !air[at(x, y)] && !tinted[at(x, y)])
+            .filter(|&(x, y)| depth < TINTED_RIM || leans_to_background(x, y))
             .collect();
         rim.sort_unstable();
         rim.dedup();
     }
     check(cancellation)?;
     let mut art = source.clone();
-    let mut behind = rim;
+    let mut behind = pixels_of(width, height)
+        .filter(|&(x, y)| !air[at(x, y)] && !tinted[at(x, y)])
+        .filter(|&(x, y)| neighbours(x, y).any(|(x, y)| tinted[at(x, y)]))
+        .collect::<Vec<_>>();
     while !behind.is_empty() {
         let mut next = Vec::new();
         for (x, y) in behind {

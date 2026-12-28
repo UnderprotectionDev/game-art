@@ -263,12 +263,12 @@ pub(super) fn drawn_pixel(source: &RgbaImage) -> Option<f64> {
             let mut last = None;
             for x in 2..image.width().saturating_sub(1) {
                 let here = step(x);
-                if here > EDGE && here >= step(x - 1) && here > step(x + 1) {
-                    if let Some(run) = last.replace(x).map(|last| (x - last) as usize)
-                        && (3..LONGEST).contains(&run)
-                    {
-                        runs[run] += 1;
-                    }
+                let is_edge = here > EDGE && here >= step(x - 1) && here > step(x + 1);
+                if is_edge
+                    && let Some(run) = last.replace(x).map(|last| (x - last) as usize)
+                    && (3..LONGEST).contains(&run)
+                {
+                    runs[run] += 1;
                 }
             }
         }

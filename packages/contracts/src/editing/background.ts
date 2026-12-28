@@ -16,6 +16,7 @@ const method = z.union([
       color: z.tuple([byte, byte, byte]),
       tolerance: byte,
       removePieces: z.boolean().optional(),
+      removeEnclosed: z.boolean().optional(),
     }),
   }),
 ]);
@@ -32,10 +33,33 @@ const alpha = z.strictObject({
   hasPartialAlpha: z.boolean(),
   hasVisiblePixels: z.boolean(),
 });
+const marks = z.array(
+  z.tuple([z.number().int().nonnegative(), z.number().int().positive()])
+);
+const backgroundInspectionInput = importedSourceInputSchema.extend({
+  chromaKeyColor: z.tuple([byte, byte, byte]).optional(),
+});
+export type BackgroundInspectionInput = z.infer<
+  typeof backgroundInspectionInput
+>;
 const inspection = alpha.extend({
+  edgeDistance: byte.optional(),
   backgroundPrepared: z.literal(true).optional(),
   threshold: byte.optional(),
+  hasPreservedPartialAlpha: z.literal(true).optional(),
   sampleColor: z.tuple([byte, byte, byte]).optional(),
+  suggestedTolerance: byte.optional(),
+  /** Background color an earlier cutout left visible. */
+  leftover: z
+    .strictObject({
+      color: z.tuple([byte, byte, byte]),
+      areas: z.number().int().nonnegative(),
+      rim: z.boolean(),
+      /** The outline, or the areas when there is none, as runs of the first
+       * row-major pixel index and a length. */
+      marks,
+    })
+    .optional(),
   exceedsProcessingLimit: z.literal(true).optional(),
 });
 const settings = z
@@ -78,6 +102,7 @@ export const backgroundErrors = {
   PROCESSING_LIMIT: {
     message: "The image exceeds the local processing budget.",
   },
+  NO_CHANGES: { message: "This cutoff changes no pixel." },
   WRITE_FAILED: {
     message:
       "Could not save the background result. Check storage and permissions.",
@@ -92,6 +117,7 @@ export const backgroundErrorSchema = z.enum([
   "BACKGROUND_ALREADY_PREPARED",
   "UNSUPPORTED_PROFILE",
   "PROCESSING_LIMIT",
+  "NO_CHANGES",
   "WRITE_FAILED",
 ]);
 const err = z.strictObject({ Err: backgroundErrorSchema });
@@ -112,11 +138,14 @@ const imageMetadata = resultMetadataSchema.pick({
   width: true,
   height: true,
 });
-const imagePreview = imageMetadata.extend({
+const alphaMetadata = imageMetadata.extend({
+  changedPixels: z.number().int().nonnegative(),
+});
+const imagePreview = alphaMetadata.extend({
   png: z.string().startsWith("data:image/png;base64,"),
 });
 export const backgroundImagePreviewMetadataResultSchema = z.union([
-  z.strictObject({ Ok: imageMetadata }),
+  z.strictObject({ Ok: alphaMetadata }),
   err,
 ]);
 export const backgroundImagePreviewResultSchema = z.union([
@@ -124,14 +153,20 @@ export const backgroundImagePreviewResultSchema = z.union([
   err,
 ]);
 const pieceCount = z.number().int().positive();
-const cutoutPreview = imagePreview.extend({
+const cutoutMetadata = imageMetadata.extend({
+  /** Background-colored areas the art closes off, removed or not. */
+  enclosedAreasCount: pieceCount.optional(),
+});
+const cutoutPreview = cutoutMetadata.extend({
+  png: imagePreview.shape.png,
+  enclosedMarks: marks.optional(),
   separatePieces: z
     .strictObject({ count: pieceCount, png: imagePreview.shape.png })
     .optional(),
 });
 export const backgroundCutoutPreviewMetadataResultSchema = z.union([
   z.strictObject({
-    Ok: imageMetadata.extend({ separatePiecesCount: pieceCount.optional() }),
+    Ok: cutoutMetadata.extend({ separatePiecesCount: pieceCount.optional() }),
   }),
   err,
 ]);
@@ -171,7 +206,7 @@ export type BackgroundResult = z.infer<typeof result>;
 export const backgroundContract = {
   inspectBackground: oc
     .errors(backgroundErrors)
-    .input(importedSourceInputSchema)
+    .input(backgroundInspectionInput)
     .output(inspection),
   applyBackground: oc
     .errors(backgroundErrors)

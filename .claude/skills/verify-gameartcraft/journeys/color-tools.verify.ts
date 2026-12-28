@@ -8,11 +8,12 @@ import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import { createPalette } from "../../../../apps/desktop/tests/art-direction-helpers";
 import { inSequence } from "../../../../apps/desktop/tests/jobs-ui-helpers";
 import examples from "../../../../packages/contracts/tests/fixtures/palette-remap.json" with { type: "json" };
-import { activate, launchApp, test } from "../harness";
+import { activate, importAtSourceSize, launchApp, test } from "../harness";
 import type { Session } from "../harness";
 
 const paletteFixture = resolve(
@@ -44,11 +45,13 @@ async function createProject(s: Session, name: string) {
   await activate(page.getByRole("button", { name: "Create Project" }));
 }
 
-async function importPng(s: Session, path: string) {
+async function importPng(s: Session, path: string, sourceSize = false) {
   const { page } = s;
   await s.pickPath(path);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
-  await activate(page.getByRole("button", { name: "Import and edit" }));
+  await (sourceSize
+    ? importAtSourceSize(page)
+    : activate(page.getByRole("button", { name: "Import and edit" })));
   await expect(editor(page)).toBeVisible();
 }
 
@@ -382,7 +385,8 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
       resolve(
         import.meta.dirname,
         "../../../../crates/core/tests/fixtures/background-transparency/real/potion/gradual-64.png"
-      )
+      ),
+      true
     );
     await approve(s, "Approve new Asset", "Painted Potion");
     await editor(page)
@@ -448,6 +452,10 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
       { steps: 8 }
     );
     await page.mouse.up();
+    await expect(variant.getByLabel("Area x")).toHaveValue("16");
+    await expect(y).toHaveValue("22");
+    await expect(variant.getByLabel("Area width")).toHaveValue("33");
+    await expect(height).toHaveValue("33");
     expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe(
       ""
     );
@@ -458,6 +466,29 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
       .first();
     await expect(save).toBeEnabled();
     await s.capture("painted-area-and-mapping-restored");
+    // The preview starts after a drag in After, so the whole drag counts.
+    await variant.getByRole("button", { name: "After", exact: true }).click();
+    const after = await canvas.boundingBox();
+    if (after === null) {
+      throw new Error("Missing preview canvas");
+    }
+    await page.mouse.move(
+      after.x + after.width * 0.1,
+      after.y + after.height * 0.35
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      after.x + after.width * 0.75,
+      after.y + after.height * 0.85,
+      { steps: 8 }
+    );
+    // A screenshot sends a mouse move to 0,0, so take it after the drag.
+    await page.mouse.up();
+    await expect(variant.getByLabel("Area x")).toHaveValue("6");
+    await expect(variant.getByLabel("Area width")).toHaveValue("43");
+    await expect(height).toHaveValue("33");
+    await expect(save).toBeEnabled();
+    await s.capture("painted-area-drawn-in-after");
     await activate(save);
     await expect(active(page).getByLabel("Lineage")).toContainText(
       "Color variant · saved"
@@ -476,76 +507,57 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
 });
 
 test("Potion 16 remap reports zero changes and creates no Candidate", async () => {
-  const png = process.env.GAC_VERIFY_POTION_SOURCE;
-  test.skip(
-    png === undefined,
-    "Set GAC_VERIFY_POTION_SOURCE to the archived Potion 16 Source"
-  );
   const s = await launchApp();
+  const potion16 = [
+    "#2E1027",
+    "#64112E",
+    "#A60C2D",
+    "#D8153D",
+    "#F84754",
+    "#FF956F",
+    "#FFE4B0",
+    "#87502E",
+    "#BF8347",
+    "#FBD8CB",
+    "#B580A0",
+    "#824C70",
+    "#123D82",
+    "#2569C2",
+    "#5DBDFF",
+    "#EEE4F2",
+  ];
   try {
     const { page } = s;
     await createProject(s, "Potion remap with no changes");
     await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
-    await createPalette(page, "Potion 16", [
-      "#2E1027",
-      "#64112E",
-      "#A60C2D",
-      "#D8153D",
-      "#F84754",
-      "#FF956F",
-      "#FFE4B0",
-      "#87502E",
-      "#BF8347",
-      "#FBD8CB",
-      "#B580A0",
-      "#824C70",
-      "#123D82",
-      "#2569C2",
-      "#5DBDFF",
-      "#EEE4F2",
-    ]);
+    await createPalette(page, "Potion 16", potion16);
     await page.getByRole("tab", { name: "Library", exact: true }).click();
-    await importPng(s, png ?? "");
+    const png = test.info().outputPath("potion-16.png");
+    const sprite = new PNG({ width: 16, height: 16 });
+    for (let index = 0; index < 256; index += 1) {
+      const [r = 0, g = 0, b = 0] = Buffer.from(
+        (potion16[index % 16] ?? "").slice(1),
+        "hex"
+      );
+      sprite.data.set([r, g, b, 255], index * 4);
+    }
+    writeFileSync(png, PNG.sync.write(sprite));
+    await importPng(s, png);
     const assets = resolve(s.projectFolder, "assets");
     const before = readdirSync(assets);
     await tool(page, "Palette").click();
     const palette = active(page);
-    await palette.getByRole("button", { name: "Preview remap" }).click();
-    await expect(
-      palette.getByRole("img", { name: "Remapped to Potion 16" })
-    ).toBeVisible();
-    await expect(palette.getByLabel("Color change")).toContainText(
-      /Affected pixels\s*0/u
-    );
-    const apply = palette.getByRole("button", {
-      name: "Apply remap",
-      exact: true,
-    });
-    const save = palette.getByRole("button", {
-      name: "Save remap Candidate",
-      exact: true,
-    });
-    await s.capture("zero-pixel-potion-remap");
-    await expect(palette.getByText(/No colors change/u).first()).toBeVisible();
-    await expect(apply).toBeDisabled();
-    await expect(save).toBeDisabled();
-    expect(readdirSync(assets)).toEqual(before);
-    await activate(palette.getByRole("button", { name: "Reset", exact: true }));
+    // Nothing is outside the palette, so there is nothing to remap.
+    await expect(palette.getByText("Palette match")).toBeVisible();
     await expect(
       palette.getByRole("button", { name: "Preview remap" })
-    ).toBeEnabled();
+    ).toBeDisabled();
+    await s.capture("potion-already-matches");
     expect(readdirSync(assets)).toEqual(before);
     s.note(
-      "The real Potion 16 Source matched the palette. No new results were written."
+      "A sprite in the palette's own colors offers no remap and writes nothing."
     );
   } finally {
-    const discard = active(s.page).getByRole("button", {
-      name: "Discard draft",
-      exact: true,
-    });
-    if (await discard.isVisible()) {
-      await discard.click({ timeout: 2000 });
-    }
     await s.close();
   }
 });

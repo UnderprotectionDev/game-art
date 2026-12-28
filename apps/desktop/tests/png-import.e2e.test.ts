@@ -256,8 +256,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     await expect(
       page.getByRole("img", { name: "Selected PNG preview" })
     ).toBeVisible();
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("16");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("16");
     // Copy failure is distinct from invalid PNG and retry uses the same preview.
     writeFileSync(resolve(folder, "assets"), "keep existing file");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
@@ -282,9 +283,23 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     ).toHaveAttribute("aria-pressed", "true");
     await expect(inspector.getByLabel("Target width")).toHaveValue("32");
     await expect(inspector.getByLabel("Target height")).toHaveValue("16");
+    await editor.getByRole("button", { name: /^Keep C-/u }).press("Enter");
+    // Grid already shows the image at that size, so Keep offers it first.
+    const keepChoice = page.getByRole("dialog", {
+      name: "This preview isn’t applied yet",
+    });
     await expect(
-      editor.getByRole("button", { name: /^Keep C-/u })
-    ).toBeDisabled();
+      keepChoice.getByRole("button", { name: "Apply and keep" })
+    ).toBeVisible();
+    await keepChoice
+      .getByRole("button", { name: /^Keep C-.* without it$/u })
+      .press("Enter");
+    const approval = page.getByRole("dialog", { name: "Approve new Asset" });
+    await expect(keepChoice).toBeHidden();
+    await expect(approval.getByText("Prepare at 32×16 first")).toBeVisible();
+    await expect(approval.getByLabel("Asset name")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(approval).toBeHidden();
     // The Library inspector keeps the pending Candidate's Source details.
     await editor
       .getByRole("navigation", { name: "Editor location" })
@@ -294,9 +309,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     const selection = page.getByRole("complementary", {
       name: "Selected result",
     });
-    await expect(selection.getByText("Approval pending")).toBeVisible();
+    await expect(selection.getByText("Needs a size")).toBeVisible();
     await expect(
-      selection.getByRole("definition").filter({ hasText: /^2 × 2 px/u })
+      selection.getByRole("definition").filter({ hasText: /^2 × 2 · alpha$/u })
     ).toBeVisible();
     await expect(
       selection.getByRole("definition").filter({ hasText: /^Preserved$/u })
@@ -334,10 +349,10 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     const recordPath = resolve(folder, "assets", id, "source.generation.json");
     const bytes = readFileSync(recordPath);
     expect(readFileSync(sourcePath)).toEqual(original);
-    const shortId = `C-${id.slice(0, 4).toUpperCase()}`;
-    // The session shows the import's file name; a reopen shows its Source.
+    // The import keeps its file name through a reopen.
     const title = selection.getByRole("heading", {
-      name: new RegExp(` · ${shortId}$`, "u"),
+      name: "fern",
+      exact: true,
     });
     await expect(title).toBeVisible();
 
@@ -361,7 +376,10 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     }, folder);
     await page.getByRole("button", { name: "Open Project" }).press("Enter");
     await expect(page.getByTitle(/1 saved result recovered/u)).toBeVisible();
-    await expect(selection.getByText("Approval pending")).toBeVisible();
+    await expect(selection.getByText("Needs a size")).toBeVisible();
+    await expect(
+      selection.getByRole("button", { name: "Prepare at 32×16" })
+    ).toBeEnabled();
     await expect(title).toBeVisible();
     await expect(preview).toBeVisible();
     await expect.poll(previewPixels).toEqual(importExamples.preview.rgba);
@@ -370,7 +388,7 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
     // Candidate card keeps a checker inset around the image).
     // Explicit zoom remains true scale; all labels remain readable at desktop widths.
     const tile = page.getByRole("button", {
-      name: `Imported PNG ${id.slice(0, 8)}`,
+      name: /^fern/u,
     });
     const thumbnail = tile.locator("img");
     const well = tile.locator(".library-tile-image");
@@ -440,10 +458,9 @@ test("native-selected PNG stays a pending candidate offline after moving the ext
       window.setSize(1440, 900);
     });
     // Candidates always show as cards: the List layout applies to Assets.
-    const layout = page.getByRole("group", { name: "Library layout" });
     await expect(
-      layout.getByRole("button", { name: "List", exact: true })
-    ).toBeDisabled();
+      page.getByRole("group", { name: "Library layout" })
+    ).toHaveCount(0);
     await activate(
       libraryZoom.getByRole("button", { name: "Fit", exact: true })
     );

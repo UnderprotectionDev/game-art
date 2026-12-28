@@ -35,6 +35,9 @@ import type {
   ApplyIntegerScaleInput,
   ApplyIntegerScaleResult,
   IntegerScaleListResult,
+  RemoveIntegerScaleInput,
+  ScaleRemovalPreviewResult,
+  ScaleRemovalResult,
   ApplyPixelGridResult,
   GridPreviewResult,
   PixelGridInspectionResult,
@@ -68,8 +71,13 @@ import type {
   CancelJobInput,
   ProjectAssetsInput,
   ImportedSourceInput,
+  BackgroundInspectionInput,
   ImportResult,
   ConfirmImportInput,
+  DiscardCandidatesInput,
+  DiscardResult,
+  RestoreDiscardedInput,
+  RestoreResult,
   ImportInspectionResult,
   InspectPngResult,
   DeliverToGodotInput,
@@ -187,6 +195,10 @@ export function createRouter(
     ) => Promise<ImportInspectionResult>;
     discardImport: (input: ProjectAssetsInput) => null;
     importPng: (input: ConfirmImportInput) => Promise<ImportResult>;
+    discardCandidates: (
+      input: DiscardCandidatesInput
+    ) => Promise<DiscardResult>;
+    restoreDiscarded: (input: RestoreDiscardedInput) => Promise<RestoreResult>;
     listImports: (
       input: ProjectAssetsInput
     ) => Promise<ImportedCandidatesResult>;
@@ -222,7 +234,7 @@ export function createRouter(
     ) => Promise<ColorVariantListResult>;
     colorVariantPreview: (input: ImportedSourceInput) => Promise<string | null>;
     inspectBackground: (
-      input: ImportedSourceInput
+      input: BackgroundInspectionInput
     ) => Promise<BackgroundInspectionResult>;
     applyBackground: (
       input: ApplyBackgroundWriteInput
@@ -261,6 +273,12 @@ export function createRouter(
     listIntegerScaleResults: (
       input: ImportedSourceInput
     ) => Promise<IntegerScaleListResult>;
+    previewScaleRemoval: (
+      input: ImportedSourceInput
+    ) => Promise<ScaleRemovalPreviewResult>;
+    removeIntegerScale: (
+      input: RemoveIntegerScaleInput
+    ) => Promise<ScaleRemovalResult>;
     integerScalePreview: (input: ImportedSourceInput) => Promise<string | null>;
     pixelGridPreview: (input: ImportedSourceInput) => Promise<string | null>;
     applyPaletteLock: (
@@ -691,6 +709,24 @@ export function createRouter(
           return result.Ok;
         }
       ),
+      previewScaleRemoval: os.editing.previewScaleRemoval.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewScaleRemoval(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      removeIntegerScale: os.editing.removeIntegerScale.handler(
+        async ({ input, errors }) => {
+          const result = await editing.removeIntegerScale(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       integerScalePreview: os.editing.integerScalePreview.handler(
         async ({ input, errors }) => {
           const preview = await editing.integerScalePreview(input);
@@ -983,6 +1019,24 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      discardCandidates: os.assets.discardCandidates.handler(
+        async ({ input, errors }) => {
+          const result = await assets.discardCandidates(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      restoreDiscarded: os.assets.restoreDiscarded.handler(
+        async ({ input, errors }) => {
+          const result = await assets.restoreDiscarded(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       listImports: os.assets.listImports.handler(async ({ input, errors }) => {
         const result = await assets.listImports(input);
         if ("Err" in result) {

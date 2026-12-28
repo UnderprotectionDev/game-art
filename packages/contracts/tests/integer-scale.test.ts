@@ -4,6 +4,7 @@ import {
   applyIntegerScaleInputSchema,
   integerScaleResultSchema,
   integerScaleListResultSchema,
+  scaleRemovalPreviewResultSchema,
 } from "../src";
 import examples from "./fixtures/integer-scale.json";
 
@@ -39,6 +40,27 @@ describe("local integer scale contract", () => {
           ...examples.result,
           candidate: { ...examples.result.candidate, width: 63 },
         },
+      }).success
+    ).toBeFalsy();
+  });
+});
+
+describe("scale removal preview", () => {
+  it("accepts mixed sprite pixels and rejects counts larger than the result", () => {
+    const preview = {
+      ...examples.result.settings.inputSize,
+      png: "data:image/png;base64,",
+      sha256: examples.result.candidate.sha256,
+      mixedPixels: 3,
+    };
+    expect(
+      scaleRemovalPreviewResultSchema.parse({ Ok: preview })
+    ).toStrictEqual({
+      Ok: preview,
+    });
+    expect(
+      scaleRemovalPreviewResultSchema.safeParse({
+        Ok: { ...preview, mixedPixels: preview.width * preview.height + 1 },
       }).success
     ).toBeFalsy();
   });

@@ -49,7 +49,7 @@ async function saveGrid(page: Page, size: string) {
   await activate(inspector(page).getByRole("button", { name: /^Apply /u }));
   await expect(
     page.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
-  ).toContainText(`grid ${size}×${size} · saved`);
+  ).toContainText(new RegExp(`Grid ${size}×${size} (?:· .*)?· saved`, "u"));
 }
 
 test("approves a new Asset and adds a correction Revision while preserving the Source and first Revision", async () => {
@@ -72,8 +72,9 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     await page.getByRole("tab", { name: "Library", exact: true }).click();
     await s.pickPath(fixture);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-    await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+    await page.getByRole("button", { name: "Custom" }).press("Enter");
+    await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+    await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(editor).toBeVisible();
@@ -107,6 +108,7 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       name: "Candidate to approve",
     });
     await expect(candidatePreview).toBeVisible();
+    const previewPng = await candidatePreview.getAttribute("src");
     await s.capture("approval-from-before");
     await activate(
       initial.getByRole("button", { name: "Cancel", exact: true })
@@ -119,8 +121,17 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       editor.getByRole("status", { name: "Editor status" })
     ).toContainText("Preview · not applied");
     await activate(approve);
-    await expect(candidatePreview).toBeVisible();
-    const previewPng = await candidatePreview.getAttribute("src");
+    await s.capture("unapplied-grid-keep-choice");
+    await activate(
+      page.getByRole("button", { name: /^Keep C-.* without it$/u })
+    );
+    // The canvas shows the saved image, so the panel does not repeat it.
+    await expect(
+      editor.locator(".editor-tool-mount:not([hidden])").getByRole("region", {
+        name: "After image",
+      })
+    ).toContainText("32×32");
+    await expect(candidatePreview).toHaveCount(0);
     await initial.getByLabel("Asset name").fill("Amber knight");
     await s.capture("new-asset-approval");
     await activate(initial.getByRole("button", { name: "Approve new Asset" }));
@@ -161,6 +172,10 @@ test("approves a new Asset and adds a correction Revision while preserving the S
       .getByRole("navigation", { name: "Editor location" })
       .getByRole("button", { name: "Library", exact: true })
       .click();
+    // Keep already chose the image without the 64 × 64 preview.
+    await expect(
+      page.getByRole("alertdialog", { name: "Leave without applying?" })
+    ).toHaveCount(0);
     await page.getByRole("button", { name: /^All assets/u }).click();
     const asset = page.getByRole("button", {
       name: "Amber knight",
@@ -176,7 +191,7 @@ test("approves a new Asset and adds a correction Revision while preserving the S
     await activate(active.getByRole("button", { name: "Edit locally" }));
     await expect(
       editor.getByRole("status", { name: "Editor status" })
-    ).toContainText("Viewing approved Revision R1");
+    ).toContainText(/R1 · file missing or damaged/u);
     const unavailable = editor.getByRole("alert").filter({
       hasText: "Couldn’t read R1",
     });

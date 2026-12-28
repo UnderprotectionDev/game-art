@@ -144,8 +144,9 @@ test("a damaged job journal closes only generation until the user sets it aside"
       copyFileSync(sword, source);
       await s.pickPath(source);
       await activate(page.getByRole("button", { name: "Import PNG" }).first());
-      await page.getByRole("spinbutton", { name: "Target width" }).fill("32");
-      await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+      await page.getByRole("button", { name: "Custom" }).press("Enter");
+      await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+      await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
       await activate(page.getByRole("button", { name: "Import and edit" }));
       await expect(editor(page)).toBeVisible();
       await inspector(page)
@@ -156,7 +157,7 @@ test("a damaged job journal closes only generation until the user sets it aside"
       );
       await expect(
         page.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
-      ).toContainText("grid 32×32 · saved");
+      ).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
       await approve(
         s,
         editor(page).getByRole("button", { name: /^Keep C-/u }),

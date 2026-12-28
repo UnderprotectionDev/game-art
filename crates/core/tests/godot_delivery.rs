@@ -98,6 +98,8 @@ impl Session {
             &self.projects,
             ApplyPixelGridInput {
                 sampling: None,
+                colors: None,
+                trim: false,
                 guide_revision_id: None,
                 project_id,
                 result_id: previous.revision.result_id,

@@ -28,7 +28,9 @@ const editor = (page: Page) =>
 const active = (page: Page) =>
   editor(page).locator(".editor-tool-mount:not([hidden])");
 const leave = (page: Page) =>
-  page.getByRole("alertdialog", { name: "Leave without saving?" });
+  page.getByRole("alertdialog", {
+    name: /^(?:Leave without saving|Save before switching tools)\?$/u,
+  });
 
 async function tool(page: Page, name: string) {
   await active(page)
@@ -164,9 +166,9 @@ test("pixel tools keep their settings when another tool saves and reset only wha
     await expect(active(page).getByText(/Manual grid reset/u)).toBeHidden();
     await session.capture("settings-kept-after-eraser");
 
-    await active(page).getByRole("button", { name: "Apply 4.0" }).click();
+    await active(page).getByRole("button", { name: "Apply grid" }).click();
     await expect(active(page).getByLabel("Lineage")).toContainText(
-      "grid 16×16 · saved"
+      /Grid 16×16 (?:· .*)?· saved/u
     );
     await tool(page, "Scale");
     await active(page).getByRole("button", { name: "Increase factor" }).click();
@@ -183,12 +185,12 @@ test("pixel tools keep their settings when another tool saves and reset only wha
     await session.capture("scale-kept-after-eraser");
     await tool(page, "Grid");
     await expect(target).toHaveAttribute("aria-pressed", "true");
-    // The 16 px sprite's detected pitch also happens to be four.
+    // A 16 px sprite holds no smaller sprite, so no pitch is detected.
     await expect(active(page).getByText(/Manual grid reset/u)).toBeVisible();
     await expect(
       active(page).getByText("detected", { exact: true })
-    ).toBeVisible();
-    await expect(pitch).toHaveValue("4.0");
+    ).toBeHidden();
+    await expect(pitch).toHaveValue("");
     await session.capture("manual-grid-reset");
 
     await tool(page, "Palette");
@@ -208,11 +210,21 @@ test("pixel tools keep their settings when another tool saves and reset only wha
     await expect(color).not.toHaveValue("0CC82A");
     await session.capture("cutout-color-reset");
 
-    // Changed settings are not a draft: leaving does not ask.
-    await editor(page)
+    // Changed, unapplied settings are named before they are lost.
+    const back = editor(page)
       .getByRole("navigation", { name: "Editor location" })
-      .getByRole("button", { name: "Library" })
-      .click();
+      .getByRole("button", { name: "Library" });
+    await back.click();
+    const unapplied = page.getByRole("alertdialog", {
+      name: "Leave without applying?",
+    });
+    await expect(unapplied).toContainText("Scale");
+    await session.capture("leave-unapplied");
+    await unapplied.getByRole("button", { name: "Keep editing" }).click();
+    await expect(unapplied).toBeHidden();
+    await expect(editor(page)).toBeVisible();
+    await back.click();
+    await unapplied.getByRole("button", { name: "Discard settings" }).click();
     await expect(editor(page)).toBeHidden();
     await expect(leave(page)).toBeHidden();
   } finally {
@@ -220,14 +232,13 @@ test("pixel tools keep their settings when another tool saves and reset only wha
   }
 });
 
-test("Alpha keeps its cutoff when an eraser draft is discarded and reports when a saved image has no threshold input", async () => {
+test("Alpha keeps its cutoff when an eraser draft is discarded and when the eraser saves", async () => {
   const session = await launchApp();
   try {
     const { page } = session;
     await createProject(session);
     await importAndEdit(session, writeSprite(session, [80, 90, 100, 0]));
     await tool(page, "Alpha");
-    await active(page).getByRole("button", { name: "Set threshold" }).click();
     const cutoff = active(page).getByRole("textbox", {
       name: "Alpha cutoff (0–255)",
     });
@@ -237,6 +248,7 @@ test("Alpha keeps its cutoff when an eraser draft is discarded and reports when 
       .getByRole("toolbar", { name: "Editor tools" })
       .getByRole("button", { name: "Inspect", exact: true })
       .click();
+    await expect(leave(page)).toContainText("Save before switching tools?");
     await leave(page).getByRole("button", { name: "Discard draft" }).click();
     await tool(page, "Alpha");
     await expect(cutoff).toHaveValue("90");
@@ -247,9 +259,12 @@ test("Alpha keeps its cutoff when an eraser draft is discarded and reports when 
 
     await eraseAndSave(page, 0.5, 0.5);
     await tool(page, "Alpha");
+    await expect(cutoff).toHaveValue("90");
     await expect(
-      active(page).getByText("Threshold unavailable", { exact: true })
-    ).toBeVisible();
+      active(page).getByRole("button", { name: "Apply 90" })
+    ).toBeEnabled();
+    // Quitting would ask about the changed cutoff.
+    await cutoff.fill("128");
   } finally {
     await session.close();
   }

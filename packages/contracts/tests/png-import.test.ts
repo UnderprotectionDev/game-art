@@ -49,6 +49,59 @@ describe("Single PNG import contracts", () => {
     expect(procedure.errorMap).toHaveProperty(error);
   });
 
+  it("carries an optional sprite size and names an existing import", () => {
+    const input = {
+      ...examples.input,
+      selectionId: "0b63c099-1541-43cf-b9f2-340c8d281b4c",
+      artType: "pixelArt",
+      targetSize: { width: 64, height: 48 },
+    };
+    expect(confirmImportInputSchema.parse(input)).toStrictEqual(input);
+    for (const width of [0, 129, 1.5]) {
+      expect(
+        confirmImportInputSchema.safeParse({
+          ...input,
+          targetSize: { width, height: 64 },
+        }).success
+      ).toBeFalsy();
+    }
+    const inspection = {
+      selectionId: input.selectionId,
+      width: 2,
+      height: 2,
+      byteLength: 80,
+      pixelArtEligible: true,
+      sha256: examples.candidate.sha256,
+      file: "/tmp/fern.png",
+      preview: examples.preview.dataUrl,
+      existing: { result: examples.candidate, fileName: "fern.png" },
+    };
+    expect(importInspectionSchema.parse(inspection)).toStrictEqual(inspection);
+    const detected = { ...inspection, spriteSize: { width: 32, height: 16 } };
+    expect(importInspectionSchema.parse(detected)).toStrictEqual(detected);
+    for (const width of [0, 129, 1.5]) {
+      expect(
+        importInspectionSchema.safeParse({
+          ...detected,
+          spriteSize: { width, height: 16 },
+        }).success
+      ).toBeFalsy();
+    }
+  });
+
+  it("reports size limits and empty artwork separately from invalid PNGs", () => {
+    for (const route of [
+      contract.assets.inspectImport,
+      contract.assets.importPng,
+    ]) {
+      const { errorMap } = route["~orpc"];
+      expect(errorMap.PNG_TOO_LARGE.message).toContain("128 MiB");
+      expect(errorMap.PNG_NO_VISIBLE_PIXELS.message).toBe(
+        "This PNG has no visible pixels."
+      );
+    }
+  });
+
   it("requires the inspected selection identity rather than a renderer-supplied path or hash", () => {
     const selectionId = "0b63c099-1541-43cf-b9f2-340c8d281b4c";
     const input = { ...examples.input, selectionId };
@@ -66,6 +119,7 @@ describe("Single PNG import contracts", () => {
         width: 2,
         height: 2,
         byteLength: examples.preview.pngBytes.length,
+        pixelArtEligible: true,
         sha256: examples.candidate.sha256,
         file: "/tmp/fern.png",
         preview: examples.preview.dataUrl,

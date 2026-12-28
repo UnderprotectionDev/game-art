@@ -1,27 +1,35 @@
-import type { Candidate, Gallery } from "@gameartcraft/contracts";
+import type { Candidate, GalleryCandidate } from "@gameartcraft/contracts";
 import { createStore } from "@tanstack/store";
 import { useState } from "react";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 
+/** The newest work made from an import: an unapproved result or an Asset. */
+export type ImportWork =
+  | { kind: "result"; saved: GalleryCandidate; name: string }
+  | { kind: "asset"; entry: RevisionEntry; name: string };
+
+export interface CandidateItem {
+  kind: "import" | "saved";
+  saved: GalleryCandidate;
+  candidate: Candidate;
+  name: string;
+  /** Folded steps this result was made from, newest first. */
+  earlier: CandidateItem[];
+  /** Still waiting for approval. An approval takes it off this list. */
+  waiting: boolean;
+  /** Reviewed and not wanted; listed in its own view until brought back. */
+  aside: boolean;
+  /** Another waiting result was made from this one. */
+  continued: boolean;
+  /** Imports only: the newest Asset made from it, and how many others. */
+  usedIn?: { name: string; others: number };
+  /** Imports only: what opening it again should lead to. */
+  work?: ImportWork;
+}
+
 export type LibraryItem =
-  | {
-      kind: "import";
-      candidate: Candidate;
-      name: string;
-      reviewable?: boolean;
-      aside?: boolean;
-      approved?: boolean;
-    }
-  | {
-      kind: "saved";
-      saved: Gallery["candidates"][number];
-      candidate: Candidate;
-      name: string;
-      /** Not approved, so it can be set aside or brought back. */
-      reviewable?: boolean;
-      aside?: boolean;
-    }
+  | CandidateItem
   | {
       kind: "revision";
       entry: RevisionEntry;
@@ -30,6 +38,12 @@ export type LibraryItem =
       tags?: string[] | null;
       ordinal?: number;
     };
+
+/** Which Import PNG button opened the import screen. */
+export type ImportTrigger = "toolbar" | "empty";
+
+/** The control that takes focus when the Library is shown again. */
+export type ReturnFocus = ImportTrigger | "selection";
 
 export interface LibraryShelfKey {
   groupId: string;
@@ -43,6 +57,9 @@ export interface LibraryState {
   selectedId?: string;
   detail?: { resultId: string; tab?: "record" };
   pinned?: LibraryItem;
+  /** The result the editor last showed. It keeps its own card even when a
+   * newer, undone step was made from it. */
+  shownId?: string;
   filter?: string;
   search: string;
   tag?: string;
@@ -94,11 +111,11 @@ export function createLibraryStore() {
 
 export type LibraryStore = ReturnType<typeof createLibraryStore>;
 
-function focusSelectedCard(library: LibraryStore) {
-  const { selectedId } = library.state;
+/** Focuses a gallery card once its view has rendered. */
+export function focusCard(resultId: string | undefined) {
   requestAnimationFrame(() => {
     const row = document.querySelector<HTMLButtonElement>(
-      `#library-result-${selectedId ?? ""}`
+      `#library-result-${resultId ?? ""}`
     );
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -107,18 +124,20 @@ function focusSelectedCard(library: LibraryStore) {
 
 /** Returns from a detail to the gallery, keeping filters and the selected card. */
 export function closeLibraryDetail(library: LibraryStore) {
+  const { selectedId } = library.state;
   library.setState((state) => ({ ...state, detail: undefined }));
-  focusSelectedCard(library);
+  focusCard(selectedId);
 }
 
 /** Leaves a detail, editor or export page for the gallery it was opened from. */
 export function showGallery(library: LibraryStore) {
+  const { selectedId } = library.state;
   library.setState((state) => ({
     ...state,
     detail: undefined,
     browseVersion: state.browseVersion + 1,
   }));
-  focusSelectedCard(library);
+  focusCard(selectedId);
 }
 
 export function useProjectLibraryStore(projectId: string | undefined) {

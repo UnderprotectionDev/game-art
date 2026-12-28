@@ -128,7 +128,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
       revision.getByRole("button", { name: "AI edit…", exact: true })
     );
     const source = page.getByRole("region", { name: "Source Revision" });
-    await expect(source.getByText(revisionId, { exact: true })).toBeVisible();
+    await expect(source.getByTitle(revisionId)).toBeVisible();
     await expect(
       source.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveAttribute(
@@ -194,7 +194,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     await s.capture("same-candidate-in-library");
     await activate(
       inspector.getByRole("button", {
-        name: "Prepare target size",
+        name: "Prepare at 32×32",
       })
     );
     await expect(workspace).toHaveAttribute("data-result-id", candidate);

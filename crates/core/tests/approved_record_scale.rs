@@ -55,6 +55,8 @@ fn grid(projects: &Projects, project_id: Uuid, result_id: Uuid) -> assets::Candi
         ApplyPixelGridInput {
             sampling: None,
             guide_revision_id: None,
+            colors: None,
+            trim: false,
             project_id,
             result_id,
             target_size: TargetSize {

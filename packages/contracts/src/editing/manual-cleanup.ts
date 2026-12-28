@@ -53,13 +53,18 @@ const metadata = z.strictObject({
 const preview = metadata.extend({
   png: z.string().startsWith("data:image/png;base64,"),
 });
+/** Eraser and Palette remap edit pixel art at its target size. */
+export const preparationRequired = {
+  message: "This image still needs its target size. Set it in Grid first.",
+};
 export const cleanupErrors = {
   ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
   ARTIFACT_UNAVAILABLE: {
     message:
-      "The saved input is unavailable or requires target-size preparation.",
+      "The saved image is missing or damaged. Put its file back, then try again.",
   },
+  PREPARATION_REQUIRED: preparationRequired,
   INVALID_STROKE: {
     message: "A stroke is empty, has an invalid size or is outside the image.",
   },
@@ -74,6 +79,7 @@ export const cleanupErrorSchema = z.enum([
   "ACTION_CONFLICT",
   "PROJECT_REQUIRED",
   "ARTIFACT_UNAVAILABLE",
+  "PREPARATION_REQUIRED",
   "INVALID_STROKE",
   "NOTHING_TO_UNDO",
   "PROCESSING_LIMIT",

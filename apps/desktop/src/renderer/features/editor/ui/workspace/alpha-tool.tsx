@@ -1,6 +1,5 @@
 import type { BackgroundInspection, Candidate } from "@gameartcraft/contracts";
 import { Slider } from "@gameartcraft/ui/components/slider";
-import { ORPCError } from "@orpc/client";
 import {
   keepPreviousData,
   skipToken,
@@ -9,21 +8,23 @@ import {
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { clearedBelow } from "../../canvas/pixel-stats";
-import type { AlphaStats, PixelStats } from "../../canvas/pixel-stats";
+import { alphaChanges, edgePixel } from "../../canvas/pixel-stats";
+import type { AlphaStats } from "../../canvas/pixel-stats";
 import { selectTool } from "../../store/editor-store";
 import {
   backgroundErrorMessage,
   TOO_LARGE_DETAIL,
   TOO_LARGE_TITLE,
 } from "./background-errors";
+import { useReportUnapplied } from "./draft-guard";
 import {
+  didSave,
   useEditorSave,
   useEditorCurrent,
   usePixelStats,
   useResultImage,
 } from "./editor-current";
-import { dims, shortId, useEditorEnv } from "./editor-env";
+import { dims, useEditorEnv, useResultLabel } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus } from "./editor-frame";
 import {
@@ -36,10 +37,12 @@ import {
   Notice,
   WellField,
 } from "./inspector-kit";
+import type { Tone } from "./inspector-kit";
 import { useToolSettings } from "./tool-settings";
 import { useSettledPreviewInput } from "./use-settled-preview-input";
 
-const UNAVAILABLE = "Alpha threshold preview unavailable.";
+const UNAVAILABLE = "Could not preview this cutoff. Try again.";
+const READ_FAILED = "Could not read this image’s transparency.";
 const DEFAULT_THRESHOLD = 128;
 
 interface ThresholdPreview {
@@ -53,20 +56,6 @@ function parseThreshold(value: string) {
   return Number.isInteger(number) && number >= 0 && number <= 255
     ? number
     : null;
-}
-
-/** Errors that mean "this result has no threshold input", not a failure. */
-function thresholdNotice(error: unknown) {
-  if (!(error instanceof ORPCError)) {
-    return null;
-  }
-  if (error.code === "ARTIFACT_UNAVAILABLE") {
-    return "No verified pre-threshold PNG for this result.";
-  }
-  if (error.code === "UNSUPPORTED_PROFILE") {
-    return "Gradated alpha preserved — binary threshold unavailable.";
-  }
-  return null;
 }
 
 function resultPane(
@@ -97,244 +86,185 @@ function resultPane(
   };
 }
 
-function useInputLabel(input: Candidate) {
-  const env = useEditorEnv();
-  return input.resultId === env.input.resultId
-    ? env.identity.inputLabel
-    : shortId("C", input.resultId);
-}
-
 function px(count: number | undefined) {
   return count === undefined ? "—" : `${count.toLocaleString("en-US")} px`;
 }
 
-function DecodeFacts({
-  alpha,
-  stats,
-}: {
-  alpha: BackgroundInspection;
-  stats: AlphaStats | undefined;
-}) {
+function DecodeFacts({ stats }: { stats: AlphaStats | undefined }) {
   return (
     <Facts
       label="Decoded alpha"
       rows={[
-        ["Format", alpha.hasTransparency ? "RGBA" : "RGBA · opaque"],
-        ["Opaque", px(stats?.opaque)],
+        ["Solid", px(stats && stats.opaque + stats.nearlySolid)],
+        ["Soft edges", px(stats?.soft)],
         [
-          "Partial alpha",
-          px(stats?.partial),
-          alpha.hasPartialAlpha ? "warning" : undefined,
-        ],
-        [
-          "Transparent",
-          px(stats?.transparent),
-          alpha.hasVisiblePixels ? undefined : "danger",
+          "Clear",
+          px(
+            stats &&
+              stats.transparent + stats.partial - stats.soft - stats.nearlySolid
+          ),
         ],
       ]}
     />
   );
 }
 
-function nativeStatus(
-  alpha: BackgroundInspection,
-  error: unknown
-): StageStatus {
-  if (error !== null) {
-    return {
-      tone: "danger",
-      title: "Native alpha not saved",
-      detail: backgroundErrorMessage(error, UNAVAILABLE),
-    };
-  }
-  if (!alpha.hasTransparency) {
-    return {
-      tone: "warning",
-      title: "Opaque image · no alpha",
-      detail: "Remove the background first",
-    };
-  }
-  return {
-    tone: alpha.hasPartialAlpha ? "warning" : "success",
-    title: "Native alpha · preserved input",
-    detail: alpha.hasPartialAlpha
-      ? "Partial alpha retained · no threshold yet"
-      : "Binary transparency · no threshold needed",
-  };
+interface AlphaCopy {
+  tone: Tone;
+  title: string;
+  detail: string;
 }
 
-function AlphaInputNotice({
-  opacity,
-  prepared,
-  hd,
-}: {
-  opacity: "native" | "local" | "opaque";
-  prepared: boolean;
-  hd: boolean;
-}) {
-  if (opacity === "native") {
-    return (
-      <Notice
-        tone="data"
-        title={prepared ? "Gradated alpha preserved" : "Native alpha detected"}
-      >
-        {hd
-          ? "Local edits retain the native alpha channel."
-          : "Partial alpha is retained until you explicitly calculate a threshold."}
-      </Notice>
-    );
-  }
-  if (opacity === "local") {
-    return (
-      <Notice tone="warning" title="Local transparency">
-        Only erased or added pixels are transparent. Remove the background
-        first.
-      </Notice>
-    );
-  }
-  return (
-    <Notice tone="warning" title="No transparency">
-      This image has no alpha to threshold. Remove the background first.
-    </Notice>
-  );
-}
+type AlphaState = "clean" | "native" | "local" | "opaque";
 
-const alphaLabels = {
-  native: "native RGBA",
-  local: "local alpha",
-  opaque: "opaque",
-} as const;
-
-function inputOpacity(alpha: BackgroundInspection, hd: boolean) {
+/** A pixel-art image whose edges are already on or off has nothing to cut. */
+function alphaState(alpha: BackgroundInspection, hd: boolean): AlphaState {
   if (!alpha.hasTransparency) {
     return "opaque";
   }
-  return !hd && alpha.sampleColor !== undefined ? "local" : "native";
+  if (hd) {
+    return "native";
+  }
+  if (alpha.sampleColor !== undefined) {
+    return "local";
+  }
+  return alpha.hasPartialAlpha ? "native" : "clean";
 }
 
-/** Not yet background-prepared: inspect native alpha, adopt it as the
- * preserved threshold input, or send an opaque image to Cutout. */
-function NativeAlpha({
+const alphaLabels: Record<AlphaState, string> = {
+  clean: "clean edges",
+  native: "transparent",
+  local: "background left",
+  opaque: "opaque",
+};
+
+const alphaNotes: Record<Exclude<AlphaState, "native">, AlphaCopy> = {
+  clean: {
+    tone: "success",
+    title: "Edges are already clean",
+    detail: "No partly transparent pixels left.",
+  },
+  local: {
+    tone: "warning",
+    title: "Background still there",
+    detail:
+      "Only erased or added pixels are transparent. Remove the background first.",
+  },
+  opaque: {
+    tone: "warning",
+    title: "No transparency",
+    detail:
+      "This image has no transparent pixels. Remove the background first.",
+  },
+};
+
+function alphaCopy(
+  state: AlphaState,
+  alpha: BackgroundInspection,
+  hd: boolean
+): AlphaCopy {
+  if (!alpha.hasVisiblePixels) {
+    return {
+      tone: "danger",
+      title: "No visible content",
+      detail: "Every pixel is fully transparent. Undo or open another image.",
+    };
+  }
+  if (state !== "native") {
+    return alphaNotes[state];
+  }
+  if (!alpha.hasPartialAlpha) {
+    return {
+      tone: "success",
+      title: "Native alpha detected",
+      detail: "The background is already transparent.",
+    };
+  }
+  return hd
+    ? {
+        tone: "data",
+        title: "Native alpha detected",
+        detail: "HD artwork keeps its soft edges through every edit.",
+      }
+    : {
+        tone: "data",
+        title: "Soft edges",
+        detail: "Some edge pixels are partly transparent.",
+      };
+}
+
+/** Alpha without a cutoff to choose: clean edges, HD artwork, an image that
+ * still has its background, or one too large to process. */
+function AlphaFacts({
   input,
   alpha,
-  prepared = false,
 }: {
   input: Candidate;
   alpha: BackgroundInspection;
-  prepared?: boolean;
 }) {
-  const { editing, projectId, hd, store } = useEditorEnv();
-  const queries = useQueryClient();
+  const { hd, store } = useEditorEnv();
   const png = useResultImage(input);
-  const stats = usePixelStats(png.data, hd);
-  const label = useInputLabel(input);
-  const adopt = useEditorSave(
-    editing.applyBackground.mutationOptions({
-      networkMode: "always",
-      retry: false,
-    }),
-    async (saved) => {
-      await queries.invalidateQueries({
-        queryKey: editing.listBackgroundResults.queryOptions({
-          input: { projectId },
-        }).queryKey,
-      });
-      return { tool: "alpha", label: "Native alpha", result: saved.candidate };
-    }
-  );
-  const opacity = inputOpacity(alpha, hd);
-  const native = opacity === "native";
-  const alphaLabel = alphaLabels[opacity];
-  const canAdopt = native && !prepared;
+  const stats = usePixelStats(png.data, true);
+  const label = useResultLabel(input);
+  const state = alphaState(alpha, hd);
+  const copy = alphaCopy(state, alpha, hd);
   // HD artwork keeps its gradual alpha without the component analysis limit.
-  const tooLarge = canAdopt && !hd && alpha.exceedsProcessingLimit === true;
-  const adoptLabel = hd ? "Preserve native alpha" : "Set threshold";
+  const tooLarge =
+    !hd && state === "native" && alpha.exceedsProcessingLimit === true;
   return (
     <EditorFrame
       tool="alpha"
-      status={
-        opacity === "local"
-          ? {
-              tone: "warning",
-              title: "Local transparency",
-              detail: "Remove the background first",
-            }
-          : nativeStatus(alpha, adopt.error)
-      }
-      before={resultPane(
-        "Before",
-        input,
-        [label, "preserved alpha input", dims(input)],
-        png,
-        hd
-      )}
+      loading={png.isPending}
+      status={tooLarge ? { ...copy, title: TOO_LARGE_TITLE } : copy}
+      before={resultPane("Before", input, [label, dims(input)], png, hd)}
       after={resultPane(
         "After",
         input,
-        ["Current", alphaLabel, dims(input)],
+        [label, alphaLabels[state], dims(input)],
         png,
         hd
       )}
-      dockHint={native ? "native" : alphaLabel}
+      dockHint={state === "clean" ? "clean" : undefined}
       inspector={
-        <InspectorPanel
-          title="Alpha inspection"
-          badge={alphaLabel}
-          badgeTone={native ? "data" : "warning"}
-        >
-          <InspectorSection label="DECODE" rule="none">
-            <DecodeFacts alpha={alpha} stats={stats.data} />
-          </InspectorSection>
-          <InspectorSection label="PRESERVED INPUT">
-            <AlphaInputNotice opacity={opacity} prepared={prepared} hd={hd} />
-            {!alpha.hasVisiblePixels && (
-              <Notice tone="danger" title="No visible content" role="alert">
-                Manual review required.
-              </Notice>
-            )}
+        <InspectorPanel title="Alpha" badge={alphaLabels[state]}>
+          <InspectorSection rule="none">
+            <Notice tone={copy.tone} title={`${copy.title}.`}>
+              {copy.detail}
+            </Notice>
             {tooLarge && (
               <Notice tone="warning" title={TOO_LARGE_TITLE} role="alert">
                 {TOO_LARGE_DETAIL}
               </Notice>
             )}
-            {adopt.isError && (
-              <Notice tone="danger" title="Not saved" role="alert">
-                {backgroundErrorMessage(adopt.error, UNAVAILABLE)}
-              </Notice>
-            )}
+          </InspectorSection>
+          <InspectorSection label="PIXELS">
+            <DecodeFacts stats={stats.data} />
           </InspectorSection>
           <InspectorActions>
             <ActionButton
               variant="secondary"
               onClick={() => {
-                store.setState((state) => ({
-                  ...state,
+                const edge = stats.data && edgePixel(stats.data);
+                store.setState((previous) => ({
+                  ...previous,
                   compare: "after",
                   zoom: 16,
+                  // Moves the edge pixel to the middle of the canvas.
+                  pan: edge
+                    ? {
+                        x: 0.5 - (edge.x + 0.5) / input.width,
+                        y: 0.5 - (edge.y + 0.5) / input.height,
+                      }
+                    : previous.pan,
                 }));
               }}
             >
               Inspect alpha
             </ActionButton>
-            {canAdopt && (
-              <ActionButton
-                disabled={adopt.saving || !alpha.hasVisiblePixels || tooLarge}
-                onClick={() => {
-                  adopt.mutate({
-                    projectId,
-                    resultId: input.resultId,
-                    method: "nativeAlpha",
-                    profile: hd ? "preserveGradients" : "singleObject",
-                  });
-                }}
-              >
-                {adopt.isPending ? "Preparing…" : adoptLabel}
-              </ActionButton>
-            )}
-            {!native && (
+            {(state === "opaque" || state === "local") && (
               <ActionButton
                 onClick={() => {
-                  store.setState((state) => selectTool(state, "cutout"));
+                  store.setState((previous) => selectTool(previous, "cutout"));
                 }}
               >
                 Remove background
@@ -346,7 +276,7 @@ function NativeAlpha({
       trueSize={
         png.isSuccess
           ? {
-              label: `Current · ${dims(input)}`,
+              label: `After · ${dims(input)}`,
               src: png.data,
               width: input.width,
               height: input.height,
@@ -358,76 +288,71 @@ function NativeAlpha({
   );
 }
 
-function previewMessage(
-  blocked: string | null,
-  error: unknown,
-  threshold: number | null
-) {
-  if (blocked !== null) {
-    return blocked;
-  }
+type Changes = NonNullable<ReturnType<typeof alphaChanges>>;
+
+function previewMessage(error: unknown, threshold: number | null) {
   if (error !== null) {
     return backgroundErrorMessage(error, UNAVAILABLE);
   }
-  if (threshold === null) {
-    return "Enter an integer from 0 to 255.";
-  }
-  return "Recomputing threshold…";
+  return threshold === null
+    ? "Enter a whole number from 0 to 255."
+    : "Preparing the preview…";
 }
 
 function thresholdStatus({
-  blocked,
+  saved,
   threshold,
-  fetching,
-  pending,
-  error,
-  cleared,
+  waiting,
+  applying,
+  previewError,
+  applyError,
+  unchanged,
 }: {
-  cleared?: number;
-  blocked: string | null;
+  /** The current result already has this cutoff. */
+  saved: string | undefined;
   threshold: number | null;
-  fetching: boolean;
-  pending: boolean;
-  error: unknown;
+  waiting: boolean;
+  applying: boolean;
+  previewError: unknown;
+  applyError: unknown;
+  unchanged: boolean;
 }): StageStatus {
-  if (blocked !== null) {
+  if (threshold === null) {
     return {
-      tone: "muted",
-      title: "Alpha threshold unavailable",
-      detail: blocked,
+      tone: "danger",
+      title: "Check the cutoff",
+      detail: "Enter a whole number from 0 to 255",
     };
   }
-  if (pending) {
+  if (applying) {
     return {
       tone: "data",
-      title: `Applying alpha ${threshold ?? ""}`.trim(),
-      detail: "Saving a new Candidate…",
+      title: `Applying alpha ${threshold}…`,
+      detail: "Saving the PNG",
     };
   }
+  const error = applyError ?? previewError;
   if (error !== null) {
     return {
       tone: "danger",
-      title: "Threshold not saved",
+      title: applyError === null ? "Preview failed" : "Alpha not applied",
       detail: backgroundErrorMessage(error, UNAVAILABLE),
     };
   }
-  if (threshold === null) {
+  if (saved !== undefined) {
     return {
-      tone: "warning",
-      title: "Alpha threshold · invalid cutoff",
-      detail: "Enter an integer from 0 to 255",
+      tone: "success",
+      title: `Alpha ${threshold} · saved`,
+      detail: saved,
     };
   }
-  return {
-    tone: "data",
-    title:
-      cleared === undefined
-        ? `Previewing alpha ${threshold}`
-        : `Previewing alpha ${threshold} · ${cleared} px cleared`,
-    detail: fetching
-      ? "Recomputing from preserved input…"
-      : "Not applied · Apply saves a new Candidate",
-  };
+  const title = `Alpha cutoff ${threshold}`;
+  if (waiting) {
+    return { tone: "data", title, detail: "Preparing the preview…" };
+  }
+  return unchanged
+    ? { tone: "muted", title, detail: `No pixels change at ${threshold}` }
+    : { tone: "data", title, detail: "Preview · not applied" };
 }
 
 /** Bars use a square-root scale so a few soft pixels stay visible next to
@@ -438,9 +363,9 @@ function AlphaHistogram({
   cutoff,
   saved,
 }: {
-  stats: PixelStats;
+  stats: AlphaStats;
   cutoff: number;
-  saved: number;
+  saved: number | null;
 }) {
   const bands = stats.histogram.map((count, band) =>
     band === 0 ? count + stats.transparent : count
@@ -462,11 +387,13 @@ function AlphaHistogram({
           />
         );
       })}
-      <i
-        className="editor-alpha-marker"
-        data-kind="saved"
-        style={{ left: `${(saved / 255) * 100}%` }}
-      />
+      {saved !== null && (
+        <i
+          className="editor-alpha-marker"
+          data-kind="saved"
+          style={{ left: `${(saved / 255) * 100}%` }}
+        />
+      )}
       <i
         className="editor-alpha-marker"
         data-kind="cutoff"
@@ -480,6 +407,7 @@ function CutoffSection({
   value,
   threshold,
   initial,
+  saved,
   disabled,
   stats,
   onChange,
@@ -487,16 +415,12 @@ function CutoffSection({
   value: string;
   threshold: number | null;
   initial: number;
+  saved: number | null;
   disabled: boolean;
-  stats: PixelStats | undefined;
+  stats: AlphaStats | undefined;
   onChange: (value: string | undefined) => void;
 }) {
   const cutoff = threshold ?? initial;
-  const cleared = stats === undefined ? undefined : clearedBelow(stats, cutoff);
-  const keptAtSaved =
-    stats === undefined
-      ? undefined
-      : (cleared?.count ?? 0) - clearedBelow(stats, initial).count;
   return (
     <InspectorSection rule="none">
       <div className="editor-alpha-cutoff">
@@ -512,8 +436,8 @@ function CutoffSection({
             onChange={onChange}
           />
         </div>
-        {stats !== undefined && (
-          <AlphaHistogram stats={stats} cutoff={cutoff} saved={initial} />
+        {stats !== undefined && stats.partial > 0 && (
+          <AlphaHistogram stats={stats} cutoff={cutoff} saved={saved} />
         )}
         <Slider
           aria-label="Alpha cutoff slider"
@@ -527,151 +451,41 @@ function CutoffSection({
           }}
         />
         <div className="editor-alpha-scale" aria-hidden>
-          <span>0 · clear</span>
-          {keptAtSaved !== undefined && keptAtSaved > 0 && (
-            <span data-tone="success">
-              {initial} keeps {keptAtSaved} px
-            </span>
-          )}
-          <span>255 · solid</span>
+          <span>0 · keeps more</span>
+          <span>255 · keeps less</span>
         </div>
-        {threshold === null && (
-          <Hint tone="danger">Enter an integer from 0 to 255.</Hint>
-        )}
-        {threshold !== null &&
-          cleared !== undefined &&
-          cleared.count > 0 &&
-          cleared.range !== undefined && (
-            <div className="editor-alpha-fix">
-              <div>
-                <b>
-                  {cleared.count} px clear at {threshold}
-                </b>
-                <small>
-                  α {cleared.range[0]}–{cleared.range[1]}
-                  {stats?.partialEdge === undefined
-                    ? ""
-                    : ` · ${stats.partialEdge}`}
-                </small>
-              </div>
-              {threshold !== initial && (
-                <ActionButton
-                  variant="secondary"
-                  disabled={disabled}
-                  onClick={() => {
-                    onChange(undefined);
-                  }}
-                >
-                  Set {initial}
-                </ActionButton>
-              )}
-            </div>
-          )}
+        <Hint tone={threshold === null ? "danger" : undefined}>
+          {threshold === null
+            ? "Enter a whole number from 0 to 255."
+            : `Pixels below ${threshold} become clear. The rest become solid.`}
+        </Hint>
       </div>
     </InspectorSection>
   );
 }
 
 function resultRows(
-  stats: PixelStats | undefined,
-  threshold: number | null,
-  preview: ThresholdPreview | undefined
-): readonly (readonly [string, string, "danger"?])[] {
-  if (stats === undefined || threshold === null) {
+  preview: ThresholdPreview | undefined,
+  after: AlphaStats | undefined,
+  changes: Changes | null | undefined
+): readonly (readonly [string, string, Tone?])[] {
+  const size = ["Size", preview === undefined ? "—" : dims(preview)] as const;
+  if (changes === null) {
+    // A cutoff on another size has no pixel-by-pixel difference to count.
     return [
-      ["Cutoff", threshold === null ? "—" : String(threshold)],
-      ["Output", preview === undefined ? "—" : dims(preview)],
+      ["Solid", px(after?.opaque)],
+      ["Clear", px(after?.transparent)],
+      size,
     ];
   }
-  const cleared = clearedBelow(stats, threshold).count;
   return [
-    ["Kept opaque", `${stats.opaque + stats.partial - cleared} px`],
-    ["Made transparent", `${cleared} px`, cleared > 0 ? "danger" : undefined],
+    ["Made clear", px(changes?.cleared)],
+    ["Made solid", px(changes?.solid)],
+    ...(changes !== undefined && changes.restored > 0
+      ? ([["Brought back", px(changes.restored)]] as const)
+      : []),
+    size,
   ];
-}
-
-function ThresholdInspector({
-  blocked,
-  value,
-  threshold,
-  initial,
-  preview,
-  stats,
-  previewError,
-  applyError,
-  pending,
-  saving,
-  ready,
-  onChange,
-  onApply,
-}: {
-  blocked: string | null;
-  value: string;
-  threshold: number | null;
-  initial: number;
-  preview: ThresholdPreview | undefined;
-  stats: PixelStats | undefined;
-  previewError: unknown;
-  applyError: unknown;
-  pending: boolean;
-  saving: boolean;
-  ready: boolean;
-  onChange: (value: string | undefined) => void;
-  onApply: () => void;
-}) {
-  if (blocked !== null) {
-    return (
-      <InspectorPanel title="Alpha threshold" badge="from preserved input">
-        <InspectorSection rule="none">
-          <Notice tone="muted" title="Threshold unavailable">
-            {blocked}
-          </Notice>
-        </InspectorSection>
-      </InspectorPanel>
-    );
-  }
-  return (
-    <InspectorPanel title="Alpha threshold" badge="from preserved input">
-      <CutoffSection
-        value={value}
-        threshold={threshold}
-        initial={initial}
-        disabled={saving}
-        stats={stats}
-        onChange={onChange}
-      />
-      <InspectorSection label="RESULT">
-        <Facts
-          label="Threshold result"
-          rows={resultRows(stats, threshold, preview)}
-        />
-        {previewError !== null && (
-          <Notice tone="danger" title="Preview failed" role="alert">
-            {backgroundErrorMessage(previewError, UNAVAILABLE)}
-          </Notice>
-        )}
-        {applyError !== null && (
-          <Notice tone="danger" title="Not saved" role="alert">
-            {backgroundErrorMessage(applyError, UNAVAILABLE)}
-          </Notice>
-        )}
-      </InspectorSection>
-      <InspectorActions>
-        <ActionButton
-          variant="secondary"
-          disabled={saving || threshold === initial}
-          onClick={() => {
-            onChange(undefined);
-          }}
-        >
-          Reset
-        </ActionButton>
-        <ActionButton disabled={!ready} onClick={onApply}>
-          {pending ? "Applying…" : `Apply ${threshold ?? ""}`.trim()}
-        </ActionButton>
-      </InspectorActions>
-    </InspectorPanel>
-  );
 }
 
 function previewPane(
@@ -679,124 +493,47 @@ function previewPane(
   preview: ThresholdPreview | undefined,
   threshold: number | null,
   message: string,
-  alert: boolean,
-  hd: boolean
+  alert: boolean
 ): StagePane {
   if (preview === undefined) {
     return {
       role: "After",
-      caption: ["preview", "not applied"],
+      caption: ["Preview"],
       message,
       alert,
     };
   }
   return {
     role: "After",
-    caption: [
-      "preview",
-      dims(preview),
-      ...(threshold === null ? [] : [`cutoff ${threshold}`]),
-      "not applied",
-    ],
+    caption: ["Preview", dims(preview)],
+    tail: ["not applied"],
     canvasLabel: "Alpha threshold preview",
     src: preview.png,
     width: preview.width,
     height: preview.height,
     identity: `threshold-${input.resultId}`,
     frameVersion: threshold ?? 0,
-    smooth: hd,
-    pixelGrid: !hd,
+    pixelGrid: true,
   };
 }
 
-function usablePreview(
-  preview: {
-    isSuccess: boolean;
-    isPlaceholderData: boolean;
-    isFetching: boolean;
-  },
-  applying: boolean
+function useThresholdPreview(
+  input: { projectId: string; resultId: string },
+  threshold: number | null
 ) {
-  return (
-    preview.isSuccess &&
-    !preview.isPlaceholderData &&
-    !preview.isFetching &&
-    !applying
-  );
-}
-
-function alphaTargetNotice(
-  target: { width: number; height: number } | undefined,
-  preview: ThresholdPreview | undefined
-) {
-  if (
-    target === undefined ||
-    preview === undefined ||
-    dims(preview) === dims(target)
-  ) {
-    return null;
-  }
-  return (
-    <Notice tone="data" title={`Grid target · ${dims(target)}`}>
-      Alpha preview · {dims(preview)}
-    </Notice>
-  );
-}
-
-function alphaStatus(
-  saved: string | undefined,
-  draft: Parameters<typeof thresholdStatus>[0],
-  stats: PixelStats | undefined
-): StageStatus {
-  if (saved !== undefined) {
-    return {
-      tone: "success",
-      title: `Alpha ${draft.threshold} · saved`,
-      detail: saved,
-    };
-  }
-  return thresholdStatus({
-    ...draft,
-    cleared:
-      stats === undefined || draft.threshold === null
-        ? undefined
-        : clearedBelow(stats, draft.threshold).count,
-  });
-}
-
-/** A background-prepared result: recompute a binary cutoff from the
- * preserved pre-threshold PNG the core resolves through lineage. */
-function Threshold({
-  input,
-  savedThreshold,
-}: {
-  input: Candidate;
-  savedThreshold: number | null;
-}) {
-  const initial = savedThreshold ?? DEFAULT_THRESHOLD;
-  const { editing, projectId, hd, target } = useEditorEnv();
-  const queries = useQueryClient();
-  const label = useInputLabel(input);
-  const [cutoff, setCutoff] = useToolSettings("alpha");
-  const value = cutoff ?? String(initial);
-  const threshold = parseThreshold(value);
-  const png = useResultImage(input);
-  const stats = usePixelStats(png.data);
-  const { resultId } = input;
-  const showingSaved = threshold !== null && threshold === savedThreshold;
+  const {
+    editing: { previewAlphaThreshold },
+  } = useEditorEnv();
+  const { projectId, resultId } = input;
   const request = useMemo(
-    () =>
-      threshold === null || showingSaved
-        ? undefined
-        : { projectId, resultId, threshold },
-    [projectId, resultId, showingSaved, threshold]
+    () => (threshold === null ? undefined : { projectId, resultId, threshold }),
+    [projectId, resultId, threshold]
   );
-  const { previewAlphaThreshold } = editing;
   const settled = useSettledPreviewInput(
     request,
     previewAlphaThreshold.key({ type: "query" })
   );
-  const preview = useQuery({
+  const query = useQuery({
     ...previewAlphaThreshold.queryOptions({
       input: settled ?? skipToken,
       retry: false,
@@ -808,7 +545,41 @@ function Threshold({
         : async () => await previewAlphaThreshold.call(settled),
     placeholderData: keepPreviousData,
   });
-  const apply = useEditorSave(
+  const settling = request !== settled;
+  return {
+    query,
+    error: settling ? null : query.error,
+    waiting:
+      request !== undefined &&
+      (settling || query.isFetching || query.isPlaceholderData),
+    shownThreshold: query.isPlaceholderData
+      ? null
+      : (settled?.threshold ?? null),
+  };
+}
+
+interface ThresholdInput {
+  input: Candidate;
+  savedThreshold: number | null;
+}
+
+function useAlphaChanges(
+  before: AlphaStats | undefined,
+  after: AlphaStats | undefined
+) {
+  return useMemo(
+    () =>
+      before === undefined || after === undefined
+        ? undefined
+        : alphaChanges(before, after),
+    [before, after]
+  );
+}
+
+function useThresholdSave() {
+  const { editing, projectId } = useEditorEnv();
+  const queries = useQueryClient();
+  return useEditorSave(
     editing.applyAlphaThreshold.mutationOptions({
       networkMode: "always",
       retry: false,
@@ -826,78 +597,232 @@ function Threshold({
       };
     }
   );
-  const change = (next: string | undefined) => {
-    setCutoff(next);
-    apply.reset();
+}
+
+function useThreshold({ input, savedThreshold }: ThresholdInput) {
+  const { projectId } = useEditorEnv();
+  const initial = savedThreshold ?? DEFAULT_THRESHOLD;
+  const [cutoff, setCutoff] = useToolSettings("alpha");
+  const value = cutoff ?? String(initial);
+  const threshold = parseThreshold(value);
+  const png = useResultImage(input);
+  const { data: before } = usePixelStats(png.data, true);
+  const { resultId } = input;
+  const showingSaved = threshold !== null && threshold === savedThreshold;
+  const preview = useThresholdPreview(
+    { projectId, resultId },
+    showingSaved ? null : threshold
+  );
+  const shown = showingSaved ? undefined : preview.query.data;
+  const after = usePixelStats(shown?.png, true);
+  const changes = useAlphaChanges(before, after.data);
+  const apply = useThresholdSave();
+  const waiting = !showingSaved && preview.waiting;
+  const changedPixels = shown?.changedPixels;
+  const unchanged = !waiting && changedPixels === 0;
+  const canApply = [
+    !showingSaved,
+    !waiting,
+    (changedPixels ?? 0) > 0,
+    preview.query.isSuccess,
+    !apply.saving,
+  ].every(Boolean);
+  const edited = value !== String(initial);
+  return {
+    initial,
+    value,
+    threshold,
+    png,
+    before,
+    showingSaved,
+    preview,
+    shown,
+    after: after.data,
+    changes,
+    apply,
+    waiting,
+    unchanged,
+    canApply,
+    edited,
+    unapplied: edited && !unchanged,
+    /** The canvas shows a cutoff the current result does not have. */
+    previewing: !showingSaved && !unchanged && (edited || shown !== undefined),
+    loading: !showingSaved && preview.error === null && shown === undefined,
+    handleChange: (next: string | undefined) => {
+      setCutoff(next);
+      apply.reset();
+    },
+    save: async () =>
+      canApply &&
+      threshold !== null &&
+      (await didSave(
+        async () => await apply.mutateAsync({ projectId, resultId, threshold })
+      )),
   };
-  const waiting = request !== settled;
-  const previewError = waiting ? null : preview.error;
-  const blocked = thresholdNotice(previewError);
-  const shown = blocked === null && !showingSaved ? preview.data : undefined;
-  const ready =
-    threshold !== null && !waiting && usablePreview(preview, apply.saving);
+}
+
+function ThresholdInspector({
+  saved,
+  alpha,
+}: {
+  saved: number | null;
+  alpha: ReturnType<typeof useThreshold>;
+}) {
+  const { threshold, showingSaved, preview, apply } = alpha;
+  return (
+    <InspectorPanel title="Alpha threshold">
+      <CutoffSection
+        value={alpha.value}
+        threshold={threshold}
+        initial={alpha.initial}
+        saved={saved}
+        disabled={apply.saving}
+        stats={alpha.before}
+        onChange={alpha.handleChange}
+      />
+      <InspectorSection label="RESULT">
+        {showingSaved ? (
+          <DecodeFacts stats={alpha.before} />
+        ) : (
+          <Facts
+            label="Threshold result"
+            rows={resultRows(alpha.shown, alpha.after, alpha.changes)}
+          />
+        )}
+        {alpha.unchanged && !showingSaved && (
+          <Hint>No pixels change at {threshold}.</Hint>
+        )}
+        {preview.error !== null && (
+          <Notice
+            tone="danger"
+            title="Preview failed"
+            role="alert"
+            action={
+              <ActionButton
+                variant="secondary"
+                onClick={() => {
+                  void preview.query.refetch();
+                }}
+              >
+                Retry preview
+              </ActionButton>
+            }
+          >
+            {backgroundErrorMessage(preview.error, UNAVAILABLE)}
+          </Notice>
+        )}
+        {apply.isError && (
+          <Notice tone="danger" title="Not saved" role="alert">
+            {backgroundErrorMessage(
+              apply.error,
+              "Could not save this cutoff. Try again."
+            )}
+          </Notice>
+        )}
+      </InspectorSection>
+      <InspectorActions>
+        <ActionButton
+          variant="secondary"
+          disabled={apply.saving || !alpha.edited}
+          onClick={() => {
+            alpha.handleChange(undefined);
+          }}
+        >
+          Reset
+        </ActionButton>
+        <ActionButton
+          disabled={!alpha.canApply}
+          onClick={() => {
+            void alpha.save();
+          }}
+        >
+          {apply.isPending ? "Applying…" : `Apply ${threshold ?? ""}`.trim()}
+        </ActionButton>
+      </InspectorActions>
+    </InspectorPanel>
+  );
+}
+
+/** Chooses which soft pixels stay. The core resolves the image from before an
+ * earlier cutoff, so a new cutoff can bring pixels back. */
+function Threshold({ input, savedThreshold }: ThresholdInput) {
+  const alpha = useThreshold({ input, savedThreshold });
+  const { value, threshold, png, showingSaved, preview, shown, apply } = alpha;
+  const label = useResultLabel(input);
+  // A saved cutoff is compared with the image it was applied to.
+  const { input: opened } = useEditorEnv();
+  const { steps } = useEditorCurrent();
+  const previous =
+    showingSaved && steps.at(-1)?.tool === "alpha"
+      ? (steps.at(-2)?.result ?? opened)
+      : undefined;
+  const previousPng = useResultImage(previous ?? input);
+  const previousLabel = useResultLabel(previous ?? input);
+  useReportUnapplied("alpha", alpha.unapplied);
   return (
     <EditorFrame
       tool="alpha"
-      unapplied={!showingSaved && shown !== undefined}
-      status={alphaStatus(
-        showingSaved ? `${label} · ${dims(input)}` : undefined,
-        {
-          blocked,
-          threshold,
-          fetching: waiting || preview.isFetching,
-          pending: apply.isPending,
-          error: apply.error,
-        },
-        stats.data
-      )}
-      before={resultPane(
-        "Before",
-        input,
-        [label, "threshold input", "preserved"],
-        png,
-        hd
-      )}
+      loading={alpha.loading}
+      pending={
+        alpha.previewing
+          ? {
+              kind: "preview",
+              label: `an alpha cutoff of ${value}`,
+              ready: alpha.canApply,
+              apply: alpha.save,
+            }
+          : undefined
+      }
+      status={thresholdStatus({
+        saved: showingSaved ? `${label} · ${dims(input)}` : undefined,
+        threshold,
+        waiting: alpha.waiting,
+        applying: apply.isPending,
+        previewError: preview.error,
+        applyError: apply.error,
+        unchanged: alpha.unchanged,
+      })}
+      before={
+        previous
+          ? resultPane(
+              "Before",
+              previous,
+              [previousLabel, dims(previous)],
+              previousPng,
+              false
+            )
+          : resultPane("Before", input, [label, dims(input)], png, false)
+      }
       after={
         showingSaved
-          ? resultPane("After", input, [label, dims(input), "saved"], png, hd)
+          ? resultPane(
+              "After",
+              input,
+              [label, dims(input), "saved"],
+              png,
+              false
+            )
           : previewPane(
               input,
               shown,
-              preview.isPlaceholderData ? null : (settled?.threshold ?? null),
-              previewMessage(blocked, previewError, threshold),
-              previewError !== null,
-              hd
+              preview.shownThreshold,
+              previewMessage(preview.error, threshold),
+              preview.error !== null
             )
       }
       dockHint={threshold === null ? "—" : String(threshold)}
-      inspector={
-        <ThresholdInspector
-          blocked={blocked}
-          value={value}
-          threshold={threshold}
-          initial={initial}
-          preview={shown}
-          stats={stats.data}
-          previewError={blocked === null ? previewError : null}
-          applyError={apply.error}
-          pending={apply.isPending}
-          saving={apply.saving}
-          ready={ready}
-          onChange={change}
-          onApply={() => {
-            if (ready) {
-              apply.mutate({ projectId, resultId: input.resultId, threshold });
-            }
-          }}
-        />
-      }
-      notice={alphaTargetNotice(target, shown)}
+      inspector={<ThresholdInspector saved={savedThreshold} alpha={alpha} />}
     />
   );
 }
 
-function Inspecting({ error }: { error: unknown }) {
+function Inspecting({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
   const { hd } = useEditorEnv();
   const { result } = useEditorCurrent();
   const png = useResultImage(result);
@@ -905,29 +830,39 @@ function Inspecting({ error }: { error: unknown }) {
   return (
     <EditorFrame
       tool="alpha"
+      loading={!failed}
       status={
         failed
           ? {
               tone: "danger",
               title: "Alpha unavailable",
-              detail: backgroundErrorMessage(error, UNAVAILABLE),
+              detail: backgroundErrorMessage(error, READ_FAILED),
             }
           : {
               tone: "muted",
-              title: "Inspecting decoded alpha…",
-              detail: "Local",
+              title: "Checking transparency…",
+              detail: "Reading the saved image",
             }
       }
       after={resultPane("After", result, ["Current", dims(result)], png, hd)}
       inspector={
-        <InspectorPanel title="Alpha inspection">
+        <InspectorPanel title="Alpha">
           <InspectorSection rule="none">
             {failed && (
-              <Notice tone="danger" title="Alpha unavailable" role="alert">
-                {backgroundErrorMessage(error, UNAVAILABLE)}
+              <Notice
+                tone="danger"
+                title="Alpha unavailable"
+                role="alert"
+                action={
+                  <ActionButton variant="secondary" onClick={onRetry}>
+                    Try again
+                  </ActionButton>
+                }
+              >
+                {backgroundErrorMessage(error, READ_FAILED)}
               </Notice>
             )}
-            {!failed && <Hint>Inspecting decoded alpha…</Hint>}
+            {!failed && <Hint>Checking transparency…</Hint>}
           </InspectorSection>
         </InspectorPanel>
       }
@@ -947,16 +882,29 @@ export function AlphaTool() {
   );
   const { data } = inspection;
   if (data === undefined) {
-    return <Inspecting error={inspection.error} />;
+    return (
+      <Inspecting
+        error={inspection.error}
+        onRetry={() => {
+          void inspection.refetch();
+        }}
+      />
+    );
   }
-  if (data.backgroundPrepared === true && !env.hd) {
-    return <Threshold input={result} savedThreshold={data.threshold ?? null} />;
-  }
-  return (
-    <NativeAlpha
+  // An applied cutoff left clean edges, but can still be changed.
+  const preserved = data.hasPreservedPartialAlpha === true;
+  const adjustable =
+    !env.hd &&
+    data.exceedsProcessingLimit !== true &&
+    // A cutoff that hid every pixel must stay adjustable to bring them back.
+    (preserved ||
+      (data.hasVisiblePixels && alphaState(data, false) === "native"));
+  return adjustable ? (
+    <Threshold
       input={result}
-      alpha={data}
-      prepared={data.backgroundPrepared}
+      savedThreshold={preserved ? (data.threshold ?? null) : null}
     />
+  ) : (
+    <AlphaFacts input={result} alpha={data} />
   );
 }

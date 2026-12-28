@@ -262,7 +262,10 @@ impl ColorVariantInputFacts {
     pub(crate) fn eligible(&self) -> bool {
         self.approved
             || self.imported
-            || matches!(self.operation, LocalOperation::Grid | LocalOperation::Scale)
+            || matches!(
+                self.operation,
+                LocalOperation::Grid | LocalOperation::Scale | LocalOperation::ScaleRemoved
+            )
     }
 }
 

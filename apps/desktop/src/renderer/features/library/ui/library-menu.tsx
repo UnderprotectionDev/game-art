@@ -84,13 +84,13 @@ function CandidateMenu({
   return (
     <>
       <ContextMenuItem onClick={onEdit}>Open in Editor</ContextMenuItem>
-      {changeSetAside && item.reviewable === true && (
+      {changeSetAside && item.waiting && (
         <ContextMenuItem
           onClick={() => {
-            changeSetAside([item.candidate.resultId], item.aside !== true);
+            changeSetAside([item.candidate.resultId], !item.aside);
           }}
         >
-          {item.aside === true ? "Bring back" : "Set aside"}
+          {item.aside ? "Bring back" : "Set aside"}
         </ContextMenuItem>
       )}
     </>

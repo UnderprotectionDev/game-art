@@ -104,9 +104,10 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     ).toHaveCount(0);
 
     await tools.getByRole("button", { name: "Alpha", exact: true }).click();
-    await active.getByRole("button", { name: "Preserve native alpha" }).click();
-    await expect(active.getByText("Gradated alpha preserved")).toBeVisible();
-    await s.capture("hd-native-alpha-preserved");
+    await expect(
+      active.getByText("Native alpha detected", { exact: false }).first()
+    ).toBeVisible();
+    await s.capture("hd-native-alpha");
     await tools.getByRole("button", { name: "Eraser", exact: true }).click();
     const canvas = active.getByRole("img", { name: "Eraser draft canvas" });
     await expect(canvas).toHaveAttribute("data-interactive", "true");

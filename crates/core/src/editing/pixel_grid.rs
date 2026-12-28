@@ -1,5 +1,9 @@
 //! Local, repeatable preparation from the immutable Source. Detection is a
 //! conservative proposal; its real-candidate calibration belongs to 12.03.
+use super::{
+    source_outline::{prepare_outline, protect_outline},
+    source_palette::{Cancelled, SourcePalette},
+};
 use crate::{
     ActionId,
     assets::{Candidate, ImportedSourceInput, ProjectAssetsInput, ResultMetadata},
@@ -8,7 +12,7 @@ use crate::{
     storage::project_files,
     styles::{Palette, palette_for_project, validate_palette},
 };
-use image::{DynamicImage, ImageBuffer, ImageDecoder, Rgba};
+use image::{DynamicImage, ImageBuffer, ImageDecoder, Primitive, Rgba, imageops};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 use tokio_util::sync::CancellationToken;
@@ -44,6 +48,49 @@ pub enum GridFit {
     Crop,
 }
 
+/// How many of the Source's own colors a result without a grid may use.
+/// `All` keeps the blended colors of sharpened area sampling.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(try_from = "GridColorsValue", into = "GridColorsValue")]
+pub enum GridColors {
+    All,
+    Limit(u8),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum GridColorsValue {
+    Limit(u8),
+    Name(String),
+}
+
+impl TryFrom<GridColorsValue> for GridColors {
+    type Error = &'static str;
+
+    fn try_from(value: GridColorsValue) -> Result<Self, Self::Error> {
+        match value {
+            GridColorsValue::Limit(limit @ (16 | 24 | 32 | 48)) => Ok(Self::Limit(limit)),
+            GridColorsValue::Name(name) if name == "all" => Ok(Self::All),
+            _ => Err("expected 16, 24, 32, 48 or \"all\""),
+        }
+    }
+}
+
+impl From<GridColors> for GridColorsValue {
+    fn from(colors: GridColors) -> Self {
+        match colors {
+            GridColors::All => Self::Name("all".into()),
+            GridColors::Limit(limit) => Self::Limit(limit),
+        }
+    }
+}
+
+const AUTOMATIC_COLORS: u8 = 32;
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ApplyPixelGridInput {
@@ -62,6 +109,12 @@ pub struct ApplyPixelGridInput {
     pub alpha_threshold: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide_revision_id: Option<Uuid>,
+    /// Absent chooses automatically. Ignored when a grid is sampled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<GridColors>,
+    /// Fill the target with the visible content. Ignored when a grid is sampled.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub trim: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -138,6 +191,9 @@ impl GridAxisEvidence {
     }
 }
 
+/// How far apart the two detected pitches may be.
+const MAX_PITCH_RATIO: f64 = 1.25;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridDetectionEvidence {
     pub x: Option<GridAxisEvidence>,
@@ -149,7 +205,10 @@ pub struct GridDetectionEvidence {
 impl GridDetectionEvidence {
     fn supported_grid(self) -> Option<PixelGrid> {
         let (x, y) = self.x.zip(self.y)?;
-        (x.supports_grid() && y.supports_grid()).then_some(PixelGrid {
+        // Sprite pixels are square, apart from a slight stretch. A few straight
+        // edges in flat art can line up with a very different pitch per axis.
+        let square = x.pitch.max(y.pitch) <= x.pitch.min(y.pitch) * MAX_PITCH_RATIO;
+        (square && x.supports_grid() && y.supports_grid()).then_some(PixelGrid {
             pitch_x: x.pitch,
             pitch_y: y.pitch,
             phase_x: x.phase,
@@ -223,15 +282,68 @@ pub struct PixelGridRecipe {
     pub alpha_threshold: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guide: Option<GridGuide>,
+    /// Requested color limit; absent means automatic, or that a grid was sampled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<GridColors>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub trim: bool,
 }
 
 impl PixelGridRecipe {
     const OPERATION: &str = "pixelGrid";
     const VERSION: &str = "4";
     const REMAP_VERSION: &str = "5";
+    const COLOR_VARIANT_VERSION: &str = "6";
+    // The same three inputs prepared without a grid, from the Source palette.
+    const PALETTE_VERSION: &str = "7";
+    const PALETTE_REMAP_VERSION: &str = "8";
+    const PALETTE_COLOR_VARIANT_VERSION: &str = "9";
+
+    pub(crate) fn latest_version(uses_remap: bool, uses_color_variant: bool) -> &'static str {
+        if uses_color_variant {
+            Self::COLOR_VARIANT_VERSION
+        } else if uses_remap {
+            Self::REMAP_VERSION
+        } else {
+            Self::VERSION
+        }
+    }
 
     pub(crate) fn includes_remap(algorithm_version: &str) -> bool {
-        matches!(algorithm_version, "3" | Self::REMAP_VERSION)
+        matches!(
+            algorithm_version,
+            "3" | Self::REMAP_VERSION
+                | Self::COLOR_VARIANT_VERSION
+                | Self::PALETTE_REMAP_VERSION
+                | Self::PALETTE_COLOR_VARIANT_VERSION
+        )
+    }
+
+    pub(crate) fn includes_color_variant(algorithm_version: &str) -> bool {
+        matches!(
+            algorithm_version,
+            Self::COLOR_VARIANT_VERSION | Self::PALETTE_COLOR_VARIANT_VERSION
+        )
+    }
+
+    /// The version that records the same input prepared without a grid.
+    fn without_grid(algorithm_version: &str) -> &'static str {
+        if Self::includes_color_variant(algorithm_version) {
+            Self::PALETTE_COLOR_VARIANT_VERSION
+        } else if Self::includes_remap(algorithm_version) {
+            Self::PALETTE_REMAP_VERSION
+        } else {
+            Self::PALETTE_VERSION
+        }
+    }
+
+    fn samples_palette(algorithm_version: &str) -> bool {
+        matches!(
+            algorithm_version,
+            Self::PALETTE_VERSION
+                | Self::PALETTE_REMAP_VERSION
+                | Self::PALETTE_COLOR_VARIANT_VERSION
+        )
     }
 
     pub(crate) fn is_operation(record: &project_files::LocalGeneration) -> bool {
@@ -241,7 +353,8 @@ impl PixelGridRecipe {
     pub(crate) fn from_record(record: &project_files::LocalGeneration) -> Option<Self> {
         if !Self::is_operation(record)
             // Legacy records retain their measured settings and verified PNG.
-            || !matches!(record.algorithm_version.as_str(), "1" | "2" | "3" | Self::VERSION | Self::REMAP_VERSION)
+            || !(matches!(record.algorithm_version.as_str(), "1" | "2" | "3" | Self::VERSION | Self::REMAP_VERSION | Self::COLOR_VARIANT_VERSION)
+                || Self::samples_palette(&record.algorithm_version))
             || record.selection_id.is_some()
             || record.selection_sha256.is_some()
             || record.local_seed.is_some()
@@ -249,7 +362,13 @@ impl PixelGridRecipe {
             return None;
         }
         let recipe: Self = serde_json::from_value(serde_json::json!(record.parameters)).ok()?;
-        (valid_pixel_grid_target(recipe.target_size)
+        let settings_match_version = if Self::samples_palette(&record.algorithm_version) {
+            recipe.manual_grid.is_none() && recipe.detected_grid.is_none()
+        } else {
+            recipe.colors.is_none() && !recipe.trim
+        };
+        (settings_match_version
+            && valid_pixel_grid_target(recipe.target_size)
             && !recipe.input_result_id.is_nil()
             && recipe.valid_for(
                 project_files::MAX_PNG_DIMENSION,
@@ -319,7 +438,7 @@ struct LoadedGridSource {
     input_png: Vec<u8>,
     starting: Option<project_files::ApprovedGridStart>,
     mode: Grid,
-    uses_remap: bool,
+    algorithm_version: &'static str,
 }
 
 pub struct GridSourceOperation {
@@ -366,7 +485,7 @@ impl GridSourceOperation {
         let decoder = project_files::bounded_png_decoder(&saved.bytes)
             .map_err(|_| PixelGridError::ArtifactUnavailable)?;
         let (width, height) = decoder.dimensions();
-        if u64::from(width) * u64::from(height) * 8 > project_files::MAX_PNG_OUTPUT_BYTES {
+        if !grid_source_within_budget(width, height) {
             return Err(PixelGridError::ProcessingLimit);
         }
         let sixteen_bit =
@@ -382,18 +501,9 @@ impl GridSourceOperation {
             sixteen_bit,
             inherited_palette: saved.inherited_palette,
             input_png: saved.bytes,
-            starting: match saved.threshold_lineage {
-                Some(lineage) => super::threshold_lineage::threshold_grid_recipe(&lineage).map(
-                    |(settings, algorithm_version)| project_files::ApprovedGridStart {
-                        settings,
-                        algorithm_version,
-                        png: None,
-                    },
-                ),
-                None => saved.starting,
-            },
+            starting: saved.starting,
             mode,
-            uses_remap: saved.uses_remap,
+            algorithm_version: saved.algorithm_version,
         })
     }
 
@@ -478,6 +588,40 @@ pub struct GridPreviewMetadata {
     pub target_sha256: String,
     pub has_transparency: bool,
     pub grid_detection_skipped: bool,
+    /// How these pixels were made. Absent for an unchanged approved image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<GridSamplingReport>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GridSamplingMethod {
+    /// One Source color per grid cell. Colors and trim do not apply.
+    Grid,
+    /// Sharpened area colors, which may be mixtures.
+    Area,
+    /// Only colors of the Source, up to the limit.
+    Palette,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GridTrim {
+    Off,
+    Applied,
+    /// The content already fills the frame at least as well.
+    NotNeeded,
+    /// Nothing is visible.
+    Empty,
+    /// A grid is sampled on its own lattice, so the frame stays.
+    GridUnsupported,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GridSamplingReport {
+    pub method: GridSamplingMethod,
+    pub trim: GridTrim,
 }
 
 pub struct GridPreview {
@@ -630,7 +774,7 @@ impl PixelGridOperation {
             input_png,
             starting,
             mode,
-            uses_remap,
+            algorithm_version,
         } = self.source.load()?;
         if input
             .manual_grid
@@ -687,6 +831,14 @@ impl PixelGridOperation {
             ),
             None => inherited_palette,
         };
+        let grid = input.manual_grid.or(detected_grid);
+        // A grid keeps its own cell colors and framing; record only settings
+        // that shaped the pixels.
+        let (colors, trim) = if grid.is_some() {
+            (None, false)
+        } else {
+            (input.colors, input.trim)
+        };
         if let Some(start) = starting
             && let Some(png) = start.png
             && start.settings.detected_grid == detected_grid
@@ -696,6 +848,8 @@ impl PixelGridOperation {
             && start.settings.palette == palette
             && start.settings.alpha_threshold == input.alpha_threshold
             && start.settings.guide == guide
+            && start.settings.colors == colors
+            && start.settings.trim == trim
         {
             // Untouched settings preserve the approved image, even if a
             // historic grid algorithm differs from today's implementation.
@@ -717,14 +871,38 @@ impl PixelGridOperation {
                     settings,
                     has_transparency,
                     grid_detection_skipped,
+                    sampling: None,
                 },
                 input_png,
                 target_png: png,
             });
         }
-        let grid = input.manual_grid.or(detected_grid);
-        let (mut result, silhouette_cropped) =
-            fit_image(&image, grid, input.target_size, input.fit, token)?;
+        let algorithm_version = if grid.is_some() {
+            algorithm_version
+        } else {
+            PixelGridRecipe::without_grid(algorithm_version)
+        };
+        let content = if trim {
+            trim_to_content(&image, &input, token)?
+        } else {
+            Content::untrimmed(if input.trim {
+                GridTrim::GridUnsupported
+            } else {
+                GridTrim::Off
+            })
+        };
+        let FittedImage {
+            image: mut result,
+            silhouette_cropped,
+            method,
+        } = fit_image(
+            content.image.as_ref().unwrap_or(&image),
+            grid,
+            &input,
+            content.margin,
+            content.trim == GridTrim::Applied,
+            token,
+        )?;
         binarize_alpha(&mut result, input.alpha_threshold);
         let mut output = dynamic(result, sixteen_bit);
         if let Some(palette) = &palette {
@@ -744,14 +922,11 @@ impl PixelGridOperation {
             palette,
             alpha_threshold: input.alpha_threshold,
             guide,
+            colors,
+            trim,
         };
         Ok(GridPreview {
-            algorithm_version: if uses_remap {
-                PixelGridRecipe::REMAP_VERSION
-            } else {
-                PixelGridRecipe::VERSION
-            }
-            .into(),
+            algorithm_version: algorithm_version.into(),
             metadata: GridPreviewMetadata {
                 input_candidate: input_result,
                 source,
@@ -760,6 +935,10 @@ impl PixelGridOperation {
                 target_sha256: project_files::png_hash(&bytes),
                 has_transparency,
                 grid_detection_skipped,
+                sampling: Some(GridSamplingReport {
+                    method,
+                    trim: content.trim,
+                }),
             },
             input_png,
             target_png: bytes,
@@ -839,35 +1018,80 @@ fn dynamic(image: Rgba16Image, sixteen_bit: bool) -> DynamicImage {
 
 // Premultiplied edge energy ignores hidden RGB and weights visible colors by
 // alpha. Accumulate X and Y independently over the entire visible Source.
-fn edge(a: Rgba<u16>, b: Rgba<u16>) -> u64 {
-    let alpha = u64::from(a[3].abs_diff(b[3])) * u64::from(u16::MAX);
+fn edge<T: Primitive>(a: Rgba<T>, b: Rgba<T>) -> u64
+where
+    u64: From<T>,
+{
+    let (aa, ba) = (u64::from(a[3]), u64::from(b[3]));
+    if a == b || (aa == 0 && ba == 0) {
+        return 0;
+    }
+    let alpha = aa.abs_diff(ba) * u64::from(T::DEFAULT_MAX_VALUE);
     alpha
         + (0..3)
-            .map(|c| {
-                (u64::from(a[c]) * u64::from(a[3])).abs_diff(u64::from(b[c]) * u64::from(b[3]))
-            })
+            .map(|c| (u64::from(a[c]) * aa).abs_diff(u64::from(b[c]) * ba))
             .sum::<u64>()
 }
 
-fn detect_with_guide(
-    image: &Rgba16Image,
+pub(crate) fn grid_source_within_budget(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) * 8 <= project_files::MAX_PNG_OUTPUT_BYTES
+}
+
+pub(crate) fn detect_import_sprite_size(image: &DynamicImage) -> Option<TargetSize> {
+    // The detector needs three repeated boundaries on each axis.
+    if image.width() < 6 || image.height() < 6 {
+        return None;
+    }
+    let token = CancellationToken::new();
+    let grid = match image {
+        DynamicImage::ImageRgba8(image) => detect_with_guide(image, None, &token),
+        DynamicImage::ImageRgba16(image) => detect_with_guide(image, None, &token),
+        DynamicImage::ImageRgb8(_) | DynamicImage::ImageLuma8(_) | DynamicImage::ImageLumaA8(_) => {
+            detect_with_guide(&image.to_rgba8(), None, &token)
+        }
+        _ => detect_with_guide(&image.to_rgba16(), None, &token),
+    }
+    .ok()?
+    .trusted_grid()?;
+    let (width, height) = logical_size((image.width(), image.height()), grid);
+    let size = TargetSize { width, height };
+    let whole_cells = |source, cells, pitch, phase: f64| {
+        phase == 0.0 && f64::from(source) == f64::from(cells) * pitch
+    };
+    (valid_pixel_grid_target(size)
+        && whole_cells(image.width(), width, grid.pitch_x, grid.phase_x)
+        && whole_cells(image.height(), height, grid.pitch_y, grid.phase_y))
+    .then_some(size)
+}
+
+fn detect_with_guide<T: Primitive>(
+    image: &ImageBuffer<Rgba<T>, Vec<T>>,
     guide: Option<&GridGuide>,
     token: &CancellationToken,
-) -> Result<GridDetectionEvidence, PixelGridError> {
+) -> Result<GridDetectionEvidence, PixelGridError>
+where
+    u64: From<T>,
+    Rgba<T>: image::Pixel<Subpixel = T>,
+{
     let (width, height) = image.dimensions();
     let mut x_edges = vec![0_u64; width as usize];
     let mut y_edges = vec![0_u64; height as usize];
-    for y in 0..height {
+    let stride = width as usize * 4;
+    let mut upper: Option<&[[T; 4]]> = None;
+    for (y, row) in image.as_raw().chunks_exact(stride).enumerate() {
         ensure_open(token)?;
-        for x in 0..width {
-            let p = *image.get_pixel(x, y);
-            if x > 0 {
-                x_edges[x as usize] += edge(p, *image.get_pixel(x - 1, y));
-            }
-            if y > 0 {
-                y_edges[y as usize] += edge(p, *image.get_pixel(x, y - 1));
-            }
+        let (row, _) = row.as_chunks();
+        let pixels = || row.iter().copied().map(Rgba);
+        for (energy, (left, right)) in x_edges[1..].iter_mut().zip(pixels().zip(pixels().skip(1))) {
+            *energy += edge(left, right);
         }
+        if let Some(upper) = upper {
+            y_edges[y] = pixels()
+                .zip(upper.iter().copied().map(Rgba))
+                .map(|(a, b)| edge(a, b))
+                .sum();
+        }
+        upper = Some(row);
     }
     if let Some(guide) = guide {
         let preferred =
@@ -892,9 +1116,150 @@ fn detect_with_guide(
     // Axis projections alone may match unrelated textures. Require similar
     // premultiplied colors within visible cell interiors as well.
     if let Some(grid) = evidence.supported_grid() {
-        evidence.consistent_blocks = Some(consistent_blocks(image, grid, token)?);
+        evidence.consistent_blocks =
+            Some(consistent_blocks(image, grid, token)? && enlarges_a_sprite(image, grid, token)?);
+        if evidence.consistent_blocks == Some(true) {
+            use_largest_cells(image, &mut evidence, token)?;
+        }
     }
     Ok(evidence)
+}
+
+/// Colors closer than this share of the full range look the same.
+const SAME_COLOR: u64 = 16;
+/// Images up to this size can be sprites themselves.
+const SPRITE_EDGE: u32 = 128;
+/// A small image may be a sprite already, and its edges can line up by chance.
+/// A grid in it counts only when no cell holds two colors inside its edges,
+/// which softening can mix.
+fn enlarges_a_sprite<T: Primitive>(
+    image: &ImageBuffer<Rgba<T>, Vec<T>>,
+    grid: PixelGrid,
+    token: &CancellationToken,
+) -> Result<bool, PixelGridError>
+where
+    u64: From<T>,
+    Rgba<T>: image::Pixel<Subpixel = T>,
+{
+    let (width, height) = image.dimensions();
+    if width.max(height) > SPRITE_EDGE {
+        return Ok(true);
+    }
+    let ox = cell_origin(grid.pitch_x, grid.phase_x);
+    let oy = cell_origin(grid.pitch_y, grid.phase_y);
+    let max_deviation = u64::from(T::DEFAULT_MAX_VALUE).pow(2) / SAME_COLOR;
+    let (columns, rows) = logical_size((width, height), grid);
+    for row in 0..rows {
+        ensure_open(token)?;
+        let (top, bottom) = cell_interior(cell_bounds(row, oy, grid.pitch_y, height));
+        for column in 0..columns {
+            let (left, right) = cell_interior(cell_bounds(column, ox, grid.pitch_x, width));
+            let first = *image.get_pixel(left, top);
+            for y in top..bottom {
+                for x in left..right {
+                    if edge(*image.get_pixel(x, y), first) > max_deviation {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Rounding and compression can favor a fraction of the real cell. When whole
+/// groups of cells share one color everywhere, the group is the real cell.
+fn use_largest_cells<T: Primitive>(
+    image: &ImageBuffer<Rgba<T>, Vec<T>>,
+    evidence: &mut GridDetectionEvidence,
+    token: &CancellationToken,
+) -> Result<(), PixelGridError>
+where
+    u64: From<T>,
+    Rgba<T>: image::Pixel<Subpixel = T>,
+{
+    let (Some(x), Some(y)) = (&mut evidence.x, &mut evidence.y) else {
+        return Ok(());
+    };
+    let (width, height) = image.dimensions();
+    let cells = |length: u32, pitch: f64| (f64::from(length) / pitch).round() as u32;
+    let (columns, rows) = (cells(width, x.pitch), cells(height, y.pitch));
+    let means = cell_means(image, (columns, rows), token)?;
+    // A detail of one detected cell stops the merge.
+    let same = |a: [f64; 4], b: [f64; 4]| {
+        let range = (u64::from(T::DEFAULT_MAX_VALUE) as f64).powi(2);
+        let difference: f64 = a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum();
+        difference * SAME_COLOR as f64 <= range
+    };
+    let group = (2..=columns.min(rows) / SMALLEST_SPRITE)
+        .rev()
+        .filter(|group| columns % group == 0 && rows % group == 0)
+        .find(|group| {
+            means.iter().enumerate().all(|(index, mean)| {
+                let (column, row) = (index as u32 % columns, index as u32 / columns);
+                let first = (row - row % group) * columns + column - column % group;
+                same(*mean, means[first as usize])
+            })
+        });
+    if let Some(group) = group {
+        (x.pitch, x.phase) = whole_frame_grid(width, columns / group);
+        (y.pitch, y.phase) = whole_frame_grid(height, rows / group);
+    }
+    Ok(())
+}
+
+/// The premultiplied mean color inside each of this many equal cells. Pixels
+/// at the edges of a cell stay out, where compression mixes two cells.
+fn cell_means<T: Primitive>(
+    image: &ImageBuffer<Rgba<T>, Vec<T>>,
+    (columns, rows): (u32, u32),
+    token: &CancellationToken,
+) -> Result<Vec<[f64; 4]>, PixelGridError>
+where
+    u64: From<T>,
+    Rgba<T>: image::Pixel<Subpixel = T>,
+{
+    let inner = |index: u32, count: u32, length: u32| {
+        let line = |index: u32| f64::from(index) * f64::from(length) / f64::from(count);
+        let (from, to) = (line(index).round() as u32, line(index + 1).round() as u32);
+        let inset = (to - from) / 4;
+        (from + inset, to - inset)
+    };
+    let max = u64::from(T::DEFAULT_MAX_VALUE);
+    let mut means = Vec::with_capacity((columns * rows) as usize);
+    for row in 0..rows {
+        ensure_open(token)?;
+        let (top, bottom) = inner(row, rows, image.height());
+        for column in 0..columns {
+            let (left, right) = inner(column, columns, image.width());
+            let mut sum = [0_u64; 4];
+            for y in top..bottom {
+                for x in left..right {
+                    let pixel = image.get_pixel(x, y);
+                    let alpha = u64::from(pixel[3]);
+                    for channel in 0..3 {
+                        sum[channel] += u64::from(pixel[channel]) * alpha;
+                    }
+                    sum[3] += alpha * max;
+                }
+            }
+            let count = f64::from((bottom - top) * (right - left));
+            means.push(sum.map(|sum| sum as f64 / count));
+        }
+    }
+    Ok(means)
+}
+
+/// Smaller art of a few plain shapes would fit almost any larger cell.
+const SMALLEST_SPRITE: u32 = 16;
+
+/// The quarter-pixel grid closest to this many equal cells over the image.
+fn whole_frame_grid(length: u32, cells: u32) -> (f64, f64) {
+    let exact = f64::from(length) / f64::from(cells);
+    let pitch = (exact * 4.0).round() / 4.0;
+    // Share the rounding drift between both ends.
+    let drift = (f64::from(cells) * (exact - pitch) * 2.0).round() / 4.0;
+    (pitch, drift.rem_euclid(pitch))
 }
 
 /// Track the strongest supported candidate separately from the strongest
@@ -1059,41 +1424,54 @@ fn cell_bounds(index: u32, origin: f64, pitch: f64, limit: u32) -> (u32, u32) {
     )
 }
 
-fn logical_size(image: &Rgba16Image, grid: PixelGrid) -> (u32, u32) {
+/// Softening mixes the edge pixels of neighboring cells.
+fn cell_interior((from, to): (u32, u32)) -> (u32, u32) {
+    if to - from >= 4 {
+        (from + 1, to - 1)
+    } else {
+        (from, to)
+    }
+}
+
+fn logical_size((width, height): (u32, u32), grid: PixelGrid) -> (u32, u32) {
     let count = |limit: u32, pitch, phase| {
         ((f64::from(limit) - 0.5 - cell_origin(pitch, phase)) / pitch).floor() as u32 + 1
     };
     (
-        count(image.width(), grid.pitch_x, grid.phase_x),
-        count(image.height(), grid.pitch_y, grid.phase_y),
+        count(width, grid.pitch_x, grid.phase_x),
+        count(height, grid.pitch_y, grid.phase_y),
     )
 }
 
-fn consistent_blocks(
-    image: &Rgba16Image,
+fn consistent_blocks<T: Primitive>(
+    image: &ImageBuffer<Rgba<T>, Vec<T>>,
     grid: PixelGrid,
     token: &CancellationToken,
-) -> Result<bool, PixelGridError> {
-    let (width, height) = logical_size(image, grid);
+) -> Result<bool, PixelGridError>
+where
+    u64: From<T>,
+    Rgba<T>: image::Pixel<Subpixel = T>,
+{
+    let (width, height) = logical_size(image.dimensions(), grid);
     let ox = cell_origin(grid.pitch_x, grid.phase_x);
     let oy = cell_origin(grid.pitch_y, grid.phase_y);
-    let inset = |(a, b): (u32, u32)| if b - a >= 4 { (a + 1, b - 1) } else { (a, b) };
     let mut visible = 0_u64;
     let mut inconsistent = 0_u64;
+    let max_deviation = u64::from(T::DEFAULT_MAX_VALUE).pow(2) / 4;
     for cy in 0..height {
         ensure_open(token)?;
-        let (top, bottom) = inset(cell_bounds(cy, oy, grid.pitch_y, image.height()));
+        let (top, bottom) = cell_interior(cell_bounds(cy, oy, grid.pitch_y, image.height()));
         for cx in 0..width {
-            let (left, right) = inset(cell_bounds(cx, ox, grid.pitch_x, image.width()));
+            let (left, right) = cell_interior(cell_bounds(cx, ox, grid.pitch_x, image.width()));
             let center = *image.get_pixel((left + right) / 2, (top + bottom) / 2);
             for y in top..bottom {
                 for x in left..right {
                     let pixel = *image.get_pixel(x, y);
-                    if pixel[3] == 0 && center[3] == 0 {
+                    if u64::from(pixel[3]) == 0 && u64::from(center[3]) == 0 {
                         continue;
                     }
                     visible += 1;
-                    if edge(pixel, center) > u64::from(u16::MAX).pow(2) / 4 {
+                    if edge(pixel, center) > max_deviation {
                         inconsistent += 1;
                     }
                 }
@@ -1110,7 +1488,7 @@ fn sample_cells(
 ) -> Result<Rgba16Image, PixelGridError> {
     let ox = cell_origin(grid.pitch_x, grid.phase_x);
     let oy = cell_origin(grid.pitch_y, grid.phase_y);
-    let (width, height) = logical_size(image, grid);
+    let (width, height) = logical_size(image.dimensions(), grid);
     let mut logical = Rgba16Image::new(width, height);
     let center = |index: u32, origin: f64, pitch: f64, limit: u32| {
         let (left, right) = cell_bounds(index, origin, pitch, limit);
@@ -1132,36 +1510,171 @@ fn sample_cells(
     Ok(logical)
 }
 
+/// Empty target pixels kept on each side of trimmed content.
+#[derive(Clone, Copy, Default)]
+struct Margin {
+    x: u32,
+    y: u32,
+}
+
+struct Content {
+    /// Absent when the whole Source is used.
+    image: Option<Rgba16Image>,
+    margin: Margin,
+    trim: GridTrim,
+}
+
+impl Content {
+    fn untrimmed(trim: GridTrim) -> Self {
+        Self {
+            image: None,
+            margin: Margin::default(),
+            trim,
+        }
+    }
+}
+
+fn fit_scale(source: (u32, u32), target: (u32, u32), fit: GridFit) -> f64 {
+    let x = f64::from(target.0) / f64::from(source.0);
+    let y = f64::from(target.1) / f64::from(source.1);
+    match fit {
+        GridFit::Pad => x.min(y),
+        GridFit::Crop => x.max(y),
+    }
+}
+
+/// Cut away edges that would be transparent anyway. Content that would not
+/// grow keeps the original frame, so trimming never shrinks a sprite.
+fn trim_to_content(
+    image: &Rgba16Image,
+    input: &ApplyPixelGridInput,
+    token: &CancellationToken,
+) -> Result<Content, PixelGridError> {
+    let cutoff = alpha_cutoff(input.alpha_threshold);
+    let (mut left, mut top, mut right, mut bottom) = (u32::MAX, u32::MAX, 0, 0);
+    for (y, row) in image.enumerate_rows() {
+        ensure_open(token)?;
+        for (x, _, pixel) in row {
+            if pixel[3] >= cutoff {
+                (left, right) = (left.min(x), right.max(x + 1));
+                (top, bottom) = (top.min(y), y + 1);
+            }
+        }
+    }
+    if right == 0 {
+        return Ok(Content::untrimmed(GridTrim::Empty));
+    }
+    let target = input.target_size;
+    let margin = Margin {
+        x: u32::from(target.width > 2),
+        y: u32::from(target.height > 2),
+    };
+    let size = (right - left, bottom - top);
+    let inner = (target.width - 2 * margin.x, target.height - 2 * margin.y);
+    if fit_scale(size, inner, GridFit::Pad)
+        <= fit_scale(
+            image.dimensions(),
+            (target.width, target.height),
+            GridFit::Pad,
+        )
+    {
+        return Ok(Content::untrimmed(GridTrim::NotNeeded));
+    }
+    Ok(Content {
+        image: Some(imageops::crop_imm(image, left, top, size.0, size.1).to_image()),
+        margin,
+        trim: GridTrim::Applied,
+    })
+}
+
+struct FittedImage {
+    image: Rgba16Image,
+    silhouette_cropped: bool,
+    method: GridSamplingMethod,
+}
+
 /// Fit in Source space so phase and pitch affect sampling, not framing.
 fn fit_image(
     source: &Rgba16Image,
     grid: Option<PixelGrid>,
-    target: TargetSize,
-    fit: GridFit,
+    input: &ApplyPixelGridInput,
+    margin: Margin,
+    trimmed: bool,
     token: &CancellationToken,
-) -> Result<(Rgba16Image, bool), PixelGridError> {
+) -> Result<FittedImage, PixelGridError> {
+    let target = input.target_size;
+    let fit = if grid.is_none() && input.trim {
+        GridFit::Pad
+    } else {
+        input.fit
+    };
     let sampled = grid
         .map(|grid| sample_cells(source, grid, token).map(|cells| (grid, cells)))
         .transpose()?;
     let (w, h) = (f64::from(source.width()), f64::from(source.height()));
     let (tw, th) = (f64::from(target.width), f64::from(target.height));
-    let scale = match fit {
-        GridFit::Pad => (tw / w).min(th / h),
-        GridFit::Crop => (tw / w).max(th / h),
+    let scale = fit_scale(
+        source.dimensions(),
+        (target.width - 2 * margin.x, target.height - 2 * margin.y),
+        fit,
+    );
+    // Without shrinking there is nothing to mix, so automatic keeps every color.
+    let limit = match input.colors {
+        _ if grid.is_some() => None,
+        Some(GridColors::All) => None,
+        Some(GridColors::Limit(limit)) => Some(limit),
+        None => (scale < 1.0).then_some(AUTOMATIC_COLORS),
     };
-    let (ox, oy) = ((tw - w * scale) / 2.0, (th - h * scale) / 2.0);
+    let mut palette = limit
+        .map(|limit| SourcePalette::from_image(source, limit, token))
+        .transpose()
+        .map_err(|Cancelled| PixelGridError::ProjectRequired)?
+        .flatten();
+    let (mut ox, mut oy) = ((tw - w * scale) / 2.0, (th - h * scale) / 2.0);
+    if trimmed {
+        // Start content on a whole pixel, or centering could split a line one
+        // pixel wide into two halves too faint to keep.
+        (ox, oy) = (ox.round(), oy.round());
+    }
+    let cutoff = alpha_cutoff(input.alpha_threshold);
+    let outline = palette
+        .as_mut()
+        .filter(|_| scale < 1.0)
+        .map(|palette| {
+            prepare_outline(
+                source,
+                palette,
+                (target.width, target.height),
+                scale,
+                (ox, oy),
+                cutoff,
+                token,
+            )
+        })
+        .transpose()
+        .map_err(|Cancelled| PixelGridError::ProjectRequired)?
+        .flatten();
+    let colors = palette.as_ref().map_or(0, SourcePalette::len);
     let mut area_cells = Vec::new();
+    // Alpha-weighted coverage of each palette color, cell after cell.
+    let mut coverage = Vec::new();
     if sampled.is_none() {
-        area_cells.reserve_exact((target.width * target.height) as usize);
+        let cells = (target.width * target.height) as usize;
+        area_cells.reserve_exact(cells);
+        coverage.resize(cells * colors, 0.0);
         for y in 0..target.height {
             ensure_open(token)?;
             for x in 0..target.width {
+                let cell = area_cells.len();
                 area_cells.push(sample_area(
                     source,
                     (f64::from(x) - ox) / scale,
                     (f64::from(y) - oy) / scale,
                     (f64::from(x + 1) - ox) / scale,
                     (f64::from(y + 1) - oy) / scale,
+                    palette
+                        .as_mut()
+                        .map(|palette| (palette, &mut coverage[cell * colors..][..colors])),
                     token,
                 )?);
             }
@@ -1192,10 +1705,24 @@ fn fit_image(
                     Rgba([0; 4])
                 }
             } else {
-                sharpen_area_cell(&area_cells, target, x, y)
+                let mut pixel = sharpen_area_cell(&area_cells, target, x, y);
+                if let Some(palette) = &palette
+                    && pixel[3] != 0
+                {
+                    let cell = (target.width * y + x) as usize;
+                    let [r, g, b] = palette.vote(
+                        [pixel[0], pixel[1], pixel[2]],
+                        &coverage[cell * colors..][..colors],
+                    );
+                    pixel = Rgba([r, g, b, pixel[3]]);
+                }
+                pixel
             };
             output.put_pixel(x, y, pixel);
         }
+    }
+    if let (Some(palette), Some(outline)) = (&palette, outline) {
+        protect_outline(outline, &mut output, palette, cutoff);
     }
     let mut cropped = false;
     if fit == GridFit::Crop {
@@ -1205,7 +1732,7 @@ fn fit_image(
             if x == 0 {
                 ensure_open(token)?;
             }
-            if pixel[3] != 0
+            if pixel[3] >= cutoff
                 && (f64::from(x) * scale + ox < -1e-9
                     || f64::from(y) * scale + oy < -1e-9
                     || f64::from(x + 1) * scale + ox > tw + 1e-9
@@ -1216,15 +1743,30 @@ fn fit_image(
             }
         }
     }
-    Ok((output, cropped))
+    Ok(FittedImage {
+        image: output,
+        silhouette_cropped: cropped,
+        method: if grid.is_some() {
+            GridSamplingMethod::Grid
+        } else if palette.is_some() {
+            GridSamplingMethod::Palette
+        } else {
+            GridSamplingMethod::Area
+        },
+    })
 }
 
 const DEFAULT_ALPHA_THRESHOLD: u8 = 128;
 
+/// The lowest alpha that stays visible; fully transparent never does.
+fn alpha_cutoff(threshold: Option<u8>) -> u16 {
+    (u16::from(threshold.unwrap_or(DEFAULT_ALPHA_THRESHOLD)) * 257).max(1)
+}
+
 fn binarize_alpha(image: &mut Rgba16Image, threshold: Option<u8>) {
-    let cutoff = u16::from(threshold.unwrap_or(DEFAULT_ALPHA_THRESHOLD)) * 257;
+    let cutoff = alpha_cutoff(threshold);
     for pixel in image.pixels_mut() {
-        if pixel[3] != 0 && pixel[3] >= cutoff {
+        if pixel[3] >= cutoff {
             pixel[3] = u16::MAX;
         } else {
             *pixel = Rgba([0; 4]);
@@ -1246,6 +1788,7 @@ fn sample_area(
     t: f64,
     r: f64,
     b: f64,
+    mut palette: Option<(&mut SourcePalette, &mut [f64])>,
     token: &CancellationToken,
 ) -> Result<AreaCell, PixelGridError> {
     let mut cell = AreaCell {
@@ -1263,6 +1806,11 @@ fn sample_area(
             let pixel = image.get_pixel(x, y);
             let weight = f64::from(pixel[3]) * (overlap_x * overlap_y);
             cell.alpha_sum += weight;
+            if pixel[3] != 0
+                && let Some((palette, coverage)) = &mut palette
+            {
+                coverage[palette.label(pixel)] += weight;
+            }
             // Ignore floating-point spill across cell boundaries when finding the visible range.
             let in_range = pixel[3] != 0 && overlap_x > 1e-6 && overlap_y > 1e-6;
             for c in 0..3 {
@@ -1304,50 +1852,4 @@ fn sharpen_area_cell(cells: &[AreaCell], target: TargetSize, x: u32, y: u32) -> 
             .round() as u16;
     }
     Rgba(output)
-}
-
-/// A read-only automatic target-size inspection for a threshold draft. The
-/// normal grid editor owns manual measurement, fit, palette and final approval.
-pub(super) fn alpha_target_preview(
-    image: DynamicImage,
-    target: TargetSize,
-    settings: Option<&PixelGridRecipe>,
-    token: &CancellationToken,
-) -> Result<DynamicImage, super::BackgroundCandidateError> {
-    use super::BackgroundCandidateError as Error;
-    if settings.is_none() && (image.width(), image.height()) == (target.width, target.height) {
-        return Ok(image);
-    }
-    if !valid_pixel_grid_target(target) {
-        return Err(Error::ProcessingLimit);
-    }
-    let sixteen_bit = image.color().bytes_per_pixel() > image.color().channel_count();
-    let source = image.into_rgba16();
-    let map_error = |error| match error {
-        PixelGridError::ProjectRequired => Error::ProjectRequired,
-        _ => Error::ProcessingLimit,
-    };
-    let grid = match settings {
-        Some(settings) => settings.manual_grid.or(settings.detected_grid),
-        None => detect_with_guide(&source, None, token)
-            .map_err(map_error)?
-            .trusted_grid(),
-    };
-    let (mut output, _) = fit_image(
-        &source,
-        grid,
-        target,
-        settings.map_or(GridFit::Pad, |settings| settings.fit),
-        token,
-    )
-    .map_err(map_error)?;
-    binarize_alpha(
-        &mut output,
-        settings.and_then(|settings| settings.alpha_threshold),
-    );
-    let output = dynamic(output, sixteen_bit);
-    if let Some(palette) = settings.and_then(|settings| settings.palette.as_ref()) {
-        return super::constrain_colors(output, palette, token).map_err(|_| Error::ProcessingLimit);
-    }
-    Ok(output)
 }

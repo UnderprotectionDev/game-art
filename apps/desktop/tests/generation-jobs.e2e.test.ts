@@ -771,7 +771,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     const editor = page.getByRole("region", { name: "Image editor" });
     await expect(editor).toBeVisible();
     await expect(
-      editor.getByRole("heading", { name: /^Edit C-/u })
+      editor.getByRole("heading", { name: /^Edit /u })
     ).toBeVisible();
     await expect(
       editor
@@ -1716,7 +1716,7 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     await inspector.getByRole("button", { name: "Apply grid" }).click();
     await expect(
       editor.locator(".editor-tool-mount:not([hidden])").getByLabel("Lineage")
-    ).toContainText("grid 16×16 · saved");
+    ).toContainText(/Grid 16×16 (?:· .*)?· saved/u);
     await jobsTab.click();
     await expect(
       journal.getByRole("button", { name: "All 0", exact: true })
@@ -1902,6 +1902,8 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       page.getByRole("button", { name: "Import PNG" }).first()
     ).toBeEnabled();
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
+    // This enlarged sprite is offered at its own size; keep its Source pixels.
+    await page.getByRole("button", { name: "Source size" }).press("Enter");
     await page.getByRole("button", { name: "Import and edit" }).press("Enter");
     // The imported Source opens in the editor; approving its unedited input
     // replaces the old "Review original" action.
@@ -2008,7 +2010,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       name: "Source Revision",
       exact: true,
     });
-    await expect(source.getByText(revisionId, { exact: true })).toBeVisible();
+    await expect(source.getByTitle(revisionId)).toBeVisible();
     await expect(
       source.getByRole("img", { name: "Selected approved Revision" })
     ).toHaveAttribute("src", sourcePreview);
@@ -2227,7 +2229,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     await page
       .getByRole("button", { name: "Use active Revision" })
       .press("Enter");
-    await expect(source.getByText(currentId, { exact: true })).toBeVisible();
+    await expect(source.getByTitle(currentId)).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Prompt" })).toHaveValue(
       prompt
     );
@@ -2288,7 +2290,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .getByRole("button", { name: "32", exact: true })
       .click();
     await active.getByRole("button", { name: "Apply grid" }).click();
-    await expect(lineage).toContainText("grid 32×32 · saved");
+    await expect(lineage).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     const gridResultId = await importEditor.getAttribute("data-result-id");
     if (gridResultId === null) {
       throw new Error("Offline grid Candidate was not saved");
@@ -2300,7 +2302,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       .getByRole("button", { name: "Scale", exact: true })
       .click();
     await active.getByRole("button", { name: "Apply 2×" }).click();
-    await expect(lineage).toContainText("2× scale · saved");
+    await expect(lineage).toContainText("Scale 2× · saved");
     await importEditor.getByRole("button", { name: /^Keep C-/u }).click();
     await correction
       .getByRole("button", { name: "Approve new Revision", exact: true })
@@ -2489,11 +2491,10 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
     ).toHaveCount(0);
 
     await tools.getByRole("button", { name: "Alpha", exact: true }).click();
-    await active.getByRole("button", { name: "Preserve native alpha" }).click();
-    await expect(active.getByText("Gradated alpha preserved")).toBeVisible();
+    // HD keeps its alpha by itself, so there is no step to save here.
     await expect(
-      active.getByRole("button", { name: "Set threshold" })
-    ).toHaveCount(0);
+      active.getByText("Native alpha detected", { exact: false }).first()
+    ).toBeVisible();
 
     await tools.getByRole("button", { name: "Eraser", exact: true }).click();
     const canvas = active.getByRole("img", { name: "Eraser draft canvas" });

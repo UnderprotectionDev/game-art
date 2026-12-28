@@ -58,6 +58,7 @@ function setup(queries = new QueryClient(), editorId = "editor") {
     approvedCandidateIds: new Set(),
     renderApproval: () => null,
     cancelLeave: vi.fn<() => void>(),
+    pendingChanges: createStore({}),
     onBack: vi.fn<() => void>(),
   };
   const first = Promise.withResolvers<EditorStep>();

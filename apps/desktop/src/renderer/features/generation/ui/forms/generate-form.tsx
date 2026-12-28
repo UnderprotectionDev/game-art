@@ -376,10 +376,7 @@ function ComposerIntent({
   onModeChange: () => void;
 }) {
   const edit = draft.mode === "edit";
-  let heading = "Generate";
-  if (edit && reference) {
-    heading = `Edit ${reference.name} · ${reference.revisionId.slice(0, 8)}`;
-  }
+  let heading = edit && reference ? `Edit ${reference.name}` : "Generate";
   if (draft.mode === "motion") {
     heading = "New animation";
   }

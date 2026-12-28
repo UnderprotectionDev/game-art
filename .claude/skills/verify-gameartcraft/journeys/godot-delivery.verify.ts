@@ -16,7 +16,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 
-import { activate, launchApp, test } from "../harness";
+import { activate, importAtSourceSize, launchApp, test } from "../harness";
 import type { Session } from "../harness";
 import {
   activeTool,
@@ -53,7 +53,14 @@ async function approveAsset(s: Session, name: string) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await s.pickPath(sword);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
-  await activate(page.getByRole("button", { name: "Import and edit" }));
+  // Every Asset here starts from the same PNG, so later imports ask first.
+  const again = page.getByRole("button", { name: "Import again" });
+  const sizes = page.getByRole("group", { name: "Sprite size" });
+  await expect(again.or(sizes)).toBeVisible();
+  if (await again.isVisible()) {
+    await activate(again);
+  }
+  await importAtSourceSize(page);
   await expect(editor(page)).toBeVisible();
   const approved = await approve(
     s,
@@ -91,7 +98,7 @@ async function approveCorrection(s: Session, name: string) {
     .click();
   await activate(grid.getByRole("button", { name: "Apply grid" }));
   await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "grid 64×64 · saved"
+    /Grid 64×64 (?:· .*)?· saved/u
   );
   const approved = await approve(
     s,

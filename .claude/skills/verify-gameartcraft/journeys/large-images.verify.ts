@@ -38,7 +38,7 @@ function largePng(width: number, height: number, blockAlpha: number) {
   return PNG.sync.write(png, { deflateLevel: 1 });
 }
 
-async function importLarge(s: Session, image: Buffer, hd: boolean) {
+async function chooseLarge(s: Session, image: Buffer) {
   const { page } = s;
   const path = resolve(s.root, "large.png");
   writeFileSync(path, image);
@@ -51,29 +51,45 @@ async function importLarge(s: Session, image: Buffer, hd: boolean) {
   await activate(page.getByRole("button", { name: "Create Project" }));
   await s.pickPath(path);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
-  if (hd) {
-    await page.getByRole("button", { name: "HD", exact: true }).click();
-  }
+}
+
+async function importLarge(s: Session, image: Buffer) {
+  const { page } = s;
+  await chooseLarge(s, image);
+  await page.getByRole("button", { name: "HD", exact: true }).click();
   await activate(page.getByRole("button", { name: "Import and edit" }));
   await expect(active(page)).toBeVisible({ timeout: 60_000 });
   return resolve(s.projectFolder, "assets");
 }
 
-test("Cutout announces an image above the separation limit when it opens", async () => {
+test("an image above the sprite limit is offered as HD before it is imported", async () => {
   const s = await launchApp();
   try {
     const { page } = s;
-    const assets = await importLarge(s, largePng(4097, 4096, 255), false);
+    await chooseLarge(s, largePng(4097, 4096, 255));
+    const mode = page.getByRole("group", { name: "Import mode" });
+    await expect(
+      mode.getByRole("button", { name: "Pixel art", exact: true })
+    ).toBeDisabled({ timeout: 60_000 });
+    await expect(
+      mode.getByRole("button", { name: "HD", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByText("Sprites are made from up to 4096×4096 px")
+    ).toBeVisible();
+    await s.capture("too-large-for-a-sprite");
+    await activate(page.getByRole("button", { name: "Import and edit" }));
+    await expect(active(page)).toBeVisible({ timeout: 60_000 });
+    const assets = resolve(s.projectFolder, "assets");
     const saved = readdirSync(assets);
     await openTool(page, "Cutout");
-    await expect(status(page)).toContainText("Image too large", {
+    await expect(status(page)).toContainText("Chroma-key unavailable", {
       timeout: 60_000,
     });
-    await expect(active(page)).toContainText("up to 16,777,216 pixels");
     await expect(
       active(page).getByRole("button", { name: "Apply cutout" })
     ).toHaveCount(0);
-    await s.capture("cutout-too-large");
+    await s.capture("cutout-unavailable-for-hd");
     expect(readdirSync(assets)).toEqual(saved);
   } finally {
     await s.close();
@@ -84,15 +100,12 @@ test("a 4096 × 2304 HD image keeps its alpha and becomes a 4K delivery", async 
   const s = await launchApp();
   try {
     const { page } = s;
-    const assets = await importLarge(s, largePng(4096, 2304, 128), true);
+    const assets = await importLarge(s, largePng(4096, 2304, 128));
     await openTool(page, "Alpha");
-    await activate(
-      active(page).getByRole("button", { name: "Preserve native alpha" })
-    );
-    await expect
-      .poll(() => readdirSync(assets).length, { timeout: 60_000 })
-      .toBe(2);
-    await s.capture("alpha-preserved");
+    await expect(
+      active(page).getByText("Native alpha detected", { exact: false }).first()
+    ).toBeVisible({ timeout: 60_000 });
+    await s.capture("alpha-kept");
 
     await openTool(page, "HD size");
     await active(page).getByRole("button", { name: "4K", exact: true }).click();
@@ -102,7 +115,7 @@ test("a 4096 × 2304 HD image keeps its alpha and becomes a 4K delivery", async 
     await expect(status(page)).toContainText("current 3840×2160", {
       timeout: 60_000,
     });
-    expect(readdirSync(assets)).toHaveLength(3);
+    expect(readdirSync(assets)).toHaveLength(2);
     await s.capture("uhd-delivery");
   } finally {
     await s.close();
@@ -113,7 +126,7 @@ test("HD size announces a combination above the processing budget", async () => 
   const s = await launchApp();
   try {
     const { page } = s;
-    const assets = await importLarge(s, largePng(8192, 4096, 128), true);
+    const assets = await importLarge(s, largePng(8192, 4096, 128));
     const saved = readdirSync(assets);
     await openTool(page, "HD size");
     const prepare = active(page).getByRole("button", {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as pickColor from "../src/renderer/features/editor/canvas/pick-color";
 import type { StraightPixels } from "../src/renderer/features/editor/canvas/pick-color";
+import { pixelRuns } from "../src/renderer/features/editor/canvas/pixel-outline";
 import { StageCanvas } from "../src/renderer/features/editor/ui/workspace/stage-canvas";
 import type { StageImage } from "../src/renderer/features/editor/ui/workspace/stage-canvas";
 
@@ -205,5 +206,16 @@ describe("stage canvas", () => {
     finish(current, [17, 34, 51, 4], 0);
     expect(screen.queryByText("x 0 · y 0")).not.toBeNull();
     expect(screen.queryByText("#112233 · α 4")).not.toBeNull();
+  });
+});
+
+describe(pixelRuns, () => {
+  it("joins neighbors of a row and never crosses into the next one", () => {
+    expect(pixelRuns([1, 2, 3, 4, 5, 9, 11], 4)).toStrictEqual([
+      { x: 1, y: 0, length: 3 },
+      { x: 0, y: 1, length: 2 },
+      { x: 1, y: 2, length: 1 },
+      { x: 3, y: 2, length: 1 },
+    ]);
   });
 });

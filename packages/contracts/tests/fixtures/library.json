@@ -30,11 +30,70 @@
           "height": 32
         },
         "artType": null
+      },
+      {
+        "result": {
+          "resultId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "sourceId": "99999999-9999-4999-8999-999999999999",
+          "imagePath": "assets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/result.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 64,
+          "height": 64,
+          "hasAlpha": false,
+          "recordPath": "assets/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/result.generation.json"
+        },
+        "origin": "local",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "artType": null,
+        "parentResultId": "88888888-8888-4888-8888-888888888888",
+        "operation": "pixelGrid"
+      },
+      {
+        "result": {
+          "resultId": "88888888-8888-4888-8888-888888888888",
+          "sourceId": "99999999-9999-4999-8999-999999999999",
+          "imagePath": "assets/88888888-8888-4888-8888-888888888888/source.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 1254,
+          "height": 1254,
+          "hasAlpha": false,
+          "recordPath": "assets/88888888-8888-4888-8888-888888888888/source.generation.json"
+        },
+        "origin": "import",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "artType": "pixelArt",
+        "fileName": "01-fener-bekcisi.png"
       }
     ],
     "approved": [],
     "previous": [],
-    "imports": []
+    "imports": [
+      {
+        "result": {
+          "resultId": "88888888-8888-4888-8888-888888888888",
+          "sourceId": "99999999-9999-4999-8999-999999999999",
+          "imagePath": "assets/88888888-8888-4888-8888-888888888888/source.png",
+          "sha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03",
+          "width": 1254,
+          "height": 1254,
+          "hasAlpha": false,
+          "recordPath": "assets/88888888-8888-4888-8888-888888888888/source.generation.json"
+        },
+        "origin": "import",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "artType": "pixelArt",
+        "fileName": "01-fener-bekcisi.png"
+      }
+    ]
   },
   "errors": [
     "PROJECT_REQUIRED",

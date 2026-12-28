@@ -29,7 +29,9 @@ const tab = (page: Page, name: string) =>
 const editor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
 const leave = (page: Page) =>
-  page.getByRole("alertdialog", { name: "Leave without saving?" });
+  page.getByRole("alertdialog", {
+    name: /^(?:Leave without saving|Save before switching tools)\?$/u,
+  });
 const keepEditing = (page: Page) =>
   leave(page).getByRole("button", { name: "Keep editing", exact: true });
 
@@ -198,7 +200,7 @@ test("Jobs keeps an eraser draft when hidden and asks before replacing it", asyn
       editor(page)
         .locator(".editor-tool-mount:not([hidden])")
         .getByLabel("Lineage")
-    ).toContainText("grid 32×32 · saved");
+    ).toContainText(/Grid 32×32 (?:· .*)?· saved/u);
     const expectDraft = await erase(page);
 
     await tab(page, "Library").click();

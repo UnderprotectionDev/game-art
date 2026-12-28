@@ -1,4 +1,4 @@
-import type { Project } from "@gameartcraft/contracts";
+import type { Candidate, Project } from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
 
 import { isRevisionEntry } from "../../candidates/ui/import-session";
@@ -20,7 +20,7 @@ export function RevisionEditor({
   editor: EditorSelection;
   project?: Project;
   renderRevisionEditor?: PngImportProps["renderRevisionEditor"];
-  onBack: () => void;
+  onBack: (latest?: Candidate) => void;
 }) {
   const records = (project?.generationRecords ?? []).filter(isRevisionEntry);
   const entry = records.find(
@@ -64,12 +64,14 @@ export function CandidateEditor({
   projectId,
   catalog,
   onBack,
+  onEditOriginal,
 }: Pick<
   PngImportProps,
   "renderCandidateTools" | "project" | "projectId" | "catalog"
 > & {
   editor: EditorSelection;
-  onBack: () => void;
+  onBack: (latest?: Candidate) => void;
+  onEditOriginal?: () => void;
 }) {
   const { candidate, savedCandidate } = editor;
   const label = shortId("C", candidate.resultId);
@@ -100,13 +102,14 @@ export function CandidateEditor({
         editor.settings,
         {
           breadcrumb: `Library › ${editor.name} › Candidate`,
-          title: `Edit ${label}`,
+          title: `Edit ${editor.name}`,
           subtitle:
             parent === undefined
               ? origin
               : `${origin} · Edit of ${referenceDisplayName(parent)}`,
           inputLabel: label,
           onBack,
+          onEditOriginal,
         },
         editor.savedCandidate?.sourceOnly === true
       )}

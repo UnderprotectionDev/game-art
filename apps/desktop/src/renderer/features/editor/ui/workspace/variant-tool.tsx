@@ -41,7 +41,7 @@ import {
   usePixelStats,
   useResultImage,
 } from "./editor-current";
-import { dims, shortId, useEditorEnv } from "./editor-env";
+import { dims, shortId, useEditorEnv, useResultLabel } from "./editor-env";
 import { EditorFrame } from "./editor-frame";
 import type { StagePane, StageStatus, TrueSizeImage } from "./editor-frame";
 import {
@@ -89,6 +89,20 @@ function pixelHex(data: Uint8ClampedArray, offset: number) {
     .map((channel) => (channel ?? 0).toString(16).padStart(2, "0"))
     .join("")
     .toUpperCase()}`;
+}
+
+type Mask = ReturnType<typeof maskOf>;
+
+function maskBetween(
+  a: { x: number; y: number },
+  b: { x: number; y: number }
+): Mask {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(a.x - b.x) + 1,
+    height: Math.abs(a.y - b.y) + 1,
+  };
 }
 
 function maskOf(draft: VariantDraft) {
@@ -244,24 +258,14 @@ function usePickInteraction(
         };
       };
       let drag:
-        | { pointer: number; x: number; y: number; moved: boolean }
+        | {
+            pointer: number;
+            x: number;
+            y: number;
+            moved: boolean;
+            area?: Mask;
+          }
         | undefined;
-      const setMask = (
-        a: { x: number; y: number },
-        b: { x: number; y: number }
-      ) => {
-        if (form.state.isSubmitting) {
-          return;
-        }
-        const x = Math.min(a.x, b.x);
-        const y = Math.min(a.y, b.y);
-        form.setFieldValue("mask", {
-          x: String(x),
-          y: String(y),
-          width: String(Math.abs(a.x - b.x) + 1),
-          height: String(Math.abs(a.y - b.y) + 1),
-        });
-      };
       const down = (event: PointerEvent) => {
         const point = at(event);
         if (point === null || !point.inside || event.button !== 0) {
@@ -287,7 +291,8 @@ function usePickInteraction(
           drag.moved = true;
         }
         if (drag.moved && form.getFieldValue("scope") === "area") {
-          setMask(drag, point);
+          drag.area = maskBetween(drag, point);
+          redraw();
         }
       };
       const up = (event: PointerEvent) => {
@@ -296,7 +301,22 @@ function usePickInteraction(
         }
         const start = drag;
         drag = undefined;
-        if (start.moved || pixels === undefined) {
+        if (start.moved) {
+          // A new area starts a preview, which replaces the After canvas, so
+          // the form gets it only once the drag is over.
+          if (start.area !== undefined && !form.state.isSubmitting) {
+            const { x, y, width: across, height: tall } = start.area;
+            form.setFieldValue("mask", {
+              x: String(x),
+              y: String(y),
+              width: String(across),
+              height: String(tall),
+            });
+          }
+          redraw();
+          return;
+        }
+        if (pixels === undefined) {
           return;
         }
         const offset = (start.y * pixels.width + start.x) * 4;
@@ -307,6 +327,7 @@ function usePickInteraction(
       };
       const cancel = () => {
         drag = undefined;
+        redraw();
       };
       canvas.addEventListener("pointerdown", down);
       canvas.addEventListener("pointermove", move);
@@ -321,7 +342,7 @@ function usePickInteraction(
           if (state.scope !== "area") {
             return;
           }
-          const mask = maskOf(state);
+          const mask = drag?.area ?? maskOf(state);
           if (Object.values(mask).some((value) => Number.isNaN(value))) {
             return;
           }
@@ -543,6 +564,7 @@ function useVariantTool() {
   const env = useEditorEnv();
   const { editing, projectId } = env;
   const { result, edited, steps } = useEditorCurrent();
+  const resultLabel = useResultLabel(result);
   const savedVariant = steps.at(-1)?.tool === "variant";
   const previousResult = savedVariant
     ? (steps.at(-2)?.result ?? env.input)
@@ -675,7 +697,7 @@ function useVariantTool() {
     variant: ready ? preview.data : undefined,
     pending: apply.saving,
     count: state.mappings.length,
-    resultLabel: shortId("C", result.resultId),
+    resultLabel,
     handleSave: () => {
       if (ready && !apply.saving) {
         void form.handleSubmit({ input, expectedSha256: preview.data.sha256 });
@@ -843,7 +865,7 @@ function variantStatus(c: VariantController): StageStatus {
     undo: {
       label: "Remove last mapping",
       disabled: c.pending,
-      onClick: () => {
+      handleClick: () => {
         c.apply.reset();
         void c.form.removeFieldValue("mappings", c.count - 1);
       },
@@ -987,8 +1009,8 @@ function Material({ c }: { c: VariantController }) {
             }}
           />
           <WellField
-            label="Local seed"
-            prefix="LOCAL SEED · UINT64"
+            label="Variation seed"
+            prefix="Variation seed"
             value={state.seed}
             inputMode="numeric"
             wide
@@ -1061,7 +1083,7 @@ function DraftActions({ c }: { c: VariantController }) {
       </Button>
       <Button
         size="compact"
-        disabled={c.variant === undefined || c.pending}
+        disabled={(c.variant?.changedPixels ?? 0) === 0 || c.pending}
         onClick={c.handleSave}
       >
         {c.apply.isPending ? "Saving…" : "Save as variant Candidate"}
@@ -1118,10 +1140,14 @@ function LeaveVariantDraft({ c }: { c: VariantController }) {
     >
       <AlertDialogContent className="w-[560px]">
         <AlertDialogHeader>
-          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {store.get().nextTool
+              ? "Save before switching tools?"
+              : "Leave without saving?"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
             {store.get().nextTool &&
-              "Save to use these changes in the next tool, or discard to continue with the original. "}
+              "The next tool starts from the saved image. "}
             The color variant draft on {inputName(c)} (
             {plural(c.count, "mapping")}) is unsaved. {inputName(c)} stays
             unchanged.

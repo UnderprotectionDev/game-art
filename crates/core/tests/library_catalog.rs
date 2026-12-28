@@ -271,9 +271,9 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
         before
             .imports
             .iter()
-            .map(|result| result.result_id)
+            .map(|import| import.result.result_id)
             .collect::<Vec<_>>(),
-        [knight.result_id]
+        [knight.result_id, pending.result_id]
     );
     let matches = |text: &str| {
         library
@@ -477,6 +477,8 @@ fn approval_consumes_only_its_preparations_and_keeps_previous_revisions_browsabl
     let grid = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: project.id,
         result_id: source.result_id,
         target_size: TargetSize {
@@ -544,7 +546,16 @@ fn approval_consumes_only_its_preparations_and_keeps_previous_revisions_browsabl
     let gallery = library.list(&projects, input).unwrap();
     assert_eq!(gallery.candidates.len(), 1);
     assert_eq!(gallery.candidates[0].result, alternate);
-    assert_eq!(gallery.imports, [source]);
+    assert_eq!(
+        gallery.candidates[0].parent_result_id,
+        Some(source.result_id)
+    );
+    assert_eq!(
+        gallery.candidates[0].operation,
+        Some(gameartcraft_core::library::CandidateOperation::PixelGrid)
+    );
+    assert_eq!(gallery.imports.len(), 1);
+    assert_eq!(gallery.imports[0].result, source);
 
     let correction = editing::apply_pixel_grid(
         &projects,

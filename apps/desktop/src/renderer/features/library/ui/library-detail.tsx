@@ -13,23 +13,16 @@ import {
   Columns2Icon,
   ImageOffIcon,
 } from "lucide-react";
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useState,
-} from "react";
+import { Fragment, useCallback, useState } from "react";
 import type { ReactNode, Ref } from "react";
 
 import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { useEscapeBack } from "../../../shared/escape-back";
+import type { ApprovalBlock } from "../../candidates/ui/approval-panel";
 import { aiEditReason } from "../../candidates/ui/approved-revision";
-import { awaitsTargetSize } from "../../candidates/ui/import-session";
-import type {
-  PngImportProps,
-  SessionImport,
-} from "../../candidates/ui/import-session";
+import { sizeBlock } from "../../candidates/ui/candidate-size";
+import type { PngImportProps } from "../../candidates/ui/import-session";
 import { decodeCanvasPixels } from "../../editor/canvas/pick-color";
 import type { EditorTool } from "../../editor/store/editor-store";
 import { stepZoom, zoomLabel } from "../../editor/store/editor-store";
@@ -57,10 +50,11 @@ import { itemIsPixelArt } from "./gallery-shelf";
 import { RenameButton, SetAsideButton } from "./item-actions";
 import { comparisonZoom, useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
+import { openWorkLabel, usedInText } from "./library-candidates";
 import { LibraryCard } from "./library-card";
 import { candidateOriginLabel } from "./library-provenance";
 import { RecordPanel } from "./library-record";
-import type { LibraryItem } from "./library-state";
+import type { ImportWork, LibraryItem } from "./library-state";
 import type { ChangeSetAside } from "./set-aside";
 
 export interface LibraryDetailActions {
@@ -275,7 +269,7 @@ function PreviewIssue({
       <ImageOffIcon aria-hidden="true" />
       <h2>{issue.title}</h2>
       <p className="wrap-anywhere">
-        <code>{issue.code}</code> · {item.candidate.imagePath}
+        {issue.detail} <code>{item.candidate.imagePath}</code>
       </p>
       <p>Other Revisions and the Generation Record are still available.</p>
       <div className="flex flex-wrap justify-center gap-2">
@@ -706,9 +700,9 @@ interface DetailProps {
   onEdit: (initialTool?: EditorTool) => void;
   renderSelection: () => ReactNode;
   renderApproval?: PngImportProps["renderCandidateApproval"];
-  imported?: SessionImport;
   approved: boolean;
   onShowFolder?: () => void;
+  onOpenWork: (work: ImportWork) => void;
 }
 
 type RevisionItem = Extract<LibraryItem, { kind: "revision" }>;
@@ -934,7 +928,7 @@ function detailProvenance(
 }
 
 function useDetailMedia(props: DetailProps) {
-  const { item, catalog, projectId, actions, imported } = props;
+  const { item, catalog, projectId, actions } = props;
   const { candidate } = item;
   const pixel = itemIsPixelArt(item);
   const record = useQuery(
@@ -956,8 +950,7 @@ function useDetailMedia(props: DetailProps) {
   });
   const target =
     record.data?.steps[0].targetSize ??
-    imported?.settings.targetSize ??
-    (item.kind === "saved" ? item.saved.targetSize : undefined);
+    (item.kind === "revision" ? undefined : item.saved.targetSize);
   const comparison = useRevisionComparison(props);
   const provenance = detailProvenance(props, record.data);
   return {
@@ -975,6 +968,8 @@ function useDetailMedia(props: DetailProps) {
         : undefined,
     pixel,
     target,
+    recorded: record.isSuccess,
+    pending: record.data?.pendingPreparation,
   };
 }
 
@@ -1266,6 +1261,62 @@ function RevisionActions({
   );
 }
 
+/** A used import is finished work, not something waiting for approval. */
+function candidateState(item: LibraryItem) {
+  if (item.kind !== "revision" && item.aside) {
+    return "Set aside";
+  }
+  return item.kind === "import" && (!item.waiting || item.work !== undefined)
+    ? usedInText(item)
+    : "Approval pending";
+}
+
+/** An import's newest result; its own approval keeps the dialog mounted. */
+function unfinishedWork(item: LibraryItem, approved: boolean) {
+  return item.kind === "import" && item.work?.kind === "result" && !approved
+    ? item.work
+    : undefined;
+}
+
+function CandidateWork({
+  work,
+  block,
+  onOpenWork,
+  onEdit,
+}: {
+  work?: Extract<ImportWork, { kind: "result" }>;
+  /** The size step the shown image still needs. */
+  block?: ApprovalBlock;
+  onOpenWork: DetailProps["onOpenWork"];
+  onEdit: DetailProps["onEdit"];
+}) {
+  return (
+    <>
+      {work && (
+        <Button
+          className="library-card-wide"
+          onClick={() => {
+            onOpenWork(work);
+          }}
+        >
+          {openWorkLabel(work)}
+        </Button>
+      )}
+      {block && (
+        <Button
+          className="library-card-wide"
+          variant={work ? "secondary" : "default"}
+          onClick={() => {
+            onEdit();
+          }}
+        >
+          {work ? "Edit original" : block.prepareLabel}
+        </Button>
+      )}
+    </>
+  );
+}
+
 function CandidateActions({
   props,
   media,
@@ -1273,32 +1324,41 @@ function CandidateActions({
   props: DetailProps;
   media: DetailMedia;
 }) {
-  const { item, approved, imported, onShowFolder, renderApproval } = props;
-  const { target, src, pixel } = media;
-  const settings =
-    imported?.settings ??
-    (target
-      ? {
-          targetSize: target,
-          artType: pixel ? ("pixelArt" as const) : ("hd" as const),
-        }
-      : undefined);
-  const sourceOnly = item.kind === "saved" && item.saved.sourceOnly === true;
+  const { item, approved, onEdit, onOpenWork, onShowFolder, renderApproval } =
+    props;
+  const { pending, recorded, src } = media;
+  const sourceOnly = item.kind !== "revision" && item.saved.sourceOnly === true;
+  const waiting = item.kind !== "revision" && item.waiting;
+  const work = unfinishedWork(item, approved);
+  const block =
+    pending && !approved && !sourceOnly
+      ? sizeBlock(item.candidate, pending)
+      : undefined;
   // Stays mounted after approval, like the inspector's approval dialog.
-  const canApprove = !sourceOnly && !awaitsTargetSize(item.candidate, settings);
+  const canApprove = !sourceOnly && recorded;
+  const status = approved ? "Approved as Revision" : candidateState(item);
   return (
     <>
       <div className="library-card-wide library-candidate-status">
-        <strong>
-          {approved ? "Approved as Revision" : "Approval pending"}
-        </strong>
-        {!approved && (
+        <strong>{status}</strong>
+        {!approved && waiting && !work && (
           <p>
-            Review before approving. Export is available only after approval.
+            {block?.detail ??
+              "Review before approving. Export is available only after approval."}
           </p>
         )}
       </div>
-      {canApprove && src !== undefined && renderApproval?.(item.candidate, src)}
+      <CandidateWork
+        work={work}
+        block={src === undefined ? undefined : block}
+        onOpenWork={onOpenWork}
+        onEdit={onEdit}
+      />
+      {canApprove &&
+        !work &&
+        !block &&
+        src !== undefined &&
+        renderApproval?.(item.candidate, src)}
       {onShowFolder && (
         <Button
           className="library-card-wide"
@@ -1725,9 +1785,7 @@ function candidateStatus({ item, approved }: DetailProps) {
   if (approved) {
     return "Approved";
   }
-  return item.kind !== "revision" && item.aside === true
-    ? "Set aside"
-    : "Approval pending";
+  return candidateState(item);
 }
 
 function DetailHeader({
@@ -1856,44 +1914,6 @@ function DetailHeader({
   );
 }
 
-/** Whether Escape belongs to the shown detail, not a field or portaled layer. */
-function escapesDetail(target: EventTarget | null) {
-  if (!(target instanceof Element)) {
-    return false;
-  }
-  const detail =
-    // A press can beat the focus move out of the gallery it just hid.
-    target === document.body || target.closest("[hidden]") !== null
-      ? document.querySelector(".library-detail")
-      : target.closest(".library-detail");
-  return (
-    detail !== null &&
-    detail.closest("[hidden]") === null &&
-    target.closest("input, textarea, select, [contenteditable]") === null
-  );
-}
-
-function useEscapeBack(onBack: () => void) {
-  const back = useEffectEvent(onBack);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        event.defaultPrevented ||
-        !escapesDetail(event.target)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      back();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, []);
-}
-
 export function LibraryDetail(props: DetailProps) {
   const {
     item,
@@ -1905,7 +1925,7 @@ export function LibraryDetail(props: DetailProps) {
     onRevision,
     onShowFolder,
   } = props;
-  useEscapeBack(props.onBack);
+  useEscapeBack(".library-detail", props.onBack);
   const [tab, setTab] = useState<"preview" | "record">(initialTab ?? "preview");
   const media = useDetailMedia(props);
   return (

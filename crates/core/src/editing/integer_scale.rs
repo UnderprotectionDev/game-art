@@ -31,8 +31,12 @@ pub enum IntegerScaleError {
     ProjectRequired,
     #[error("The corrected Candidate is unavailable")]
     ArtifactUnavailable,
+    #[error("Prepare the pixel grid before scaling this Candidate")]
+    PreparationRequired,
     #[error("Enter a whole-number scale factor of at least two")]
     InvalidFactor,
+    #[error("The preview changed. Review it again.")]
+    PreviewChanged,
     #[error("The scaled result exceeds the local processing budget")]
     ProcessingLimit,
     #[error("Could not save and verify the scaled Candidate")]
@@ -162,9 +166,11 @@ impl IntegerScaleOperation {
             return Err(IntegerScaleError::InvalidFactor);
         }
         let folder = &self.project.project.folder;
-        let (candidate, image) =
-            project_files::read_scale_candidate(folder, self.input.result_id, token)
-                .map_err(|_| IntegerScaleError::ArtifactUnavailable)?;
+        let source = project_files::read_scale_candidate(folder, self.input.result_id, token);
+        ensure_open(token)?;
+        let (candidate, image) = source
+            .map_err(|_| IntegerScaleError::ArtifactUnavailable)?
+            .ok_or(IntegerScaleError::PreparationRequired)?;
         let settings = IntegerScaleRecipe {
             input_result_id: candidate.result_id,
             input_size: TargetSize {
@@ -210,6 +216,7 @@ impl IntegerScaleOperation {
         ensure_open(token)?;
         let candidate = project_files::publish_scaled_result(
             &self.project,
+            self.input.result_id,
             &candidate,
             &bytes,
             settings.to_record(),

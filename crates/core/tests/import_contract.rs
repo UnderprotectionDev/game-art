@@ -90,3 +90,26 @@ fn imported_source_preview_matches_shared_png_pixels_and_missing_artifact_error(
         fixture["preview"]["error"]
     );
 }
+
+#[test]
+fn candidate_removal_round_trips_shared_examples() {
+    use gameartcraft_core::assets::{
+        DiscardCandidatesInput, DiscardError, DiscardedCandidates, RestoreDiscardedInput,
+        RestoredCandidates,
+    };
+    fn check<T: serde::Serialize + serde::de::DeserializeOwned>(example: &Value) {
+        let value: T = serde_json::from_value(example.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(value).unwrap(), example);
+    }
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/candidate-removal.json"
+    ))
+    .unwrap();
+    check::<DiscardCandidatesInput>(&fixture["discardInput"]);
+    check::<DiscardedCandidates>(&fixture["discarded"]);
+    check::<RestoreDiscardedInput>(&fixture["restoreInput"]);
+    check::<RestoredCandidates>(&fixture["restored"]);
+    for error in fixture["errors"].as_array().unwrap() {
+        check::<DiscardError>(error);
+    }
+}

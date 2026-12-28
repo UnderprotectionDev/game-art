@@ -273,11 +273,11 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
     );
     await resize(app, page, [760, 550]);
     await s.capture("editor-760x550");
-    const heading = await page
-      .getByRole("heading", { name: /^Edit C-\w{4}/u })
-      .textContent();
-    const candidate = /C-\w{4}/u.exec(heading ?? "")?.[0] ?? "";
-    expect(candidate).not.toBe("");
+    const resultId = await page
+      .getByRole("region", { name: "Image editor" })
+      .getAttribute("data-result-id");
+    expect(resultId).toMatch(/^\w{4}/u);
+    const candidate = `C-${(resultId ?? "").slice(0, 4).toUpperCase()}`;
 
     // From the Library, the Grid settings scroll in their own panel, never the
     // page around the editor, and the tools share one row.
@@ -300,7 +300,7 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
       .click();
     await page
       .getByRole("complementary", { name: "Selected result" })
-      .getByRole("button", { name: "Prepare target size" })
+      .getByRole("button", { name: /^Prepare at /u })
       .click();
     await resize(app, page, [760, 550]);
     await expect(

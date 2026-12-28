@@ -184,25 +184,10 @@
   color: var(--color-workbench-success);
 }
 
-/* True size wells grow to the scaled output: 12 px around 1×, 8 px around 2×. */
-.editor-frame[data-tool="scale"] .editor-true-well {
-  width: auto;
-  min-width: 56px;
-  height: auto;
-  min-height: 56px;
-  padding: 12px;
-}
-
-.editor-frame[data-tool="scale"]
-  .editor-true-size-row
-  figure
-  + figure
-  .editor-true-well {
-  width: auto;
-  min-width: 88px;
-  height: auto;
-  min-height: 88px;
-  padding: 8px;
+@media (max-height: 860px) {
+  .editor-scale-illustration {
+    display: none;
+  }
 }
 
 .editor-hd-wells {

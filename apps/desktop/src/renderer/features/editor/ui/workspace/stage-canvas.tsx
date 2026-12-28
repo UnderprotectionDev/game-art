@@ -29,7 +29,7 @@ export interface StageImage {
   smooth?: boolean;
   pixelGrid?: boolean;
   /** The pane stands for an image this many times larger, e.g. a nearest
-   * scale preview drawn from its input; only the zoom label changes. */
+   * scale preview drawn from its input. */
   zoomFactor?: number;
   overlay?: GridOverlay;
   attachInteraction?: AttachCanvasInteraction;
@@ -84,6 +84,7 @@ export function StageCanvas({
   });
   const presentation = useBridge<StagePresentation>({
     scale,
+    magnify: image.zoomFactor ?? 1,
     smooth: image.smooth ?? false,
     pixelGrid: image.pixelGrid ?? false,
   });

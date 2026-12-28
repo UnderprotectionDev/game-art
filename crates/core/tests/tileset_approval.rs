@@ -245,6 +245,8 @@ fn only_the_tileset_approval_adds_a_revision_to_a_tileset() {
     let grid = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: studio.project_id,
         result_id: approval.revision.result_id,
         target_size: small,
@@ -504,6 +506,8 @@ fn the_ordinary_approval_and_tools_refuse_an_unreviewed_tileset() {
     let grid = ApplyPixelGridInput {
         sampling: None,
         guide_revision_id: None,
+        colors: None,
+        trim: false,
         project_id: studio.project_id,
         result_id: snow(&studio),
         target_size: TargetSize {

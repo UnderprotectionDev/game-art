@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
 import { hdResizeRecipeSchema } from "../editing/hd-resize";
+import { integerScaleFactorSchema } from "../editing/integer-scale";
 import { approvedRevisionSchema } from "../projects/project";
 import { galleryErrors, galleryResultInputSchema } from "./gallery";
 
@@ -45,6 +46,8 @@ const recordStepSchema = z.strictObject({
     })
     .nullable(),
   local: recordLocalSchema.nullable(),
+  /** The imported file's name, on import steps that saved one. */
+  fileName: z.string().min(1).optional(),
 });
 const recordGenerationSchema = z.strictObject({
   resultId: z.uuid(),
@@ -94,11 +97,24 @@ const libraryRecordSchema = z.strictObject({
   generation: recordGenerationSchema.nullable(),
   editSource: approvedRevisionSchema.optional(),
   hasScaleInput: z.boolean(),
+  scaleInput: z
+    .strictObject({
+      base: resultMetadataSchema,
+      savedFactor: integerScaleFactorSchema.optional(),
+    })
+    .optional(),
   hdDelivery: z
     .strictObject({
       sourceSize: hdResizeRecipeSchema.shape.sourceSize,
       targetSize: hdResizeRecipeSchema.shape.sourceSize,
       resize: hdResizeRecipeSchema.optional(),
+    })
+    .optional(),
+  /** Present while approval would refuse this result as it is. */
+  pendingPreparation: z
+    .strictObject({
+      targetSize: hdResizeRecipeSchema.shape.sourceSize.optional(),
+      hd: z.boolean(),
     })
     .optional(),
 });
@@ -107,8 +123,7 @@ export type LibraryRecord = z.infer<typeof libraryRecordSchema>;
 const recordErrors = {
   PROJECT_REQUIRED: galleryErrors.PROJECT_REQUIRED,
   RECORD_INVALID: {
-    message:
-      "Could not verify the Generation Record. Check the saved project files.",
+    message: "Could not read the Generation Record. Check the project files.",
   },
 };
 export const libraryRecordResultSchema = z.union([

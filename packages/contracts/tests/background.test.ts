@@ -66,14 +66,14 @@ describe("local background contract", () => {
     ).toBeFalsy();
   });
 
-  it("saves explicit consent with the chroma key settings", () => {
-    const input = { ...fixture.input, method: fixture.methodWithPieceRemoval };
+  it.each([
+    ["separate pieces", fixture.methodWithPieceRemoval],
+    ["enclosed areas", fixture.methodWithEnclosedRemoval],
+  ])("saves consent to remove %s with the chroma key settings", (_, method) => {
+    const input = { ...fixture.input, method };
     const result = {
       ...fixture.result,
-      settings: {
-        ...fixture.result.settings,
-        method: fixture.methodWithPieceRemoval,
-      },
+      settings: { ...fixture.result.settings, method },
     };
     expect(applyBackgroundInputSchema.parse(input)).toStrictEqual(input);
     expect(backgroundResultSchema.parse({ Ok: result })).toStrictEqual({
@@ -115,6 +115,15 @@ describe("local background contract", () => {
     expect(
       backgroundInspectionResultSchema.parse({ Ok: fixture.revisionInspection })
     ).toStrictEqual({ Ok: fixture.revisionInspection });
+  });
+
+  it("carries the suggested color distance", () => {
+    expect(
+      backgroundInspectionResultSchema.parse({ Ok: fixture.softEdgeInspection })
+    ).toStrictEqual({ Ok: fixture.softEdgeInspection });
+    expect(
+      backgroundInspectionResultSchema.parse({ Ok: fixture.leftoverInspection })
+    ).toStrictEqual({ Ok: fixture.leftoverInspection });
   });
 
   it("carries the processing limit only when an image exceeds it", () => {

@@ -1,13 +1,13 @@
 import type { Candidate, Project } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
-import { PreviewWell } from "@gameartcraft/ui/components/preview-well";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useId } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { SavedVariants } from "../../editor/ui/color-variant";
+import type { EditorApprovalOptions } from "../../editor/ui/workspace/editor-env";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { hdDeliveryOf } from "../../image-viewer/ui/hd-delivery-summary";
 import type { HdDelivery } from "../../image-viewer/ui/hd-delivery-summary";
@@ -86,8 +86,16 @@ export function RevisionCorrection({
     })
   );
   const hdDelivery = hdDeliveryOf(record.data);
-  const approveVariant = (saved: Candidate, png: string) => (
+  const pixel =
+    hdDelivery === undefined && revision.width <= 128 && revision.height <= 128;
+  const approveVariant = (
+    saved: Candidate,
+    png: string,
+    _origin?: "edit" | "variant",
+    options?: EditorApprovalOptions
+  ) => (
     <CandidateApproval
+      {...options}
       assets={orpc.assets}
       projects={orpc.projects}
       catalog={orpc.library}
@@ -132,29 +140,28 @@ export function RevisionCorrection({
       {preview.isFetchedAfterMount && preview.isSuccess && (
         <>
           <div className="library-inspector-preview">
-            <PreviewWell
-              src={preview.data}
-              alt="Approved Revision preview"
-              pixelated={
-                hdDelivery === undefined &&
-                revision.width <= 128 &&
-                revision.height <= 128
-              }
-              showTransparency
-            />
+            <span className="library-inspector-stage">
+              <img
+                src={preview.data}
+                alt="Approved Revision preview"
+                data-fit="true"
+                data-pixel={pixel}
+              />
+            </span>
             {revision.width <= 64 && revision.height <= 64 && (
-              <span className="library-inspector-inset">
+              <span className="library-inspector-inset" aria-hidden="true">
                 <img
                   src={preview.data}
                   alt=""
+                  data-pixel={pixel}
                   style={scaledSize(revision, 1, dpr)}
                 />
-                <small>1:1</small>
+                <small>1×</small>
               </span>
             )}
           </div>
-          <div className="library-inspector-facts">
-            <h3>Details</h3>
+          <section>
+            <h3 className="library-inspector-heading">Details</h3>
             <dl className="library-details">
               <dt>Actual</dt>
               <dd>
@@ -167,7 +174,7 @@ export function RevisionCorrection({
                 {shortId("R", identity.revisionId)}
               </dd>
             </dl>
-          </div>
+          </section>
           {renderExport?.(hdDelivery)}
           {onAiEdit && entry.activeRevision === true && (
             <AiEditAction
@@ -182,7 +189,7 @@ export function RevisionCorrection({
           )}
           {entry.activeRevision !== true && (
             <>
-              <p>
+              <p className="text-caption text-workbench-muted-text">
                 Previous Revisions are read-only. Open the active Revision to
                 edit.
               </p>

@@ -40,6 +40,9 @@ import {
   hdResizeResultSchema,
   integerScaleResultSchema,
   integerScaleListResultSchema,
+  scaleRemovalPreviewMetadataResultSchema,
+  scaleRemovalPreviewResultSchema,
+  scaleRemovalResultSchema,
   pixelGridListResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
@@ -59,6 +62,8 @@ import {
   libraryRecordResultSchema,
   importResultSchema,
   importMetadataResultSchema,
+  discardResultSchema,
+  restoreResultSchema,
   exportDimensionsResultSchema,
   godotTargetResultSchema,
   godotTargetInspectionResultSchema,
@@ -111,12 +116,15 @@ import type {
   SavePixelGridInput,
   ApplyHdResizeInput,
   ApplyIntegerScaleInput,
+  RemoveIntegerScaleInput,
   SavePaletteInput,
   SaveStyleProfileInput,
   GetStyleProfileInput,
   ListPalettesInput,
   ProjectAssetsInput,
   ConfirmImportInput,
+  DiscardCandidatesInput,
+  RestoreDiscardedInput,
   GalleryListInput,
   GalleryPreviewInput,
   LibraryRecordInput,
@@ -124,6 +132,7 @@ import type {
   RenameAssetInput,
   SaveSetAsideInput,
   ImportedSourceInput,
+  BackgroundInspectionInput,
   InspectPngResult,
   ExportReceiptInput,
   ListExportsInput,
@@ -407,6 +416,8 @@ export const loadCore = (directory: string, appData: string) => {
       "inspectQuitImpact",
       "importPng",
       "inspectImportPng",
+      "discardCandidates",
+      "restoreDiscarded",
       "approveCandidate",
       "inspectExportPng",
       "writeExportPng",
@@ -454,6 +465,8 @@ export const loadCore = (directory: string, appData: string) => {
       "applyIntegerScale",
       "listIntegerScaleResults",
       "integerScalePreview",
+      "previewScaleRemoval",
+      "removeIntegerScale",
 
       "listPaletteLockResults",
       "paletteLockPreview",
@@ -520,6 +533,8 @@ export const loadCore = (directory: string, appData: string) => {
     diagnoseCodex,
     importPng,
     inspectImportPng,
+    discardCandidates,
+    restoreDiscarded,
     approveCandidate,
     inspectExportPng,
     writeExportPng,
@@ -567,6 +582,8 @@ export const loadCore = (directory: string, appData: string) => {
     applyIntegerScale,
     listIntegerScaleResults,
     integerScalePreview,
+    previewScaleRemoval,
+    removeIntegerScale,
 
     listPaletteLockResults,
     paletteLockPreview,
@@ -670,7 +687,7 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await listCleanupResults(JSON.stringify(input)))
       );
     },
-    async inspectBackground(input: ImportedSourceInput) {
+    async inspectBackground(input: BackgroundInspectionInput) {
       return backgroundInspectionResultSchema.parse(
         decode(await inspectBackground(JSON.stringify(input)))
       );
@@ -695,9 +712,14 @@ export const loadCore = (directory: string, appData: string) => {
         return metadata;
       }
       const { separatePiecesCount, ...dimensions } = metadata.Ok;
+      const enclosedMarks: unknown = Reflect.get(result, "enclosedMarks");
       return backgroundCutoutPreviewResultSchema.parse({
         Ok: {
           ...dimensions,
+          enclosedMarks:
+            typeof enclosedMarks === "string"
+              ? decode(enclosedMarks)
+              : undefined,
           png: pngDataUrl(Reflect.get(result, "png")),
           ...(separatePiecesCount === undefined
             ? {}
@@ -818,6 +840,33 @@ export const loadCore = (directory: string, appData: string) => {
     async listIntegerScaleResults(input: ImportedSourceInput) {
       return integerScaleListResultSchema.parse(
         decode(await listIntegerScaleResults(JSON.stringify(input)))
+      );
+    },
+    async previewScaleRemoval(input: ImportedSourceInput) {
+      const result: unknown = await previewScaleRemoval(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid native scale removal preview");
+      }
+      const metadata = scaleRemovalPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "metadata"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      return scaleRemovalPreviewResultSchema.parse({
+        Ok: { ...metadata.Ok, png: pngDataUrl(Reflect.get(result, "png")) },
+      });
+    },
+    async removeIntegerScale(input: RemoveIntegerScaleInput) {
+      const { actionId, expectedSha256, ...payload } = input;
+      return scaleRemovalResultSchema.parse(
+        decode(
+          await removeIntegerScale(
+            JSON.stringify(payload),
+            actionId,
+            expectedSha256
+          )
+        )
       );
     },
     async integerScalePreview(input: ImportedSourceInput) {
@@ -1057,6 +1106,16 @@ export const loadCore = (directory: string, appData: string) => {
         decode(
           await importPng(JSON.stringify(input), file, expectedHash, actionId)
         )
+      );
+    },
+    async discardCandidates(input: DiscardCandidatesInput) {
+      return discardResultSchema.parse(
+        decode(await discardCandidates(JSON.stringify(input)))
+      );
+    },
+    async restoreDiscarded(input: RestoreDiscardedInput) {
+      return restoreResultSchema.parse(
+        decode(await restoreDiscarded(JSON.stringify(input)))
       );
     },
     async listImports(input: ProjectAssetsInput) {

@@ -18,6 +18,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
+import { ErrorBoundary } from "@gameartcraft/ui/components/error-boundary";
 import {
   onlineManager,
   QueryClient,
@@ -46,12 +47,16 @@ import {
   useClipWriteFailed,
 } from "./features/animations/ui/clip-editor/use-clip-document";
 import { AssetClips } from "./features/animations/ui/saved-clips";
-import type { SavedApproval } from "./features/candidates/ui/approval-panel";
+import type {
+  PrepareResult,
+  SavedApproval,
+} from "./features/candidates/ui/approval-panel";
 import { findApprovedRevision } from "./features/candidates/ui/approved-revision";
 import {
   CandidateApproval,
   RecordedCandidateApproval,
 } from "./features/candidates/ui/candidate-approval";
+import { sizeBlock } from "./features/candidates/ui/candidate-size";
 import {
   activeRevisionOf,
   awaitsTargetSize,
@@ -59,7 +64,7 @@ import {
   previewUnreadable,
 } from "./features/candidates/ui/import-session";
 import type { EditorSelection } from "./features/candidates/ui/import-session";
-import { PngImport } from "./features/candidates/ui/png-import";
+import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import type { EditorTool } from "./features/editor/store/editor-store";
 import {
@@ -67,6 +72,7 @@ import {
   DraftBoundary,
   useDraftBoundary,
 } from "./features/editor/ui/workspace/draft-guard";
+import type { EditorApprovalOptions } from "./features/editor/ui/workspace/editor-env";
 import { shortId } from "./features/editor/ui/workspace/editor-env";
 import { BlockedApprove } from "./features/editor/ui/workspace/editor-frame";
 import { EditorWorkspace } from "./features/editor/ui/workspace/editor-workspace";
@@ -164,21 +170,17 @@ const recents = {
   select: selectProjectFolder,
 };
 
-function blockedApproval(label: string, reason: string) {
-  return <BlockedApprove label={label} reason={reason} />;
-}
-
 function keepLabel(result: Candidate) {
   return `Keep ${shortId("C", result.resultId)}`;
 }
 
 /** The editor's identity and its back action, read from the opening surface. */
-function originProps<O extends { onBack: () => void }, K extends string>(
-  origin: O,
-  kind: K
-) {
-  const { onBack } = origin;
-  return { identity: { ...origin, kind }, onBack };
+function originProps<
+  O extends { onBack: () => void; onEditOriginal?: () => void },
+  K extends string,
+>(origin: O, kind: K) {
+  const { onBack, onEditOriginal } = origin;
+  return { identity: { ...origin, kind }, onBack, onEditOriginal };
 }
 
 type RevisionEntry = Parameters<
@@ -272,7 +274,7 @@ function RevisionEditorSurface({
       {...originProps(origin, "revision")}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       correctionUnavailable={correctionUnavailable}
-      renderApproval={(result, png, kind) => {
+      renderApproval={(result, png, kind, options) => {
         if (checkInTilesets !== undefined) {
           return checkInTilesets;
         }
@@ -298,6 +300,7 @@ function RevisionEditorSurface({
           <CandidateApproval
             key={separate ? "separate" : undefined}
             {...approvalActions}
+            {...options}
             assets={orpc.assets}
             projects={orpc.projects}
             catalog={orpc.library}
@@ -322,6 +325,17 @@ function RevisionEditorSurface({
       }}
     />
   );
+}
+
+/** An unsettled size opens on the tool that settles it. */
+function openingTool(
+  candidate: Candidate,
+  settings: Parameters<typeof awaitsTargetSize>[1]
+): EditorTool {
+  if (!awaitsTargetSize(candidate, settings)) {
+    return "inspect";
+  }
+  return settings?.artType === "hd" ? "hd" : "grid";
 }
 
 /** A tool result still at the opened input's size has not applied the
@@ -443,6 +457,9 @@ function OpenWorkspace({
                 candidate: entry.revisionResult,
                 revisionId: entry.approvedRevision.revisionId,
                 name: assetDisplayName(entry),
+                knownRevisionIds: revisionIds(
+                  openProject.generationRecords.filter(isRevisionEntry)
+                ),
               },
             }
           : undefined
@@ -577,8 +594,9 @@ function OpenWorkspace({
   const renderSavedApproval = (
     candidate: Candidate,
     png: string,
-    variantReferenceRevisionId?: string,
-    triggerLabel?: string
+    triggerLabel?: string,
+    onPrepare?: () => Promise<PrepareResult>,
+    request?: EditorApprovalOptions
   ) => (
     <RecordedCandidateApproval
       {...approvalActions}
@@ -590,7 +608,8 @@ function OpenWorkspace({
       projectId={openProject.id}
       candidate={candidate}
       png={png}
-      variantReferenceRevisionId={variantReferenceRevisionId}
+      {...request}
+      onPrepare={onPrepare}
       triggerLabel={triggerLabel}
       triggerVariant={triggerLabel === undefined ? undefined : "default"}
       triggerClassName={
@@ -687,8 +706,8 @@ function OpenWorkspace({
             });
           }}
           showFolder={showProjectFolder}
-          renderCandidateApproval={(candidate, png) =>
-            renderSavedApproval(candidate, png, undefined, "Review candidate")
+          renderCandidateApproval={(candidate, png, onPrepare) =>
+            renderSavedApproval(candidate, png, "Review candidate", onPrepare)
           }
           approvedCandidateIds={approvedCandidateIds}
           renderRevisionEditor={(entry, origin, initialTool) => (
@@ -729,7 +748,11 @@ function OpenWorkspace({
                 onNavigate("generate");
               }}
               renderExport={() => (
-                <QuickExportButton quick={quickExport} entry={entry}>
+                <QuickExportButton
+                  quick={quickExport}
+                  entry={entry}
+                  className="w-full"
+                >
                   Export PNG
                 </QuickExportButton>
               )}
@@ -774,12 +797,12 @@ function OpenWorkspace({
                 previous={previous}
               />
             ),
-            renderAnimations: (revisionIds) => (
+            renderAnimations: (ids) => (
               <AssetClips
                 clips={orpc.clips}
                 projectId={openProject.id}
                 records={openProject.generationRecords}
-                revisionIds={revisionIds}
+                revisionIds={ids}
                 openClip={(target) => {
                   openClipView({ target });
                 }}
@@ -831,32 +854,28 @@ function OpenWorkspace({
                     ? settings?.targetSize
                     : targetSizeSchema.safeParse(settings?.targetSize).data
                 }
-                initialTool={
-                  !hd && awaitsTargetSize(candidate, settings)
-                    ? "grid"
-                    : "inspect"
-                }
-                renderApproval={(result, png) => {
-                  if (sourceOnly && result.resultId === candidate.resultId) {
-                    return blockedApproval(
+                initialTool={openingTool(candidate, settings)}
+                renderApproval={(
+                  result,
+                  png,
+                  _origin,
+                  options?: EditorApprovalOptions
+                ) =>
+                  sourceOnly && result.resultId === candidate.resultId ? (
+                    <BlockedApprove
+                      label={keepLabel(result)}
+                      reason="A Source without its Palette Lock result cannot be approved."
+                    />
+                  ) : (
+                    renderSavedApproval(
+                      result,
+                      png,
                       keepLabel(result),
-                      "A Source without its Palette Lock result cannot be approved."
-                    );
-                  }
-                  return !hd &&
-                    awaitsTargetSize(result, settings) &&
-                    sameSize(result, candidate)
-                    ? blockedApproval(
-                        keepLabel(result),
-                        "Apply the selected Target Size before approval."
-                      )
-                    : renderSavedApproval(
-                        result,
-                        png,
-                        undefined,
-                        keepLabel(result)
-                      );
-                }}
+                      options?.onPrepare,
+                      options
+                    )
+                  )
+                }
               />
             );
           }}
@@ -1011,44 +1030,48 @@ function OpenWorkspace({
                   ? "grid"
                   : "inspect"
               }
-              renderApproval={(result, png) =>
-                hd !== true &&
-                target !== undefined &&
-                !sameSize(result, target) &&
-                sameSize(result, candidate) ? (
-                  blockedApproval(
-                    keepLabel(result),
-                    "Apply the selected Target Size before approval."
-                  )
-                ) : (
-                  <RecordedCandidateApproval
-                    {...approvalActions}
-                    location="local edit"
-                    defaultName={defaultName}
-                    jobs={orpc.jobs}
-                    records={orpc.library}
-                    assets={orpc.assets}
-                    projects={orpc.projects}
-                    catalog={catalog}
-                    projectId={openProject.id}
-                    candidate={result}
-                    png={png}
-                    selection={
-                      result.resultId === candidate.resultId
-                        ? selection
-                        : undefined
-                    }
-                    variantReferenceRevisionId={variantReferenceRevisionId}
-                    approvedRevision={findApprovedRevision(
-                      openProject,
-                      result.resultId
-                    )}
-                    triggerLabel={keepLabel(result)}
-                    triggerVariant="default"
-                    triggerClassName="editor-approve"
-                  />
-                )
-              }
+              renderApproval={(
+                result,
+                png,
+                _origin,
+                options?: EditorApprovalOptions
+              ) => (
+                <RecordedCandidateApproval
+                  {...approvalActions}
+                  location="local edit"
+                  defaultName={defaultName}
+                  blocked={
+                    hd !== true &&
+                    target !== undefined &&
+                    !sameSize(result, target) &&
+                    sameSize(result, candidate)
+                      ? sizeBlock(result, { targetSize: target, hd: false })
+                      : undefined
+                  }
+                  {...options}
+                  jobs={orpc.jobs}
+                  records={orpc.library}
+                  assets={orpc.assets}
+                  projects={orpc.projects}
+                  catalog={catalog}
+                  projectId={openProject.id}
+                  candidate={result}
+                  png={png}
+                  selection={
+                    result.resultId === candidate.resultId
+                      ? selection
+                      : undefined
+                  }
+                  variantReferenceRevisionId={variantReferenceRevisionId}
+                  approvedRevision={findApprovedRevision(
+                    openProject,
+                    result.resultId
+                  )}
+                  triggerLabel={keepLabel(result)}
+                  triggerVariant="default"
+                  triggerClassName="editor-approve"
+                />
+              )}
             />
           )}
           diagnosis={diagnosis}
@@ -1358,12 +1381,33 @@ function App() {
   );
 }
 
+/** The last resort for a failure no part of the app could contain. */
+function AppFailed() {
+  return (
+    <main className="app-failed">
+      <h1>Game Art Craft stopped working</h1>
+      <p role="alert">
+        Your project files are safe. Reload to continue from your saved work.
+      </p>
+      <Button
+        onClick={() => {
+          window.location.reload();
+        }}
+      >
+        Reload
+      </Button>
+    </main>
+  );
+}
+
 const root = document.querySelector("#root");
 if (!root) {
   throw new Error("Missing application root");
 }
 createRoot(root).render(
   <QueryClientProvider client={queryClient}>
-    <StatesGate app={<App />} />
+    <ErrorBoundary fallback={<AppFailed />}>
+      <StatesGate app={<App />} />
+    </ErrorBoundary>
   </QueryClientProvider>
 );

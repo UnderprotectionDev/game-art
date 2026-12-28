@@ -4,8 +4,9 @@ import { useSelector } from "@tanstack/react-store";
 
 import { aiEditReason } from "../../../candidates/ui/approved-revision";
 import { selectTool } from "../../store/editor-store";
-import type { EditorTool } from "../../store/editor-store";
-import { useChecks } from "./checks";
+import { useChecks, useTargetSize } from "./checks";
+import type { CheckRowProps } from "./checks";
+import { DamagedImage, damagedStatus, isDamaged } from "./damaged-image";
 import {
   useEditorCurrent,
   useResultImage,
@@ -33,19 +34,18 @@ function CheckRow({
   detail,
   tone,
   tool,
-}: {
-  name: string;
-  detail: string;
-  tone: Tone;
-  tool?: EditorTool;
-}) {
+  retry: handleRetry,
+}: CheckRowProps) {
   const { store } = useEditorEnv();
   return (
-    <li className="editor-check" data-actionable={tool !== undefined}>
+    <li
+      className="editor-check"
+      data-actionable={tool !== undefined || handleRetry !== undefined}
+    >
       <span className="editor-dot" data-tone={tone} />
       <span className="editor-check-text">
         <b>{name}</b>
-        <small>{detail}</small>
+        <small title={detail}>{detail}</small>
       </span>
       {tool !== undefined && (
         <Button
@@ -59,30 +59,46 @@ function CheckRow({
           Review
         </Button>
       )}
+      {handleRetry !== undefined && (
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={`Check ${name} again`}
+          onClick={handleRetry}
+        >
+          Retry
+        </Button>
+      )}
     </li>
   );
 }
 
-function Checks() {
-  const { rows, inspection, alpha } = useChecks();
+function checksSummary(
+  rows: readonly CheckRowProps[],
+  checking: boolean
+): { aside: string; tone: Tone } {
   const review = rows.filter((row) => row.tool !== undefined).length;
+  if (review > 0) {
+    return { aside: `${review} to review`, tone: "warning" };
+  }
+  if (checking) {
+    return { aside: "checking…", tone: "muted" };
+  }
+  return rows.some((row) => row.retry !== undefined)
+    ? { aside: "incomplete", tone: "warning" }
+    : { aside: "all clear", tone: "success" };
+}
+
+function Checks() {
+  const { rows, checking } = useChecks();
+  const { aside, tone } = checksSummary(rows, checking);
   return (
-    <InspectorSection
-      label="CHECKS"
-      aside={review > 0 ? `${review} to review` : "all clear"}
-      asideTone={review > 0 ? "warning" : "success"}
-    >
-      {inspection.isError && alpha.isError ? (
-        <Notice tone="danger" title="Checks unavailable" role="alert">
-          The saved image could not be inspected.
-        </Notice>
-      ) : (
-        <ul className="editor-checks" aria-label="Checks">
-          {rows.map((row) => (
-            <CheckRow key={row.name} {...row} />
-          ))}
-        </ul>
-      )}
+    <InspectorSection label="CHECKS" aside={aside} asideTone={tone}>
+      <ul className="editor-checks" aria-label="Checks">
+        {rows.map((row) => (
+          <CheckRow key={row.name} {...row} />
+        ))}
+      </ul>
     </InspectorSection>
   );
 }
@@ -91,7 +107,7 @@ function ActualSizeInspector() {
   const { store, hd } = useEditorEnv();
   const { result } = useEditorCurrent();
   const { size } = useSourceImage(result);
-  const env = useEditorEnv();
+  const target = useTargetSize();
   return (
     <InspectorPanel title="Inspect" badge="actual size">
       <InspectorSection label="IMAGE SIZE" rule="none">
@@ -99,7 +115,7 @@ function ActualSizeInspector() {
           label="Image size"
           rows={[
             ["Source", size ? dims(size) : "—"],
-            ["Target", env.target ? dims(env.target) : dims(result)],
+            ["Target", dims(target)],
             ["Actual", dims(result)],
           ]}
         />
@@ -140,17 +156,26 @@ function ActualSizeInspector() {
 }
 
 function CandidateInspector() {
-  const env = useEditorEnv();
+  const target = useTargetSize();
   const { result } = useEditorCurrent();
-  const { size, png, prepared } = useSourceImage(result);
+  const image = useResultImage(result);
+  const { size, png } = useSourceImage(result);
   return (
     <InspectorPanel title="Inspect" badge="read-only">
-      <InspectorSection label="SIZES" rule="none">
+      {isDamaged(image) && (
+        <InspectorSection label="IMAGE" rule="none">
+          <DamagedImage result={result} image={image} />
+        </InspectorSection>
+      )}
+      <InspectorSection
+        label="SIZES"
+        rule={isDamaged(image) ? undefined : "none"}
+      >
         <Facts
           label="Sizes"
           rows={[
-            [prepared ? "Prepared input" : "Source", size ? px(size) : "—"],
-            ["Target", px(env.target ?? result)],
+            ["Source", size ? px(size) : "—"],
+            ["Target", px(target)],
             ["Actual", px(result)],
           ]}
         />
@@ -164,7 +189,7 @@ function CandidateInspector() {
           )}
           <div>
             <b>{shortId("SRC", result.sourceId)}</b>
-            <p>Immutable source · compare in Before or Split</p>
+            <p>Never changes. Compare it in Before or Split.</p>
           </div>
         </div>
       </InspectorSection>
@@ -177,14 +202,15 @@ function RevisionInspector() {
   const env = useEditorEnv();
   const { store, identity, input, onAiEdit, hd } = env;
   const aiUnavailableReason = aiEditReason(env, env.aiUnavailableReason);
-  const { sourceSize: size } = useSourceImage(input);
+  const { size } = useSourceImage(input);
+  const target = useTargetSize();
   // inputLabel is "A-01 / R1"; the title leads with the Asset name.
   const [firstPart, revision = ""] = identity.inputLabel.split(" / ");
   const asset = firstPart ?? identity.inputLabel;
   const [name] = identity.title.split(" · ");
   const active = identity.subtitle.startsWith("Active");
   return (
-    <InspectorPanel title="Revision" badge="immutable">
+    <InspectorPanel title="Revision" badge="approved">
       <InspectorSection label="IDENTITY" rule="none">
         <Facts
           label="Identity"
@@ -200,7 +226,7 @@ function RevisionInspector() {
         <Facts
           label="Sizes"
           rows={[
-            ["Target", dims(env.target ?? input)],
+            ["Target", dims(target)],
             ["Actual", dims(input)],
           ]}
         />
@@ -276,18 +302,29 @@ function resultPane(
 }
 
 function inspectStatus({
+  damaged,
   actual,
   readOnlyRevision,
+  editable,
   resultLabel,
   inputLabel,
   size,
+  last,
 }: {
+  /** The saved image cannot be shown, so no tool can start from it. */
+  damaged: boolean;
   actual: boolean;
   readOnlyRevision: boolean;
+  editable: boolean;
   resultLabel: string;
   inputLabel: string;
   size: string;
+  /** Label of the newest saved step. */
+  last: string | undefined;
 }) {
+  if (damaged) {
+    return damagedStatus(resultLabel);
+  }
   if (actual) {
     return {
       tone: "success" as Tone,
@@ -296,16 +333,24 @@ function inspectStatus({
     };
   }
   if (readOnlyRevision) {
-    return {
-      tone: "success" as Tone,
-      title: `Viewing approved Revision ${inputLabel.split(" / ").at(-1) ?? ""}`,
-      detail: "Edits make a new Candidate · this stays",
-    };
+    const name = inputLabel.split(" / ").at(-1) ?? "";
+    return editable
+      ? {
+          tone: "success" as Tone,
+          title: `Editing from Revision ${name}`,
+          detail: `Pick a tool below · ${name} stays unchanged`,
+        }
+      : {
+          tone: "success" as Tone,
+          title: `Viewing approved Revision ${name}`,
+          detail: "Read-only · a newer Revision is active",
+        };
   }
   return {
     tone: "success" as Tone,
-    title: `Viewing ${resultLabel} · as prepared`,
-    detail: "No draft · first edit starts one",
+    title: `${resultLabel} · ${size}`,
+    detail:
+      last === undefined ? "Pick a tool below to edit it" : `${last} · saved`,
   };
 }
 
@@ -313,6 +358,7 @@ export function InspectTool() {
   const env = useEditorEnv();
   const { result, steps } = useEditorCurrent();
   const zoom = useSelector(env.store, (state) => state.zoom);
+  const editable = useSelector(env.store, (state) => !state.readOnly);
   const after = useResultImage(result);
   const { png: source, size } = useSourceImage(result);
   const actual = zoom === "actual";
@@ -340,11 +386,14 @@ export function InspectTool() {
       : undefined;
   const readOnlyRevision = revision && steps.length === 0;
   const status = inspectStatus({
+    damaged: after.isError,
     actual,
     readOnlyRevision,
+    editable,
     resultLabel,
     inputLabel: env.identity.inputLabel,
     size: dims(result),
+    last: steps.at(-1)?.label,
   });
   const revisionName = env.identity.inputLabel.split(" / ").at(-1);
   let inspector = <CandidateInspector />;
@@ -363,6 +412,7 @@ export function InspectTool() {
     <EditorFrame
       tool="inspect"
       status={status}
+      loading={after.isPending}
       before={beforePane}
       after={afterPane}
       dockHint={dims(result)}

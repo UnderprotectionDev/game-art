@@ -59,7 +59,12 @@ function open(
         renderEditor={({ input, origin: { onBack: handleBack } }) => (
           <section aria-label="Image editor">
             {input.imagePath}
-            <button type="button" onClick={handleBack}>
+            <button
+              type="button"
+              onClick={() => {
+                handleBack();
+              }}
+            >
               Back
             </button>
           </section>

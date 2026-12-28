@@ -138,8 +138,10 @@ pub enum CleanupError {
     ActionConflict,
     #[error("Open the project first")]
     ProjectRequired,
-    #[error("The saved input is unavailable or requires target-size preparation")]
+    #[error("The saved input is unavailable")]
     ArtifactUnavailable,
+    #[error("The saved input requires target-size preparation")]
+    PreparationRequired,
     #[error("A stroke is empty, has an invalid size or is outside the image")]
     InvalidStroke,
     #[error("There is no stroke to undo")]
@@ -356,7 +358,9 @@ impl CleanupOperation {
             token,
         );
         self.check()?;
-        let (candidate, original) = result.map_err(|_| CleanupError::ArtifactUnavailable)?;
+        let (candidate, original) = result
+            .map_err(|_| CleanupError::ArtifactUnavailable)?
+            .ok_or(CleanupError::PreparationRequired)?;
         let (width, height) = (candidate.width, candidate.height);
         validate_strokes(&self.input.strokes, width, height)?;
         let strokes = if undo {

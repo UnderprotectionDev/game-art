@@ -176,7 +176,7 @@ function JobsEditor({
           undefined,
         {
           breadcrumb: `Jobs › ${shortJobId(job)} ${jobTitle(job)} › ${slotName(slot)}`,
-          title: `Edit ${label}`,
+          title: `Edit ${jobTitle(job)}`,
           subtitle:
             parent === undefined
               ? origin

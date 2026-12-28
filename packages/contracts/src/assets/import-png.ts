@@ -18,9 +18,13 @@ export const importErrorSchema = z.enum([
   "FILE_REQUIRED",
   "FILE_UNREADABLE",
   "INVALID_PNG",
+  "PNG_TOO_LARGE",
+  "PIXEL_ART_SOURCE_TOO_LARGE",
+  "PNG_NO_VISIBLE_PIXELS",
   "COPY_FAILED",
   "FILE_CHANGED",
   "ARTIFACT_UNAVAILABLE",
+  "INVALID_TARGET",
 ]);
 export const importErrors = {
   ACTION_CONFLICT: actionConflict,
@@ -33,6 +37,17 @@ export const importErrors = {
   INVALID_PNG: {
     message: "The selected file is not a supported PNG. Choose a valid PNG.",
   },
+  PNG_TOO_LARGE: {
+    message:
+      "This PNG is too large to open. GameArtCraft can unpack up to 128 MiB of image data, with up to 16,384 pixels per side. Use a smaller copy.",
+  },
+  PIXEL_ART_SOURCE_TOO_LARGE: {
+    message:
+      "This PNG is too large for Pixel art. Choose HD or use a smaller PNG.",
+  },
+  PNG_NO_VISIBLE_PIXELS: {
+    message: "This PNG has no visible pixels.",
+  },
   FILE_CHANGED: {
     message:
       "The selected PNG changed after preview. Choose it again to review the new file.",
@@ -43,7 +58,10 @@ export const importErrors = {
   },
   ARTIFACT_UNAVAILABLE: {
     message:
-      "The saved imported candidate is unavailable. Check the project files.",
+      "The saved PNG for this import is missing or damaged. Check the project files.",
+  },
+  INVALID_TARGET: {
+    message: "Choose a sprite size from 1 to 128 pixels on each side.",
   },
 };
 export const importResultSchema = z.union([
@@ -59,11 +77,27 @@ export type ImportedCandidatesResult = z.infer<
   typeof importedCandidatesResultSchema
 >;
 
+/** Same limits as a pixel grid, which makes the sprite at this size. */
+const spriteEdgeSchema = z.number().int().min(1).max(128);
+const spriteSizeSchema = z.strictObject({
+  width: spriteEdgeSchema,
+  height: spriteEdgeSchema,
+});
 const importMetadataSchema = z.strictObject({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   byteLength: z.number().int().positive(),
+  pixelArtEligible: z.boolean(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/u),
+  /** Whole cells in a reliably detected pixel grid. */
+  spriteSize: spriteSizeSchema.optional(),
+  /** The newest import of these exact bytes, if the Project has one. */
+  existing: z
+    .strictObject({
+      result: resultMetadataSchema,
+      fileName: z.string().min(1).optional(),
+    })
+    .optional(),
 });
 export const importInspectionSchema = importMetadataSchema.extend({
   file: z.string().min(1),
@@ -82,6 +116,8 @@ export const confirmImportInputSchema = projectAssetsInputSchema.extend({
   actionId: optionalActionId,
   selectionId: z.uuid(),
   artType: artTypeSchema.optional(),
+  /** A Pixel art sprite size other than the source's own size. */
+  targetSize: spriteSizeSchema.optional(),
 });
 export type ConfirmImportInput = z.infer<typeof confirmImportInputSchema>;
 export type ImportInspection = z.infer<typeof importInspectionSchema>;

@@ -6,6 +6,8 @@ Spec [13-candidate-approval](../../../../docs/specs/mvp-01-single-image-producti
 
 - First approval creates one Asset with its first Revision.
 - A generated Candidate's name starts as the job title plus the slot number. Optional tags are saved with the new Asset.
+- An imported PNG and the local results made from it start with the file name in readable form.
+- A Candidate that still needs its size names both sizes in the panel and leads to Grid or **HD size**. No name is asked before that.
 - After a save, **Next Candidate** opens the panel of the job's next unapproved Candidate.
 - **Set aside** takes a Candidate out of review without deleting it. **Set aside the other N** clears the rest of the job after a pick, **Set aside all N** a job with no pick. **Undo** and **Bring back** reverse it.
 - Approval shows the saved Candidate when the editor displays Before or an unapplied draft.
@@ -28,7 +30,7 @@ For the four Candidate flow, count pointer clicks from **Keep C-…** to the las
 
 ## Gotchas
 
-In the grid and true size journey, open **Keep C-…** during an unapplied Alpha or Scale preview. The panel identifies the saved Candidate and shows its pixels. After saving Scale, **After** shows the saved result.
+In the grid and true size journey, choose **Keep C-…** during an unapplied Alpha or Scale preview, then **Keep C-… without it**. The panel identifies the saved Candidate and the editor shows it in **Inspect**, so open the tool again to continue. After saving Scale, **After** shows the saved result.
 
 **Next Candidate** is not offered for AI Edit jobs, where approving one result makes its siblings outdated, and skips HD Candidates that still need **HD size**.
 

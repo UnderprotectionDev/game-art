@@ -8,6 +8,7 @@ import {
   projectAssetsInputSchema,
 } from "../assets/import-png";
 import { paletteSchema } from "../styles/palette";
+import { preparationRequired } from "./manual-cleanup";
 import { paletteLockErrors } from "./palette-lock";
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
@@ -38,6 +39,7 @@ export const paletteRemapErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "PALETTE_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",
+  "PREPARATION_REQUIRED",
   "WRITE_FAILED",
   "PROCESSING_LIMIT",
   "STALE_PREVIEW",
@@ -45,6 +47,7 @@ export const paletteRemapErrorSchema = z.enum([
 ]);
 export const paletteRemapErrors = {
   ...paletteLockErrors,
+  PREPARATION_REQUIRED: preparationRequired,
   WRITE_FAILED: {
     message:
       "Could not save the remapped candidate. Check storage and permissions.",

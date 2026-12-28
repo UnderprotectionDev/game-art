@@ -45,13 +45,15 @@ async function seedProject(s: Session) {
     await s.pickPath(resolve(images, file));
     // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
-    const width = page.getByRole("spinbutton", { name: "Target width" });
+    const custom = page.getByRole("button", { name: "Custom" });
     // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
-    if (await width.isVisible().catch(() => false)) {
+    if (await custom.isVisible().catch(() => false)) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
-      await width.fill("32");
+      await activate(custom);
       // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
-      await page.getByRole("spinbutton", { name: "Target height" }).fill("32");
+      await page.getByRole("spinbutton", { name: "Sprite width" }).fill("32");
+      // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
+      await page.getByRole("spinbutton", { name: "Sprite height" }).fill("32");
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- UI steps must run one after another
     await activate(page.getByRole("button", { name: "Import and edit" }));

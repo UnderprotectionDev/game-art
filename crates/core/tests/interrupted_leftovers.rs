@@ -2,6 +2,7 @@
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
+    editing,
     exports::{self, ListExportsInput, WritePngInput},
     projects::Projects,
 };
@@ -125,7 +126,7 @@ fn open_cleans_only_recognizable_local_staging() {
 #[test]
 fn incomplete_preparation_requires_matching_record_evidence() {
     let root = tempfile::tempdir().unwrap();
-    let (folder, mut projects, _) = project(root.path());
+    let (folder, mut projects, project_id) = project(root.path());
     projects.close();
     fs::create_dir(folder.join("assets")).unwrap();
     let mut staged = Vec::new();
@@ -195,6 +196,18 @@ fn incomplete_preparation_requires_matching_record_evidence() {
         "{:?}",
         open.damaged_records
     );
+    // A healthy image without its target size is not a damaged one.
+    for record in &open.generation_records {
+        let input = editing::CleanupInput {
+            project_id,
+            result_id: record.result_id,
+            strokes: vec![],
+        };
+        assert_eq!(
+            editing::preview_cleanup(&projects, input).err(),
+            Some(editing::CleanupError::PreparationRequired)
+        );
+    }
     for (image, temp, replace, large_png_stage, matching) in staged {
         if matching {
             assert!(!image.exists(), "unrecorded prepared PNG remains");

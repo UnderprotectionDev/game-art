@@ -41,7 +41,8 @@ pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_p
 mod palettes;
 mod records;
 pub(crate) use records::{
-    MotionArtifact, PublishError, RecordLookup, motion_artifact, staged_export_source,
+    MotionArtifact, PublishError, RecordLookup, motion_artifact, publish_scale_removal,
+    scale_removal_input, staged_export_source,
 };
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};
@@ -76,29 +77,31 @@ pub(crate) use records::{
 pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,
     MAX_PNG_DECODER_BYTES, MAX_PNG_DIMENSION, MAX_PNG_OUTPUT_BYTES, Quarantine, Recovery,
-    StoredBackground, approved_entries, background_ancestor_recipe, background_input_image,
-    background_origin_image, background_preserved, bounded_png_decoder, candidate_preview,
-    encode_editor_image, encode_preview, existing_approval, finish_candidate, gallery_preview,
-    generation_source_preview, grid_input_bytes, grid_result_preview, grid_source_mode, import_png,
-    imported_bytes, imported_source_preview, inspect_import_png, lineage, list_background_results,
-    list_grid_results, list_imports, list_palette_lock_results, list_palette_remap_results,
-    list_scale_results, load_approval_candidate, mark_preparation, origin_art_type, png_hash,
-    prepare_approval_content, publish_approved_revision, publish_background_result,
-    publish_candidate, publish_grid_result, publish_local_result, publish_palette_remap,
-    publish_prepared_candidate, publish_scaled_result, publish_threshold_result,
-    read_palette_lock_result, read_palette_remap_result, read_png_pixels, read_provider_artifact,
-    read_scale_candidate, read_verified_candidate_png, recover, recover_candidate,
-    reference_preview, resolve_grid_guide, resolve_reference, scale_result_preview,
-    validate_effective_input, validate_png_stream, verified_candidate_decoder,
+    StoredBackground, alpha_threshold_source, approved_entries, background_ancestor_image,
+    background_ancestor_recipe, background_input_image, background_origin_image,
+    bounded_png_decoder, candidate_preview, encode_editor_image, encode_preview, existing_approval,
+    finish_candidate, gallery_preview, generation_source_preview, grid_input_bytes,
+    grid_result_preview, grid_source_mode, import_png, imported_bytes, imported_source_preview,
+    inspect_import_png, list_background_results, list_grid_results, list_imports,
+    list_palette_lock_results, list_palette_remap_results, list_scale_results,
+    load_approval_candidate, mark_preparation, origin_art_type, png_hash, prepare_approval_content,
+    publish_approved_revision, publish_background_result, publish_candidate, publish_grid_result,
+    publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
+    publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
+    read_provider_artifact, read_scale_candidate, read_verified_candidate_png, recover,
+    recover_candidate, reference_preview, resolve_grid_guide, resolve_reference,
+    scale_result_preview, validate_effective_input, validate_png_stream,
+    verified_candidate_decoder,
 };
 pub(crate) use records::{
-    ExportRevision, approved_at_current_size, export_revision, hd_resize_input, hd_resize_preview,
-    library_record, library_source_preview, publish_hd_resize,
+    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
+    library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
     color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,
     prepared_edit_input, publish_cleanup, publish_color_variant,
 };
+pub(crate) use records::{discard_results, pending_preparation, recover_trash, restore_discarded};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -171,7 +174,7 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Recovery, Pro
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Create and Open must agree on the same existing Generation Records.
-    let recovery = recover(folder)?;
+    let recovery = recover(folder, &std::collections::HashSet::new())?;
     publish_manifest(folder, manifest).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             ProjectError::ProjectExists

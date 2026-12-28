@@ -67,22 +67,6 @@ impl TileNumber {
     pub const fn has(self, neighbours: u8) -> bool {
         self.mask() & neighbours == neighbours
     }
-
-    pub fn group(self) -> TileGroup {
-        if self.0 > 23 {
-            TileGroup::Thin
-        } else if self == Self::SOLID {
-            TileGroup::Fill
-        } else if !self.has(NORTH) {
-            TileGroup::Surface
-        } else if !self.has(SOUTH) {
-            TileGroup::Underside
-        } else if self.has(EAST | WEST) {
-            TileGroup::InnerCorners
-        } else {
-            TileGroup::Walls
-        }
-    }
 }
 
 impl TryFrom<u8> for TileNumber {
@@ -97,17 +81,6 @@ impl From<TileNumber> for u8 {
     fn from(tile: TileNumber) -> Self {
         tile.0
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TileGroup {
-    Surface,
-    Walls,
-    Underside,
-    InnerCorners,
-    Fill,
-    Thin,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,17 +336,58 @@ mod tests {
         assert_eq!(joins.len(), 144);
     }
 
+    /// The renderer draws its grounds with a copy of these numbers and rules.
+    /// Both sides read the same file, so neither can change alone.
     #[test]
-    fn groups_match_the_dock() {
-        let count = |group| {
-            let tiles = PlatformSet::AnyShape.tiles();
-            tiles.filter(|tile| tile.group() == group).count()
-        };
-        assert_eq!(count(TileGroup::Surface), 5);
-        assert_eq!(count(TileGroup::Walls), 6);
-        assert_eq!(count(TileGroup::Underside), 5);
-        assert_eq!(count(TileGroup::InnerCorners), 6);
-        assert_eq!(count(TileGroup::Fill), 1);
-        assert_eq!(count(TileGroup::Thin), 24);
+    fn the_tile_model_is_the_one_the_renderer_draws_with() {
+        #[derive(Deserialize)]
+        struct Drawn {
+            ground: Vec<String>,
+            tiles: Vec<Vec<Option<TileNumber>>>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Pairs {
+            side_by_side: Vec<[TileNumber; 2]>,
+            stacked: Vec<[TileNumber; 2]>,
+        }
+        #[derive(Deserialize)]
+        struct Model {
+            masks: Vec<u8>,
+            grounds: std::collections::BTreeMap<String, Drawn>,
+            joins: std::collections::BTreeMap<String, Pairs>,
+        }
+        let model: Model = serde_json::from_str(include_str!(
+            "../../../../packages/contracts/tests/fixtures/tile-model.json"
+        ))
+        .unwrap();
+        assert_eq!(model.masks, MASKS);
+        assert_eq!(model.grounds.len(), 4);
+        for (name, Drawn { ground, tiles }) in model.grounds {
+            let on = |x: i32, y: i32| {
+                let row = usize::try_from(y).ok().and_then(|y| ground.get(y));
+                let cell = row.zip(usize::try_from(x).ok());
+                cell.and_then(|(row, x)| row.as_bytes().get(x)) == Some(&b'#')
+            };
+            for (y, row) in (0..).zip(&tiles) {
+                for (x, &tile) in (0..).zip(row) {
+                    assert_eq!(tile_at(on, x, y), tile, "{name} {x} {y}");
+                }
+            }
+        }
+        for (name, set) in [("23", PlatformSet::Hills), ("47", PlatformSet::AnyShape)] {
+            let of = |wanted| {
+                let joins = set.joins().into_iter();
+                let joins = joins.filter(move |join| join.direction == wanted);
+                joins
+                    .map(|join| [join.first, join.second])
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                model.joins[name].side_by_side,
+                of(JoinDirection::SideBySide)
+            );
+            assert_eq!(model.joins[name].stacked, of(JoinDirection::Stacked));
+        }
     }
 }

@@ -217,18 +217,6 @@ impl TileSet {
         })
     }
 
-    /// Tiles 24 to 47, for ground one tile thick.
-    pub fn with_thin_pieces(&self, cancellation: &CancellationToken) -> Result<Self, TilesetError> {
-        let mut set = self.clone();
-        for tile in self.missing(PlatformSet::AnyShape) {
-            check(cancellation)?;
-            if !PlatformSet::Hills.contains(tile) {
-                set.put(tile, self.compose(tile)?.image);
-            }
-        }
-        Ok(set)
-    }
-
     /// Three more pictures each for the flat top and the solid tile. The art is
     /// moved around inside the tile, and the edges stay the original pixels.
     pub fn extra_tiles(

@@ -20,8 +20,9 @@ import { errorCode } from "../export-flow";
 
 const localRead = { networkMode: "always", retry: false } as const;
 
+/** The one look at the saved target that every Godot surface shares. */
 export function godotTargetQuery(
-  exports: CoreQueryUtils["exports"],
+  exports: Pick<CoreQueryUtils["exports"], "godotTarget">,
   projectId: string
 ) {
   return exports.godotTarget.queryOptions({
@@ -58,6 +59,8 @@ type Task =
   | { kind: "return"; deliveryId: string };
 
 interface Run {
+  /** The core call that runs now, or ran last. */
+  call: "start" | "advance" | "return";
   /** The delivery on its way, once it is recorded. */
   delivery?: GodotClipDelivery;
   /** Go back after the running step. */
@@ -82,7 +85,11 @@ export function useGodotDelivery(
     // The effect below looks again; Query only notices a hidden window.
     refetchOnWindowFocus: false,
   });
-  const run = useCreateStore<Run>({ stopping: false, left: false });
+  const run = useCreateStore<Run>({
+    call: "start",
+    stopping: false,
+    left: false,
+  });
   useEffect(() => {
     run.setState((state) => ({ ...state, left: false }));
     return () => {
@@ -97,6 +104,7 @@ export function useGodotDelivery(
     await queries.invalidateQueries({ queryKey: exports.godotClip.key() });
   };
   const step = async (kind: "advance" | "return", deliveryId: string) => {
+    run.setState((state) => ({ ...state, call: kind }));
     const call =
       kind === "advance" ? exports.advanceGodotClip : exports.returnGodotClip;
     return put(await call.call({ projectId, deliveryId }));
@@ -110,6 +118,7 @@ export function useGodotDelivery(
       }
       run.setState((state) => ({
         ...state,
+        call: "start",
         stopping: false,
         delivery: task.kind === "finish" ? task.delivery : undefined,
       }));
@@ -162,7 +171,7 @@ export function useGodotDelivery(
       }
     },
   });
-  const { stopping, delivery: running } = useSelector(run);
+  const { call, stopping, delivery: running } = useSelector(run);
   const begin = (task: Task) => {
     show.reset();
     check.reset();
@@ -171,8 +180,10 @@ export function useGodotDelivery(
   return {
     view,
     /** The files moved on and the look after it failed, so `view` is old. */
-    outdated: view.isError && view.dataUpdatedAt < deliver.submittedAt,
+    outdated:
+      !isPending && view.isError && view.dataUpdatedAt < deliver.submittedAt,
     deliver,
+    call,
     check,
     show,
     stopping,

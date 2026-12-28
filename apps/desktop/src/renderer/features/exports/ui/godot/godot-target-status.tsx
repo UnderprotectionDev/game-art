@@ -2,6 +2,7 @@ import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useQuery } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { godotTargetQuery } from "./use-godot-delivery";
 
 export function GodotTargetStatus({
   exports,
@@ -10,14 +11,7 @@ export function GodotTargetStatus({
   exports: Pick<CoreQueryUtils["exports"], "godotTarget">;
   projectId: string;
 }) {
-  const { data } = useQuery(
-    exports.godotTarget.queryOptions({
-      input: { projectId },
-      networkMode: "always",
-      retry: false,
-      refetchOnMount: "always",
-    })
-  );
+  const { data } = useQuery(godotTargetQuery(exports, projectId));
   const root = data?.status === "ready" ? data.root : undefined;
   return (
     <output

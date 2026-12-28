@@ -38,16 +38,16 @@ export function useRevisionLabel() {
 /** What went wrong with the last thing the user asked for. */
 function ProblemNote() {
   const { godot, checkTarget } = useDelivery();
-  const { deliver, check, show, view } = godot;
+  const { deliver, call, check, show, view } = godot;
   const titles = {
     start: "The delivery didn’t start",
-    finish: "The delivery couldn’t go on",
+    advance: "The delivery couldn’t go on",
     return: "The files weren’t put back",
   } as const;
   let problem: { title: string; error: unknown } | undefined;
   if (deliver.isError) {
     problem = {
-      title: titles[deliver.variables.kind],
+      title: titles[call],
       error: deliver.error,
     };
   } else if (check.isError) {

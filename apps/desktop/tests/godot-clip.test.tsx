@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
+import { setTimeout } from "node:timers/promises";
+
 import type { contract } from "@gameartcraft/contracts";
 import { godotClipErrors } from "@gameartcraft/contracts";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -17,6 +23,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GodotClipDelivery } from "../src/renderer/features/exports/ui/godot/godot-clip-delivery";
+import { GodotTargetStatus } from "../src/renderer/features/exports/ui/godot/godot-target-status";
 import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 import { clipIds } from "./clip-editor-fake";
 import {
@@ -136,6 +143,7 @@ function mount(
         chooseGodotRoot={async () => await Promise.resolve(null)}
         showDelivery={showDelivery}
       />
+      <GodotTargetStatus exports={orpc.exports} projectId={project.id} />
     </QueryClientProvider>
   );
 }
@@ -496,6 +504,34 @@ describe("Godot clip delivery", () => {
       expect(ledger()[0]).toContain("Still old");
     });
 
+    it("says what failed when the files can't be put back after a stop", async () => {
+      const step = gate();
+      const godot = delivered();
+      godot.refuse("returnGodotClip", "WRITE_FAILED");
+      mount(godot, { clip: walkWithF5, step: step.pass });
+      await title("Deliver to Godot");
+      step.hold();
+      press("Redeliver walk");
+      await title("Delivering to Godot");
+      press("Stop delivery");
+      await step.release();
+      await title("Delivery not finished");
+      await screen.findByText("The files weren’t put back");
+      expect(screen.queryByText("The delivery didn’t start")).toBeNull();
+    });
+
+    it("says that a started delivery couldn't go on", async () => {
+      const godot = delivered();
+      godot.refuse("advanceGodotClip", "HISTORY_UNREADABLE");
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      press("Redeliver walk");
+      await title("Delivery not finished");
+      await expect(
+        screen.findByText("The delivery couldn’t go on")
+      ).resolves.toBeTruthy();
+    });
+
     it("has nothing to put back before the first file", async () => {
       const godot = fakeGodot();
       godot.failWrite("picture", "GODOT_ROOT_NOT_WRITABLE");
@@ -674,6 +710,44 @@ describe("Godot clip delivery", () => {
       godot.refuse("godotClip", "GODOT_ROOT_MISSING");
       fireEvent.focus(window);
       await screen.findByText("The files can’t be checked now");
+      expect(button("Redeliver walk")).toBeTruthy();
+    });
+
+    it("shows the files on their way after a look that failed", async () => {
+      const step = gate();
+      const godot = delivered();
+      mount(godot, { clip: walkWithF5, step: step.pass });
+      await title("Deliver to Godot");
+      godot.refuse("godotClip", "HISTORY_UNREADABLE");
+      fireEvent.focus(window);
+      await screen.findByText("The files can’t be checked now");
+      godot.refuse("godotClip");
+      step.hold();
+      press("Redeliver walk");
+      await title("Delivering to Godot");
+      expect(button("Stop delivery")).toBeTruthy();
+      await step.release();
+      await title("Delivered to Godot");
+    });
+
+    it("stays on screen when the folder is gone as the window comes back", async () => {
+      const godot = delivered();
+      const looked = vi.spyOn(godot.handlers, "godotTarget");
+      mount(godot, { clip: walkWithF5 });
+      await title("Deliver to Godot");
+      godot.setTarget({
+        status: "unavailable",
+        root: "/games/ormanci",
+        reason: "GODOT_ROOT_MISSING",
+      });
+      const looks = looked.mock.calls.length;
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        await setTimeout(20);
+      });
+      focusManager.setFocused(undefined);
+      expect(looked).toHaveBeenCalledTimes(looks);
       expect(button("Redeliver walk")).toBeTruthy();
     });
 

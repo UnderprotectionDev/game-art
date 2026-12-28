@@ -3,8 +3,8 @@
 //! approval saves it.
 
 use super::{
-    Extras, FilledTile, PlatformCheck, PlatformSet, TerrainJoinCheck, TerrainSide, TerrainTile,
-    TextureRepeat, TilesetContent, TilesetError, TilesetStep,
+    Extras, FilledTile, PlatformCheck, PlatformSet, RecordedSource, TerrainJoinCheck, TerrainSide,
+    TerrainSources, TerrainTile, TextureRepeat, TilesetContent, TilesetError, TilesetStep,
     atlas::{PlatformTiles, seams},
     check_tile_size,
     layout::{RecordedStep, TilesetLayout, TilesetRecipe},
@@ -300,9 +300,12 @@ impl ProjectTilesets {
     pub fn list(self) -> Result<Vec<Tileset>, TilesetWorkError> {
         let project_id = self.project.project.id;
         self.while_open(|| {
-            project_files::tileset_facts(&self.project.project.folder, &self.project.cancellation)
+            let folder = &self.project.project.folder;
+            let mut tilesets = project_files::tileset_facts(folder, &self.project.cancellation)
                 .map(listing::group)
-                .map_err(|_| TilesetWorkError::ArtifactUnavailable)
+                .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
+            self.compare_sources(&mut tilesets)?;
+            Ok(tilesets)
         })
         .inspect_err(|error| tracing::warn!(%project_id, ?error, "Tileset list failed"))
     }
@@ -452,16 +455,20 @@ impl ProjectTilesets {
             }
             opened => opened?,
         };
+        let mut copies = None;
         let step = match &input.step {
             TilesetStep::Prepare {} if opened.stored.layout.is_none() => RecordedStep::Prepare {},
-            TilesetStep::Prepare {} | TilesetStep::Rebuild { .. } => {
-                return Err(TilesetWorkError::StepNotAllowed);
-            }
+            TilesetStep::Prepare {} => return Err(TilesetWorkError::StepNotAllowed),
             TilesetStep::Fill { .. } | TilesetStep::ExtraTiles {} | TilesetStep::ThinPieces {} => {
                 self.work_on_platform(&mut opened, &input.step)?
             }
             TilesetStep::Resize { tile_size } => self.resize(&mut opened, *tile_size)?,
             TilesetStep::MatchEdge { tile, side } => self.match_edge(&mut opened, *tile, *side)?,
+            TilesetStep::Rebuild { sources } => {
+                let (step, pngs) = self.rebuild(&mut opened, sources)?;
+                copies = Some(pngs);
+                step
+            }
         };
         let recipe = opened.recipe(step);
         Ok(project_files::publish_tileset_result(
@@ -469,7 +476,9 @@ impl ProjectTilesets {
             &opened.stored.result,
             &opened.png,
             &recipe,
-            None,
+            copies
+                .as_ref()
+                .map(|copies| copies.each_ref().map(Vec::as_slice)),
             action_id,
         )?)
     }
@@ -546,6 +555,39 @@ impl ProjectTilesets {
             .filter(|(before, after)| before != after)
             .count() as u32;
         Ok(RecordedStep::MatchEdge { tile, side, pixels })
+    }
+
+    /// The same two Assets as they are now. Nothing of the old atlas stays, so
+    /// its Palette Lock and its edits go with it.
+    fn rebuild(
+        &self,
+        opened: &mut OpenedTileset,
+        sources: &TerrainSources,
+    ) -> Result<(RecordedStep, [Vec<u8>; 2]), TilesetWorkError> {
+        let asset = |source: &RecordedSource| source.revision.asset_id;
+        let made_from = opened
+            .stored
+            .terrain
+            .as_ref()
+            .map(|terrain| terrain.sources.both().map(asset));
+        if made_from != Some([&sources.upper, &sources.lower].map(|seen| seen.revision.asset_id)) {
+            return Err(TilesetWorkError::StepNotAllowed);
+        }
+        let loaded = self.load_sources(sources)?;
+        if loaded.art_type != opened.stored.origin.art_type {
+            return Err(TilesetWorkError::SourcesDontFit);
+        }
+        let art = &loaded.art;
+        let tiles = art.draw_tiles(TerrainTile::all(), &self.project.cancellation)?;
+        opened.png = encode(arrange(&tiles, art.size()))?;
+        opened.layout = TilesetLayout::Terrain {
+            tile_size: art.size(),
+        };
+        opened.stored.palette = None;
+        let step = RecordedStep::Rebuild {
+            sources: Box::new(loaded.recorded),
+        };
+        Ok((step, loaded.pngs))
     }
 
     pub fn approve(

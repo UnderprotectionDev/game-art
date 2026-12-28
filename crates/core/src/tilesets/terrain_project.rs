@@ -2,10 +2,10 @@
 //! and look at its sources.
 
 use super::{
-    ProjectTilesets, RecordedSource, RecordedSources, SourceProblem, TerrainRecipe,
-    TerrainSourceRef, TerrainSources, TerrainTile, TilesetWorkError,
+    ProjectTilesets, RecordedSource, RecordedSources, SourceNow, SourceProblem, TerrainOrigin,
+    TerrainRecipe, TerrainSourceRef, TerrainSources, TerrainTile, Tileset, TilesetWorkError,
     results::{decode, decode_source, encode},
-    terrain::{TerrainArt, arrange, check_texture},
+    terrain::{TerrainArt, TextureFault, arrange, check_texture},
 };
 use crate::{
     ActionId,
@@ -91,9 +91,6 @@ fn load_source(
         .ok()
         .flatten()
         .ok_or(TilesetWorkError::SourceUnavailable)?;
-    if current.revision != seen.revision {
-        return Err(TilesetWorkError::SourceChanged);
-    }
     let SourceFile { bytes, sha256, .. } =
         project_files::read_source_file(&project.project.project.folder, &current.path)
             .map_err(|_| TilesetWorkError::SourceUnavailable)?;
@@ -252,6 +249,67 @@ impl ProjectTilesets {
         )
     }
 
+    /// Say for every listed terrain whether its sources are still what it was
+    /// made from.
+    pub(super) fn compare_sources(&self, tilesets: &mut [Tileset]) -> Result<(), TilesetWorkError> {
+        let project = &self.project;
+        let mut textures = None;
+        for tileset in tilesets {
+            let revisions = tileset.revisions.iter_mut();
+            let candidates = tileset.candidates.iter_mut();
+            let origins = revisions
+                .filter_map(|revision| revision.terrain.as_mut())
+                .chain(candidates.filter_map(|candidate| candidate.terrain.as_mut()));
+            for origin in origins {
+                let textures = match &textures {
+                    Some(textures) => textures,
+                    None => textures.insert(
+                        SourceTextures::read(&project.project.folder, &project.cancellation)
+                            .map_err(|_| TilesetWorkError::ArtifactUnavailable)?,
+                    ),
+                };
+                self.compare_origin(textures, origin);
+            }
+        }
+        Ok(())
+    }
+
+    fn compare_origin(&self, textures: &SourceTextures, origin: &mut TerrainOrigin) {
+        let mut sizes = [None; 2];
+        for (source, size) in origin.both_mut().into_iter().zip(&mut sizes) {
+            source.now = match self.source_now(textures, &source.recorded()) {
+                Err(reason) => SourceNow::Unusable { reason },
+                Ok((_, file)) if file.sha256 == source.sha256 => {
+                    *size = decode(&file.bytes).ok().map(|image| image.width());
+                    SourceNow::Same {}
+                }
+                Ok((revision, file)) => match usable_size(&file.bytes) {
+                    Err(reason) => SourceNow::Unusable { reason },
+                    Ok(tile_size) => {
+                        *size = Some(tile_size);
+                        SourceNow::Changed {
+                            revision,
+                            sha256: file.sha256,
+                            saved_at: file.saved_at,
+                        }
+                    }
+                },
+            };
+        }
+        // Both may have moved to one new size together.
+        if let [Some(upper), Some(lower)] = sizes
+            && upper != lower
+        {
+            for source in origin.both_mut() {
+                if matches!(source.now, SourceNow::Changed { .. }) {
+                    source.now = SourceNow::Unusable {
+                        reason: SourceProblem::Size,
+                    };
+                }
+            }
+        }
+    }
+
     /// The active Revision of a recorded source and its file, whatever that
     /// holds now.
     pub(super) fn source_now(
@@ -276,6 +334,16 @@ impl ProjectTilesets {
         } else {
             Err(SourceProblem::Unreadable)
         }
+    }
+}
+
+/// The tile size of a changed source that a rebuild can use.
+fn usable_size(png: &[u8]) -> Result<u32, SourceProblem> {
+    let image = decode_source(png).map_err(|_| SourceProblem::Unreadable)?;
+    match check_texture(&image) {
+        Ok(()) => Ok(image.width()),
+        Err(TextureFault::Size) => Err(SourceProblem::Size),
+        Err(TextureFault::Seams) => Err(SourceProblem::Seams),
     }
 }
 

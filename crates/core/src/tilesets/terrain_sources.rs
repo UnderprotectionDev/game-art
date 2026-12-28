@@ -96,7 +96,22 @@ pub struct TerrainOrigin {
     pub lower: TerrainSource,
 }
 
+impl TerrainSource {
+    pub(super) fn recorded(&self) -> RecordedSource {
+        RecordedSource {
+            revision: self.revision.clone(),
+            sha256: self.sha256.clone(),
+            name: self.name.clone(),
+            path: self.path.clone(),
+        }
+    }
+}
+
 impl TerrainOrigin {
+    pub(super) fn both_mut(&mut self) -> [&mut TerrainSource; 2] {
+        [&mut self.upper, &mut self.lower]
+    }
+
     pub(crate) fn new(sources: RecordedSources, [upper, lower]: [SourceNow; 2]) -> Self {
         let source = |recorded: RecordedSource, now| TerrainSource {
             revision: recorded.revision,

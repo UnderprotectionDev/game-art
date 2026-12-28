@@ -6,11 +6,13 @@ mod tileset_support;
 
 use gameartcraft_core::{
     ActionId,
+    assets::Approval,
     generation::ArtType,
     tilesets::{
-        BuildTerrainInput, ListedContent, MadeBy, MatchedEdge, SourceNow, SourceSide,
-        SourceVersion, TerrainContent, TerrainSide, TerrainSourceInput, TerrainSources,
-        TextureRepeat, TilesetDetail, TilesetStep, TilesetWorkError,
+        BuildTerrainInput, ListedContent, MadeBy, MatchedEdge, SourceNow, SourceProblem,
+        SourceSide, SourceVersion, TerrainContent, TerrainOrigin, TerrainSide, TerrainSource,
+        TerrainSourceInput, TerrainSourceRef, TerrainSources, TextureRepeat, Tileset,
+        TilesetDetail, TilesetStep, TilesetWorkError,
     },
 };
 use image::RgbaImage;
@@ -323,9 +325,19 @@ fn textures_that_do_not_fit_or_are_not_what_the_user_saw_make_no_atlas() {
     let mut unknown = seen.clone();
     unknown.lower.revision.asset_id = Uuid::new_v4();
     assert_eq!(refused(&unknown), TilesetWorkError::SourceUnavailable);
-    let mut outdated = seen.clone();
-    outdated.lower.revision.revision_id = Uuid::new_v4();
-    assert_eq!(refused(&outdated), TilesetWorkError::SourceChanged);
+    // Dirt got a second Revision after the user picked the first one.
+    let resized = studio
+        .derive(
+            dirt.revision.result_id,
+            TilesetStep::Resize { tile_size: 48 },
+        )
+        .unwrap();
+    studio
+        .approve(studio.approve_input(resized.result_id))
+        .unwrap();
+    assert_eq!(refused(&seen), TilesetWorkError::SourceChanged);
+    let dirt = studio.approved_texture("dirt", 64, ArtType::PixelArt);
+    let seen = sources(&grass, &dirt);
 
     studio.replace(&grass.revision, &art("grass-new"));
     assert_eq!(refused(&seen), TilesetWorkError::SourceChanged);
@@ -390,4 +402,204 @@ fn a_texture_is_cut_again_at_another_size_from_the_same_answer() {
         Err(TilesetWorkError::StepNotAllowed)
     );
     assert!(studio.derive(answer, resize(256)).is_ok());
+}
+
+fn changed_sources(origin: &TerrainOrigin) -> TerrainSources {
+    let now = |source: &TerrainSource| match &source.now {
+        SourceNow::Changed {
+            revision, sha256, ..
+        } => TerrainSourceRef {
+            revision: revision.clone(),
+            sha256: sha256.clone(),
+        },
+        SourceNow::Same {} => TerrainSourceRef {
+            revision: source.revision.clone(),
+            sha256: source.sha256.clone(),
+        },
+        SourceNow::Unusable { reason } => panic!("{reason:?}"),
+    };
+    TerrainSources {
+        upper: now(&origin.upper),
+        lower: now(&origin.lower),
+    }
+}
+
+fn origin(tileset: &Tileset) -> &TerrainOrigin {
+    let newest = tileset.revisions.last().unwrap();
+    newest.terrain.as_ref().unwrap()
+}
+
+#[test]
+fn a_replaced_source_png_marks_only_its_own_atlas_and_a_rebuild_adds_a_revision() {
+    let mut studio = Studio::new();
+    let [grass, dirt, stone, snow] = ["grass", "dirt", "stone", "snow"]
+        .map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+    let [meadow, cave] =
+        [("Meadow", &grass, &dirt), ("Cave", &stone, &snow)].map(|(name, upper, lower)| {
+            let built = studio.build(name, sources(upper, lower)).unwrap();
+            studio.approve_as(built.result_id, name)
+        });
+    let old_atlas = studio.read(&meadow.revision.image_path);
+    let new_grass = art("grass-new");
+    studio.replace(&grass.revision, &new_grass);
+    let new_sha = sha(&studio.read(&grass.revision.image_path));
+    // Seen at once, and after the open that sets the grass record aside.
+    for _ in 0..2 {
+        let listed = studio.listed("Meadow");
+        assert_eq!(listed.active_revision_id, Some(meadow.revision_id));
+        let origin = origin(&listed);
+        let SourceNow::Changed {
+            revision,
+            sha256,
+            saved_at,
+        } = &origin.upper.now
+        else {
+            panic!("{origin:?}");
+        };
+        assert_eq!((revision.asset_id, sha256), (grass.asset_id, &new_sha));
+        let age = time::OffsetDateTime::now_utc() - *saved_at;
+        assert!(age.whole_minutes().abs() < 5, "{age}");
+        assert_eq!(origin.lower.now, SourceNow::Same {});
+        let cave = studio.listed("Cave");
+        let other = self::origin(&cave);
+        assert_eq!(
+            [&other.upper.now, &other.lower.now],
+            [&SourceNow::Same {}, &SourceNow::Same {}]
+        );
+        studio.reopen();
+    }
+    let seen = |version| {
+        let input = TerrainSourceInput {
+            project_id: studio.project_id,
+            result_id: meadow.revision.result_id,
+            source: SourceSide::Upper,
+            version,
+        };
+        decode(&studio.tilesets().terrain_source(input).unwrap().1)
+    };
+    assert_eq!(seen(SourceVersion::Now), new_grass);
+    assert_ne!(seen(SourceVersion::InAtlas), new_grass);
+
+    let sources = changed_sources(origin(&studio.listed("Meadow")));
+    let all: Vec<u8> = (1..=32).collect();
+    let preview = studio.draw(sources.clone(), &all).unwrap();
+    let rebuilt = studio
+        .derive(meadow.revision.result_id, TilesetStep::Rebuild { sources })
+        .unwrap();
+    let atlas = studio.inspect(rebuilt.result_id);
+    assert_eq!(atlas.image, preview);
+    assert_eq!(cut(&decode(&atlas.image), 16), new_grass);
+    let listed = studio.listed("Meadow");
+    let [candidate] = &listed.candidates[..] else {
+        panic!("{listed:?}");
+    };
+    assert_eq!(candidate.made_by, MadeBy::Rebuild);
+    let parent = candidate.correction_parent.as_ref().unwrap();
+    assert_eq!(parent.revision_id, meadow.revision_id);
+    assert_eq!(
+        candidate.terrain.as_ref().unwrap().upper.now,
+        SourceNow::Same {}
+    );
+
+    let approval = studio
+        .approve(studio.approve_input(rebuilt.result_id))
+        .unwrap();
+    assert_eq!(approval.asset_id, meadow.asset_id);
+    studio.reopen();
+    let listed = studio.listed("Meadow");
+    assert_eq!(listed.active_revision_id, Some(approval.revision_id));
+    assert_eq!(listed.revisions.last().unwrap().number, 2);
+    assert_eq!(origin(&listed).upper.now, SourceNow::Same {});
+    assert_eq!(studio.read(&meadow.revision.image_path), old_atlas);
+    let cave_now = studio.listed("Cave");
+    assert_eq!(cave_now.active_revision_id, Some(cave.revision_id));
+}
+
+#[test]
+fn a_new_revision_of_a_source_changes_its_atlas_too() {
+    let studio = Studio::new();
+    let [grass, dirt] =
+        ["grass", "dirt"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+    let built = studio.build("Meadow", sources(&grass, &dirt)).unwrap();
+    let next = |approval: &Approval| {
+        let step = TilesetStep::Resize { tile_size: 48 };
+        let resized = studio.derive(approval.revision.result_id, step).unwrap();
+        studio
+            .approve(studio.approve_input(resized.result_id))
+            .unwrap()
+    };
+    let now = || {
+        let listed = studio.listed("Meadow");
+        listed.candidates[0].terrain.clone().unwrap()
+    };
+    let smaller = next(&grass);
+    let size = SourceNow::Unusable {
+        reason: SourceProblem::Size,
+    };
+    assert_eq!(now().upper.now, size);
+    assert_eq!(now().lower.now, SourceNow::Same {});
+
+    // Once both have the new size they fit again, and the atlas takes it on.
+    next(&dirt);
+    let origin = now();
+    let SourceNow::Changed { revision, .. } = &origin.upper.now else {
+        panic!("{origin:?}");
+    };
+    assert_eq!(revision.revision_id, smaller.revision_id);
+    let step = TilesetStep::Rebuild {
+        sources: changed_sources(&origin),
+    };
+    let rebuilt = studio.derive(built.result_id, step).unwrap();
+    assert_eq!(studio.inspect(rebuilt.result_id).inspection.tile_size, 48);
+    assert_eq!(studio.listed("Meadow").tile_size, 48);
+    let edited = studio.erase(rebuilt.result_id, 47, 20, 1);
+    assert_eq!(studio.inspect(edited.result_id).inspection.tile_size, 48);
+}
+
+#[test]
+fn a_source_that_a_rebuild_cannot_use_says_why() {
+    let mut studio = Studio::new();
+    let [grass, dirt, stone] =
+        ["grass", "dirt", "stone"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+    let built = studio.build("Meadow", sources(&grass, &dirt)).unwrap();
+    let path = studio.folder().join(&grass.revision.image_path);
+    let mut torn = art("grass");
+    for y in 0..64 {
+        torn.put_pixel(0, y, image::Rgba([255, 0, 0, 255]));
+    }
+    let mut hole = art("grass-new");
+    hole.put_pixel(30, 30, image::Rgba([0; 4]));
+    let wide = decode(&terrain_support::answer(&art("grass")));
+    for (bytes, reason) in [
+        (Some(tileset_support::encode(&torn)), SourceProblem::Seams),
+        (Some(tileset_support::encode(&hole)), SourceProblem::Seams),
+        (Some(tileset_support::encode(&wide)), SourceProblem::Size),
+        (Some(b"not a png".to_vec()), SourceProblem::Unreadable),
+        (None, SourceProblem::Missing),
+    ] {
+        match bytes {
+            Some(bytes) => fs::write(&path, bytes).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+        studio.reopen();
+        let listed = studio.listed("Meadow");
+        let origin = listed.candidates[0].terrain.clone().unwrap();
+        assert_eq!(origin.upper.now, SourceNow::Unusable { reason });
+        assert_eq!(origin.lower.now, SourceNow::Same {});
+    }
+    // The atlas itself still opens, but not from other textures.
+    let step = TilesetStep::Rebuild {
+        sources: sources(&stone, &dirt),
+    };
+    assert_eq!(
+        studio.derive(built.result_id, step),
+        Err(TilesetWorkError::StepNotAllowed)
+    );
+    let step = TilesetStep::Rebuild {
+        sources: sources(&grass, &dirt),
+    };
+    assert_eq!(
+        studio.derive(built.result_id, step),
+        Err(TilesetWorkError::SourceUnavailable)
+    );
 }

@@ -18,10 +18,11 @@ use crate::{
 };
 use std::{
     collections::HashSet,
-    io,
+    fs, io,
     path::{Path, PathBuf},
     rc::Rc,
 };
+use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -179,6 +180,7 @@ pub(crate) fn publish_terrain(
 pub(crate) struct SourceFile {
     pub(crate) bytes: Vec<u8>,
     pub(crate) sha256: String,
+    pub(crate) saved_at: OffsetDateTime,
 }
 
 pub(crate) fn read_source_file(
@@ -190,6 +192,7 @@ pub(crate) fn read_source_file(
         let bytes = read_bounded(&path, MAX_PNG_BYTES)?;
         Ok(SourceFile {
             sha256: png_hash(&bytes),
+            saved_at: fs::metadata(&path)?.modified()?.into(),
             bytes,
         })
     };
@@ -310,7 +313,6 @@ mod tests {
     use super::*;
     use crate::{projects::Projects, tilesets::RecordedSource};
     use image::{ImageFormat, Rgba, RgbaImage};
-    use std::fs;
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut bytes = io::Cursor::new(Vec::new());

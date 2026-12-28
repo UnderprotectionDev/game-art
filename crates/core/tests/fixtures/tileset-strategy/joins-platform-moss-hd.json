@@ -1,0 +1,30 @@
+{
+  "cut": {
+    "breaksMarkedOnSampleGround": 0,
+    "joinContrast": 0.75,
+    "joins": 144,
+    "joinsThatMatch": 144,
+    "newColours": 1645
+  },
+  "fade": {
+    "breaksMarkedOnSampleGround": 0,
+    "joinContrast": 0.19,
+    "joins": 144,
+    "joinsThatMatch": 144,
+    "newColours": 1668
+  },
+  "none": {
+    "breaksMarkedOnSampleGround": 67,
+    "joinContrast": 1.55,
+    "joins": 144,
+    "joinsThatMatch": 0,
+    "newColours": 1923
+  },
+  "quarters": {
+    "breaksMarkedOnSampleGround": 0,
+    "joinContrast": 0.75,
+    "joins": 144,
+    "joinsThatMatch": 144,
+    "newColours": 923
+  }
+}

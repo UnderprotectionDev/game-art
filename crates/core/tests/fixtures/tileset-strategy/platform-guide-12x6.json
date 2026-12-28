@@ -1,0 +1,18 @@
+{
+  "artType": "pixelArt",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": "guide-12x6.png",
+  "guideSha256": "7a07bd596ca623432f58684a01dc528406ddb998bbfd96a3e46e319d5548d799",
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. Landscape image, twice as wide as high, like the guide. The attached Reference is a layout guide, not a subject. Paint finished platformer game ground exactly over it, keeping the same framing, the same cells and the same outline. Dark grey is solid ground. The light grey band is the top surface a player walks on. Magenta is empty air. Keep every edge, step, hole and inner corner in the same place as in the guide. Outlines may wobble by a few pixels only. Theme: forest hills. Warm brown packed dirt with a few small pebbles, and a short green grass cap with small tufts hanging over its lower edge. The ground texture is even and continuous everywhere, with no large single features. Every walkable surface has the same cap at the same height and thickness. Cliff sides and undersides have a thin darker rim and no cap. Light comes from above and is equal across the whole image. Leave the air one flat pure magenta #FF00FF with a sharp edge against the ground: no shadows, glow, props, characters, text or grid lines. Pixel art with crisp square pixels on one grid, a limited palette, hard edges, no antialiasing, no blur.",
+  "requestCount": 1,
+  "seconds": 42,
+  "slotStatus": "succeeded",
+  "sourceSha256": "a658c5168b736f9f2fb1bc8f390327752f940d002e4521ada0f240ea7f494de4",
+  "sourceSize": [1774, 887],
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "half size, nearest",
+  "storedSha256": "16a7c0311523f54fb8a55d4c4028c9ab738bb80b14174e2eea2da81767ecf7ed"
+}

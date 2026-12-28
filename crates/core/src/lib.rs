@@ -12,6 +12,7 @@ pub mod library;
 pub mod projects;
 mod storage;
 pub mod styles;
+pub mod tilesets;
 
 /// Version of the compiled, provider-independent core.
 pub const fn version() -> &'static str {

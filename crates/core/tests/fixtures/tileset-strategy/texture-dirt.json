@@ -1,0 +1,18 @@
+{
+  "artType": "pixelArt",
+  "attemptCount": 1,
+  "codexVersion": "0.179.0",
+  "guide": null,
+  "guideSha256": null,
+  "prompt": "This is a full layout that fills the frame, not a single sprite. Ignore any request for one sprite or a margin around it. Make one square, full-frame, top-down game ground texture that fills the whole image edge to edge. Warm brown packed dirt seen from directly above, with tiny pebbles and fine cracks. Even density and even light over the whole image, no vignette, no focal point, no large single features, no border, no text, no perspective. It must be able to repeat seamlessly on all four sides. Pixel art with crisp square pixels on one grid, about 160 logical pixels across, a limited palette, no antialiasing, no blur.",
+  "requestCount": 1,
+  "seconds": 48,
+  "slotStatus": "succeeded",
+  "sourceSha256": "a547141155eff8dfc6675bb716f77451847a6e169776fd54316ffd4b7dec0aef",
+  "sourceSize": [1254, 1254],
+  "terminal": "completed",
+  "toolBound": true,
+  "turnBound": true,
+  "stored": "whole",
+  "storedSha256": "520387c829faa7c036d682dd27d9472cf7a70be0a2216b8381ba2eba28857824"
+}

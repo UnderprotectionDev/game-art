@@ -1,0 +1,20 @@
+{
+  "alphaFade": {
+    "equalPairs": [256, 256],
+    "newColours": 7631,
+    "pairs": [256, 256],
+    "tiles": 32
+  },
+  "cornerCut": {
+    "equalPairs": [256, 256],
+    "newColours": 0,
+    "pairs": [256, 256],
+    "tiles": 32
+  },
+  "quarters": {
+    "equalPairs": [256, 256],
+    "newColours": 0,
+    "pairs": [256, 256],
+    "tiles": 32
+  }
+}

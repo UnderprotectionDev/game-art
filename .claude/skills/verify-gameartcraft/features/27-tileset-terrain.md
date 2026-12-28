@@ -12,6 +12,14 @@ Choose **Platform** or **Texture**, describe the materials and pick the output r
 
 Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use …** picks one that fits; **Open in Editor** cuts the larger texture again at the smaller size and leaves the original as it is. A saved terrain in the list opens at full width; it reads **Out of date** once a source changed after its approval.
 
+## Build and review a terrain
+
+**Build 32 tiles** shows the tiles as they are drawn, on a grid or on the **Path** and **Island** grounds. The atlas is saved in one step after the last tile, so **Stop** leaves nothing behind. When a step fails, **Try again** goes on with the tiles that are done.
+
+- **Path** and **Island** are sample grounds; the same **Seed** gives the same ground. Every broken join is a red line on the ground and in the dock. The arrows in the status walk them, **Only broken** shortens the dock, and a tile can be picked on the ground or in the dock. Escape lets go of it.
+- **All joins** lists the broken pairs first and examples of the 512 others; **Show all** opens the rest. **Show on ground** finds a ground that holds the selected pair.
+- **Match this edge** gives one side of a tile back the line its neighbours have and makes a new atlas; **Undo** brings the one before back. **Prepare again** is on once a source changed. **Approve with N breaks** accepts the faults and records that.
+
 ## Review a platform set
 
 - **Sample ground** and **Shuffled** are two levels that each use every tile of the set (23 or 47). **Compare** puts all ready candidates on the same ground. Pointing at a tile, or the dock below, selects it.
@@ -34,10 +42,12 @@ The next approval of a tileset becomes its next Revision. **Add thin pieces** (2
 
 ## Comparing with Paper
 
+`--scene tilesets` or `--scene terrain` compares one part. The capture draws canvases without the GPU, because a hidden window on Windows loses them otherwise.
+
 After `bun --filter @gameartcraft/desktop build --mode ux-audit`:
 
 ```sh
 bun .claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts --baseline <folder of Paper PNGs> --out /abs/evidence
 ```
 
-It captures the twelve approved screens in a hidden window, writes `diff/*.png` and `parity.txt`, and reports the title bar, body and status bar apart. The Paper PNGs are named after their screen (`a1EC.png`) and are not kept in the repo. Capture every other state with the state-machine audit and `STATES_SCENES=tilesets`.
+It captures the approved screens in a hidden window, writes `diff/*.png` and `parity.txt`, and reports the title bar, body and status bar apart. The Paper PNGs are named after their screen (`a1EC.png`) and are not kept in the repo. Capture every other state with the state-machine audit and `STATES_SCENES=tilesets,terrain`.

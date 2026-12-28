@@ -1,0 +1,898 @@
+/* Terrain: Paper "14 · Tilesets & Terrain", 14.2 screens at 1440 × 900.
+   Paper draws the window; the container steps below are ours. */
+.terrain-area {
+  height: 100%;
+}
+.terrain-screen :is(h3, h4, strong) {
+  color: var(--color-workbench-text);
+  font-weight: 600;
+}
+.terrain-screen i {
+  flex: none;
+  font-style: normal;
+}
+.terrain-screen svg {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+}
+.terrain-screen .tilesets-checks svg {
+  stroke-linejoin: round;
+}
+.terrain-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* Who it is, and what it is made of */
+.terrain-identity {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--color-pixel-edge);
+}
+.terrain-identity > div:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.terrain-identity > div:first-child > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 100%;
+}
+.terrain-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-workbench-muted-text);
+  font: 12px/16px var(--font-mono);
+}
+.terrain-back:hover {
+  color: var(--color-workbench-text);
+}
+.terrain-back > svg {
+  color: var(--color-workbench-text);
+  stroke-width: 1.6;
+}
+.terrain-identity h2 {
+  overflow: hidden;
+  font: 600 20px/24px var(--font-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terrain-identity h2 + p {
+  flex: none;
+  line-height: 16px;
+}
+.terrain-identity > i {
+  width: 1px;
+  height: 34px;
+  background: var(--color-workbench-border);
+}
+.terrain-lineage {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 8px;
+  background: var(--color-workbench-preview);
+  color: var(--color-workbench-label-text);
+  font: 13px/16px var(--font-mono);
+}
+.terrain-lineage > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 9px 3px 3px;
+}
+.terrain-lineage p {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  line-height: 13px;
+}
+.terrain-lineage :is(strong, span) {
+  overflow: hidden;
+  max-width: 16ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terrain-lineage strong {
+  font-size: 12px;
+  line-height: 14px;
+}
+.terrain-lineage > i {
+  width: 9px;
+  text-align: center;
+}
+.terrain-lineage > .terrain-lineage-arrow {
+  width: 13px;
+  font-size: 17px;
+}
+.terrain-lineage > .terrain-lineage-result {
+  box-sizing: border-box;
+  justify-content: center;
+  height: 34px;
+  padding-inline: 10px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 6px;
+  background: var(--color-workbench-panel);
+  color: var(--color-workbench-muted-text);
+}
+.terrain-lineage-result > :is(strong, span) {
+  max-width: none;
+}
+.terrain-thumb {
+  flex: none;
+  border-radius: 4px;
+}
+span.terrain-thumb:not(.tilesets-picture) {
+  background: var(--color-workbench-panel);
+}
+
+/* Views, status and zoom */
+.terrain-views {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px 0 20px;
+}
+.terrain-views > div:is(:first-child, :last-child) {
+  display: flex;
+  flex: 1 1 0;
+}
+.terrain-views > div:last-child {
+  justify-content: flex-end;
+}
+.terrain-status {
+  --dot: var(--color-workbench-label-text);
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 400px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 12px;
+  background: var(--color-workbench-background);
+  box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
+}
+.tilesets-area .terrain-status[data-tone] {
+  color: inherit;
+}
+.terrain-status[data-tone="danger"] {
+  --dot: var(--color-workbench-danger);
+}
+.terrain-status[data-tone="warning"] {
+  --dot: var(--color-workbench-warning);
+}
+.terrain-status[data-tone="success"] {
+  --dot: var(--color-workbench-success);
+}
+.terrain-status[data-tone="review"] {
+  --dot: var(--color-workbench-review);
+}
+.terrain-status::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--dot);
+  content: "";
+}
+.terrain-status > output {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.terrain-status > output > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terrain-status strong {
+  line-height: 17px;
+}
+.terrain-status > output > span {
+  font: 12px/15px var(--font-mono);
+}
+.terrain-status > .tilesets-button[data-slot="button"] {
+  flex: none;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+}
+.terrain-status > .tilesets-button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+.terrain-zoom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 8px;
+  background: var(--color-workbench-preview);
+  box-shadow:
+    inset 0 2px 3px var(--color-workbench-well-shade-deep),
+    inset 0 -1px 0 var(--color-workbench-well-light);
+}
+.terrain-zoom > :is(button, output) {
+  box-sizing: border-box;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--color-workbench-muted-text);
+  font: 12px/28px var(--font-mono);
+  text-align: center;
+}
+.terrain-zoom > button:not([aria-disabled="true"]):hover {
+  background: var(--color-workbench-panel-hover);
+}
+.terrain-zoom > button[aria-disabled="true"] {
+  color: var(--color-workbench-label-text);
+  cursor: default;
+}
+.terrain-zoom > output {
+  background: var(--color-workbench-segment-active);
+  color: var(--color-workbench-text);
+  font-weight: 600;
+}
+.terrain-zoom > i {
+  width: 1px;
+  height: 18px;
+  background: var(--color-workbench-border);
+}
+
+/* Stage */
+.terrain-stage {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 16px 12px 20px;
+}
+.terrain-stage > div:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+/* No larger than the sample ground, so the same number is the same ground. */
+.terrain-canvas {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  width: 100%;
+  max-width: 1474px;
+  min-height: 160px;
+  max-height: 642px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 8px;
+  background: var(--color-workbench-scene);
+  overflow: clip;
+}
+.terrain-below {
+  flex: none;
+  max-width: 100%;
+  min-height: 94px;
+}
+.terrain-scroll,
+.terrain-grid-scroll {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.terrain-scroll {
+  scrollbar-width: none;
+}
+.terrain-area .terrain-scroll:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -3px;
+}
+.terrain-ground {
+  position: relative;
+  flex: none;
+  width: calc(var(--cell) * var(--columns));
+  height: calc(var(--cell) * var(--rows));
+  margin: auto;
+}
+.terrain-ground > .tilesets-ground {
+  width: 100%;
+  height: 100%;
+}
+.terrain-spot,
+.terrain-mark,
+.terrain-piece {
+  box-sizing: border-box;
+  position: absolute;
+  top: calc(var(--cell) * var(--row));
+  left: calc(var(--cell) * var(--column));
+  width: var(--cell);
+  height: var(--cell);
+}
+.terrain-spot {
+  padding: 0;
+}
+.terrain-spot:hover {
+  box-shadow: inset 0 0 0 1px var(--color-workbench-text);
+}
+.terrain-mark {
+  border: 1px dashed var(--color-workbench-text);
+  pointer-events: none;
+}
+.terrain-mark[data-current="true"] {
+  border-width: 2px;
+  border-style: solid;
+  box-shadow: 0 0 0 1px var(--color-canvas-halo);
+}
+.tilesets-area .terrain-mark[data-tone="success"][data-current="true"] {
+  border-color: var(--color-workbench-success);
+}
+.terrain-mark[data-side="top"] {
+  border-top: 4px solid var(--color-workbench-danger);
+}
+.terrain-mark[data-side="right"] {
+  border-right: 4px solid var(--color-workbench-danger);
+}
+.terrain-mark[data-side="bottom"] {
+  border-bottom: 4px solid var(--color-workbench-danger);
+}
+.terrain-mark[data-side="left"] {
+  border-left: 4px solid var(--color-workbench-danger);
+}
+.terrain-piece[data-empty] {
+  border: 1px dashed var(--color-workbench-border-strong);
+}
+.terrain-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 8px;
+  max-width: calc(100% - 44px);
+  padding: 5px 9px !important;
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 6px;
+  background: var(--color-workbench-sidebar);
+  font: 13px/18px var(--font-mono) !important;
+  pointer-events: none;
+}
+.terrain-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(8, var(--tile));
+  grid-auto-rows: var(--tile);
+  gap: 12px;
+  margin: auto;
+}
+.terrain-grid > span {
+  box-sizing: border-box;
+  border-radius: 4px;
+}
+.terrain-grid > span:not(.tilesets-picture) {
+  border: 1px dashed var(--color-workbench-border-strong);
+}
+.terrain-grid > span[data-next] {
+  background: var(--color-workbench-panel);
+}
+.terrain-unread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+}
+
+/* Dock */
+.terrain-dock {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 94px;
+  padding-inline: 14px;
+  border: 1px solid var(--color-workbench-border-strong);
+  border-radius: 12px;
+  background: var(--color-workbench-surface-quiet);
+  box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
+}
+.terrain-dock-title {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 78px;
+}
+.terrain-dock-title > strong {
+  font-size: 14px;
+  line-height: 18px;
+}
+.terrain-dock-title > span {
+  font: 12px/16px var(--font-mono);
+  white-space: nowrap;
+}
+.terrain-tiles[data-slot="toggle-group"] {
+  display: grid;
+  grid-template-columns: repeat(16, 32px);
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.terrain-tiles > button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.terrain-tiles > button::before {
+  position: absolute;
+  inset: -3px;
+  border-radius: 4px;
+  content: "";
+}
+.terrain-tiles > button:hover::before {
+  border: 1px solid var(--color-workbench-muted-text);
+}
+.terrain-tiles > button[aria-pressed="true"] {
+  z-index: 1;
+}
+.terrain-tiles > button[aria-pressed="true"]::before {
+  border: 2px solid var(--color-workbench-text);
+}
+.terrain-tiles > button:focus-visible {
+  z-index: 2;
+  outline-offset: 5px;
+}
+.terrain-tiles > button > i {
+  position: absolute;
+  inset: 0 -2px 0 auto;
+  width: 4px;
+  height: 32px;
+  background: var(--color-workbench-danger);
+}
+.terrain-tiles > button > i[data-side="left"] {
+  inset: 0 auto 0 -2px;
+}
+.terrain-tiles > button > i:is([data-side="top"], [data-side="bottom"]) {
+  inset: -2px 0 auto;
+  width: 32px;
+  height: 4px;
+}
+.terrain-tiles > button > i[data-side="bottom"] {
+  inset: auto 0 -2px;
+}
+.terrain-only-broken {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding-left: 14px;
+  border-left: 1px solid var(--color-workbench-border);
+  color: var(--color-workbench-text);
+  white-space: nowrap;
+}
+
+/* Every join */
+.terrain-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 30px;
+  min-width: 0;
+  padding: 26px 21px;
+  overflow: auto;
+}
+.terrain-board > section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+}
+.terrain-board header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.terrain-board h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.terrain-board header > p {
+  font: 13px/18px var(--font-mono);
+}
+.terrain-board > section[data-broken] > header > p {
+  color: var(--color-workbench-danger-soft);
+}
+.terrain-board header > button {
+  color: var(--color-workbench-link);
+  line-height: 18px;
+}
+.terrain-board header > button:hover {
+  text-decoration: underline;
+}
+.terrain-joins[data-slot="toggle-group"] {
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.terrain-joins[data-slot="toggle-group"]:has([data-direction="stacked"]) {
+  gap: 17px;
+}
+.terrain-joins > button {
+  position: relative;
+  flex: none;
+  gap: 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.terrain-joins > button[data-direction="stacked"] {
+  flex-direction: column;
+}
+.terrain-joins > button:hover {
+  outline: 1px solid var(--color-workbench-muted-text);
+  outline-offset: 3px;
+}
+.terrain-joins > button[aria-pressed="true"] {
+  outline: 2px solid var(--color-workbench-text);
+  outline-offset: 3px;
+}
+.terrain-area .terrain-joins > button:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 5px;
+}
+.terrain-joins > button[data-broken="true"]::after {
+  position: absolute;
+  top: 0;
+  left: calc(var(--join-cell) - 1px);
+  width: 2px;
+  height: 100%;
+  background: var(--color-workbench-danger);
+  content: "";
+}
+.terrain-joins > button[data-broken="true"][data-direction="stacked"]::after {
+  top: calc(var(--join-cell) - 1px);
+  left: 0;
+  width: 100%;
+  height: 2px;
+}
+
+/* Panels */
+.terrain-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 336px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.terrain-alert {
+  flex: none;
+  padding: 10px 14px !important;
+  border: 1px solid var(--color-workbench-danger-soft);
+  border-radius: 8px;
+}
+.terrain-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 100%;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 12px;
+  background: var(--color-workbench-surface-quiet);
+  box-shadow: inset 0 1px 0 var(--color-workbench-raised-light);
+  overflow: clip;
+}
+.terrain-panel > header {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 44px;
+  padding-inline: 14px;
+  border-bottom: 1px solid var(--color-pixel-edge);
+  background: var(--color-workbench-panel);
+}
+.terrain-panel h3 {
+  font: 600 14px/18px var(--font-heading);
+}
+.terrain-panel > header > span {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding-inline: 7px;
+  border: 1px solid currentcolor;
+  border-radius: 5px;
+  color: var(--color-workbench-label-text);
+  font: 12px/14px var(--font-mono);
+}
+.terrain-panel > header > span[data-tone="muted"] {
+  border-color: var(--color-workbench-border-strong);
+}
+.terrain-section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--color-pixel-edge);
+}
+.terrain-section:last-child {
+  border-bottom: 0;
+}
+.terrain-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.terrain-section h4 {
+  margin: 0;
+  color: var(--color-workbench-muted-text);
+  font: 600 13px/16px var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.terrain-section > header > span {
+  color: var(--color-workbench-label-text);
+  font: 12px/16px var(--font-mono);
+  white-space: nowrap;
+}
+.terrain-section .tilesets-button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.terrain-seed + .tilesets-button {
+  flex: none;
+}
+.terrain-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.terrain-facts:empty {
+  display: none;
+}
+.terrain-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.terrain-facts dt {
+  flex: none;
+}
+.terrain-facts dd {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.terrain-facts dd[data-tone="muted"] {
+  color: var(--color-workbench-label-text);
+}
+.terrain-source,
+.terrain-seed {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 1px solid var(--color-workbench-well-edge);
+  background: var(--color-workbench-preview);
+  box-shadow:
+    inset 0 2px 3px var(--color-workbench-well-shade-deep),
+    inset 0 -1px 0 var(--color-workbench-well-light),
+    0 1px 0 var(--color-workbench-well-rim);
+}
+.terrain-source {
+  height: 52px;
+  padding: 0 12px 0 6px;
+  border-radius: 8px;
+}
+button.terrain-source:hover {
+  background: var(--color-workbench-field-hover);
+}
+.terrain-source > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.terrain-source > span:nth-child(2) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terrain-source strong {
+  font-weight: 500;
+  line-height: 17px;
+}
+.terrain-source > span:nth-child(2) > span {
+  font: 12px/15px var(--font-mono);
+}
+.terrain-source > svg {
+  color: var(--color-workbench-muted-text);
+  stroke-width: 2.5;
+}
+.terrain-source[data-panel-open] > svg {
+  rotate: 180deg;
+}
+.terrain-source-facts {
+  padding: 10px 0 6px;
+}
+.terrain-source-facts .terrain-facts {
+  gap: 6px;
+}
+.terrain-seed {
+  flex: 1;
+  height: 32px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  font: 12px/16px var(--font-mono);
+}
+.terrain-seed > span {
+  color: var(--color-workbench-label-text);
+}
+.terrain-seed > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0 !important;
+  background: none;
+  color: var(--color-workbench-text);
+  font: 500 12px/17px var(--font-mono);
+  text-align: right;
+}
+.terrain-seed:has(input:focus-visible) {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 2px;
+}
+.terrain-closeup {
+  position: relative;
+  height: 128px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.terrain-closeup > div {
+  position: absolute;
+  top: -114px;
+  left: -151px;
+  display: flex;
+}
+.terrain-closeup[data-broken="true"] > div {
+  top: -176px;
+  left: -231px;
+}
+.terrain-closeup[data-direction="stacked"] > div {
+  top: -240px;
+  left: 1px;
+  flex-direction: column;
+}
+.terrain-closeup[data-direction="stacked"][data-broken="true"] > div {
+  top: -320px;
+  left: -39px;
+}
+.terrain-closeup[data-broken="true"]::after {
+  position: absolute;
+  top: 0;
+  left: 152px;
+  width: 2px;
+  height: 100%;
+  background: var(--color-workbench-danger);
+  content: "";
+}
+.terrain-closeup[data-direction="stacked"][data-broken="true"]::after {
+  top: 63px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+}
+.terrain-sky {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+/* Smaller windows */
+@container tilesets (max-width: 1240px) {
+  .terrain-lineage,
+  .terrain-lineage + i {
+    display: none;
+  }
+  .terrain-side {
+    width: 312px;
+  }
+  .terrain-below,
+  .terrain-dock {
+    width: 100%;
+  }
+  .terrain-tiles[data-slot="toggle-group"] {
+    padding: 6px;
+    overflow-x: auto;
+  }
+}
+/* The panels move under the stage, and both scroll together. */
+@container tilesets (max-width: 1000px) {
+  .terrain-screen {
+    overflow-y: auto;
+  }
+  .terrain-views {
+    flex-wrap: wrap;
+    gap: 8px;
+    height: auto;
+    padding-block: 8px;
+  }
+  .terrain-status {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .terrain-stage {
+    flex: none;
+    flex-direction: column;
+  }
+  .terrain-canvas {
+    flex: none;
+    height: 420px;
+  }
+  .terrain-side {
+    width: auto;
+    overflow: visible;
+  }
+}

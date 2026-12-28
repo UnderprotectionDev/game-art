@@ -1,8 +1,48 @@
+import type { TerrainOrigin, TerrainSource } from "@gameartcraft/contracts";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import { shortId } from "../../../editor/ui/workspace/editor-env";
+import exampleOverhang from "../../assets/example-overhang.png";
+import { TilesetsButton } from "../components/controls";
+import { CheckList } from "../components/inspector-parts";
+import { PictureView } from "../components/tile-art";
+import { ApproveTileset } from "../forms/approve-tileset";
+import { inspectTerrainOptions, tilesetErrorMessage } from "../tileset-data";
+import type { SeenTerrain } from "../tileset-data";
+import type { Picture } from "../tileset-models";
+import { breaksText, counted, sizeText } from "../tileset-text";
 import type {
   TilesetEditing,
   TilesetsWorkspaceProps,
 } from "../tilesets-workspace";
+import { useTilesetSteps } from "../use-tileset-steps";
+import { JoinBoard } from "./join-board";
+import { TerrainFrame, TerrainLineage } from "./terrain-frame";
+import type { TerrainStatus, TerrainTone } from "./terrain-frame";
+import {
+  JoinCloseUp,
+  OnlyBroken,
+  TerrainDock,
+  TerrainGround,
+} from "./terrain-ground";
+import type { GroundMark } from "./terrain-ground";
+import { groundSize } from "./terrain-layout";
+import { isOutOfDate, sourcesNow, textureFile } from "./terrain-models";
 import type { TerrainEntry } from "./terrain-models";
+import {
+  ResetSeed,
+  SampleLayout,
+  SourceRow,
+  TerrainFacts,
+  TerrainPanel,
+  TerrainSection,
+} from "./terrain-parts";
+import type { TerrainFact } from "./terrain-parts";
+import { usualScale } from "./terrain-zoom";
+import { useTerrainReview } from "./use-terrain-review";
+import type { TerrainReview } from "./use-terrain-review";
 
 export interface OpenedTerrainProps {
   orpc: TilesetsWorkspaceProps["orpc"];
@@ -15,9 +55,929 @@ export interface OpenedTerrainProps {
   /** Back to the list and the form. */
   onClose: () => void;
   onEdit: (editing: TilesetEditing) => void;
+  /** Starts a platform in the form. Without it the button goes to the form. */
+  onMakePlatform?: () => void;
+}
+
+const views = [
+  ["path", "Path"],
+  ["island", "Island"],
+  ["joins", "All joins"],
+] as const;
+const tileTotal = 32;
+
+type Shown = NonNullable<TerrainEntry["head"]> & { approved: false };
+interface Approved {
+  resultId: string;
+  terrain: TerrainOrigin;
+  approved: true;
+  number: number;
+}
+
+/** The result on screen: the newer atlas, else the approved one. */
+function shownResult({
+  head,
+  revision,
+}: TerrainEntry): Shown | Approved | undefined {
+  if (head !== undefined) {
+    return { ...head, approved: false };
+  }
+  return (
+    revision && {
+      resultId: revision.result.resultId,
+      terrain: revision.terrain,
+      number: revision.number,
+      approved: true,
+    }
+  );
+}
+
+type SourcePictures = Record<"upper" | "lower", Picture | undefined>;
+
+/** The two textures as this atlas holds them. */
+function useSourcePictures(
+  { orpc, projectId, active }: OpenedTerrainProps,
+  resultId: string
+): SourcePictures {
+  const options = (source: "upper" | "lower") => ({
+    ...orpc.tilesets.terrainSource.queryOptions({
+      input: { projectId, resultId, source, version: "inAtlas" },
+    }),
+    enabled: active,
+    retry: false,
+    networkMode: "always" as const,
+    staleTime: Number.POSITIVE_INFINITY,
+    placeholderData: keepPreviousData,
+  });
+  const upper = useQuery(options("upper")).data;
+  const lower = useQuery(options("lower")).data;
+  const picture = (data: typeof upper): Picture | undefined =>
+    data && { src: data.image, width: data.width, height: data.height };
+  return { upper: picture(upper), lower: picture(lower) };
+}
+
+const unusable = {
+  missing: "not there",
+  unreadable: "can't be read",
+  size: "another tile size",
+  seams: "no longer repeats",
+} as const;
+
+function sourceFacts({ now }: TerrainSource, file: string): TerrainFact[] {
+  const inAtlas: TerrainFact = {
+    label: "This atlas uses",
+    value: now.state === "same" ? file : `older ${file}`,
+  };
+  const onDisk: TerrainFact = {
+    label: "File on disk now",
+    value: "the same",
+    tone: "success",
+  };
+  if (now.state === "changed") {
+    onDisk.value = "changed";
+    onDisk.tone = "warning";
+  } else if (now.state === "unusable") {
+    onDisk.value = unusable[now.reason];
+    onDisk.tone = "danger";
+  }
+  return [inAtlas, onDisk];
+}
+
+type Steps = ReturnType<typeof useTilesetSteps>;
+
+/** The local steps this screen starts, one at a time. */
+function useActions(
+  props: OpenedTerrainProps,
+  steps: Steps,
+  shown: Shown | Approved,
+  seen: SeenTerrain,
+  busy: boolean
+) {
+  const { entry, onEdit, changeSetAside } = props;
+  const wait =
+    steps.pending !== undefined || busy
+      ? "Wait for the current step to finish."
+      : undefined;
+  const button = (action: string, handleClick: () => void) => {
+    const pending = steps.pending?.action === action;
+    return {
+      pending,
+      disabledReason: pending ? undefined : wait,
+      onClick: handleClick,
+    };
+  };
+  const now = sourcesNow(shown.terrain);
+  const edited = !shown.approved && shown.madeBy === "editor";
+  let blocked: string | undefined;
+  if (now === undefined) {
+    blocked = "A texture can't be used now. Check the sources.";
+  } else if (!isOutOfDate(shown.terrain) && !edited) {
+    blocked = "Both textures are the same as in this atlas.";
+  }
+  const again = button("rebuild", () => {
+    if (now !== undefined) {
+      steps.derive("rebuild", seen, { type: "rebuild", sources: now });
+    }
+  });
+  return {
+    error: steps.errorOf(seen.resultId),
+    match: (edge: {
+      tile: number;
+      side: "top" | "right" | "bottom" | "left";
+    }) =>
+      button("match", () => {
+        steps.derive("match", seen, {
+          type: "matchEdge",
+          tile: edge.tile,
+          side: edge.side,
+        });
+      }),
+    edit: button("edit", () => {
+      steps.openInEditor(seen, false, (input) => {
+        onEdit({
+          input,
+          hd: entry.artType === "hd",
+          checkLabel: "Check this atlas",
+          origin: {
+            breadcrumb: `Tilesets › ${entry.name}`,
+            title: `Edit ${entry.name}`,
+            subtitle: "Terrain atlas",
+            inputLabel: shown.approved ? `R${shown.number}` : "New atlas",
+          },
+        });
+      });
+    }),
+    again: { ...again, disabledReason: blocked ?? again.disabledReason },
+    /** Setting a result aside brings back the one it was made from. */
+    undo:
+      shown.approved || shown.inputResultId === undefined
+        ? undefined
+        : button("undo", () => {
+            changeSetAside([seen.resultId], true);
+          }),
+  };
+}
+type Actions = ReturnType<typeof useActions>;
+
+/** The short state of the whole atlas. */
+function atlasState(
+  shown: Shown | Approved,
+  brokenTiles: number
+): { badge: string; tone: TerrainTone } {
+  if (brokenTiles > 0) {
+    return { badge: breaksText(brokenTiles, "tile"), tone: "danger" };
+  }
+  if (!shown.approved) {
+    return { badge: "Needs your look", tone: "review" };
+  }
+  return isOutOfDate(shown.terrain)
+    ? { badge: "Out of date", tone: "warning" }
+    : { badge: "Up to date", tone: "success" };
+}
+
+const placeText = (place: number, count: number) =>
+  count === 0 ? "not on this ground" : `place ${place + 1} of ${count}`;
+
+function reviewStatus(
+  shown: Shown | Approved,
+  { joins }: SeenTerrain["detail"],
+  review: TerrainReview
+): TerrainStatus {
+  const { edges, broken, ground, board, view } = review;
+  const tiles = new Set(edges.map(({ tile }) => tile)).size;
+  if (tiles > 0) {
+    const title =
+      tiles === 1
+        ? "1 tile doesn't meet its neighbor"
+        : `${tiles} tiles don't meet their neighbors`;
+    if (view === "joins") {
+      return {
+        tone: "danger",
+        title,
+        detail:
+          board.joinIndex === -1
+            ? counted(board.broken.length, "broken join")
+            : `broken join ${board.joinIndex + 1} of ${board.broken.length}`,
+        walk: { onStep: review.walkJoins },
+      };
+    }
+    const total = joins.sideBySide.total + joins.stacked.total;
+    let at = "none on this ground";
+    if (ground.brokenPlace !== -1) {
+      at = placeText(ground.brokenPlace, broken.length);
+    } else if (broken.length > 0) {
+      at = `${broken.length} on this ground`;
+    }
+    return {
+      tone: "danger",
+      title,
+      detail: `${board.broken.length} of ${total} joins · ${at}`,
+      walk: {
+        onStep: review.walk,
+        ...(broken.length === 0 && {
+          disabledReason:
+            "This ground has no broken join. Shuffle for another.",
+        }),
+      },
+    };
+  }
+  const title = "Every join matches. Take a look";
+  const tone = "review";
+  if (ground.tile !== undefined && view !== "joins") {
+    const place = placeText(ground.place, ground.spots.length);
+    return {
+      tone,
+      title,
+      detail: `tile ${ground.tile}${ground.matched ? " changed" : ""} · ${place}`,
+    };
+  }
+  if (shown.approved) {
+    return isOutOfDate(shown.terrain)
+      ? {
+          tone: "warning",
+          title: "A texture changed after this atlas was made",
+          detail: `R${shown.number} is still approved`,
+        }
+      : {
+          tone: "success",
+          title: "Every join matches",
+          detail: `R${shown.number} is approved`,
+        };
+  }
+  return { tone, title, detail: "repetition is yours to judge" };
+}
+
+/** Which places the ground marks. */
+function groundMarks({ broken, ground }: TerrainReview): GroundMark[] {
+  const marks: GroundMark[] = broken.map(({ column, row, edge }) => ({
+    column,
+    row,
+    side: edge.side,
+  }));
+  if (ground.edge === undefined) {
+    marks.push(
+      ...ground.spots.map(({ column, row }) => ({
+        column,
+        row,
+        ...(ground.matched && { tone: "success" as const }),
+      }))
+    );
+  }
+  return marks;
+}
+
+const groundNames = { path: "Path", island: "Island" };
+
+function groundLabel({ shape, broken, ground }: TerrainReview) {
+  const { tile, spots } = ground;
+  return tile === undefined
+    ? undefined
+    : {
+        title: groundNames[shape],
+        text:
+          ground.edge === undefined
+            ? `Sample layout · tile ${tile} is in ${counted(spots.length, "place")}`
+            : `Sample layout · ${counted(broken.length, "broken join")} on this ground`,
+      };
+}
+
+function TilePanel({
+  seen,
+  review: { ground },
+  actions,
+}: {
+  seen: SeenTerrain;
+  review: TerrainReview;
+  actions: Actions;
+}) {
+  const { tile, edge, matched, closeUp } = ground;
+  if (tile === undefined || closeUp === undefined) {
+    return null;
+  }
+  const { width } = seen.atlas.tile;
+  const facts: TerrainFact[] = [
+    {
+      label: "Pixels that differ",
+      value: `${closeUp.pixels} of ${width}`,
+      tone: closeUp.pixels > 0 ? "danger" : "success",
+    },
+    matched
+      ? {
+          label: "Pixels changed in the tile",
+          value: `${matched.pixels} of ${width * width}`,
+        }
+      : {
+          label: "Shown here",
+          value: placeText(ground.place, ground.spots.length),
+        },
+  ];
+  const badge = edge ? `${edge.side} edge` : matched && "edge matched";
+  return (
+    <TerrainPanel
+      title={`Tile ${tile}`}
+      badge={badge}
+      tone={edge ? "danger" : "success"}
+    >
+      <TerrainSection>
+        <JoinCloseUp atlas={seen.atlas} join={closeUp} />
+        <TerrainFacts facts={facts} />
+        <div className="terrain-row">
+          {edge && (
+            <TilesetsButton size="small" {...actions.match(edge)}>
+              Match this edge
+            </TilesetsButton>
+          )}
+          {matched && actions.undo ? (
+            <TilesetsButton size="small" {...actions.undo}>
+              Undo
+            </TilesetsButton>
+          ) : (
+            <TilesetsButton size="small" {...actions.edit}>
+              Open in Editor
+            </TilesetsButton>
+          )}
+        </div>
+      </TerrainSection>
+    </TerrainPanel>
+  );
+}
+
+function JoinPanels({
+  names,
+  seen,
+  review,
+  actions,
+  state,
+  onMakePlatform,
+}: {
+  names: { upper: string; lower: string };
+  seen: SeenTerrain;
+  review: TerrainReview;
+  actions: Actions;
+  state: { badge: string; tone: TerrainTone };
+  onMakePlatform: () => void;
+}) {
+  const { join, edge } = review.board;
+  const { sideBySide, stacked } = seen.detail.joins;
+  const count = (
+    label: string,
+    { total, breaks }: typeof sideBySide
+  ): TerrainFact => ({
+    label,
+    value: `${total - breaks.length} of ${total}`,
+    tone: breaks.length > 0 ? "danger" : "success",
+  });
+  return (
+    <>
+      <TerrainPanel title="All joins" {...state}>
+        <TerrainSection overline="Checked for you">
+          <TerrainFacts
+            facts={[
+              count("Side by side", sideBySide),
+              count("Stacked", stacked),
+            ]}
+          />
+        </TerrainSection>
+        {join && (
+          <TerrainSection overline="Selected join">
+            <TerrainFacts
+              facts={[
+                { label: "Tiles", value: `${join.first} and ${join.second}` },
+                {
+                  label: "Pixels that differ",
+                  value: `${join.pixels} of ${seen.atlas.tile.width}`,
+                  tone: join.pixels > 0 ? "danger" : "success",
+                },
+              ]}
+            />
+            <div className="terrain-row">
+              {edge && (
+                <TilesetsButton size="small" {...actions.match(edge)}>
+                  Match this edge
+                </TilesetsButton>
+              )}
+              <TilesetsButton
+                size="small"
+                onClick={() => {
+                  review.showOnGround();
+                }}
+              >
+                Show on ground
+              </TilesetsButton>
+            </div>
+          </TerrainSection>
+        )}
+      </TerrainPanel>
+      <TerrainPanel title="Open sky" badge="Not in this set">
+        <TerrainSection>
+          <p>
+            {names.upper} and {names.lower.toLowerCase()} fill every tile, so
+            there is no tile that ends in empty space. For ledges over sky, make
+            a Platform.
+          </p>
+          <PictureView
+            picture={{
+              src: exampleOverhang,
+              width: 448,
+              height: 320,
+              scale: 0.6831,
+              y: -48,
+            }}
+            width={306}
+            height={110}
+            className="terrain-sky"
+          />
+          <div className="terrain-row">
+            <TilesetsButton size="small" onClick={onMakePlatform}>
+              Make a Platform
+            </TilesetsButton>
+          </div>
+        </TerrainSection>
+      </TerrainPanel>
+    </>
+  );
+}
+
+const undoLabels: Partial<Record<Shown["madeBy"], string>> = {
+  matchEdge: "Undo the matched edge",
+  editor: "Undo the edits",
+  rebuild: "Discard new atlas",
+};
+
+function ReviewSide({
+  shown,
+  seen,
+  review,
+  actions,
+  sources,
+  state,
+}: {
+  shown: Shown | Approved;
+  seen: SeenTerrain;
+  review: TerrainReview;
+  actions: Actions;
+  sources: ReactNode;
+  state: { badge: string; tone: TerrainTone };
+}) {
+  const { ground, seed, setSeed } = review;
+  const { upper, lower } = shown.terrain;
+  const { sideBySide, stacked } = seen.detail.joins;
+  const total = sideBySide.total + stacked.total;
+  // The tile panel has its own way back for a matched edge.
+  const undoLabel =
+    shown.approved || ground.matched ? undefined : undoLabels[shown.madeBy];
+  const undo = undoLabel !== undefined && actions.undo && (
+    <div className="terrain-row">
+      <TilesetsButton size="small" {...actions.undo}>
+        {undoLabel}
+      </TilesetsButton>
+    </div>
+  );
+  const canPrepare =
+    actions.again.disabledReason === undefined || actions.again.pending;
+  return (
+    <>
+      <TerrainPanel title="Terrain" {...state}>
+        {sources}
+        {ground.tile === undefined && review.edges.length === 0 ? (
+          <>
+            <TerrainSection overline="Checked for you">
+              <TerrainFacts
+                facts={[
+                  {
+                    label: "Tiles in the set",
+                    value: `${tileTotal} of ${tileTotal}`,
+                    tone: "success",
+                  },
+                  {
+                    label: "Joins that match",
+                    value: `${total} of ${total}`,
+                    tone: "success",
+                  },
+                ]}
+              />
+            </TerrainSection>
+            {!shown.approved && (
+              <TerrainSection overline="Yours to judge">
+                <CheckList
+                  checks={[
+                    {
+                      label: "Repetition",
+                      state: "look",
+                      note: "Do the same marks line up in rows?",
+                    },
+                    {
+                      label: "Edge",
+                      state: "look",
+                      note: `Does the ${upper.name.toLowerCase()} look like it lies on the ${lower.name.toLowerCase()}?`,
+                    },
+                  ]}
+                />
+              </TerrainSection>
+            )}
+            {(undo !== false && undo !== undefined) || canPrepare ? (
+              <TerrainSection>
+                {undo}
+                {canPrepare && (
+                  <div className="terrain-row">
+                    <TilesetsButton size="small" {...actions.again}>
+                      Prepare again
+                    </TilesetsButton>
+                  </div>
+                )}
+              </TerrainSection>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <SampleLayout seed={seed} onSeed={setSeed} />
+            <TerrainSection>
+              <div className="terrain-row">
+                <ResetSeed seed={seed} onSeed={setSeed} />
+                <TilesetsButton size="small" {...actions.again}>
+                  Prepare again
+                </TilesetsButton>
+              </div>
+              {undo}
+            </TerrainSection>
+          </>
+        )}
+      </TerrainPanel>
+      <TilePanel seen={seen} review={review} actions={actions} />
+    </>
+  );
+}
+
+/** The board of joins next to the ground, at the same zoom. */
+const boardSize = (cell: number) => ({
+  width: 16 * 0.875 * cell + 154,
+  height: 0,
+});
+
+function SourceRows({
+  terrain,
+  pictures,
+  size,
+}: {
+  terrain: TerrainOrigin;
+  pictures: SourcePictures;
+  size: string;
+}) {
+  return (
+    <TerrainSection overline="Sources">
+      {(["upper", "lower"] as const).map((which) => {
+        const source = terrain[which];
+        const file = textureFile(source.name);
+        return (
+          <SourceRow
+            key={`${which}-${source.now.state}`}
+            name={source.name}
+            note={`${file} · ${source.now.state === "changed" ? "changed" : size}`}
+            path={source.path}
+            picture={pictures[which]}
+            facts={sourceFacts(source, file)}
+            startsOpen={source.now.state !== "same"}
+          />
+        );
+      })}
+    </TerrainSection>
+  );
+}
+
+function resultNote({ approved, terrain }: Shown | Approved) {
+  if (!approved) {
+    return `${tileTotal} tiles, not approved yet`;
+  }
+  return isOutOfDate(terrain)
+    ? "Approved atlas, out of date"
+    : "Approved atlas, up to date";
+}
+
+function HeaderAction({
+  shown,
+  breaks,
+  approving,
+  waiting,
+  actions,
+  onApprove,
+}: {
+  shown: Shown | Approved;
+  breaks: number;
+  approving: boolean;
+  waiting: boolean;
+  actions: Actions;
+  onApprove: () => void;
+}) {
+  return shown.approved ? (
+    <TilesetsButton size="small" {...actions.edit}>
+      Open in Editor
+    </TilesetsButton>
+  ) : (
+    <TilesetsButton
+      size="small"
+      tone={breaks > 0 ? "utility" : "action"}
+      pending={approving}
+      disabledReason={
+        !approving && waiting
+          ? "Wait for the current step to finish."
+          : undefined
+      }
+      onClick={onApprove}
+    >
+      {breaks > 0
+        ? `Approve with ${counted(breaks, "break")}`
+        : "Approve atlas"}
+    </TilesetsButton>
+  );
+}
+
+function ReadTerrain({
+  shown,
+  seen,
+  busy,
+  ...props
+}: OpenedTerrainProps & {
+  shown: Shown | Approved;
+  seen: SeenTerrain;
+  /** A newer result is still being read. */
+  busy: boolean;
+}) {
+  const { orpc, projectId, entry, onClose } = props;
+  const { atlas, detail } = seen;
+  const tileSize = atlas.tile.width;
+  const steps = useTilesetSteps(orpc, projectId);
+  const actions = useActions(props, steps, shown, seen, busy);
+  const review = useTerrainReview(seen);
+  const pictures = useSourcePictures(props, shown.resultId);
+  const { data: project } = useQuery(orpc.projects.current.queryOptions());
+  const [scale, setScale] = useState(usualScale(tileSize));
+  const [onlyBroken, setOnlyBroken] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const { view, edges, ground, board } = review;
+  const cell = tileSize * scale;
+  const { upper, lower } = shown.terrain;
+  const state = atlasState(shown, new Set(edges.map(({ tile }) => tile)).size);
+
+  const approve = (name?: string) => {
+    steps.approve(
+      seen,
+      {
+        ...(name !== undefined && { name }),
+        acceptFaults: board.broken.length > 0,
+      },
+      () => {
+        setNaming(false);
+      }
+    );
+  };
+  const askApproval = () => {
+    steps.reset();
+    if (entry.revision === undefined) {
+      setNaming(true);
+    } else {
+      approve();
+    }
+  };
+  const approving = steps.pending?.action === "approve";
+  const error = naming ? undefined : actions.error;
+  const pickInJoins = (tile: number) => {
+    const join = board.broken.find(
+      ({ first, second }) => first === tile || second === tile
+    );
+    if (join !== undefined) {
+      review.pickJoin(join);
+    }
+  };
+  return (
+    <>
+      <TerrainFrame
+        title={entry.name}
+        note={resultNote(shown)}
+        art={entry.artType}
+        lineage={
+          <TerrainLineage
+            upper={{
+              name: upper.name,
+              note: textureFile(upper.name),
+              picture: pictures.upper,
+            }}
+            lower={{
+              name: lower.name,
+              note: textureFile(lower.name),
+              picture: pictures.lower,
+            }}
+            result={`Atlas · ${tileTotal} tiles`}
+            note={shown.approved ? "approved" : "not approved"}
+          />
+        }
+        action={
+          <HeaderAction
+            shown={shown}
+            breaks={edges.length}
+            approving={approving}
+            waiting={steps.pending !== undefined || busy}
+            actions={actions}
+            onApprove={askApproval}
+          />
+        }
+        views={{ options: views, value: view, onChange: review.show }}
+        status={reviewStatus(shown, detail, review)}
+        zoom={{
+          tileSize,
+          scale,
+          onScale: setScale,
+          sizeAt: (next) =>
+            view === "joins"
+              ? boardSize(next)
+              : {
+                  width: groundSize.columns * next,
+                  height: groundSize.rows * next,
+                },
+        }}
+        onClose={onClose}
+        onEscape={() => {
+          if (view !== "joins") {
+            review.pick(null);
+          }
+        }}
+        dock={
+          <div className="terrain-dock">
+            <TerrainDock
+              atlas={atlas}
+              edges={edges}
+              tile={
+                view === "joins"
+                  ? (board.edge?.tile ?? board.join?.first)
+                  : ground.pinned
+              }
+              note={`${tileTotal} tiles`}
+              onlyBroken={onlyBroken && edges.length > 0}
+              onSelect={view === "joins" ? pickInJoins : review.pickInDock}
+            />
+            {edges.length > 0 && (
+              <OnlyBroken value={onlyBroken} onChange={setOnlyBroken} />
+            )}
+          </div>
+        }
+        side={
+          <>
+            {error !== undefined && (
+              <p role="alert" className="terrain-alert">
+                {error}
+              </p>
+            )}
+            {view === "joins" ? (
+              <JoinPanels
+                names={{ upper: upper.name, lower: lower.name }}
+                seen={seen}
+                review={review}
+                actions={actions}
+                state={state}
+                onMakePlatform={props.onMakePlatform ?? onClose}
+              />
+            ) : (
+              <ReviewSide
+                shown={shown}
+                seen={seen}
+                review={review}
+                actions={actions}
+                sources={
+                  <SourceRows
+                    terrain={shown.terrain}
+                    pictures={pictures}
+                    size={sizeText(atlas.tile)}
+                  />
+                }
+                state={state}
+              />
+            )}
+          </>
+        }
+      >
+        {view === "joins" ? (
+          <JoinBoard
+            atlas={atlas}
+            joins={detail.joins}
+            edges={edges}
+            cell={cell}
+            selected={board.join}
+            onSelect={(join) => {
+              review.pickJoin(join);
+            }}
+          />
+        ) : (
+          <TerrainGround
+            key={view}
+            atlas={atlas}
+            layout={review.layout}
+            cell={cell}
+            marks={groundMarks(review)}
+            spot={ground.spot}
+            label={groundLabel(review)}
+            onSelect={(tile, spot) => {
+              review.pick(tile, spot);
+            }}
+          />
+        )}
+      </TerrainFrame>
+      <ApproveTileset
+        request={
+          naming
+            ? {
+                name: entry.name,
+                summary: `Saves all ${tileTotal} tiles as one atlas${
+                  board.broken.length === 0
+                    ? ""
+                    : `, as it is: ${breaksText(board.broken.length, "join")}`
+                }.`,
+              }
+            : undefined
+        }
+        saving={approving}
+        error={naming ? actions.error : undefined}
+        duplicateOf={(name) => {
+          const same = project?.generationRecords.find(
+            ({ assetName }) => assetName === name
+          )?.approvedRevision;
+          return same && shortId("A", same.assetId);
+        }}
+        onApprove={approve}
+        onClose={() => {
+          setNaming(false);
+          steps.reset();
+        }}
+      />
+    </>
+  );
 }
 
 /** A saved terrain at full width: its ground, joins, sources and checks. */
-export function OpenedTerrain({ entry }: OpenedTerrainProps) {
-  return <output className="tilesets-waiting">{entry.name}</output>;
+export function OpenedTerrain(props: OpenedTerrainProps) {
+  const { orpc, projectId, entry, active, onClose } = props;
+  const shown = shownResult(entry);
+  const read = useQuery({
+    ...inspectTerrainOptions(orpc.tilesets, projectId, shown?.resultId ?? ""),
+    enabled: active && shown !== undefined,
+    placeholderData: keepPreviousData,
+  });
+  if (shown !== undefined && read.data !== undefined) {
+    return (
+      <ReadTerrain
+        {...props}
+        shown={shown}
+        seen={read.data}
+        busy={read.isPlaceholderData}
+      />
+    );
+  }
+  const reason = read.isError
+    ? tilesetErrorMessage(
+        read.error,
+        "The atlas could not be read. The files are still there."
+      )
+    : undefined;
+  return (
+    <TerrainFrame
+      title={entry.name}
+      note={
+        shown?.approved === true
+          ? "Approved atlas"
+          : "32 tiles, not approved yet"
+      }
+      art={entry.artType}
+      lineage={null}
+      status={
+        reason === undefined
+          ? {
+              tone: "muted",
+              title: "Reading the atlas",
+              detail: "its joins are checked now",
+            }
+          : {
+              tone: "warning",
+              title: "The atlas can't be shown",
+              detail: "nothing was changed",
+            }
+      }
+      onClose={onClose}
+    >
+      <div className="terrain-unread">
+        {reason === undefined ? (
+          <p>Reading the atlas…</p>
+        ) : (
+          <>
+            <p role="alert">{reason}</p>
+            <TilesetsButton
+              size="small"
+              onClick={() => {
+                void read.refetch();
+              }}
+            >
+              Try again
+            </TilesetsButton>
+          </>
+        )}
+      </div>
+    </TerrainFrame>
+  );
 }

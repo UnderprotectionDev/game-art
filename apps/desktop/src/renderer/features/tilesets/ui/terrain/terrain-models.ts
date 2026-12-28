@@ -1,6 +1,8 @@
 import type {
   TerrainOrigin,
+  TerrainSource,
   TerrainSourceRef,
+  TerrainSources,
   Tileset,
   TilesetCandidate,
   TilesetContent,
@@ -85,4 +87,20 @@ export function textureFile(name: string) {
     .toLowerCase()
     .replaceAll(/[\s/\\:*?"<>|]+/gu, "-");
   return `${stem}.png`;
+}
+
+function sourceNow(source: TerrainSource): TerrainSourceRef | undefined {
+  const { now } = source;
+  if (now.state === "unusable") {
+    return undefined;
+  }
+  const { revision, sha256 } = now.state === "changed" ? now : source;
+  return { revision, sha256 };
+}
+
+/** Both textures as they are now, or nothing when one can't be used. */
+export function sourcesNow(origin: TerrainOrigin): TerrainSources | undefined {
+  const upper = sourceNow(origin.upper);
+  const lower = sourceNow(origin.lower);
+  return upper && lower && { upper, lower };
 }

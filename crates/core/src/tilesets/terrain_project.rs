@@ -329,7 +329,7 @@ impl ProjectTilesets {
         Ok(())
     }
 
-    fn compare_origin(&self, textures: &SourceTextures, origin: &mut TerrainOrigin) {
+    pub(super) fn compare_origin(&self, textures: &SourceTextures, origin: &mut TerrainOrigin) {
         let mut sizes = [None; 2];
         for (source, size) in origin.both_mut().into_iter().zip(&mut sizes) {
             source.now = match self.source_now(textures, &source.recorded()) {

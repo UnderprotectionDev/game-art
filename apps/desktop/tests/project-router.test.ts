@@ -30,11 +30,18 @@ import {
   godotClipDeliveryResultSchema,
   godotClipInputSchema,
   godotClipResultSchema,
+  godotTilesetDeliveryResultSchema,
+  godotTilesetInputSchema,
+  godotTilesetResultSchema,
   godotDeliveryInputSchema,
   godotTargetInspectionResultSchema,
   inspectGodotTargetInputSchema,
+  nativeGodotTilesetPictureResultSchema,
   recordGodotCheckInputSchema,
+  recordGodotTilesetCheckInputSchema,
+  sentTilesetsResultSchema,
   startGodotClipInputSchema,
+  startGodotTilesetInputSchema,
   approveTilesetInputSchema,
   buildTerrainInputSchema,
   deriveTilesetInputSchema,
@@ -55,6 +62,7 @@ import approvalExamples from "../../../packages/contracts/tests/fixtures/candida
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
+import godotTilesetExamples from "../../../packages/contracts/tests/fixtures/godot-tileset.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
@@ -236,6 +244,18 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["returnGodotClip"]>(),
       recordGodotCheck:
         vi.fn<Parameters<typeof createRouter>[8]["recordGodotCheck"]>(),
+      godotTileset: vi.fn<Parameters<typeof createRouter>[8]["godotTileset"]>(),
+      godotTilesetPicture:
+        vi.fn<Parameters<typeof createRouter>[8]["godotTilesetPicture"]>(),
+      startGodotTileset:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotTileset"]>(),
+      advanceGodotTileset:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotTileset"]>(),
+      returnGodotTileset:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotTileset"]>(),
+      recordGodotTilesetCheck:
+        vi.fn<Parameters<typeof createRouter>[8]["recordGodotTilesetCheck"]>(),
+      sentTilesets: vi.fn<Parameters<typeof createRouter>[8]["sentTilesets"]>(),
       ...exports,
     },
     {
@@ -753,6 +773,136 @@ describe("Godot clip oRPC commands", () => {
     );
     await expect(call(exports.recordGodotCheck, check)).rejects.toMatchObject(
       expected
+    );
+  });
+});
+
+describe("Godot tileset oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotTilesetInputSchema.parse(godotTilesetExamples.input);
+  const start = startGodotTilesetInputSchema.parse(
+    godotTilesetExamples.startInputs[0]
+  );
+  const check = recordGodotTilesetCheckInputSchema.parse(
+    godotTilesetExamples.checkInput
+  );
+  const delivery = godotDeliveryInputSchema.parse({
+    projectId: check.projectId,
+    deliveryId: check.deliveryId,
+  });
+  const project = { projectId: input.projectId };
+
+  it("returns the tileset's state, its picture and what was sent", async () => {
+    const [view] = godotTilesetExamples.views;
+    const { sent } = godotTilesetExamples;
+    const native = nativeGodotTilesetPictureResultSchema.parse({
+      Ok: godotTilesetExamples.picture,
+    });
+    if ("Err" in native) {
+      throw new Error("The tileset picture example is an error");
+    }
+    const picture = { ...native.Ok, image: "data:image/png;base64,AA==" };
+    const godotTileset = vi
+      .fn<Exports["godotTileset"]>()
+      .mockResolvedValue(godotTilesetResultSchema.parse({ Ok: view }));
+    const godotTilesetPicture = vi
+      .fn<Exports["godotTilesetPicture"]>()
+      .mockResolvedValue({ Ok: picture });
+    const sentTilesets = vi
+      .fn<Exports["sentTilesets"]>()
+      .mockResolvedValue(sentTilesetsResultSchema.parse({ Ok: sent }));
+    const { exports } = exportsRouter({
+      godotTileset,
+      godotTilesetPicture,
+      sentTilesets,
+    });
+    const answers = await Promise.all([
+      call(exports.godotTileset, input),
+      call(exports.godotTilesetPicture, input),
+      call(exports.sentTilesets, project),
+    ]);
+    expect(answers).toStrictEqual([view, picture, sent]);
+    expect(godotTileset.mock.calls).toStrictEqual([[input]]);
+    expect(godotTilesetPicture.mock.calls).toStrictEqual([[input]]);
+    expect(sentTilesets.mock.calls).toStrictEqual([[project]]);
+  });
+
+  it("sends each delivery step to its own command", async () => {
+    const [answer] = godotTilesetExamples.deliveries;
+    const result = godotTilesetDeliveryResultSchema.parse({ Ok: answer });
+    const startGodotTileset = vi
+      .fn<Exports["startGodotTileset"]>()
+      .mockResolvedValue(result);
+    const advanceGodotTileset = vi
+      .fn<Exports["advanceGodotTileset"]>()
+      .mockResolvedValue(result);
+    const returnGodotTileset = vi
+      .fn<Exports["returnGodotTileset"]>()
+      .mockResolvedValue(result);
+    const recordGodotTilesetCheck = vi
+      .fn<Exports["recordGodotTilesetCheck"]>()
+      .mockResolvedValue(result);
+    const { exports } = exportsRouter({
+      startGodotTileset,
+      advanceGodotTileset,
+      returnGodotTileset,
+      recordGodotTilesetCheck,
+    });
+    const answers = await Promise.all([
+      call(exports.startGodotTileset, start),
+      call(exports.advanceGodotTileset, delivery),
+      call(exports.returnGodotTileset, delivery),
+      call(exports.recordGodotTilesetCheck, check),
+    ]);
+    expect(answers).toStrictEqual([answer, answer, answer, answer]);
+    expect(startGodotTileset.mock.calls).toStrictEqual([[start]]);
+    expect(advanceGodotTileset.mock.calls).toStrictEqual([[delivery]]);
+    expect(returnGodotTileset.mock.calls).toStrictEqual([[delivery]]);
+    expect(recordGodotTilesetCheck.mock.calls).toStrictEqual([[check]]);
+  });
+
+  it.each(godotTilesetExamples.errors)("preserves %s", async (code) => {
+    const failure = godotTilesetResultSchema.parse({ Err: code });
+    if ("Ok" in failure) {
+      throw new Error("The tileset error example is not an error");
+    }
+    const fail = async () => await Promise.resolve(failure);
+    const { exports } = exportsRouter({
+      godotTileset: fail,
+      godotTilesetPicture: fail,
+      startGodotTileset: fail,
+      advanceGodotTileset: fail,
+      returnGodotTileset: fail,
+      recordGodotTilesetCheck: fail,
+      sentTilesets: fail,
+    });
+    const answers = await Promise.allSettled([
+      call(exports.godotTileset, input),
+      call(exports.godotTilesetPicture, input),
+      call(exports.startGodotTileset, start),
+      call(exports.advanceGodotTileset, delivery),
+      call(exports.returnGodotTileset, delivery),
+      call(exports.recordGodotTilesetCheck, check),
+      call(exports.sentTilesets, project),
+    ]);
+    const reason: unknown = expect.objectContaining({
+      code,
+      defined: true,
+    });
+    expect(answers).toStrictEqual(
+      answers.map(() => ({ status: "rejected", reason }))
     );
   });
 });

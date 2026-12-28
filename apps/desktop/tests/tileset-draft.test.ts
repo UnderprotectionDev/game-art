@@ -162,7 +162,7 @@ describe("tileset draft", () => {
       artType: "pixelArt",
     });
     expect(missing?.problem).toMatch(/palette/u);
-    const [unapproved] = styleOptions({
+    const styleWithMissingReference = {
       profile: {
         ...profile,
         paletteId: null,
@@ -176,8 +176,18 @@ describe("tileset draft", () => {
       },
       palettes: [],
       records: [],
-      artType: "pixelArt",
+      artType: "pixelArt" as const,
+    };
+    const [unapproved] = styleOptions({
+      ...styleWithMissingReference,
+      kind: "texture",
     });
     expect(unapproved?.problem).toMatch(/reference picture/u);
+    const [platformStyle] = styleOptions({
+      ...styleWithMissingReference,
+      kind: "platform",
+    });
+    expect(platformStyle?.problem).toBeUndefined();
+    expect(platformStyle?.rules).toBe(profile.rules);
   });
 });

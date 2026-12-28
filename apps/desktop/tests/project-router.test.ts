@@ -251,6 +251,7 @@ function routerWith(
     {
       list: vi.fn<Parameters<typeof createRouter>[12]["list"]>(),
       inspect: vi.fn<Parameters<typeof createRouter>[12]["inspect"]>(),
+      cover: vi.fn<Parameters<typeof createRouter>[12]["cover"]>(),
       derive: vi.fn<Parameters<typeof createRouter>[12]["derive"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[12]["approve"]>(),
       ...tilesets,

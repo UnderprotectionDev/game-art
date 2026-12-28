@@ -1,4 +1,4 @@
-import type { UsageLimit } from "@gameartcraft/contracts";
+import type { TilesetCover, UsageLimit } from "@gameartcraft/contracts";
 import { formatClock } from "@gameartcraft/ui/lib/data-format";
 
 import {
@@ -9,11 +9,11 @@ import {
 } from "../../jobs/ui/job-view-model";
 import { coverTile, setCheck } from "./tileset-check";
 import {
-  setPicture,
+  coverPicture,
   tilesetErrorCode,
   tilesetErrorMessage,
 } from "./tileset-data";
-import type { PlatformDetail, SeenResult } from "./tileset-data";
+import type { SeenResult } from "./tileset-data";
 import { wasSetAside } from "./tileset-entries";
 import type { SlotHead, TilesetEntry, TilesetSlot } from "./tileset-entries";
 import type {
@@ -277,6 +277,18 @@ export function platformReview(
               atlas: data.atlas,
               cover: coverTile(data.detail),
               check: setCheck(data.detail, data.atlas),
+              extraTiles: Array.from(
+                {
+                  length: data.detail.extras.flatTop + data.detail.extras.solid,
+                },
+                (_, index) => ({
+                  number: data.detail.set + index + 1,
+                  description:
+                    index < data.detail.extras.flatTop
+                      ? "Extra flat top"
+                      : "Extra solid ground",
+                })
+              ),
             }
           : unshown(base)
     ),
@@ -433,34 +445,9 @@ export function coverResult(entry: TilesetEntry) {
 
 const railEdge = 48;
 
-/** The fewest tiles to blame for the faults of an approved set: a tile with a
- * hole breaks the join with each of its neighbours. */
-function brokenTiles({ check }: PlatformDetail) {
-  const tiles = new Set(check.blockedSides);
-  let open = (check.joins?.breaks ?? []).map(({ join }) => [
-    join.first,
-    join.second,
-  ]);
-  while (open.length > 0) {
-    const counts = Map.groupBy(
-      open.flatMap((pair) => [...new Set(pair)]),
-      (tile) => tile
-    );
-    const [[worst] = []] = [...counts].toSorted(
-      ([, a], [, b]) => b.length - a.length
-    );
-    if (worst === undefined) {
-      break;
-    }
-    tiles.add(worst);
-    open = open.filter((pair) => !pair.includes(worst));
-  }
-  return tiles.size;
-}
-
 function railStatus(
   entry: TilesetEntry,
-  cover: SeenResult | undefined
+  cover: TilesetCover | undefined
 ): RailItem["status"] {
   const ready = entry.slots.filter(
     ({ head, working }) => head !== undefined && !working
@@ -474,45 +461,33 @@ function railStatus(
   if (entry.revision === undefined) {
     return { state: "failed" };
   }
-  const tiles = cover?.kind === "platform" ? brokenTiles(cover.detail) : 0;
+  const tiles = cover?.faultTiles ?? 0;
   return tiles === 0 ? { state: "approved" } : { state: "breaks", tiles };
 }
 
 export function railItem(
   entry: TilesetEntry,
-  reads: ViewContext["reads"]
+  cover: TilesetCover | undefined
 ): RailItem {
-  const cover = coverResult(entry);
-  const data = cover === undefined ? undefined : reads.get(cover)?.data;
   const base = {
     id: entry.id,
     name: entry.name,
-    status: railStatus(entry, data),
+    status: railStatus(entry, cover),
   };
   if (entry.content.kind === "texture") {
     return {
       ...base,
       kind: "texture",
       size: tileOf(entry),
-      thumbnail:
-        data?.kind === "texture"
-          ? { ...data.prepared, scale: railEdge / data.prepared.width }
-          : null,
+      thumbnail: cover
+        ? { src: cover.image, width: railEdge, height: railEdge }
+        : null,
     };
   }
-  if (data?.kind !== "platform") {
-    return {
-      ...base,
-      kind: "platform",
-      tiles: entry.content.set,
-      thumbnail: null,
-    };
-  }
-  const { detail } = data;
   return {
     ...base,
     kind: "platform",
-    tiles: detail.set + detail.extras.flatTop + detail.extras.solid,
-    thumbnail: setPicture(data),
+    tiles: cover?.tiles ?? entry.content.set,
+    thumbnail: cover ? coverPicture(cover) : null,
   };
 }

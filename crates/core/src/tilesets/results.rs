@@ -16,10 +16,13 @@ use crate::{
     assets::{Approval, ApprovalCommitError, ApprovalError, ResultMetadata, commit_approval},
     editing::{PaletteLockError, constrain_colors},
     projects::{OwnedProject, ProjectError, Projects},
-    storage::project_files::{self, PublishError, StoredTileset},
+    storage::{
+        project_files::{self, PublishError, StoredTileset},
+        thumbnails::ThumbnailCache,
+    },
     styles::Palette,
 };
-use image::{DynamicImage, ImageDecoder, RgbaImage};
+use image::{DynamicImage, ImageDecoder, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -148,6 +151,13 @@ pub struct TilesetInspection {
     pub detail: TilesetDetail,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TilesetCover {
+    pub tiles: Option<u8>,
+    pub fault_tiles: usize,
+}
+
 pub struct InspectedTileset {
     pub inspection: TilesetInspection,
     /// The whole tile set, or the prepared texture.
@@ -228,6 +238,99 @@ impl ProjectTilesets {
                 .map_err(|_| TilesetWorkError::ArtifactUnavailable)
         })
         .inspect_err(|error| tracing::warn!(%project_id, ?error, "Tileset list failed"))
+    }
+
+    /// A bounded cover, with full seam checks only for Revisions approved with faults.
+    pub fn cover(
+        self,
+        result_id: Uuid,
+        app_data: &std::path::Path,
+    ) -> Result<(TilesetCover, Vec<u8>), TilesetWorkError> {
+        self.while_open(|| {
+            let token = &self.project.cancellation;
+            let stored =
+                project_files::load_tileset(&self.project.project.folder, result_id, token, true)
+                    .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
+            let TilesetOrigin {
+                intent,
+                art_type,
+                tile_size,
+                ..
+            } = &stored.origin;
+            let (art_type, tile_size) = (*art_type, *tile_size);
+            let tiles = match &stored.layout {
+                Some(TilesetLayout::Platform { set, extras, .. }) => {
+                    Some(set.tiles().count() as u8 + extras.flat_top + extras.solid)
+                }
+                _ => match &intent.content {
+                    TilesetContent::Platform { set, .. } => Some(set.tiles().count() as u8),
+                    TilesetContent::Texture { .. } => None,
+                },
+            };
+            let cache = ThumbnailCache::new(app_data);
+            let edge = if tiles.is_some() { 16 } else { 48 };
+            let key = project_files::png_hash(
+                format!("tileset-cover-v1:{}:{}", result_id, stored.result.sha256).as_bytes(),
+            );
+            if !stored.accepted_faults
+                && let Some(png) = cache.read(&key, edge)
+            {
+                return Ok((
+                    TilesetCover {
+                        tiles,
+                        fault_tiles: 0,
+                    },
+                    png,
+                ));
+            }
+            let (image, fault_tiles) = match (&intent.content, &stored.layout) {
+                (TilesetContent::Platform { set, .. }, None) => {
+                    let sheet = decode_source(&stored.source_png)?;
+                    let platform =
+                        PlatformTiles::from_sheet(&sheet, *set, tile_size, art_type, token)?;
+                    if platform.is_empty() {
+                        return Err(TilesetWorkError::SheetUnreadable);
+                    }
+                    let cover = platform.cover_atlas(edge);
+                    (self.constrain(cover, stored.palette.as_ref())?, 0)
+                }
+                (TilesetContent::Platform { .. }, Some(layout)) => {
+                    let atlas = decode(&stored.png)?;
+                    if atlas.dimensions() != layout.dimensions() {
+                        return Err(TilesetWorkError::ArtifactUnavailable);
+                    }
+                    let cover = super::atlas::cover_from_atlas(&atlas, tile_size, edge);
+                    let faults = if stored.accepted_faults {
+                        read_atlas(&atlas, layout, art_type)?
+                            .check(token)?
+                            .fault_tiles()
+                    } else {
+                        0
+                    };
+                    (cover, faults)
+                }
+                (TilesetContent::Texture { repeats, .. }, layout) => {
+                    let texture = if layout.is_some() {
+                        decode(&stored.png)?
+                    } else {
+                        let source = decode_source(&stored.source_png)?;
+                        let prepared =
+                            prepare_texture(&source, tile_size, *repeats, art_type, token)?
+                                .prepared;
+                        self.constrain(prepared, stored.palette.as_ref())?
+                    };
+                    (
+                        imageops::resize(&texture, edge, edge, imageops::FilterType::Nearest),
+                        0,
+                    )
+                }
+            };
+            let png = encode(image)?;
+            if !stored.accepted_faults {
+                cache.write(&key, edge, &png);
+            }
+            Ok((TilesetCover { tiles, fault_tiles }, png))
+        })
     }
 
     pub fn inspect(self, result_id: Uuid) -> Result<InspectedTileset, TilesetWorkError> {
@@ -429,7 +532,7 @@ impl ProjectTilesets {
     fn open(&self, result_id: Uuid) -> Result<OpenedTileset, TilesetWorkError> {
         let cancellation = &self.project.cancellation;
         let folder = &self.project.project.folder;
-        let stored = project_files::load_tileset(folder, result_id, cancellation)
+        let stored = project_files::load_tileset(folder, result_id, cancellation, false)
             .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
         let TilesetOrigin {
             intent,
@@ -499,6 +602,16 @@ impl ProjectTilesets {
         image: RgbaImage,
         palette: Option<&Palette>,
     ) -> Result<(RgbaImage, Vec<u8>), TilesetWorkError> {
+        let image = self.constrain(image, palette)?;
+        let png = encode(image.clone())?;
+        Ok((image, png))
+    }
+
+    fn constrain(
+        &self,
+        image: RgbaImage,
+        palette: Option<&Palette>,
+    ) -> Result<RgbaImage, TilesetWorkError> {
         let image = match palette {
             None => image,
             Some(palette) => constrain_colors(
@@ -512,8 +625,7 @@ impl ProjectTilesets {
             })?
             .into_rgba8(),
         };
-        let png = encode(image.clone())?;
-        Ok((image, png))
+        Ok(image)
     }
 
     fn measure(&self, opened: &OpenedTileset) -> Result<TilesetInspection, TilesetWorkError> {

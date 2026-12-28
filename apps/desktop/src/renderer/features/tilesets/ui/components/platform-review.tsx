@@ -31,6 +31,13 @@ import type { SetAction } from "./set-inspector";
 import { GroundView, PictureView, TileView } from "./tile-art";
 import { UnreadInspector, UnreadStage } from "./unread-candidate";
 
+const extraTabs = [
+  ["before", "Before"],
+  ["after", "After"],
+  ["split", "Split"],
+  ["tiles", "Tiles"],
+] as const;
+
 export const groundTabs = [
   ["sample", "Sample ground"],
   ["shuffled", "Shuffled"],
@@ -298,18 +305,14 @@ function SingleStage({
   onView: (view: PlatformReviewView) => void;
 }) {
   const { check, atlas } = candidate;
-  if (check.state === "extended") {
+  if (check.state === "extended" && view.extra !== "tiles") {
     return (
       <div className="tilesets-stage">
         <header>
           <StageSegments
             label="Extra tiles view"
             value={view.extra}
-            options={[
-              ["before", "Before"],
-              ["after", "After"],
-              ["split", "Split"],
-            ]}
+            options={extraTabs}
             onChange={(extra) => {
               onView({ ...view, extra });
             }}
@@ -322,29 +325,46 @@ function SingleStage({
   }
   const status = groundStatus(check, layout, model.tiles.length);
   const marks = marksOf(check);
+  const tiles = [...model.tiles, ...(candidate.extraTiles ?? [])];
   return (
     <div className="tilesets-stage">
-      <GroundHeader
-        view={view}
-        join={join}
-        onView={onView}
-        text={status.text}
-        tone={status.tone}
-      />
-      <div className="tilesets-stage-ground">
-        <SampleGround
-          atlas={atlas}
-          tiles={model.tiles}
-          layout={layout}
-          marks={marks}
-          selection={view.selection}
-          onSelect={(selection) => {
-            onView({ ...view, selection });
-          }}
+      {check.state === "extended" ? (
+        <header>
+          <StageSegments
+            label="Extra tiles view"
+            value={view.extra}
+            options={extraTabs}
+            onChange={(extra) => {
+              onView({ ...view, extra });
+            }}
+          />
+          <p>{counted(tiles.length, "tile")}</p>
+        </header>
+      ) : (
+        <GroundHeader
+          view={view}
+          join={join}
+          onView={onView}
+          text={status.text}
+          tone={status.tone}
         />
+      )}
+      <div className="tilesets-stage-ground">
+        {check.state !== "extended" && (
+          <SampleGround
+            atlas={atlas}
+            tiles={tiles}
+            layout={layout}
+            marks={marks}
+            selection={view.selection}
+            onSelect={(selection) => {
+              onView({ ...view, selection });
+            }}
+          />
+        )}
         <TileDock
           atlas={atlas}
-          tiles={model.tiles}
+          tiles={tiles}
           marks={marks}
           selection={view.selection}
           onSelect={(tile) => {
@@ -523,6 +543,7 @@ export function PlatformReview({
           tiles={model.tiles}
           layout={layout}
           selection={view.selection}
+          inspectExtras={view.extra === "tiles"}
           status={status}
           onTile={(tile) => {
             onView({ ...view, selection: { tile, place: 0 } });

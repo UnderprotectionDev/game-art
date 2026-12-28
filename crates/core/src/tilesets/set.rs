@@ -55,12 +55,15 @@ impl JoinCheck {
 }
 
 /// Two tiles whose touching pixel lines differ or share a hole.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinBreak {
     pub join: Join,
     /// Pixels that differ or are not drawn, out of one tile side.
     pub pixels: u32,
+    /// Atlas cells involved when extra variants break this join, one-based.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<[u8; 2]>,
 }
 
 /// A tile put together from others, and where each quarter came from.
@@ -161,7 +164,11 @@ impl TileSet {
                 &line.collect::<Vec<_>>(),
                 open_ends(join, [first, second], self.tile_size),
             );
-            (pixels > 0).then_some(JoinBreak { join, pixels })
+            (pixels > 0).then_some(JoinBreak {
+                join,
+                pixels,
+                cells: Vec::new(),
+            })
         });
         JoinCheck {
             total: joins.len() as u32,

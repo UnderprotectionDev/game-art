@@ -90,10 +90,6 @@ const expectAlert = async (text: RegExp | string) => {
 const openMoss = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(await button(/^Moss/u));
 };
-const pair = (first: number, second: number) => ({
-  join: { direction: "stacked" as const, first, second },
-  pixels: 3,
-});
 const oneSet = (head = "c401", fields = {}) => ({
   jobs: [tilesetJob("10b1", [slots.done(1, "c401")])],
   tilesets: [
@@ -548,19 +544,7 @@ describe("tilesets tab", () => {
         tilesets: [
           savedTileset("10b1", { revisions: [savedRevision(1, "4e01")] }),
         ],
-        looks: {
-          "4e01": {
-            ...complete,
-            check: {
-              missing: [],
-              blockedSides: [],
-              joins: {
-                total: 144,
-                breaks: [pair(9, 14), pair(9, 10), pair(5, 9)],
-              },
-            },
-          },
-        },
+        coverFaults: { "4e01": 1 },
       })
     );
     await expect(button(/^Moss.*1 tile breaks$/u)).resolves.toBeTruthy();

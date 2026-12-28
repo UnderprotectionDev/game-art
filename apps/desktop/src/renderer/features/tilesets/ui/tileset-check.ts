@@ -100,11 +100,16 @@ export function setCheck(detail: PlatformDetail, atlas: TileAtlas): SetCheck {
       state: "breaks",
       joins: total,
       blockedSides,
-      breaks: joins.breaks.map(({ join }) => ({
-        tile: join.first,
-        neighbour: join.second,
-        side: join.direction === "sideBySide" ? "right" : "below",
-      })),
+      brokenJoins: joins.breaks.length,
+      breaks: joins.breaks.flatMap(({ join, cells }) =>
+        (cells ?? [[join.first, join.second] as const]).map(
+          ([tile, neighbour]) => ({
+            tile,
+            neighbour,
+            side: join.direction === "sideBySide" ? "right" : "below",
+          })
+        )
+      ),
     };
   }
   if (extras.flatTop + extras.solid > 0) {

@@ -386,6 +386,50 @@ fn an_edit_in_the_editor_stays_a_tileset_and_is_measured_again() {
 }
 
 #[test]
+fn an_extra_flat_top_reports_its_own_atlas_cell() {
+    let studio = Studio::new();
+    let id = snow(&studio);
+    let extra = studio.derive(id, TilesetStep::ExtraTiles {}).unwrap();
+    let edited = studio.erase(extra.result_id, 12 * TILE - 1, TILE + TILE / 2, 6);
+    let seen = studio.inspect(edited.result_id);
+    let (_, _, _, check) = detail(&seen);
+    let breaks = &check.joins.as_ref().unwrap().breaks;
+    assert!(!breaks.is_empty());
+    assert!(
+        breaks
+            .iter()
+            .all(|fault| fault.cells.iter().all(|pair| pair.contains(&24)))
+    );
+    assert!(
+        breaks
+            .iter()
+            .any(|fault| fault.cells.iter().any(|pair| pair[0] == 24))
+    );
+
+    let app_data = tempfile::tempdir().unwrap();
+    let (cover, png) = studio
+        .tilesets()
+        .cover(extra.result_id, app_data.path())
+        .unwrap();
+    assert_eq!(cover.tiles, Some(29));
+    assert_eq!(
+        image::load_from_memory(&png)
+            .unwrap()
+            .to_rgba8()
+            .dimensions(),
+        (192, 32)
+    );
+    assert_eq!(
+        studio
+            .tilesets()
+            .cover(extra.result_id, app_data.path())
+            .unwrap()
+            .1,
+        png
+    );
+}
+
+#[test]
 fn setting_a_step_aside_brings_its_input_back() {
     let studio = Studio::new();
     let id = snow(&studio);

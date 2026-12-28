@@ -258,6 +258,7 @@ pub(crate) struct StoredTileset {
     /// The Palette Lock still in force.
     pub(crate) palette: Option<Palette>,
     pub(crate) approved: bool,
+    pub(crate) accepted_faults: bool,
     pub(crate) png: Vec<u8>,
     /// The untouched AI answer.
     pub(crate) source_png: Vec<u8>,
@@ -267,10 +268,16 @@ pub(crate) fn load_tileset(
     folder: &Path,
     result_id: Uuid,
     cancellation: &CancellationToken,
+    cover_only: bool,
 ) -> Result<StoredTileset, ProjectError> {
     let records = RecordLookup::disk(folder);
     let record = records.get(result_id)?;
-    validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
+    let media = if cover_only {
+        RecordMedia::SavedMetadata
+    } else {
+        RecordMedia::Required
+    };
+    validate_record_with_media(&records, &record, cancellation, media)?;
     let lineage = records.walk(result_id, cancellation)?;
     let Resolved { origin, layout } = resolve(&lineage).ok_or(ProjectError::RecordInvalid)?;
     let palette = match layout {
@@ -286,6 +293,23 @@ pub(crate) fn load_tileset(
             Err(ProjectError::RecordInvalid)
         }
     };
+    let source_png = if cover_only && layout.is_some() {
+        Vec::new()
+    } else {
+        read(&record.source_path, &record.source_sha256)?
+    };
+    let accepted_faults = record
+        .local
+        .as_ref()
+        .and_then(TilesetRecipe::from_record)
+        .is_some_and(|recipe| {
+            matches!(
+                recipe.step,
+                RecordedStep::Approve {
+                    accepted_faults: true
+                }
+            )
+        });
     Ok(StoredTileset {
         result: result_metadata(&record),
         origin,
@@ -293,7 +317,8 @@ pub(crate) fn load_tileset(
         palette,
         approved: approved_revision(&record).is_some(),
         png: read(&record.image_path, &record.sha256)?,
-        source_png: read(&record.source_path, &record.source_sha256)?,
+        accepted_faults,
+        source_png,
     })
 }
 

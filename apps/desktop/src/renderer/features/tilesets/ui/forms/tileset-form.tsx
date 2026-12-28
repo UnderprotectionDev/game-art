@@ -56,7 +56,7 @@ function Material({
     <label className="tilesets-material" data-material={name.toLowerCase()}>
       <i aria-hidden="true" />
       <span>{name}</span>
-      <input
+      <Input
         type="text"
         value={value}
         placeholder={placeholder}

@@ -505,6 +505,13 @@ test("add thin pieces and extra tiles offline and find them after a restart", as
   await s.capture("extra-split");
   await activate(button(page, "After"));
   await s.capture("extra-after");
+  await activate(page.getByRole("button", { name: "Tiles", exact: true }));
+  await activate(button(page, "Tile 48, extra flat top"));
+  await expect(
+    page.getByRole("region", { name: "Selected tile" })
+  ).toContainText("Tile 48");
+  await expectNoOverflow(page);
+  await s.capture("extra-tile-inspection");
   await activate(button(page, /^Approve C-/u));
   await expect(page.getByText(/^R3 · from/u)).toBeVisible();
   const files = approvedSizes(s);
@@ -527,6 +534,18 @@ test("add thin pieces and extra tiles offline and find them after a restart", as
     await again.page.getByRole("tab", { name: "Library", exact: true }).click();
     await again.capture("library-after-restart");
     expect(approvedSizes(again)).toEqual(files);
+    await again.page.getByRole("button", { name: /^All assets/u }).click();
+    await activate(button(again.page, "Edit locally"));
+    // Tile 48 is the first extra flat top, at the end of the fourth row.
+    await eraseEdges(again.page, [{ x: 12 * 64 - 1, y: 3 * 64 + 32 }]);
+    await activate(button(again.page, "Check in Tilesets"));
+    const brokenVariant = button(again.page, /^Tile 48 beside tile /u).first();
+    await brokenVariant.click();
+    await expect(
+      again.page.locator(".tilesets-sample-break").first()
+    ).toBeVisible();
+    await expectMarkOnTile(again.page, 48);
+    await again.capture("extra-tile-broken-join");
   } finally {
     await again.close({ keepRoot: true });
     rmSync(s.root, { recursive: true, force: true });

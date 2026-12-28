@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { inspectOptions, setPicture } from "../tileset-data";
+import { coverOptions, coverPicture } from "../tileset-data";
 import type { SetPicture } from "../tileset-models";
 import { coverGround } from "../tileset-tiles";
 import { GroundView } from "./tile-art";
@@ -49,9 +49,9 @@ export function ResultCover({
   /** Stands in until the tiles are known. */
   children?: ReactElement;
 }) {
-  const { data } = useQuery(inspectOptions(tilesets, projectId, resultId));
-  return data?.kind === "platform" ? (
-    <SetCover {...setPicture(data)} size={size} />
+  const { data } = useQuery(coverOptions(tilesets, projectId, resultId));
+  return data && data.tiles !== null ? (
+    <SetCover {...coverPicture(data)} size={size} />
   ) : (
     (children ?? null)
   );

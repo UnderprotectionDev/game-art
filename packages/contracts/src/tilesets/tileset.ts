@@ -97,6 +97,7 @@ export type Tileset = z.infer<typeof tilesetSchema>;
 export type TilesetCandidate = z.infer<typeof tilesetCandidateSchema>;
 export type TilesetRevision = z.infer<typeof tilesetRevisionSchema>;
 
+const atlasCell = positive.max(53);
 const joinSchema = z.strictObject({
   direction: z.enum(["sideBySide", "stacked"]),
   /** On the left or on top. */
@@ -128,12 +129,18 @@ const inspectedPlatformSchema = z.strictObject({
       })
     ),
     /** Tiles with art on the outermost line of an open side. */
-    blockedSides: tileNumbers,
+    blockedSides: z.array(atlasCell),
     /** `null` until every tile is there. */
     joins: z
       .strictObject({
         total: positive,
-        breaks: z.array(z.strictObject({ join: joinSchema, pixels: positive })),
+        breaks: z.array(
+          z.strictObject({
+            join: joinSchema,
+            pixels: positive,
+            cells: z.array(z.tuple([atlasCell, atlasCell])).optional(),
+          })
+        ),
       })
       .nullable(),
   }),
@@ -267,7 +274,23 @@ export type TilesetInspectionResult =
 export type TilesetStepResult = z.infer<typeof tilesetStepResultSchema>;
 export type TilesetApprovalResult = z.infer<typeof tilesetApprovalResultSchema>;
 
+const coverMetadataSchema = z.strictObject({
+  tiles: atlasCell.nullable(),
+  faultTiles: pixels,
+});
+const tilesetCoverSchema = coverMetadataSchema.extend({ image: png });
+export const nativeTilesetCoverResultSchema = z.union([
+  z.strictObject({ Ok: coverMetadataSchema }),
+  err,
+]);
+export type TilesetCover = z.infer<typeof tilesetCoverSchema>;
+export type TilesetCoverResult = { Ok: TilesetCover } | z.infer<typeof err>;
+
 export const tilesetsContract = {
+  cover: oc
+    .errors(tilesetErrors)
+    .input(importedSourceInputSchema)
+    .output(tilesetCoverSchema),
   list: oc
     .errors(tilesetErrors)
     .input(projectAssetsInputSchema)

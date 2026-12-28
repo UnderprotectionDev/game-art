@@ -224,7 +224,7 @@ describe("tileset jobs outside their tab", () => {
       name: /2 to review/u,
     });
     await waitFor(() => {
-      expect(core.calls.inspect).toHaveBeenCalledWith(
+      expect(core.calls.cover).toHaveBeenCalledWith(
         { projectId, resultId: uuid("c401") },
         expect.anything()
       );

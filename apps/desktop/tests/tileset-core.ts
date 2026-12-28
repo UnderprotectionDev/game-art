@@ -188,12 +188,14 @@ export function fakeCore({
   jobs = [],
   tilesets = [],
   looks = {},
+  coverFaults = {},
   setAside = [],
 }: {
   jobs?: GenerationJob[];
   tilesets?: Tileset[];
   /** What each result shows: its checks, or the error it gives. */
   looks?: Record<string, TilesetInspection["detail"] | string>;
+  coverFaults?: Record<string, number>;
   setAside?: string[];
 }) {
   const state = { jobs, tilesets, looks, setAside };
@@ -235,6 +237,21 @@ export function fakeCore({
     ),
     list,
     inspect,
+    cover: vi.fn<Client["tilesets"]["cover"]>(async ({ resultId }) => {
+      await Promise.resolve();
+      const look = state.looks[resultId.slice(0, 4)] ?? complete;
+      if (typeof look === "string") {
+        return fail(look);
+      }
+      return {
+        tiles:
+          look.kind === "platform"
+            ? look.set + look.extras.flatTop + look.extras.solid
+            : null,
+        faultTiles: coverFaults[resultId.slice(0, 4)] ?? 0,
+        image: "data:image/png;base64,AA==",
+      };
+    }),
   };
   const client = {
     jobs: {
@@ -254,6 +271,7 @@ export function fakeCore({
     tilesets: {
       list,
       inspect,
+      cover: calls.cover,
       derive: calls.derive,
       approve: calls.approve,
     },

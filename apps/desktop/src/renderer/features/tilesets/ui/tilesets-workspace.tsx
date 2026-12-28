@@ -17,7 +17,11 @@ import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import type { ExampleView } from "./components/example-area";
 import { OpenedTileset } from "./opened-tileset";
-import { inspectOptions, tilesetListOptions } from "./tileset-data";
+import {
+  coverOptions,
+  inspectOptions,
+  tilesetListOptions,
+} from "./tileset-data";
 import {
   draftJob,
   draftName,
@@ -132,7 +136,6 @@ function useTilesets(
 function useReads(
   tilesets: CoreQueryUtils["tilesets"],
   projectId: string,
-  entries: readonly TilesetEntry[],
   opened: TilesetEntry | undefined,
   enabled: boolean
 ): ReadonlyMap<string, ResultRead> {
@@ -140,7 +143,7 @@ function useReads(
     ...new Set(
       [
         ...(opened?.slots ?? []).map(({ head }) => head?.resultId),
-        ...entries.map(coverResult),
+        opened?.revision?.result.resultId,
       ].filter((id) => id !== undefined)
     ),
   ];
@@ -216,6 +219,7 @@ function useDraft(
     palettes: saved.palettes,
     records: project.generationRecords,
     artType: typed.output.artType,
+    kind: typed.kind,
   });
   // A style that is gone or made for the other art type is not sent.
   const styleId = styles.some(({ id }) => id === typed.output.styleId)
@@ -299,7 +303,16 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
     }
   }
   const entry = entries.find(({ id }) => id === opened?.tilesetId);
-  const reads = useReads(orpc.tilesets, projectId, entries, entry, active);
+  const reads = useReads(orpc.tilesets, projectId, entry, active);
+  const covers = useQueries({
+    queries: entries.map((item) => {
+      const id = coverResult(item);
+      return {
+        ...coverOptions(orpc.tilesets, projectId, id ?? ""),
+        enabled: active && id !== undefined,
+      };
+    }),
+  });
   const blocked = generationBlock(gate, jobs);
   const draft = useDraft(props, blocked, (tilesetId) => {
     setOpened({ tilesetId, screen: "progress" });
@@ -311,7 +324,9 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
   const waiting = opened !== undefined && entry === undefined && loading;
   const drafting = entry === undefined && !waiting;
 
-  const items = entries.map((item) => railItem(item, reads));
+  const items = entries.map((item, index) =>
+    railItem(item, covers[index]?.data)
+  );
   const rail = railModel(saved, loading, {
     items: name === null ? items : [draftItem(draft.draft, name), ...items],
     selectedId: entry?.id ?? draftId,

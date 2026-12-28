@@ -168,6 +168,7 @@ export type SetCheck =
       state: "breaks";
       joins: number;
       breaks: readonly JoinBreak[];
+      brokenJoins?: number;
       blockedSides?: readonly number[];
     }
   | {
@@ -208,6 +209,7 @@ export interface PlatformCandidate {
   /** The tile that stands for the set on its card. */
   cover: number;
   check: SetCheck;
+  extraTiles?: readonly TileFact[];
   made?: LocalStep;
 }
 
@@ -251,7 +253,7 @@ export interface PlatformReviewView {
   ground: GroundTab;
   /** Shows the ground around this join, while the candidate still breaks it. */
   join?: JoinBreak;
-  extra: "before" | "after" | "split";
+  extra: "before" | "after" | "split" | "tiles";
   selection: GroundSelection;
 }
 

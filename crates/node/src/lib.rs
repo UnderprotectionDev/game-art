@@ -2814,6 +2814,36 @@ pub fn inspect_tileset(input: String) -> Result<AsyncTask<InspectTileset>> {
     Ok(AsyncTask::new(InspectTileset(input)))
 }
 
+pub struct CoverTileset(ImportedSourceInput, PathBuf);
+
+impl Task for CoverTileset {
+    type Output = std::result::Result<(tilesets::TilesetCover, Vec<u8>), TilesetWorkError>;
+    type JsValue = NativeInspectedPng;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.cover(self.0.result_id, &self.1)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|(metadata, _)| metadata))
+            .map_err(|_| Error::from_reason("Tileset cover encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|(_, png)| display_png(png)),
+        })
+    }
+}
+
+#[napi]
+pub fn cover_tileset(input: String, app_data: String) -> Result<AsyncTask<CoverTileset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid tileset cover input"))?;
+    Ok(AsyncTask::new(CoverTileset(input, PathBuf::from(app_data))))
+}
+
 pub struct DeriveTileset(DeriveTilesetInput, ActionId);
 impl Task for DeriveTileset {
     type Output = std::result::Result<gameartcraft_core::assets::Candidate, TilesetWorkError>;

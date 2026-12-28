@@ -499,6 +499,7 @@ const handler = new RPCHandler(
     },
     {
       list: async (input) => await core.listTilesets(input),
+      cover: async (input) => await core.coverTileset(input),
       inspect: async (input) => await core.inspectTileset(input),
       derive: async (input) =>
         shuttingDown

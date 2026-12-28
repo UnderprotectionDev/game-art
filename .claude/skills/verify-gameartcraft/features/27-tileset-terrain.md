@@ -12,7 +12,7 @@ Choose **Platform** or **Texture**, describe the materials and pick the output r
 - **Joins that match** and **Outer sides clear** are measured on this Mac. A broken join is a red line where it occurs and an entry under **Joins that break**; the entry opens its place, on the other ground if only that one has it. When neither ground has it, a third choice, **Around tiles A and B**, shows a small ground with just that join; **Sample ground** leads back. A hole counts as a break, also when both sides have it. Tiles with art on an open side are dashed in amber and listed under **Sides that are not clear**.
 - **Fill tile N** puts a missing tile together from others. If none holds its parts, **Make this candidate again** is offered, or **Undo the edits** when an edit made the hole. Added thin pieces are counted as **24 thin pieces added**, not as filled tiles. A set with a missing tile can't be approved.
 - **Open in Editor**, then **Check this set**, measures an edit again. The Editor only erases, so it is not offered for a broken join: the footer has **Undo the edits** (or **Remove …**) for a change made here and **Make this candidate again** for an AI answer. A blocked side is still cleared in the Editor. **Approve … as it is** accepts faults and records that.
-- **Add 6 extra tiles** shows **Before**, **After** and **Split** with the candidate's own tiles.
+- **Add 6 extra tiles** shows **Before**, **After** and **Split** with the candidate's own tiles. **Tiles** opens individual inspection, including the six variants. A broken variant join opens the two actual atlas cells.
 
 ## Review a texture
 

@@ -155,6 +155,11 @@ const used = (cells: readonly (number | null)[]) =>
 /** A small ground around one join, for a join neither ground of the set has.
  * The masks of the two tiles say what stands around them. */
 export function joinGround(join: JoinBreak, set: 23 | 47): TileLayout {
+  if (join.tile > set || join.neighbour > set) {
+    return join.side === "right"
+      ? [[join.tile, join.neighbour]]
+      : [[join.tile], [join.neighbour]];
+  }
   const first = { column: 2, row: 2 };
   const second =
     join.side === "right" ? { column: 3, row: 2 } : { column: 2, row: 3 };

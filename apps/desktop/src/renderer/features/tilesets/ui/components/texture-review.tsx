@@ -167,6 +167,15 @@ function TextureLayout({
     ? { columns: 1, rows: 1 }
     : { columns: 3, rows: sideways ? 1 : 3 };
   const good = repeatsCleanly(candidate.seams);
+  const sourceHasJumps = seamList(candidate.seams).some(
+    ({ source }) => source > 0
+  );
+  let sourceCaption = "As it was generated";
+  if (!one) {
+    sourceCaption = sourceHasJumps
+      ? "Edge pixels jump where copies meet"
+      : "Copies meet without edge jumps";
+  }
   let verdict = "Copies meet without a line";
   if (one) {
     verdict = "The tile you approve";
@@ -183,10 +192,8 @@ function TextureLayout({
           copies={copies}
           outline={view.outline && !one}
         />
-        <p data-tone={one ? undefined : "danger"}>
-          {one
-            ? "As it was generated"
-            : "A line shows wherever two copies meet"}
+        <p data-tone={!one && sourceHasJumps ? "danger" : undefined}>
+          {sourceCaption}
         </p>
       </section>
       <section aria-label="Prepared">

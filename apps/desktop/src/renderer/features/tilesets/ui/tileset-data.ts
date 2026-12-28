@@ -1,5 +1,6 @@
 import type {
   Tileset,
+  TilesetCover,
   TilesetInspection,
   TilesetRevision,
 } from "@gameartcraft/contracts";
@@ -20,18 +21,6 @@ export type PlatformDetail = Extract<
   TilesetInspection["detail"],
   { kind: "platform" }
 >;
-
-/** What a small picture of a platform set needs. */
-export const setPicture = ({
-  atlas,
-  detail,
-}: {
-  atlas: TileAtlas;
-  detail: PlatformDetail;
-}): SetPicture => ({
-  atlas,
-  missing: detail.check.missing.map(({ tile }) => tile),
-});
 
 /** One result as the core cut and checked it. */
 export type SeenResult = { resultId: string; sha256: string } & (
@@ -103,6 +92,33 @@ export function inspectOptions(
     staleTime: Number.POSITIVE_INFINITY,
     select: readInspection,
   });
+}
+
+export function coverOptions(
+  tilesets: Tilesets,
+  projectId: string,
+  resultId: string
+) {
+  return tilesets.cover.queryOptions({
+    input: { projectId, resultId },
+    retry: false,
+    networkMode: "always",
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+export function coverPicture(cover: TilesetCover): SetPicture {
+  return {
+    atlas: {
+      src: cover.image,
+      width: 192,
+      height: 32,
+      tile: { width: 16, height: 16 },
+      pitch: 16,
+      columns: 12,
+    },
+    missing: [],
+  };
 }
 
 export function tilesetErrorCode(error: unknown) {

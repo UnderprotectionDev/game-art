@@ -71,11 +71,13 @@ const generate = (name: RegExp | string = /^Generate/u) =>
 
 function Texture({
   leftover = 0,
+  sourceJumps = 64,
   edge = 64,
   made,
   onAction = vi.fn<ComponentProps<typeof TextureReview>["onAction"]>(),
 }: {
   leftover?: number;
+  sourceJumps?: number;
   edge?: number;
   made?: TextureCandidate["made"];
   onAction?: ComponentProps<typeof TextureReview>["onAction"];
@@ -93,7 +95,7 @@ function Texture({
     label: "C-1",
     source: tile,
     prepared: tile,
-    seams: { leftToRight: { source: 64, prepared: leftover } },
+    seams: { leftToRight: { source: sourceJumps, prepared: leftover } },
     made,
   };
   return (
@@ -700,6 +702,15 @@ describe("tilesets area", () => {
 
   const picture = { src: "data:,", width: 64, height: 64 };
   describe("texture review", () => {
+    it("reports source seams from the edge measurements", () => {
+      const view = render(<Texture sourceJumps={0} />);
+      expect(screen.getByText("Copies meet without edge jumps")).toBeTruthy();
+      view.rerender(<Texture sourceJumps={12} />);
+      expect(
+        screen.getByText("Edge pixels jump where copies meet")
+      ).toBeTruthy();
+    });
+
     it("switches layouts and only offers the outline on repeated copies", async () => {
       const user = userEvent.setup();
       render(<Texture />);

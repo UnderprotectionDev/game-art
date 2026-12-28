@@ -121,6 +121,7 @@ import type {
   TilesetApprovalResult,
   TilesetInspectionResult,
   TilesetListResult,
+  TilesetCoverResult,
   TilesetStepResult,
 } from "@gameartcraft/contracts";
 import { contract } from "@gameartcraft/contracts";
@@ -339,6 +340,7 @@ export function createRouter(
   tilesets: {
     list: (input: ProjectAssetsInput) => Promise<TilesetListResult>;
     inspect: (input: ImportedSourceInput) => Promise<TilesetInspectionResult>;
+    cover: (input: ImportedSourceInput) => Promise<TilesetCoverResult>;
     derive: (input: DeriveTilesetInput) => Promise<TilesetStepResult>;
     approve: (input: ApproveTilesetInput) => Promise<TilesetApprovalResult>;
   }
@@ -348,6 +350,13 @@ export function createRouter(
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {
         const result = await tilesets.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      cover: os.tilesets.cover.handler(async ({ input, errors }) => {
+        const result = await tilesets.cover(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

@@ -48,14 +48,21 @@ const content = {
 } as const satisfies TilesetContent;
 
 /** The core saves the tiles side by side; the Paper picture has gaps. */
-async function savedAtlas({ src, pitch, columns: drawn }: TileAtlas) {
+async function savedAtlas(
+  { src, pitch, columns: drawn }: TileAtlas,
+  edge = tileSize,
+  packedColumns = columns
+) {
   const image = new Image();
   image.src = src;
   await image.decode();
   const canvas = document.createElement("canvas");
-  canvas.width = columns * tileSize;
-  canvas.height = 3 * tileSize;
+  canvas.width = packedColumns * edge;
+  canvas.height = Math.ceil(content.set / packedColumns) * edge;
   const context = canvas.getContext("2d");
+  if (context) {
+    context.imageSmoothingEnabled = false;
+  }
   for (let cell = 0; cell < content.set; cell += 1) {
     context?.drawImage(
       image,
@@ -63,10 +70,10 @@ async function savedAtlas({ src, pitch, columns: drawn }: TileAtlas) {
       Math.floor(cell / drawn) * pitch,
       tileSize,
       tileSize,
-      (cell % columns) * tileSize,
-      Math.floor(cell / columns) * tileSize,
-      tileSize,
-      tileSize
+      (cell % packedColumns) * edge,
+      Math.floor(cell / packedColumns) * edge,
+      edge,
+      edge
     );
   }
   return canvas.toDataURL("image/png");
@@ -198,6 +205,11 @@ export function LiveTilesets({
           "styles.getStyleProfile": () => null,
           "styles.listPalettes": () => ({ palettes: [], damaged: [] }),
           "tilesets.list": () => sets.tilesets,
+          "tilesets.cover": async () => ({
+            tiles: content.set,
+            faultTiles: 0,
+            image: await savedAtlas(atlas23, 16, 12),
+          }),
           "tilesets.inspect": async ({ resultId }: { resultId: string }) => {
             const look = sets.looks[resultId];
             if (look === "SHEET_UNREADABLE") {

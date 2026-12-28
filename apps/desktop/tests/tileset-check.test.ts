@@ -87,6 +87,10 @@ describe("set check", () => {
                 {
                   join: { direction: "sideBySide", first: 18, second: 19 },
                   pixels: 9,
+                  cells: [
+                    [24, 19],
+                    [25, 19],
+                  ],
                 },
                 {
                   join: { direction: "stacked", first: 9, second: 14 },
@@ -101,9 +105,11 @@ describe("set check", () => {
     ).toStrictEqual({
       state: "breaks",
       joins: 144,
+      brokenJoins: 2,
       blockedSides: [4],
       breaks: [
-        { tile: 18, neighbour: 19, side: "right" },
+        { tile: 24, neighbour: 19, side: "right" },
+        { tile: 25, neighbour: 19, side: "right" },
         { tile: 9, neighbour: 14, side: "below" },
       ],
     });

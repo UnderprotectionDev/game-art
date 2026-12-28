@@ -201,7 +201,9 @@ export function styleOptions({
   palettes,
   records,
   artType,
+  kind = "texture",
 }: {
+  kind?: TilesetDraft["kind"];
   profile: StyleProfile | null;
   palettes: readonly Palette[];
   records: Project["generationRecords"];
@@ -211,7 +213,8 @@ export function styleOptions({
   if (profile?.artType !== artType) {
     return [none];
   }
-  const { reference, paletteLock } = profile;
+  const { paletteLock } = profile;
+  const reference = kind === "platform" ? null : profile.reference;
   const palette = palettes.find(({ id }) => id === profile.paletteId);
   const approved =
     reference === null

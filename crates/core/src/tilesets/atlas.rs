@@ -36,12 +36,83 @@ pub struct MissingTile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlatformCheck {
     pub missing: Vec<MissingTile>,
-    pub blocked_sides: Vec<TileNumber>,
+    pub blocked_sides: Vec<u8>,
     /// `None` until every tile is there.
     pub joins: Option<JoinCheck>,
 }
 
+impl PlatformCheck {
+    /// A tile with a hole breaks each join with its neighbours; count it once.
+    pub(super) fn fault_tiles(&self) -> usize {
+        let mut tiles: std::collections::BTreeSet<_> = self.blocked_sides.iter().copied().collect();
+        let mut pairs: Vec<_> = self
+            .joins
+            .iter()
+            .flat_map(|joins| &joins.breaks)
+            .flat_map(|fault| {
+                if fault.cells.is_empty() {
+                    vec![[fault.join.first.get(), fault.join.second.get()]]
+                } else {
+                    fault.cells.clone()
+                }
+            })
+            .collect();
+        while !pairs.is_empty() {
+            let mut counts = BTreeMap::new();
+            for &[first, second] in &pairs {
+                *counts.entry(first).or_insert(0) += 1;
+                if second != first {
+                    *counts.entry(second).or_insert(0) += 1;
+                }
+            }
+            let Some((&tile, _)) = counts.iter().rev().max_by_key(|(_, count)| *count) else {
+                break;
+            };
+            tiles.insert(tile);
+            pairs.retain(|pair| !pair.contains(&tile));
+        }
+        tiles.len()
+    }
+}
+
+fn cover_atlas(edge: u32, tile: impl Fn(TileNumber) -> Option<RgbaImage>) -> RgbaImage {
+    let mut cover = RgbaImage::new(ATLAS_COLUMNS * edge, 2 * edge);
+    for number in PlatformSet::Hills.tiles() {
+        if let Some(image) = tile(number) {
+            let index = u32::from(number.get()) - 1;
+            let square = imageops::resize(&image, edge, edge, imageops::FilterType::Nearest);
+            imageops::replace(
+                &mut cover,
+                &square,
+                i64::from(index % ATLAS_COLUMNS * edge),
+                i64::from(index / ATLAS_COLUMNS * edge),
+            );
+        }
+    }
+    cover
+}
+
+pub(super) fn cover_from_atlas(atlas: &RgbaImage, size: u32, edge: u32) -> RgbaImage {
+    cover_atlas(edge, |number| {
+        let index = u32::from(number.get()) - 1;
+        Some(
+            imageops::crop_imm(
+                atlas,
+                index % ATLAS_COLUMNS * size,
+                index / ATLAS_COLUMNS * size,
+                size,
+                size,
+            )
+            .to_image(),
+        )
+    })
+}
+
 impl PlatformTiles {
+    pub(super) fn cover_atlas(&self, edge: u32) -> RgbaImage {
+        cover_atlas(edge, |number| self.set.get(number).cloned())
+    }
+
     /// Cut and join the answer to a guided request. The thin pieces of an
     /// any-shape set never come from the guide; they are put together here.
     pub(super) fn from_sheet(
@@ -232,33 +303,53 @@ impl PlatformTiles {
     ) -> Result<PlatformCheck, TilesetError> {
         let SetCheck {
             missing,
-            mut blocked_sides,
+            blocked_sides,
             joins,
         } = self.set.check(self.wanted);
+        let mut blocked_sides: Vec<_> = blocked_sides.into_iter().map(TileNumber::get).collect();
         let mut joins = joins.map(|joins| {
             let breaks: BTreeMap<_, _> = joins
                 .breaks
                 .into_iter()
-                .map(|found| (found.join, found.pixels))
+                .map(|found| (found.join, found))
                 .collect();
             (joins.total, breaks)
         });
         // An extra picture stands in for its tile anywhere, so it must pass
         // the same checks in that tile's place.
+        let mut cell = self.wanted.tiles().count() as u8;
         for (tile, pictures) in [TileNumber::FLAT_TOP, TileNumber::SOLID]
             .into_iter()
             .zip(&self.extras)
         {
             for picture in pictures {
                 check_open(cancellation)?;
+                cell += 1;
                 let mut set = self.set.clone();
                 set.insert(tile, picture.clone())?;
                 let found = set.check(self.wanted);
-                blocked_sides.extend(found.blocked_sides);
+                if found.blocked_sides.contains(&tile) {
+                    blocked_sides.push(cell);
+                }
                 if let (Some((_, breaks)), Some(found)) = (&mut joins, found.joins) {
-                    for JoinBreak { join, pixels } in found.breaks {
-                        let most = breaks.entry(join).or_default();
-                        *most = pixels.max(*most);
+                    for fault in found.breaks {
+                        let join = fault.join;
+                        if join.first != tile && join.second != tile {
+                            continue;
+                        }
+                        let pair = [join.first, join.second];
+                        let cells =
+                            pair.map(|number| if number == tile { cell } else { number.get() });
+                        let existing = breaks.entry(join).or_insert_with(|| JoinBreak {
+                            join,
+                            pixels: 0,
+                            cells: Vec::new(),
+                        });
+                        if existing.cells.is_empty() && existing.pixels > 0 {
+                            existing.cells.push(pair.map(TileNumber::get));
+                        }
+                        existing.cells.push(cells);
+                        existing.pixels = existing.pixels.max(fault.pixels);
                     }
                 }
             }
@@ -281,10 +372,7 @@ impl PlatformTiles {
             blocked_sides,
             joins: joins.map(|(total, breaks)| JoinCheck {
                 total,
-                breaks: breaks
-                    .into_iter()
-                    .map(|(join, pixels)| JoinBreak { join, pixels })
-                    .collect(),
+                breaks: breaks.into_values().collect(),
             }),
         })
     }

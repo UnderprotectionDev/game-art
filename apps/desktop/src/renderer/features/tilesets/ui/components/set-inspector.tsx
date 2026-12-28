@@ -138,7 +138,7 @@ function joinCheck(check: SetCheck, tiles: number): Check {
     return {
       label,
       state: "fail",
-      detail: `${check.joins - check.breaks.length} of ${check.joins}`,
+      detail: `${check.joins - (check.brokenJoins ?? check.breaks.length)} of ${check.joins}`,
       note: "A line shows where these tiles meet",
     };
   }
@@ -257,11 +257,13 @@ function TileSubject({
   tiles,
   layout,
   selection,
+  showGroundPlace,
 }: {
   candidate: PlatformCandidate;
   tiles: readonly TileFact[];
   layout: TileLayout;
   selection: GroundSelection;
+  showGroundPlace: boolean;
 }) {
   const { atlas, check } = candidate;
   const { tile } = selection;
@@ -293,11 +295,13 @@ function TileSubject({
       <div aria-live="polite">
         <h3>{title}</h3>
         <p>{text}</p>
-        <p>
-          {places === 0
-            ? "Not on this ground"
-            : `Place ${selection.place + 1} of ${places}`}
-        </p>
+        {showGroundPlace && (
+          <p>
+            {places === 0
+              ? "Not on this ground"
+              : `Place ${selection.place + 1} of ${places}`}
+          </p>
+        )}
       </div>
     </section>
   );
@@ -450,7 +454,7 @@ function footerUndo(check: SetCheck, made: LocalStep | undefined) {
 }
 
 function footerOf(
-  { label, check, made }: PlatformCandidate,
+  { label, check, made, extraTiles }: PlatformCandidate,
   replacement: Replacement | undefined,
   tiles: number,
   action: Step,
@@ -474,7 +478,8 @@ function footerOf(
   const step = footerUndo(check, made);
   if (check.state === "breaks") {
     const asItIs = { ...approve, label: `Approve ${label} as it is` };
-    const note = `${replaces}Saves all ${tiles} tiles as one set, with ${faultText(check)}.`;
+    const total = tiles + (extraTiles?.length ?? 0);
+    const note = `${replaces}Saves all ${total} tiles as one set, with ${faultText(check)}.`;
     if (check.breaks.length === 0) {
       return { primary: edit, secondary: asItIs, note };
     }
@@ -490,7 +495,7 @@ function footerOf(
       ? {
           primary: remake,
           secondary: asItIs,
-          note: `${aiUnavailable ?? "Making it again sends 1 request."} Approving saves all ${tiles} tiles as one set, with ${faultText(check)}.`,
+          note: `${aiUnavailable ?? "Making it again sends 1 request."} Approving saves all ${total} tiles as one set, with ${faultText(check)}.`,
         }
       : { primary: asItIs, note };
   }
@@ -533,6 +538,7 @@ export function SetInspector({
   tiles,
   layout,
   selection,
+  inspectExtras,
   status,
   onTile,
   onBreak,
@@ -543,6 +549,7 @@ export function SetInspector({
   tiles: readonly TileFact[];
   layout: TileLayout;
   selection: GroundSelection;
+  inspectExtras: boolean;
   status: ActionStatus<SetAction>;
   onTile: (tile: number) => void;
   /** Goes to where these two tiles meet. */
@@ -570,7 +577,7 @@ export function SetInspector({
         {blocked.length > 0 && (
           <BlockedList atlas={atlas} tiles={blocked} onTile={onTile} />
         )}
-        {check.state === "extended" ? (
+        {check.state === "extended" && !inspectExtras ? (
           <InspectorSection
             title={counted(check.top + check.solid, "extra tile")}
             className="tilesets-extra-note"
@@ -584,9 +591,10 @@ export function SetInspector({
         ) : (
           <TileSubject
             candidate={candidate}
-            tiles={tiles}
+            tiles={[...tiles, ...(candidate.extraTiles ?? [])]}
             layout={layout}
             selection={selection}
+            showGroundPlace={check.state !== "extended"}
           />
         )}
         {made && footerUndo(check, made) === undefined && (

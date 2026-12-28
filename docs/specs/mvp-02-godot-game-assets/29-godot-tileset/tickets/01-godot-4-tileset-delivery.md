@@ -12,7 +12,9 @@
 
 **Start condition:** Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [26.02 Verify the Animation Delivery Slice](../../26-godot-clip/tickets/02-verify-the-animation-delivery-slice.md)
 
-- [ ] Godot arazi fırçası, TileSet'teki komşuluk kurallarıyla geçişleri otomatik yerleştirir.
-- [ ] Çim atlası yeniden teslim edilince mevcut harita korunur ve güncellenmiş çim görünür.
+- [x] Godot arazi fırçası, TileSet'teki komşuluk kurallarıyla geçişleri otomatik yerleştirir.
+- [x] Çim atlası yeniden teslim edilince mevcut harita korunur ve güncellenmiş çim görünür.
+
+[Godot 4.8 doğrulama akışı](../../../../../.claude/skills/verify-gameartcraft/features/29-godot-tileset.md)
 
 [Phase Specification](../spec.md)

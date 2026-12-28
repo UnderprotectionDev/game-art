@@ -7,6 +7,7 @@ import type {
   TerrainPicture,
   TilesetInspection,
 } from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
 import { useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -21,6 +22,7 @@ import type {
 } from "../../tilesets/ui/terrain/terrain-models";
 import { candidate, id, project } from "../fixtures";
 import brokenAtlas from "../images/tilesets/terrain-broken.png?inline";
+import rebuiltAtlas from "../images/tilesets/terrain-grass-dirt-rebuilt.png?inline";
 import grassAtlas from "../images/tilesets/terrain-grass-dirt.png?inline";
 import snowAtlas from "../images/tilesets/terrain-snow-stone.png?inline";
 import { fail, mockCore, pending } from "../mock-core";
@@ -315,6 +317,130 @@ const snowStone = newTerrain(
 );
 const approvedGrass = approvedTerrain("Grass Dirt", originOf(grass, dirt));
 
+/** Grass was saved again at 14:02 today; the approved atlas holds the old one. */
+const savedAt = new Date(new Date().setHours(14, 2, 0, 0)).toISOString();
+const newGrass = { ...grass, sha256: "c".repeat(64) };
+const changedGrass: TerrainOrigin["upper"] = {
+  ...sourceOf(grass),
+  now: {
+    state: "changed",
+    revision: newGrass.revision,
+    sha256: newGrass.sha256,
+    savedAt,
+  },
+};
+const missingGrass: TerrainOrigin["upper"] = {
+  ...sourceOf(grass),
+  now: { state: "unusable", reason: "missing" },
+};
+const staleEntry = (upper: TerrainOrigin["upper"], lower = sourceOf(dirt)) =>
+  approvedTerrain("Grass Dirt", { upper, lower });
+const staleGrass = staleEntry(changedGrass);
+const approvedSnow = approvedTerrain(
+  "Stone Snow",
+  originOf(texture("Stone"), texture("Snow"))
+);
+
+const diskFull = () => {
+  throw new ORPCError("STORAGE_FULL", {
+    data: { neededBytes: 1_900_000, freeBytes: 400_000 },
+  });
+};
+
+/** An approved atlas with a changed texture. A rebuild draws `drawn` tiles
+ * and then does what `then` does; without it the new atlas is saved. */
+function Stale({
+  stateId,
+  first = staleGrass,
+  drawn = 32,
+  then,
+}: {
+  stateId: string;
+  first?: TerrainEntry;
+  drawn?: number;
+  then?: () => unknown;
+}) {
+  const [entry, setEntry] = useState(first);
+  const handlers = useMemo(() => {
+    const rebuiltId = id("c");
+    return {
+      "tilesets.inspect": ({ resultId }: { resultId: string }) => {
+        if (resultId === rebuiltId) {
+          return inspection(resultId, { image: rebuiltAtlas });
+        }
+        return inspection(resultId, {
+          image:
+            resultId === approvedSnow.revision?.result.resultId
+              ? snowAtlas
+              : grassAtlas,
+        });
+      },
+      "tilesets.terrainSource": async ({
+        resultId,
+        source,
+        version,
+      }: {
+        resultId: string;
+        source: "upper" | "lower";
+        version: string;
+      }) => {
+        const { now } = first.revision?.terrain[source] ?? {};
+        if (version === "now" && now?.state === "unusable") {
+          return fail("SOURCE_UNAVAILABLE")();
+        }
+        return await drawnTile(
+          version === "now" || resultId === rebuiltId
+            ? rebuiltAtlas
+            : grassAtlas,
+          source === "upper" ? 16 : 1
+        );
+      },
+      "tilesets.drawTerrain": async ({ tiles: [tile] }: { tiles: number[] }) =>
+        tile > drawn && then !== undefined
+          ? await then()
+          : await drawnTile(rebuiltAtlas, tile),
+      "tilesets.derive": async () => {
+        await then?.();
+        const lower = first.revision?.terrain.lower ?? sourceOf(dirt);
+        setEntry({
+          ...first,
+          head: {
+            resultId: rebuiltId,
+            slotId: first.id,
+            ordinal: 1,
+            madeBy: "rebuild",
+            inputResultId: first.revision?.result.resultId,
+            terrain: { upper: sourceOf(newGrass), lower },
+            createdAt: savedAt,
+          },
+        });
+        return { ...candidate(), resultId: rebuiltId };
+      },
+    };
+  }, [first, drawn, then]);
+  return (
+    <Shell stateId={stateId} handlers={handlers}>
+      {(core) => (
+        <OpenedTerrain
+          orpc={core}
+          projectId={project.id}
+          entry={entry}
+          terrains={[entry, approvedSnow]}
+          active
+          changeSetAside={() => {
+            setEntry(first);
+          }}
+          onClose={staticAction}
+          onEdit={staticAction}
+        />
+      )}
+    </Shell>
+  );
+}
+
+const rebuild = async (root: HTMLElement) => {
+  await click(root, "button", "Rebuild atlas");
+};
 const toNextPlace = async (root: HTMLElement) => {
   await click(root, "button", "Next place");
 };
@@ -390,6 +516,37 @@ export const terrainScene: Scene = {
       }
     ),
     opened(paper, "ready", "Ready", [snowStone, { image: snowAtlas }]),
+    state(paper, "out-of-date", "Out of date", <Stale stateId="out-of-date" />),
+    state(
+      paper,
+      "rebuilding",
+      "Rebuilding",
+      <Stale stateId="rebuilding" drawn={12} then={pending} />,
+      async (root) => {
+        await rebuild(root);
+        await find(root, "strong", "Rebuilding tile 13 of 32");
+      }
+    ),
+    state(
+      paper,
+      "rebuild-failed",
+      "Rebuild failed",
+      <Stale stateId="rebuild-failed" then={diskFull} />,
+      async (root) => {
+        await rebuild(root);
+        await find(root, "h3", "Rebuild stopped", 8000);
+      }
+    ),
+    state(
+      paper,
+      "rebuilt",
+      "Rebuilt, needs a look",
+      <Stale stateId="rebuilt" />,
+      async (root) => {
+        await rebuild(root);
+        await find(root, "button", "Discard new atlas", 8000);
+      }
+    ),
 
     opened(
       more,
@@ -408,6 +565,50 @@ export const terrainScene: Scene = {
       grassDirt,
       "ARTIFACT_UNAVAILABLE",
     ]),
+    state(
+      more,
+      "both-changed",
+      "Both textures changed",
+      <Stale
+        stateId="both-changed"
+        first={staleEntry(changedGrass, {
+          ...changedGrass,
+          name: "Dirt",
+          path: dirt.path,
+        })}
+      />
+    ),
+    state(
+      more,
+      "source-missing",
+      "Texture is not there",
+      <Stale stateId="source-missing" first={staleEntry(missingGrass)} />
+    ),
+    state(
+      more,
+      "rebuild-source-changed",
+      "Texture changed during a rebuild",
+      <Stale
+        stateId="rebuild-source-changed"
+        drawn={12}
+        then={fail("SOURCE_CHANGED")}
+      />,
+      async (root) => {
+        await rebuild(root);
+        await find(root, "h3", "Rebuild stopped", 8000);
+      }
+    ),
+    state(
+      more,
+      "rebuild-after",
+      "Rebuilding, new tiles only",
+      <Stale stateId="rebuild-after" drawn={12} then={pending} />,
+      async (root) => {
+        await rebuild(root);
+        await click(root, "button", "After");
+        await find(root, "strong", "Rebuilding tile 13 of 32");
+      }
+    ),
     state(
       more,
       "saving",

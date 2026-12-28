@@ -1,5 +1,10 @@
-import type { TerrainOrigin, TerrainSource } from "@gameartcraft/contracts";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { TerrainOrigin } from "@gameartcraft/contracts";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -11,7 +16,6 @@ import { PictureView } from "../components/tile-art";
 import { ApproveTileset } from "../forms/approve-tileset";
 import { inspectTerrainOptions, tilesetErrorMessage } from "../tileset-data";
 import type { SeenTerrain } from "../tileset-data";
-import type { Picture } from "../tileset-models";
 import { breaksText, counted, sizeText } from "../tileset-text";
 import type {
   TilesetEditing,
@@ -19,6 +23,12 @@ import type {
 } from "../tilesets-workspace";
 import { useTilesetSteps } from "../use-tileset-steps";
 import { JoinBoard } from "./join-board";
+import { RebuildingTerrain } from "./rebuilding-terrain";
+import type { StartedRebuild, StoppedRebuild } from "./rebuilding-terrain";
+import { RebuiltTerrain } from "./rebuilt-terrain";
+import { SourceRows } from "./source-rows";
+import { sourceNote } from "./source-text";
+import { StaleTerrain } from "./stale-terrain";
 import { TerrainFrame, TerrainLineage } from "./terrain-frame";
 import type { TerrainStatus, TerrainTone } from "./terrain-frame";
 import {
@@ -27,22 +37,22 @@ import {
   TerrainDock,
   TerrainGround,
 } from "./terrain-ground";
-import type { GroundMark } from "./terrain-ground";
 import { groundSize } from "./terrain-layout";
 import { isOutOfDate, sourcesNow, textureFile } from "./terrain-models";
 import type { TerrainEntry } from "./terrain-models";
 import {
   ResetSeed,
   SampleLayout,
-  SourceRow,
   TerrainFacts,
   TerrainPanel,
   TerrainSection,
 } from "./terrain-parts";
 import type { TerrainFact } from "./terrain-parts";
 import { usualScale } from "./terrain-zoom";
-import { useTerrainReview } from "./use-terrain-review";
+import { useSourcePictures } from "./use-source-pictures";
+import { groundMarks, useTerrainReview } from "./use-terrain-review";
 import type { TerrainReview } from "./use-terrain-review";
+import { tileTotal } from "./use-tile-run";
 
 export interface OpenedTerrainProps {
   orpc: TilesetsWorkspaceProps["orpc"];
@@ -64,7 +74,6 @@ const views = [
   ["island", "Island"],
   ["joins", "All joins"],
 ] as const;
-const tileTotal = 32;
 
 type Shown = NonNullable<TerrainEntry["head"]> & { approved: false };
 interface Approved {
@@ -90,57 +99,6 @@ function shownResult({
       approved: true,
     }
   );
-}
-
-type SourcePictures = Record<"upper" | "lower", Picture | undefined>;
-
-/** The two textures as this atlas holds them. */
-function useSourcePictures(
-  { orpc, projectId, active }: OpenedTerrainProps,
-  resultId: string
-): SourcePictures {
-  const options = (source: "upper" | "lower") => ({
-    ...orpc.tilesets.terrainSource.queryOptions({
-      input: { projectId, resultId, source, version: "inAtlas" },
-    }),
-    enabled: active,
-    retry: false,
-    networkMode: "always" as const,
-    staleTime: Number.POSITIVE_INFINITY,
-    placeholderData: keepPreviousData,
-  });
-  const upper = useQuery(options("upper")).data;
-  const lower = useQuery(options("lower")).data;
-  const picture = (data: typeof upper): Picture | undefined =>
-    data && { src: data.image, width: data.width, height: data.height };
-  return { upper: picture(upper), lower: picture(lower) };
-}
-
-const unusable = {
-  missing: "not there",
-  unreadable: "can't be read",
-  size: "another tile size",
-  seams: "no longer repeats",
-} as const;
-
-function sourceFacts({ now }: TerrainSource, file: string): TerrainFact[] {
-  const inAtlas: TerrainFact = {
-    label: "This atlas uses",
-    value: now.state === "same" ? file : `older ${file}`,
-  };
-  const onDisk: TerrainFact = {
-    label: "File on disk now",
-    value: "the same",
-    tone: "success",
-  };
-  if (now.state === "changed") {
-    onDisk.value = "changed";
-    onDisk.tone = "warning";
-  } else if (now.state === "unusable") {
-    onDisk.value = unusable[now.reason];
-    onDisk.tone = "danger";
-  }
-  return [inAtlas, onDisk];
 }
 
 type Steps = ReturnType<typeof useTilesetSteps>;
@@ -227,12 +185,9 @@ function atlasState(
   if (brokenTiles > 0) {
     return { badge: breaksText(brokenTiles, "tile"), tone: "danger" };
   }
-  if (!shown.approved) {
-    return { badge: "Needs your look", tone: "review" };
-  }
-  return isOutOfDate(shown.terrain)
-    ? { badge: "Out of date", tone: "warning" }
-    : { badge: "Up to date", tone: "success" };
+  return shown.approved
+    ? { badge: "Up to date", tone: "success" }
+    : { badge: "Needs your look", tone: "review" };
 }
 
 const placeText = (place: number, count: number) =>
@@ -292,38 +247,13 @@ function reviewStatus(
     };
   }
   if (shown.approved) {
-    return isOutOfDate(shown.terrain)
-      ? {
-          tone: "warning",
-          title: "A texture changed after this atlas was made",
-          detail: `R${shown.number} is still approved`,
-        }
-      : {
-          tone: "success",
-          title: "Every join matches",
-          detail: `R${shown.number} is approved`,
-        };
+    return {
+      tone: "success",
+      title: "Every join matches",
+      detail: `R${shown.number} is approved`,
+    };
   }
   return { tone, title, detail: "repetition is yours to judge" };
-}
-
-/** Which places the ground marks. */
-function groundMarks({ broken, ground }: TerrainReview): GroundMark[] {
-  const marks: GroundMark[] = broken.map(({ column, row, edge }) => ({
-    column,
-    row,
-    side: edge.side,
-  }));
-  if (ground.edge === undefined) {
-    marks.push(
-      ...ground.spots.map(({ column, row }) => ({
-        column,
-        row,
-        ...(ground.matched && { tone: "success" as const }),
-      }))
-    );
-  }
-  return marks;
 }
 
 const groundNames = { path: "Path", island: "Island" };
@@ -614,44 +544,10 @@ const boardSize = (cell: number) => ({
   height: 0,
 });
 
-function SourceRows({
-  terrain,
-  pictures,
-  size,
-}: {
-  terrain: TerrainOrigin;
-  pictures: SourcePictures;
-  size: string;
-}) {
-  return (
-    <TerrainSection overline="Sources">
-      {(["upper", "lower"] as const).map((which) => {
-        const source = terrain[which];
-        const file = textureFile(source.name);
-        return (
-          <SourceRow
-            key={`${which}-${source.now.state}`}
-            name={source.name}
-            note={`${file} · ${source.now.state === "changed" ? "changed" : size}`}
-            path={source.path}
-            picture={pictures[which]}
-            facts={sourceFacts(source, file)}
-            startsOpen={source.now.state !== "same"}
-          />
-        );
-      })}
-    </TerrainSection>
-  );
-}
-
-function resultNote({ approved, terrain }: Shown | Approved) {
-  if (!approved) {
-    return `${tileTotal} tiles, not approved yet`;
-  }
-  return isOutOfDate(terrain)
-    ? "Approved atlas, out of date"
-    : "Approved atlas, up to date";
-}
+const resultNote = ({ approved }: Shown | Approved) =>
+  approved
+    ? "Approved atlas, up to date"
+    : `${tileTotal} tiles, not approved yet`;
 
 function HeaderAction({
   shown,
@@ -708,7 +604,10 @@ function ReadTerrain({
   const steps = useTilesetSteps(orpc, projectId);
   const actions = useActions(props, steps, shown, seen, busy);
   const review = useTerrainReview(seen);
-  const pictures = useSourcePictures(props, shown.resultId);
+  const pictures = useSourcePictures({
+    ...props,
+    resultId: shown.resultId,
+  });
   const { data: project } = useQuery(orpc.projects.current.queryOptions());
   const [scale, setScale] = useState(usualScale(tileSize));
   const [onlyBroken, setOnlyBroken] = useState(false);
@@ -845,7 +744,7 @@ function ReadTerrain({
                   <SourceRows
                     terrain={shown.terrain}
                     pictures={pictures}
-                    size={sizeText(atlas.tile)}
+                    note={(source) => sourceNote(source, sizeText(atlas.tile))}
                   />
                 }
                 state={state}
@@ -911,25 +810,46 @@ function ReadTerrain({
   );
 }
 
-/** A saved terrain at full width: its ground, joins, sources and checks. */
-export function OpenedTerrain(props: OpenedTerrainProps) {
-  const { orpc, projectId, entry, active, onClose } = props;
-  const shown = shownResult(entry);
-  const read = useQuery({
-    ...inspectTerrainOptions(orpc.tilesets, projectId, shown?.resultId ?? ""),
-    enabled: active && shown !== undefined,
-    placeholderData: keepPreviousData,
-  });
-  if (shown !== undefined && read.data !== undefined) {
-    return (
-      <ReadTerrain
-        {...props}
-        shown={shown}
-        seen={read.data}
-        busy={read.isPlaceholderData}
-      />
-    );
+const breaksNowhere = ({ detail: { joins } }: SeenTerrain) =>
+  joins.sideBySide.breaks.length + joins.stacked.breaks.length === 0;
+
+/** The rebuild the user started here, until its atlas can be shown. */
+function useRebuild({ orpc, projectId }: OpenedTerrainProps, arrived: boolean) {
+  const queries = useQueryClient();
+  const [started, setStarted] = useState<StartedRebuild>();
+  const [stopped, setStopped] = useState<StoppedRebuild>();
+  if (started !== undefined && arrived) {
+    setStarted(undefined);
   }
+  return {
+    started: arrived ? undefined : started,
+    stopped,
+    handleStart: (next: StartedRebuild) => {
+      setStopped(undefined);
+      setStarted(next);
+    },
+    handleStop: () => {
+      setStarted(undefined);
+    },
+    handleFailure: (why: StoppedRebuild) => {
+      setStarted(undefined);
+      setStopped(why);
+      // The sources may be other files now.
+      void queries.invalidateQueries({
+        queryKey: orpc.tilesets.list.queryKey({ input: { projectId } }),
+      });
+    },
+  };
+}
+
+type Read = UseQueryResult<SeenTerrain>;
+
+/** An atlas that is still being read, or can't be. */
+function UnreadTerrain({
+  entry,
+  read,
+  onClose,
+}: Pick<OpenedTerrainProps, "entry" | "onClose"> & { read: Read }) {
   const reason = read.isError
     ? tilesetErrorMessage(
         read.error,
@@ -940,7 +860,7 @@ export function OpenedTerrain(props: OpenedTerrainProps) {
     <TerrainFrame
       title={entry.name}
       note={
-        shown?.approved === true
+        entry.head === undefined
           ? "Approved atlas"
           : "32 tiles, not approved yet"
       }
@@ -979,5 +899,91 @@ export function OpenedTerrain(props: OpenedTerrainProps) {
         )}
       </div>
     </TerrainFrame>
+  );
+}
+
+/** The screen for an approved atlas that is out of date, being rebuilt or
+ * rebuilt. Nothing for every other terrain. */
+function useReplacement(props: OpenedTerrainProps, read: Read) {
+  const { orpc, projectId, entry, active } = props;
+  const { head, revision } = entry;
+  const stale =
+    head === undefined &&
+    revision !== undefined &&
+    isOutOfDate(revision.terrain);
+  const isRebuilt = head?.madeBy === "rebuild" && revision !== undefined;
+  const arrived =
+    head !== undefined && !read.isPlaceholderData && !read.isPending;
+  const { started, stopped, handleStart, handleStop, handleFailure } =
+    useRebuild(props, arrived);
+  const approved = useQuery({
+    ...inspectTerrainOptions(
+      orpc.tilesets,
+      projectId,
+      revision?.result.resultId ?? ""
+    ),
+    enabled: active && (stale || isRebuilt),
+  });
+  if (started !== undefined && approved.data !== undefined) {
+    return (
+      <RebuildingTerrain
+        {...props}
+        seen={approved.data}
+        rebuild={started}
+        onStop={handleStop}
+        onStopped={handleFailure}
+      />
+    );
+  }
+  if (stale) {
+    return approved.data === undefined ? (
+      <UnreadTerrain {...props} read={approved} />
+    ) : (
+      <StaleTerrain
+        key={stopped === undefined ? "stale" : "stopped"}
+        {...props}
+        revision={revision}
+        seen={approved.data}
+        stopped={stopped}
+        onRebuild={handleStart}
+      />
+    );
+  }
+  // Broken joins need the tools of the usual review.
+  return isRebuilt && read.data !== undefined && breaksNowhere(read.data) ? (
+    <RebuiltTerrain
+      {...props}
+      head={head}
+      revision={revision}
+      seen={read.data}
+      before={approved.data}
+      beforeFailed={approved.isError}
+      busy={read.isPlaceholderData}
+    />
+  ) : undefined;
+}
+
+/** A saved terrain at full width: its ground, joins, sources and checks. */
+export function OpenedTerrain(props: OpenedTerrainProps) {
+  const { orpc, projectId, entry, active } = props;
+  const shown = shownResult(entry);
+  const read = useQuery({
+    ...inspectTerrainOptions(orpc.tilesets, projectId, shown?.resultId ?? ""),
+    enabled: active && shown !== undefined,
+    placeholderData: keepPreviousData,
+  });
+  const replacement = useReplacement(props, read);
+  if (replacement !== undefined) {
+    return replacement;
+  }
+  return shown === undefined || read.data === undefined ? (
+    <UnreadTerrain {...props} read={read} />
+  ) : (
+    <ReadTerrain
+      {...props}
+      shown={shown}
+      seen={read.data}
+      busy={read.isPlaceholderData}
+    />
   );
 }

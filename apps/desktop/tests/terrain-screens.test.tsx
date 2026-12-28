@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { ORPCError } from "@orpc/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import {
   cleanup,
   configure,
@@ -16,6 +20,7 @@ import { BuildingTerrain } from "../src/renderer/features/tilesets/ui/terrain/bu
 import { OpenedTerrain } from "../src/renderer/features/tilesets/ui/terrain/opened-terrain";
 import type { OpenedTerrainProps } from "../src/renderer/features/tilesets/ui/terrain/opened-terrain";
 import type { TerrainEntry } from "../src/renderer/features/tilesets/ui/terrain/terrain-models";
+import { tilesetListOptions } from "../src/renderer/features/tilesets/ui/tileset-data";
 import {
   approvedAtlas,
   changedNow,
@@ -72,7 +77,18 @@ function build(core: Core) {
 const drawn = ({ calls }: Core) =>
   calls.drawTerrain.mock.calls.flatMap(([{ tiles }]) => tiles);
 
-function open(core: Core, first: TerrainEntry) {
+/** The workspace keeps the saved list; `listed` reads it here. */
+function List({ core }: { core: Core }) {
+  useQuery(tilesetListOptions(core.orpc.tilesets, projectId));
+  return null;
+}
+
+function open(
+  core: Core,
+  first: TerrainEntry,
+  others: TerrainEntry[] = [],
+  listed = false
+) {
   const queries = new QueryClient();
   const calls = {
     changeSetAside: vi.fn<OpenedTerrainProps["changeSetAside"]>(),
@@ -85,10 +101,11 @@ function open(core: Core, first: TerrainEntry) {
         orpc={core.orpc}
         projectId={projectId}
         entry={entry}
-        terrains={[entry]}
+        terrains={[entry, ...others]}
         active
         {...calls}
       />
+      {listed && <List core={core} />}
     </QueryClientProvider>
   );
   const { rerender } = render(view(first));
@@ -432,5 +449,220 @@ describe("an opened terrain", () => {
     expect(alert.textContent).toMatch("can't be read");
     await user.click(await button("Try again"));
     await seen("Every join matches");
+  });
+});
+
+const stoneSnow = {
+  ...approvedAtlas(),
+  id: uuid("7e45"),
+  name: "Stone Snow",
+};
+const atlasGround = () =>
+  screen.queryByRole("region", { name: "In atlas, sample ground" });
+/** The tiles of one of two grounds, from the top left. */
+const groundOf = (name: string) =>
+  within(screen.getByRole("region", { name: `${name}, sample ground` }))
+    .getAllByTitle(/^Tile/u)
+    .map(({ title }) => title)
+    .join(" ");
+
+describe("a terrain whose texture changed", () => {
+  afterEach(cleanup);
+  const stale = approvedAtlas(changedNow);
+  const rebuilt = {
+    ...stale,
+    head: newAtlas("c2", {
+      madeBy: "rebuild",
+      inputResultId: uuid("c9"),
+      terrain: {
+        ...origin(),
+        upper: { ...origin().upper, sha256: changedNow.sha256 },
+      },
+    }).head,
+  };
+
+  it("starts nothing by itself and says which texture changed", async () => {
+    const core = terrainCore();
+    open(core, stale, [stoneSnow]);
+    await seen("Grass changed after this atlas was made");
+    await seen("Approved atlas, out of date");
+    await seen(/File on disk nowsaved /u);
+    await seen("dirt.png · unchanged");
+    const others = await screen.findByRole("region", { name: "Other terrain" });
+    expect(others.textContent).toMatch(/Stone Snow.*Up to date/u);
+    expect(core.calls.drawTerrain).not.toHaveBeenCalled();
+    expect(core.calls.derive).not.toHaveBeenCalled();
+  });
+
+  it("shows the atlas, the file as it is now, or both", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    open(core, stale);
+    await seen("made with the older grass.png");
+    await seen("grass.png, not in the atlas yet");
+    expect(
+      core.calls.terrainSource.mock.calls.map(([input]) => input)
+    ).toContainEqual({
+      projectId,
+      resultId: uuid("c9"),
+      source: "upper",
+      version: "now",
+    });
+    await user.click(await button("File now"));
+    expect(atlasGround()).toBeNull();
+    await user.click(await button("In atlas"));
+    expect(atlasGround()).not.toBeNull();
+    expect(document.body.textContent).not.toMatch("not in the atlas yet");
+  });
+
+  it("draws the new tiles and saves them in one step", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const { show } = open(core, stale);
+    await user.click(await button("Rebuild atlas"));
+    await waitFor(() => {
+      expect(core.calls.derive).toHaveBeenCalledOnce();
+    });
+    expect(drawn(core)).toStrictEqual(
+      Array.from({ length: 32 }, (_, index) => index + 1)
+    );
+    const sources = {
+      upper: {
+        revision: changedNow.revision,
+        sha256: changedNow.sha256,
+      },
+      lower: { revision: plan.lower.revision, sha256: plan.lower.sha256 },
+    };
+    expect(core.calls.drawTerrain.mock.calls[0]?.[0].sources).toStrictEqual(
+      sources
+    );
+    expect(core.calls.derive.mock.calls[0]?.[0]).toMatchObject({
+      input: { resultId: uuid("c9"), step: { type: "rebuild", sources } },
+    });
+    show(rebuilt);
+    await seen("Rebuilt. Look before you approve");
+    expect(core.calls.derive).toHaveBeenCalledOnce();
+  });
+
+  it("stops without saving and keeps the approved atlas", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const draw = core.calls.drawTerrain.getMockImplementation();
+    core.calls.drawTerrain.mockImplementation(async (input) =>
+      input.tiles[0] === 13
+        ? await Promise.withResolvers<never>().promise
+        : await (draw?.(input) ?? Promise.reject(new Error("no picture")))
+    );
+    open(core, stale);
+    await user.click(await button("Rebuild atlas"));
+    await seen("Rebuilding tile 13 of 32");
+    await seen("New tiles12 of 32");
+    await user.click(await button("Stop"));
+    await expect(button("Rebuild atlas")).resolves.toBeTruthy();
+    expect(core.calls.derive).not.toHaveBeenCalled();
+  });
+
+  it("says how much space is missing and tries again with the same files", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    core.calls.derive.mockRejectedValueOnce(
+      new ORPCError("STORAGE_FULL", {
+        data: { neededBytes: 1_900_000, freeBytes: 400_000 },
+      })
+    );
+    open(core, stale);
+    await user.click(await button("Rebuild atlas"));
+    await seen("The new atlas couldn't be saved");
+    await seen("Needed2 MB");
+    await seen("Free0 MB");
+    await seen("Approved atlasunchanged");
+    await user.click(await button("Try again"));
+    await waitFor(() => {
+      expect(core.calls.derive).toHaveBeenCalledTimes(2);
+    });
+    const [first, second] = core.calls.derive.mock.calls;
+    expect(second?.[0]).toStrictEqual(first?.[0]);
+  });
+
+  it("reads the list again when a texture changed during the rebuild", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    core.calls.drawTerrain.mockRejectedValueOnce(
+      new ORPCError("SOURCE_CHANGED")
+    );
+    const { show } = open(core, stale, [], true);
+    await user.click(await button("Rebuild atlas"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch("A source texture changed");
+    await waitFor(() => {
+      expect(core.calls.list).toHaveBeenCalledTimes(2);
+    });
+    const newest = { ...changedNow, sha256: "f".repeat(64) };
+    show(approvedAtlas(newest));
+    await user.click(await button("Try again"));
+    await waitFor(() => {
+      expect(
+        core.calls.drawTerrain.mock.lastCall?.[0].sources.upper.sha256
+      ).toBe(newest.sha256);
+    });
+  });
+
+  it.each([
+    ["missing", "grass.png is not in the project folder"],
+    ["unreadable", "grass.png can't be read as a picture"],
+    ["size", "grass.png has another tile size now"],
+    ["seams", "grass.png no longer repeats on every side"],
+  ] as const)(
+    "blocks the rebuild when a texture is %s",
+    async (reason, text) => {
+      const core = terrainCore();
+      core.calls.terrainSource.mockImplementation(async ({ version }) =>
+        version === "now"
+          ? await Promise.reject(new ORPCError("SOURCE_UNAVAILABLE"))
+          : await Promise.withResolvers<never>().promise
+      );
+      open(core, approvedAtlas({ state: "unusable", reason }));
+      expect(isOff(await button("Rebuild atlas"))).toBeTruthy();
+      await seen("Grass can't be used now");
+      await seen(text);
+      await seen("grass.png can't be shown.");
+    }
+  );
+
+  it("compares the new atlas with the approved one on the same ground", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    open(core, rebuilt);
+    await seen("512 of 512");
+    await screen.findByRole("region", { name: "Before, sample ground" });
+    const first = groundOf("After");
+    expect(groundOf("Before")).toBe(first);
+    await user.click(await button("Shuffle"));
+    await waitFor(() => {
+      expect(groundOf("After")).not.toBe(first);
+    });
+    expect(groundOf("Before")).toBe(groundOf("After"));
+    await user.click(await button("Approve atlas"));
+    await waitFor(() => {
+      expect(core.calls.approve.mock.calls[0]?.[0]).toMatchObject({
+        input: { resultId: uuid("c2"), acceptFaults: false },
+      });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("sets the new atlas aside", async () => {
+    const user = userEvent.setup();
+    const { changeSetAside, show } = open(terrainCore(), rebuilt);
+    await user.click(await button("Discard new atlas"));
+    expect(changeSetAside).toHaveBeenCalledWith([uuid("c2")], true);
+    show(stale);
+    await expect(button("Rebuild atlas")).resolves.toBeTruthy();
+  });
+
+  it("opens the usual review when a rebuilt atlas has a break", async () => {
+    open(terrainCore({ c2: { joins: oneBreak } }), rebuilt);
+    await expect(button("Approve with 1 break")).resolves.toBeTruthy();
+    await expect(button("Match this edge")).resolves.toBeTruthy();
   });
 });

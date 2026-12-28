@@ -4,7 +4,7 @@ import {
   CollapsibleTrigger,
 } from "@gameartcraft/ui/components/collapsible";
 import { useId, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { TilesetsButton } from "../components/controls";
 import { PictureView } from "../components/tile-art";
@@ -200,7 +200,7 @@ function SeedField({
 }
 
 /** Picks the sample ground by its number. */
-export function SampleLayout({
+export function SeedRow({
   seed,
   onSeed,
 }: {
@@ -208,18 +208,24 @@ export function SampleLayout({
   onSeed: (seed: number) => void;
 }) {
   return (
+    <div className="terrain-row">
+      <SeedField key={seed} seed={seed} onSeed={onSeed} />
+      <TilesetsButton
+        size="small"
+        onClick={() => {
+          onSeed(anotherSeed(seed));
+        }}
+      >
+        Shuffle
+      </TilesetsButton>
+    </div>
+  );
+}
+
+export function SampleLayout(props: ComponentProps<typeof SeedRow>) {
+  return (
     <TerrainSection overline="Sample layout" note="Same number, same ground">
-      <div className="terrain-row">
-        <SeedField key={seed} seed={seed} onSeed={onSeed} />
-        <TilesetsButton
-          size="small"
-          onClick={() => {
-            onSeed(anotherSeed(seed));
-          }}
-        >
-          Shuffle
-        </TilesetsButton>
-      </div>
+      <SeedRow {...props} />
     </TerrainSection>
   );
 }

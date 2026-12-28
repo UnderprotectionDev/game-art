@@ -53,6 +53,10 @@ const scenes = {
     a2B3: "all-joins",
     a2N4: "edge-matched",
     a2B4: "ready",
+    a1EF: "out-of-date",
+    a2B5: "rebuilding",
+    a2B6: "rebuild-failed",
+    a1EG: "rebuilt",
   },
 };
 const screens = Object.entries(scenes)

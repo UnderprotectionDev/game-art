@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 
 import type { SeenTerrain } from "../tileset-data";
 import type { TileLayout } from "../tileset-models";
+import type { GroundMark } from "./terrain-ground";
 import {
   brokenEdges,
   brokenSpots,
@@ -218,3 +219,22 @@ export function useTerrainReview(seen: SeenTerrain) {
   };
 }
 export type TerrainReview = ReturnType<typeof useTerrainReview>;
+
+/** Which places the ground marks. */
+export function groundMarks({ broken, ground }: TerrainReview): GroundMark[] {
+  const marks: GroundMark[] = broken.map(({ column, row, edge }) => ({
+    column,
+    row,
+    side: edge.side,
+  }));
+  if (ground.edge === undefined) {
+    marks.push(
+      ...ground.spots.map(({ column, row }) => ({
+        column,
+        row,
+        ...(ground.matched && { tone: "success" as const }),
+      }))
+    );
+  }
+  return marks;
+}

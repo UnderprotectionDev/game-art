@@ -1,11 +1,5 @@
-import type { TerrainPicture } from "@gameartcraft/contracts";
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { TilesetsButton } from "../components/controls";
@@ -15,7 +9,7 @@ import { placesOf } from "../tile-layout";
 import type { Picture } from "../tileset-models";
 import { sizeText } from "../tileset-text";
 import type { TilesetsWorkspaceProps } from "../tilesets-workspace";
-import { spaceText, terrainFault } from "./terrain-faults";
+import { storageFacts, terrainFault } from "./terrain-faults";
 import type { TerrainFault } from "./terrain-faults";
 import { TerrainFrame, TerrainLineage } from "./terrain-frame";
 import type { TerrainStatus } from "./terrain-frame";
@@ -30,8 +24,9 @@ import {
   TerrainPanel,
   TerrainSection,
 } from "./terrain-parts";
-import type { TerrainFact } from "./terrain-parts";
 import { usualScale } from "./terrain-zoom";
+import { TileGrid } from "./tile-grid";
+import { pictureOf, tileTotal, useTileRun } from "./use-tile-run";
 
 export interface BuildingTerrainProps {
   orpc: TilesetsWorkspaceProps["orpc"];
@@ -43,17 +38,10 @@ export interface BuildingTerrainProps {
   onBuilt: (terrainId: string) => void;
 }
 
-const total = 32;
-const everyTile = Array.from({ length: total }, (_, index) => index + 1);
+const total = tileTotal;
 /** Every corner of this tile is covered, so it is the upper texture. Tile 1
  * is the lower one. */
 const upperTile = 16;
-
-const pictureOf = ({ image, width, height }: TerrainPicture): Picture => ({
-  src: image,
-  width,
-  height,
-});
 
 const sourceOf = ({ revision, sha256 }: TerrainTexture) => ({
   revision,
@@ -64,81 +52,24 @@ const sourcesOf = ({ upper, lower }: TerrainPlan) => ({
   lower: sourceOf(lower),
 });
 
-/** Draws one tile after the other and then saves them all in one step. The
- * tiles stay when a step fails, so trying again goes on where it stopped. */
 function useTerrainBuild({
   orpc,
   projectId,
   plan,
   onBuilt,
 }: BuildingTerrainProps) {
-  const queries = useQueryClient();
   const sources = useMemo(() => sourcesOf(plan), [plan]);
-  const draw = useInfiniteQuery({
-    ...orpc.tilesets.drawTerrain.infiniteOptions({
-      input: (tile: number) => ({ projectId, sources, tiles: [tile] }),
-      initialPageParam: 1,
-      getNextPageParam: (_last, pages) =>
-        pages.length < total ? pages.length + 1 : undefined,
-    }),
-    retry: false,
-    networkMode: "always",
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-  });
-  const save = useMutation({
-    networkMode: "always",
-    mutationFn: async () =>
+  const { error, ...run } = useTileRun({
+    orpc,
+    projectId,
+    sources,
+    save: async () =>
       await orpc.tilesets.buildTerrain.call({
         input: { projectId, name: plan.name, sources },
       }),
-    onSuccess: async () => {
-      await queries.invalidateQueries({
-        queryKey: orpc.tilesets.list.queryKey({ input: { projectId } }),
-      });
-    },
+    onSaved: onBuilt,
   });
-  const tiles = (draw.data?.pages ?? []).map(pictureOf);
-
-  const { fetchNextPage, isFetching, isError } = draw;
-  const done = tiles.length;
-  const drawn = done === total;
-  const { isIdle, mutate } = save;
-  const finish = () => {
-    mutate(undefined, {
-      onSuccess: ({ resultId }) => {
-        onBuilt(resultId);
-      },
-    });
-  };
-  useEffect(() => {
-    // A fast answer can come without a render in between, so the count of the
-    // tiles starts the next one, not the end of a fetch.
-    if (done > 0 && done < total && !isFetching && !isError) {
-      void fetchNextPage();
-    }
-  }, [fetchNextPage, done, isFetching, isError]);
-  const saveDrawn = useEffectEvent(finish);
-  useEffect(() => {
-    if (drawn && isIdle) {
-      saveDrawn();
-    }
-  }, [drawn, isIdle]);
-  const error = save.isPending ? null : (save.error ?? draw.error);
-  return {
-    tiles,
-    saving: drawn && error === null,
-    fault: error === null || isFetching ? undefined : terrainFault(error),
-    retry: () => {
-      if (drawn) {
-        finish();
-      } else if (done === 0) {
-        void draw.refetch();
-      } else {
-        void fetchNextPage();
-      }
-    },
-  };
+  return { ...run, fault: error === null ? undefined : terrainFault(error) };
 }
 
 /** The upper texture, before its own tile is drawn. */
@@ -165,50 +96,6 @@ const views = [
 const gridScale = 1.625;
 const gridGap = 12;
 const columns = 8;
-
-function TileGrid({
-  tiles,
-  cell,
-  busy,
-}: {
-  tiles: readonly Picture[];
-  cell: number;
-  busy: boolean;
-}) {
-  const style: StyleVars = { "--tile": `${cell}px` };
-  return (
-    <div className="terrain-grid-scroll">
-      <div
-        className="terrain-grid"
-        style={style}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- The tiles themselves show the progress.
-        role="progressbar"
-        aria-label="Tiles done"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={tiles.length}
-        aria-valuetext={`${tiles.length} of ${total}`}
-      >
-        {everyTile.map((tile, index) => {
-          const picture = tiles[index];
-          return picture === undefined ? (
-            <span
-              key={tile}
-              data-next={(busy && index === tiles.length) || undefined}
-            />
-          ) : (
-            <PictureView
-              key={tile}
-              picture={{ ...picture, scale: cell / picture.width }}
-              width={cell}
-              height={cell}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 function BuiltGround({
   shape,
@@ -281,25 +168,6 @@ function buildStatus(
         detail: "No request is sent",
         quiet: true,
       };
-}
-
-function storageFacts({ storage }: TerrainFault): TerrainFact[] {
-  if (storage === undefined) {
-    return [];
-  }
-  const { neededBytes, freeBytes } = storage;
-  return [
-    { label: "Needed", value: spaceText(neededBytes, "ceil") },
-    ...(freeBytes === undefined
-      ? []
-      : [
-          {
-            label: "Free",
-            value: spaceText(freeBytes, "floor"),
-            tone: "warning" as const,
-          },
-        ]),
-  ];
 }
 
 /** Draws the 32 tiles one by one, then saves the atlas. */
@@ -440,7 +308,13 @@ export function BuildingTerrain(props: BuildingTerrainProps) {
       }
     >
       {view === "tiles" ? (
-        <TileGrid tiles={tiles} cell={gridCell} busy={fault === undefined} />
+        <TileGrid
+          tiles={tiles}
+          cell={gridCell}
+          columns={columns}
+          gap={gridGap}
+          busy={fault === undefined}
+        />
       ) : (
         <BuiltGround key={view} shape={view} tiles={tiles} cell={cell} />
       )}

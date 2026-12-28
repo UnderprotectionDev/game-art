@@ -1,4 +1,8 @@
+import { useState } from "react";
+
 import { wholeWidth } from "../tile-layout";
+import type { TerrainZoom } from "./terrain-frame";
+import { groundSize } from "./terrain-layout";
 
 /** The width a tile has at first, or the closest one without half pixels. */
 const usualCell = 64;
@@ -38,3 +42,23 @@ export function fittingScale(
 }
 
 export const scaleText = (scale: number) => `${Number(scale.toFixed(2))}×`;
+
+/** The zoom of a stage that shows sample grounds. */
+export function useGroundZoom(tileSize: number): {
+  cell: number;
+  zoom: TerrainZoom;
+} {
+  const [scale, setScale] = useState(usualScale(tileSize));
+  return {
+    cell: tileSize * scale,
+    zoom: {
+      tileSize,
+      scale,
+      onScale: setScale,
+      sizeAt: (cell) => ({
+        width: groundSize.columns * cell,
+        height: groundSize.rows * cell,
+      }),
+    },
+  };
+}

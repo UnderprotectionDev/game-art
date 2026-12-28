@@ -74,6 +74,9 @@ export function splitTilesets(saved: readonly Tileset[]) {
   };
 }
 
+export type ApprovedTerrain = NonNullable<TerrainEntry["revision"]>;
+export type NewTerrainAtlas = NonNullable<TerrainEntry["head"]>;
+
 /** The approved atlas still holds a texture that has changed since. */
 export function isOutOfDate({ upper, lower }: TerrainOrigin) {
   return upper.now.state !== "same" || lower.now.state !== "same";

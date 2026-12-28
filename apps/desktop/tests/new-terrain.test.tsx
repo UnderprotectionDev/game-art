@@ -53,11 +53,14 @@ vi.mock(
 vi.mock(
   import("../src/renderer/features/tilesets/ui/terrain/opened-terrain"),
   () => ({
-    OpenedTerrain: ({ entry, onClose }: OpenedTerrainProps) => (
+    OpenedTerrain: ({ entry, onClose, onMakePlatform }: OpenedTerrainProps) => (
       <section aria-label="Opened terrain">
         {entry.name}
         <button type="button" onClick={onClose}>
           Close
+        </button>
+        <button type="button" onClick={onMakePlatform}>
+          Make a Platform
         </button>
       </section>
     ),
@@ -381,6 +384,16 @@ describe("new terrain", () => {
         button(/^Grass Dirt.*Terrain · 32 tiles.*1 to review$/u)
       ).resolves.toBeTruthy();
     });
+  });
+
+  it("opens the form for a platform from a terrain", async () => {
+    const user = userEvent.setup();
+    open(coreWith([savedTerrain("bb01", "Grass Dirt")]), {
+      request: { tilesetId: uuid("bb01"), screen: "review" },
+    });
+    await user.click(await button("Make a Platform"));
+    const platform = await button(/^Platform/u);
+    expect(platform.getAttribute("aria-pressed")).toBe("true");
   });
 
   describe("tileset list", () => {

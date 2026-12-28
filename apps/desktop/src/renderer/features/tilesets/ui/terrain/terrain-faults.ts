@@ -2,6 +2,7 @@ import type { TilesetStorageFull } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 
 import { tilesetErrorCode, tilesetErrorMessage } from "../tileset-data";
+import type { TerrainFact } from "./terrain-parts";
 
 /** Why an atlas could not be made. */
 export interface TerrainFault {
@@ -16,7 +17,7 @@ export interface TerrainFault {
 const mega = 1_000_000;
 /** Needed space is rounded up and free space down, so the two never look
  * enough when they are not. */
-export const spaceText = (bytes: number, round: "ceil" | "floor") =>
+const spaceText = (bytes: number, round: "ceil" | "floor") =>
   `${Math[round](bytes / mega)} MB`;
 
 function storageOf(error: unknown): TilesetStorageFull | undefined {
@@ -46,7 +47,10 @@ const details: Partial<
   WRITE_FAILED: "the project folder can't be written",
 };
 
-export function terrainFault(error: unknown): TerrainFault {
+export function terrainFault(
+  error: unknown,
+  fallback = "The build stopped. The tiles that are done stay here. Try again."
+): TerrainFault {
   const storage = storageOf(error);
   if (storage !== undefined) {
     return {
@@ -59,13 +63,29 @@ export function terrainFault(error: unknown): TerrainFault {
   const code = tilesetErrorCode(error);
   return {
     detail: (code && details[code]) ?? "something went wrong",
-    text: tilesetErrorMessage(
-      error,
-      "The build stopped. The tiles that are done stay here. Try again."
-    ),
+    text: tilesetErrorMessage(error, fallback),
     sources:
       code === "SOURCE_CHANGED" ||
       code === "SOURCE_UNAVAILABLE" ||
       code === "SOURCES_DONT_FIT",
   };
+}
+
+export function storageFacts({ storage }: TerrainFault): TerrainFact[] {
+  if (storage === undefined) {
+    return [];
+  }
+  const { neededBytes, freeBytes } = storage;
+  return [
+    { label: "Needed", value: spaceText(neededBytes, "ceil") },
+    ...(freeBytes === undefined
+      ? []
+      : [
+          {
+            label: "Free",
+            value: spaceText(freeBytes, "floor"),
+            tone: "warning" as const,
+          },
+        ]),
+  ];
 }

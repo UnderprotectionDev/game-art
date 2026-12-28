@@ -268,6 +268,9 @@ function useDraft(
     clear: () => {
       change(withoutSentWords(draft));
     },
+    startPlatform: () => {
+      change({ ...draft, kind: "platform" });
+    },
     savedStyleId:
       saved.loading || saved.failed ? undefined : (saved.profile?.id ?? null),
     requestId: start.variables?.requestId,
@@ -565,6 +568,10 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
           setOpened(undefined);
         }}
         onEdit={setEditing}
+        onMakePlatform={() => {
+          draft.startPlatform();
+          setOpened(undefined);
+        }}
       />
     )
   );

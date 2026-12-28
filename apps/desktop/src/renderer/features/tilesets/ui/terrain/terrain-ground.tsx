@@ -18,7 +18,7 @@ const cutOff = 50 / 64;
 
 /** Moves the ground so that a place is on screen, and keeps the middle in
  * place when the zoom changes. */
-function useGroundScroll(cell: number, spot: Spot | undefined) {
+function useGroundScroll(cell: number, start: number, spot: Spot | undefined) {
   const scroller = useRef<HTMLElement>(null);
   const drawn = useRef<number>(undefined);
   const column = spot?.column;
@@ -33,7 +33,7 @@ function useGroundScroll(cell: number, spot: Spot | undefined) {
       const before = drawn.current;
       drawn.current = cell;
       if (before === undefined) {
-        stage.scrollLeft = cell * cutOff;
+        stage.scrollLeft = cell * start;
       } else if (before !== cell) {
         const grown = cell / before;
         stage.scrollLeft = (stage.scrollLeft + width / 2) * grown - width / 2;
@@ -67,7 +67,7 @@ function useGroundScroll(cell: number, spot: Spot | undefined) {
     return () => {
       hidden?.disconnect();
     };
-  }, [cell, column, row]);
+  }, [cell, start, column, row]);
   return scroller;
 }
 
@@ -76,21 +76,43 @@ const spotStyle = ({ column, row }: Spot): StyleVars => ({
   "--row": row,
 });
 
+export interface StageLabelText {
+  title: string;
+  text: string;
+  tone?: "warning";
+}
+
+/** Says what the stage shows, over its upper left corner. */
+export function StageLabel({ title, text, tone }: StageLabelText) {
+  return (
+    <p className="terrain-label" data-tone={tone}>
+      <strong>{title}</strong>
+      <span>{text}</span>
+    </p>
+  );
+}
+
 /** The scrolling stage around a ground of any kind. */
 export function GroundStage({
   layout,
   cell,
   spot,
   label,
+  name = "Sample ground",
+  start = cutOff,
   children,
 }: {
   layout: TileLayout;
   cell: number;
   spot?: Spot;
-  label?: { title: string; text: string };
+  label?: StageLabelText;
+  /** What a screen reader calls the ground. */
+  name?: string;
+  /** The column at the left edge at first. */
+  start?: number;
   children: ReactNode;
 }) {
-  const scroller = useGroundScroll(cell, spot);
+  const scroller = useGroundScroll(cell, start, spot);
   const { columns, rows } = layoutSize(layout);
   const style: StyleVars = {
     "--cell": `${cell}px`,
@@ -104,18 +126,13 @@ export function GroundStage({
         className="terrain-scroll"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The arrow keys move a ground that is larger than the stage.
         tabIndex={0}
-        aria-label="Sample ground"
+        aria-label={name}
       >
         <div className="terrain-ground" style={style}>
           {children}
         </div>
       </section>
-      {label && (
-        <p className="terrain-label">
-          <strong>{label.title}</strong>
-          <span>{label.text}</span>
-        </p>
-      )}
+      {label && <StageLabel {...label} />}
     </>
   );
 }
@@ -135,6 +152,8 @@ export function TerrainGround({
   marks,
   spot,
   label,
+  name,
+  start,
   onSelect,
 }: {
   atlas: TileAtlas;
@@ -142,11 +161,22 @@ export function TerrainGround({
   cell: number;
   marks: readonly GroundMark[];
   spot?: Spot;
-  label?: { title: string; text: string };
+  label?: StageLabelText;
+  /** What a screen reader calls the ground. */
+  name?: string;
+  /** The column at the left edge at first. */
+  start?: number;
   onSelect: (tile: number, spot: Spot) => void;
 }) {
   return (
-    <GroundStage layout={layout} cell={cell} spot={spot} label={label}>
+    <GroundStage
+      layout={layout}
+      cell={cell}
+      spot={spot}
+      label={label}
+      name={name}
+      start={start}
+    >
       <GroundView atlas={atlas} layout={layout} />
       {placesOf(layout).map(({ tile, column, row }) => (
         <button
@@ -206,7 +236,7 @@ export function TerrainDock({
     <>
       <div className="terrain-dock-title">
         <strong>Tiles</strong>
-        <span>{note}</span>
+        <span title={note}>{note}</span>
       </div>
       <ToggleGroup
         aria-label="Tiles in the atlas"

@@ -148,14 +148,18 @@ export function terrainCore(
     derive: vi.fn<Client["tilesets"]["derive"]>(
       async () => await Promise.resolve(result("c2"))
     ),
+    list: vi.fn<Client["tilesets"]["list"]>(
+      async () => await Promise.resolve([])
+    ),
+    terrainSource: vi.fn<Client["tilesets"]["terrainSource"]>(
+      async () => await Promise.resolve(picture)
+    ),
     approve: vi.fn<Client["tilesets"]["approve"]>(),
     record: vi.fn<Client["library"]["record"]>(),
   };
   const client = {
     tilesets: {
       ...calls,
-      list: async () => await Promise.resolve([]),
-      terrainSource: async () => await Promise.resolve(picture),
     },
     library: { record: calls.record, list: vi.fn<() => void>() },
     projects: { current: async () => await Promise.resolve(project) },

@@ -4,7 +4,6 @@ import { ToCheckTile } from "./delivery-evidence";
 import type { Content, Delivery } from "./delivery-kind";
 import { EvidenceTile, FactRows } from "./delivery-parts";
 import { count } from "./delivery-words";
-import { useTileset } from "./tileset-env";
 import { SampleMap } from "./tileset-views";
 import { terrainsOf, tileSizeText, tilesetOf } from "./tileset-words";
 
@@ -59,7 +58,6 @@ export function TerrainRulesTile({ content }: { content: Content }) {
 }
 
 function BrushTile({ content }: { content: Content }) {
-  const { view, place } = useTileset();
   const { rules } = tilesetOf(content);
   return (
     <EvidenceTile title="Check in Godot" note="we cannot see it">
@@ -68,11 +66,6 @@ function BrushTile({ content }: { content: Content }) {
         {rules.kind === "corners" &&
           ` ${rules.upper.name} on empty cells ends in ${rules.lower.name}. Paint ${rules.lower.name} first, or one cell past the map, to avoid that.`}
       </p>
-      {place.pixelArt && !view.target.nearestFilter && (
-        <p>
-          Set the map’s Texture Filter to Nearest, so its pixels stay sharp.
-        </p>
-      )}
     </EvidenceTile>
   );
 }

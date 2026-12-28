@@ -224,7 +224,9 @@ export function DeliveryHistory({
             <i aria-hidden="true" />
             <b>New</b>
             <span>
-              {named(content)} · {nextFiles}
+              {kind.words(content).history === undefined
+                ? revision(content)
+                : `${named(content)} · ${nextFiles}`}
             </span>
             <span>on deliver</span>
           </li>

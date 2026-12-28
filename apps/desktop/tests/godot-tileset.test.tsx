@@ -179,6 +179,12 @@ describe("Godot tileset delivery", () => {
     expect(handleBack).toHaveBeenCalledOnce();
   });
 
+  it("says how to keep pixel art sharp when the project blurs it", async () => {
+    mount(fakeTilesetGodot({ nearestFilter: false }));
+    await prepared();
+    expect(screen.getByText(/Texture Filter to Nearest/u)).toBeTruthy();
+  });
+
   it("moves over the atlas with the keyboard and says what each corner joins", async () => {
     mount(fakeTilesetGodot());
     const first = await screen.findByRole("button", { name: "Tile 2, 1" });

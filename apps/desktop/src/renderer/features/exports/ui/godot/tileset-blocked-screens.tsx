@@ -329,6 +329,7 @@ const tilesAt = (places: readonly GodotAtlasPlace[]) =>
   places.length === 1
     ? `tile ${placeText(places[0])}`
     : `tiles ${listPlaces(places)}`;
+const upperFirst = (text: string) => text.replace(/^t/u, "T");
 const isAre = (places: readonly unknown[], word: string) =>
   `${places.length === 1 ? "is" : "are"} ${word}`;
 
@@ -360,7 +361,7 @@ function tellProblem(
   }
   const old = tileSizeText(problem.delivered);
   return {
-    summary: "The tile size changed",
+    summary: "the tile size changed",
     wrong: `Tiles are ${tileSizeText(tileSize)} now. ${last} has tiles of ${old}.`,
     risk: "Maps you painted would no longer fit their grid.",
     fix: `Keep tiles of ${old}`,
@@ -391,7 +392,7 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
   const told = problems.map((problem) => tellProblem(problem, tileset, before));
   const empty = placesIn(problems, "empty");
   const gone = placesIn(problems, "gone");
-  const resized = problems.some(({ kind }) => kind === "tileSize");
+  const resized = problems.find((problem) => problem.kind === "tileSize");
   const emptyTiles = empty.map((at) => tileAt(tileset, at));
   const summary = told.map((each) => each.summary);
   const next = revisionName(content);
@@ -409,10 +410,12 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
       old((of) => count(of.tiles, "place")),
       gone.length === 0
         ? "No tile moved"
-        : `${placesText(gone)} ${isAre(gone, "gone")}`,
+        : upperFirst(`${placesText(gone)} ${isAre(gone, "gone")}`),
     ]),
-    checkRow("Tile size", resized, [
-      old((of) => tileSizeText(of.tileSize)),
+    checkRow("Tile size", resized !== undefined, [
+      resized === undefined
+        ? old((of) => tileSizeText(of.tileSize))
+        : tileSizeText(resized.delivered),
       tileSizeText(tileSize),
     ]),
   ];
@@ -426,12 +429,12 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
     caption:
       empty.length === 0
         ? undefined
-        : `${placesText(empty).replace(/^t/u, "T")} ${isAre(empty, "empty")}`,
+        : upperFirst(`${placesText(empty)} ${isAre(empty, "empty")}`),
   };
   return (
     <BlockedFrame
       title="Cannot deliver this atlas"
-      summary={`${summary.join(" · ")} · nothing was written`}
+      summary={`${upperFirst(summary.join(" · "))} · nothing was written`}
       viewer={
         <TilesetViewer
           tileset={tileset}

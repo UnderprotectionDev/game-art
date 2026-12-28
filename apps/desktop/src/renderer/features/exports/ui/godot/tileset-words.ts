@@ -84,9 +84,9 @@ export const pictureSize = ({
 export const casesText = ({ rules }: GodotTilesetContent) =>
   rules.kind === "corners"
     ? `${cornerCases} corner cases`
-    : `${rules.set} side and corner cases`;
+    : `${rules.set} join cases`;
 
-const checks = ({ tileSize, rules }: GodotTilesetContent) =>
+const checks = ({ tileSize }: GodotTilesetContent) =>
   [
     {
       point: "import",
@@ -96,10 +96,7 @@ const checks = ({ tileSize, rules }: GodotTilesetContent) =>
     {
       point: "brush",
       name: "Terrain brush",
-      expected:
-        rules.kind === "corners"
-          ? `${rules.lower.name} and ${rules.upper.name} meet at the right edges`
-          : "Edges and corners in the right places",
+      expected: "Edges and corners fit",
     },
     { point: "joins", name: "Joins", expected: "No line between two tiles" },
     {
@@ -120,7 +117,7 @@ export function tilesetWords(content: Content): ContentWords {
   return {
     picture: `${size} · ${count(tiles, "tile")}`,
     pictureRead: `${size} · same pixels as ${revisionName(tileset)}`,
-    resource: `${count(tiles, "tile")} · ${casesText(tileset)}`,
+    resource: `TileSet · ${count(tiles, "tile")}`,
     resourceNew: `TileSet · ${count(terrainsOf(tileset).length, "terrain")} · ${casesText(tileset)}`,
     resourceRead: `${count(tiles, "tile")} · all pictures found`,
     replaced: "atlas",

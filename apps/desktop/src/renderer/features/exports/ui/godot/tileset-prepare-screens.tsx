@@ -45,6 +45,7 @@ import { addedTiles, casesText, tilesetOf } from "./tileset-words";
 
 export function FirstTilesetDelivery() {
   const { view, name, deliver, kind } = useDelivery();
+  const { place, view: tileset } = useTileset();
   const { content, picture, resource, scenes } = view;
   const words = kind.words(content);
   const sceneRows = useSceneRows((names) => ["Not written", names]);
@@ -92,6 +93,11 @@ export function FirstTilesetDelivery() {
         <>
           <PairWell status="Nothing with these names yet" tone="success" />
           <FromFact content={content} />
+          {place.pixelArt && !tileset.target.nearestFilter && (
+            <RailNote title="Keep the pixels sharp">
+              Set the map’s Texture Filter to Nearest in Godot.
+            </RailNote>
+          )}
         </>
       }
       actions={

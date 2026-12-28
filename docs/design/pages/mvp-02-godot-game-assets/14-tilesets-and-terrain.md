@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Jobs](../mvp-01-single-image-production/05-
 
 **Yüzey sınırı:** 14.1 kendi Tilesets sekmesindedir; üretim formu, aday incelemesi ve onay burada yapılır. Generate formunda ve tek görsel incelemesinde tileset görünmez. Jobs, tileset işini sayar ve listeler; açılınca Tilesets sekmesinde ilgili tileset ve aday seçilir. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
 
-**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır. 14.1’in 12 ekranı Tilesets sekmesinde çizildi; listesi verify becerisinin [parity.ts](../../../../.claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts) dosyasındadır. 14.2 ve 14.3 henüz çizilmedi.
+**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır. 14.1’in 12 ekranı Tilesets sekmesinde çizildi; listesi verify becerisinin [parity.ts](../../../../.claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts) dosyasındadır. 14.2’nin yedi, 14.3’ün dört ekranı da çizili; ikisi spec 28’e aittir ve uygulamada yoktur.
 
 | Ekran | Ne çizilir |
 | --- | --- |

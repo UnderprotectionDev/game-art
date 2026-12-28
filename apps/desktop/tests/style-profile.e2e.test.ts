@@ -85,6 +85,7 @@ test("Alevli with a locked sixteen-color palette and immutable Revision is avail
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect(artDirectionTab).toHaveAttribute("aria-selected", "true");
     await createProfile(page);

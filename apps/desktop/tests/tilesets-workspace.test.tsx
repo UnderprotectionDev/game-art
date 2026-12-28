@@ -187,6 +187,10 @@ describe("tilesets tab", () => {
     expect(
       screen.getByRole("region", { name: "Generation usage limit" })
     ).toBeTruthy();
+    show({ active: false });
+    expect(
+      screen.queryByRole("region", { name: "Generation usage limit" })
+    ).toBeNull();
   });
 
   it("fills every tile this Mac can and shows the new result", async () => {

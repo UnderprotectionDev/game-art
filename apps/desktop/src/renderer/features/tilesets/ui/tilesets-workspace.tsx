@@ -362,17 +362,22 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
   }
   return (
     <div className="tilesets-workspace">
-      <JournalNotice
-        jobs={orpc.jobs}
-        projectId={projectId}
-        status={journal.status}
-      />
-      <UsageLimitNotice
-        jobs={orpc.jobs}
-        projectId={projectId}
-        status={journal.usage}
-        canGenerate={gate.canGenerate}
-      />
+      {/* The other tabs show the same notices, so a hidden tab shows none. */}
+      {active && (
+        <>
+          <JournalNotice
+            jobs={orpc.jobs}
+            projectId={projectId}
+            status={journal.status}
+          />
+          <UsageLimitNotice
+            jobs={orpc.jobs}
+            projectId={projectId}
+            status={journal.usage}
+            canGenerate={gate.canGenerate}
+          />
+        </>
+      )}
       <TilesetsArea
         rail={rail}
         drafting={drafting}

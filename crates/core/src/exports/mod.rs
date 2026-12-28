@@ -134,6 +134,21 @@ pub use godot::{
     GodotDeliveryState, GodotExports, GodotTarget, GodotTargetError, prepare_godot,
 };
 
+mod godot_clip;
+pub use godot_clip::{
+    GodotCheck, GodotCheckResult, GodotCheckResults, GodotClipContent, GodotClipDelivery,
+    GodotClipDeliveryFile, GodotClipDisk, GodotClipEditedTiming, GodotClipError, GodotClipFailure,
+    GodotClipFile, GodotClipFileBefore, GodotClipFileOnDisk, GodotClipFileState, GodotClipFrame,
+    GodotClipInput, GodotClipOpenFile, GodotClipScenes, GodotClipStatus, GodotClipTarget,
+    GodotClipTiming, GodotClipView, GodotDeliveryInput, RecordGodotCheckInput, StartGodotClipInput,
+};
+
+mod godot_inspection;
+pub use godot_inspection::{
+    GodotEntry, GodotEntryKind, GodotFolder, GodotTargetCheck, GodotTargetChecks,
+    GodotTargetInspection, GodotWorkingFiles, InspectGodotTargetInput, SaveGodotTargetInput,
+};
+
 mod history;
 pub use history::{
     ExportHistory, ExportHistoryError, ExportHistoryIssue, ExportHistoryIssueReason,

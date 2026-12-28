@@ -1,4 +1,4 @@
-use super::{ExportDimensions, staging::StagedPng};
+use super::{ExportDimensions, staging::StagedFile};
 use crate::{
     editing::{HdResizeRecipe, inspect_background, verify_membership},
     generation::RevisionReference,
@@ -224,7 +224,7 @@ impl PngExport {
             let trace = store
                 .stage_trace(export_id, parent, &content.image_path)
                 .map_err(receipt_error)?;
-            StagedPng::begin(parent, export_id, trace)?
+            StagedFile::begin(parent, export_id, Some(trace)).map_err(write_error)?
         };
         staging
             .file
@@ -330,7 +330,7 @@ fn receipt_error(error: io::Error) -> PngExportError {
     }
 }
 
-pub(super) fn write_error(error: io::Error) -> PngExportError {
+fn write_error(error: io::Error) -> PngExportError {
     permission_or(error, PngExportError::WriteFailed)
 }
 
@@ -450,7 +450,7 @@ pub(super) fn advance_modified(file: &File, previous: SystemTime) -> io::Result<
     }
 }
 
-fn publish_new(staged: &Path, destination: &Path) -> io::Result<()> {
+pub(super) fn publish_new(staged: &Path, destination: &Path) -> io::Result<()> {
     let Err(error) = fs::hard_link(staged, destination) else {
         return Ok(());
     };
@@ -488,7 +488,10 @@ fn rename_exclusive(staged: &Path, destination: &Path) -> io::Result<()> {
     }
 }
 
-fn check_destination(path: &Path, confirmed_version: Option<&str>) -> Result<(), PngExportError> {
+pub(super) fn check_destination(
+    path: &Path,
+    confirmed_version: Option<&str>,
+) -> Result<(), PngExportError> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_file() => Err(PngExportError::InvalidDestination),
         Ok(metadata)

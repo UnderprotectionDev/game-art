@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [PNG Export](../mvp-01-single-image-producti
 
 **Yüzey sınırı:** 13.1 Project bağlamında hedef kök seçimidir. 13.2–13.5 onaylı Asset/Revision için aynı teslim yüzeyinin format varyantlarıdır (SpriteFrames, aynı yola yeniden teslim, TileSet, Theme/manifest); her format için ayrı teslim uygulaması çizilmez. Kaynak hazırlığı 12, 14 ve 16’da kalır.
 
-**Paper çizim durumu (21 Aralık 2026):** [13 · Godot Delivery](https://app.paper.design/file/01MABXDA2248HNFX5FMD2HSMZW/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (27 Aralık 2026):** [13 · Godot Delivery](https://app.paper.design/file/01MABXDA2248HNFX5FMD2HSMZW/Pa1) üzerinde 13.1 için 6, 13.2 için 5, 13.3 için 6, 13.4 ve 13.5 için 4’er ekran çizildi. İşaretli artboard’lar Paper’da vardır. İşaret, ekranın uygulandığını göstermez.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -18,9 +18,12 @@ Ortak: [DS](../design-system.md) · [PNG Export](../mvp-01-single-image-producti
 
 **Artboard’lar**
 
-- [ ] `13.1 · Godot Target · Choose project root · 1440`
-- [ ] `13.1 · Godot Target · Fixed delivery folder · 1440`
-- [ ] `13.1 · Godot Target · Invalid root or unsupported target · 1440`
+- [x] `13.1 · Godot Target · Choose project root · 1440`
+- [x] `13.1 · Godot Target · Fixed delivery folder · 1440`
+- [x] `13.1 · Godot Target · Invalid root or unsupported target · 1440`
+- [x] `13.1 · Godot Target · Unsupported version · 1440`
+- [x] `13.1 · Godot Target · Folder not writable · 1440`
+- [x] `13.1 · Godot Target · Picker cancelled · 1440`
 
 ### İçerik ve eylemler
 
@@ -30,15 +33,19 @@ Native klasör seçiciyle Godot proje kökünü bir kez seç. Doğrulanan proje,
 
 Hedef seçilmemiş, seçici iptal edilmiş, kullanılabilir hedef, geçersiz/yazılamayan kök veya desteklenmeyen hedef. Engel ve toparlanma eylemi aynı yerde okunur.
 
+**Uygulama (26.01).** Paper’daki `res://art/`, `Warden` ve Godot 4.5 örnek veridir. Uygulama sabit `res://gameartcraft/` klasörünü ve diskten okunan sürümü gösterir. Çizilmemiş durumlar aynı düzenle uygulandı: yakında Godot projesi yok, kayıtlı klasör bulunamıyor, seçilen klasör GameArtCraft projesinin kendisi ya da içi, teslim klasörü kullanılamıyor (dosya, bağlantı veya `.gdignore`), denenmemiş Godot 4 sürümü, seçim kaydedilemedi.
+
 **İlgili ticket** [25.01](../../../specs/mvp-02-godot-game-assets/25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md)
 
 ## 13.2 · SpriteFrames delivery
 
 **Artboard’lar**
 
-- [ ] `13.2 · SpriteFrames · Single walk and atlas · 1440`
-- [ ] `13.2 · SpriteFrames · Eight named walks · 1440`
-- [ ] `13.2 · SpriteFrames · Eight-direction jump with root offset · 1440`
+- [x] `13.2 · SpriteFrames · Single walk and atlas · 1440`
+- [x] `13.2 · SpriteFrames · Writing and checking · 1440`
+- [x] `13.2 · SpriteFrames · Godot check recorded · 1440`
+- [x] `13.2 · SpriteFrames · Eight named walks · 1440`
+- [x] `13.2 · SpriteFrames · Eight-direction jump with root offset · 1440`
 
 ### İçerik ve eylemler
 
@@ -50,16 +57,20 @@ Kaynak klip Revision’ı, PNG/atlas ve SpriteFrames yolları, görünür kare s
 
 Hazırlanmış dosyalar, yazım/doğrulama, gerçek import ve playback sonucu varsa kaydı. Motor kabulü gözlenene kadar çıktı hazırlığı ile import sonucu ayrı görünür.
 
+**Uygulama (26.01).** Tek klip ekranları uygulandı. Sekiz yönlü iki artboard 33.02 kapsamındadır. **Record my check** formu, teslim hazırlanırken görünen ekran ve teslim bilgisinin okunamadığı ekran Paper’da çizili değildir ve aynı bileşenlerle kuruldu. Uygulama gerçek yakınlaştırma yüzdesini gösterir, Paper’daki `1×` örnektir.
+
 **İlgili ticket’lar** [26.01](../../../specs/mvp-02-godot-game-assets/26-godot-clip/tickets/01-godot-4-animation-delivery.md) · [33.02](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/02-deliver-direction-named-clips-in-spriteframes.md)
 
 ## 13.3 · Same-path redelivery & receipt
 
 **Artboard’lar**
 
-- [ ] `13.3 · Redelivery · New revision and unchanged res path · 1440`
-- [ ] `13.3 · Redelivery · Selected direction or UI state · 1440`
-- [ ] `13.3 · Receipt · Written files and previous delivery · 1440`
-- [ ] `13.3 · Receipt · Failed write or validation · 1440`
+- [x] `13.3 · Redelivery · New revision and unchanged res path · 1440`
+- [x] `13.3 · Redelivery · Selected direction or UI state · 1440`
+- [x] `13.3 · Redelivery · Edited outside · Öneri · 1440`
+- [x] `13.3 · Redelivery · Stopped by user · 1440`
+- [x] `13.3 · Receipt · Written files and previous delivery · 1440`
+- [x] `13.3 · Receipt · Failed write or validation · 1440`
 
 ### İçerik ve eylemler
 
@@ -69,14 +80,18 @@ Hazırlanmış dosyalar, yazım/doğrulama, gerçek import ve playback sonucu va
 
 Onaylı yeni sonuç henüz teslim edilmedi, yazım, iptal, hata, başarılı teslim ve geçmiş receipt. Bu yüzey açık teslim işlemlerini izler.
 
+**Uygulama (26.01).** Klip ekranları uygulandı. `New revision and unchanged res path` tek PNG içindir ve 25.02’nin Library akışında kalır. `Selected direction or UI state` ekranının klip düzeni kullanıldı, yön seçimi 33.02’dedir. `Edited outside` Paper’da öneri olarak işaretlidir ve ürün sahibinin onayını bekler ([açık karar](../../../prd/open-decisions.md)). Çizilmemiş durumlar: ilk teslimin makbuzu, durdurulması ve yarım kalması, eksik dosya, süre dışında değiştirilmiş dosya, önceki teslimde korunmuş Godot süreleri, geri dönüşte yerinde bırakılan yabancı dosya.
+
 **İlgili ticket’lar** [25.02](../../../specs/mvp-02-godot-game-assets/25-godot-delivery/tickets/02-redeliver-to-the-same-path.md) · [33.02](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/02-deliver-direction-named-clips-in-spriteframes.md) · [37.01](../../../specs/mvp-02-godot-game-assets/37-asset-manifest/tickets/01-asset-manifest.md) · [38.01](../../../specs/mvp-02-godot-game-assets/38-godot-theme/tickets/01-godot-4-ui-theme-delivery.md)
 
 ## 13.4 · TileSet delivery
 
 **Artboard’lar**
 
-- [ ] `13.4 · TileSet · Terrain rules and atlas paths · 1440`
-- [ ] `13.4 · TileSet · Refreshed atlas at the same target · 1440`
+- [x] `13.4 · TileSet · Terrain rules and atlas paths · 1440`
+- [x] `13.4 · TileSet · Refreshed atlas at the same target · 1440`
+- [x] `13.4 · TileSet · Source changed · 1440`
+- [x] `13.4 · TileSet · Validation error · 1440`
 
 ### İçerik ve eylemler
 
@@ -92,9 +107,10 @@ Hazır atlas, kaynak değişikliği uyarısı, aynı hedefe yeni atlas veya doğ
 
 **Artboard’lar**
 
-- [ ] `13.5 · Theme · StyleBoxTexture and state mapping · 1440`
-- [ ] `13.5 · Manifest · Three approved states and actual files · 1440`
-- [ ] `13.5 · Manifest · Waiting updated at the same path · 1440`
+- [x] `13.5 · Theme · StyleBoxTexture and state mapping · 1440`
+- [x] `13.5 · Manifest · Three approved states and actual files · 1440`
+- [x] `13.5 · Manifest · Waiting updated at the same path · 1440`
+- [x] `13.5 · Manifest · Missing states · 1440`
 
 ### İçerik ve eylemler
 

@@ -90,7 +90,8 @@ async function openLoop(clip: NotedClip) {
           from="Library"
           onBack={vi.fn<() => void>()}
           onOpenTarget={vi.fn<(target: ClipTarget) => void>()}
-          onSheet={vi.fn<(open: boolean) => void>()}
+          onSheet={vi.fn<() => void>()}
+          renderGodot={() => null}
         />
       </DraftBoundary>
     </QueryClientProvider>

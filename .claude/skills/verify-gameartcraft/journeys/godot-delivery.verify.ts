@@ -157,6 +157,8 @@ test("a user chooses the Godot project once and every delivery lands in its fixe
     const delivery = resolve(game, "gameartcraft");
     cpSync(sample, game, { recursive: true });
     await createProject(s, s.projectFolder);
+    const connection = page.getByRole("status", { name: "Godot connection" });
+    await expect(connection).toHaveText("Godot Not connected");
     const knight = await approveAsset(s, "Şövalye Knight");
     const potion = await approveAsset(s, "Red potion");
 
@@ -175,6 +177,7 @@ test("a user chooses the Godot project once and every delivery lands in its fixe
       godot.getByRole("button", { name: "Choose Godot project…" })
     );
     await expect(godot.getByText("Godot 4.8 · tested version")).toBeVisible();
+    await expect(connection).toContainText("res:// →");
     await expect(godot.getByText("sovalye-knight.png")).toBeVisible();
     expect(existsSync(delivery)).toBe(false);
     await s.capture("target-ready");
@@ -201,6 +204,7 @@ test("a user chooses the Godot project once and every delivery lands in its fixe
     await expect(
       page.getByRole("tab", { name: "Library", exact: true })
     ).toBeVisible();
+    await expect(connection).toContainText("res:// →");
     godot = await reviewExport(page, "Red potion");
     await activate(godot.getByRole("button", { name: "Deliver R1 to Godot" }));
     await expect(

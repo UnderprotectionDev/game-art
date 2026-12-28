@@ -185,6 +185,7 @@ export function SheetRail({
   revisions,
   onPick,
   onOpenFrame,
+  onDeliver,
   onBack,
 }: {
   /** Missing while it is packed and when it can't be read. */
@@ -194,6 +195,7 @@ export function SheetRail({
   revisions: readonly SheetRevision[];
   onPick: (revision: SheetRevision) => void;
   onOpenFrame: (frame: number) => void;
+  onDeliver: () => void;
   onBack: () => void;
 }) {
   const { names } = useClipEditor();
@@ -238,11 +240,15 @@ export function SheetRail({
         </>
       )}
       <footer>
-        <BlockedApprove
-          size="default"
-          label="Continue to Godot…"
-          reason="Clips can’t be delivered to Godot in this version yet."
-        />
+        {sheet?.failure === null ? (
+          <Button onClick={onDeliver}>Continue to Godot…</Button>
+        ) : (
+          <BlockedApprove
+            size="default"
+            label="Continue to Godot…"
+            reason="The sheet has to be ready first."
+          />
+        )}
         <Button variant="secondary" onClick={onBack}>
           Back to clip
         </Button>

@@ -118,6 +118,60 @@ export const godotTargetSchema = z.discriminatedUnion("status", [
 ]);
 export type GodotTarget = z.infer<typeof godotTargetSchema>;
 
+/** Which folder to look at: the one just picked in the native dialog, the
+ * Godot project found directly inside it, or the saved target. */
+const godotFolder = z.enum(["picked", "inside", "saved"]);
+export type GodotFolder = z.infer<typeof godotFolder>;
+export const inspectGodotTargetInputSchema = projectAssetsInputSchema.extend({
+  folder: godotFolder,
+});
+export type InspectGodotTargetInput = z.infer<
+  typeof inspectGodotTargetInputSchema
+>;
+export const saveGodotTargetInputSchema = projectAssetsInputSchema.extend({
+  /** Absent for the picked folder itself. */
+  folder: godotFolder.exclude(["saved"]).optional(),
+});
+export type SaveGodotTargetInput = z.infer<typeof saveGodotTargetInputSchema>;
+
+const targetCheck = z.enum(["pass", "fail", "unchecked"]);
+/** What a folder holds before it becomes the project's Godot target. Only a
+ * probe file was written, and it is gone again. */
+export const godotTargetInspectionSchema = z.strictObject({
+  root: z.string().min(1),
+  /** `config/name` of `project.godot`. */
+  gameName: z.string().min(1).nullable(),
+  godotVersion: z.string().min(1).nullable(),
+  /** Whether a real import with this version is on record. */
+  tested: z.boolean(),
+  checks: z.strictObject({
+    project: targetCheck,
+    access: targetCheck,
+    folder: targetCheck,
+    version: targetCheck,
+  }),
+  /** The first failed check; null when the folder can be used. */
+  problem: godotTargetErrorSchema.nullable(),
+  deliveryFolder: z.string().min(1),
+  resFolder: z.string().startsWith("res://"),
+  /** Files at their Godot paths that this project delivered. */
+  deliveredFiles: z.number().int().min(0),
+  /** Whether the GameArtCraft project lies in this folder, and if so whether
+   * its `.gdignore` keeps Godot from importing it yet. */
+  workingFiles: z.enum(["outside", "excluded", "exposed"]),
+  /** The first folder directly inside that holds a `project.godot`. */
+  inside: z.string().min(1).nullable(),
+  /** The first entries of the root, folders before files. Hidden ones are
+   * left out. */
+  entries: z.array(
+    z.strictObject({
+      name: z.string().min(1),
+      kind: z.enum(["folder", "file"]),
+    })
+  ),
+});
+export type GodotTargetInspection = z.infer<typeof godotTargetInspectionSchema>;
+
 export const godotDeliveryPlanSchema = z.strictObject({
   path: z.string().min(1),
   resPath: z.string().startsWith("res://"),
@@ -148,6 +202,10 @@ export const godotTargetResultSchema = z.union([
   z.strictObject({ Ok: godotTargetSchema }),
   z.strictObject({ Err: godotTargetErrorSchema }),
 ]);
+export const godotTargetInspectionResultSchema = z.union([
+  z.strictObject({ Ok: godotTargetInspectionSchema }),
+  z.strictObject({ Err: godotTargetErrorSchema }),
+]);
 export const godotDeliveryPlanResultSchema = z.union([
   z.strictObject({ Ok: godotDeliveryPlanSchema }),
   z.strictObject({ Err: godotDeliveryErrorSchema }),
@@ -156,6 +214,9 @@ export const godotDeliveryResultSchema = z.union([
   z.strictObject({ Ok: writtenPngSchema }),
   z.strictObject({ Err: godotDeliveryErrorSchema }),
 ]);
+export type GodotTargetInspectionResult = z.infer<
+  typeof godotTargetInspectionResultSchema
+>;
 export type GodotTargetResult = z.infer<typeof godotTargetResultSchema>;
 export type GodotDeliveryPlanResult = z.infer<
   typeof godotDeliveryPlanResultSchema
@@ -167,10 +228,15 @@ export const godotContract = {
     .errors(godotTargetErrors)
     .input(projectAssetsInputSchema)
     .output(godotTargetSchema),
+  /** Checks a folder. The picked one stays picked. */
+  inspectGodotTarget: oc
+    .errors(godotTargetErrors)
+    .input(inspectGodotTargetInputSchema)
+    .output(godotTargetInspectionSchema),
   /** Saves the folder the user just picked in the native dialog. */
   saveGodotTarget: oc
     .errors(godotTargetErrors)
-    .input(projectAssetsInputSchema)
+    .input(saveGodotTargetInputSchema)
     .output(godotTargetSchema),
   planGodotDelivery: oc
     .errors(godotDeliveryErrors)

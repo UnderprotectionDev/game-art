@@ -12,6 +12,7 @@ import {
 } from "@gameartcraft/contracts";
 import type {
   ExportReceiptInput,
+  GodotDeliveryInput,
   OpenedProject,
   WorkerShutdownResult,
   WritePngInput,
@@ -211,6 +212,12 @@ export const createCoreWorker = () => {
         await ask({ type: "export:receipt", input, verifyReplacement })
       );
       return result.success ? result.data : null;
+    },
+    async getGodotDeliveryPath(
+      input: GodotDeliveryInput
+    ): Promise<string | null> {
+      const file = await ask({ type: "godot:delivery-path", input });
+      return typeof file === "string" ? file : null;
     },
     async selectExportDestination(
       id: string,

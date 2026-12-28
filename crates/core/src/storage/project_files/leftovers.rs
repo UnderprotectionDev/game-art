@@ -15,6 +15,7 @@ const TAGS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"assetId\": \"";
 const RECORD: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"resultId\": \"";
 const CLIP_EDIT: &[u8] = b"{\"schemaVersion\":1,\"clipId\":\"";
 const CLIP_REVISION: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"revisionId\": \"";
+const GODOT_CLIP: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"projectId\": \"";
 const EXPORT_INTENT: &[u8] = b"{\"schemaVersion\":1,\"projectId\":\"";
 
 struct TempName {
@@ -82,6 +83,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         TempName {
             prefix: ".",
             shape: TempShape::File(&[CLIP_EDIT]),
+        },
+    ),
+    (
+        "godot-clips",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[GODOT_CLIP]),
         },
     ),
     (

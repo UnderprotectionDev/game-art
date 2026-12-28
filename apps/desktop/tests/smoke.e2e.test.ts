@@ -286,6 +286,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["recentProjects", "function"],
       ["selectProjectFolder", "function"],
       ["showExportInFolder", "function"],
+      ["showGodotDelivery", "function"],
       ["showProjectFolder", "function"],
     ]);
     expect(

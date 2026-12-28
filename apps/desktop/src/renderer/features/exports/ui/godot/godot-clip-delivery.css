@@ -1,0 +1,532 @@
+/* Paper: Game Art Craft · 13 Godot Delivery, what stands in the shared parts. */
+
+/* Viewer toolbar */
+.godot-viewer-tabs {
+  display: contents;
+}
+.godot-viewer > header [data-slot="tabs-list"] {
+  flex: none;
+  padding: 3px;
+}
+.godot-viewer > header [data-slot="tabs-trigger"] {
+  height: 24px;
+  padding: 0 11px;
+  font: 13px/16px var(--font-sans);
+  border: 0;
+  border-radius: 5px;
+}
+.godot-viewer > header [data-slot="tabs-trigger"][data-active] {
+  font-weight: 600;
+}
+.godot-viewer .sheet-grounds[data-slot="radio-group"] {
+  gap: 2px;
+  padding: 2px;
+  border-color: var(--color-workbench-well-edge);
+}
+.godot-viewer .sheet-grounds [data-slot="radio-group-item"] {
+  width: 20px;
+  height: 20px;
+  border: 0;
+}
+.godot-viewer .sheet-grounds [data-slot="radio-group-item"]::after {
+  inset: -5px -1px;
+}
+.godot-viewer .sheet-grounds [data-slot="radio-group-item"][data-checked] {
+  border: 0;
+  outline: 1.5px solid var(--color-workbench-text);
+  outline-offset: -1.5px;
+}
+.godot-viewer .sheet-grounds [data-slot="radio-group-item"]:focus-visible {
+  outline: 2px solid var(--color-workbench-selection-light);
+  outline-offset: 1px;
+}
+.godot-viewer .sheet-grounds [data-matte="checker"] {
+  background-size: 8px 8px;
+}
+.godot-viewer .sheet-grounds [data-matte="dark"] {
+  background: var(--color-workbench-strip);
+}
+.godot-viewer > header .clip-zoom {
+  padding: 3px;
+  border: 0;
+  box-shadow:
+    inset 0 1px 2px var(--color-workbench-well-shade),
+    0 1px 0 var(--color-workbench-well-rim);
+}
+.godot-viewer > header .clip-zoom > *,
+.godot-viewer > header .clip-zoom > [aria-label^="Zoom "]:not(output) {
+  width: auto;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 9px;
+  color: var(--color-workbench-muted-text);
+  border-radius: 5px;
+}
+.godot-viewer > header .clip-zoom > output {
+  color: var(--color-workbench-text);
+  background: var(--color-workbench-segment-active);
+}
+
+/* Frame strips */
+.godot-strips {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 26px;
+  align-items: flex-start;
+  width: max-content;
+  min-width: 100%;
+  padding: 26px 38px;
+}
+.godot-strips[hidden] {
+  display: none;
+}
+.godot-strips[data-layout="single"] {
+  justify-content: safe center;
+}
+.godot-strips[data-layout="compare"] {
+  gap: 28px;
+  padding: 28px 38px 22px;
+}
+.godot-strips[data-layout="disk"] {
+  gap: 18px;
+  padding-block: 24px;
+}
+.godot-strip {
+  --strip-tone: var(--color-workbench-info);
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  max-width: none;
+  margin: 0;
+  font: 12px/16px var(--font-mono);
+}
+.godot-strip[data-tone="muted"] {
+  --strip-tone: var(--color-workbench-muted-text);
+}
+.godot-strip[data-tone="warning"] {
+  --strip-tone: var(--color-workbench-warning);
+}
+.godot-strip[data-dim] {
+  opacity: 0.6;
+}
+.godot-strip figcaption {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.godot-strip figcaption b {
+  font-size: 13px;
+  font-weight: 700;
+}
+.godot-strip figcaption span {
+  color: var(--strip-tone);
+}
+.godot-strip-cells {
+  position: relative;
+  display: flex;
+  outline: 1px solid var(--color-workbench-border);
+}
+.godot-strip-cells[data-ground="checker"] {
+  background: repeating-conic-gradient(
+      var(--color-neutral-800) 0 25%,
+      var(--color-canvas-checker-dark) 0 50%
+    )
+    0 0 / 16px 16px;
+}
+.godot-strip-cells[data-ground="light"] {
+  background: var(--color-canvas-checker-light);
+}
+.godot-strip-cells img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.godot-strip-cells p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-danger-soft);
+}
+.godot-strip-cells i {
+  position: relative;
+  flex: none;
+  height: 100%;
+}
+.godot-strip-cells i:not(:last-child) {
+  border-right: 1px solid var(--color-workbench-border);
+}
+.godot-strip-cells i[data-mark] {
+  border: 2px solid var(--mark);
+}
+.godot-strip [data-mark="added"] {
+  --mark: var(--color-workbench-info);
+}
+.godot-strip [data-mark="edited"] {
+  --mark: var(--color-workbench-warning);
+}
+.godot-strip ol {
+  display: flex;
+  padding: 0;
+  list-style: none;
+}
+.godot-strip li {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  white-space: nowrap;
+}
+.godot-strip li b {
+  font-weight: 700;
+  color: var(--mark, var(--color-workbench-text));
+}
+.godot-strip li span {
+  line-height: 15px;
+  color: var(--color-workbench-label-text);
+}
+.godot-strip li[data-mark="edited"] span {
+  font-weight: 700;
+  color: var(--mark);
+}
+.godot-strip-note,
+.godot-strip-text,
+.godot-mismatch {
+  max-width: 562px;
+}
+.godot-strip-note,
+.godot-mismatch small {
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-strip-text,
+.godot-mismatch p {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-mismatch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.godot-mismatch > div {
+  display: flex;
+  gap: 4px;
+}
+.godot-mismatch > div > * {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* A short clip's cells are narrower than the words. */
+  min-width: max-content;
+  height: 34px;
+  padding: 0 8px;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-label-text);
+  white-space: nowrap;
+  border: 1px dashed var(--color-workbench-border-strong);
+  border-radius: 5px;
+}
+.godot-mismatch > div > b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-workbench-warning);
+  border: 1.5px solid;
+}
+
+/* Playback */
+.godot-playback.sheet-stage {
+  flex: 1;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.godot-playback[hidden] {
+  display: none;
+}
+.godot-playback > p {
+  margin: auto;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+
+/* Evidence */
+.godot-foot {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.godot-foot-cell {
+  position: relative;
+  flex: none;
+  background: var(--color-workbench-preview);
+  border-radius: 6px;
+}
+.godot-foot-cell canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.godot-foot-cell span {
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--color-canvas-guide);
+}
+.godot-foot-cell i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-canvas-guide);
+  border-radius: 4px;
+  transform: translate(-3px, -3px);
+}
+.godot-linked {
+  display: flex;
+  gap: 10px;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+  white-space: nowrap;
+}
+.godot-linked b {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-workbench-text);
+  text-overflow: ellipsis;
+}
+.godot-scene-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.godot-copy-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 6px 0 12px;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 6px;
+}
+.godot-copy-line code {
+  min-width: 0;
+  overflow: hidden;
+  font: 13px/18px var(--font-mono);
+  color: var(--color-workbench-text);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.godot-copy-line button {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  font: 600 12px/16px var(--font-sans);
+  border-radius: 4px;
+  box-shadow: none;
+}
+.godot-meanings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font: 13px/18px var(--font-sans);
+}
+.godot-meanings dt {
+  font-weight: 600;
+}
+.godot-meanings dd {
+  margin-top: 2px;
+  color: var(--color-workbench-muted-text);
+}
+.godot-tile p[data-tone="warning"] {
+  color: var(--color-workbench-warning);
+}
+.godot-to-check {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+  list-style: none;
+}
+.godot-to-check li {
+  display: flex;
+  gap: 10px;
+}
+.godot-to-check svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  fill: none;
+  stroke: var(--color-workbench-label-text);
+  stroke-dasharray: 3 4;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+/* Check form */
+.godot-ledger td:has(.godot-answers) {
+  overflow: visible;
+}
+.godot-answers[data-slot="radio-group"] {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  padding: 3px;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+  box-shadow:
+    inset 0 1px 2px var(--color-workbench-well-shade),
+    inset 0 -1px 0 var(--color-workbench-well-light);
+}
+.godot-answers label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 11px;
+  font: 13px/16px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+  border-radius: 5px;
+}
+.godot-answers label:has([data-checked]) {
+  font-weight: 600;
+  color: var(--color-workbench-nav-ink);
+  background: var(--color-workbench-nav);
+  box-shadow:
+    inset 0 1px 0 var(--color-workbench-nav-light),
+    inset 0 -2px 0 var(--color-workbench-nav-edge);
+}
+/* The radio itself lies over its words, so only the segment shows. */
+.godot-answers [data-slot="radio-group-item"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+}
+.godot-answers [data-slot="radio-group-item"]::after,
+.godot-answers [data-slot="radio-group-indicator"] {
+  display: none;
+}
+
+/* Deliveries to this path. A long list scrolls in place, so the actions under
+ * it stay in view. */
+.godot-rail-section:has(> .godot-history) {
+  flex-shrink: 1;
+  min-height: 136px;
+}
+.godot-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.godot-history li {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  height: 32px;
+  padding: 0 9px;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.godot-history i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--color-workbench-label-text);
+  border-radius: 2px;
+}
+.godot-history b {
+  flex: none;
+  width: 44px;
+  font-weight: 700;
+}
+.godot-history b + span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.godot-history :is(time, span:last-child) {
+  color: var(--color-workbench-label-text);
+}
+.godot-history li[data-kind="draft"] {
+  border: 1px dashed var(--color-workbench-border-strong);
+}
+.godot-history li[data-kind="draft"] i {
+  background: none;
+  border: 1.5px solid var(--color-workbench-label-text);
+}
+.godot-history li[data-kind="current"] {
+  background: var(--color-workbench-surface-quiet);
+}
+.godot-history li[data-kind="current"] i {
+  background: var(--color-workbench-success);
+}
+.godot-history li[data-kind="current"] b {
+  color: var(--color-workbench-text);
+}
+.godot-history li[data-kind="failed"] i {
+  background: var(--color-workbench-danger-soft);
+}
+.godot-history-note {
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+
+/* Nothing to show yet, or nothing that could be read */
+.godot-inspector:has(> .godot-message) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.godot-message + .godot-evidence {
+  display: none;
+}
+.godot-message {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 26px 38px;
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-message [role="alert"] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  max-width: 420px;
+  text-align: center;
+}
+.godot-message h2 {
+  font: 600 14px/18px var(--font-sans);
+  color: var(--color-workbench-text);
+}

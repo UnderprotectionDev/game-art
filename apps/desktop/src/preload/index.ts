@@ -1,6 +1,7 @@
 import type {
   ExportDestinationInput,
   ExportReceiptInput,
+  GodotDeliveryInput,
   JobNotice,
 } from "@gameartcraft/contracts";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -39,6 +40,8 @@ contextBridge.exposeInMainWorld("gameArtCraftDesktop", {
   },
   showExportInFolder: async (input: ExportReceiptInput): Promise<boolean> =>
     (await ipcRenderer.invoke("export:show-in-folder", input)) === true,
+  showGodotDelivery: async (input: GodotDeliveryInput): Promise<boolean> =>
+    (await ipcRenderer.invoke("godot:show-delivery", input)) === true,
   chooseExportPng: async (): Promise<string | null> => {
     const result: unknown = await ipcRenderer.invoke("export:choose-png");
     return typeof result === "string" ? result : null;

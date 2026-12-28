@@ -20,9 +20,9 @@ use std::{
 };
 use uuid::Uuid;
 
-const DELIVERY_FOLDER: &str = "gameartcraft";
+pub(super) const DELIVERY_FOLDER: &str = "gameartcraft";
 const PROJECT_FILE: &str = "project.godot";
-const IGNORE_FILE: &str = ".gdignore";
+pub(super) const IGNORE_FILE: &str = ".gdignore";
 const MAX_PROJECT_FILE_BYTES: u64 = 8 * 1024 * 1024;
 /// Every Godot 4 release so far writes this `project.godot` format.
 const GODOT_4_CONFIG_VERSION: &str = "5";
@@ -30,9 +30,21 @@ const GODOT_4_CONFIG_VERSION: &str = "5";
 const TESTED_GODOT_VERSIONS: &[GodotVersion] = &[GodotVersion { major: 4, minor: 8 }];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct GodotVersion {
+pub(super) struct GodotVersion {
     major: u32,
     minor: u32,
+}
+
+impl GodotVersion {
+    pub(super) fn tested(self) -> bool {
+        TESTED_GODOT_VERSIONS.contains(&self)
+    }
+}
+
+impl std::fmt::Display for GodotVersion {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}.{}", self.major, self.minor)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, thiserror::Error)]
@@ -159,19 +171,94 @@ struct DeliveredFile {
     modified: SystemTime,
 }
 
-struct CheckedTarget {
-    root: PathBuf,
-    delivery_folder: PathBuf,
-    version: Option<GodotVersion>,
+/// The settings in a Godot project's `project.godot`.
+pub(super) struct ProjectFile(String);
+
+impl ProjectFile {
+    pub(super) fn read(root: &Path) -> Result<Self, GodotTargetError> {
+        project_files::read_bounded(&root.join(PROJECT_FILE), MAX_PROJECT_FILE_BYTES)
+            .map(|bytes| Self(String::from_utf8_lossy(&bytes).into_owned()))
+            .map_err(|_| GodotTargetError::NotGodotProject)
+    }
+
+    fn setting(&self, name: &str) -> Option<&str> {
+        self.0
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .find(|(key, _)| key.trim() == name)
+            .map(|(_, value)| value.trim())
+    }
+
+    pub(super) fn named_version(&self) -> Option<GodotVersion> {
+        self.setting("config/features")
+            .into_iter()
+            .flat_map(|features| features.split('"'))
+            .find_map(|feature| {
+                let (major, minor) = feature.split_once('.')?;
+                Some(GodotVersion {
+                    major: major.parse().ok()?,
+                    minor: minor.parse().ok()?,
+                })
+            })
+    }
+
+    /// The version it names, or none when it is a Godot 4 project without one.
+    pub(super) fn godot_4_version(&self) -> Result<Option<GodotVersion>, GodotTargetError> {
+        let version = self.named_version();
+        if self.setting("config_version") != Some(GODOT_4_CONFIG_VERSION)
+            || version.is_some_and(|version| version.major != 4)
+        {
+            return Err(GodotTargetError::UnsupportedGodotVersion);
+        }
+        Ok(version)
+    }
+
+    pub(super) fn game_name(&self) -> Option<String> {
+        serde_json::from_str(self.setting("config/name")?)
+            .ok()
+            .filter(|name: &String| !name.trim().is_empty())
+    }
+
+    /// Godot leaves its own default, the linear filter, out of the file.
+    fn nearest_filter(&self) -> bool {
+        const NEAREST: &str = "0";
+        const NEAREST_MIPMAP: &str = "3";
+        matches!(
+            self.setting("textures/canvas_textures/default_texture_filter"),
+            Some(NEAREST | NEAREST_MIPMAP)
+        )
+    }
+}
+
+pub(super) struct CheckedTarget {
+    pub(super) root: PathBuf,
+    pub(super) delivery_folder: PathBuf,
+    pub(super) version: Option<GodotVersion>,
+    pub(super) nearest_filter: bool,
 }
 
 impl CheckedTarget {
-    fn check(root: &Path, project: &Path) -> Result<Self, GodotTargetError> {
+    pub(super) fn check(root: &Path, project: &Path) -> Result<Self, GodotTargetError> {
         let root = root.canonicalize().map_err(root_error)?;
         if root.starts_with(project) {
             return Err(GodotTargetError::GodotRootInsideProject);
         }
-        let version = read_version(&root)?;
+        let file = ProjectFile::read(&root)?;
+        let version = file.godot_4_version()?;
+        let delivery_folder = Self::find_delivery_folder(&root, project)?;
+        Ok(Self {
+            root,
+            delivery_folder,
+            version,
+            nearest_filter: file.nearest_filter(),
+        })
+    }
+
+    /// The fixed folder in a canonical root. It may not exist yet.
+    pub(super) fn find_delivery_folder(
+        root: &Path,
+        project: &Path,
+    ) -> Result<PathBuf, GodotTargetError> {
         let folder = root.join(DELIVERY_FOLDER);
         let delivery_folder = match fs::symlink_metadata(&folder) {
             Ok(metadata) if metadata.is_dir() => folder.canonicalize().map_err(root_error)?,
@@ -179,25 +266,20 @@ impl CheckedTarget {
             Err(error) if error.kind() == io::ErrorKind::NotFound => folder,
             Err(error) => return Err(root_error(error)),
         };
-        if delivery_folder.parent() != Some(root.as_path()) || delivery_folder.starts_with(project)
-        {
+        if delivery_folder.parent() != Some(root) || delivery_folder.starts_with(project) {
             return Err(GodotTargetError::DeliveryFolderConflict);
         }
         if fs::symlink_metadata(delivery_folder.join(IGNORE_FILE)).is_ok() {
             return Err(GodotTargetError::DeliveryFolderIgnored);
         }
-        Ok(Self {
-            root,
-            delivery_folder,
-            version,
-        })
+        Ok(delivery_folder)
     }
 
-    fn probe_write(&self) -> Result<(), GodotTargetError> {
-        let folder = if self.delivery_folder.is_dir() {
-            &self.delivery_folder
+    pub(super) fn probe_write(root: &Path, delivery_folder: &Path) -> Result<(), GodotTargetError> {
+        let folder = if delivery_folder.is_dir() {
+            delivery_folder
         } else {
-            &self.root
+            root
         };
         let probe = folder.join(format!(".gac-probe-{}.tmp", Uuid::new_v4()));
         File::create_new(&probe)
@@ -208,23 +290,19 @@ impl CheckedTarget {
     fn describe(self) -> GodotTarget {
         GodotTarget::Ready {
             res_folder: self.res_path(None),
-            tested: self
-                .version
-                .is_some_and(|version| TESTED_GODOT_VERSIONS.contains(&version)),
-            godot_version: self
-                .version
-                .map(|GodotVersion { major, minor }| format!("{major}.{minor}")),
+            tested: self.version.is_some_and(GodotVersion::tested),
+            godot_version: self.version.map(|version| version.to_string()),
             root: self.root,
             delivery_folder: self.delivery_folder,
         }
     }
 
-    fn res_path(&self, file: Option<&Path>) -> String {
+    pub(super) fn res_path(&self, file: Option<&Path>) -> String {
         res_path_in(&self.root, file.unwrap_or(&self.delivery_folder))
     }
 }
 
-fn res_path_in(root: &Path, path: &Path) -> String {
+pub(super) fn res_path_in(root: &Path, path: &Path) -> String {
     let parts = path
         .strip_prefix(root)
         .unwrap_or(path)
@@ -285,7 +363,7 @@ fn modified(folder: &Path) -> Option<SystemTime> {
         .ok()
 }
 
-fn root_error(error: io::Error) -> GodotTargetError {
+pub(super) fn root_error(error: io::Error) -> GodotTargetError {
     if error.kind() == io::ErrorKind::PermissionDenied {
         GodotTargetError::GodotRootNotWritable
     } else {
@@ -293,38 +371,9 @@ fn root_error(error: io::Error) -> GodotTargetError {
     }
 }
 
-fn read_version(root: &Path) -> Result<Option<GodotVersion>, GodotTargetError> {
-    let bytes = project_files::read_bounded(&root.join(PROJECT_FILE), MAX_PROJECT_FILE_BYTES)
-        .map_err(|_| GodotTargetError::NotGodotProject)?;
-    let text = String::from_utf8_lossy(&bytes);
-    let setting = |name: &str| {
-        text.lines()
-            .filter_map(|line| line.split_once('='))
-            .find(|(key, _)| key.trim() == name)
-            .map(|(_, value)| value.trim())
-    };
-    if setting("config_version") != Some(GODOT_4_CONFIG_VERSION) {
-        return Err(GodotTargetError::UnsupportedGodotVersion);
-    }
-    let version = setting("config/features")
-        .into_iter()
-        .flat_map(|features| features.split('"'))
-        .find_map(|feature| {
-            let (major, minor) = feature.split_once('.')?;
-            Some(GodotVersion {
-                major: major.parse().ok()?,
-                minor: minor.parse().ok()?,
-            })
-        });
-    if version.is_some_and(|version| version.major != 4) {
-        return Err(GodotTargetError::UnsupportedGodotVersion);
-    }
-    Ok(version)
-}
-
 /// Keep Candidates and staging files of a project inside the Godot root out
 /// of the import. Returns the marker when this call created it.
-fn hide_working_files(
+pub(super) fn hide_working_files(
     project: &Path,
     target: &CheckedTarget,
 ) -> Result<Option<PathBuf>, GodotTargetError> {
@@ -344,8 +393,50 @@ fn file_stem(name: &str) -> Option<String> {
     (!stem.is_empty() && !super::file_name::reserved_stem(&stem)).then_some(stem)
 }
 
+/// The delivery folder as it was before a write, created when it was missing.
+pub(super) struct TouchedFolders<'a> {
+    target: &'a CheckedTarget,
+    /// Set when the root got a new entry.
+    root_seen: Option<Option<SystemTime>>,
+    folder_seen: Option<SystemTime>,
+}
+
+impl<'a> TouchedFolders<'a> {
+    pub(super) fn open(target: &'a CheckedTarget) -> io::Result<Self> {
+        let root_seen = modified(&target.root);
+        let created = match fs::create_dir(&target.delivery_folder) {
+            Ok(()) => true,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
+            Err(error) => return Err(error),
+        };
+        Ok(Self {
+            target,
+            root_seen: created.then_some(root_seen),
+            folder_seen: modified(&target.delivery_folder),
+        })
+    }
+
+    /// Godot 4.8 lists a folder again only when its whole-second time differs
+    /// from the one it last saw. The delivery stands even if this fails.
+    pub(super) fn show_change(self, project_id: Uuid) {
+        let show = |folder: &Path, seen: Option<SystemTime>| {
+            let result = project_files::open_directory(folder).and_then(|directory| {
+                let current = directory.metadata()?.modified()?;
+                advance_modified(&directory, seen.map_or(current, |seen| seen.max(current)))
+            });
+            if let Err(error) = result {
+                tracing::warn!(%project_id, kind = ?error.kind(), "Godot folder time not advanced");
+            }
+        };
+        show(&self.target.delivery_folder, self.folder_seen);
+        if let Some(seen) = self.root_seen {
+            show(&self.target.root, seen);
+        }
+    }
+}
+
 pub struct GodotExports {
-    project: Arc<OwnedProject>,
+    pub(super) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_godot(
@@ -360,11 +451,11 @@ pub fn prepare_godot(
 }
 
 impl GodotExports {
-    fn folder(&self) -> &Path {
+    pub(super) fn folder(&self) -> &Path {
         &self.project.project.folder
     }
 
-    fn ensure_open(&self) -> Result<(), GodotTargetError> {
+    pub(super) fn ensure_open(&self) -> Result<(), GodotTargetError> {
         if self.project.cancellation.is_cancelled() {
             Err(GodotTargetError::ProjectRequired)
         } else {
@@ -372,7 +463,7 @@ impl GodotExports {
         }
     }
 
-    fn saved_root(&self) -> Result<Option<PathBuf>, GodotTargetError> {
+    pub(super) fn saved_root(&self) -> Result<Option<PathBuf>, GodotTargetError> {
         self.ensure_open()?;
         project_files::get_godot_root(self.folder()).map_err(|error| {
             tracing::warn!(project_id = %self.project.project.id, kind = ?error.kind(), "Godot target unreadable");
@@ -380,7 +471,7 @@ impl GodotExports {
         })
     }
 
-    fn checked(&self) -> Result<CheckedTarget, GodotTargetError> {
+    pub(super) fn checked(&self) -> Result<CheckedTarget, GodotTargetError> {
         let root = self
             .saved_root()?
             .ok_or(GodotTargetError::GodotRootRequired)?;
@@ -402,7 +493,7 @@ impl GodotExports {
         let result = (|| {
             self.ensure_open()?;
             let target = CheckedTarget::check(root, self.folder())?;
-            target.probe_write()?;
+            CheckedTarget::probe_write(&target.root, &target.delivery_folder)?;
             let marker = hide_working_files(self.folder(), &target)?;
             if let Err(error) = project_files::save_godot_root(&self.project, &target.root) {
                 tracing::warn!(%project_id, kind = ?error.kind(), "Godot target save failed");
@@ -482,13 +573,8 @@ impl GodotExports {
             }
         }
         hide_working_files(self.folder(), &target)?;
-        let root_seen = modified(&target.root);
-        let created = match fs::create_dir(&target.delivery_folder) {
-            Ok(()) => true,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
-            Err(_) => return Err(GodotTargetError::GodotRootNotWritable.into()),
-        };
-        let folder_seen = modified(&target.delivery_folder);
+        let folders =
+            TouchedFolders::open(&target).map_err(|_| GodotTargetError::GodotRootNotWritable)?;
         let result = self.publish(
             &export,
             content,
@@ -498,10 +584,7 @@ impl GodotExports {
         );
         // The PNG may be in place even when its receipt is uncertain, and by
         // now its staging file is gone.
-        self.show_change(&target.delivery_folder, folder_seen);
-        if created {
-            self.show_change(&target.root, root_seen);
-        }
+        folders.show_change(self.project.project.id);
         result
     }
 
@@ -527,18 +610,6 @@ impl GodotExports {
                     .map(|(file, export_id)| (*export_id, file.modified)),
             }),
         )?)
-    }
-
-    /// Godot 4.8 lists a folder again only when its whole-second time differs
-    /// from the one it last saw. The delivery stands even if this fails.
-    fn show_change(&self, folder: &Path, seen: Option<SystemTime>) {
-        let result = project_files::open_directory(folder).and_then(|directory| {
-            let current = directory.metadata()?.modified()?;
-            advance_modified(&directory, seen.map_or(current, |seen| seen.max(current)))
-        });
-        if let Err(error) = result {
-            tracing::warn!(project_id = %self.project.project.id, kind = ?error.kind(), "Godot folder time not advanced");
-        }
     }
 
     fn export(&self, revision_id: Uuid) -> PngExport {

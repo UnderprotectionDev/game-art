@@ -1,7 +1,6 @@
 @tool
 extends EditorPlugin
 
-const PLAN := "res://paint.json"
 const SCENE := "res://proof.tscn"
 
 
@@ -21,7 +20,8 @@ func fail(message: String) -> void:
 
 
 func run() -> void:
-	var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	var layer_name := OS.get_cmdline_user_args()[-1]
+	var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://paint-%s.json" % layer_name))
 	if not plan is Dictionary:
 		fail("Missing paint plan.")
 		return
@@ -32,10 +32,12 @@ func run() -> void:
 	EditorInterface.set_main_screen_editor("2D")
 	await frames(10)
 	var scene := EditorInterface.get_edited_scene_root()
-	var layer := scene.get_node_or_null("Map") as TileMapLayer if scene != null else null
+	var layer := scene.get_node_or_null(layer_name) as TileMapLayer if scene != null else null
 	if layer == null or layer.tile_set == null:
 		fail("The fixture has no TileMapLayer with a TileSet.")
 		return
+	# Painted at the origin, where the viewport shows it.
+	layer.position = Vector2.ZERO
 	EditorInterface.edit_node(layer)
 	await frames(10)
 	var base := EditorInterface.get_base_control()
@@ -102,6 +104,7 @@ func run() -> void:
 	if history.get_version() - start_version != plan.strokes.size() or layer.get_used_cells().is_empty():
 		fail("The terrain brush did not commit an undo action for every stroke.")
 		return
+	layer.position = Vector2(plan.at[0], plan.at[1])
 	# The headless renderer cannot capture a scene preview.
 	EditorInterface.save_scene_as(SCENE, false)
 	print(JSON.stringify({"brush": history.get_current_action_name(), "strokes": plan.strokes.size(), "cells": layer.get_used_cells().size()}))

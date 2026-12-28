@@ -45,6 +45,8 @@ const report = z.object({
   uid: z.string().startsWith("uid://").nullable(),
 });
 const image = z.object({
+  /** Scene coordinates of the picture's top left pixel. */
+  origin: point,
   pixels: z.string().regex(/^[a-f0-9]{64}$/u),
   png: z.string(),
   size: point,
@@ -69,12 +71,20 @@ export interface Stroke {
   terrain?: string;
 }
 
-interface PaintPlan {
-  project: Project;
-  strokes: Stroke[];
-  terrain: string;
+export interface Layer {
+  /** Name of its TileMapLayer in the scene. */
+  name: string;
   /** File name including .tres, inside res://gameartcraft. */
   tileSet: string;
+  /** Where the painted layer lies in the scene, in pixels. */
+  at?: Point;
+}
+
+interface PaintPlan {
+  project: Project;
+  layer: Layer;
+  strokes: Stroke[];
+  terrain: string;
 }
 
 const snapshot = z.object({ check: report, render: image });
@@ -118,10 +128,32 @@ export function reimport(project: Project) {
   run(project, ["--headless", "--import"]);
 }
 
-export function paint({ project, tileSet, terrain, strokes }: PaintPlan) {
-  if (!/^[\w.-]+\.tres$/u.test(tileSet)) {
-    throw new Error("Expected a TileSet file name in gameartcraft.");
+/** Starts the map over, with an empty layer for each TileSet. */
+export function layScene(project: Project, layers: Layer[]) {
+  if (
+    !layers.every(
+      ({ name, tileSet }) =>
+        /^\w+$/u.test(name) && /^[\w.-]+\.tres$/u.test(tileSet)
+    )
+  ) {
+    throw new Error("Expected layer names and TileSet files in gameartcraft.");
   }
+  const resources = layers.map(
+    ({ tileSet }, index) =>
+      `[ext_resource type="TileSet" path="res://gameartcraft/${tileSet}" id="${index + 1}"]`
+  );
+  const nodes = layers.map(
+    ({ name }, index) =>
+      `[node name="${name}" type="TileMapLayer" parent="."]\ntexture_filter = 1\ntile_set = ExtResource("${index + 1}")\n`
+  );
+  writeFileSync(
+    resolve(project.dir, "proof.tscn"),
+    `[gd_scene format=3]\n\n${resources.join("\n")}\n\n[node name="Proof" type="Node2D"]\n\n${nodes.join("\n")}`
+  );
+  reimport(project);
+}
+
+export function paint({ project, layer, terrain, strokes }: PaintPlan) {
   if (
     !strokes.length ||
     !strokes.every(
@@ -131,16 +163,10 @@ export function paint({ project, tileSet, terrain, strokes }: PaintPlan) {
   ) {
     throw new Error("Expected at least one stroke with integer coordinates.");
   }
-  const scene = readFileSync(resolve(fixture, "proof.tscn"), "utf-8");
   writeFileSync(
-    resolve(project.dir, "proof.tscn"),
-    scene.replace("gameartcraft/proof.tres", `gameartcraft/${tileSet}`)
+    resolve(project.dir, `paint-${layer.name}.json`),
+    JSON.stringify({ at: layer.at ?? [0, 0], terrain, strokes })
   );
-  writeFileSync(
-    resolve(project.dir, "paint.json"),
-    JSON.stringify({ terrain, strokes })
-  );
-  reimport(project);
   return paintReport.parse(
     run(project, [
       "--headless",
@@ -149,23 +175,32 @@ export function paint({ project, tileSet, terrain, strokes }: PaintPlan) {
       "--editor",
       "--",
       "paint",
+      layer.name,
     ])
   );
 }
 
-export function check(project: Project) {
+export function check(project: Project, layer: Layer) {
   return report.parse(
-    run(project, ["--headless", "--script", "res://proof.gd", "--", "check"])
+    run(project, [
+      "--headless",
+      "--script",
+      "res://proof.gd",
+      "--",
+      "check",
+      layer.name,
+    ])
   );
 }
 
-export function addPhysicsLayer(project: Project) {
+export function addPhysicsLayer(project: Project, layer: Layer) {
   run(project, [
     "--headless",
     "--script",
     "res://proof.gd",
     "--",
     "add-physics",
+    layer.name,
   ]);
 }
 
@@ -223,12 +258,20 @@ export function render(project: Project, png: string) {
   );
 }
 
-export function compare(before: Snapshot, after: Snapshot) {
+/** A redelivery changed nothing that a painted cell is tied to. */
+export function expectSameLinks(
+  before: Snapshot["check"],
+  after: Snapshot["check"]
+) {
   for (const key of ["uid", "sourceIds", "cells", "terrainTiles"] as const) {
-    if (!isDeepStrictEqual(before.check[key], after.check[key])) {
+    if (!isDeepStrictEqual(before[key], after[key])) {
       throw new Error(`TileSet redelivery changed ${key}.`);
     }
   }
+}
+
+export function compare(before: Snapshot, after: Snapshot) {
+  expectSameLinks(before.check, after.check);
   if (!isDeepStrictEqual(before.render.size, after.render.size)) {
     throw new Error("TileSet redelivery changed render dimensions.");
   }

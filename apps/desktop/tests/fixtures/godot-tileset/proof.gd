@@ -1,7 +1,6 @@
 extends SceneTree
 
 const SCENE := "res://proof.tscn"
-const PLAN := "res://paint.json"
 const NEIGHBOURS := [
 	[Vector2i.RIGHT, TileSet.CELL_NEIGHBOR_RIGHT_SIDE, TileSet.CELL_NEIGHBOR_LEFT_SIDE,
 		TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER, TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
@@ -10,6 +9,17 @@ const NEIGHBOURS := [
 		TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_CORNER, TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
 		TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER, TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER],
 ]
+
+const SURROUNDINGS := {
+	TileSet.CELL_NEIGHBOR_RIGHT_SIDE: Vector2i(1, 0),
+	TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER: Vector2i(1, 1),
+	TileSet.CELL_NEIGHBOR_BOTTOM_SIDE: Vector2i(0, 1),
+	TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_CORNER: Vector2i(-1, 1),
+	TileSet.CELL_NEIGHBOR_LEFT_SIDE: Vector2i(-1, 0),
+	TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER: Vector2i(-1, -1),
+	TileSet.CELL_NEIGHBOR_TOP_SIDE: Vector2i(0, -1),
+	TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER: Vector2i(1, -1),
+}
 
 
 func _initialize() -> void:
@@ -23,15 +33,22 @@ func run() -> void:
 		fail("Could not load the saved scene.")
 		return
 	var proof := scene.instantiate()
-	var layer := proof.get_node("Map") as TileMapLayer
-	if layer.tile_set == null or layer.get_used_cells().is_empty():
+	if args.size() != 2:
+		proof.free()
+		fail("Pass check or add-physics with a layer, or render with the PNG path.")
+		return
+	if args[0] == "render":
+		await render(proof, args[1])
+		return
+	var layer := proof.get_node_or_null(args[1]) as TileMapLayer
+	if layer == null or layer.tile_set == null or layer.get_used_cells().is_empty():
 		proof.free()
 		fail("The saved scene has no painted TileSet cells.")
 		return
-	if args.size() == 1 and args[0] == "check":
+	if args[0] == "check":
 		check(layer)
 		proof.free()
-	elif args.size() == 1 and args[0] == "add-physics":
+	elif args[0] == "add-physics":
 		var tiles := layer.tile_set
 		var path := tiles.resource_path
 		var uid := ResourceLoader.get_resource_uid(path)
@@ -45,11 +62,9 @@ func run() -> void:
 			fail("Could not save the TileSet physics layer: %s." % error)
 			return
 		quit()
-	elif args.size() == 2 and args[0] == "render":
-		await render(proof, layer, args[1])
 	else:
 		proof.free()
-		fail("Pass check, add-physics, or render followed by the PNG path.")
+		fail("Pass check, add-physics or render.")
 
 
 func fail(message: String) -> void:
@@ -130,8 +145,19 @@ func check(layer: TileMapLayer) -> void:
 						different = true
 			if different:
 				mismatches.append([point(cell), point(neighbour)])
+		if corners:
+			continue
+		# A side or corner is ground exactly where the map goes on.
+		for neighbour: int in SURROUNDINGS:
+			var to: Vector2i = SURROUNDINGS[neighbour]
+			var goes_on: bool = layer.get_cell_tile_data(cell + to) != null
+			if to.x != 0 and to.y != 0:
+				goes_on = goes_on and layer.get_cell_tile_data(cell + Vector2i(to.x, 0)) != null \
+					and layer.get_cell_tile_data(cell + Vector2i(0, to.y)) != null
+			if goes_on != (data.get_terrain_peering_bit(neighbour) == data.terrain):
+				mismatches.append([point(cell), point(cell + to)])
 
-	var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://paint-%s.json" % layer.name))
 	if not plan is Dictionary:
 		fail("Missing paint plan.")
 		return
@@ -169,15 +195,20 @@ func check(layer: TileMapLayer) -> void:
 	quit()
 
 
-func render(proof: Node, layer: TileMapLayer, png: String) -> void:
+func render(proof: Node2D, png: String) -> void:
 	var viewport := SubViewport.new()
-	var bounds := layer.get_used_rect().grow(1)
-	viewport.size = bounds.size * layer.tile_set.tile_size
+	var bounds := Rect2i()
+	for layer: TileMapLayer in proof.find_children("*", "TileMapLayer"):
+		var used := layer.get_used_rect().grow(1)
+		var size := layer.tile_set.tile_size
+		var area := Rect2i(Vector2i(layer.position) + used.position * size, used.size * size)
+		bounds = area if bounds.size == Vector2i.ZERO else bounds.merge(area)
+	viewport.size = bounds.size
 	viewport.transparent_bg = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	viewport.add_child(proof)
-	layer.position = -bounds.position * layer.tile_set.tile_size
+	proof.position = -bounds.position
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := viewport.get_texture().get_image()
@@ -190,5 +221,5 @@ func render(proof: Node, layer: TileMapLayer, png: String) -> void:
 	var hash := HashingContext.new()
 	hash.start(HashingContext.HASH_SHA256)
 	hash.update(image.get_data())
-	print(JSON.stringify({"png": png, "pixels": hash.finish().hex_encode(), "size": point(image.get_size())}))
+	print(JSON.stringify({"png": png, "pixels": hash.finish().hex_encode(), "origin": point(bounds.position), "size": point(image.get_size())}))
 	quit()

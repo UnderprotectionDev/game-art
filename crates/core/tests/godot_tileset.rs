@@ -30,7 +30,7 @@ use image::{Rgba, RgbaImage};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -233,6 +233,12 @@ fn alternatives(tres: &str, alternative: &str) -> BTreeMap<(u32, u32), Painted> 
     tiles
 }
 
+fn tiles_and_alternatives(tres: &str) -> Vec<((u32, u32), Painted)> {
+    (0..47)
+        .flat_map(|id| alternatives(tres, &id.to_string()))
+        .collect()
+}
+
 fn painted(terrain: &str, bits: &[(&str, &str)]) -> Painted {
     Painted {
         terrain: terrain.into(),
@@ -396,7 +402,25 @@ fn a_platform_set_arrives_with_its_extra_tiles_behind_the_thin_pieces() {
     assert!(text.contains("terrain_0/name = \"Snow \\\"hills\\\" \\\\ ğ\"\n"));
     let tiles = tiles(&text);
     assert_eq!(tiles.len(), 29);
-    assert!(alternatives(&text, "1").is_empty());
+    // The brush meets every shape while it paints, so a picture of the set
+    // stands in for each thin piece.
+    let known = tiles_and_alternatives(&text);
+    let hills: BTreeSet<_> = tiles.values().map(|tile| &tile.bits).collect();
+    let every: BTreeSet<_> = known.iter().map(|(_, tile)| &tile.bits).collect();
+    assert_eq!((hills.len(), every.len(), known.len()), (23, 47, 29 + 24));
+    assert_eq!(text.matches("/probability = 0.0001\n").count(), 24);
+    let lines = text.lines().filter(|line| line.contains("/probability"));
+    for line in lines {
+        let place = line.split('/').next().unwrap();
+        let (x, y) = place.split_once(':').unwrap();
+        assert!(x.parse::<u32>().unwrap() + 12 * y.parse::<u32>().unwrap() < 23);
+    }
+    let ledge = [("left_side", "0"), ("right_side", "0")];
+    let stands_in = known
+        .iter()
+        .find(|(_, tile)| *tile == painted("0", &ledge))
+        .unwrap();
+    assert_eq!(stands_in.0, (2, 0), "a ledge keeps its flat top");
     let flat_top = painted(
         "0",
         &[
@@ -520,6 +544,8 @@ fn a_growing_set_adds_its_new_tiles_to_the_text_the_user_has() {
     assert_eq!(tiles[&(7, 2)], ends_right, "tile 32");
     assert_eq!(tiles[&(1, 4)], tiles[&(2, 0)], "an extra flat top");
     assert_eq!(tiles[&(4, 4)], painted("0", &ALL_AROUND));
+    let stand_ins = grown.matches("/probability = 0.0001\n").count();
+    assert_eq!(stand_ins, 24, "cells painted with one keep it");
     let view = game.view(&every);
     assert_eq!(before(&view), [GodotFileBefore::Same; 2]);
     assert!(extended(&view));
@@ -1135,7 +1161,7 @@ fn godot_reads_every_tile_rule_and_name_of_both_kinds() {
         assert!(facts.contains(&fact), "{fact}\n{printed}");
     }
     let named = |start: &str| facts.iter().filter(|fact| fact.starts_with(start)).count();
-    assert_eq!(named("tile "), 32 + 28 + 23);
+    assert_eq!(named("tile "), 32 + 28 + 23 + 24);
     assert_eq!(named("terrain "), 3);
 
     let printed = run_godot(&game, "extend.gd", &resources);
@@ -1165,9 +1191,10 @@ fn godot_reads_every_tile_rule_and_name_of_both_kinds() {
             "{fact}\n{printed}"
         );
     }
-    // Ours, and the alternative tile the user made.
+    // Ours, the thin pieces that pictures of the smaller set stand in for, and
+    // the alternative tile the user made.
     let tiles = printed
         .lines()
         .filter(|line| line.starts_with("FACT tile "));
-    assert_eq!(tiles.count(), 53 + 1);
+    assert_eq!(tiles.count(), 53 + 24 + 1);
 }

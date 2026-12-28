@@ -4,7 +4,7 @@
 use super::{GodotAtlasPlace, GodotTerrain, GodotTilesetContent, GodotTilesetRules};
 use crate::{
     exports::godot_files::tres::{self, Section, Value},
-    tilesets::{ATLAS_COLUMNS, TERRAIN_COLUMNS, TerrainTile, TileNumber},
+    tilesets::{ATLAS_COLUMNS, PlatformSet, TERRAIN_COLUMNS, TerrainTile, TileNumber},
 };
 use std::{collections::HashMap, fmt::Write};
 
@@ -17,16 +17,23 @@ const MATCH_CORNERS_AND_SIDES: f64 = 0.0;
 const MATCH_CORNERS: f64 = 1.0;
 const NEXT_ALTERNATIVE: &str = "next_alternative_id";
 const PEERING_BIT: &str = "terrains_peering_bit/";
+const PROBABILITY: &str = "probability";
+/// Leaves a stand-in to the brush only where the set has no tile of its own.
+const STAND_IN_PROBABILITY: f64 = 0.0001;
 
+const TOP: u8 = 1;
+const RIGHT: u8 = 2;
+const BOTTOM: u8 = 4;
+const LEFT: u8 = 8;
 /// The bits of a platform tile's mask by Godot's names, in Godot's order.
 const PLATFORM_BITS: [(u8, &str); 8] = [
-    (2, "right_side"),
+    (RIGHT, "right_side"),
     (32, "bottom_right_corner"),
-    (4, "bottom_side"),
+    (BOTTOM, "bottom_side"),
     (64, "bottom_left_corner"),
-    (8, "left_side"),
+    (LEFT, "left_side"),
     (128, "top_left_corner"),
-    (1, "top_side"),
+    (TOP, "top_side"),
     (16, "top_right_corner"),
 ];
 /// Terrain indexes of the two textures.
@@ -40,41 +47,87 @@ const TERRAIN_BITS: [(u8, &str); 4] = [
     (4, "top_right_corner"),
 ];
 
-/// The rules of one tile. Its alternatives differ in their own terrain only, so
-/// that the brush has the tile for a cell painted with either one.
+/// What the terrain brush may take one picture for. A tile has an alternative
+/// for each.
 #[derive(Debug, PartialEq, Eq)]
-struct TileRules {
-    /// The terrain of alternative 0, 1 and so on.
-    terrains: &'static [u8],
+struct Use {
+    /// The terrain of the cell itself.
+    terrain: u8,
     /// The terrain each neighbour has to have.
     bits: Vec<(&'static str, u8)>,
+    stands_in: bool,
 }
 
-fn terrain_rules(tile: TerrainTile) -> TileRules {
+/// Where both textures meet, the brush needs the tile for a cell painted with
+/// either one.
+fn terrain_uses(tile: TerrainTile) -> Vec<Use> {
     let bits: Vec<_> = TERRAIN_BITS
         .iter()
         .map(|&(corner, name)| (name, u8::from(tile.corners() & corner != 0)))
         .collect();
-    let has = |terrain| bits.iter().any(|(_, bit)| *bit == terrain);
-    TileRules {
-        terrains: match (has(LOWER), has(UPPER)) {
-            (true, true) => &[LOWER, UPPER],
-            (false, true) => &[UPPER],
-            _ => &[LOWER],
-        },
-        bits,
-    }
+    [LOWER, UPPER]
+        .into_iter()
+        .filter(|terrain| bits.iter().any(|(_, bit)| bit == terrain))
+        .map(|terrain| Use {
+            terrain,
+            bits: bits.clone(),
+            stands_in: false,
+        })
+        .collect()
 }
 
-fn platform_rules(tile: TileNumber) -> TileRules {
-    TileRules {
-        terrains: &[0],
+fn platform_use(tile: TileNumber) -> Use {
+    Use {
+        terrain: 0,
         bits: PLATFORM_BITS
             .iter()
             .filter(|(bit, _)| tile.has(*bit))
             .map(|&(_, name)| (name, 0))
             .collect(),
+        stands_in: false,
     }
+}
+
+/// The brush settles a stroke cell by cell, so ground of any shape starts out
+/// thin. Without a tile for that it keeps a wrong one for good.
+fn platform_uses(tile: TileNumber) -> Vec<Use> {
+    let thin = PlatformSet::AnyShape
+        .tiles()
+        .filter(|thin| !PlatformSet::Hills.contains(*thin) && stand_in(*thin) == tile);
+    std::iter::once(platform_use(tile))
+        .chain(thin.map(|thin| Use {
+            stands_in: true,
+            ..platform_use(thin)
+        }))
+        .collect()
+}
+
+/// The tile of the smaller set that looks most like a thin one. Its top and
+/// its left side stay as they are.
+fn stand_in(thin: TileNumber) -> TileNumber {
+    const SIDES: u8 = TOP | RIGHT | BOTTOM | LEFT;
+    let mut mask = thin.mask();
+    for (side, opposite) in [(TOP, BOTTOM), (LEFT, RIGHT)] {
+        if mask & (side | opposite) == 0 {
+            mask |= opposite;
+        }
+    }
+    // The ground it gains there is whole.
+    for (corner, sides) in [
+        (16, TOP | RIGHT),
+        (32, BOTTOM | RIGHT),
+        (64, BOTTOM | LEFT),
+        (128, TOP | LEFT),
+    ] {
+        if mask & sides == sides && !thin.has(sides) {
+            mask |= corner;
+        }
+    }
+    PlatformSet::Hills
+        .tiles()
+        .filter(|tile| tile.mask() & SIDES == mask & SIDES)
+        .min_by_key(|tile| (tile.mask() ^ mask).count_ones())
+        .expect("hills have a tile for every two neighbouring sides")
 }
 
 /// Where each picture of a platform set is delivered, as cells from 0.
@@ -92,28 +145,36 @@ pub(super) fn platform_cells(rules: &GodotTilesetRules) -> Vec<(u32, TileNumber)
 }
 
 impl GodotTilesetRules {
-    fn tiles(&self) -> Vec<(GodotAtlasPlace, TileRules)> {
+    fn tiles(&self) -> Vec<(GodotAtlasPlace, Vec<Use>)> {
         let (columns, tiles): (_, Vec<_>) = match self {
             Self::Corners { .. } => (
                 TERRAIN_COLUMNS,
-                (0..).zip(TerrainTile::all().map(terrain_rules)).collect(),
+                (0..).zip(TerrainTile::all().map(terrain_uses)).collect(),
             ),
             Self::Sides { .. } => (
                 ATLAS_COLUMNS,
                 platform_cells(self)
                     .into_iter()
-                    .map(|(index, tile)| (index, platform_rules(tile)))
+                    .map(|(index, tile)| {
+                        let extra = index >= EXTRAS_START;
+                        let uses = if extra {
+                            vec![platform_use(tile)]
+                        } else {
+                            platform_uses(tile)
+                        };
+                        (index, uses)
+                    })
                     .collect(),
             ),
         };
         tiles
             .into_iter()
-            .map(|(index, rules)| {
+            .map(|(index, uses)| {
                 let place = GodotAtlasPlace {
                     x: index % columns,
                     y: index / columns,
                 };
-                (place, rules)
+                (place, uses)
             })
             .collect()
     }
@@ -195,20 +256,25 @@ impl OurTiles<'_> {
     fn tile_lines(&self, wanted: impl Fn(&GodotAtlasPlace) -> bool) -> String {
         let mut text = String::new();
         let tiles = self.content.rules.tiles();
-        for (GodotAtlasPlace { x, y }, rules) in
-            tiles.into_iter().filter(|(place, _)| wanted(place))
+        for (GodotAtlasPlace { x, y }, uses) in tiles.into_iter().filter(|(place, _)| wanted(place))
         {
-            let alternatives = rules.terrains.len();
-            if alternatives > 1 {
-                let _ = write!(text, "\n{x}:{y}/{NEXT_ALTERNATIVE} = {alternatives}");
+            if uses.len() > 1 {
+                let _ = write!(text, "\n{x}:{y}/{NEXT_ALTERNATIVE} = {}", uses.len());
             }
-            for (id, terrain) in rules.terrains.iter().enumerate() {
+            for (id, wanted) in uses.iter().enumerate() {
+                let terrain = wanted.terrain;
                 let _ = write!(
                     text,
                     "\n{x}:{y}/{id} = {id}\n{x}:{y}/{id}/terrain_set = 0\n\
                      {x}:{y}/{id}/terrain = {terrain}"
                 );
-                for (bit, terrain) in &rules.bits {
+                if wanted.stands_in {
+                    let _ = write!(
+                        text,
+                        "\n{x}:{y}/{id}/{PROBABILITY} = {STAND_IN_PROBABILITY}"
+                    );
+                }
+                for (bit, terrain) in &wanted.bits {
                     let _ = write!(text, "\n{x}:{y}/{id}/{PEERING_BIT}{bit} = {terrain}");
                 }
             }
@@ -333,15 +399,15 @@ impl OurTiles<'_> {
             }
             let tile = tile_key(key).and_then(|(place, rest)| {
                 let index = *index.get(&place)?;
-                Some((&mut tiles[index], ours[index].1.terrains.len(), rest))
+                Some((&mut tiles[index], &ours[index].1, rest))
             });
-            let Some((tile, alternatives, rest)) = tile else {
+            let Some((tile, uses, rest)) = tile else {
                 extended = true;
                 continue;
             };
             let tile = tile.get_or_insert_with(|| {
                 std::iter::repeat_with(FoundTile::default)
-                    .take(alternatives)
+                    .take(uses.len())
                     .collect()
             });
             match rest {
@@ -352,13 +418,17 @@ impl OurTiles<'_> {
                     continue;
                 }
                 NEXT_ALTERNATIVE => {
-                    extended |= value.number() != Some(alternatives as f64);
+                    extended |= value.number() != Some(uses.len() as f64);
                     continue;
                 }
                 _ => {}
             }
             let (id, rest) = rest.split_once('/').unwrap_or((rest, ""));
-            let Some(tile) = id.parse().ok().and_then(|id: usize| tile.get_mut(id)) else {
+            let known = id.parse().ok().and_then(|id: usize| {
+                let stands_in = uses.get(id)?.stands_in;
+                Some((tile.get_mut(id)?, stands_in))
+            });
+            let Some((tile, stands_in)) = known else {
                 extended = true;
                 continue;
             };
@@ -366,6 +436,9 @@ impl OurTiles<'_> {
                 "" => tile.exists = true,
                 "terrain_set" => tile.set = Some(value.number()?),
                 "terrain" => tile.terrain = Some(value.number()?),
+                PROBABILITY if stands_in => {
+                    extended |= value.number() != Some(STAND_IN_PROBABILITY);
+                }
                 _ => match rest.strip_prefix(PEERING_BIT) {
                     Some(bit) => tile.bits.push((bit, value.number()?)),
                     None => extended = true,
@@ -373,14 +446,14 @@ impl OurTiles<'_> {
             }
         }
         let mut missing = Vec::new();
-        for ((place, rules), tile) in ours.iter().zip(&tiles) {
+        for ((place, uses), tile) in ours.iter().zip(&tiles) {
             match tile {
                 None => missing.push(*place),
                 Some(tile)
                     if tile
                         .iter()
-                        .zip(rules.terrains)
-                        .all(|(tile, terrain)| tile.follows(*terrain, &rules.bits)) => {}
+                        .zip(uses)
+                        .all(|(tile, wanted)| tile.follows(wanted)) => {}
                 Some(_) => return None,
             }
         }
@@ -402,14 +475,15 @@ struct FoundTile<'a> {
 }
 
 impl FoundTile<'_> {
-    fn follows(&self, terrain: u8, rules: &[(&str, u8)]) -> bool {
+    fn follows(&self, wanted: &Use) -> bool {
         const UNSET: f64 = -1.0;
         let bits: Vec<_> = self.bits.iter().filter(|(_, bit)| *bit != UNSET).collect();
         self.exists
             && self.set == Some(0.0)
-            && self.terrain == Some(f64::from(terrain))
-            && bits.len() == rules.len()
-            && rules
+            && self.terrain == Some(f64::from(wanted.terrain))
+            && bits.len() == wanted.bits.len()
+            && wanted
+                .bits
                 .iter()
                 .all(|&(name, terrain)| bits.contains(&&(name, f64::from(terrain))))
     }

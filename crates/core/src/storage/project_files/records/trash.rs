@@ -9,7 +9,7 @@
 use super::{
     BackgroundRecipe, GenerationRecord, MAX_JSON_BYTES, PixelGridRecipe, RecordKind, RecordLookup,
     RecordMedia, all_record_entries, is_revision_record, leftovers, parse_record_metadata,
-    png_hash, read_bounded, write_new,
+    png_hash, read_bounded, terrain, write_new,
 };
 use crate::{
     assets::DiscardError,
@@ -603,6 +603,9 @@ fn verify_journal_media(
         )?;
         if record.source_path != record.image_path {
             verify(&record.source_path, &record.source_sha256, None)?;
+        }
+        for (path, sha256) in terrain::snapshots(record).into_iter().flatten() {
+            verify(&path, &sha256, None)?;
         }
         if let Some(recipe) = record
             .local

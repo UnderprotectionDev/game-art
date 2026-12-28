@@ -503,7 +503,8 @@ fn commit_content(
     }
     let approval = approval.map_err(|error| match error {
         project_files::PublishError::ActionConflict => ApprovalCommitError::ActionConflict,
-        project_files::PublishError::Project(_) => write_error().into(),
+        project_files::PublishError::Project(_)
+        | project_files::PublishError::StorageFull { .. } => write_error().into(),
     })?;
     project
         .known_approvals

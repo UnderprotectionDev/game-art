@@ -36,8 +36,12 @@ import {
   recordGodotCheckInputSchema,
   startGodotClipInputSchema,
   approveTilesetInputSchema,
+  buildTerrainInputSchema,
   deriveTilesetInputSchema,
+  drawTerrainInputSchema,
+  nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
+  terrainSourceInputSchema,
   tilesetApprovalResultSchema,
   tilesetErrorSchema,
   tilesetListResultSchema,
@@ -521,6 +525,73 @@ describe("Tileset oRPC commands", () => {
     expect(approve).toHaveBeenCalledWith(approval);
   });
 
+  const draw = drawTerrainInputSchema.parse(
+    tilesetExamples.drawTerrainInputs[0]
+  );
+  const build = buildTerrainInputSchema.parse(
+    tilesetExamples.buildTerrainInputs[0]
+  );
+  const source = terrainSourceInputSchema.parse(
+    tilesetExamples.terrainSourceInputs[0]
+  );
+
+  it("draws a terrain and shows its sources", async () => {
+    const native = nativeTerrainPictureResultSchema.parse({
+      Ok: tilesetExamples.terrainPicture,
+    });
+    if ("Err" in native) {
+      throw new Error("The terrain picture example is an error");
+    }
+    const picture = { ...native.Ok, image: "data:image/png;base64,AA==" };
+    const drawTerrain = vi
+      .fn<Tilesets["drawTerrain"]>()
+      .mockResolvedValue({ Ok: picture });
+    const terrainSource = vi
+      .fn<Tilesets["terrainSource"]>()
+      .mockResolvedValue({ Ok: picture });
+    const router = withTilesets({ drawTerrain, terrainSource });
+    await expect(
+      call(router.tilesets.drawTerrain, draw)
+    ).resolves.toStrictEqual(picture);
+    expect(drawTerrain).toHaveBeenCalledWith(draw);
+    await expect(
+      call(router.tilesets.terrainSource, source)
+    ).resolves.toStrictEqual(picture);
+    expect(terrainSource).toHaveBeenCalledWith(source);
+  });
+
+  it("passes a terrain build on with its action id", async () => {
+    const buildTerrain = vi
+      .fn<Tilesets["buildTerrain"]>()
+      .mockResolvedValue(
+        tilesetStepResultSchema.parse({ Ok: tilesetExamples.derived })
+      );
+    const router = withTilesets({ buildTerrain });
+    await expect(
+      call(router.tilesets.buildTerrain, build)
+    ).resolves.toStrictEqual(tilesetExamples.derived);
+    expect(buildTerrain).toHaveBeenCalledWith(build);
+  });
+
+  it.each(tilesetExamples.storageFull)(
+    "says how much room a save needs on a full disk",
+    async (StorageFull) => {
+      const fail = async () => await Promise.resolve({ StorageFull });
+      const router = withTilesets({ derive: fail, buildTerrain: fail });
+      const expected = {
+        code: "STORAGE_FULL",
+        defined: true,
+        data: StorageFull,
+      };
+      await expect(call(router.tilesets.derive, step)).rejects.toMatchObject(
+        expected
+      );
+      await expect(
+        call(router.tilesets.buildTerrain, build)
+      ).rejects.toMatchObject(expected);
+    }
+  );
+
   it.each(tilesetErrorSchema.options)("keeps %s distinct", async (Err) => {
     const fail = async () => await Promise.resolve({ Err });
     const router = withTilesets({
@@ -543,6 +614,28 @@ describe("Tileset oRPC commands", () => {
       expected
     );
   });
+
+  it.each(tilesetErrorSchema.options)(
+    "keeps %s distinct on a terrain",
+    async (Err) => {
+      const fail = async () => await Promise.resolve({ Err });
+      const router = withTilesets({
+        drawTerrain: fail,
+        buildTerrain: fail,
+        terrainSource: fail,
+      });
+      const expected = { code: Err, defined: true };
+      await expect(
+        call(router.tilesets.drawTerrain, draw)
+      ).rejects.toMatchObject(expected);
+      await expect(
+        call(router.tilesets.buildTerrain, build)
+      ).rejects.toMatchObject(expected);
+      await expect(
+        call(router.tilesets.terrainSource, source)
+      ).rejects.toMatchObject(expected);
+    }
+  );
 });
 
 describe("Godot clip oRPC commands", () => {

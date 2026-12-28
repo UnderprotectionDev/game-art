@@ -134,6 +134,32 @@ pub(super) fn cover_left(
     Cut { cost, outline_step }
 }
 
+/// A texture moved by `across` and `down` inside its tile. The `sides` keep the
+/// original pixels, joined to the moved art within `band`.
+pub(super) fn move_middle(
+    original: &RgbaImage,
+    (across, down): (u32, u32),
+    sides: &[Side],
+    band: u32,
+    art_type: ArtType,
+) -> RgbaImage {
+    let size = original.width();
+    // The first and last lines are equal, so the art repeats one line early.
+    let period = size - 1;
+    let mut image = RgbaImage::from_fn(size, size, |x, y| {
+        let y = if down == 0 { y } else { (y + down) % period };
+        *original.get_pixel((x + across) % period, y)
+    });
+    for &side in sides {
+        let edge = face_left(original, side);
+        let edge = imageops::crop_imm(&edge, 0, 0, band, size).to_image();
+        let mut turned = face_left(&image, side);
+        cover_left(&mut turned, &edge, Ends::default(), art_type);
+        image = face_back(&turned, side);
+    }
+    image
+}
+
 /// `share` parts of `a` in `whole`, weighted by alpha.
 fn mix(a: Rgba<u8>, b: Rgba<u8>, share: u32, whole: u32) -> Rgba<u8> {
     let share = share.min(whole);

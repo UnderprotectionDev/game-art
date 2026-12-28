@@ -2,8 +2,9 @@
 //! step that wrote it.
 
 use super::{
-    ATLAS_COLUMNS, EXTRA_TILES_EACH, PlatformSet, TextureRepeat, TileNumber, TilesetContent,
-    request::set_size,
+    ATLAS_COLUMNS, EXTRA_TILES_EACH, PlatformSet, RecordedSources, TERRAIN_COLUMNS, TERRAIN_ROWS,
+    TerrainSide, TerrainSources, TerrainTile, TextureRepeat, TileNumber, TilesetContent,
+    check_tile_size, request::set_size,
 };
 use crate::{storage::project_files::LocalGeneration, styles::Palette};
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,12 @@ use uuid::Uuid;
 
 /// Local work the user can ask for. None of it sends an AI request.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 pub enum TilesetStep {
     /// Only the cut and the join work, for opening the set in the Editor.
     Prepare {},
@@ -20,6 +26,19 @@ pub enum TilesetStep {
     },
     ExtraTiles {},
     ThinPieces {},
+    /// A texture at another tile size, cut again from the same AI answer.
+    Resize {
+        tile_size: u32,
+    },
+    /// Gives one side of a terrain tile back the line its neighbours have.
+    MatchEdge {
+        tile: TerrainTile,
+        side: TerrainSide,
+    },
+    /// All 32 tiles again, from the sources as they are now.
+    Rebuild {
+        sources: TerrainSources,
+    },
 }
 
 /// What a saved tileset record did to its input.
@@ -37,6 +56,18 @@ pub(crate) enum RecordedStep {
     },
     ExtraTiles {},
     ThinPieces {},
+    /// The layout holds the new tile size.
+    Resize {},
+    MatchEdge {
+        tile: TerrainTile,
+        side: TerrainSide,
+        /// How many pixels it changed.
+        pixels: u32,
+    },
+    /// The result has its own copies of both textures.
+    Rebuild {
+        sources: Box<RecordedSources>,
+    },
     /// Only on an approved Revision. `accepted_faults` is true when a check had
     /// failed and the user approved the tileset anyway.
     Approve {
@@ -44,14 +75,10 @@ pub(crate) enum RecordedStep {
     },
 }
 
-impl From<TilesetStep> for RecordedStep {
-    fn from(step: TilesetStep) -> Self {
-        match step {
-            TilesetStep::Prepare {} => Self::Prepare {},
-            TilesetStep::Fill { tiles } => Self::Fill { tiles },
-            TilesetStep::ExtraTiles {} => Self::ExtraTiles {},
-            TilesetStep::ThinPieces {} => Self::ThinPieces {},
-        }
+impl RecordedStep {
+    /// Whether the result can have another tile size than its input.
+    pub(crate) fn sets_size(&self) -> bool {
+        matches!(self, Self::Resize {} | Self::Rebuild { .. })
     }
 }
 
@@ -101,6 +128,8 @@ pub(crate) enum TilesetLayout {
         tile_size: u32,
         repeats: TextureRepeat,
     },
+    /// Tile n is cell n - 1 of eight columns and four rows without gaps.
+    Terrain { tile_size: u32 },
 }
 
 impl TilesetLayout {
@@ -113,12 +142,15 @@ impl TilesetLayout {
                 (ATLAS_COLUMNS, pictures.div_ceil(ATLAS_COLUMNS))
             }
             Self::Texture { .. } => (1, 1),
+            Self::Terrain { .. } => (TERRAIN_COLUMNS, TERRAIN_ROWS),
         }
     }
 
     pub(crate) fn tile_size(&self) -> u32 {
         match self {
-            Self::Platform { tile_size, .. } | Self::Texture { tile_size, .. } => *tile_size,
+            Self::Platform { tile_size, .. }
+            | Self::Texture { tile_size, .. }
+            | Self::Terrain { tile_size } => *tile_size,
         }
     }
 
@@ -127,9 +159,10 @@ impl TilesetLayout {
         (columns * self.tile_size(), rows * self.tile_size())
     }
 
-    /// Whether a request for `content` can lead to this layout.
-    pub(crate) fn follows(&self, content: &TilesetContent, wanted_size: u32) -> bool {
-        if self.tile_size() != wanted_size {
+    /// Whether a request for `content`, or a terrain when there was none, can
+    /// lead to this layout.
+    pub(crate) fn follows(&self, content: Option<&TilesetContent>, wanted_size: u32) -> bool {
+        if self.tile_size() != wanted_size || check_tile_size(wanted_size).is_err() {
             return false;
         }
         match (self, content) {
@@ -140,15 +173,17 @@ impl TilesetLayout {
                     filled,
                     ..
                 },
-                TilesetContent::Platform { set: asked, .. },
+                Some(TilesetContent::Platform { set: asked, .. }),
             ) => {
                 (set == asked || *set == PlatformSet::AnyShape)
                     && [Extras::default(), Extras::FULL].contains(extras)
                     && filled.iter().all(|filled| set.contains(filled.tile))
             }
-            (Self::Texture { repeats, .. }, TilesetContent::Texture { repeats: asked, .. }) => {
-                repeats == asked
-            }
+            (
+                Self::Texture { repeats, .. },
+                Some(TilesetContent::Texture { repeats: asked, .. }),
+            ) => repeats == asked,
+            (Self::Terrain { .. }, None) => true,
             _ => false,
         }
     }
@@ -189,16 +224,41 @@ impl TilesetRecipe {
     }
 
     pub(crate) fn to_record(&self) -> LocalGeneration {
-        let parameters = serde_json::to_value(self)
-            .and_then(serde_json::from_value)
-            .expect("A tileset recipe is a JSON object");
-        LocalGeneration {
-            selection_id: None,
-            selection_sha256: None,
-            operation: "tileset".into(),
-            parameters,
-            local_seed: None,
-            algorithm_version: "1".into(),
+        LocalGeneration::unselected("tileset", self)
+    }
+}
+
+/// The first result of a terrain. It depends on no other record: a texture that
+/// changes on disk must not take the atlas with it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TerrainRecipe {
+    /// Suggested at approval.
+    pub(crate) name: String,
+    pub(crate) tile_size: u32,
+    pub(crate) sources: RecordedSources,
+}
+
+impl TerrainRecipe {
+    pub(crate) fn from_record(local: &LocalGeneration) -> Option<Self> {
+        if local.operation != "terrain"
+            || local.algorithm_version != "1"
+            || local.selection_id.is_some()
+            || local.selection_sha256.is_some()
+            || local.local_seed.is_some()
+        {
+            return None;
+        }
+        serde_json::from_value(serde_json::json!(local.parameters)).ok()
+    }
+
+    pub(crate) fn to_record(&self) -> LocalGeneration {
+        LocalGeneration::unselected("terrain", self)
+    }
+
+    pub(crate) fn layout(&self) -> TilesetLayout {
+        TilesetLayout::Terrain {
+            tile_size: self.tile_size,
         }
     }
 }

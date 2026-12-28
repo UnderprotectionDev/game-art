@@ -287,6 +287,26 @@ fn stem(record: &GodotRecordView<'_>) -> String {
     name.strip_suffix(".png").unwrap_or(name).to_owned()
 }
 
+/// The folder an open delivery is finished or put back in.
+struct OpenPlace {
+    target: CheckedTarget,
+    /// The folder it was started for is gone, and this one took its place.
+    moved: bool,
+    /// Another Asset's delivery holds the names there.
+    taken: bool,
+}
+
+impl OpenPlace {
+    /// Files we doubt are only known as ours where we wrote them.
+    fn since(&self, disk: &OnDisk, bytes: &GodotFileBytes) -> GodotOpenFile {
+        match disk.since(bytes) {
+            _ if self.taken => GodotOpenFile::Other,
+            GodotOpenFile::Misread if self.moved => GodotOpenFile::Other,
+            now => now,
+        }
+    }
+}
+
 impl GodotExports {
     /// Runs one step at a time. A closed Project ends every one of them.
     pub(super) fn step<R: GodotRecord, T>(
@@ -466,11 +486,12 @@ impl GodotExports {
     pub(super) fn open_files<R: GodotRecord>(
         &self,
         open: &R,
-    ) -> Result<[GodotOpenFile; 2], GodotTargetError> {
-        let folder = self.target_of(open)?.delivery_folder;
+    ) -> Result<[GodotOpenFile; 2], R::Error> {
+        let place = self.open_place(open)?;
         Ok(PARTS.map(|part| {
             let (file, bytes) = part.of(open);
-            OnDisk::read(&folder.join(&file.name)).since(bytes)
+            let disk = OnDisk::read(&place.target.delivery_folder.join(&file.name));
+            place.since(&disk, bytes)
         }))
     }
 
@@ -534,6 +555,21 @@ impl GodotExports {
         })
     }
 
+    fn open_place<R: GodotRecord>(&self, record: &R) -> Result<OpenPlace, R::Error> {
+        let target = self.target_of(record)?;
+        let view = record.view();
+        let moved = target.root != view.root;
+        let taken = moved
+            && self
+                .stems_in_use(&target.root, view.asset_id)?
+                .contains(&stem(&view));
+        Ok(OpenPlace {
+            target,
+            moved,
+            taken,
+        })
+    }
+
     /// Writes the next waiting file and reads it back.
     pub(super) fn advance<R: GodotRecord>(
         &self,
@@ -573,15 +609,15 @@ impl GodotExports {
     }
 
     fn write_next<R: GodotRecord>(&self, record: &mut R) -> Result<Step, R::Error> {
-        let target = self.target_of(record)?;
-        record.change().root.clone_from(&target.root);
-        self.clean_staging(&target, record);
+        let place = self.open_place(record)?;
+        let target = &place.target;
+        self.clean_staging(target, record);
         let mut next = None;
         for part in PARTS {
             let (file, bytes) = part.of(record);
             let path = target.delivery_folder.join(&file.name);
             let disk = OnDisk::read(&path);
-            let now = disk.since(bytes);
+            let now = place.since(&disk, bytes);
             // Either one makes a pair that does not belong together.
             if matches!(now, GodotOpenFile::Other | GodotOpenFile::Missing) {
                 return Err(FilesChanged.into());
@@ -590,6 +626,7 @@ impl GodotExports {
                 next.get_or_insert((part, path, disk, now));
             }
         }
+        record.change().root.clone_from(&target.root);
         let mut step = Step::Known;
         if let Some((part, path, disk, now)) = next {
             // A crash after the write leaves only the record to catch up.
@@ -600,7 +637,7 @@ impl GodotExports {
                 let after = &part.of(record).1.after;
                 let after = kept_godot_file::<R>(&self.project, after, part.extension())?;
                 let id = record.view().delivery_id;
-                if !self.replace::<R>(&target, &path, &disk, Some(&after), id)? {
+                if !self.replace::<R>(target, &path, &disk, Some(&after), id)? {
                     part.doubt(record);
                     return Ok(Step::Misread);
                 }
@@ -639,8 +676,9 @@ impl GodotExports {
                 GodotDeliveryStatus::Returned => return Ok(record.into_delivery()),
                 GodotDeliveryStatus::Delivered => return Err(DeliveryChanged.into()),
             }
-            let target = self.target_of(&record)?;
-            self.clean_staging(&target, &record);
+            let place = self.open_place(&record)?;
+            let target = &place.target;
+            self.clean_staging(target, &record);
             let mut of = RecordOf::Plan;
             // The other way round than they were written, so the resource never
             // names cells of an older picture on its own.
@@ -649,7 +687,7 @@ impl GodotExports {
                 let path = target.delivery_folder.join(&file.name);
                 let disk = OnDisk::read(&path);
                 let GodotFileBytes { before, after, .. } = bytes.clone();
-                let now = disk.since(bytes);
+                let now = place.since(&disk, bytes);
                 let state = match now {
                     GodotOpenFile::Other | GodotOpenFile::Missing => Left,
                     GodotOpenFile::Before
@@ -669,7 +707,7 @@ impl GodotExports {
                             })
                             .transpose()?;
                         let before = before.as_deref();
-                        if !self.replace::<R>(&target, &path, &disk, before, delivery_id)? {
+                        if !self.replace::<R>(target, &path, &disk, before, delivery_id)? {
                             if before.is_some() {
                                 part.doubt(&mut record);
                                 save_godot_record(&self.project, &record, RecordOf::Publication)?;

@@ -795,6 +795,115 @@ fn new_godot_project(root: &Path) {
     fs::write(root.join("project.godot"), GODOT_PROJECT).unwrap();
 }
 
+fn delivered_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let Ok(folder) = fs::read_dir(root.join("gameartcraft")) else {
+        return BTreeMap::new();
+    };
+    folder
+        .map(|entry| entry.unwrap())
+        .map(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            (name, fs::read(entry.path()).unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_project() {
+    let changed = Some(GodotFileFailure::FilesChanged);
+    for written in 0..=2 {
+        let game = Game::new();
+        let cave = game.studio.approve_as(game.snow(), "Cave");
+        let open = game.try_start(&cave, None).unwrap();
+        assert_eq!(open.tile_set.name, "cave.tres");
+
+        let other = game.root.with_file_name("other-game");
+        new_godot_project(&other);
+        let clips = support::Studio::new();
+        let (asset_id, revision_id) = approved_clip(&clips, "Cave");
+        let clip_godot = exports::prepare_godot(&clips.projects, clips.project_id).unwrap();
+        clip_godot.save_target(&other).unwrap();
+        let view = clip_godot.clip(asset_id, revision_id).unwrap();
+        assert_eq!(view.animation.name, "cave.tres");
+        let clip = clip_godot
+            .start_clip(&StartGodotClipInput {
+                project_id: clips.project_id,
+                asset_id,
+                revision_id,
+                replaces: None,
+                seen: view.seen,
+                timing: exports::GodotClipTiming::Clip,
+            })
+            .unwrap();
+        for _ in 0..written {
+            clip_godot.advance_clip(clip.delivery_id).unwrap();
+        }
+        copy_records(&clips.folder(), &game.studio.folder(), "godot-clips");
+        let theirs = delivered_files(&other);
+        assert_eq!(theirs.len(), written);
+
+        // Our picture was published, but it did not read back right.
+        let record = game
+            .studio
+            .folder()
+            .join(format!("godot-tilesets/{}.json", open.delivery_id));
+        let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+        content["picture"]["unconfirmed"] = true.into();
+        fs::write(&record, content.to_string()).unwrap();
+
+        fs::remove_dir_all(&game.root).unwrap();
+        let godot = game.godot();
+        godot.save_target(&other).unwrap();
+        assert_eq!(
+            game.view(&cave).disk,
+            GodotTilesetDisk::Open {
+                delivery_id: open.delivery_id,
+                picture: GodotOpenFile::Other,
+                tile_set: GodotOpenFile::Other,
+            }
+        );
+        for _ in 0..2 {
+            let stopped = game.advance(&open);
+            assert_eq!(stopped.failure, changed.map(Into::into));
+            assert_eq!(delivered_files(&other), theirs);
+        }
+        let returned = godot.return_tileset(open.delivery_id).unwrap();
+        assert_eq!(returned.status, GodotDeliveryStatus::Returned);
+        assert_eq!(states(&returned), [GodotFileState::Left; 2]);
+        assert_eq!(delivered_files(&other), theirs);
+    }
+}
+
+#[test]
+fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
+    let game = Game::new();
+    let cave = game.studio.approve_as(game.snow(), "Cave");
+    let open = game.try_start(&cave, None).unwrap();
+    let record = game
+        .studio
+        .folder()
+        .join(format!("godot-tilesets/{}.json", open.delivery_id));
+    let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    content["picture"]["unconfirmed"] = true.into();
+    fs::write(&record, content.to_string()).unwrap();
+
+    let other = game.root.with_file_name("other-game");
+    new_godot_project(&other);
+    fs::create_dir(other.join("gameartcraft")).unwrap();
+    fs::write(other.join("gameartcraft/cave.png"), "theirs").unwrap();
+    let theirs = delivered_files(&other);
+    fs::remove_dir_all(&game.root).unwrap();
+    let godot = game.godot();
+    godot.save_target(&other).unwrap();
+    for _ in 0..2 {
+        let stopped = game.advance(&open);
+        assert_eq!(stopped.failure, Some(GodotFileFailure::FilesChanged.into()));
+        assert_eq!(delivered_files(&other), theirs);
+    }
+    godot.return_tileset(open.delivery_id).unwrap();
+    assert_eq!(delivered_files(&other), theirs);
+}
+
 #[test]
 fn a_clip_and_a_tileset_of_one_name_never_plan_the_same_files() {
     let game = Game::new();

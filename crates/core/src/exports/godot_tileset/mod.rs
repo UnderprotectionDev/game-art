@@ -133,7 +133,7 @@ impl Approved {
         })
     }
 
-    /// `last` is the delivery whose `TileSet` is on the disk.
+    /// `last` is the delivery that painted maps may still use.
     fn problems(&self, last: Option<&GodotTilesetContent>) -> Vec<GodotTilesetProblem> {
         let size = self.content.tile_size;
         let places = self.content.rules.places();
@@ -349,10 +349,14 @@ impl GodotExports {
         let disk = self.look_at_tileset(&place, &found, &draft)?;
         let after = [png_hash(&approved.png), png_hash(&draft.after)];
         let files = place.files(&found, &after, |_| draft.now == GodotFileOnDisk::Same);
+        let no_map_can_use_it = || {
+            let scenes = self.naming_scenes(&place, &files[1], self.delivered_uid(&place));
+            scenes.complete && scenes.names.is_empty()
+        };
         let last = place
             .last
             .as_ref()
-            .filter(|_| !matches!(found.resource, OnDisk::Missing))
+            .filter(|_| !(found.both_missing() && no_map_can_use_it()))
             .map(|last| &last.delivery.tileset);
         Ok(Plan {
             problems: approved.problems(last),

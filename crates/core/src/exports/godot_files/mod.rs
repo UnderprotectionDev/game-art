@@ -257,6 +257,13 @@ pub(super) struct OnDiskPair {
 }
 
 impl OnDiskPair {
+    pub(super) fn both_missing(&self) -> bool {
+        matches!(
+            (&self.picture, &self.resource),
+            (OnDisk::Missing, OnDisk::Missing)
+        )
+    }
+
     pub(super) fn picture_since(&self, last: &impl GodotRecord) -> GodotFileOnDisk {
         let (_, bytes) = Part::Picture.of(last);
         match &self.picture {
@@ -318,13 +325,17 @@ impl GodotExports {
         match disk {
             OnDisk::File(file) => tres::header_uid(&file.bytes),
             OnDisk::Unusable => None,
-            OnDisk::Missing => {
-                let (_, known) = Part::Resource.of(place.known()?);
-                let bytes = kept_godot_file::<R>(&self.project, &known.after, "tres").ok()?;
-                tres::header_uid(&bytes)
-                    .filter(|uid| scenes::uid_is_free(&place.target.root, self.folder(), uid))
-            }
+            OnDisk::Missing => self
+                .delivered_uid(place)
+                .filter(|uid| scenes::uid_is_free(&place.target.root, self.folder(), uid)),
         }
+    }
+
+    /// The identity the resource had when it was last delivered.
+    pub(super) fn delivered_uid<R: GodotRecord>(&self, place: &Place<R>) -> Option<String> {
+        let (_, known) = Part::Resource.of(place.known()?);
+        let bytes = kept_godot_file::<R>(&self.project, &known.after, "tres").ok()?;
+        tres::header_uid(&bytes)
     }
 
     /// Text scenes that name the resource by its path or its identity.

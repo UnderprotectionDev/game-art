@@ -58,8 +58,7 @@ impl Game {
     fn new() -> Self {
         let studio = Studio::new();
         let root = studio.root.path().canonicalize().unwrap().join("game");
-        fs::create_dir(&root).unwrap();
-        fs::write(root.join("project.godot"), GODOT_PROJECT).unwrap();
+        new_godot_project(&root);
         let game = Self { studio, root };
         game.godot().save_target(&game.root).unwrap();
         game
@@ -626,7 +625,8 @@ fn a_revision_that_would_change_painted_cells_is_stopped() {
     assert!(!extended(&view));
     assert_eq!(game.try_start(&bigger, Some(&delivered)), breaks_maps);
     fs::remove_file(game.path("grass_path.tres")).unwrap();
-    assert_eq!(game.view(&bigger).problems, [], "no map can use it");
+    let other_size = GodotTilesetProblem::TileSize { delivered: 16 };
+    assert_eq!(game.view(&bigger).problems, [other_size]);
 }
 
 #[test]
@@ -644,6 +644,50 @@ fn going_back_to_a_smaller_set_names_every_tile_that_would_go() {
         game.try_start(&hills, Some(&delivered)),
         Err(GodotTilesetFailure::TilesetBreaksMaps.into())
     );
+}
+
+#[test]
+fn a_missing_tile_set_counts_until_no_scene_can_name_it() {
+    let game = Game::new();
+    let hills = game.studio.approve_as(game.snow(), "Frozen cave");
+    let more = game.revise(&hills, TilesetStep::ExtraTiles {});
+    let first = game.deliver(&more, None);
+    let with_uid = game
+        .text("frozen_cave.tres")
+        .replacen(']', " uid=\"uid://b7cave\"]", 1);
+    game.write("frozen_cave.tres", &with_uid);
+    let delivered = game.deliver(&more, Some(&first));
+    let assert_blocked = |why: &str| {
+        let problems = game.view(&hills).problems;
+        assert!(
+            matches!(&problems[..], [GodotTilesetProblem::Gone { places }] if places.len() == 6),
+            "{why}: {problems:?}"
+        );
+        assert_eq!(
+            game.try_start(&hills, Some(&delivered)),
+            Err(GodotTilesetFailure::TilesetBreaksMaps.into()),
+            "{why}"
+        );
+    };
+
+    let moved = game.root.join("moved.tres");
+    fs::rename(game.path("frozen_cave.tres"), &moved).unwrap();
+    assert_blocked("the moved TileSet still reads the picture");
+    fs::remove_file(game.path("frozen_cave.png")).unwrap();
+    let scene = game.root.join("forest.tscn");
+    for name in ["res://gameartcraft/frozen_cave.tres", "uid://b7cave"] {
+        fs::write(&scene, format!("[ext_resource path=\"{name}\"]")).unwrap();
+        assert_blocked(name);
+    }
+    fs::remove_file(&scene).unwrap();
+    let unreadable = fs::File::create(&scene).unwrap();
+    unreadable.set_len(9 * 1024 * 1024).unwrap();
+    drop(unreadable);
+    assert_blocked("a scene that is too large to search");
+    fs::remove_file(&scene).unwrap();
+
+    assert_eq!(game.view(&hills).problems, []);
+    game.deliver(&hills, Some(&delivered));
 }
 
 #[test]
@@ -735,18 +779,28 @@ fn copy_records(from: &Path, to: &Path, kind: &str) {
     }
 }
 
+/// The Asset and the Revision of a new approved clip.
+fn approved_clip(clips: &support::Studio, name: &str) -> (Uuid, Uuid) {
+    let clip = clips.clip(ClipPreset::Walk, 4, support::STILL);
+    let name = name.into();
+    let approved = clips.approve(&clips.open(clip), ApproveAs::Asset { name });
+    let ClipTarget::Asset { asset_id } = approved.target else {
+        panic!("an approved clip is an Asset")
+    };
+    (asset_id, approved.base.revision.unwrap().revision_id)
+}
+
+fn new_godot_project(root: &Path) {
+    fs::create_dir(root).unwrap();
+    fs::write(root.join("project.godot"), GODOT_PROJECT).unwrap();
+}
+
 #[test]
 fn a_clip_and_a_tileset_of_one_name_never_plan_the_same_files() {
     let game = Game::new();
     let clips = support::Studio::new();
     assert_eq!(clips.project_id, game.studio.project_id);
-    let clip = clips.clip(ClipPreset::Walk, 4, support::STILL);
-    let name = "Walk".into();
-    let approved = clips.approve(&clips.open(clip), ApproveAs::Asset { name });
-    let ClipTarget::Asset { asset_id } = approved.target else {
-        panic!("an approved clip is an Asset")
-    };
-    let revision_id = approved.base.revision.unwrap().revision_id;
+    let (asset_id, revision_id) = approved_clip(&clips, "Walk");
     let godot = exports::prepare_godot(&clips.projects, clips.project_id).unwrap();
     godot.save_target(&game.root).unwrap();
     let clip = godot.clip(asset_id, revision_id).unwrap();
@@ -820,8 +874,7 @@ fn a_delivery_is_remembered_with_its_check_its_files_and_its_godot_project() {
     assert_eq!(inspected.unwrap().delivered_files, 1);
 
     let other = game.root.with_file_name("other-game");
-    fs::create_dir(&other).unwrap();
-    fs::write(other.join("project.godot"), GODOT_PROJECT).unwrap();
+    new_godot_project(&other);
     godot.save_target(&other).unwrap();
     assert_eq!(sent(), []);
 }

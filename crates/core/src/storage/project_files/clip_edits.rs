@@ -39,14 +39,7 @@ impl From<io::Error> for ClipWriteError {
 
 impl From<&io::Error> for WriteFailure {
     fn from(error: &io::Error) -> Self {
-        // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL and ERROR_DISK_QUOTA_EXCEEDED.
-        let windows_full = cfg!(windows) && matches!(error.raw_os_error(), Some(39 | 112 | 1295));
-        if windows_full
-            || matches!(
-                error.kind(),
-                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
-            )
-        {
+        if super::is_storage_full(error) {
             Self::DiskFull
         } else {
             Self::WriteFailed

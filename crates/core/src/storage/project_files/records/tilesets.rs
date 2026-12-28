@@ -2,11 +2,14 @@
 //! local results made from it.
 
 use super::{
-    super::library_notes::set_aside_results, AiGeneration, ApprovalContent, GenerationRecord,
-    LocalGeneration, MAX_PNG_BYTES, PublishError, RecordKind, RecordLookup, RecordMedia,
-    approved_revision, effective_palette_lock, grid_source_for_record, load_approval_candidate,
-    local_input, named_entry, png_hash, project_file, publish_derived_result, read_bounded,
-    record_error, result_lineage, result_metadata, validate_record_with_media,
+    super::library_notes::set_aside_results,
+    AiGeneration, ApprovalContent, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, PublishError,
+    RecordKind, RecordLookup, RecordMedia, ResultSource, approved_revision, effective_palette_lock,
+    grid_source_for_record, load_approval_candidate, local_input, named_entry, png_hash,
+    project_file, publish_derived_from, read_bounded, record_error, result_lineage,
+    result_metadata,
+    terrain::{self, StoredTerrain},
+    validate_record_with_media,
 };
 use crate::{
     ActionId,
@@ -15,8 +18,8 @@ use crate::{
     projects::{OwnedProject, ProjectError},
     styles::Palette,
     tilesets::{
-        FactState, MadeBy, RecordedStep, TilesetFact, TilesetIntent, TilesetLayout, TilesetOrigin,
-        TilesetRecipe, TilesetRevision,
+        FactState, MadeBy, MadeFrom, RecordedStep, SourceNow, TerrainOrigin, TilesetFact,
+        TilesetIntent, TilesetLayout, TilesetOrigin, TilesetRecipe, TilesetRevision,
     },
 };
 use serde::Deserialize;
@@ -52,10 +55,10 @@ impl AiGeneration {
         let settings = GenerationSettings::deserialize(serde_json::Value::Object(settings)).ok()?;
         (intent.admits(&self.prompt, Some(settings)) && (1..=LARGEST_ORDINAL).contains(&ordinal))
             .then_some(TilesetOrigin {
-                job_id: self.job_id,
+                id: self.job_id,
                 slot_id: self.slot_id,
                 ordinal,
-                intent,
+                made_from: MadeFrom::Request(intent),
                 art_type: settings.art_type,
                 tile_size: settings.target_size?.width,
                 palette: self.requested_tileset_palette(),
@@ -92,19 +95,37 @@ pub(crate) fn replaced_tileset_ordinal(
         .values()
         .flatten()
         .filter_map(|record| record.generation.as_ref()?.tileset())
-        .find(|origin| (origin.job_id, origin.slot_id) == (slot.tileset_id, slot.slot_id))
+        .find(|origin| (origin.id, origin.slot_id) == (slot.tileset_id, slot.slot_id))
         .filter(|origin| {
-            wanted.asks_like(settings, &origin.intent, origin.art_type, origin.tile_size)
+            matches!(&origin.made_from, MadeFrom::Request(asked)
+                if wanted.asks_like(settings, asked, origin.art_type, origin.tile_size))
         })
         .map(|origin| origin.ordinal)
         .ok_or(ProjectError::RecordInvalid)
 }
 
-/// The AI answer and the cell layout behind a result. `layout` is `None` for
-/// the answer itself.
-struct Resolved {
-    origin: TilesetOrigin,
-    layout: Option<TilesetLayout>,
+/// What a result started from and its cell layout. `layout` is `None` for an AI
+/// answer itself. The tile size of `origin` is the one the result has.
+pub(super) struct Resolved {
+    pub(super) origin: TilesetOrigin,
+    pub(super) layout: Option<TilesetLayout>,
+}
+
+fn terrain_origin(record: &GenerationRecord) -> Option<TilesetOrigin> {
+    let recipe = terrain::recipe(record)?;
+    Some(TilesetOrigin {
+        id: record.result_id,
+        slot_id: record.result_id,
+        ordinal: 1,
+        made_from: MadeFrom::Textures { name: recipe.name },
+        art_type: record.art_type?,
+        tile_size: recipe.tile_size,
+        palette: None,
+    })
+}
+
+fn tileset_recipe(record: &GenerationRecord) -> Option<TilesetRecipe> {
+    TilesetRecipe::from_record(record.local.as_ref()?)
 }
 
 /// The tileset step a result still shows, from its lineage, newest first. An
@@ -120,11 +141,14 @@ pub(super) fn latest_step<T>(
         .find(|step| describe(step).1)
 }
 
-/// Follow a result to its AI answer, newest record first.
-fn resolve(lineage: &[Rc<GenerationRecord>]) -> Option<Resolved> {
-    let (selected, answer) = (lineage.first()?, lineage.last()?);
-    let origin = answer.generation.as_ref()?.tileset()?;
-    if lineage.len() == 1 {
+/// Follow a result to what it started from, newest record first.
+pub(super) fn resolve(lineage: &[Rc<GenerationRecord>]) -> Option<Resolved> {
+    let (selected, root) = (lineage.first()?, lineage.last()?);
+    let mut origin = match &root.generation {
+        Some(answer) => answer.tileset()?,
+        None => terrain_origin(root)?,
+    };
+    if lineage.len() == 1 && root.generation.is_some() {
         return Some(Resolved {
             origin,
             layout: None,
@@ -134,22 +158,31 @@ fn resolve(lineage: &[Rc<GenerationRecord>]) -> Option<Resolved> {
     let step = latest_step(lineage, |step| {
         ((step.width, step.height), is_tileset_step(step))
     })?;
-    let recipe = step.local.as_ref().and_then(TilesetRecipe::from_record)?;
-    (recipe.layout.dimensions() == size
-        && recipe
-            .layout
-            .follows(&origin.intent.content, origin.tile_size))
-    .then_some(Resolved {
-        origin,
-        layout: Some(recipe.layout),
-    })
+    let layout = match terrain::recipe(step) {
+        Some(recipe) => recipe.layout(),
+        None => tileset_recipe(step)?.layout,
+    };
+    if let Some(resized) = lineage
+        .iter()
+        .filter_map(|record| tileset_recipe(record))
+        .find(|recipe| recipe.step.sets_size())
+    {
+        origin.tile_size = resized.layout.tile_size();
+    }
+    (layout.dimensions() == size && layout.follows(origin.content(), origin.tile_size)).then_some(
+        Resolved {
+            origin,
+            layout: Some(layout),
+        },
+    )
 }
 
 pub(super) fn is_tileset_step(record: &GenerationRecord) -> bool {
-    record
-        .local
-        .as_ref()
-        .is_some_and(TilesetRecipe::is_operation)
+    terrain::is_terrain(record)
+        || record
+            .local
+            .as_ref()
+            .is_some_and(TilesetRecipe::is_operation)
 }
 
 /// Whether a result is reviewed and approved as a tileset, not as one picture.
@@ -162,7 +195,7 @@ pub(super) fn is_unapproved_tileset(
         return Ok(false);
     }
     if !matches!(record.kind, RecordKind::Local) {
-        return Ok(is_uncut_tileset(record));
+        return Ok(is_uncut_tileset(record) || terrain::is_terrain(record));
     }
     Ok(resolve(&records.walk(record.result_id, cancellation)?).is_some())
 }
@@ -187,6 +220,9 @@ pub(super) fn is_uncut_tileset(record: &GenerationRecord) -> bool {
 }
 
 pub(super) fn tileset_metadata_valid(record: &GenerationRecord) -> bool {
+    if terrain::is_terrain(record) {
+        return terrain::terrain_metadata_valid(record);
+    }
     let Some(local) = record
         .local
         .as_ref()
@@ -201,6 +237,10 @@ pub(super) fn tileset_metadata_valid(record: &GenerationRecord) -> bool {
             && record.target_size.is_none()
             && (record.width, record.height) == recipe.layout.dimensions()
             && record.asset_id.is_some() == matches!(recipe.step, RecordedStep::Approve { .. })
+            && match &recipe.step {
+                RecordedStep::Rebuild { sources } => terrain::sources_valid(sources),
+                _ => true,
+            }
     })
 }
 
@@ -213,11 +253,11 @@ pub(super) fn validate_tileset_lineage(
     if !is_tileset_step(record) {
         return Ok(());
     }
-    let recipe = record
-        .local
-        .as_ref()
-        .and_then(TilesetRecipe::from_record)
-        .ok_or(ProjectError::RecordInvalid)?;
+    terrain::validate_snapshots(records.folder, record, cancellation, media)?;
+    if terrain::is_terrain(record) {
+        return Ok(());
+    }
+    let recipe = tileset_recipe(record).ok_or(ProjectError::RecordInvalid)?;
     let lineage = records.walk(record.result_id, cancellation)?;
     let [_, input, ..] = lineage.as_slice() else {
         return Err(ProjectError::RecordInvalid);
@@ -229,14 +269,23 @@ pub(super) fn validate_tileset_lineage(
             input.asset_id.is_none() && input.sha256 == record.sha256
         }
         (RecordedStep::Prepare {}, layout) => layout.is_none(),
+        (
+            RecordedStep::MatchEdge { .. } | RecordedStep::Rebuild { .. },
+            Some(TilesetLayout::Terrain { .. }),
+        ) => true,
+        (RecordedStep::MatchEdge { .. } | RecordedStep::Rebuild { .. }, _) => false,
+        (RecordedStep::Resize {}, _) => matches!(recipe.layout, TilesetLayout::Texture { .. }),
         _ => true,
+    };
+    let tile_size = if recipe.step.sets_size() {
+        recipe.layout.tile_size()
+    } else {
+        before.origin.tile_size
     };
     if !step_fits
         || input.result_id != recipe.input_result_id
         || input.sha256 != recipe.input_sha256
-        || !recipe
-            .layout
-            .follows(&before.origin.intent.content, before.origin.tile_size)
+        || !recipe.layout.follows(before.origin.content(), tile_size)
     {
         return Err(ProjectError::RecordInvalid);
     }
@@ -258,10 +307,24 @@ pub(crate) struct StoredTileset {
     /// The Palette Lock still in force.
     pub(crate) palette: Option<Palette>,
     pub(crate) approved: bool,
-    pub(crate) accepted_faults: bool,
+    /// The local step that made exactly this result.
+    pub(crate) step: Option<RecordedStep>,
     pub(crate) png: Vec<u8>,
     /// The untouched AI answer.
     pub(crate) source_png: Vec<u8>,
+    /// Only for a terrain.
+    pub(crate) terrain: Option<StoredTerrain>,
+}
+
+impl StoredTileset {
+    pub(crate) fn accepted_faults(&self) -> bool {
+        matches!(
+            self.step,
+            Some(RecordedStep::Approve {
+                accepted_faults: true
+            })
+        )
+    }
 }
 
 pub(crate) fn load_tileset(
@@ -298,18 +361,6 @@ pub(crate) fn load_tileset(
     } else {
         read(&record.source_path, &record.source_sha256)?
     };
-    let accepted_faults = record
-        .local
-        .as_ref()
-        .and_then(TilesetRecipe::from_record)
-        .is_some_and(|recipe| {
-            matches!(
-                recipe.step,
-                RecordedStep::Approve {
-                    accepted_faults: true
-                }
-            )
-        });
     Ok(StoredTileset {
         result: result_metadata(&record),
         origin,
@@ -317,8 +368,9 @@ pub(crate) fn load_tileset(
         palette,
         approved: approved_revision(&record).is_some(),
         png: read(&record.image_path, &record.sha256)?,
-        accepted_faults,
+        step: tileset_recipe(&record).map(|recipe| recipe.step),
         source_png,
+        terrain: terrain::load_terrain(folder, &lineage)?,
     })
 }
 
@@ -327,14 +379,19 @@ pub(crate) fn publish_tileset_result(
     input: &ResultMetadata,
     bytes: &[u8],
     recipe: &TilesetRecipe,
+    snapshots: Option<[&[u8]; 2]>,
     action_id: ActionId,
 ) -> Result<ResultMetadata, PublishError> {
     let folder = &project.project.folder;
     let record = RecordLookup::disk(folder).get(input.result_id)?;
     let (source, _) = grid_source_for_record(folder, &record)?;
-    publish_derived_result(
+    let id = source.source_id;
+    publish_derived_from(
         project,
         &source,
+        snapshots.map_or(ResultSource::Local(id), |snapshots| {
+            ResultSource::Terrain(Some(id), snapshots)
+        }),
         input.result_id,
         bytes,
         recipe.to_record(),
@@ -435,6 +492,13 @@ pub(crate) fn tileset_facts(
         else {
             continue;
         };
+        let terrain = lineage
+            .iter()
+            .find_map(|step| terrain::recorded_sources(step))
+            .map(|sources| {
+                let now = [SourceNow::Same {}, SourceNow::Same {}];
+                TerrainOrigin::new(sources, now)
+            });
         let state = if let Some(revision) = approved_revision(record) {
             let Some(entry) = revisions.get(&revision.revision_id) else {
                 continue;
@@ -459,6 +523,7 @@ pub(crate) fn tileset_facts(
                     candidate_result_id,
                     candidate_prepared_from: prepared.get(&candidate_result_id).copied(),
                     result: result_metadata(record),
+                    terrain,
                 },
             }
         } else {
@@ -486,12 +551,14 @@ pub(crate) fn tileset_facts(
                     result_id: record.result_id,
                     made_by: match &record.local {
                         None => MadeBy::Ai,
+                        Some(_) if terrain::is_terrain(record) => MadeBy::Terrain,
                         Some(local) => TilesetRecipe::from_record(local)
                             .map_or(MadeBy::Editor, |recipe| MadeBy::from_step(&recipe.step)),
                     },
                     input_result_id,
                     input_prepared_from: input_result_id.and_then(|id| prepared.get(&id).copied()),
                     correction_parent,
+                    terrain,
                 }
             }
         };

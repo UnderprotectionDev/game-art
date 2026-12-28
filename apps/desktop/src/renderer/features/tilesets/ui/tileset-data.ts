@@ -21,42 +21,71 @@ export type PlatformDetail = Extract<
   TilesetInspection["detail"],
   { kind: "platform" }
 >;
+export type TerrainDetail = Extract<
+  TilesetInspection["detail"],
+  { kind: "terrain" }
+>;
+
+/** What a step or an approval sends back. */
+export interface SeenRef {
+  resultId: string;
+  sha256: string;
+}
+export interface SeenTerrain extends SeenRef {
+  atlas: TileAtlas;
+  detail: TerrainDetail;
+}
 
 /** One result as the core cut and checked it. */
-export type SeenResult = { resultId: string; sha256: string } & (
-  | { kind: "platform"; atlas: TileAtlas; detail: PlatformDetail }
-  | {
-      kind: "texture";
-      source: Picture;
-      prepared: Picture;
-      seams: TextureCandidate["seams"];
-    }
-);
+export type SeenResult = SeenRef &
+  (
+    | { kind: "platform"; atlas: TileAtlas; detail: PlatformDetail }
+    | {
+        kind: "texture";
+        source: Picture;
+        prepared: Picture;
+        seams: TextureCandidate["seams"];
+        terrainEligible: boolean;
+      }
+  );
 
-function readInspection({
-  resultId,
-  sha256,
+const sheetOf = (
+  { image, width, height, tileSize }: TilesetInspection,
+  columns: number
+): TileAtlas => ({
+  src: image,
   width,
   height,
-  tileSize,
-  image,
-  source,
-  detail,
-}: TilesetInspection): SeenResult {
+  tile: { width: tileSize, height: tileSize },
+  pitch: tileSize,
+  columns,
+});
+
+function readTerrain(inspection: TilesetInspection): SeenTerrain {
+  const { resultId, sha256, detail } = inspection;
+  if (detail.kind !== "terrain") {
+    throw new TypeError("This result is not a terrain.");
+  }
+  return {
+    resultId,
+    sha256,
+    detail,
+    atlas: sheetOf(inspection, detail.atlas.columns),
+  };
+}
+
+function readInspection(inspection: TilesetInspection): SeenResult {
+  const { resultId, sha256, width, height, image, source, detail } = inspection;
+  if (detail.kind === "terrain") {
+    throw new TypeError("This result is a terrain.");
+  }
   if (detail.kind === "platform") {
     return {
       kind: "platform",
       resultId,
       sha256,
       detail,
-      atlas: {
-        src: image,
-        width,
-        height,
-        tile: { width: tileSize, height: tileSize },
-        pitch: tileSize,
-        columns: detail.atlas.columns,
-      },
+      atlas: sheetOf(inspection, detail.atlas.columns),
     };
   }
   const { leftToRight, topToBottom } = detail.seams;
@@ -66,6 +95,7 @@ function readInspection({
     sha256,
     prepared: { src: image, width, height },
     source: { src: source ?? image, width, height },
+    terrainEligible: detail.terrainEligible,
     seams: { leftToRight, ...(topToBottom && { topToBottom }) },
   };
 }
@@ -91,6 +121,20 @@ export function inspectOptions(
     networkMode: "always",
     staleTime: Number.POSITIVE_INFINITY,
     select: readInspection,
+  });
+}
+
+export function inspectTerrainOptions(
+  tilesets: Tilesets,
+  projectId: string,
+  resultId: string
+) {
+  return tilesets.inspect.queryOptions({
+    input: { projectId, resultId },
+    retry: false,
+    networkMode: "always",
+    staleTime: Number.POSITIVE_INFINITY,
+    select: readTerrain,
   });
 }
 
@@ -128,6 +172,9 @@ export function tilesetErrorCode(error: unknown) {
 }
 
 export function tilesetErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ORPCError && error.code === "STORAGE_FULL") {
+    return tilesetErrors.STORAGE_FULL.message;
+  }
   const code = tilesetErrorCode(error);
   return code === undefined ? fallback : tilesetErrors[code].message;
 }

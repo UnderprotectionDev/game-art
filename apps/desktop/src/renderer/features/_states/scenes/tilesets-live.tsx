@@ -24,6 +24,7 @@ import {
   waiting,
 } from "../fixtures";
 import { fail, mockCore, pending } from "../mock-core";
+import type { Handlers } from "../mock-core";
 import { staticAction } from "../play";
 import { atlas23 } from "./tilesets-data";
 
@@ -35,6 +36,8 @@ export interface LiveSets {
   tilesets: Tileset[];
   looks: Record<string, Look>;
   records?: Project["generationRecords"];
+  /** Answers that stand in for the ones below. */
+  handlers?: Handlers;
 }
 
 const nothingAside: ReadonlySet<string> = new Set();
@@ -239,6 +242,7 @@ export function LiveTilesets({
             };
             return inspection;
           },
+          ...sets.handlers,
         },
         stateId
       ),

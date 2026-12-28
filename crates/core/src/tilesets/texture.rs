@@ -42,6 +42,17 @@ fn overlap(tile_size: u32) -> u32 {
     (tile_size / 4).max(4)
 }
 
+/// The smallest answer, in pixels, that still draws every pixel of the tile and
+/// of the art beyond it.
+pub(super) fn art_needed(tile_size: u32, repeat: TextureRepeat) -> (u32, u32) {
+    // The last line of the tile is also its first, so the overlap starts there.
+    let reach = tile_size - 1 + overlap(tile_size);
+    match repeat {
+        TextureRepeat::EverySide => (reach, reach),
+        TextureRepeat::Sideways => (reach, tile_size),
+    }
+}
+
 pub fn prepare_texture(
     source: &RgbaImage,
     tile_size: u32,
@@ -51,12 +62,7 @@ pub fn prepare_texture(
 ) -> Result<PreparedTexture, TilesetError> {
     super::check_tile_size(tile_size)?;
     let band = overlap(tile_size);
-    // The last line of the tile is also its first, so the overlap starts there.
-    let reach = tile_size - 1 + band;
-    let height = match repeat {
-        TextureRepeat::EverySide => reach,
-        TextureRepeat::Sideways => tile_size,
-    };
+    let (reach, height) = art_needed(tile_size, repeat);
     let (source_width, source_height) = (f64::from(source.width()), f64::from(source.height()));
     let mut scale = (source_width / f64::from(reach)).min(source_height / f64::from(height));
     // Squeezing the whole source into a small tile would turn pixel art into

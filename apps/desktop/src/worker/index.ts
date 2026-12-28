@@ -14,6 +14,7 @@ import type {
 import { RPCHandler } from "@orpc/server/message-port";
 
 import { createExportSelection } from "./export-selection";
+import { withFreeSpace } from "./free-space";
 import { createGodotTarget } from "./godot-target";
 import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
@@ -26,6 +27,10 @@ const core = loadCore(directory, appData);
 let selectedExecutable: string | undefined;
 let selectedProjectFolder: string | undefined;
 let shuttingDown = false;
+const projectFolder = async () => {
+  const project = await core.currentProjectIdentity();
+  return project?.folder ?? null;
+};
 // Each action owns a separate single-use selection. Closing a project or
 // choosing again invalidates any in-flight lookup of the previous project.
 function createPathSelection() {
@@ -524,11 +529,17 @@ const handler = new RPCHandler(
       derive: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
-          : await core.deriveTileset(input),
+          : await withFreeSpace(await core.deriveTileset(input), projectFolder),
       approve: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveTileset(input),
+      drawTerrain: async (input) => await core.drawTerrain(input, randomUUID()),
+      buildTerrain: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await withFreeSpace(await core.buildTerrain(input), projectFolder),
+      terrainSource: async (input) => await core.terrainSource(input),
     }
   )
 );
@@ -597,8 +608,7 @@ process.parentPort.on("message", (event) => {
     const [reply] = event.ports;
     void (async () => {
       try {
-        const project = await core.currentProjectIdentity();
-        reply?.postMessage(project?.folder ?? null, []);
+        reply?.postMessage(await projectFolder(), []);
       } catch {
         reply?.postMessage(null, []);
       } finally {

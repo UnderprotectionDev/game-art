@@ -4,7 +4,7 @@
 
 ## Make
 
-Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** is visible and says it is not available yet. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
+Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures, see [28 Terrain transitions](28-terrain-transitions.md). **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
 
 ## Review a platform set
 
@@ -28,10 +28,12 @@ The next approval of a tileset becomes its next Revision. **Add thin pieces** (2
 
 ## Comparing with Paper
 
+`--scene tilesets` or `--scene terrain` compares one part. The capture draws canvases without the GPU, because a hidden window on Windows loses them otherwise.
+
 After `bun --filter @gameartcraft/desktop build --mode ux-audit`:
 
 ```sh
 bun .claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts --baseline <folder of Paper PNGs> --out /abs/evidence
 ```
 
-It captures the twelve approved screens in a hidden window, writes `diff/*.png` and `parity.txt`, and reports the title bar, body and status bar apart. The Paper PNGs are named after their screen (`a1EC.png`) and are not kept in the repo. Capture every other state with the state-machine audit and `STATES_SCENES=tilesets`.
+It captures the approved screens in a hidden window, writes `diff/*.png` and `parity.txt`, and reports the title bar, body and status bar apart. The Paper PNGs are named after their screen (`a1EC.png`) and are not kept in the repo. Capture every other state with the state-machine audit and `STATES_SCENES=tilesets,terrain`.

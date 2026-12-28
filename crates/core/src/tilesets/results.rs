@@ -3,13 +3,17 @@
 //! approval saves it.
 
 use super::{
-    Extras, FilledTile, PlatformCheck, PlatformSet, TextureRepeat, TilesetContent, TilesetError,
-    TilesetOrigin, TilesetStep,
+    Extras, FilledTile, PlatformCheck, PlatformSet, TerrainFault, TerrainJoinCheck, TerrainSide,
+    TerrainSources, TerrainTile, TextureRepeat, TilesetContent, TilesetError, TilesetStep,
     atlas::{PlatformTiles, seams},
+    check_tile_size,
     layout::{RecordedStep, TilesetLayout, TilesetRecipe},
     listing::{self, Tileset},
     prepare_texture,
     request::set_size,
+    terrain::{SharedEdges, TERRAIN_COLUMNS, TerrainArt, arrange, check_texture, take_apart},
+    terrain_project::RebuiltAtlas,
+    texture::art_needed,
 };
 use crate::{
     ActionId,
@@ -26,6 +30,9 @@ use image::{DynamicImage, ImageDecoder, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
+
+/// Width and height of the cover of one texture or terrain.
+const TEXTURE_COVER: u32 = 48;
 
 /// The provider draws about 1254 pixels square. Cutting more than this would
 /// hold hundreds of megabytes.
@@ -62,8 +69,49 @@ pub enum TilesetWorkError {
     CorrectionParentInvalid,
     #[error("Enter an Asset name of 1 to 80 characters")]
     NameRequired,
+    #[error("The two textures do not fit together")]
+    SourcesDontFit,
+    #[error("A source texture changed; look at it again")]
+    SourceChanged,
+    #[error("A source texture cannot be read")]
+    SourceUnavailable,
     #[error("Could not save the tileset")]
     WriteFailed,
+    /// Leaves the core as [`TilesetStepResult::StorageFull`].
+    #[error("The disk has no room for the tileset")]
+    #[serde(skip)]
+    StorageFull { needed_bytes: u64 },
+}
+
+impl From<PublishError> for TilesetWorkError {
+    fn from(error: PublishError) -> Self {
+        match error {
+            PublishError::ActionConflict => Self::ActionConflict,
+            PublishError::StorageFull { needed_bytes } => Self::StorageFull { needed_bytes },
+            PublishError::Project(_) => Self::WriteFailed,
+        }
+    }
+}
+
+/// How saving a result ended, as it crosses the process boundary.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all_fields = "camelCase")]
+pub enum TilesetStepResult {
+    Ok(ResultMetadata),
+    StorageFull { needed_bytes: u64 },
+    Err(TilesetWorkError),
+}
+
+impl From<Result<ResultMetadata, TilesetWorkError>> for TilesetStepResult {
+    fn from(result: Result<ResultMetadata, TilesetWorkError>) -> Self {
+        match result {
+            Ok(saved) => Self::Ok(saved),
+            Err(TilesetWorkError::StorageFull { needed_bytes }) => {
+                Self::StorageFull { needed_bytes }
+            }
+            Err(error) => Self::Err(error),
+        }
+    }
 }
 
 impl From<TilesetError> for TilesetWorkError {
@@ -99,6 +147,15 @@ pub struct TextureSeams {
     pub top_to_bottom: Option<SeamCount>,
 }
 
+/// The side of a terrain tile that a result matched to its neighbours.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MatchedEdge {
+    pub tile: TerrainTile,
+    pub side: TerrainSide,
+    pub pixels: u32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum TilesetDetail {
@@ -112,7 +169,15 @@ pub enum TilesetDetail {
     },
     Texture {
         repeats: TextureRepeat,
+        #[serde(rename = "terrainEligible")]
+        terrain_eligible: bool,
         seams: TextureSeams,
+    },
+    Terrain {
+        atlas: AtlasGrid,
+        joins: TerrainJoinCheck,
+        faults: Vec<TerrainFault>,
+        matched: Option<MatchedEdge>,
     },
 }
 
@@ -135,6 +200,7 @@ impl TilesetDetail {
                 seams.left_to_right.prepared > 0
                     || seams.top_to_bottom.is_some_and(|seam| seam.prepared > 0)
             }
+            Self::Terrain { joins, .. } => joins.has_breaks(),
         }
     }
 }
@@ -199,6 +265,11 @@ enum Tiles {
         source: RgbaImage,
         prepared: RgbaImage,
     },
+    Terrain {
+        tiles: Vec<RgbaImage>,
+        /// The textures the atlas was made from.
+        art: TerrainArt,
+    },
 }
 
 /// One result, decoded, with the picture the user sees.
@@ -213,7 +284,7 @@ struct OpenedTileset {
 /// An open Project leased for tileset work, so that image work never holds the
 /// caller's Projects state.
 pub struct ProjectTilesets {
-    project: Arc<OwnedProject>,
+    pub(super) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_tilesets(
@@ -233,9 +304,12 @@ impl ProjectTilesets {
     pub fn list(self) -> Result<Vec<Tileset>, TilesetWorkError> {
         let project_id = self.project.project.id;
         self.while_open(|| {
-            project_files::tileset_facts(&self.project.project.folder, &self.project.cancellation)
+            let folder = &self.project.project.folder;
+            let mut tilesets = project_files::tileset_facts(folder, &self.project.cancellation)
                 .map(listing::group)
-                .map_err(|_| TilesetWorkError::ArtifactUnavailable)
+                .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
+            self.compare_sources(&mut tilesets)?;
+            Ok(tilesets)
         })
         .inspect_err(|error| tracing::warn!(%project_id, ?error, "Tileset list failed"))
     }
@@ -251,28 +325,26 @@ impl ProjectTilesets {
             let stored =
                 project_files::load_tileset(&self.project.project.folder, result_id, token, true)
                     .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
-            let TilesetOrigin {
-                intent,
-                art_type,
-                tile_size,
-                ..
-            } = &stored.origin;
-            let (art_type, tile_size) = (*art_type, *tile_size);
+            let origin = &stored.origin;
+            let (art_type, tile_size) = (origin.art_type, origin.tile_size);
+            let Some(content) = origin.content() else {
+                return terrain_cover(&stored);
+            };
             let tiles = match &stored.layout {
                 Some(TilesetLayout::Platform { set, extras, .. }) => {
                     Some(set.tiles().count() as u8 + extras.flat_top + extras.solid)
                 }
-                _ => match &intent.content {
+                _ => match content {
                     TilesetContent::Platform { set, .. } => Some(set.tiles().count() as u8),
                     TilesetContent::Texture { .. } => None,
                 },
             };
             let cache = ThumbnailCache::new(app_data);
-            let edge = if tiles.is_some() { 16 } else { 48 };
+            let edge = if tiles.is_some() { 16 } else { TEXTURE_COVER };
             let key = project_files::png_hash(
                 format!("tileset-cover-v1:{}:{}", result_id, stored.result.sha256).as_bytes(),
             );
-            if !stored.accepted_faults
+            if !stored.accepted_faults()
                 && let Some(png) = cache.read(&key, edge)
             {
                 return Ok((
@@ -283,7 +355,7 @@ impl ProjectTilesets {
                     png,
                 ));
             }
-            let (image, fault_tiles) = match (&intent.content, &stored.layout) {
+            let (image, fault_tiles) = match (content, &stored.layout) {
                 (TilesetContent::Platform { set, .. }, None) => {
                     let sheet = decode_source(&stored.source_png)?;
                     let platform =
@@ -300,7 +372,7 @@ impl ProjectTilesets {
                         return Err(TilesetWorkError::ArtifactUnavailable);
                     }
                     let cover = super::atlas::cover_from_atlas(&atlas, tile_size, edge);
-                    let faults = if stored.accepted_faults {
+                    let faults = if stored.accepted_faults() {
                         read_atlas(&atlas, layout, art_type)?
                             .check(token)?
                             .fault_tiles()
@@ -326,7 +398,7 @@ impl ProjectTilesets {
                 }
             };
             let png = encode(image)?;
-            if !stored.accepted_faults {
+            if !stored.accepted_faults() {
                 cache.write(&key, edge, &png);
             }
             Ok((TilesetCover { tiles, fault_tiles }, png))
@@ -338,7 +410,7 @@ impl ProjectTilesets {
         self.while_open(|| {
             let opened = self.open(result_id)?;
             let source = match &opened.tiles {
-                Tiles::Platform(_) => None,
+                Tiles::Platform(_) | Tiles::Terrain { .. } => None,
                 Tiles::Texture { source, .. } => Some(encode(source.clone())?),
             };
             Ok(InspectedTileset {
@@ -364,7 +436,7 @@ impl ProjectTilesets {
                 tracing::info!(%project_id, %input_result_id, result_id = %saved.result_id, "Tileset result saved");
             }
             Err(error) => {
-                tracing::warn!(%project_id, %input_result_id, ?error, "Tileset step failed");
+                tracing::warn!(%project_id, %input_result_id, action_id = %action_id.get(), ?error, "Tileset step failed");
             }
         }
         result
@@ -375,37 +447,151 @@ impl ProjectTilesets {
         input: DeriveTilesetInput,
         action_id: ActionId,
     ) -> Result<ResultMetadata, TilesetWorkError> {
-        let mut opened = self.open_seen(input.result_id, &input.expected_sha256)?;
-        let starts_raw = opened.stored.layout.is_none();
-        let fits = match (&input.step, &mut opened.tiles) {
-            (TilesetStep::Prepare {}, _) => starts_raw,
-            (step, Tiles::Platform(tiles)) => tiles.apply(step, &self.project.cancellation)?,
-            (_, Tiles::Texture { .. }) => false,
+        let mut opened = match self.open_seen(input.result_id, &input.expected_sha256) {
+            Err(TilesetWorkError::ArtifactUnavailable)
+                if matches!(input.step, TilesetStep::Resize { .. })
+                    && project_files::tileset_answer_is_gone(
+                        &self.project.project.folder,
+                        input.result_id,
+                    ) =>
+            {
+                return Err(TilesetWorkError::StepNotAllowed);
+            }
+            opened => opened?,
         };
-        if !fits {
-            return Err(TilesetWorkError::StepNotAllowed);
-        }
-        if let (true, Tiles::Platform(tiles)) =
-            (input.step != TilesetStep::Prepare {}, &opened.tiles)
-        {
-            // Joining two tiles can mix their colours, so the lock runs again.
-            opened.layout = tiles.layout();
-            opened.png = self
-                .finish(tiles.atlas(), opened.stored.palette.as_ref())?
-                .1;
-        }
-        let recipe = opened.recipe(input.step.into());
-        project_files::publish_tileset_result(
+        let mut copies = None;
+        let step = match &input.step {
+            TilesetStep::Prepare {} if opened.stored.layout.is_none() => RecordedStep::Prepare {},
+            TilesetStep::Prepare {} => return Err(TilesetWorkError::StepNotAllowed),
+            TilesetStep::Fill { .. } | TilesetStep::ExtraTiles {} | TilesetStep::ThinPieces {} => {
+                self.work_on_platform(&mut opened, &input.step)?
+            }
+            TilesetStep::Resize { tile_size } => self.resize(&mut opened, *tile_size)?,
+            TilesetStep::MatchEdge { tile, side } => self.match_edge(&mut opened, *tile, *side)?,
+            TilesetStep::Rebuild { sources } => {
+                let (step, pngs) = self.rebuild(&mut opened, sources)?;
+                copies = Some(pngs);
+                step
+            }
+        };
+        let recipe = opened.recipe(step);
+        Ok(project_files::publish_tileset_result(
             &self.project,
             &opened.stored.result,
             &opened.png,
             &recipe,
+            copies
+                .as_ref()
+                .map(|copies| copies.each_ref().map(Vec::as_slice)),
             action_id,
-        )
-        .map_err(|error| match error {
-            PublishError::ActionConflict => TilesetWorkError::ActionConflict,
-            PublishError::Project(_) => TilesetWorkError::WriteFailed,
-        })
+        )?)
+    }
+
+    fn work_on_platform(
+        &self,
+        opened: &mut OpenedTileset,
+        step: &TilesetStep,
+    ) -> Result<RecordedStep, TilesetWorkError> {
+        let Tiles::Platform(tiles) = &mut opened.tiles else {
+            return Err(TilesetWorkError::StepNotAllowed);
+        };
+        let recorded = tiles
+            .apply(step, &self.project.cancellation)?
+            .ok_or(TilesetWorkError::StepNotAllowed)?;
+        opened.layout = tiles.layout();
+        // Joining two tiles can mix their colours, so the lock runs again.
+        opened.png = self
+            .finish(tiles.atlas(), opened.stored.palette.as_ref())?
+            .1;
+        Ok(recorded)
+    }
+
+    /// Cut the texture again from its AI answer. A bigger tile than the answer
+    /// can fill would only be the old picture enlarged.
+    fn resize(
+        &self,
+        opened: &mut OpenedTileset,
+        tile_size: u32,
+    ) -> Result<RecordedStep, TilesetWorkError> {
+        let Tiles::Texture { repeats, .. } = opened.tiles else {
+            return Err(TilesetWorkError::StepNotAllowed);
+        };
+        let answer = decode_source(&opened.stored.source_png)?;
+        let needed = art_needed(tile_size, repeats);
+        if check_tile_size(tile_size).is_err()
+            || tile_size == opened.layout.tile_size()
+            || answer.width() < needed.0
+            || answer.height() < needed.1
+        {
+            return Err(TilesetWorkError::StepNotAllowed);
+        }
+        let art_type = opened.stored.origin.art_type;
+        let cancellation = &self.project.cancellation;
+        let texture = prepare_texture(&answer, tile_size, repeats, art_type, cancellation)?;
+        opened.layout = TilesetLayout::Texture { tile_size, repeats };
+        opened.png = self
+            .finish(texture.prepared, opened.stored.palette.as_ref())?
+            .1;
+        Ok(RecordedStep::Resize {})
+    }
+
+    fn match_edge(
+        &self,
+        opened: &mut OpenedTileset,
+        tile: TerrainTile,
+        side: TerrainSide,
+    ) -> Result<RecordedStep, TilesetWorkError> {
+        let Tiles::Terrain { tiles, art } = &mut opened.tiles else {
+            return Err(TilesetWorkError::StepNotAllowed);
+        };
+        let before = arrange(tiles, art.size());
+        let index = usize::from(tile.get() - 1);
+        let edges = SharedEdges::find(tiles, art);
+        tiles[index] = edges
+            .match_side(tile, &tiles[index], side, art)
+            .ok_or(TilesetWorkError::StepNotAllowed)?;
+        let atlas = arrange(tiles, art.size());
+        let (atlas, png) = self.finish(atlas, opened.stored.palette.as_ref())?;
+        opened.png = png;
+        let pixels = before
+            .pixels()
+            .zip(atlas.pixels())
+            .filter(|(before, after)| before != after)
+            .count() as u32;
+        Ok(RecordedStep::MatchEdge { tile, side, pixels })
+    }
+
+    /// The same two Assets as they are now. Nothing of the old atlas stays, so
+    /// its Palette Lock and its edits go with it.
+    fn rebuild(
+        &self,
+        opened: &mut OpenedTileset,
+        sources: &TerrainSources,
+    ) -> Result<(RecordedStep, [Vec<u8>; 2]), TilesetWorkError> {
+        let stored = &opened.stored;
+        let atlas = RebuiltAtlas {
+            sources: &stored
+                .terrain
+                .as_ref()
+                .ok_or(TilesetWorkError::StepNotAllowed)?
+                .sources,
+            art_type: stored.origin.art_type,
+        };
+        let loaded = self.load_sources(sources, Some(&atlas))?;
+        if loaded.art_type != opened.stored.origin.art_type {
+            return Err(TilesetWorkError::SourcesDontFit);
+        }
+        let art = &loaded.art;
+        let tiles = art.draw_tiles(TerrainTile::all(), &self.project.cancellation)?;
+        opened.png = encode(arrange(&tiles, art.size()))?;
+        opened.layout = TilesetLayout::Terrain {
+            tile_size: art.size(),
+        };
+        opened.stored.palette = None;
+        let step = RecordedStep::Rebuild {
+            sources: Box::new(loaded.recorded),
+        };
+        Ok((step, loaded.pngs))
     }
 
     pub fn approve(
@@ -435,6 +621,9 @@ impl ProjectTilesets {
         let opened = self.open_seen(input.result_id, &input.expected_sha256)?;
         if opened.stored.approved {
             return Err(TilesetWorkError::AlreadyApproved);
+        }
+        if let Some(terrain) = &opened.stored.terrain {
+            self.require_current_sources(&terrain.sources)?;
         }
         let detail = self.measure(&opened)?.detail;
         if detail.has_missing_tiles() {
@@ -500,7 +689,7 @@ impl ProjectTilesets {
     }
 
     /// A Project that closes during the work makes every other outcome moot.
-    fn while_open<T>(
+    pub(super) fn while_open<T>(
         &self,
         work: impl FnOnce() -> Result<T, TilesetWorkError>,
     ) -> Result<T, TilesetWorkError> {
@@ -534,15 +723,10 @@ impl ProjectTilesets {
         let folder = &self.project.project.folder;
         let stored = project_files::load_tileset(folder, result_id, cancellation, false)
             .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
-        let TilesetOrigin {
-            intent,
-            art_type,
-            tile_size,
-            ..
-        } = &stored.origin;
-        let (art_type, tile_size) = (*art_type, *tile_size);
-        let (tiles, layout, saved) = match (&intent.content, &stored.layout) {
-            (TilesetContent::Platform { set, .. }, None) => {
+        let origin = &stored.origin;
+        let (art_type, tile_size) = (origin.art_type, origin.tile_size);
+        let (tiles, layout, saved) = match (origin.content(), &stored.layout) {
+            (Some(TilesetContent::Platform { set, .. }), None) => {
                 let sheet = decode_source(&stored.source_png)?;
                 let tiles =
                     PlatformTiles::from_sheet(&sheet, *set, tile_size, art_type, cancellation)?;
@@ -557,12 +741,12 @@ impl ProjectTilesets {
                     Some(png),
                 )
             }
-            (TilesetContent::Platform { .. }, Some(layout)) => {
+            (Some(TilesetContent::Platform { .. }), Some(layout)) => {
                 let tiles = read_atlas(&decode(&stored.png)?, layout, art_type)?;
                 let layout = tiles.layout();
                 (Tiles::Platform(tiles), layout, None)
             }
-            (TilesetContent::Texture { repeats, .. }, layout) => {
+            (Some(TilesetContent::Texture { repeats, .. }), layout) => {
                 let drawn = decode_source(&stored.source_png)?;
                 let texture = prepare_texture(&drawn, tile_size, *repeats, art_type, cancellation)?;
                 let (prepared, png) = match layout {
@@ -583,6 +767,11 @@ impl ProjectTilesets {
                     repeats: *repeats,
                 };
                 (tiles, layout, png)
+            }
+            (None, _) => {
+                let (tiles, art) = open_terrain(&stored)?;
+                let layout = TilesetLayout::Terrain { tile_size };
+                (Tiles::Terrain { tiles, art }, layout, None)
             }
         };
         let png = saved.unwrap_or_else(|| stored.png.clone());
@@ -652,6 +841,8 @@ impl ProjectTilesets {
                 let after = seams(prepared, *repeats);
                 TilesetDetail::Texture {
                     repeats: *repeats,
+                    terrain_eligible: *repeats == TextureRepeat::EverySide
+                        && check_texture(prepared).is_ok(),
                     seams: TextureSeams {
                         left_to_right: SeamCount {
                             source: before.0,
@@ -664,7 +855,22 @@ impl ProjectTilesets {
                     },
                 }
             }
-            (Tiles::Platform(_), TilesetLayout::Texture { .. }) => {
+            (Tiles::Terrain { tiles, art }, _) => {
+                let (columns, rows) = opened.layout.grid();
+                let edges = SharedEdges::find(tiles, art);
+                TilesetDetail::Terrain {
+                    atlas: AtlasGrid { columns, rows },
+                    joins: SharedEdges::check(tiles),
+                    faults: edges.faults(tiles),
+                    matched: match opened.stored.step {
+                        Some(RecordedStep::MatchEdge { tile, side, pixels }) => {
+                            Some(MatchedEdge { tile, side, pixels })
+                        }
+                        _ => None,
+                    },
+                }
+            }
+            (Tiles::Platform(_), _) => {
                 return Err(TilesetWorkError::ArtifactUnavailable);
             }
         };
@@ -692,6 +898,39 @@ impl OpenedTileset {
     }
 }
 
+/// One tile where both textures meet. Broken joins are counted for a candidate
+/// too, so nothing is cached.
+fn terrain_cover(stored: &StoredTileset) -> Result<(TilesetCover, Vec<u8>), TilesetWorkError> {
+    /// The upper texture covers every corner but the top left one.
+    const SHOWN: usize = 7;
+    let (tiles, art) = open_terrain(stored)?;
+    let edge = TEXTURE_COVER;
+    let shown = imageops::resize(&tiles[SHOWN], edge, edge, imageops::FilterType::Nearest);
+    let cover = TilesetCover {
+        tiles: Some(tiles.len() as u8),
+        fault_tiles: SharedEdges::find(&tiles, &art).fault_tiles(&tiles),
+    };
+    Ok((cover, encode(shown)?))
+}
+
+/// The tiles of a saved atlas and the textures it was made from.
+fn open_terrain(stored: &StoredTileset) -> Result<(Vec<RgbaImage>, TerrainArt), TilesetWorkError> {
+    let sources = stored
+        .terrain
+        .as_ref()
+        .ok_or(TilesetWorkError::ArtifactUnavailable)?;
+    let (upper, lower) = (decode(&sources.upper_png)?, decode(&sources.lower_png)?);
+    let atlas = decode(&stored.png)?;
+    let size = stored.origin.tile_size;
+    if [&upper, &lower].map(|source| source.dimensions()) != [(size, size); 2]
+        || atlas.width() != TERRAIN_COLUMNS * size
+    {
+        return Err(TilesetWorkError::ArtifactUnavailable);
+    }
+    let art = TerrainArt::new(upper, lower, stored.origin.art_type);
+    Ok((take_apart(&atlas, size), art))
+}
+
 fn read_atlas(
     atlas: &RgbaImage,
     layout: &TilesetLayout,
@@ -711,7 +950,7 @@ fn read_atlas(
     )?)
 }
 
-fn decode_source(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
+pub(super) fn decode_source(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
     let decoder = project_files::bounded_png_decoder(png)
         .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
     let (width, height) = decoder.dimensions();
@@ -721,7 +960,7 @@ fn decode_source(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
     decode(png)
 }
 
-fn decode(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
+pub(super) fn decode(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
     project_files::bounded_png_decoder(png)
         .and_then(|decoder| {
             DynamicImage::from_decoder(decoder).map_err(|_| ProjectError::RecordInvalid)
@@ -730,7 +969,7 @@ fn decode(png: &[u8]) -> Result<RgbaImage, TilesetWorkError> {
         .map_err(|_| TilesetWorkError::ArtifactUnavailable)
 }
 
-fn encode(image: RgbaImage) -> Result<Vec<u8>, TilesetWorkError> {
+pub(super) fn encode(image: RgbaImage) -> Result<Vec<u8>, TilesetWorkError> {
     project_files::encode_editor_image(DynamicImage::ImageRgba8(image))
         .map_err(|_| TilesetWorkError::WriteFailed)
 }

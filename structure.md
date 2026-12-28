@@ -110,7 +110,8 @@
 │   │   │   │   │   │   ├── canvas/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
-│   │   │   │   │   │       └── forms/
+│   │   │   │   │   │       ├── forms/
+│   │   │   │   │   │       └── terrain/
 │   │   │   │   │   ├── ui-kits/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

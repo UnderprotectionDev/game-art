@@ -175,7 +175,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
   // Pixel comparisons need sRGB values, not those of the display in use.
   const switches =
     process.env.GAC_SRGB_CAPTURE === "1"
-      ? [userData, "--force-color-profile=srgb"]
+      ? [
+          userData,
+          "--force-color-profile=srgb",
+          // A hidden window on Windows loses GPU canvases in a capture.
+          "--disable-accelerated-2d-canvas",
+        ]
       : [userData];
 
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(

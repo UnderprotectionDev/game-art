@@ -155,6 +155,7 @@ export const newHills: TilesetDraft = {
     ground: "Forest floor with short grass and a few fallen leaves",
     repeats: "every",
   },
+  terrain: { upper: "", lower: "" },
   output: {
     tileSize: "64",
     customSize: "48",

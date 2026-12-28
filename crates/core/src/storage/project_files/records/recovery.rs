@@ -5,7 +5,8 @@
 use super::{
     GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
     named_entry, read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
-    relative_path, superseded_preparation, validate_record_lineage, validate_record_with_media,
+    relative_path, superseded_preparation, terrain, validate_record_lineage,
+    validate_record_with_media,
 };
 use crate::projects::{
     DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
@@ -154,6 +155,33 @@ fn check_record(
     Ok(reason)
 }
 
+/// What a record that failed validation still says.
+fn record_hint(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&read_bounded(path, MAX_JSON_BYTES).ok()?).ok()
+}
+
+fn hint_id(hint: Option<&serde_json::Value>, name: &str) -> Option<Uuid> {
+    Uuid::parse_str(hint?.get(name)?.as_str()?).ok()
+}
+
+/// Which Asset lost a Revision with an unreadable record.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LostRevision {
+    Of(Uuid),
+    /// The record is too damaged to name its Asset, so it can be any.
+    Unknown,
+}
+
+impl LostRevision {
+    /// `None` when the record is not a Revision.
+    pub(super) fn read(path: &Path) -> Option<Self> {
+        match hint_id(record_hint(path).as_ref(), "assetId") {
+            Some(asset_id) => Some(Self::Of(asset_id)),
+            None => is_revision_record(path).then_some(Self::Unknown),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Damage {
     records: Vec<DamagedRecord>,
@@ -170,7 +198,7 @@ impl Damage {
     fn add(&mut self, relative: PathBuf, record: &GenerationRecord, reason: DamageReason) {
         let kind = if record.asset_id.is_some() || is_revision_record(&relative) {
             DamagedRecordKind::Revision
-        } else if record.source_path == record.image_path {
+        } else if record.source_path == record.image_path && !terrain::is_terrain(record) {
             DamagedRecordKind::Source
         } else {
             DamagedRecordKind::Candidate
@@ -190,15 +218,9 @@ impl Damage {
     /// Salvage identities from a record that failed validation, so its
     /// dependents and Asset can still be found.
     fn unreadable(&mut self, path: &Path, relative: PathBuf) -> Result<(), ProjectError> {
-        let hint = read_bounded(path, MAX_JSON_BYTES)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+        let hint = record_hint(path);
         let field = |name| hint.as_ref().and_then(|value| value.get(name));
-        let id = |name| {
-            field(name)
-                .and_then(serde_json::Value::as_str)
-                .and_then(|id| Uuid::parse_str(id).ok())
-        };
+        let id = |name| hint_id(hint.as_ref(), name);
         let unsafe_path = ["sourcePath", "imagePath"].into_iter().any(|name| {
             field(name)
                 .and_then(serde_json::Value::as_str)

@@ -87,10 +87,15 @@ export {
 } from "./tilesets/intent";
 export type { TilesetContent, TilesetIntent } from "./tilesets/intent";
 export {
+  TERRAIN_TILES,
   approveTilesetInputSchema,
+  buildTerrainInputSchema,
   deriveTilesetInputSchema,
+  drawTerrainInputSchema,
+  nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
   nativeTilesetCoverResultSchema,
+  terrainSourceInputSchema,
   tilesetApprovalResultSchema,
   tilesetErrors,
   tilesetErrorSchema,
@@ -99,7 +104,16 @@ export {
 } from "./tilesets/tileset";
 export type {
   ApproveTilesetInput,
+  BuildTerrainInput,
   DeriveTilesetInput,
+  DrawTerrainInput,
+  TerrainOrigin,
+  TerrainPicture,
+  TerrainPictureResult,
+  TerrainSource,
+  TerrainSourceInput,
+  TerrainSourceRef,
+  TerrainSources,
   Tileset,
   TilesetApprovalResult,
   TilesetCandidate,
@@ -112,6 +126,7 @@ export type {
   TilesetRevision,
   TilesetStep,
   TilesetStepResult,
+  TilesetStorageFull,
 } from "./tilesets/tileset";
 
 export { workspaceShortcuts } from "./system/shortcuts";

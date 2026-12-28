@@ -49,6 +49,15 @@ pub(crate) use palettes::{get_palette, list_palettes, save_palette};
 
 use crate::projects::ProjectError;
 
+fn is_storage_full(error: &io::Error) -> bool {
+    // ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL and ERROR_DISK_QUOTA_EXCEEDED.
+    (cfg!(windows) && matches!(error.raw_os_error(), Some(39 | 112 | 1295)))
+        || matches!(
+            error.kind(),
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+        )
+}
+
 #[cfg(not(windows))]
 pub(crate) fn open_directory(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
@@ -71,8 +80,9 @@ pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) use records::{
-    ApprovalContent, StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
-    tileset_approval_content, tileset_facts,
+    ApprovalContent, CurrentTexture, SourceFile, SourceTextures, StoredTileset, load_tileset,
+    publish_terrain, publish_tileset_result, read_source_file, replaced_tileset_ordinal,
+    tileset_answer_is_gone, tileset_approval_content, tileset_facts,
 };
 pub(crate) use records::{
     ApprovedGridStart, GalleryRecordFiles, GalleryRecords, LocalGeneration, MAX_PNG_BYTES,

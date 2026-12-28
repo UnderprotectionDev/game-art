@@ -9,6 +9,7 @@ import { PlatformReview } from "../src/renderer/features/tilesets/ui/components/
 import { ProgressScreen } from "../src/renderer/features/tilesets/ui/components/progress-screen";
 import { TextureReview } from "../src/renderer/features/tilesets/ui/components/texture-review";
 import { TilesetRail } from "../src/renderer/features/tilesets/ui/components/tileset-rail";
+import type { NewTerrain } from "../src/renderer/features/tilesets/ui/terrain/use-new-terrain";
 import { draftProblem } from "../src/renderer/features/tilesets/ui/tileset-draft";
 import type {
   PlatformCandidate,
@@ -32,10 +33,25 @@ const valueOf = (element: HTMLElement) =>
     ? element.value
     : undefined;
 
+const terrain: NewTerrain = {
+  model: {
+    list: "ready",
+    textures: [],
+    waiting: [],
+    covers: new Map(),
+    pictures: {},
+    checks: [],
+    preview: { state: "none" },
+    resize: { pending: false },
+  },
+  onRead: vi.fn<NewTerrain["onRead"]>(),
+  onResize: vi.fn<NewTerrain["onResize"]>(),
+};
 const draft: TilesetDraft = {
   kind: "platform",
   platform: { surface: "Grass", inside: "Soil", build: "hills" },
   texture: { ground: "", repeats: "every" },
+  terrain: { upper: "", lower: "" },
   output: {
     tileSize: "64",
     customSize: "48",
@@ -54,6 +70,7 @@ function Form({
   return (
     <NewTileset
       draft={value}
+      terrain={terrain}
       problem={draftProblem(value)}
       styles={[{ id: "", label: "No style" }]}
       submit={{ state: "ready" }}
@@ -61,6 +78,7 @@ function Form({
       onExample={setExample}
       onChange={setValue}
       onSubmit={vi.fn<() => void>()}
+      onReview={vi.fn<(tilesetId: string) => void>()}
       {...props}
     />
   );
@@ -140,20 +158,6 @@ describe("tilesets area", () => {
       await user.type(screen.getByRole("textbox", { name: "Surface" }), "Moss");
       await user.click(generate("Generate 4 tilesets"));
       expect(submit).toHaveBeenCalledOnce();
-    });
-
-    it("keeps Terrain visible but not selectable, with the reason", async () => {
-      const user = userEvent.setup();
-      render(<Form />);
-      const terrain = screen.getByRole("button", { name: /^Terrain/u });
-      expect(terrain.getAttribute("aria-disabled")).toBe("true");
-      expect(terrain.textContent).toMatch(/Terrain is not available yet/u);
-      await user.click(terrain);
-      expect(
-        screen
-          .getByRole("button", { name: /^Platform/u })
-          .getAttribute("aria-pressed")
-      ).toBe("true");
     });
 
     it("keeps the words of each kind while the other one is open", async () => {

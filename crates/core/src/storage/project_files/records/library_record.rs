@@ -98,7 +98,7 @@ fn result_kind(kind: &RecordKind) -> CandidateOrigin {
     match kind {
         RecordKind::Ai => CandidateOrigin::Ai,
         RecordKind::Import => CandidateOrigin::Import,
-        RecordKind::Local => CandidateOrigin::Local,
+        RecordKind::Local | RecordKind::Terrain => CandidateOrigin::Local,
     }
 }
 

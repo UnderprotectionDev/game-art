@@ -257,6 +257,7 @@ fn a_texture_shows_its_seams_before_and_after_the_work() {
         let TilesetDetail::Texture {
             repeats: shown,
             seams,
+            ..
         } = &seen.inspection.detail
         else {
             panic!("Expected a texture");

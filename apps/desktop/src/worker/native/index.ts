@@ -23,6 +23,7 @@ import {
   clipListResultSchema,
   nativeOpenedClipResultSchema,
   nativeSpriteSheetResultSchema,
+  nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
   tilesetApprovalResultSchema,
   tilesetListResultSchema,
@@ -108,7 +109,10 @@ import type {
   OpenClipInput,
   SpriteSheetInput,
   ApproveTilesetInput,
+  BuildTerrainInput,
   DeriveTilesetInput,
+  DrawTerrainInput,
+  TerrainSourceInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -310,6 +314,23 @@ function decodeTilesetInspection(result: unknown) {
   return { Ok: { ...seen.Ok, image, source } };
 }
 
+function decodeTerrainPicture(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid terrain picture result");
+  }
+  const metadata = nativeTerrainPictureResultSchema.parse(
+    decode(Reflect.get(result, "result"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  const image = pngDataUrl(Reflect.get(result, "png"));
+  if (image === null) {
+    throw new TypeError("Missing terrain picture");
+  }
+  return { Ok: { ...metadata.Ok, image } };
+}
+
 const cleanupPreview = (result: unknown) => {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid native cleanup preview");
@@ -400,6 +421,9 @@ export const loadCore = (directory: string, appData: string) => {
       "coverTileset",
       "deriveTileset",
       "approveTileset",
+      "drawTerrain",
+      "buildTerrain",
+      "terrainSource",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -518,6 +542,9 @@ export const loadCore = (directory: string, appData: string) => {
     coverTileset,
     deriveTileset,
     approveTileset,
+    drawTerrain,
+    buildTerrain,
+    terrainSource,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -1216,6 +1243,19 @@ export const loadCore = (directory: string, appData: string) => {
       return tilesetApprovalResultSchema.parse(
         decode(await approveTileset(JSON.stringify(input), actionId))
       );
+    },
+    async drawTerrain(input: DrawTerrainInput, actionId: string) {
+      return decodeTerrainPicture(
+        await drawTerrain(JSON.stringify(input), actionId)
+      );
+    },
+    async buildTerrain({ actionId, input }: BuildTerrainInput) {
+      return tilesetStepResultSchema.parse(
+        decode(await buildTerrain(JSON.stringify(input), actionId))
+      );
+    },
+    async terrainSource(input: TerrainSourceInput) {
+      return decodeTerrainPicture(await terrainSource(JSON.stringify(input)));
     },
     async previewReference(input: ReferencePreviewInput) {
       const bytes = await referencePreview(input.projectId, input.revisionId);

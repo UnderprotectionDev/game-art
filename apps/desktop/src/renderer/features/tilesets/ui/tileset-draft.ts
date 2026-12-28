@@ -28,6 +28,7 @@ export const newDraft: TilesetDraft = {
   kind: "platform",
   platform: { surface: "", inside: "", build: "hills" },
   texture: { ground: "", repeats: "every" },
+  terrain: { upper: "", lower: "" },
   output: {
     tileSize: "64",
     customSize: "48",
@@ -85,7 +86,8 @@ const outputSchema = z
     return { artType: output.artType, candidates: output.candidates, edge };
   });
 
-/** What a draft needs before it can be sent. Only the open kind counts. */
+/** What a draft needs before it can be sent. Only the open kind counts. A
+ * terrain sends nothing; its textures decide when it can be built. */
 const draftSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("platform"),
@@ -108,29 +110,31 @@ const draftSchema = z.discriminatedUnion("kind", [
 
 /** The first thing the draft still needs before Generate turns on. */
 export const draftProblem = (draft: TilesetDraft) =>
-  draftSchema.safeParse(draft).error?.issues[0]?.message;
+  draft.kind === "terrain"
+    ? undefined
+    : draftSchema.safeParse(draft).error?.issues[0]?.message;
 
 function draftContent({
   kind,
   platform,
   texture,
 }: TilesetDraft): TilesetContent {
-  return kind === "platform"
+  return kind === "texture"
     ? {
-        kind,
-        surface: plainWords(platform.surface),
-        inside: plainWords(platform.inside),
-        set: buildTiles[platform.build],
-      }
-    : {
         kind,
         description: plainWords(texture.ground),
         repeats: texture.repeats === "every" ? "everySide" : "sideways",
+      }
+    : {
+        kind: "platform",
+        surface: plainWords(platform.surface),
+        inside: plainWords(platform.inside),
+        set: buildTiles[platform.build],
       };
 }
 
 /** As much of a phrase as an Asset name can hold, cut after a whole word. */
-function fitName(phrase: string) {
+export function fitName(phrase: string) {
   if (phrase.length <= ASSET_NAME_MAX_LENGTH) {
     return phrase;
   }
@@ -164,6 +168,9 @@ function tilesetName(content: TilesetContent) {
 
 /** What the draft will be called, or null while nothing is described. */
 export function draftName(draft: TilesetDraft) {
+  if (draft.kind === "terrain") {
+    return null;
+  }
   const content = draftContent(draft);
   const text =
     content.kind === "platform" ? content.surface : content.description;

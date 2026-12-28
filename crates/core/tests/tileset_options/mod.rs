@@ -2,8 +2,8 @@
 //! product uses none of this.
 
 use gameartcraft_core::tilesets::{
-    EAST, GUIDE_BACKGROUND, Ground, JoinDirection, NORTH, PlatformSet, SOUTH, TileNumber, TileSet,
-    WEST,
+    EAST, GUIDE_BACKGROUND, Ground, JoinDirection, NORTH, PlatformSet, SOUTH, TerrainTile,
+    TileNumber, TileSet, WEST, corner_share,
 };
 use image::{Rgba, RgbaImage, imageops};
 use std::collections::HashSet;
@@ -346,16 +346,10 @@ pub fn transition_tile(
             let bit = u8::from(x >= size / 2) + 2 * u8::from(y >= size / 2);
             return if corner(bit) > 0.5 { *above } else { *below };
         }
-        let top = corner(0) * (1.0 - u) + corner(1) * u;
-        let bottom = corner(2) * (1.0 - u) + corner(3) * u;
-        // Zero on every edge, so the centre form never changes a touching line.
-        let middle = 16.0 * u * (1.0 - u) * v * (1.0 - v);
-        let bend = if matches!(corners, 0 | 15) {
-            0.0
-        } else {
-            middle * [0.22, -0.22][usize::from(centre)]
-        };
-        let share = (top * (1.0 - v) + bottom * v + bend).clamp(0.0, 1.0);
+        // Terrain tiles count the same corners from the other end.
+        let tile = TerrainTile::new(1 + (corners.reverse_bits() >> 4)).unwrap();
+        let bend = [0.22, -0.22][usize::from(centre)];
+        let share = corner_share(tile, x, y, size, bend);
         if kind == Transition::AlphaFade {
             return mix(above, below, share);
         }

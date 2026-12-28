@@ -12,6 +12,7 @@ import { PlatformReview } from "../../tilesets/ui/components/platform-review";
 import { ProgressScreen } from "../../tilesets/ui/components/progress-screen";
 import type { SetAction } from "../../tilesets/ui/components/set-inspector";
 import { TextureReview } from "../../tilesets/ui/components/texture-review";
+import type { NewTerrain } from "../../tilesets/ui/terrain/use-new-terrain";
 import { draftProblem } from "../../tilesets/ui/tileset-draft";
 import type {
   ActionStatus,
@@ -29,7 +30,7 @@ import type {
 import { NewTileset, TilesetsArea } from "../../tilesets/ui/tilesets-area";
 import { done, imageHandlers, job, project, remember } from "../fixtures";
 import { mockCore, pending } from "../mock-core";
-import { click, staticAction } from "../play";
+import { click, painted, pick, staticAction } from "../play";
 import type { Scene, StateDef } from "../workbench";
 import {
   atlas23,
@@ -57,6 +58,7 @@ import {
   reviewSets,
 } from "./tilesets-live";
 import type { LiveSets } from "./tilesets-live";
+import { misfitSets, terrainSets } from "./tilesets-terrain";
 
 const reviewJobs = (count: number): GenerationJob[] =>
   remember([
@@ -133,6 +135,22 @@ function Area({
   );
 }
 
+/** These scenes have no project. Terrain scenes use the real tab. */
+const noTerrain: NewTerrain = {
+  model: {
+    list: "ready",
+    textures: [],
+    waiting: [],
+    covers: new Map(),
+    pictures: {},
+    checks: [],
+    preview: { state: "none" },
+    resize: { pending: false },
+  },
+  onRead: staticAction,
+  onResize: staticAction,
+};
+
 const readyToSubmit: SubmitState = { state: "ready" };
 
 function FormScreen({
@@ -169,6 +187,8 @@ function FormScreen({
         onExample={setExample}
         onChange={setDraft}
         onSubmit={staticAction}
+        terrain={noTerrain}
+        onReview={staticAction}
       />
     </Area>
   );
@@ -374,6 +394,26 @@ const live = (id: string, label: string, sets: LiveSets): StateDef => ({
   },
 });
 
+const openTerrain = async (root: HTMLElement) => {
+  await click(root, ".tilesets-kinds button", /^Terrain/u);
+};
+const terrain = (
+  group: string,
+  id: string,
+  label: string,
+  sets: LiveSets,
+  play: (root: HTMLElement) => Promise<void> = openTerrain
+): StateDef => ({
+  id,
+  label,
+  group,
+  render: () => <LiveTilesets stateId={id} sets={sets} />,
+  play: async (root) => {
+    await openTab(root);
+    await play(root);
+  },
+});
+
 const thinDraft: TilesetDraft = {
   ...newHills,
   platform: { ...newHills.platform, build: "thin" },
@@ -476,6 +516,30 @@ export const tilesetsScene: Scene = {
       "Fill",
       <TextureScreen view={{ layout: "fill" }} />
     ),
+    terrain(
+      paper,
+      "terrain-form",
+      "Terrain, two textures",
+      terrainSets(),
+      async (root) => {
+        await openTerrain(root);
+        await painted(root, ".terrain-new-area canvas");
+      }
+    ),
+    terrain(
+      paper,
+      "terrain-misfit",
+      "Terrain, sources don't fit",
+      misfitSets(),
+      async (root) => {
+        await openTerrain(root);
+        const [, below] = root.querySelectorAll<HTMLElement>(
+          ".terrain-new-select"
+        );
+        await pick(below, /^Cobblestone/u);
+        below?.blur();
+      }
+    ),
 
     live("first-open", "First open", { jobs: [], tilesets: [], looks: {} }),
     live("live-making", "Generating", makingSets()),
@@ -491,6 +555,40 @@ export const tilesetsScene: Scene = {
     live("live-approved", "Approved set", approvedSets()),
     live("live-unreadable", "Unreadable sheet", reviewSets("SHEET_UNREADABLE")),
 
+    terrain(
+      form,
+      "terrain-tiles",
+      "Terrain, 32 tiles",
+      terrainSets(),
+      async (root) => {
+        await openTerrain(root);
+        await click(root, ".tilesets-segments button", "32 tiles");
+      }
+    ),
+    terrain(
+      form,
+      "terrain-drawing",
+      "Terrain, drawing the preview",
+      terrainSets("waiting")
+    ),
+    terrain(
+      form,
+      "terrain-source-changed",
+      "Terrain, a source changed",
+      terrainSets("changed")
+    ),
+    terrain(
+      form,
+      "terrain-no-textures",
+      "Terrain, no approved texture",
+      terrainSets("ready", "none")
+    ),
+    terrain(
+      form,
+      "terrain-unread",
+      "Terrain, textures not read",
+      terrainSets("ready", "failed")
+    ),
     state(
       form,
       "missing-words",
@@ -743,6 +841,7 @@ export const tilesetsScene: Scene = {
             slot.state === "ready"
               ? {
                   ...slot,
+                  terrainEligible: false,
                   seams: { leftToRight: { source: 64, prepared: 0 } },
                 }
               : slot
@@ -762,6 +861,7 @@ export const tilesetsScene: Scene = {
               ? {
                   ...slot,
                   prepared: slot.source,
+                  terrainEligible: false,
                   seams: {
                     leftToRight: { source: 64, prepared: 12 },
                     topToBottom: { source: 64, prepared: 0 },

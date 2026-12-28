@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Jobs](../mvp-01-single-image-production/05-
 
 **Yüzey sınırı:** 14.1 kendi Tilesets sekmesindedir; üretim formu, aday incelemesi ve onay burada yapılır. Generate formunda ve tek görsel incelemesinde tileset görünmez. Jobs, tileset işini sayar ve listeler; açılınca Tilesets sekmesinde ilgili tileset ve aday seçilir. 14.2 ve 14.3 seçili kaynakların aynı yerel dikiş/geçiş çalışma yüzeyidir; 14.3 bu yüzeyin kaynak değişimi durumudur. Godot çıktısı 13.4’e aittir.
 
-**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır. 14.1’in 12 ekranı Tilesets sekmesinde çizildi; listesi verify becerisinin [parity.ts](../../../../.claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts) dosyasındadır. 14.2’nin yedi, 14.3’ün dört ekranı da çizili; ikisi spec 28’e aittir ve uygulamada yoktur.
+**Paper çizim durumu (21 Aralık 2026):** [14 · Tilesets & Terrain](https://app.paper.design/file/01MABXDCQTXCP50SEZQ0F02D6F/Pa1) hazır. 14.1’in 12 ekranı Tilesets sekmesinde çizildi; listesi verify becerisinin [parity.ts](../../../../.claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts) dosyasındadır. 14.2’nin yedi, 14.3’ün dört ekranı da aynı listededir ve uygulamadadır (spec 28).
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -42,12 +42,17 @@ Aday hazır, dikiş görünür veya yerel sonuç hazırlanmış. Teknik kenar e�
 
 **Artboard’lar**
 
-- [ ] `14.2 · Terrain · Grass to dirt and stone to snow · 1440`
-- [ ] `14.2 · Terrain · Compatible edge pairs and empty boundary · 1440`
+Hepsi 1440 × 900.
+
+- Yeni arazi: iki doku, birbirine uymayan dokular
+- Atlas hazırlanırken
+- Arazi incelemesi: tek bozuk kenar, bütün birleşimler, düzeltilmiş kenar, onaya hazır atlas
 
 ### İçerik ve eylemler
 
-İki kaynak ve ortak taban tile kimliği, atlas hücreleri ve geçişlerin tekrarlı yerleşimi. Uyumlu yatay/dikey çiftler ve sorunlu kenarlar inceleme noktasına bağlanır. 64 × 64 px çim–toprak profili, 32 tile ve 256 yatay + 256 dikey uyumlu çift örneğidir. Boş zemin ayrı fixture’dır. Kullanıcı atlası yerel olarak hazırlar ve dikişi inceler.
+İki kaynak ve ortak taban tile kimliği, atlas hücreleri ve geçişlerin tekrarlı yerleşimi. Uyumlu yatay/dikey çiftler ve sorunlu kenarlar inceleme noktasına bağlanır. 64 × 64 px çim–toprak profili, 32 tile ve 256 yatay + 256 dikey uyumlu çift örneğidir. Kullanıcı atlası yerel olarak hazırlar ve dikişi örnek zeminde veya birleşim listesinde inceler. Seçili tile, zemin ve yakınlaştırma arazi açık kaldıkça korunur. Boş zemin sınırı ekranda yoktur, Godot denetiminde ayrı sınanır.
+
+Son tile’dan sonraki kayıt sırasında **Stop** ve **Tilesets** düğmesi kapanır, ipucu nedenini söyler. Bu durum Paper’da yoktur.
 
 ### Durumlar
 
@@ -59,8 +64,11 @@ Kaynaklar seçili, yerel hazırlık, uyuşmayan komşuluk veya incelemeye hazır
 
 **Artboard’lar**
 
-- [ ] `14.3 · Terrain · Grass-dirt stale and stone-snow current · 1440`
-- [ ] `14.3 · Terrain · Rebuilt atlas awaiting seam review · 1440`
+Hepsi 1440 × 900.
+
+- Kaynağı değişmiş atlas
+- Yeniden hazırlanırken ve durduğunda
+- Yeni atlas, onaylı atlasın yanında
 
 ### İçerik ve eylemler
 

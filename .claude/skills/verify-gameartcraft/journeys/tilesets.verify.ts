@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { z } from "zod";
 
 import { inSequence } from "../../../../apps/desktop/tests/jobs-ui-helpers";
-import { activate, launchApp, test } from "../harness";
+import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 
 const strategy = resolve(
@@ -17,6 +17,8 @@ const sheet = (name: string) => resolve(strategy, `${name}.png`);
 
 async function openTilesets(s: Session) {
   const { page } = s;
+  // The size of the design; a Windows frame would take some of its height.
+  await resize(s.app, page, [1440, 900]);
   await s.pickPath(s.projectFolder);
   await page
     .getByRole("button", { name: "Create project", exact: true })

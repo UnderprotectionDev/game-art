@@ -18,7 +18,11 @@ type TilesetJob = GenerationJob & {
 /** The newest result of a slot. */
 export type SlotHead = Pick<
   TilesetCandidate,
-  "resultId" | "madeBy" | "inputResultId" | "correctionParent"
+  | "resultId"
+  | "madeBy"
+  | "inputResultId"
+  | "inputPreparedFrom"
+  | "correctionParent"
 >;
 
 /** One place for a candidate: the request that fills it and what it holds. */

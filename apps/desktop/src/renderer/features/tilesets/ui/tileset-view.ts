@@ -65,7 +65,7 @@ const localSteps: Partial<Record<SlotHead["madeBy"], LocalStep["step"]>> = {
 };
 
 function madeHere(
-  { madeBy, inputResultId }: SlotHead,
+  { madeBy, inputResultId, inputPreparedFrom }: SlotHead,
   entry: TilesetEntry
 ): LocalStep | undefined {
   const step = localSteps[madeBy];
@@ -77,7 +77,7 @@ function madeHere(
     from:
       entry.revision?.result.resultId === inputResultId
         ? `R${entry.revision.number}`
-        : shortCandidateId({ resultId: inputResultId }),
+        : shortCandidateId({ resultId: inputPreparedFrom ?? inputResultId }),
   };
 }
 
@@ -381,7 +381,9 @@ const sendUnavailable =
 const approvedFacts = (revision: NonNullable<TilesetEntry["revision"]>) => ({
   name: revision.name,
   revision: `R${revision.number}`,
-  from: shortCandidateId({ resultId: revision.candidateResultId }),
+  from: shortCandidateId({
+    resultId: revision.candidatePreparedFrom ?? revision.candidateResultId,
+  }),
   file: revision.result.imagePath,
   sendUnavailable,
 });

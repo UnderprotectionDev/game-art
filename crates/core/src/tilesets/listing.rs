@@ -45,6 +45,10 @@ pub struct TilesetCandidate {
     pub made_by: MadeBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_result_id: Option<Uuid>,
+    /// The AI answer behind an input that was only prepared. It keeps the
+    /// answer's label on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_prepared_from: Option<Uuid>,
     /// Set when approval adds a Revision to this Asset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correction_parent: Option<RevisionReference>,
@@ -60,6 +64,9 @@ pub struct TilesetRevision {
     pub number: u32,
     pub name: String,
     pub candidate_result_id: Uuid,
+    /// The AI answer behind an approved candidate that was only prepared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate_prepared_from: Option<Uuid>,
     pub result: ResultMetadata,
 }
 
@@ -93,6 +100,7 @@ pub(crate) enum FactState {
         result_id: Uuid,
         made_by: MadeBy,
         input_result_id: Option<Uuid>,
+        input_prepared_from: Option<Uuid>,
         correction_parent: Option<RevisionReference>,
     },
     /// Set aside, approved as part of a later result, or made from a Revision
@@ -133,6 +141,7 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
                 result_id,
                 made_by,
                 input_result_id,
+                input_prepared_from,
                 correction_parent,
             } => {
                 // Facts come oldest first, so the last one stays.
@@ -142,6 +151,7 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
                     ordinal: fact.origin.ordinal,
                     made_by,
                     input_result_id,
+                    input_prepared_from,
                     correction_parent,
                     created_at: fact.created_at,
                 };

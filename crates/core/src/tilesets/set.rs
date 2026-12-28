@@ -3,6 +3,7 @@
 
 use super::{
     TilesetError,
+    guide::GUIDE_MARGIN,
     model::{
         EAST, Join, JoinDirection, NORTH, PlatformSet, Quadrant, QuadrantKind, SOUTH, TileNumber,
         WEST,
@@ -156,7 +157,10 @@ impl TileSet {
                 let (a, b) = (first.get_pixel(a.0, a.1), second.get_pixel(b.0, b.1));
                 matched(*a, *b)
             });
-            let pixels = broken_pixels(&line.collect::<Vec<_>>(), join.open_ends());
+            let pixels = broken_pixels(
+                &line.collect::<Vec<_>>(),
+                open_ends(join, [first, second], self.tile_size),
+            );
             (pixels > 0).then_some(JoinBreak { join, pixels })
         });
         JoinCheck {
@@ -314,30 +318,61 @@ pub(super) fn matched(a: Rgba<u8>, b: Rgba<u8>) -> Touch {
     }
 }
 
-/// How far the outline of the ground may lie inside an open end of a join: an
-/// eighth of the tile, rounded up. The guide leaves a tenth clear. On the real
-/// sheets of 27.03, at 16 to 512 pixels, and on the design art (8 of 64) no
-/// open end is clear for longer: the snow sheet reaches 10 of 79 and 16 of 128.
-fn open_end(tile_size: u32) -> usize {
-    tile_size.div_ceil(8) as usize
+/// How many pixels may be clear from the first and the last end of the line two
+/// tiles share. A ground end allows none. At an open end the outline follows
+/// the art, which can start anywhere, so the open sides of the two tiles say
+/// how deep it lies. The join work moves an outline by a tenth of the tile at
+/// most; one pixel more is for an uneven outline.
+fn open_ends(join: Join, tiles: [&RgbaImage; 2], size: u32) -> [usize; 2] {
+    let sides = match join.direction {
+        JoinDirection::SideBySide => [NORTH, SOUTH],
+        JoinDirection::Stacked => [WEST, EAST],
+    };
+    let numbers = [join.first, join.second];
+    let mut ends = join.open_ends().into_iter().zip(sides).map(|(open, side)| {
+        let outline = numbers.into_iter().zip(tiles);
+        let outline = outline
+            .filter(|(tile, _)| !tile.has(side))
+            .map(|(_, image)| deepest_outline(image, side))
+            .max();
+        match outline {
+            Some(outline) if open => (outline + size / GUIDE_MARGIN + 1) as usize,
+            _ => 0,
+        }
+    });
+    std::array::from_fn(|_| ends.next().expect("Two ends"))
+}
+
+/// Clear pixels before the ground starts, at the deepest place in the middle
+/// half of an open side. The rest of the side belongs to the joins.
+fn deepest_outline(image: &RgbaImage, side: u8) -> u32 {
+    let size = image.width();
+    let depth = |along: u32| {
+        let clear = |&deep: &u32| {
+            let (x, y) = match side {
+                NORTH => (along, deep),
+                SOUTH => (along, size - 1 - deep),
+                WEST => (deep, along),
+                _ => (size - 1 - deep, along),
+            };
+            image.get_pixel(x, y)[3] < VISIBLE_ALPHA
+        };
+        (0..size / 2).take_while(clear).count() as u32
+    };
+    (size / 4..size - size / 4).map(depth).max().unwrap_or(0)
 }
 
 /// Pixels of the shared line that differ or show a hole. Clear pixels belong
-/// there only in one run from an open end, no longer than [`open_end`].
-fn broken_pixels(line: &[Touch], open_ends: [bool; 2]) -> u32 {
+/// there only in one run from an open end, up to the number allowed for it.
+fn broken_pixels(line: &[Touch], open_ends: [usize; 2]) -> u32 {
     let clear = |touch: &&Touch| **touch == Touch::Clear;
     let runs = [
         line.iter().take_while(clear).count(),
         line.iter().rev().take_while(clear).count(),
     ];
-    let mut allowed = 0;
-    for (run, open) in runs.into_iter().zip(open_ends) {
-        if open {
-            allowed += run.min(open_end(line.len() as u32));
-        }
-    }
+    let allowed: usize = runs.into_iter().zip(open_ends).map(|(a, b)| a.min(b)).sum();
     let broken = line.iter().filter(|&&touch| touch != Touch::Drawn).count();
-    (broken - allowed) as u32
+    broken.saturating_sub(allowed) as u32
 }
 
 fn open_sides_are_clear(tile: TileNumber, image: &RgbaImage) -> bool {

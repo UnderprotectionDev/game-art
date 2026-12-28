@@ -520,6 +520,28 @@ describe("tilesets tab", () => {
     await expect(screen.findByText("R1 · from C-C401")).resolves.toBeTruthy();
   });
 
+  it("names an approved set after the candidate the user saw", async () => {
+    const user = userEvent.setup();
+    const revision = {
+      ...savedRevision(1, "4e01"),
+      candidateResultId: uuid("c4aa"),
+      candidatePreparedFrom: uuid("c401"),
+    };
+    open(
+      fakeCore({
+        jobs: [tilesetJob("10b1", [slots.done(1, "c401")])],
+        tilesets: [
+          savedTileset("10b1", {
+            revisions: [revision],
+            activeRevisionId: revision.revision.revisionId,
+          }),
+        ],
+      })
+    );
+    await openMoss(user);
+    await expect(screen.findByText("R1 · from C-C401")).resolves.toBeTruthy();
+  });
+
   it("says in the list that an approved set still breaks", async () => {
     open(
       fakeCore({

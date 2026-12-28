@@ -79,7 +79,6 @@ fn beside(set: &TileSet, first: u8, second: u8) -> u32 {
 fn every_join_of_an_untouched_sheet_matches() {
     let token = CancellationToken::new();
     for (name, ground, sizes, art_type) in [
-        // 79 is where the snow art needs the whole allowance: 10 of 79 pixels.
         (
             "platform-snow-even",
             GUIDE_GROUND,
@@ -95,6 +94,9 @@ fn every_join_of_an_untouched_sheet_matches() {
             ArtType::PixelArt,
         ),
         ("platform-moss-hd", GUIDE_GROUND, &[64], ArtType::Hd),
+        // The ground of this sheet starts lower than on the others: at 64 pixels
+        // the outline lies 9 pixels inside the tile.
+        ("platform-moss-low", GUIDE_GROUND, &[64], ArtType::PixelArt),
     ] {
         for &size in sizes {
             let hills = sheet(name, ground, size, art_type).joined(&token).unwrap();
@@ -136,24 +138,45 @@ fn a_hole_across_a_join_is_a_break_even_when_both_sides_are_equal() {
 }
 
 #[test]
-fn an_open_end_allows_an_eighth_of_the_tile_and_a_ground_end_allows_nothing() {
-    let set = snow(32);
+fn small_and_uneven_sizes_match_in_both_art_types() {
+    let token = CancellationToken::new();
+    for name in ["platform-snow-even", "platform-moss-low"] {
+        for size in [16, 20, 24, 48, 57] {
+            for art_type in [ArtType::PixelArt, ArtType::Hd] {
+                let set = sheet(name, GUIDE_GROUND, size, art_type);
+                let set = set.joined(&token).unwrap();
+                assert_eq!(
+                    breaks(&set, PlatformSet::Hills),
+                    [],
+                    "{name} {size} {art_type:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_open_end_follows_the_outline_and_a_ground_end_allows_nothing() {
     // Tiles 1 and 2 are the two ends of a surface: open above, ground below.
-    let pair = |rows: std::ops::Range<u32>| {
+    let pair = |set: &TileSet, rows: std::ops::Range<u32>| {
         let mut set = set.clone();
-        erase(&mut set, 1, rows.clone().map(|y| (31, y)));
+        let last = set.tile_size() - 1;
+        erase(&mut set, 1, rows.clone().map(|y| (last, y)));
         erase(&mut set, 2, rows.map(|y| (0, y)));
         beside(&set, 1, 2)
     };
-    assert_eq!(
-        pair(0..4),
-        0,
-        "the outline may sit up to 4 of 32 pixels low"
-    );
-    assert_eq!(pair(0..5), 1);
-    assert_eq!(pair(0..12), 8);
-    assert_eq!(pair(0..32), 28, "nothing left to join");
-    assert_eq!(pair(31..32), 1, "ground goes on below");
+    // The outline of these two tiles lies up to `outline` pixels inside them. A join
+    // may move it by a tenth of the tile, and one pixel more is uneven art.
+    for (name, size, outline) in [("platform-snow-even", 32, 4), ("platform-moss-low", 64, 9)] {
+        let sheet = sheet(name, GUIDE_GROUND, size, ArtType::PixelArt);
+        let set = sheet.joined(&CancellationToken::new()).unwrap();
+        let allowed = outline + size / 10 + 1;
+        assert_eq!(pair(&set, 0..allowed), 0, "{name}");
+        assert_eq!(pair(&set, 0..allowed + 1), 1, "{name}");
+        assert_eq!(pair(&set, 0..size / 2), size / 2 - allowed, "{name}");
+        assert_eq!(pair(&set, 0..size), size - allowed, "nothing left to join");
+        assert_eq!(pair(&set, size - 1..size), 1, "ground goes on below");
+    }
 }
 
 #[test]

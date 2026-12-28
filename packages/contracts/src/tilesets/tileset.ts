@@ -61,6 +61,9 @@ const tilesetCandidateSchema = z.strictObject({
   ]),
   /** Missing for an AI answer. */
   inputResultId: z.uuid().optional(),
+  /** The AI answer behind an input that was only prepared. It keeps the
+   * answer's label on screen. */
+  inputPreparedFrom: z.uuid().optional(),
   /** Set when approval adds a Revision to this Asset. */
   correctionParent: approvedRevisionSchema.optional(),
   createdAt: z.iso.datetime(),
@@ -71,6 +74,8 @@ const tilesetRevisionSchema = z.strictObject({
   number: positive,
   name: z.string().min(1),
   candidateResultId: z.uuid(),
+  /** The AI answer behind an approved candidate that was only prepared. */
+  candidatePreparedFrom: z.uuid().optional(),
   result: resultMetadataSchema,
 });
 const tilesetSchema = z.strictObject({

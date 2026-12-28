@@ -109,6 +109,10 @@ pub(super) fn cover_left(
         ArtType::Hd => (width / 4).clamp(1, 4),
     };
     for (y, &depth) in (0..height).zip(&depths) {
+        // A fixed end lies on a line that other tiles repeat, so the fade stays
+        // inside the cover there.
+        let fixed = (y == 0 && ends.first.is_some()) || (y + 1 == height && ends.last.is_some());
+        let fade = if fixed { fade.min(depth - 1) } else { fade };
         for x in 0..width {
             let from_edge = i64::from(depth) - i64::from(x);
             let pixel = if x == 0 || from_edge > i64::from(fade) {

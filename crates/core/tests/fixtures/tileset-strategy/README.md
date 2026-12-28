@@ -18,6 +18,8 @@ Eleven image requests went through the product's own `Projects`, `Connection` an
 | 10 | [platform-snow-even](platform-snow-even.png) | pixelArt | guide-7x7.png | 49 s | completed | whole |
 | 11 | [platform-guide-5x5](platform-guide-5x5.png) | pixelArt | guide-5x5.png | 51 s | completed | half size, nearest |
 
+One more sheet, [platform-moss-low](platform-moss-low.png), comes from the finished app: the first candidate of the hand test after 27.02 (pixelArt, the product's own guide and prompt, 46 s, completed, whole). Its ground starts lower than on the others, 9 of 64 pixels inside the tile. It shows why the join rule follows the outline of the art instead of a fixed part of the tile. It is not part of the evidence below.
+
 The JSON next to each Source holds the exact prompt, the hashes of the original and the stored PNG, and the Job outcome. Three turns ended as `interrupted` after their verified PNG had arrived. The cause was not investigated. `texture-grass` was too noisy at tile size and was replaced by `texture-grass-calm`, so only its record is kept.
 
 [design-sample-ground.png](design-sample-ground.png) is the approved design's sample ground. The tests use it to confirm that the join rule accepts the design's own art.

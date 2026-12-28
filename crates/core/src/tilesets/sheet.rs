@@ -309,7 +309,10 @@ impl Seams {
         let open = [0, 1].map(|end| {
             let (start, length) = halves[end];
             let art = most_typical(candidates(&|open| open[end]), start, length)?;
-            let art = imageops::crop_imm(&art, 0, start, 2 * band, length).to_image();
+            let mut art = imageops::crop_imm(&art, 0, start, 2 * band, length).to_image();
+            // The shared line ends on the corner of the open cell. Side-by-side
+            // and stacked joins both show that pixel, so it is clear in both.
+            art.put_pixel(band - 1, [0, length - 1][end], CLEAR);
             // Fades into the fill before the middle of the edge, so either half
             // fits any other half.
             let Some(fill) = &fill else { return Some(art) };

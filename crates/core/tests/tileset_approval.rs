@@ -323,6 +323,19 @@ fn work_on_an_approved_tileset_becomes_its_next_revision() {
 }
 
 #[test]
+fn a_prepared_set_is_remembered_as_the_answer_it_came_from() {
+    let studio = Studio::new();
+    let id = snow(&studio);
+    let prepared = studio.derive(id, TilesetStep::Prepare {}).unwrap();
+    let input = studio.approve_input(prepared.result_id);
+    let approval = studio.approve(input).unwrap();
+    assert_eq!(approval.candidate_result_id, prepared.result_id);
+    let revision = &studio.list()[0].revisions[0];
+    assert_eq!(revision.candidate_result_id, prepared.result_id);
+    assert_eq!(revision.candidate_prepared_from, Some(id));
+}
+
+#[test]
 fn an_edit_in_the_editor_stays_a_tileset_and_is_measured_again() {
     let studio = Studio::new();
     let id = snow(&studio);
@@ -334,6 +347,7 @@ fn an_edit_in_the_editor_stays_a_tileset_and_is_measured_again() {
         (head.result_id, head.made_by, head.input_result_id),
         (edited.result_id, MadeBy::Editor, Some(prepared.result_id))
     );
+    assert_eq!(head.input_prepared_from, Some(id));
     let seen = studio.inspect(edited.result_id);
     let (_, _, _, check) = detail(&seen);
     let breaks = &check.joins.as_ref().unwrap().breaks;

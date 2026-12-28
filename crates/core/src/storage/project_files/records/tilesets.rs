@@ -389,6 +389,14 @@ pub(crate) fn tileset_facts(
         )
     };
     let set_aside = set_aside_results(folder).map_err(record_error)?;
+    let prepared: HashMap<_, _> = all
+        .iter()
+        .filter_map(|record| {
+            let recipe = TilesetRecipe::from_record(record.local.as_ref()?)?;
+            matches!(recipe.step, RecordedStep::Prepare {})
+                .then_some((record.result_id, recipe.input_result_id))
+        })
+        .collect();
     let mut facts = Vec::new();
     for record in &all {
         let Ok(lineage) = records.walk(record.result_id, cancellation) else {
@@ -424,6 +432,7 @@ pub(crate) fn tileset_facts(
                     number,
                     name,
                     candidate_result_id,
+                    candidate_prepared_from: prepared.get(&candidate_result_id).copied(),
                     result: result_metadata(record),
                 },
             }
@@ -447,6 +456,7 @@ pub(crate) fn tileset_facts(
             {
                 FactState::Settled
             } else {
+                let input_result_id = record.local.as_ref().and(record.lineage.first().copied());
                 FactState::Candidate {
                     result_id: record.result_id,
                     made_by: match &record.local {
@@ -454,7 +464,8 @@ pub(crate) fn tileset_facts(
                         Some(local) => TilesetRecipe::from_record(local)
                             .map_or(MadeBy::Editor, |recipe| MadeBy::from_step(&recipe.step)),
                     },
-                    input_result_id: record.local.as_ref().and(record.lineage.first().copied()),
+                    input_result_id,
+                    input_prepared_from: input_result_id.and_then(|id| prepared.get(&id).copied()),
                     correction_parent,
                 }
             }

@@ -52,7 +52,9 @@ const godotTilesetContent = z.strictObject({
   /** How many cells hold a tile. */
   tiles: positive,
   rules: z.discriminatedUnion("kind", [
-    /** Terrain set 0 matches corners: terrain 0 is `upper`, 1 is `lower`. */
+    /** Terrain set 0 matches corners: terrain 0 is `lower`, 1 is `upper`. A tile
+     * where both meet has alternative tile 1, the same picture for a cell that
+     * is painted with `upper`. */
     z.strictObject({
       kind: z.literal("corners"),
       upper: terrain,

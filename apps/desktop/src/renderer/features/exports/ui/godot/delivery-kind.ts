@@ -76,8 +76,9 @@ export interface ContentWords {
   /** The resource, before there is one. */
   resourceNew: string;
   resourceRead: string;
-  /** Names a delivery of it in the list of deliveries. */
-  history: string;
+  /** Names a delivery of it in the list of deliveries, instead of its
+   * Revision. */
+  history?: string;
   /** What a delivery over it takes off the disk. */
   replaced: string;
   /** Ends "It reads changed files when you switch to its window, and …". */

@@ -1,6 +1,12 @@
 import type { GodotClipView } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
+import {
+  CancelButton,
+  checkedRow,
+  editedWords,
+  nextRow,
+} from "./changed-files";
 import { useClip } from "./clip-env";
 import { FirstClipEvidence } from "./clip-evidence";
 import { ClipViewer } from "./clip-viewer";
@@ -27,7 +33,7 @@ import {
   PairWell,
   useSceneRows,
 } from "./delivery-frame";
-import type { Delivery, DeliveryView } from "./delivery-kind";
+import type { Delivery } from "./delivery-kind";
 import {
   DashedBox,
   DeliveryLedger,
@@ -36,12 +42,10 @@ import {
   PathWell,
   RailNote,
 } from "./delivery-parts";
-import type { LedgerRow } from "./delivery-parts";
 import {
   changedFiles,
   changeText,
   deliveryName,
-  filePair,
   folderPath,
   ledgerPath,
   revisionName,
@@ -50,15 +54,6 @@ import type { Strip } from "./frame-strip";
 
 type Edited = Extract<GodotClipView["disk"], { kind: "edited" }>;
 type Timing = NonNullable<Edited["timing"]>;
-
-function CancelButton() {
-  const { onBack } = useDelivery().place;
-  return (
-    <Button variant="secondary" onClick={onBack}>
-      Cancel
-    </Button>
-  );
-}
 
 export function FirstDelivery() {
   const { view, name, deliver, kind } = useDelivery();
@@ -174,19 +169,6 @@ function TimingButtons() {
       </Button>
     </>
   );
-}
-
-/** What a delivery does to one file that is still as we left it. */
-function nextRow(
-  file: DeliveryView["picture"],
-  [now, after]: readonly [now: string, after: string]
-): LedgerRow {
-  const same = file.before === "same";
-  return {
-    name: ledgerPath(file),
-    cells: [now, same ? "Not written · already right" : after],
-    kind: same ? "same" : "changes",
-  };
 }
 
 const keptTitle = "You kept this timing from Godot";
@@ -311,39 +293,6 @@ export function Redelivery({
   );
 }
 
-/** Says which files aren't the ones we wrote. */
-function editedWords({ picture, animation }: Edited, view: DeliveryView) {
-  // The SpriteFrames first: it is the file people edit in Godot.
-  const changed = [
-    { name: view.resource.name, state: animation },
-    { name: view.picture.name, state: picture },
-  ].filter(({ state }) => state !== "same");
-  const missing = changed.every(({ state }) => state === "missing");
-  const [{ name }] = changed;
-  if (changed.length === 2) {
-    return {
-      changed: changed.length,
-      missing,
-      file: filePair(view),
-      heading: missing ? "Both files are missing" : "Both files changed",
-      summary: missing
-        ? "Both files are not there any more"
-        : "The files are not the ones we wrote",
-      note: "2 files are not the ones we wrote",
-    };
-  }
-  return {
-    changed: changed.length,
-    missing,
-    file: name,
-    heading: missing ? `${name} is missing` : `${name} was edited`,
-    summary: missing
-      ? `${name} is not there any more`
-      : `${name} is not the file we wrote`,
-    note: "1 file is not the one we wrote",
-  };
-}
-
 /** The delivered frames over the ones that are on disk now. */
 function changedTab(
   before: Delivery,
@@ -420,26 +369,6 @@ function EditedMeaning({ missing }: { missing: boolean }) {
   );
 }
 
-/** One of our files, as we wrote it and as it is now. */
-function checkedRow(
-  file: { resPath: string },
-  state: Edited["picture"],
-  { last, wrote, now }: { last: string; wrote: string; now?: string }
-): LedgerRow {
-  const row = { name: ledgerPath(file) };
-  if (state === "same") {
-    return { ...row, cells: [wrote, `Same as ${last}`], kind: "same" };
-  }
-  return state === "missing"
-    ? { ...row, cells: [wrote, "Nothing"], kind: "old", label: "Missing" }
-    : {
-        ...row,
-        cells: [wrote, now ?? "Not the file we wrote"],
-        kind: "old",
-        label: "Edited",
-      };
-}
-
 export function EditedOutside({
   before,
   disk,
@@ -456,7 +385,7 @@ export function EditedOutside({
   const was = clipOf(before.content);
   const { animation: name, frames } = was;
   const { changed, missing, file, heading, summary, note } = editedWords(
-    disk,
+    { picture: disk.picture, resource: disk.animation },
     view
   );
   const sceneRows = useSceneRows((names) => ["Never written by us", names]);

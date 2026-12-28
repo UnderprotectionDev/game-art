@@ -1,15 +1,15 @@
 import type { TerrainOrigin, TerrainSource } from "@gameartcraft/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { Picture } from "../tileset-models";
-import type { TilesetsWorkspaceProps } from "../tilesets-workspace";
 import type { SourceSide } from "./source-text";
 import { pictureOf } from "./use-tile-run";
 
 export type SourcePictures = Record<SourceSide, Picture | undefined>;
 
 interface Atlas {
-  orpc: TilesetsWorkspaceProps["orpc"];
+  orpc: Pick<CoreQueryUtils, "tilesets">;
   projectId: string;
   active: boolean;
   resultId: string;

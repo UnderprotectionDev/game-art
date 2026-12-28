@@ -167,7 +167,8 @@ const parts = ["picture", "resource"] as const;
 function historyText(
   delivery: Delivery,
   disk: Disk,
-  { words }: DeliveryKind,
+  /** What it delivered. */
+  what: string,
   since?: string
 ): readonly [kind: string, what: string] {
   const files = changedFiles(delivery).length;
@@ -183,10 +184,7 @@ function historyText(
   if (delivery.status === "returned") {
     return ["past", "stopped by you"];
   }
-  return [
-    "past",
-    since ?? `${words(delivery.content).history} · ${count(files, "file")}`,
-  ];
+  return ["past", since ?? `${what} · ${count(files, "file")}`];
 }
 
 /** Every delivery to this path. `next` adds the one that would follow. */
@@ -199,6 +197,8 @@ export function DeliveryHistory({
 }) {
   const { view, kind, nextFiles } = useDelivery();
   const { disk, deliveries, content } = view;
+  const revision = useRevisionLabel();
+  const named = (of: Content) => kind.words(of).history ?? revision(of);
   let current: string | null = null;
   if (disk.kind === "open") {
     const open = deliveryOf(view, disk.deliveryId);
@@ -224,7 +224,7 @@ export function DeliveryHistory({
             <i aria-hidden="true" />
             <b>New</b>
             <span>
-              {kind.words(content).history} · {nextFiles}
+              {named(content)} · {nextFiles}
             </span>
             <span>on deliver</span>
           </li>
@@ -235,7 +235,7 @@ export function DeliveryHistory({
           const [state, what] = historyText(
             delivery,
             disk,
-            kind,
+            named(delivery.content),
             onDisk ? since : undefined
           );
           return (

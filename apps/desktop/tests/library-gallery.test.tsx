@@ -94,10 +94,14 @@ function libraryClient(
 function renderLibrary(
   list = vi.fn<Client["library"]["list"]>().mockResolvedValue(gallery)
 ) {
-  // jsdom does not lay out, so returning to a card cannot scroll to it.
-  Object.defineProperty(Element.prototype, "scrollIntoView", {
-    configurable: true,
-    value: vi.fn<Element["scrollIntoView"]>(),
+  // jsdom does not lay out, so it can't scroll to a card or back to the top.
+  // The gallery can be a new element by the time it scrolls.
+  Object.defineProperties(Element.prototype, {
+    scrollIntoView: {
+      configurable: true,
+      value: vi.fn<Element["scrollIntoView"]>(),
+    },
+    scrollTo: { configurable: true, value: vi.fn<Element["scrollTo"]>() },
   });
   const client = libraryClient(list);
   const library = createLibraryStore();
@@ -215,9 +219,6 @@ describe("Library gallery", () => {
         6
       );
       expect(segment).not.toHaveBeenCalledWith("Knight 6");
-      Object.defineProperty(all.closest(".library-gallery"), "scrollTo", {
-        value: vi.fn<Element["scrollTo"]>(),
-      });
       await user.click(all);
       expect(
         screen.getByRole("button", {

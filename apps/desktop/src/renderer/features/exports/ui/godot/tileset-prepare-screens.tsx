@@ -339,6 +339,7 @@ export function TilesetEditedOutside({
   ];
   const files = changedFiles(view);
   const written = files.length === 1 ? files[0].name : "Both files";
+  const losesAdditions = disk.resource === "edited";
   return (
     <DeliveryFrame
       title="Deliver to Godot"
@@ -369,6 +370,8 @@ export function TilesetEditedOutside({
             <p>
               Your painted maps. They use tile positions, and ours stay where
               they were.
+              {losesAdditions &&
+                " Cells painted with tiles you added in Godot lose them."}
             </p>
           </EvidenceTile>
         </>
@@ -401,7 +404,12 @@ export function TilesetEditedOutside({
             }
             tone="warning"
           />
-          {!missing && (
+          {losesAdditions && (
+            <RailNote title="What you added in Godot goes" tone="warning">
+              {`We replace all of ${resource.name}: your sources, layers, collisions and extra tiles go, and cells painted with them lose their tiles. A copy stays in the GameArtCraft project.`}
+            </RailNote>
+          )}
+          {!missing && !losesAdditions && (
             <RailNote title="The edit is still there" tone="warning">
               We keep a copy of the edited file, then write ours.
             </RailNote>

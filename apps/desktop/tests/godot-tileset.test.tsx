@@ -449,9 +449,27 @@ describe("Godot tileset delivery", () => {
       "Not the file we wrote",
       "Edited",
     ]);
-    expect(screen.getByText("The edit is still there")).toBeTruthy();
+    const { textContent } = region("grass_path.tres was edited");
+    expect(textContent).toContain(
+      "your sources, layers, collisions and extra tiles go, and cells painted with them lose their tiles."
+    );
+    expect(textContent).toContain("A copy stays in the GameArtCraft project.");
+    expect(region("We cannot see").textContent).toContain(
+      "Cells painted with tiles you added in Godot lose them."
+    );
     await press("Redeliver Grass Path");
     await title("Delivered to Godot");
+  });
+
+  it("says nothing about lost additions when only the picture was edited", async () => {
+    const godot = second();
+    godot.edit({ picture: "edited" });
+    mount(godot, grassPath(2));
+    await waitFor(() => {
+      expect(region("grass_path.png was edited")).toBeTruthy();
+    });
+    expect(screen.getByText("The edit is still there")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/you added|extra tiles/u);
   });
 
   it("records what the user saw in Godot", async () => {

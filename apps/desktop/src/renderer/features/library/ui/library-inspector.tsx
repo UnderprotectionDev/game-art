@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 
 import { fileManager } from "../../../file-manager";
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { aiEditReason } from "../../candidates/ui/approved-revision";
 import { useSavedResultImage } from "../../editor/ui/workspace/editor-current";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { BlockedApprove } from "../../editor/ui/workspace/editor-frame";
@@ -484,7 +485,7 @@ function AssetFooter({
 }) {
   const { revisionId } = item.entry.approvedRevision;
   const saved = latestRevisionExport(data.exports, revisionId);
-  const aiReason = actions?.aiUnavailableReason;
+  const aiReason = aiEditReason(item.entry, actions?.aiUnavailableReason);
   const handleRetry = () => {
     data.retry();
   };

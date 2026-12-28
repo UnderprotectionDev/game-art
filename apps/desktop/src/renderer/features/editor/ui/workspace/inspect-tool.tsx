@@ -2,6 +2,7 @@ import type { Candidate } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useSelector } from "@tanstack/react-store";
 
+import { aiEditReason } from "../../../candidates/ui/approved-revision";
 import { selectTool } from "../../store/editor-store";
 import type { EditorTool } from "../../store/editor-store";
 import { useChecks } from "./checks";
@@ -174,7 +175,8 @@ function CandidateInspector() {
 
 function RevisionInspector() {
   const env = useEditorEnv();
-  const { store, identity, input, onAiEdit, aiUnavailableReason, hd } = env;
+  const { store, identity, input, onAiEdit, hd } = env;
+  const aiUnavailableReason = aiEditReason(env, env.aiUnavailableReason);
   const { sourceSize: size } = useSourceImage(input);
   // inputLabel is "A-01 / R1"; the title leads with the Asset name.
   const [firstPart, revision = ""] = identity.inputLabel.split(" / ");

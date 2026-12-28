@@ -144,7 +144,9 @@ export function ReferenceField({
   showPreview?: boolean;
 }) {
   const empty = !records.some(
-    (record) => record.approvedRevision?.revisionId !== undefined
+    (record) =>
+      record.approvedRevision?.revisionId !== undefined &&
+      !(edit && record.tileset === true)
   );
   const profileEntry = records.find(
     (record) =>
@@ -201,7 +203,10 @@ export function ReferenceField({
             {referencePlaceholder(profileOption, empty)}
           </NativeSelectOption>
           {records.flatMap((record) => {
-            const id = record.approvedRevision?.revisionId;
+            const id =
+              edit && record.tileset === true
+                ? undefined
+                : record.approvedRevision?.revisionId;
             const status =
               record.activeRevision === true ? "Active" : "Previous";
             return id === undefined

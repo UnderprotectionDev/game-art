@@ -95,7 +95,7 @@ export const approvalErrors = {
   TAGS_INVALID: { message: "Enter valid Asset tags." },
   TILESET_CHECK_REQUIRED: {
     message:
-      "This picture can't replace a tileset, because its tiles can't be checked any more. Make changes in the Tilesets tab, or save this picture as a separate Asset.",
+      "This picture can't replace a tileset, because its tiles can't be checked any more. Make changes in the Tilesets tab.",
   },
 };
 

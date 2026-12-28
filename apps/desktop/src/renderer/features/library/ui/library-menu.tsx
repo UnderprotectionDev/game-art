@@ -7,6 +7,7 @@ import {
 } from "@gameartcraft/ui/components/context-menu";
 import type { ReactNode } from "react";
 
+import { aiEditReason } from "../../candidates/ui/approved-revision";
 import type { LibraryDetailActions } from "./library-detail";
 import type { LibraryItem } from "./library-state";
 
@@ -27,14 +28,15 @@ function AssetMenu({
   const { assetId, revisionId } = item.entry.approvedRevision;
   const active = item.entry.activeRevision === true;
   const aiReason = actions?.aiUnavailableReason;
+  const editReason = aiEditReason(item.entry, aiReason);
   return (
     <>
       <ContextMenuItem disabled={!active} onClick={onEdit}>
         Edit locally
       </ContextMenuItem>
       <ContextMenuItem
-        disabled={!active || !actions || aiReason !== undefined}
-        title={aiReason}
+        disabled={!active || !actions || editReason !== undefined}
+        title={editReason}
         onClick={() => {
           actions?.onAiEdit(revisionId);
         }}

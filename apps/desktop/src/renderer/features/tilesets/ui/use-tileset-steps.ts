@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { tilesetErrorMessage } from "./tileset-data";
-import type { SeenResult } from "./tileset-data";
+import type { SeenRef } from "./tileset-data";
 
 type StepOrpc = Pick<
   CoreQueryUtils,
@@ -47,7 +47,7 @@ export function useTilesetSteps(orpc: StepOrpc, projectId: string) {
       step.mutate(next, { onSuccess });
     }
   };
-  const derive = async (seen: SeenResult, type: TilesetStep) =>
+  const derive = async (seen: SeenRef, type: TilesetStep) =>
     await orpc.tilesets.derive.call({
       input: {
         projectId,
@@ -63,7 +63,7 @@ export function useTilesetSteps(orpc: StepOrpc, projectId: string) {
       step.isError && step.variables.target === target
         ? tilesetErrorMessage(step.error, step.variables.failure)
         : undefined,
-    derive: (action: string, seen: SeenResult, type: TilesetStep) => {
+    derive: (action: string, seen: SeenRef, type: TilesetStep) => {
       start({
         action,
         target: seen.resultId,
@@ -73,7 +73,7 @@ export function useTilesetSteps(orpc: StepOrpc, projectId: string) {
     },
     /** Gives the saved result the Editor starts from. */
     openInEditor: (
-      seen: SeenResult,
+      seen: SeenRef,
       fromAi: boolean,
       onReady: (input: Candidate) => void
     ) => {
@@ -101,7 +101,7 @@ export function useTilesetSteps(orpc: StepOrpc, projectId: string) {
       });
     },
     approve: (
-      seen: SeenResult,
+      seen: SeenRef,
       approval: { name?: string; acceptFaults: boolean },
       onApproved?: () => void
     ) => {

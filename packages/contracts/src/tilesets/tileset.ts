@@ -22,6 +22,8 @@ import {
   tilesetContentSchema,
 } from "./intent";
 
+/** The 16 ways two textures meet at the corners of a tile, in two forms. */
+export const TERRAIN_TILES = 32;
 const tileNumber = z.number().int().min(1).max(47);
 const tileNumbers = z.array(tileNumber);
 const tileSize = z.number().int().min(TILE_SIZE_MIN).max(TILE_SIZE_MAX);
@@ -29,6 +31,23 @@ const positive = z.number().int().positive();
 const pixels = z.number().int().nonnegative();
 const { sha256 } = resultMetadataSchema.shape;
 const png = z.string().startsWith("data:image/png;base64,");
+
+const terrainTile = z.number().int().min(1).max(TERRAIN_TILES);
+const terrainSide = z.enum(["top", "right", "bottom", "left"]);
+
+/** One of the two textures of a terrain, as the user saw it. `sha256` is of
+ * the PNG on disk. */
+const terrainSourceRefSchema = z.strictObject({
+  revision: approvedRevisionSchema,
+  sha256,
+});
+export type TerrainSourceRef = z.infer<typeof terrainSourceRefSchema>;
+const terrainSourcesSchema = z.strictObject({
+  /** Lies on top; its edge is drawn over the other one. */
+  upper: terrainSourceRefSchema,
+  lower: terrainSourceRefSchema,
+});
+export type TerrainSources = z.infer<typeof terrainSourcesSchema>;
 
 /** Local work on a tileset. Every step writes a new result and leaves the one
  * it started from as it was. None of them sends an AI request. */
@@ -41,8 +60,51 @@ const tilesetStepSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("extraTiles") }),
   z.strictObject({ type: z.literal("thinPieces") }),
+  /** A texture at another tile size, cut again from the same AI answer. */
+  z.strictObject({ type: z.literal("resize"), tileSize }),
+  /** Gives one side of a terrain tile back the line its neighbours have. */
+  z.strictObject({
+    type: z.literal("matchEdge"),
+    tile: terrainTile,
+    side: terrainSide,
+  }),
+  /** All 32 tiles again, from the sources as they are now. */
+  z.strictObject({
+    type: z.literal("rebuild"),
+    sources: terrainSourcesSchema,
+  }),
 ]);
 export type TilesetStep = z.infer<typeof tilesetStepSchema>;
+
+/** A texture inside a terrain. `name` and `path` are the Asset name and the
+ * project-relative PNG at the time the atlas was made. */
+const terrainSourceSchema = terrainSourceRefSchema.extend({
+  name: z.string().min(1),
+  path: z.string().min(1),
+  /** The same Asset now: its active Revision, or the same path when only the
+   * file was replaced. */
+  now: z.discriminatedUnion("state", [
+    z.strictObject({ state: z.literal("same") }),
+    z.strictObject({
+      state: z.literal("changed"),
+      revision: approvedRevisionSchema,
+      sha256,
+      savedAt: z.iso.datetime(),
+    }),
+    /** A rebuild can't use it: gone, not a PNG, or no longer a texture that
+     * fits the other one. */
+    z.strictObject({
+      state: z.literal("unusable"),
+      reason: z.enum(["missing", "unreadable", "size", "seams"]),
+    }),
+  ]),
+});
+export type TerrainSource = z.infer<typeof terrainSourceSchema>;
+const terrainOriginSchema = z.strictObject({
+  upper: terrainSourceSchema,
+  lower: terrainSourceSchema,
+});
+export type TerrainOrigin = z.infer<typeof terrainOriginSchema>;
 
 /** The newest result of one candidate that is neither approved nor set aside.
  * Setting it aside brings back `inputResultId`. */
@@ -57,15 +119,21 @@ const tilesetCandidateSchema = z.strictObject({
     "fill",
     "extraTiles",
     "thinPieces",
+    "resize",
+    "terrain",
+    "matchEdge",
+    "rebuild",
     "editor",
   ]),
-  /** Missing for an AI answer. */
+  /** Missing for an AI answer and a new terrain. */
   inputResultId: z.uuid().optional(),
   /** The AI answer behind an input that was only prepared. It keeps the
    * answer's label on screen. */
   inputPreparedFrom: z.uuid().optional(),
   /** Set when approval adds a Revision to this Asset. */
   correctionParent: approvedRevisionSchema.optional(),
+  /** Only on a terrain. */
+  terrain: terrainOriginSchema.optional(),
   createdAt: z.iso.datetime(),
 });
 const tilesetRevisionSchema = z.strictObject({
@@ -77,12 +145,18 @@ const tilesetRevisionSchema = z.strictObject({
   /** The AI answer behind an approved candidate that was only prepared. */
   candidatePreparedFrom: z.uuid().optional(),
   result: resultMetadataSchema,
+  /** Only on a terrain. */
+  terrain: terrainOriginSchema.optional(),
 });
 const tilesetSchema = z.strictObject({
-  /** The job that first asked for it. */
+  /** The job that first asked for it, or the first result of a terrain. */
   id: z.uuid(),
   name: z.string().min(1),
-  content: tilesetContentSchema,
+  /** A terrain is made here from two approved textures, never by a request. */
+  content: z.union([
+    tilesetContentSchema,
+    z.strictObject({ kind: z.literal("terrain") }),
+  ]),
   tileSize,
   artType: artTypeSchema,
   /** One per slot at most, in slot order. Approving one decides the set, so
@@ -155,6 +229,31 @@ const inspectedTextureSchema = z.strictObject({
     topToBottom: seamCountSchema.nullable(),
   }),
 });
+const terrainJoinsSchema = z.strictObject({
+  total: positive,
+  breaks: z.array(
+    z.strictObject({
+      first: terrainTile,
+      second: terrainTile,
+      pixels: positive,
+    })
+  ),
+});
+const inspectedTerrainSchema = z.strictObject({
+  kind: z.literal("terrain"),
+  /** 8 columns and 4 rows without gaps. Tile n is cell n - 1; n - 1 holds the
+   * corners the upper texture covers (1 bottom right, 2 bottom left, 4 top
+   * right, 8 top left) and 16 for the second centre form. */
+  atlas: z.strictObject({ columns: positive, rows: positive }),
+  joins: z.strictObject({
+    sideBySide: terrainJoinsSchema,
+    stacked: terrainJoinsSchema,
+  }),
+  /** Set when this result is a matched edge. */
+  matched: z
+    .strictObject({ tile: terrainTile, side: terrainSide, pixels })
+    .nullable(),
+});
 const inspectionSchema = z.strictObject({
   resultId: z.uuid(),
   /** Of `image`. Sent back so a step or an approval covers what was seen. */
@@ -165,6 +264,7 @@ const inspectionSchema = z.strictObject({
   detail: z.discriminatedUnion("kind", [
     inspectedPlatformSchema,
     inspectedTextureSchema,
+    inspectedTerrainSchema,
   ]),
 });
 /** `image` is the whole tile set or the prepared texture at full size.
@@ -196,6 +296,36 @@ export const approveTilesetInputSchema = z.strictObject({
 });
 export type ApproveTilesetInput = z.infer<typeof approveTilesetInputSchema>;
 
+/** Draws terrain tiles without saving them: all of them for the preview, one
+ * by one while an atlas is built. */
+export const drawTerrainInputSchema = projectAssetsInputSchema.extend({
+  sources: terrainSourcesSchema,
+  tiles: z.array(terrainTile).min(1).max(TERRAIN_TILES),
+});
+export type DrawTerrainInput = z.infer<typeof drawTerrainInputSchema>;
+export const buildTerrainInputSchema = z.strictObject({
+  actionId: optionalActionId,
+  input: projectAssetsInputSchema.extend({
+    /** Suggested at approval. */
+    name: assetNameSchema,
+    sources: terrainSourcesSchema,
+  }),
+});
+export type BuildTerrainInput = z.infer<typeof buildTerrainInputSchema>;
+/** The texture inside an atlas, or the same source as it is on disk now. */
+export const terrainSourceInputSchema = importedSourceInputSchema.extend({
+  source: z.enum(["upper", "lower"]),
+  version: z.enum(["inAtlas", "now"]),
+});
+export type TerrainSourceInput = z.infer<typeof terrainSourceInputSchema>;
+
+const storageFullSchema = z.strictObject({
+  neededBytes: positive,
+  /** Missing when the system does not say. */
+  freeBytes: pixels.optional(),
+});
+export type TilesetStorageFull = z.infer<typeof storageFullSchema>;
+
 export const tilesetErrors = {
   ACTION_CONFLICT: actionConflict,
   PROJECT_REQUIRED: { message: "Open the project first." },
@@ -226,6 +356,20 @@ export const tilesetErrors = {
   },
   CORRECTION_PARENT_INVALID: approvalErrors.CORRECTION_PARENT_INVALID,
   NAME_REQUIRED: approvalErrors.NAME_REQUIRED,
+  SOURCES_DONT_FIT: {
+    message:
+      "These two textures don't fit together. Use the same tile size and art type.",
+  },
+  SOURCE_CHANGED: {
+    message: "A source texture changed. Look at it again before you build.",
+  },
+  SOURCE_UNAVAILABLE: {
+    message: "A source texture can't be read. Check the project files.",
+  },
+  STORAGE_FULL: {
+    message: "The disk is full. Free up some space, then try again.",
+    data: storageFullSchema,
+  },
   WRITE_FAILED: {
     message:
       "Could not save the tileset. Check storage and permissions, then retry.",
@@ -245,6 +389,9 @@ export const tilesetErrorSchema = z.enum([
   "SET_DECIDED",
   "CORRECTION_PARENT_INVALID",
   "NAME_REQUIRED",
+  "SOURCES_DONT_FIT",
+  "SOURCE_CHANGED",
+  "SOURCE_UNAVAILABLE",
   "WRITE_FAILED",
 ]);
 export type TilesetErrorCode = z.infer<typeof tilesetErrorSchema>;
@@ -261,8 +408,23 @@ export const nativeTilesetInspectionResultSchema = z.union([
 ]);
 export const tilesetStepResultSchema = z.union([
   z.strictObject({ Ok: resultMetadataSchema }),
+  z.strictObject({ StorageFull: storageFullSchema }),
   err,
 ]);
+const terrainPictureSchema = z.strictObject({
+  sha256,
+  width: positive,
+  height: positive,
+  tileSize,
+});
+/** The native answer; its picture travels next to it as a buffer. */
+export const nativeTerrainPictureResultSchema = z.union([
+  z.strictObject({ Ok: terrainPictureSchema }),
+  err,
+]);
+const terrainPngSchema = terrainPictureSchema.extend({ image: png });
+export type TerrainPicture = z.infer<typeof terrainPngSchema>;
+export type TerrainPictureResult = { Ok: TerrainPicture } | z.infer<typeof err>;
 export const tilesetApprovalResultSchema = z.union([
   z.strictObject({ Ok: approvalSchema }),
   err,
@@ -303,6 +465,19 @@ export const tilesetsContract = {
     .errors(tilesetErrors)
     .input(deriveTilesetInputSchema)
     .output(resultMetadataSchema),
+  /** Cells in the order that was asked, at most 8 in a row. */
+  drawTerrain: oc
+    .errors(tilesetErrors)
+    .input(drawTerrainInputSchema)
+    .output(terrainPngSchema),
+  buildTerrain: oc
+    .errors(tilesetErrors)
+    .input(buildTerrainInputSchema)
+    .output(resultMetadataSchema),
+  terrainSource: oc
+    .errors(tilesetErrors)
+    .input(terrainSourceInputSchema)
+    .output(terrainPngSchema),
   approve: oc
     .errors(tilesetErrors)
     .input(approveTilesetInputSchema)

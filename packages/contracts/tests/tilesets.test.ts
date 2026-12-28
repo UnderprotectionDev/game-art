@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   approveTilesetInputSchema,
+  buildTerrainInputSchema,
   deriveTilesetInputSchema,
+  drawTerrainInputSchema,
+  nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
   startJobInputSchema,
+  terrainSourceInputSchema,
   tilesetApprovalResultSchema,
   tilesetErrorSchema,
   tilesetListResultSchema,
@@ -43,6 +47,22 @@ describe("Tilesets contract", () => {
     }
     const derived = { Ok: tilesets.derived };
     expect(tilesetStepResultSchema.parse(derived)).toStrictEqual(derived);
+    for (const StorageFull of tilesets.storageFull) {
+      expect(tilesetStepResultSchema.parse({ StorageFull })).toStrictEqual({
+        StorageFull,
+      });
+    }
+    for (const input of tilesets.drawTerrainInputs) {
+      expect(drawTerrainInputSchema.parse(input)).toStrictEqual(input);
+    }
+    for (const input of tilesets.buildTerrainInputs) {
+      expect(buildTerrainInputSchema.parse(input)).toStrictEqual(input);
+    }
+    for (const input of tilesets.terrainSourceInputs) {
+      expect(terrainSourceInputSchema.parse(input)).toStrictEqual(input);
+    }
+    const drawn = { Ok: tilesets.terrainPicture };
+    expect(nativeTerrainPictureResultSchema.parse(drawn)).toStrictEqual(drawn);
     const approval = { Ok: tilesets.approval };
     expect(tilesetApprovalResultSchema.parse(approval)).toStrictEqual(approval);
     expect(tilesetErrorSchema.options).toStrictEqual(tilesets.errors);

@@ -264,6 +264,11 @@ function routerWith(
       cover: vi.fn<Parameters<typeof createRouter>[12]["cover"]>(),
       derive: vi.fn<Parameters<typeof createRouter>[12]["derive"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[12]["approve"]>(),
+      drawTerrain: vi.fn<Parameters<typeof createRouter>[12]["drawTerrain"]>(),
+      buildTerrain:
+        vi.fn<Parameters<typeof createRouter>[12]["buildTerrain"]>(),
+      terrainSource:
+        vi.fn<Parameters<typeof createRouter>[12]["terrainSource"]>(),
       ...tilesets,
     }
   );

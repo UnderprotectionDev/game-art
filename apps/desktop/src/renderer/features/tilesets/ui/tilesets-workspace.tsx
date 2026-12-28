@@ -17,6 +17,7 @@ import { UsageLimitNotice } from "../../jobs/ui/usage-limit-notice";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import type { ExampleView } from "./components/example-area";
 import { OpenedTileset } from "./opened-tileset";
+import { splitTilesets } from "./terrain/terrain-models";
 import {
   coverOptions,
   inspectOptions,
@@ -127,9 +128,10 @@ function useTilesets(
       });
     }
   }, [changes, orpc, project.id, queries]);
+  const { generated } = splitTilesets(saved.data ?? []);
   return {
     saved,
-    entries: tilesetEntries(jobs.data ?? [], saved.data ?? [], setAside),
+    entries: tilesetEntries(jobs.data ?? [], generated, setAside),
   };
 }
 

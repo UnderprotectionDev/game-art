@@ -529,6 +529,12 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveTileset(input),
+      drawTerrain: async (input) => await core.drawTerrain(input),
+      buildTerrain: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.buildTerrain(input),
+      terrainSource: async (input) => await core.terrainSource(input),
     }
   )
 );

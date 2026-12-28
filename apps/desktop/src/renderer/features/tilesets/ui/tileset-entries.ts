@@ -9,6 +9,7 @@ import type {
 
 import { canApprove, slotCandidate } from "../../jobs/ui/job-view-model";
 import type { Slot } from "../../jobs/ui/job-view-model";
+import type { GeneratedTileset } from "./terrain/terrain-models";
 import { activeRevision } from "./tileset-data";
 
 type TilesetJob = GenerationJob & {
@@ -169,7 +170,7 @@ export function wasSetAside(slot: Slot, setAside: ReadonlySet<string>) {
 /** Every place of a tileset with its newest request and result. */
 function slotsOf(
   job: TilesetJob | undefined,
-  saved: Tileset | undefined,
+  saved: GeneratedTileset | undefined,
   related: readonly TilesetJob[],
   setAside: ReadonlySet<string>
 ): TilesetSlot[] {
@@ -204,7 +205,7 @@ type Facts = Pick<TilesetEntry, "name" | "content" | "tileSize" | "artType">;
 
 /** What the tileset is, as saved or as it was asked for. */
 function factsOf(
-  saved: Tileset | undefined,
+  saved: GeneratedTileset | undefined,
   source: TilesetJob | undefined
 ): Facts | undefined {
   if (saved !== undefined) {
@@ -230,7 +231,7 @@ function factsOf(
 
 function entryOf(
   id: string,
-  saved: Tileset | undefined,
+  saved: GeneratedTileset | undefined,
   /** Newest first. */
   related: readonly TilesetJob[],
   setAside: ReadonlySet<string>
@@ -268,7 +269,7 @@ function entryOf(
  * the list knows what is saved. */
 export function tilesetEntries(
   jobs: readonly GenerationJob[],
-  tilesets: readonly Tileset[],
+  tilesets: readonly GeneratedTileset[],
   setAside: ReadonlySet<string>
 ): TilesetEntry[] {
   const related = Map.groupBy(jobs.filter(isTilesetJob), tilesetIdOf);

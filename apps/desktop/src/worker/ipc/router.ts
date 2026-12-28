@@ -125,7 +125,11 @@ import type {
   SpriteSheet,
   SpriteSheetInput,
   ApproveTilesetInput,
+  BuildTerrainInput,
   DeriveTilesetInput,
+  DrawTerrainInput,
+  TerrainPictureResult,
+  TerrainSourceInput,
   TilesetApprovalResult,
   TilesetInspectionResult,
   TilesetListResult,
@@ -361,6 +365,9 @@ export function createRouter(
     cover: (input: ImportedSourceInput) => Promise<TilesetCoverResult>;
     derive: (input: DeriveTilesetInput) => Promise<TilesetStepResult>;
     approve: (input: ApproveTilesetInput) => Promise<TilesetApprovalResult>;
+    drawTerrain: (input: DrawTerrainInput) => Promise<TerrainPictureResult>;
+    buildTerrain: (input: BuildTerrainInput) => Promise<TilesetStepResult>;
+    terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
   }
 ) {
   const os = implement(contract);
@@ -389,11 +396,44 @@ export function createRouter(
       }),
       derive: os.tilesets.derive.handler(async ({ input, errors }) => {
         const result = await tilesets.derive(input);
+        if ("StorageFull" in result) {
+          throw errors.STORAGE_FULL({ data: result.StorageFull });
+        }
         if ("Err" in result) {
           throw errors[result.Err]();
         }
         return result.Ok;
       }),
+      drawTerrain: os.tilesets.drawTerrain.handler(
+        async ({ input, errors }) => {
+          const result = await tilesets.drawTerrain(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      buildTerrain: os.tilesets.buildTerrain.handler(
+        async ({ input, errors }) => {
+          const result = await tilesets.buildTerrain(input);
+          if ("StorageFull" in result) {
+            throw errors.STORAGE_FULL({ data: result.StorageFull });
+          }
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      terrainSource: os.tilesets.terrainSource.handler(
+        async ({ input, errors }) => {
+          const result = await tilesets.terrainSource(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       approve: os.tilesets.approve.handler(async ({ input, errors }) => {
         const result = await tilesets.approve(input);
         if ("Err" in result) {

@@ -184,12 +184,9 @@ export function StaleTerrain({
       }
       action={
         <>
-          {/* A source that is gone stops a rebuild, not a delivery. */}
-          {changed.every((side) => terrain[side].now.state === "unusable") && (
-            <TilesetsButton size="small" onClick={onSend}>
-              Send to Godot
-            </TilesetsButton>
-          )}
+          <TilesetsButton size="small" onClick={onSend}>
+            Send to Godot
+          </TilesetsButton>
           <TilesetsButton
             size="small"
             tone="action"

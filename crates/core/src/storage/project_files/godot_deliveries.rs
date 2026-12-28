@@ -61,6 +61,7 @@ pub(crate) struct GodotRecordView<'a> {
     /// The Godot project the files belong to.
     pub(crate) root: &'a Path,
     pub(crate) delivery_id: Uuid,
+    pub(crate) replaces: Option<Uuid>,
     pub(crate) status: GodotDeliveryStatus,
     pub(crate) files: [(&'a GodotDeliveryFile, &'a GodotFileBytes); 2],
 }

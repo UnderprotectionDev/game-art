@@ -58,8 +58,7 @@ impl Game {
     fn new() -> Self {
         let studio = Studio::new();
         let root = studio.root.path().canonicalize().unwrap().join("game");
-        fs::create_dir(&root).unwrap();
-        fs::write(root.join("project.godot"), GODOT_PROJECT).unwrap();
+        new_godot_project(&root);
         let game = Self { studio, root };
         game.godot().save_target(&game.root).unwrap();
         game
@@ -165,6 +164,14 @@ impl Game {
         assert_eq!(delivered.status, GodotDeliveryStatus::Delivered);
         assert_eq!(states(&delivered), [GodotFileState::Written; 2]);
         delivered
+    }
+
+    fn leave_picture_unconfirmed(&self, open: &GodotTilesetDelivery) {
+        let name = format!("godot-tilesets/{}.json", open.delivery_id);
+        let record = self.studio.folder().join(name);
+        let mut content: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+        content["picture"]["unconfirmed"] = true.into();
+        fs::write(&record, content.to_string()).unwrap();
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -626,7 +633,8 @@ fn a_revision_that_would_change_painted_cells_is_stopped() {
     assert!(!extended(&view));
     assert_eq!(game.try_start(&bigger, Some(&delivered)), breaks_maps);
     fs::remove_file(game.path("grass_path.tres")).unwrap();
-    assert_eq!(game.view(&bigger).problems, [], "no map can use it");
+    let other_size = GodotTilesetProblem::TileSize { delivered: 16 };
+    assert_eq!(game.view(&bigger).problems, [other_size]);
 }
 
 #[test]
@@ -644,6 +652,50 @@ fn going_back_to_a_smaller_set_names_every_tile_that_would_go() {
         game.try_start(&hills, Some(&delivered)),
         Err(GodotTilesetFailure::TilesetBreaksMaps.into())
     );
+}
+
+#[test]
+fn a_missing_tile_set_counts_until_no_scene_can_name_it() {
+    let game = Game::new();
+    let hills = game.studio.approve_as(game.snow(), "Frozen cave");
+    let more = game.revise(&hills, TilesetStep::ExtraTiles {});
+    let first = game.deliver(&more, None);
+    let with_uid = game
+        .text("frozen_cave.tres")
+        .replacen(']', " uid=\"uid://b7cave\"]", 1);
+    game.write("frozen_cave.tres", &with_uid);
+    let delivered = game.deliver(&more, Some(&first));
+    let assert_blocked = |why: &str| {
+        let problems = game.view(&hills).problems;
+        assert!(
+            matches!(&problems[..], [GodotTilesetProblem::Gone { places }] if places.len() == 6),
+            "{why}: {problems:?}"
+        );
+        assert_eq!(
+            game.try_start(&hills, Some(&delivered)),
+            Err(GodotTilesetFailure::TilesetBreaksMaps.into()),
+            "{why}"
+        );
+    };
+
+    let moved = game.root.join("moved.tres");
+    fs::rename(game.path("frozen_cave.tres"), &moved).unwrap();
+    assert_blocked("the moved TileSet still reads the picture");
+    fs::remove_file(game.path("frozen_cave.png")).unwrap();
+    let scene = game.root.join("forest.tscn");
+    for name in ["res://gameartcraft/frozen_cave.tres", "uid://b7cave"] {
+        fs::write(&scene, format!("[ext_resource path=\"{name}\"]")).unwrap();
+        assert_blocked(name);
+    }
+    fs::remove_file(&scene).unwrap();
+    let unreadable = fs::File::create(&scene).unwrap();
+    unreadable.set_len(9 * 1024 * 1024).unwrap();
+    drop(unreadable);
+    assert_blocked("a scene that is too large to search");
+    fs::remove_file(&scene).unwrap();
+
+    assert_eq!(game.view(&hills).problems, []);
+    game.deliver(&hills, Some(&delivered));
 }
 
 #[test]
@@ -735,18 +787,199 @@ fn copy_records(from: &Path, to: &Path, kind: &str) {
     }
 }
 
+fn approved_clip(clips: &support::Studio, name: &str) -> (Uuid, Uuid) {
+    let clip = clips.clip(ClipPreset::Walk, 4, support::STILL);
+    let name = name.into();
+    let approved = clips.approve(&clips.open(clip), ApproveAs::Asset { name });
+    let ClipTarget::Asset { asset_id } = approved.target else {
+        panic!("an approved clip is an Asset")
+    };
+    (asset_id, approved.base.revision.unwrap().revision_id)
+}
+
+fn new_godot_project(root: &Path) {
+    fs::create_dir(root).unwrap();
+    fs::write(root.join("project.godot"), GODOT_PROJECT).unwrap();
+}
+
+fn delivered_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let Ok(folder) = fs::read_dir(root.join("gameartcraft")) else {
+        return BTreeMap::new();
+    };
+    folder
+        .map(|entry| entry.unwrap())
+        .map(|entry| {
+            let name = entry.file_name().into_string().unwrap();
+            (name, fs::read(entry.path()).unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_project() {
+    for written in 0..=2 {
+        let game = Game::new();
+        let cave = game.studio.approve_as(game.snow(), "Cave");
+        let open = game.try_start(&cave, None).unwrap();
+        assert_eq!(open.tile_set.name, "cave.tres");
+
+        let other = game.root.with_file_name("other-game");
+        new_godot_project(&other);
+        let clips = support::Studio::new();
+        let (asset_id, revision_id) = approved_clip(&clips, "Cave");
+        let clip_godot = exports::prepare_godot(&clips.projects, clips.project_id).unwrap();
+        clip_godot.save_target(&other).unwrap();
+        let view = clip_godot.clip(asset_id, revision_id).unwrap();
+        assert_eq!(view.animation.name, "cave.tres");
+        let clip = clip_godot
+            .start_clip(&StartGodotClipInput {
+                project_id: clips.project_id,
+                asset_id,
+                revision_id,
+                replaces: None,
+                seen: view.seen,
+                timing: exports::GodotClipTiming::Clip,
+            })
+            .unwrap();
+        for _ in 0..written {
+            clip_godot.advance_clip(clip.delivery_id).unwrap();
+        }
+        copy_records(&clips.folder(), &game.studio.folder(), "godot-clips");
+        let theirs = delivered_files(&other);
+        assert_eq!(theirs.len(), written);
+
+        game.leave_picture_unconfirmed(&open);
+        fs::remove_dir_all(&game.root).unwrap();
+        let godot = game.godot();
+        godot.save_target(&other).unwrap();
+        assert_eq!(
+            game.view(&cave).disk,
+            GodotTilesetDisk::Open {
+                delivery_id: open.delivery_id,
+                picture: GodotOpenFile::Other,
+                tile_set: GodotOpenFile::Other,
+            }
+        );
+        for _ in 0..2 {
+            let stopped = game.advance(&open);
+            assert_eq!(stopped.failure, Some(GodotFileFailure::FilesChanged.into()));
+            assert_eq!(delivered_files(&other), theirs);
+        }
+        let returned = godot.return_tileset(open.delivery_id).unwrap();
+        assert_eq!(returned.status, GodotDeliveryStatus::Returned);
+        assert_eq!(states(&returned), [GodotFileState::Left; 2]);
+        assert_eq!(delivered_files(&other), theirs);
+    }
+}
+
+#[test]
+fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
+    let game = Game::new();
+    let cave = game.studio.approve_as(game.snow(), "Cave");
+    let open = game.try_start(&cave, None).unwrap();
+    game.leave_picture_unconfirmed(&open);
+    let other = game.root.with_file_name("other-game");
+    new_godot_project(&other);
+    fs::create_dir(other.join("gameartcraft")).unwrap();
+    fs::write(other.join("gameartcraft/cave.png"), "theirs").unwrap();
+    let theirs = delivered_files(&other);
+    fs::remove_dir_all(&game.root).unwrap();
+    let godot = game.godot();
+    godot.save_target(&other).unwrap();
+    for _ in 0..2 {
+        let stopped = game.advance(&open);
+        assert_eq!(stopped.failure, Some(GodotFileFailure::FilesChanged.into()));
+        assert_eq!(delivered_files(&other), theirs);
+    }
+    godot.return_tileset(open.delivery_id).unwrap();
+    assert_eq!(delivered_files(&other), theirs);
+}
+
+fn copy_game(from: &Path, to: &Path) {
+    new_godot_project(to);
+    fs::create_dir(to.join("gameartcraft")).unwrap();
+    for (name, bytes) in delivered_files(from) {
+        fs::write(to.join("gameartcraft").join(name), bytes).unwrap();
+    }
+}
+
+#[test]
+fn a_renamed_godot_project_keeps_its_deliveries_and_a_living_copy_has_its_own() {
+    let mut game = Game::new();
+    let (first, textures) = game.terrain("Grass Path");
+    let mut last = game.deliver(&first, None);
+    let mut expected = vec![last.delivery_id];
+    let ids = |view: GodotTilesetView| -> Vec<_> {
+        view.deliveries
+            .iter()
+            .map(|delivery| delivery.delivery_id)
+            .collect()
+    };
+    let mut asset = first;
+    let looks = [
+        (&textures[0], new_grass(), "moved"),
+        (&textures[1], new_dirt(), "moved-again"),
+    ];
+    for (texture, look, name) in looks {
+        let moved = game.root.with_file_name(name);
+        fs::rename(&game.root, &moved).unwrap();
+        game.root = moved;
+        game.godot().save_target(&game.root).unwrap();
+        game.studio.replace(&texture.revision, &look);
+        asset = game.rebuild(&asset, &textures);
+        last = game.deliver(&asset, Some(&last));
+        expected.insert(0, last.delivery_id);
+        let view = game.view(&asset);
+        assert!(!extended(&view));
+        assert_eq!(ids(view), expected);
+    }
+
+    let original = game.root.clone();
+    game.root = original.with_file_name("copy");
+    copy_game(&original, &game.root);
+    game.godot().save_target(&game.root).unwrap();
+    let in_copy = game.deliver(&asset, Some(&last));
+    let in_copy = game.deliver(&asset, Some(&in_copy));
+    assert_eq!(ids(game.view(&asset))[0], in_copy.delivery_id);
+    assert!(!ids(game.view(&asset)).contains(&last.delivery_id));
+    game.godot().save_target(&original).unwrap();
+    assert_eq!(ids(game.view(&asset)), expected);
+}
+
+#[test]
+fn an_untouched_older_copy_of_the_game_is_no_edit() {
+    let mut game = Game::new();
+    let (first, textures) = game.terrain("Grass Path");
+    let older = game.deliver(&first, None);
+    let copy = game.root.with_file_name("copy");
+    copy_game(&game.root, &copy);
+    game.studio.replace(&textures[0].revision, &new_grass());
+    let second = game.rebuild(&first, &textures);
+    game.deliver(&second, Some(&older));
+
+    game.godot().save_target(&copy).unwrap();
+    let untouched = GodotTilesetDisk::Delivered {
+        delivery_id: older.delivery_id,
+        extended: false,
+    };
+    assert_eq!(game.view(&second).disk, untouched);
+    fs::write(copy.join("gameartcraft/grass_path.png"), "theirs").unwrap();
+    assert!(matches!(
+        game.view(&second).disk,
+        GodotTilesetDisk::Edited {
+            picture: GodotFileOnDisk::Edited,
+            tile_set: GodotFileOnDisk::Same,
+            ..
+        }
+    ));
+}
+
 #[test]
 fn a_clip_and_a_tileset_of_one_name_never_plan_the_same_files() {
     let game = Game::new();
     let clips = support::Studio::new();
     assert_eq!(clips.project_id, game.studio.project_id);
-    let clip = clips.clip(ClipPreset::Walk, 4, support::STILL);
-    let name = "Walk".into();
-    let approved = clips.approve(&clips.open(clip), ApproveAs::Asset { name });
-    let ClipTarget::Asset { asset_id } = approved.target else {
-        panic!("an approved clip is an Asset")
-    };
-    let revision_id = approved.base.revision.unwrap().revision_id;
+    let (asset_id, revision_id) = approved_clip(&clips, "Walk");
     let godot = exports::prepare_godot(&clips.projects, clips.project_id).unwrap();
     godot.save_target(&game.root).unwrap();
     let clip = godot.clip(asset_id, revision_id).unwrap();
@@ -820,8 +1053,7 @@ fn a_delivery_is_remembered_with_its_check_its_files_and_its_godot_project() {
     assert_eq!(inspected.unwrap().delivered_files, 1);
 
     let other = game.root.with_file_name("other-game");
-    fs::create_dir(&other).unwrap();
-    fs::write(other.join("project.godot"), GODOT_PROJECT).unwrap();
+    new_godot_project(&other);
     godot.save_target(&other).unwrap();
     assert_eq!(sent(), []);
 }

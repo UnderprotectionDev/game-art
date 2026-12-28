@@ -335,6 +335,11 @@ export const godotTilesetScene: Scene = {
       edited({ tileSet: "edited" })
     ),
     terrainState(
+      "picture-edited",
+      "Atlas edited outside",
+      edited({ picture: "edited" })
+    ),
+    terrainState(
       "missing",
       "Both files missing",
       edited({ picture: "missing", tileSet: "missing" })

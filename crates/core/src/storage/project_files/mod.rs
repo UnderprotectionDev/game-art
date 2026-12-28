@@ -184,7 +184,11 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Recovery, Pro
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Create and Open must agree on the same existing Generation Records.
-    let recovery = recover(folder, &std::collections::HashSet::new())?;
+    let recovery = recover(
+        folder,
+        &std::collections::HashSet::new(),
+        &tokio_util::sync::CancellationToken::new(),
+    )?;
     publish_manifest(folder, manifest).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             ProjectError::ProjectExists

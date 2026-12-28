@@ -107,8 +107,6 @@ impl Game {
             sha256: sha(&self.studio.read(&texture.revision.image_path)),
         });
         let sources = TerrainSources { upper, lower };
-        // Opening sets the record of a replaced texture aside.
-        self.studio.reopen();
         self.revise(terrain, TilesetStep::Rebuild { sources })
     }
 

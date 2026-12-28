@@ -638,6 +638,7 @@ impl ProjectTilesets {
         let mut decided = false;
         let approval = commit_approval(
             &self.project,
+            input.result_id,
             action_id,
             input.name.as_deref(),
             |records, cancellation| {

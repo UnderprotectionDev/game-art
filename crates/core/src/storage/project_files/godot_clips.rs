@@ -2,11 +2,12 @@
 //! of every file a delivery writes or replaces.
 use super::{
     MAX_JSON_BYTES, MAX_PNG_BYTES,
-    library_notes::{directory, write_note, write_note_by},
+    clip_edits::{ClipWriteError, commit},
+    library_notes::{directory, write_note_by},
     png_hash, read_bounded, sync_directory,
 };
 use crate::{
-    animations::clip_editor::Point,
+    animations::clip_editor::{Point, WriteFailure},
     exports::{GodotClipDelivery, GodotClipFailure, GodotClipFrame},
     projects::OwnedProject,
 };
@@ -115,6 +116,17 @@ fn unreadable(error: io::Error) -> GodotClipFailure {
     GodotClipFailure::HistoryUnreadable
 }
 
+fn unwritable(error: impl Into<ClipWriteError>) -> GodotClipFailure {
+    match error.into() {
+        ClipWriteError::Io(error) if WriteFailure::from(&error) == WriteFailure::DiskFull => {
+            tracing::warn!("No space for the Godot clip record");
+            GodotClipFailure::DiskFull
+        }
+        ClipWriteError::Io(error) => unreadable(error),
+        ClipWriteError::Closed => GodotClipFailure::HistoryUnreadable,
+    }
+}
+
 /// Every delivery, newest first. One that cannot be read might still be open,
 /// so it stops the others too.
 pub(crate) fn read_godot_clips(
@@ -155,14 +167,14 @@ pub(crate) fn save_godot_clip(
 ) -> Result<(), GodotClipFailure> {
     let directory = directory(&project.project.folder, DIRECTORY, true)
         .and_then(|directory| directory.ok_or_else(|| io::ErrorKind::NotFound.into()))
-        .map_err(unreadable)?;
+        .map_err(unwritable)?;
     let id = record.delivery.delivery_id;
-    match of {
-        RecordOf::Plan => write_note(project, &directory, id, record),
-        RecordOf::Publication => write_note_by(&directory, id, record, |rename| rename()),
-    }
-    .map_err(|_| GodotClipFailure::HistoryUnreadable)?;
-    sync_directory(&directory).map_err(unreadable)
+    write_note_by(&directory, id, record, |rename| match of {
+        RecordOf::Plan => commit(project, rename),
+        RecordOf::Publication => Ok(rename()?),
+    })
+    .map_err(unwritable)?;
+    sync_directory(&directory).map_err(unwritable)
 }
 
 fn file_path(files: &Path, sha256: &str, extension: &str) -> PathBuf {
@@ -187,7 +199,11 @@ pub(crate) fn keep_godot_file(
     project: &OwnedProject,
     bytes: &[u8],
     extension: &str,
-) -> io::Result<String> {
+) -> Result<String, GodotClipFailure> {
+    keep_file(project, bytes, extension).map_err(unwritable)
+}
+
+fn keep_file(project: &OwnedProject, bytes: &[u8], extension: &str) -> io::Result<String> {
     let missing = || io::Error::from(io::ErrorKind::NotFound);
     let clips = directory(&project.project.folder, DIRECTORY, true)?.ok_or_else(missing)?;
     let files = directory(&clips, FILES, true)?.ok_or_else(missing)?;
@@ -214,4 +230,29 @@ pub(crate) fn kept_godot_file(
 ) -> Result<Vec<u8>, GodotClipFailure> {
     let files = project.project.folder.join(DIRECTORY).join(FILES);
     read_file(&file_path(&files, sha256, extension), sha256).map_err(unreadable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_told_apart_from_a_record_that_cannot_be_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let save = |kind: io::ErrorKind| {
+            write_note_by(folder.path(), Uuid::nil(), &"record", |_| {
+                Err(io::Error::from(kind).into())
+            })
+            .map_err(unwritable)
+        };
+        assert_eq!(
+            save(io::ErrorKind::StorageFull),
+            Err(GodotClipFailure::DiskFull)
+        );
+        assert_eq!(
+            save(io::ErrorKind::PermissionDenied),
+            Err(GodotClipFailure::HistoryUnreadable)
+        );
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
+    }
 }

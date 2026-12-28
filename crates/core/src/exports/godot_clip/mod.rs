@@ -24,8 +24,7 @@ use crate::{
     },
 };
 use GodotClipFailure::{
-    DeliveryChanged, DeliveryUnavailable, FileOccupied, FilesChanged, HistoryUnreadable,
-    ReadBackFailed,
+    DeliveryChanged, DeliveryUnavailable, FileOccupied, FilesChanged, ReadBackFailed,
 };
 use GodotClipFileState::{Left, Restored, Untouched, Waiting, Written};
 use sprite_frames::{Cell, Rect, SpriteFrames, header_uid};
@@ -152,10 +151,18 @@ struct Place {
     open: Option<GodotClipRecord>,
     /// The last delivery to this path that was not put back.
     last: Option<GodotClipRecord>,
+    /// Without a `last`, the delivery elsewhere whose names are used again.
+    /// Scenes in a copy of that Godot project may still know its file.
+    copied: Option<GodotClipRecord>,
     deliveries: Vec<GodotClipRecord>,
 }
 
 impl Place {
+    /// The delivery that scenes at this path were set up with.
+    fn known(&self) -> Option<&GodotClipRecord> {
+        self.last.as_ref().or(self.copied.as_ref())
+    }
+
     fn path(&self, part: Part) -> PathBuf {
         let name = format!("{}.{}", self.stem, part.extension());
         self.target.delivery_folder.join(name)
@@ -212,9 +219,14 @@ struct Draft {
 }
 
 impl Draft {
-    fn new(sheet: &ApprovedSheet, place: &Place, clip: &GodotClipContent, disk: &OnDisk) -> Self {
+    fn new(
+        sheet: &ApprovedSheet,
+        place: &Place,
+        clip: &GodotClipContent,
+        uid: Option<String>,
+    ) -> Self {
         let own = anchor(clip.pivot, clip.cell);
-        let first = place.last.as_ref().map_or(own, |last| last.anchor);
+        let first = place.known().map_or(own, |known| known.anchor);
         let padding = Padding::keeping(first, own);
         Self {
             first,
@@ -229,10 +241,7 @@ impl Draft {
                 cells: cells(sheet, padding),
                 durations_ms: Vec::new(),
             },
-            uid: match disk {
-                OnDisk::File(file) => header_uid(&file.bytes),
-                _ => None,
-            },
+            uid,
         }
     }
 
@@ -356,14 +365,6 @@ fn write_failure(error: &io::Error) -> GodotClipError {
     .into()
 }
 
-fn keep_failure(error: &io::Error) -> GodotClipError {
-    match WriteFailure::from(error) {
-        WriteFailure::DiskFull => GodotClipFailure::DiskFull,
-        WriteFailure::WriteFailed => HistoryUnreadable,
-    }
-    .into()
-}
-
 impl GodotExports {
     /// Runs one step at a time. A closed Project ends every one of them.
     fn clip_step<T>(
@@ -401,7 +402,8 @@ impl GodotExports {
             let place = self.place(target, asset_id, &sheet)?;
             let clip = content(&sheet);
             let found = place.read();
-            let draft = Draft::new(&sheet, &place, &clip, &found.animation);
+            let uid = self.uid(&place, &found.animation);
+            let draft = Draft::new(&sheet, &place, &clip, uid);
             let after = [
                 png_hash(&sheet.png),
                 png_hash(draft.text(&clip.frames)?.as_bytes()),
@@ -441,6 +443,21 @@ impl GodotExports {
         })
     }
 
+    /// The identity Godot gave the animation. A deleted file gets it back,
+    /// unless Godot moved the file and its identity went along.
+    fn uid(&self, place: &Place, disk: &OnDisk) -> Option<String> {
+        match disk {
+            OnDisk::File(file) => header_uid(&file.bytes),
+            OnDisk::Unusable => None,
+            OnDisk::Missing => {
+                let known = &place.known()?.animation.after;
+                let bytes = kept_godot_file(&self.project, known, "tres").ok()?;
+                header_uid(&bytes)
+                    .filter(|uid| scenes::uid_is_free(&place.target.root, self.folder(), uid))
+            }
+        }
+    }
+
     fn place(
         &self,
         target: CheckedTarget,
@@ -475,6 +492,7 @@ impl GodotExports {
                 stem: kept,
                 open: open.cloned(),
                 last: last.cloned(),
+                copied: None,
                 deliveries,
                 target,
             });
@@ -500,13 +518,12 @@ impl GodotExports {
             .unwrap_or(&sheet.file_name);
         let distinct = format!("{plain}_{}", &asset_id.simple().to_string()[..8]);
         // Scenes in a moved project may still name the earlier files.
-        let stem = delivered()
-            .next()
+        let copied = delivered().next().filter(|record| free(&stem(record)));
+        let mut names = copied
             .map(stem)
             .into_iter()
-            .chain([plain.to_owned(), distinct])
-            .find(free)
-            .ok_or(FileOccupied)?;
+            .chain([plain.to_owned(), distinct]);
+        let stem = names.find(free).ok_or(FileOccupied)?;
         Ok(Place {
             // Going back may have left a foreign file, so the next delivery
             // gets other names. Its record still tells what happened.
@@ -518,6 +535,7 @@ impl GodotExports {
             stem,
             open: None,
             last: None,
+            copied: copied.cloned(),
         })
     }
 
@@ -658,7 +676,8 @@ impl GodotExports {
             let mut clip = content(&sheet);
             let approved = clip.frames.clone();
             let found = place.read();
-            let draft = Draft::new(&sheet, &place, &clip, &found.animation);
+            let uid = self.uid(&place, &found.animation);
+            let draft = Draft::new(&sheet, &place, &clip, uid);
             let (last, timing) = match self.look(&place, &found, &draft, &approved)? {
                 GodotClipDisk::Open { .. } => return Err(DeliveryChanged.into()),
                 GodotClipDisk::New => (None, None),
@@ -683,10 +702,7 @@ impl GodotExports {
             let files = self.files(&place, &found, &after);
 
             let keep = |part: Part, before: &OnDisk, after: &[u8]| {
-                let keep = |bytes: &[u8]| {
-                    keep_godot_file(&self.project, bytes, part.extension())
-                        .map_err(|error| keep_failure(&error))
-                };
+                let keep = |bytes: &[u8]| keep_godot_file(&self.project, bytes, part.extension());
                 Ok::<_, GodotClipError>(GodotClipBytes {
                     before: match before {
                         OnDisk::Missing => None,
@@ -834,8 +850,7 @@ impl GodotExports {
     /// Whatever is where our file should be may be worth something to the user.
     fn keep_misread(&self, part: Part, disk: &OnDisk) -> Result<(), GodotClipError> {
         if let OnDisk::File(file) = disk {
-            keep_godot_file(&self.project, &file.bytes, part.extension())
-                .map_err(|error| keep_failure(&error))?;
+            keep_godot_file(&self.project, &file.bytes, part.extension())?;
         }
         Ok(())
     }

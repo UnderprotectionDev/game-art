@@ -1087,6 +1087,88 @@ fn another_godot_project_starts_with_a_first_delivery() {
     game.deliver(walk, None);
 }
 
+/// Gives the `SpriteFrames` the identity Godot adds when it saves the file.
+fn with_uid(text: &str) -> String {
+    text.replace("format=3]", "format=3 uid=\"uid://b7walk\"]")
+}
+
+#[test]
+fn a_copy_of_the_game_without_our_files_keeps_feet_and_uid() {
+    let mut game = Game::new();
+    let small = game.walk();
+    let large = game.correct(small, &[RAISED]);
+    let first = game.deliver(small, None);
+    let feet = feet_in_scene(&game.tres());
+    game.edit_tres(with_uid);
+    game.deliver(large, Some(&first));
+
+    // A clone leaves `gameartcraft/` out, but its scenes still name our file.
+    game.root = game.root.with_file_name("clone");
+    fs::create_dir(&game.root).unwrap();
+    fs::write(game.root.join("project.godot"), GODOT_PROJECT).unwrap();
+    game.godot().save_target(&game.root).unwrap();
+    assert_eq!(game.view(large).disk, GodotClipDisk::New);
+    game.deliver(large, None);
+    assert_eq!(feet_in_scene(&game.tres()), feet);
+    assert!(game.tres().contains("uid=\"uid://b7walk\""));
+}
+
+#[test]
+fn a_deleted_animation_gets_its_uid_back_unless_another_file_has_it() {
+    let game = Game::new();
+    let small = game.walk();
+    let large = game.correct(small, &[RAISED]);
+    let first = game.deliver(small, None);
+    game.edit_tres(with_uid);
+    let second = game.deliver(large, Some(&first));
+    let scene = "[ext_resource uid=\"uid://b7walk\"]";
+    fs::write(game.root.join("by_uid.tscn"), scene).unwrap();
+
+    let path = game.folder().join("walk.tres");
+    fs::remove_file(&path).unwrap();
+    assert_eq!(game.view(large).scenes, found(&["by_uid.tscn"]));
+    let third = game.deliver(large, Some(&second));
+    assert!(game.tres().contains("uid=\"uid://b7walk\""));
+
+    // Moved in Godot, the file takes its identity along.
+    fs::create_dir(game.root.join("heroes")).unwrap();
+    fs::rename(&path, game.root.join("heroes/walk.tres")).unwrap();
+    assert_eq!(game.view(large).scenes, found(&[]));
+    game.deliver(large, Some(&third));
+    assert!(!game.tres().contains("uid="));
+}
+
+/// A name that is no Unicode text. macOS does not allow one.
+#[cfg(any(windows, target_os = "linux"))]
+fn odd_name() -> std::ffi::OsString {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        let mut name = vec![0xD800];
+        name.extend("level.tscn".encode_utf16());
+        std::ffi::OsString::from_wide(&name)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(b"\xFFlevel.tscn".to_vec())
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn a_scene_whose_name_is_no_unicode_text_is_found_too() {
+    let game = Game::new();
+    let walk = game.walk();
+    let scene = "[ext_resource path=\"res://gameartcraft/walk.tres\"]";
+    fs::write(game.root.join(odd_name()), scene).unwrap();
+    game.deliver(walk, None);
+    let scenes = game.view(walk).scenes;
+    assert!(scenes.complete);
+    assert_eq!(scenes.names.len(), 1);
+    assert!(scenes.names[0].ends_with("level.tscn"));
+}
+
 #[test]
 fn scenes_that_name_the_animation_are_found_by_path_or_uid() {
     let game = Game::new();

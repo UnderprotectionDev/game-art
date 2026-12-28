@@ -2,6 +2,10 @@ mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
+mod terrain;
+pub(crate) use terrain::{
+    SourceFile, SourceTextures, publish_terrain, read_source_file, tileset_answer_is_gone,
+};
 mod tilesets;
 pub(crate) use tilesets::{
     StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
@@ -18,6 +22,7 @@ use crate::library::{
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     ActionId,
+    animations::clip_editor::WriteFailure,
     assets::{
         Approval, Candidate, ExistingImport, ImportError, LocalInput, LocalInputStep,
         LocalOperation, ResultLineage, ResultMetadata, RevisionContent,
@@ -272,12 +277,32 @@ pub(crate) struct LocalGeneration {
     pub(crate) algorithm_version: String,
 }
 
+impl LocalGeneration {
+    /// The first version of an operation without a selection or a seed.
+    /// `recipe` is written as a JSON object.
+    pub(crate) fn unselected(operation: &str, recipe: &impl Serialize) -> Self {
+        let parameters = serde_json::to_value(recipe)
+            .and_then(serde_json::from_value)
+            .expect("A recipe is a JSON object");
+        Self {
+            selection_id: None,
+            selection_sha256: None,
+            operation: operation.into(),
+            parameters,
+            local_seed: None,
+            algorithm_version: "1".into(),
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum RecordKind {
     Ai,
     Local,
     Import,
+    /// Joined on this computer from two approved textures.
+    Terrain,
 }
 
 /// Portable result history, never a device job queue.
@@ -315,8 +340,9 @@ struct GenerationRecord {
         with = "time::serde::rfc3339::option"
     )]
     created_at: Option<OffsetDateTime>,
-    /// The chosen import mode. Imports saved before both modes were recorded
-    /// name only HD. Generated records keep it in their settings.
+    /// The chosen import mode, or the mode of a terrain. Imports saved before
+    /// both modes were recorded name only HD. Generated records keep it in
+    /// their settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     art_type: Option<ArtType>,
     /// Name of the imported file, without its folder. Imports only.
@@ -336,6 +362,12 @@ impl GenerationRecord {
     fn art_type(&self) -> Option<ArtType> {
         self.art_type
             .or_else(|| self.generation.as_ref().and_then(AiGeneration::art_type))
+    }
+
+    /// The mode of an origin that may still need a pixel grid. A terrain is
+    /// drawn at its final size.
+    fn unsized_art_type(&self) -> Option<ArtType> {
+        self.art_type().filter(|_| !terrain::is_terrain(self))
     }
 
     fn is_import(&self) -> bool {
@@ -593,6 +625,8 @@ fn parse_record_metadata(
                 .is_ok_and(|number| number.to_string() == *seed)
         }),
         (RecordKind::Import, None, None) => true,
+        // Checked with the tilesets below.
+        (RecordKind::Terrain, None, Some(_)) => true,
         _ => false,
     };
     let palette_lock_valid = record.local.as_ref().is_none_or(|local| {
@@ -1213,7 +1247,7 @@ fn gallery_records(
         let origin = match record.kind {
             RecordKind::Ai => CandidateOrigin::Ai,
             RecordKind::Import => CandidateOrigin::Import,
-            RecordKind::Local => CandidateOrigin::Local,
+            RecordKind::Local | RecordKind::Terrain => CandidateOrigin::Local,
         };
         if leaves_hd(&record) {
             pixel_results.insert(record.result_id);
@@ -1701,6 +1735,32 @@ fn publish_derived_result(
     target_size: Option<TargetSize>,
     action_id: ActionId,
 ) -> Result<Candidate, PublishError> {
+    publish_derived_from(
+        project,
+        source,
+        ResultSource::Local(source.source_id),
+        input_result_id,
+        bytes,
+        local,
+        target_size,
+        action_id,
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "One record, named field by field"
+)]
+fn publish_derived_from(
+    project: &OwnedProject,
+    source: &GridSource,
+    files: ResultSource<'_>,
+    input_result_id: Uuid,
+    bytes: &[u8],
+    local: LocalGeneration,
+    target_size: Option<TargetSize>,
+    action_id: ActionId,
+) -> Result<Candidate, PublishError> {
     tilesets::refuse_uncut_tileset(
         &RecordLookup::disk(&project.project.folder),
         input_result_id,
@@ -1714,7 +1774,7 @@ fn publish_derived_result(
         id,
         bytes,
         Publication::Action(project),
-        ResultSource::Local(source.source_id),
+        files,
         |candidate| {
             if candidate.sha256 != expected_hash {
                 return Err(ProjectError::RecordInvalid);
@@ -1844,7 +1904,7 @@ fn lineage_steps(
 fn lineage_step(record: &GenerationRecord) -> LineageStep {
     LineageStep {
         local: record.local.clone(),
-        art_type: record.art_type(),
+        art_type: record.unsized_art_type(),
         imported: record.is_import(),
         target_size: record.target_size,
         size: TargetSize {
@@ -4002,6 +4062,8 @@ enum ResultSource<'a> {
     Local(Uuid),
     Revision(Uuid),
     Background(Uuid, &'a [u8]),
+    /// With copies of its two textures. A new terrain is its own source.
+    Terrain(Option<Uuid>, [&'a [u8]; 2]),
 }
 
 fn publish_result(
@@ -4024,7 +4086,9 @@ fn publish_result(
     )
     .map_err(|error| match error {
         PublishError::Project(error) => error,
-        PublishError::ActionConflict => ProjectError::WriteFailed,
+        PublishError::ActionConflict | PublishError::StorageFull { .. } => {
+            ProjectError::WriteFailed
+        }
     })
 }
 
@@ -4034,6 +4098,8 @@ pub(crate) enum PublishError {
     Project(#[from] ProjectError),
     #[error("Action already published with different content")]
     ActionConflict,
+    #[error("The disk has no room for the result")]
+    StorageFull { needed_bytes: u64 },
 }
 
 fn replay_result(
@@ -4091,6 +4157,7 @@ fn publish(
         ResultSource::Local(id) | ResultSource::Revision(id) | ResultSource::Background(id, _) => {
             ("result.png", id)
         }
+        ResultSource::Terrain(id, _) => ("result.png", id.unwrap_or_else(Uuid::new_v4)),
     };
     let (width, height, has_alpha, sha256) = inspect_png(bytes)?;
     let image_path = relative_directory.join(filename);
@@ -4115,7 +4182,10 @@ fn publish(
             project,
             metadata,
             &record_bytes,
-            matches!(source, ResultSource::Original),
+            matches!(
+                source,
+                ResultSource::Original | ResultSource::Terrain(None, _)
+            ),
         ),
         _ => Err(ProjectError::WriteFailed.into()),
     };
@@ -4127,13 +4197,29 @@ fn publish(
     if fs::symlink_metadata(&final_directory).is_ok() {
         return replay(&metadata);
     }
+    let extra_files: Vec<(&str, &[u8])> = match source {
+        ResultSource::Background(_, preserved) => vec![("pre-threshold.png", preserved)],
+        ResultSource::Terrain(_, snapshots) => {
+            terrain::SNAPSHOTS.into_iter().zip(snapshots).collect()
+        }
+        _ => Vec::new(),
+    };
+    let needed_bytes = [bytes, &record_bytes]
+        .into_iter()
+        .chain(extra_files.iter().map(|(_, bytes)| *bytes))
+        .map(|bytes| bytes.len() as u64)
+        .sum();
+    let write_error = |error: io::Error| match WriteFailure::from(&error) {
+        WriteFailure::DiskFull => PublishError::StorageFull { needed_bytes },
+        WriteFailure::WriteFailed => ProjectError::WriteFailed.into(),
+    };
     let assets = folder.join("assets");
     match fs::create_dir(&assets) {
         Ok(()) => {}
         Err(error)
             if error.kind() == std::io::ErrorKind::AlreadyExists
                 && fs::symlink_metadata(&assets).is_ok_and(|metadata| metadata.is_dir()) => {}
-        Err(_) => return Err(ProjectError::WriteFailed.into()),
+        Err(error) => return Err(write_error(error)),
     }
     // Open both parent directories before publication, and persist the assets
     // directory entry before publishing an image result in it.
@@ -4143,29 +4229,33 @@ fn publish(
         .sync_all()
         .map_err(|_| ProjectError::WriteFailed)?;
     let staging = folder.join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
-    fs::create_dir(&staging).map_err(|_| ProjectError::WriteFailed)?;
+    fs::create_dir(&staging).map_err(write_error)?;
     let result = (|| {
         let temporary_png = staging.join(filename);
-        write_new(&temporary_png, bytes)?;
+        create_file(&temporary_png, bytes).map_err(write_error)?;
         if read_bounded(&temporary_png, MAX_PNG_BYTES).map_err(|_| ProjectError::WriteFailed)?
             != bytes
         {
             return Err(ProjectError::RecordInvalid.into());
         }
-        if let ResultSource::Background(_, preserved) = source {
-            let path = staging.join("pre-threshold.png");
-            write_new(&path, preserved)?;
+        for (name, extra) in &extra_files {
+            let path = staging.join(name);
+            create_file(&path, extra).map_err(write_error)?;
             let verified = read_bounded(&path, MAX_PNG_BYTES).map_err(record_error)?;
             let (w, h, alpha, hash) = inspect_png(&verified)?;
-            if (w, h, alpha) != (width, height, true) || hash != png_hash(preserved) {
+            if hash != png_hash(extra)
+                || (matches!(source, ResultSource::Background(..))
+                    && (w, h, alpha) != (width, height, true))
+            {
                 return Err(ProjectError::RecordInvalid.into());
             }
         }
-        write_new(
+        create_file(
             &temporary_png.with_extension("generation.json"),
             &record_bytes,
-        )?;
-        sync_directory(&staging).map_err(|_| ProjectError::WriteFailed)?;
+        )
+        .map_err(write_error)?;
+        sync_directory(&staging).map_err(write_error)?;
         let rename = || -> Result<bool, PublishError> {
             // A retry cannot recreate an Action ID reserved by the trash.
             if let Publication::Action(project) = publication
@@ -4185,7 +4275,7 @@ fn publish(
             match fs::rename(&staging, &final_directory) {
                 Ok(()) => Ok(true),
                 Err(_) if fs::symlink_metadata(&final_directory).is_ok() => Ok(false),
-                Err(_) => Err(ProjectError::WriteFailed.into()),
+                Err(error) => Err(write_error(error)),
             }
         };
         let committed = match publication {
@@ -4229,14 +4319,45 @@ fn publish(
 }
 
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), ProjectError> {
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(path)
-        .map_err(|_| ProjectError::WriteFailed)?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|_| ProjectError::WriteFailed)
+    create_file(path, bytes).map_err(|_| ProjectError::WriteFailed)
+}
+
+fn create_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = fs::File::create_new(path)?;
+    #[cfg(test)]
+    disk_full_tests::write_what_fits(&mut file, bytes)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// A disk with a set amount of room left for the files of one test.
+#[cfg(test)]
+pub(crate) mod disk_full_tests {
+    use std::{
+        cell::Cell,
+        fs,
+        io::{self, Write},
+    };
+
+    thread_local! {
+        static FREE: Cell<Option<usize>> = const { Cell::new(None) };
+    }
+
+    pub(crate) fn set_free_bytes(free: Option<usize>) {
+        FREE.set(free);
+    }
+
+    pub(super) fn write_what_fits(file: &mut fs::File, bytes: &[u8]) -> io::Result<()> {
+        let Some(free) = FREE.get() else {
+            return Ok(());
+        };
+        if bytes.len() > free {
+            file.write_all(&bytes[..free])?;
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        FREE.set(Some(free - bytes.len()));
+        Ok(())
+    }
 }
 
 /// Update portable history without touching the immutable PNG or approval.
@@ -4859,7 +4980,7 @@ fn preparation_lineage(
         .and_then(BackgroundRecipe::from_record)
     else {
         return Ok(PreparationLineage::Direct {
-            art_type: record.art_type(),
+            art_type: record.unsized_art_type(),
             imported: record.is_import(),
         });
     };

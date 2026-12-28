@@ -2,8 +2,11 @@
 
 use super::{
     Extras, FilledTile, GUIDE_GROUND, JoinBreak, JoinCheck, PlatformSet, SetCheck, TextureRepeat,
-    TileNumber, TileSet, TileSheet, TilesetError, TilesetStep, layout::TilesetLayout,
-    measure_edges, pixels::check as check_open, sheet::shows_its_ground,
+    TileNumber, TileSet, TileSheet, TilesetError, TilesetStep,
+    layout::{RecordedStep, TilesetLayout},
+    measure_edges,
+    pixels::check as check_open,
+    sheet::shows_its_ground,
 };
 use crate::generation::ArtType;
 use image::{RgbaImage, imageops};
@@ -245,15 +248,14 @@ impl PlatformTiles {
         Ok(())
     }
 
-    /// `Ok(false)` when the step does not fit this set.
+    /// `None` when the step does not fit this set.
     pub(super) fn apply(
         &mut self,
         step: &TilesetStep,
         cancellation: &CancellationToken,
-    ) -> Result<bool, TilesetError> {
+    ) -> Result<Option<RecordedStep>, TilesetError> {
         let missing = self.set.missing(self.wanted);
-        let done = match step {
-            TilesetStep::Prepare {} => Ok(()),
+        let (recorded, done) = match step {
             TilesetStep::Fill { tiles } => {
                 let mut wanted = tiles.clone();
                 wanted.sort_unstable();
@@ -262,24 +264,28 @@ impl PlatformTiles {
                     || wanted.len() != tiles.len()
                     || !wanted.iter().all(|tile| missing.contains(tile))
                 {
-                    return Ok(false);
+                    return Ok(None);
                 }
-                self.compose(&wanted, cancellation, |_| false)
+                let recorded = RecordedStep::Fill {
+                    tiles: tiles.clone(),
+                };
+                (recorded, self.compose(&wanted, cancellation, |_| false))
             }
             TilesetStep::ExtraTiles {} => {
                 if self.extras.iter().any(|pictures| !pictures.is_empty()) {
-                    return Ok(false);
+                    return Ok(None);
                 }
-                self.set.extra_tiles(cancellation).map(|extra| {
+                let done = self.set.extra_tiles(cancellation).map(|extra| {
                     for extra in extra {
                         let kind = usize::from(extra.of == TileNumber::SOLID);
                         self.extras[kind].push(extra.image);
                     }
-                })
+                });
+                (RecordedStep::ExtraTiles {}, done)
             }
             TilesetStep::ThinPieces {} => {
                 if self.wanted == PlatformSet::AnyShape {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 self.wanted = PlatformSet::AnyShape;
                 let thin = self.set.missing(self.wanted);
@@ -287,12 +293,16 @@ impl PlatformTiles {
                     .into_iter()
                     .filter(|tile| !missing.contains(tile))
                     .collect();
-                self.compose(&thin, cancellation, |_| false)
+                (
+                    RecordedStep::ThinPieces {},
+                    self.compose(&thin, cancellation, |_| false),
+                )
             }
+            _ => return Ok(None),
         };
         match done {
-            Ok(()) => Ok(true),
-            Err(TilesetError::NoDonor(_)) => Ok(false),
+            Ok(()) => Ok(Some(recorded)),
+            Err(TilesetError::NoDonor(_)) => Ok(None),
             Err(error) => Err(error),
         }
     }

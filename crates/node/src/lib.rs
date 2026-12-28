@@ -2874,7 +2874,9 @@ pub fn list_cleanup_results(input: String) -> Result<AsyncTask<ListCleanupResult
 }
 
 use gameartcraft_core::tilesets::{
-    self, ApproveTilesetInput, DeriveTilesetInput, InspectedTileset, Tileset, TilesetWorkError,
+    self, ApproveTilesetInput, BuildTerrainInput, DeriveTilesetInput, DrawTerrainInput,
+    InspectedTileset, TerrainPicture, TerrainSourceInput, Tileset, TilesetStepResult,
+    TilesetWorkError,
 };
 
 pub struct ListTilesets(ProjectAssetsInput);
@@ -2975,12 +2977,13 @@ pub fn cover_tileset(input: String, app_data: String) -> Result<AsyncTask<CoverT
 
 pub struct DeriveTileset(DeriveTilesetInput, ActionId);
 impl Task for DeriveTileset {
-    type Output = std::result::Result<gameartcraft_core::assets::Candidate, TilesetWorkError>;
+    type Output = TilesetStepResult;
     type JsValue = String;
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
-                .and_then(|project| project.derive(self.0.clone(), self.1)),
+                .and_then(|project| project.derive(self.0.clone(), self.1))
+                .into(),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
@@ -2997,6 +3000,83 @@ pub fn derive_tileset(
         .map_err(|_| Error::from_reason("Invalid tileset step input"))?;
     let action_id = parse_action_id(action_id)?;
     Ok(AsyncTask::new(DeriveTileset(input, action_id)))
+}
+
+pub struct BuildTerrain(BuildTerrainInput, ActionId);
+impl Task for BuildTerrain {
+    type Output = TilesetStepResult;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.build_terrain(self.0.clone(), self.1))
+                .into(),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Terrain build encoding failed"))
+    }
+}
+#[napi]
+pub fn build_terrain(input: String, action_id: Option<String>) -> Result<AsyncTask<BuildTerrain>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid terrain input"))?;
+    let action_id = parse_action_id(action_id)?;
+    Ok(AsyncTask::new(BuildTerrain(input, action_id)))
+}
+
+fn terrain_picture(
+    output: std::result::Result<(TerrainPicture, Vec<u8>), TilesetWorkError>,
+) -> Result<NativeInspectedPng> {
+    let result = serde_json::to_string(&output.as_ref().map(|(metadata, _)| metadata))
+        .map_err(|_| Error::from_reason("Terrain picture encoding failed"))?;
+    Ok(NativeInspectedPng {
+        result,
+        png: output.ok().map(|(_, png)| display_png(png)),
+    })
+}
+
+pub struct DrawTerrain(DrawTerrainInput);
+impl Task for DrawTerrain {
+    type Output = std::result::Result<(TerrainPicture, Vec<u8>), TilesetWorkError>;
+    type JsValue = NativeInspectedPng;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.draw_terrain(&self.0)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        terrain_picture(output)
+    }
+}
+#[napi]
+pub fn draw_terrain(input: String) -> Result<AsyncTask<DrawTerrain>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid terrain drawing input"))?;
+    Ok(AsyncTask::new(DrawTerrain(input)))
+}
+
+pub struct TerrainSource(TerrainSourceInput);
+impl Task for TerrainSource {
+    type Output = std::result::Result<(TerrainPicture, Vec<u8>), TilesetWorkError>;
+    type JsValue = NativeInspectedPng;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| tilesets::prepare_tilesets(projects, self.0.project_id))?
+                .and_then(|project| project.terrain_source(self.0)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        terrain_picture(output)
+    }
+}
+#[napi]
+pub fn terrain_source(input: String) -> Result<AsyncTask<TerrainSource>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid terrain source input"))?;
+    Ok(AsyncTask::new(TerrainSource(input)))
 }
 
 pub struct ApproveTileset(ApproveTilesetInput, ActionId);

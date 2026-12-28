@@ -394,7 +394,9 @@ pub fn detail(tileset: &InspectedTileset) -> (PlatformSet, Extras, &[FilledTile]
             check,
             ..
         } => (*set, *extras, filled, check),
-        TilesetDetail::Texture { .. } => panic!("Expected a platform set"),
+        TilesetDetail::Texture { .. } | TilesetDetail::Terrain { .. } => {
+            panic!("Expected a platform set")
+        }
     }
 }
 

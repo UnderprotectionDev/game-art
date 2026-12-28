@@ -197,6 +197,7 @@ pub(super) fn clean_publish_stage(path: &Path) -> io::Result<()> {
         let file = entry.path();
         let head = match entry.file_name().to_str() {
             Some("source.png" | "result.png" | "pre-threshold.png") => PNG,
+            Some("upper.png" | "lower.png") => PNG,
             Some("pose-1.png" | "pose-2.png" | "pose-3.png" | "pose-4.png") => PNG,
             Some("clip.json") => CLIP_REVISION,
             Some("source.generation.json" | "result.generation.json") => RECORD,

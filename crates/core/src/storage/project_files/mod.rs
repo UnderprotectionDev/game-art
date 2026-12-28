@@ -71,7 +71,8 @@ pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) use records::{
-    ApprovalContent, StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
+    ApprovalContent, SourceFile, SourceTextures, StoredTileset, load_tileset, publish_terrain,
+    publish_tileset_result, read_source_file, replaced_tileset_ordinal, tileset_answer_is_gone,
     tileset_approval_content, tileset_facts,
 };
 pub(crate) use records::{

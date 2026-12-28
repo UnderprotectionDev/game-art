@@ -54,13 +54,22 @@ pub struct TilesetSlot {
     pub slot_id: Uuid,
 }
 
-/// What a saved AI answer was asked to draw.
+#[derive(Clone, Debug)]
+pub(crate) enum MadeFrom {
+    /// An AI answer to this request.
+    Request(TilesetIntent),
+    /// A terrain, joined on this computer.
+    Textures { name: String },
+}
+
+/// What a tileset started from.
 #[derive(Clone, Debug)]
 pub(crate) struct TilesetOrigin {
-    pub(crate) job_id: Uuid,
+    /// The job, or the first result of a terrain.
+    pub(crate) id: Uuid,
     pub(crate) slot_id: Uuid,
     pub(crate) ordinal: u32,
-    pub(crate) intent: TilesetIntent,
+    pub(crate) made_from: MadeFrom,
     pub(crate) art_type: ArtType,
     pub(crate) tile_size: u32,
     /// Set when the request asked for a Palette Lock.
@@ -68,13 +77,39 @@ pub(crate) struct TilesetOrigin {
 }
 
 impl TilesetOrigin {
+    fn replaces(&self) -> Option<TilesetSlot> {
+        match &self.made_from {
+            MadeFrom::Request(intent) => intent.replaces,
+            MadeFrom::Textures { .. } => None,
+        }
+    }
+
     /// The tileset and slot the answer belongs to: its own, or the one it
     /// stands in for.
     pub(crate) fn place(&self) -> TilesetSlot {
-        self.intent.replaces.unwrap_or(TilesetSlot {
-            tileset_id: self.job_id,
+        self.replaces().unwrap_or(TilesetSlot {
+            tileset_id: self.id,
             slot_id: self.slot_id,
         })
+    }
+
+    pub(crate) fn is_replacement(&self) -> bool {
+        self.replaces().is_some()
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        match &self.made_from {
+            MadeFrom::Request(intent) => &intent.name,
+            MadeFrom::Textures { name } => name,
+        }
+    }
+
+    /// `None` for a terrain.
+    pub(crate) fn content(&self) -> Option<&TilesetContent> {
+        match &self.made_from {
+            MadeFrom::Request(intent) => Some(&intent.content),
+            MadeFrom::Textures { .. } => None,
+        }
     }
 }
 

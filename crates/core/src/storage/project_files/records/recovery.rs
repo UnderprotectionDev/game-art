@@ -5,7 +5,8 @@
 use super::{
     GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
     named_entry, read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
-    relative_path, superseded_preparation, validate_record_lineage, validate_record_with_media,
+    relative_path, superseded_preparation, terrain, validate_record_lineage,
+    validate_record_with_media,
 };
 use crate::projects::{
     DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
@@ -170,7 +171,7 @@ impl Damage {
     fn add(&mut self, relative: PathBuf, record: &GenerationRecord, reason: DamageReason) {
         let kind = if record.asset_id.is_some() || is_revision_record(&relative) {
             DamagedRecordKind::Revision
-        } else if record.source_path == record.image_path {
+        } else if record.source_path == record.image_path && !terrain::is_terrain(record) {
             DamagedRecordKind::Source
         } else {
             DamagedRecordKind::Candidate

@@ -1,0 +1,436 @@
+// @vitest-environment jsdom
+import { ORPCError } from "@orpc/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  configure,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BuildingTerrain } from "../src/renderer/features/tilesets/ui/terrain/building-terrain";
+import { OpenedTerrain } from "../src/renderer/features/tilesets/ui/terrain/opened-terrain";
+import type { OpenedTerrainProps } from "../src/renderer/features/tilesets/ui/terrain/opened-terrain";
+import type { TerrainEntry } from "../src/renderer/features/tilesets/ui/terrain/terrain-models";
+import {
+  approvedAtlas,
+  changedNow,
+  newAtlas,
+  oneBreak,
+  origin,
+  plan,
+  terrainCore,
+} from "./terrain-core";
+import { projectId, result, uuid } from "./tileset-core";
+
+// 32 tiles arrive one after the other.
+configure({
+  asyncUtilTimeout: 4000,
+  getElementError: (message) => new Error(message ?? "not found"),
+});
+
+type Core = ReturnType<typeof terrainCore>;
+const button = async (name: string | RegExp) =>
+  await screen.findByRole("button", { name });
+const isOff = (element: HTMLElement) =>
+  element.getAttribute("aria-disabled") === "true" ||
+  element.hasAttribute("disabled");
+const seen = async (text: string | RegExp) => {
+  await waitFor(() => {
+    expect(document.body.textContent).toMatch(text);
+  });
+};
+
+/** The tiles on the sample ground, from the top left. */
+const ground = () =>
+  within(screen.getByRole("region", { name: "Sample ground" }))
+    .getAllByTitle(/^Tile/u)
+    .map(({ title }) => title)
+    .join(" ");
+
+function build(core: Core) {
+  const onStop = vi.fn<() => void>();
+  const onBuilt = vi.fn<(id: string) => void>();
+  const { unmount } = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BuildingTerrain
+        orpc={core.orpc}
+        projectId={projectId}
+        plan={plan}
+        onStop={onStop}
+        onBuilt={onBuilt}
+      />
+    </QueryClientProvider>
+  );
+  return { onStop, onBuilt, unmount };
+}
+/** The tiles the build asked for, one after the other. */
+const drawn = ({ calls }: Core) =>
+  calls.drawTerrain.mock.calls.flatMap(([{ tiles }]) => tiles);
+
+function open(core: Core, first: TerrainEntry) {
+  const queries = new QueryClient();
+  const calls = {
+    changeSetAside: vi.fn<OpenedTerrainProps["changeSetAside"]>(),
+    onClose: vi.fn<() => void>(),
+    onEdit: vi.fn<OpenedTerrainProps["onEdit"]>(),
+  };
+  const view = (entry: TerrainEntry) => (
+    <QueryClientProvider client={queries}>
+      <OpenedTerrain
+        orpc={core.orpc}
+        projectId={projectId}
+        entry={entry}
+        terrains={[entry]}
+        active
+        {...calls}
+      />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(view(first));
+  return {
+    ...calls,
+    show: (entry: TerrainEntry) => {
+      rerender(view(entry));
+    },
+  };
+}
+
+describe("building a terrain", () => {
+  afterEach(cleanup);
+
+  it("draws the tiles one by one and saves them once", async () => {
+    const core = terrainCore();
+    const { onBuilt } = build(core);
+    await waitFor(() => {
+      expect(onBuilt).toHaveBeenCalledWith(uuid("c1"));
+    });
+    expect(drawn(core).filter((tile) => tile !== 16)).toStrictEqual(
+      Array.from({ length: 32 }, (_, index) => index + 1).filter(
+        (tile) => tile !== 16
+      )
+    );
+    expect(core.calls.buildTerrain).toHaveBeenCalledOnce();
+    expect(core.calls.buildTerrain.mock.calls[0]?.[0]).toMatchObject({
+      input: {
+        projectId,
+        name: "Grass Dirt",
+        sources: { upper: { sha256: plan.upper.sha256 } },
+      },
+    });
+  });
+
+  it("counts the tiles and stops without saving", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const draw = core.calls.drawTerrain.getMockImplementation();
+    core.calls.drawTerrain.mockImplementation(async (input) =>
+      input.tiles[0] === 21
+        ? await Promise.withResolvers<never>().promise
+        : await (draw?.(input) ?? Promise.reject(new Error("no picture")))
+    );
+    const { onStop, unmount } = build(core);
+    await seen("Building tile 21 of 32");
+    expect(
+      screen.getByRole("progressbar", { name: "Tiles done" }).ariaValueNow ??
+        screen
+          .getByRole("progressbar", { name: "Tiles done" })
+          .getAttribute("aria-valuenow")
+    ).toBe("20");
+    await user.click(await button("Island"));
+    await expect(
+      screen.findByRole("region", { name: "Sample ground" })
+    ).resolves.toBeTruthy();
+    await user.click(await button("Stop"));
+    expect(onStop).toHaveBeenCalledOnce();
+    unmount();
+    expect(core.calls.buildTerrain).not.toHaveBeenCalled();
+  });
+
+  it("goes on from the tile that failed", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const draw = core.calls.drawTerrain.getMockImplementation();
+    let broken = true;
+    core.calls.drawTerrain.mockImplementation(async (input) => {
+      if (input.tiles[0] === 8 && broken) {
+        throw new ORPCError("SOURCE_CHANGED");
+      }
+      return await (draw?.(input) ?? Promise.reject(new Error("no picture")));
+    });
+    const { onBuilt } = build(core);
+    await seen("Tile 8 couldn't be made");
+    await seen("7 of 32");
+    broken = false;
+    await user.click(await button("Try again"));
+    await waitFor(() => {
+      expect(onBuilt).toHaveBeenCalledOnce();
+    });
+    expect(drawn(core).filter((tile) => tile === 1)).toHaveLength(1);
+  });
+
+  it("keeps the tiles when the disk is full and saves them again", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    core.calls.buildTerrain.mockRejectedValueOnce(
+      new ORPCError("STORAGE_FULL", {
+        data: { neededBytes: 9_200_000, freeBytes: 2_900_000 },
+      })
+    );
+    const { onBuilt } = build(core);
+    await seen("The atlas couldn't be saved");
+    await seen("10 MB");
+    await seen("2 MB");
+    const before = drawn(core).length;
+    await user.click(await button("Try again"));
+    await waitFor(() => {
+      expect(onBuilt).toHaveBeenCalledOnce();
+    });
+    expect(drawn(core)).toHaveLength(before);
+    expect(core.calls.buildTerrain).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an opened terrain", () => {
+  afterEach(cleanup);
+
+  it("walks the broken places on the ground", async () => {
+    const user = userEvent.setup();
+    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    await seen("8 of 512 joins · place 1 of 3");
+    await seen("27 of 64");
+    await user.click(await button("Next place"));
+    await seen("place 2 of 3");
+    await user.click(await button("Previous place"));
+    await user.click(await button("Previous place"));
+    await seen("place 3 of 3");
+    const dock = screen.getByRole("group", { name: "Tiles in the atlas" });
+    expect(within(dock).getAllByRole("button")).toHaveLength(32);
+    await user.click(screen.getByRole("switch", { name: "Only broken" }));
+    expect(
+      within(dock)
+        .getAllByRole("button")
+        .map((tile) => tile.getAttribute("aria-label"))
+    ).toStrictEqual(["Tile 29, breaks on the right"]);
+  });
+
+  it("matches an edge and brings the old atlas back", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore({
+      c1: { joins: oneBreak },
+      c2: { matched: { tile: 29, side: "right", pixels: 212 } },
+    });
+    const { show, changeSetAside } = open(core, newAtlas());
+    await user.click(await button("Next place"));
+    await user.click(await button("Match this edge"));
+    await waitFor(() => {
+      expect(core.calls.derive.mock.calls[0]?.[0]).toMatchObject({
+        input: {
+          resultId: uuid("c1"),
+          step: { type: "matchEdge", tile: 29, side: "right" },
+        },
+      });
+    });
+    show(newAtlas("c2", { madeBy: "matchEdge", inputResultId: uuid("c1") }));
+    await seen("tile 29 changed · place 2 of 3");
+    await seen("212 of 4096");
+    await user.click(await button("Undo"));
+    expect(changeSetAside).toHaveBeenCalledWith([uuid("c2")], true);
+  });
+
+  it("approves an atlas with its breaks under a name", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore({ c1: { joins: oneBreak } });
+    open(core, newAtlas());
+    await user.click(await button("Approve with 1 break"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toMatch(/32 tiles.*8 joins/u);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Approve new Asset" })
+    );
+    await waitFor(() => {
+      expect(core.calls.approve.mock.calls[0]?.[0]).toMatchObject({
+        input: {
+          resultId: uuid("c1"),
+          name: "Grass Dirt",
+          acceptFaults: true,
+        },
+      });
+    });
+  });
+
+  it("approves a corrected atlas without asking for a name", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    open(core, { ...approvedAtlas(), head: newAtlas("c3").head });
+    await user.click(await button("Approve atlas"));
+    await waitFor(() => {
+      expect(core.calls.approve.mock.calls[0]?.[0]).toMatchObject({
+        input: { resultId: uuid("c3"), acceptFaults: false },
+      });
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows every join and finds the selected one on a ground", async () => {
+    const user = userEvent.setup();
+    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    await user.click(await button("All joins"));
+    await seen("broken join 1 of 8");
+    await seen("248 of 256");
+    expect(
+      within(screen.getByRole("group", { name: "Side by side" })).getAllByRole(
+        "button"
+      )
+    ).toHaveLength(16);
+    expect(
+      within(screen.getByRole("group", { name: "Stacked" })).getAllByRole(
+        "button"
+      )
+    ).toHaveLength(14);
+    await user.click(await button("Show all 256 stacked"));
+    expect(
+      within(screen.getByRole("group", { name: "Stacked" })).getAllByRole(
+        "button"
+      )
+    ).toHaveLength(256);
+    await user.click(await button("Next place"));
+    await seen("broken join 2 of 8");
+    await user.click(await button("Tiles 6 and 11"));
+    await seen("6 and 11");
+    await user.click(await button("Show on ground"));
+    await expect(
+      screen.findByRole("region", { name: "Sample ground" })
+    ).resolves.toBeTruthy();
+    await seen(/tile 6 is in \d+ place/u);
+  });
+
+  it("picks tiles with the keyboard and lets go with Escape", async () => {
+    const user = userEvent.setup();
+    open(terrainCore(), newAtlas());
+    const tile = await button("Tile 13");
+    tile.focus();
+    await user.keyboard("{Enter}");
+    await seen(/tile 13 is in \d+ places/u);
+    await seen("Tile 13");
+    await user.keyboard("{Escape}");
+    await seen("repetition is yours to judge");
+    expect(tile.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("takes a number for the ground and goes back to the first", async () => {
+    const user = userEvent.setup();
+    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    const seed = await screen.findByRole("textbox", { name: "Seed" });
+    const first = ground();
+    expect(isOff(await button("Reset"))).toBeTruthy();
+    await user.clear(seed);
+    await user.type(seed, "57{Enter}");
+    await waitFor(() => {
+      expect(ground()).not.toBe(first);
+    });
+    await user.click(await button("Reset"));
+    await waitFor(() => {
+      expect(ground()).toBe(first);
+    });
+    await user.click(await button("Shuffle"));
+    await waitFor(() => {
+      expect(ground()).not.toBe(first);
+    });
+  });
+
+  it("prepares again only after a texture changed", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore({ c1: { joins: oneBreak } });
+    const { show } = open(core, newAtlas());
+    expect(isOff(await button("Prepare again"))).toBeTruthy();
+    show(newAtlas("c1", { terrain: origin(changedNow) }));
+    await seen("File on disk now");
+    await user.click(await button("Prepare again"));
+    await waitFor(() => {
+      expect(core.calls.derive.mock.calls[0]?.[0]).toMatchObject({
+        input: {
+          step: {
+            type: "rebuild",
+            sources: {
+              upper: { sha256: changedNow.sha256 },
+              lower: { sha256: plan.lower.sha256 },
+            },
+          },
+        },
+      });
+    });
+  });
+
+  it("opens the atlas in the Editor", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore({ c1: { joins: oneBreak } });
+    const saved = result("c1");
+    core.calls.record.mockResolvedValue({
+      steps: [
+        {
+          schemaVersion: 1,
+          kind: "local",
+          result: saved,
+          revision: null,
+          correctionParent: null,
+          targetSize: null,
+          local: null,
+        },
+      ],
+      generation: null,
+      origin: "local",
+      hasScaleInput: false,
+      source: {
+        sourceId: saved.sourceId,
+        imagePath: saved.imagePath,
+        sha256: saved.sha256,
+      },
+    });
+    const { onEdit } = open(core, newAtlas());
+    await user.click(await button("Open in Editor"));
+    await waitFor(() => {
+      expect(onEdit.mock.calls[0]?.[0]).toMatchObject({
+        input: saved,
+        origin: { title: "Edit Grass Dirt" },
+      });
+    });
+  });
+
+  it("changes the zoom", async () => {
+    const user = userEvent.setup();
+    open(terrainCore(), newAtlas());
+    await user.click(await button("Zoom in"));
+    expect(
+      screen.getByRole("status", { name: "Current zoom" }).textContent
+    ).toBe("2×");
+    await user.click(await button("Zoom to 1:1"));
+    expect(
+      screen.getByRole("status", { name: "Current zoom" }).textContent
+    ).toBe("1×");
+  });
+
+  it("says that an approved atlas is up to date", async () => {
+    open(terrainCore(), approvedAtlas());
+    await seen("Approved atlas, up to date");
+    expect(screen.queryByRole("button", { name: /^Approve/u })).toBeNull();
+    await expect(button("Open in Editor")).resolves.toBeTruthy();
+  });
+
+  it("reads an unreadable atlas again", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    core.calls.inspect.mockRejectedValueOnce(
+      new ORPCError("ARTIFACT_UNAVAILABLE")
+    );
+    open(core, newAtlas());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch("can't be read");
+    await user.click(await button("Try again"));
+    await seen("Every join matches");
+  });
+});

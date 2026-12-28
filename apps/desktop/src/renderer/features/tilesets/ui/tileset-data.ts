@@ -170,6 +170,9 @@ export function tilesetErrorCode(error: unknown) {
 }
 
 export function tilesetErrorMessage(error: unknown, fallback: string) {
+  if (error instanceof ORPCError && error.code === "STORAGE_FULL") {
+    return tilesetErrors.STORAGE_FULL.message;
+  }
   const code = tilesetErrorCode(error);
   return code === undefined ? fallback : tilesetErrors[code].message;
 }

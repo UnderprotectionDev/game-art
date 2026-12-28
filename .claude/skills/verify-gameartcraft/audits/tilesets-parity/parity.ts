@@ -1,9 +1,9 @@
-// Compares the twelve approved Tilesets screens with their Paper exports.
+// Compares the approved Tilesets screens with their Paper exports.
 //
 //   bun .claude/skills/verify-gameartcraft/audits/tilesets-parity/parity.ts \
-//     --baseline /abs/paper/png --out /abs/evidence [--skip-capture]
+//     --baseline /abs/paper/png --out /abs/evidence [--scene terrain] [--skip-capture]
 //
-// Needs the ux-audit build. It captures the `tilesets` state scene at
+// Needs the ux-audit build. It captures the state scenes at
 // 1440 × 900 in a hidden window, writes one diff PNG per screen and prints the
 // share of differing pixels. The baselines are read, never written.
 import { spawnSync } from "node:child_process";
@@ -20,6 +20,7 @@ const { values } = parseArgs({
   options: {
     baseline: { type: "string", default: process.env.TILESETS_BASELINE },
     out: { type: "string", default: process.env.UX_OUT },
+    scene: { type: "string" },
     "skip-capture": { type: "boolean", default: false },
   },
 });
@@ -28,21 +29,38 @@ if (baseline === undefined || out === undefined) {
   throw new Error("Pass --baseline <folder of Paper PNGs> and --out <folder>");
 }
 
-/** Paper export → state in features/_states/scenes/tilesets.tsx. */
-const screens = {
-  a1EC: "platform-form",
-  a21J: "platform-form-tiles",
-  a2HI: "platform-form-thin",
-  a1SZ: "texture-form",
-  a239: "making",
-  a1T1: "set-check",
-  a2L6: "extra-tiles",
-  a257: "missing-tile",
-  a2J8: "missing-tile-filled",
-  a2PD: "approved",
-  a1ED: "texture-seams",
-  a275: "texture-fill",
+/** Paper export → state in features/_states/scenes/<scene>.tsx. */
+const scenes = {
+  tilesets: {
+    a1EC: "platform-form",
+    a21J: "platform-form-tiles",
+    a2HI: "platform-form-thin",
+    a1SZ: "texture-form",
+    a239: "making",
+    a1T1: "set-check",
+    a2L6: "extra-tiles",
+    a257: "missing-tile",
+    a2J8: "missing-tile-filled",
+    a2PD: "approved",
+    a1ED: "texture-seams",
+    a275: "texture-fill",
+  },
+  terrain: {
+    a2B2: "building",
+    a1EE: "one-break",
+    a2B3: "all-joins",
+    a2N4: "edge-matched",
+    a2B4: "ready",
+  },
 };
+const screens = Object.entries(scenes)
+  .filter(([scene]) => values.scene === undefined || values.scene === scene)
+  .flatMap(([scene, states]) =>
+    Object.entries(states).map(([screen, state]) => ({ scene, screen, state }))
+  );
+if (screens.length === 0) {
+  throw new Error(`No scene ${values.scene}`);
+}
 
 if (!values["skip-capture"]) {
   const run = spawnSync(
@@ -60,8 +78,10 @@ if (!values["skip-capture"]) {
         ...process.env,
         UX_OUT: resolve(out),
         GAC_SRGB_CAPTURE: "1",
-        STATES_SCENES: "tilesets",
-        STATES_ONLY: Object.values(screens).join(","),
+        STATES_SCENES: [...new Set(screens.map(({ scene }) => scene))].join(
+          ","
+        ),
+        STATES_ONLY: screens.map(({ state }) => state).join(","),
       },
     }
   );
@@ -127,8 +147,6 @@ function readSrgb(path: string) {
   return image;
 }
 
-const captures = resolve(out, "tilesets");
-const files = readdirSync(captures);
 const diffs = resolve(out, "diff");
 mkdirSync(diffs, { recursive: true });
 const percent = (count: number, total: number) =>
@@ -136,8 +154,9 @@ const percent = (count: number, total: number) =>
 const report = [
   `screen | state | window | ${bands.map(({ name }) => name).join(" | ")} | body, strong`,
 ];
-for (const [screen, state] of Object.entries(screens)) {
-  const file = files.find(
+for (const { scene, screen, state } of screens) {
+  const captures = resolve(out, scene);
+  const file = readdirSync(captures).find(
     (name) => name.replace(/^\d+-/u, "") === `${state}.png`
   );
   if (file === undefined) {

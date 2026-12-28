@@ -284,7 +284,7 @@ struct OpenedTileset {
 /// An open Project leased for tileset work, so that image work never holds the
 /// caller's Projects state.
 pub struct ProjectTilesets {
-    pub(super) project: Arc<OwnedProject>,
+    pub(crate) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_tilesets(

@@ -6,6 +6,7 @@ pub(in crate::exports) enum Value {
     /// A `String` or a `StringName`.
     Text(String),
     Bool(bool),
+    Null,
     List(Vec<Value>),
     Map(Vec<(Value, Value)>),
     /// `Rect2(…)`, `SubResource("…")` and the like.
@@ -16,9 +17,18 @@ pub(in crate::exports) struct Section {
     pub(in crate::exports) kind: String,
     attributes: Vec<(String, Value)>,
     pub(in crate::exports) properties: Vec<(String, Value)>,
+    /// Where its text ends, as a byte of the file.
+    pub(in crate::exports) end: usize,
 }
 
 impl Section {
+    pub(in crate::exports) fn property(&self, name: &str) -> Option<&Value> {
+        self.properties
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    }
+
     pub(in crate::exports) fn attribute(&self, name: &str) -> Option<&Value> {
         self.attributes
             .iter()
@@ -81,6 +91,11 @@ impl Value {
         }
     }
 
+    pub(in crate::exports) fn floats<const N: usize>(&self, function: &str) -> Option<[f64; N]> {
+        let numbers: Option<Vec<_>> = self.arguments(function)?.iter().map(Self::number).collect();
+        numbers?.try_into().ok()
+    }
+
     /// Whole numbers only; ours always are.
     pub(in crate::exports) fn numbers<const N: usize>(&self, function: &str) -> Option<[i32; N]> {
         let numbers = self
@@ -117,6 +132,7 @@ pub(in crate::exports) fn parse(text: &str) -> Option<Vec<Section>> {
             let key = key.trim().to_owned();
             sections.last_mut()?.properties.push((key, value));
         }
+        sections.last_mut()?.end = text.len() - reader.0.len();
     }
 }
 
@@ -168,6 +184,7 @@ impl<'a> Reader<'a> {
             kind,
             attributes,
             properties: Vec::new(),
+            end: 0,
         })
     }
 
@@ -225,7 +242,18 @@ impl<'a> Reader<'a> {
                 match name {
                     "true" => return Some(Value::Bool(true)),
                     "false" => return Some(Value::Bool(false)),
+                    "null" | "nil" => return Some(Value::Null),
+                    "inf" => return Some(Value::Number(f64::INFINITY)),
+                    "inf_neg" => return Some(Value::Number(f64::NEG_INFINITY)),
+                    "nan" => return Some(Value::Number(f64::NAN)),
                     _ => {}
+                }
+                // The types of `Array[int]([…])`.
+                if self.take('[') {
+                    self.word(|character| character != ']');
+                    if !self.take(']') {
+                        return None;
+                    }
                 }
                 if !self.take('(') {
                     return None;
@@ -248,10 +276,13 @@ impl<'a> Reader<'a> {
                     self.0 = &self.0[index + 1..];
                     return Some(Value::Text(text));
                 }
-                '\\' => match characters.next()?.1 {
-                    escaped @ ('"' | '\\') => text.push(escaped),
+                '\\' => text.push(match characters.next()?.1 {
+                    'n' => '\n',
+                    't' => '\t',
+                    'r' => '\r',
+                    escaped @ ('"' | '\'' | '\\') => escaped,
                     _ => return None,
-                },
+                }),
                 _ => text.push(character),
             }
         }

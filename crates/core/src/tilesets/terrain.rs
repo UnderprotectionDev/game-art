@@ -48,7 +48,9 @@ impl TerrainTile {
         (1..=TILES).map(Self)
     }
 
-    const fn corners(self) -> u8 {
+    /// The corners the upper texture covers: 1 bottom right, 2 bottom left,
+    /// 4 top right and 8 top left.
+    pub(crate) const fn corners(self) -> u8 {
         (self.0 - 1) % SECOND_FORM
     }
 

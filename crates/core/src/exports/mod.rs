@@ -154,6 +154,15 @@ pub use godot_files::{
     GodotOpenFile as GodotClipOpenFile, GodotScenes as GodotClipScenes,
 };
 
+mod godot_tileset;
+pub use godot_tileset::{
+    GodotAtlasPlace, GodotTerrain, GodotTilesetCheckResults, GodotTilesetContent,
+    GodotTilesetDelivery, GodotTilesetDisk, GodotTilesetError, GodotTilesetFailure,
+    GodotTilesetInput, GodotTilesetPicture, GodotTilesetProblem, GodotTilesetRevision,
+    GodotTilesetRules, GodotTilesetView, RecordGodotTilesetCheckInput, SentTileset,
+    SentTilesetsInput, StartGodotTilesetInput,
+};
+
 mod godot_inspection;
 pub use godot_inspection::{
     GodotEntry, GodotEntryKind, GodotFolder, GodotTargetCheck, GodotTargetChecks,

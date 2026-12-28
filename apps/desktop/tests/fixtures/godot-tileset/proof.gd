@@ -1,0 +1,176 @@
+extends SceneTree
+
+const SCENE := "res://proof.tscn"
+const PLAN := "res://paint.json"
+const NEIGHBOURS := [
+	[Vector2i.RIGHT, TileSet.CELL_NEIGHBOR_RIGHT_SIDE, TileSet.CELL_NEIGHBOR_LEFT_SIDE,
+		TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER, TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
+		TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER, TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_CORNER],
+	[Vector2i.DOWN, TileSet.CELL_NEIGHBOR_BOTTOM_SIDE, TileSet.CELL_NEIGHBOR_TOP_SIDE,
+		TileSet.CELL_NEIGHBOR_BOTTOM_LEFT_CORNER, TileSet.CELL_NEIGHBOR_TOP_LEFT_CORNER,
+		TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER, TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER],
+]
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var scene := load(SCENE) as PackedScene
+	if scene == null:
+		fail("Could not load the saved scene.")
+		return
+	var proof := scene.instantiate()
+	var layer := proof.get_node("Map") as TileMapLayer
+	if layer.tile_set == null or layer.get_used_cells().is_empty():
+		proof.free()
+		fail("The saved scene has no painted TileSet cells.")
+		return
+	if args.size() == 1 and args[0] == "check":
+		check(layer)
+		proof.free()
+	elif args.size() == 2 and args[0] == "render":
+		await render(proof, layer, args[1])
+	else:
+		proof.free()
+		fail("Pass check or render followed by the PNG path.")
+
+
+func fail(message: String) -> void:
+	push_error(message)
+	quit(1)
+
+
+func point(value: Vector2i) -> Array:
+	return [value.x, value.y]
+
+
+func describe(data: TileData) -> Dictionary:
+	var bits := {}
+	for neighbour in TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER + 1:
+		if data.is_valid_terrain_peering_bit(neighbour):
+			bits[neighbour] = data.get_terrain_peering_bit(neighbour)
+	return {"terrainSet": data.terrain_set, "terrain": data.terrain, "bits": bits}
+
+
+func check(layer: TileMapLayer) -> void:
+	var tiles := layer.tile_set
+	var uid := ResourceLoader.get_resource_uid(tiles.resource_path)
+	if uid == ResourceUID.INVALID_ID:
+		fail("The TileSet has no resource UID.")
+		return
+	var sources: Array[int] = []
+	var terrain_tiles: Array = []
+	for index in tiles.get_source_count():
+		sources.append(tiles.get_source_id(index))
+	sources.sort()
+	for id in sources:
+		var atlas := tiles.get_source(id) as TileSetAtlasSource
+		if atlas == null:
+			fail("The proof requires atlas sources.")
+			return
+		var coords: Array[Vector2i] = []
+		for index in atlas.get_tiles_count():
+			coords.append(atlas.get_tile_id(index))
+		coords.sort()
+		for at in coords:
+			var alternatives: Array[int] = []
+			for index in atlas.get_alternative_tiles_count(at):
+				alternatives.append(atlas.get_alternative_tile_id(at, index))
+			alternatives.sort()
+			for alternative in alternatives:
+				var data := describe(atlas.get_tile_data(at, alternative))
+				data.merge({"sourceId": id, "atlas": point(at), "alternative": alternative})
+				terrain_tiles.append(data)
+
+	var cells: Array = []
+	var occupied := layer.get_used_cells()
+	occupied.sort()
+	var missing := 0
+	var joins := 0
+	var mismatches: Array = []
+	for cell in occupied:
+		cells.append({
+			"cell": point(cell),
+			"sourceId": layer.get_cell_source_id(cell),
+			"atlas": point(layer.get_cell_atlas_coords(cell)),
+			"alternative": layer.get_cell_alternative_tile(cell),
+		})
+		var data := layer.get_cell_tile_data(cell)
+		if data == null:
+			missing += 1
+			continue
+		if data.terrain_set < 0:
+			fail("A painted tile has no terrain set at %s." % cell)
+			return
+		var corners := tiles.get_terrain_set_mode(data.terrain_set) == TileSet.TERRAIN_MODE_MATCH_CORNERS
+		for edge: Array in NEIGHBOURS:
+			var neighbour: Vector2i = cell + edge[0]
+			var other := layer.get_cell_tile_data(neighbour)
+			if other == null:
+				continue
+			joins += 1
+			var different := data.terrain_set != other.terrain_set
+			if not different:
+				for bit: int in ([3, 5] if corners else [1]):
+					if data.get_terrain_peering_bit(edge[bit]) != other.get_terrain_peering_bit(edge[bit + 1]):
+						different = true
+			if different:
+				mismatches.append([point(cell), point(neighbour)])
+
+	var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLAN))
+	if not plan is Dictionary:
+		fail("Missing paint plan.")
+		return
+	var requested := {}
+	for stroke: Dictionary in plan.strokes:
+		var from := Vector2i(int(stroke.from[0]), int(stroke.from[1]))
+		var to := Vector2i(int(stroke.to[0]), int(stroke.to[1]))
+		for x in range(mini(from.x, to.x), maxi(from.x, to.x) + 1):
+			for y in range(mini(from.y, to.y), maxi(from.y, to.y) + 1):
+				requested[Vector2i(x, y)] = true
+	var empty := 0
+	for cell: Vector2i in requested:
+		if layer.get_cell_tile_data(cell) == null:
+			empty += 1
+	print(JSON.stringify({
+		"engine": Engine.get_version_info().string,
+		"uid": ResourceUID.id_to_text(uid),
+		"sourceIds": sources,
+		"cells": cells,
+		"terrainTiles": terrain_tiles,
+		"requested": requested.size(),
+		"empty": empty,
+		"missing": missing,
+		"joins": joins,
+		"mismatched": mismatches.size(),
+		"mismatches": mismatches,
+	}))
+	quit(0 if missing == 0 else 1)
+
+
+func render(proof: Node, layer: TileMapLayer, png: String) -> void:
+	var viewport := SubViewport.new()
+	var bounds := layer.get_used_rect().grow(1)
+	viewport.size = bounds.size * layer.tile_set.tile_size
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	viewport.add_child(proof)
+	layer.position = -bounds.position * layer.tile_set.tile_size
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := viewport.get_texture().get_image()
+	if image == null or image.get_used_rect().has_area() == false:
+		fail("Godot produced an empty render.")
+		return
+	if image.save_png(png) != OK:
+		fail("Could not save the rendered map.")
+		return
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(image.get_data())
+	print(JSON.stringify({"png": png, "pixels": hash.finish().hex_encode(), "size": point(image.get_size())}))
+	quit()

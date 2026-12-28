@@ -145,8 +145,15 @@
 .terrain-new-guide {
   flex-wrap: nowrap;
 }
+.terrain-new-guide ul {
+  flex-wrap: nowrap;
+}
 .terrain-new-guide > section:last-child {
   flex: 1;
+  min-width: 0;
+}
+.terrain-new-guide > section:last-child .tilesets-picture {
+  max-width: calc(100% - 2px);
 }
 .terrain-new-card {
   box-sizing: content-box;
@@ -249,7 +256,8 @@
 }
 
 @container tilesets-example (max-width: 730px) {
-  .terrain-new-guide {
+  .terrain-new-guide,
+  .terrain-new-guide ul {
     flex-wrap: wrap;
   }
   .terrain-new-tiles > ul {

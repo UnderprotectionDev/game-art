@@ -11,20 +11,31 @@ mod request;
 mod results;
 mod set;
 mod sheet;
+mod terrain;
+mod terrain_project;
+mod terrain_sources;
 mod texture;
 
 pub use atlas::{ATLAS_COLUMNS, MissingTile, PlatformCheck};
 pub use guide::*;
 pub use layout::{Extras, FilledTile, TilesetStep};
-pub(crate) use layout::{RecordedStep, TilesetLayout, TilesetRecipe};
+pub(crate) use layout::{RecordedStep, TerrainRecipe, TilesetLayout, TilesetRecipe};
 pub(crate) use listing::{FactState, TilesetFact};
-pub use listing::{MadeBy, Tileset, TilesetCandidate, TilesetRevision};
+pub use listing::{
+    ListedContent, MadeBy, TerrainContent, Tileset, TilesetCandidate, TilesetRevision,
+};
 pub use model::*;
-pub(crate) use request::TilesetOrigin;
+pub(crate) use request::{MadeFrom, TilesetOrigin};
 pub use request::{TilesetContent, TilesetIntent, TilesetSlot};
 pub use results::*;
 pub use set::*;
 pub use sheet::TileSheet;
+pub use terrain::{
+    TERRAIN_COLUMNS, TERRAIN_ROWS, TerrainBreak, TerrainJoinCheck, TerrainJoins, TerrainSide,
+    TerrainTile, corner_share,
+};
+pub use terrain_project::*;
+pub use terrain_sources::*;
 pub use texture::*;
 
 use thiserror::Error;

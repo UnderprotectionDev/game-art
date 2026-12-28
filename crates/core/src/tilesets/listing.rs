@@ -1,7 +1,9 @@
 //! The project's tilesets, put together from single saved results. Each result
 //! belongs to one candidate slot of the job that first asked for the tileset.
 
-use super::{TilesetContent, TilesetOrigin, TilesetSlot, layout::RecordedStep};
+use super::{
+    MadeFrom, TerrainOrigin, TilesetContent, TilesetOrigin, TilesetSlot, layout::RecordedStep,
+};
 use crate::{
     assets::ResultMetadata,
     generation::{ArtType, RevisionReference},
@@ -20,6 +22,10 @@ pub enum MadeBy {
     Fill,
     ExtraTiles,
     ThinPieces,
+    Resize,
+    Terrain,
+    MatchEdge,
+    Rebuild,
     Editor,
 }
 
@@ -31,8 +37,24 @@ impl MadeBy {
             RecordedStep::Fill { .. } => Self::Fill,
             RecordedStep::ExtraTiles {} => Self::ExtraTiles,
             RecordedStep::ThinPieces {} => Self::ThinPieces,
+            RecordedStep::Resize {} => Self::Resize,
+            RecordedStep::MatchEdge { .. } => Self::MatchEdge,
+            RecordedStep::Rebuild { .. } => Self::Rebuild,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum TerrainContent {
+    Terrain {},
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum ListedContent {
+    Asked(TilesetContent),
+    Joined(TerrainContent),
 }
 
 /// The newest result of one slot that is neither approved nor set aside.
@@ -52,6 +74,9 @@ pub struct TilesetCandidate {
     /// Set when approval adds a Revision to this Asset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correction_parent: Option<RevisionReference>,
+    /// Only on a terrain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<TerrainOrigin>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
 }
@@ -68,15 +93,19 @@ pub struct TilesetRevision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate_prepared_from: Option<Uuid>,
     pub result: ResultMetadata,
+    /// Only on a terrain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<TerrainOrigin>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Tileset {
-    /// The job that first asked for it.
+    /// The job that first asked for it, or the first result of a terrain.
     pub id: Uuid,
     pub name: String,
-    pub content: TilesetContent,
+    pub content: ListedContent,
+    /// Of the active Revision, or of the candidates when they agree.
     pub tile_size: u32,
     pub art_type: ArtType,
     /// One per slot at most, in slot order. Approving one decides the set, so
@@ -102,6 +131,7 @@ pub(crate) enum FactState {
         input_result_id: Option<Uuid>,
         input_prepared_from: Option<Uuid>,
         correction_parent: Option<RevisionReference>,
+        terrain: Option<TerrainOrigin>,
     },
     /// Set aside, approved as part of a later result, or made from a Revision
     /// that is no longer active.
@@ -115,8 +145,19 @@ pub(crate) enum FactState {
 struct Group {
     asked: TilesetOrigin,
     asked_at: OffsetDateTime,
-    heads: HashMap<Uuid, TilesetCandidate>,
-    revisions: Vec<(OffsetDateTime, TilesetRevision, bool)>,
+    heads: HashMap<Uuid, Head>,
+    revisions: Vec<ListedRevision>,
+}
+
+struct Head {
+    candidate: TilesetCandidate,
+    tile_size: u32,
+}
+
+struct ListedRevision {
+    revision: TilesetRevision,
+    tile_size: u32,
+    active: bool,
 }
 
 pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
@@ -133,9 +174,10 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
             heads: HashMap::new(),
             revisions: Vec::new(),
         });
-        if group.asked.intent.replaces.is_some() && fact.origin.intent.replaces.is_none() {
+        if group.asked.is_replacement() && !fact.origin.is_replacement() {
             group.asked = fact.origin.clone();
         }
+        let tile_size = fact.origin.tile_size;
         match fact.state {
             FactState::Candidate {
                 result_id,
@@ -143,9 +185,10 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
                 input_result_id,
                 input_prepared_from,
                 correction_parent,
+                terrain,
             } => {
                 // Facts come oldest first, so the last one stays.
-                let head = TilesetCandidate {
+                let candidate = TilesetCandidate {
                     result_id,
                     slot_id,
                     ordinal: fact.origin.ordinal,
@@ -153,13 +196,22 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
                     input_result_id,
                     input_prepared_from,
                     correction_parent,
+                    terrain,
                     created_at: fact.created_at,
+                };
+                let head = Head {
+                    candidate,
+                    tile_size,
                 };
                 group.heads.insert(slot_id, head);
             }
             FactState::Settled => {}
             FactState::Revision { revision, active } => {
-                group.revisions.push((fact.created_at, revision, active));
+                group.revisions.push(ListedRevision {
+                    revision,
+                    tile_size,
+                    active,
+                });
             }
         }
     }
@@ -168,30 +220,39 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
     groups
         .into_iter()
         .map(|(id, group)| {
-            let active = group.revisions.iter().rev().find(|(_, _, active)| *active);
-            let active = active.map(|(_, revision, _)| revision);
-            let mut candidates: Vec<_> = group.heads.into_values().collect();
-            candidates.retain(|candidate| {
+            let active = group.revisions.iter().rev().find(|listed| listed.active);
+            let mut heads: Vec<_> = group.heads.into_values().collect();
+            heads.retain(|head| {
                 active.is_none_or(|active| {
-                    candidate.correction_parent.as_ref() == Some(&active.revision)
+                    head.candidate.correction_parent.as_ref() == Some(&active.revision.revision)
                 })
             });
-            candidates.sort_by_key(|candidate| candidate.ordinal);
+            heads.sort_by_key(|head| head.candidate.ordinal);
+            let agreed_size = heads
+                .first()
+                .map(|first| first.tile_size)
+                .filter(|&size| heads.iter().all(|head| head.tile_size == size));
             Tileset {
                 id,
                 name: active.map_or_else(
-                    || group.asked.intent.name.clone(),
-                    |revision| revision.name.clone(),
+                    || group.asked.name().to_owned(),
+                    |active| active.revision.name.clone(),
                 ),
-                active_revision_id: active.map(|active| active.revision.revision_id),
-                content: group.asked.intent.content,
-                tile_size: group.asked.tile_size,
+                active_revision_id: active.map(|active| active.revision.revision.revision_id),
+                tile_size: active
+                    .map(|active| active.tile_size)
+                    .or(agreed_size)
+                    .unwrap_or(group.asked.tile_size),
                 art_type: group.asked.art_type,
-                candidates,
+                content: match group.asked.made_from {
+                    MadeFrom::Request(intent) => ListedContent::Asked(intent.content),
+                    MadeFrom::Textures { .. } => ListedContent::Joined(TerrainContent::Terrain {}),
+                },
+                candidates: heads.into_iter().map(|head| head.candidate).collect(),
                 revisions: group
                     .revisions
                     .into_iter()
-                    .map(|(_, revision, _)| revision)
+                    .map(|listed| listed.revision)
                     .collect(),
             }
         })

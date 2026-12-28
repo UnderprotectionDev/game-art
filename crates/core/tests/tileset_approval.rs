@@ -631,7 +631,8 @@ fn tileset_messages_match_the_shared_contract() {
         examples.iter().for_each(round_trip::<T>);
     }
     use gameartcraft_core::tilesets::{
-        ApproveTilesetInput, DeriveTilesetInput, Tileset, TilesetInspection,
+        ApproveTilesetInput, BuildTerrainInput, DeriveTilesetInput, DrawTerrainInput,
+        TerrainPicture, TerrainSourceInput, Tileset, TilesetInspection, TilesetStepResult,
     };
     let examples: Value = serde_json::from_str(include_str!(
         "../../../packages/contracts/tests/fixtures/tilesets.json"
@@ -646,7 +647,21 @@ fn tileset_messages_match_the_shared_contract() {
     };
     each::<DeriveTilesetInput>(&inputs("deriveInputs"));
     each::<ApproveTilesetInput>(&inputs("approveInputs"));
+    each::<DrawTerrainInput>(&examples["drawTerrainInputs"]);
+    each::<BuildTerrainInput>(&inputs("buildTerrainInputs"));
+    each::<TerrainSourceInput>(&examples["terrainSourceInputs"]);
+    round_trip::<TerrainPicture>(&examples["terrainPicture"]);
     round_trip::<assets::ResultMetadata>(&examples["derived"]);
+    round_trip::<TilesetStepResult>(&json!({ "Ok": examples["derived"] }));
+    // The worker adds the free space.
+    round_trip::<TilesetStepResult>(&json!({ "StorageFull": examples["storageFull"][1] }));
+    assert_eq!(
+        serde_json::to_value(TilesetStepResult::from(Err(
+            TilesetWorkError::SourceChanged
+        )))
+        .unwrap(),
+        json!({ "Err": "SOURCE_CHANGED" })
+    );
     round_trip::<Approval>(&examples["approval"]);
     each::<TilesetWorkError>(&examples["errors"]);
 }

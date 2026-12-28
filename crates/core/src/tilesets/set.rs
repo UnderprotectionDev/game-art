@@ -8,9 +8,7 @@ use super::{
         EAST, Join, JoinDirection, NORTH, PlatformSet, Quadrant, QuadrantKind, SOUTH, TileNumber,
         WEST,
     },
-    pixels::{
-        CLEAR, Ends, Side, VISIBLE_ALPHA, check, cover_left, face_back, face_left, transpose,
-    },
+    pixels::{CLEAR, Ends, Side, VISIBLE_ALPHA, check, cover_left, move_middle, transpose},
     sheet::join_band,
 };
 use crate::generation::ArtType;
@@ -242,15 +240,14 @@ impl TileSet {
                 extra.push(ExtraTile {
                     of: tile,
                     variant,
-                    image: self.move_middle(tile, original, variant),
+                    image: self.moved(tile, original, variant),
                 });
             }
         }
         Ok(extra)
     }
 
-    fn move_middle(&self, tile: TileNumber, original: &RgbaImage, variant: u8) -> RgbaImage {
-        // The first and last lines are equal, so the art repeats one line early.
+    fn moved(&self, tile: TileNumber, original: &RgbaImage, variant: u8) -> RgbaImage {
         let period = self.tile_size - 1;
         let steps = u32::from(EXTRA_TILES_EACH) + 1;
         let across = period * u32::from(variant) / steps;
@@ -259,26 +256,23 @@ impl TileSet {
         } else {
             0
         };
-        let mut image = RgbaImage::from_fn(self.tile_size, self.tile_size, |x, y| {
-            let y = if down == 0 { y } else { (y + down) % period };
-            *original.get_pixel((x + across) % period, y)
-        });
-        let band = join_band(self.tile_size);
-        for (side, neighbour) in [
+        let sides: Vec<_> = [
             (Side::Top, NORTH),
             (Side::Bottom, SOUTH),
             (Side::Left, WEST),
             (Side::Right, EAST),
-        ] {
-            if tile.has(neighbour) {
-                let edge = face_left(original, side);
-                let edge = imageops::crop_imm(&edge, 0, 0, band, self.tile_size).to_image();
-                let mut turned = face_left(&image, side);
-                cover_left(&mut turned, &edge, Ends::default(), self.art_type);
-                image = face_back(&turned, side);
-            }
-        }
-        image
+        ]
+        .into_iter()
+        .filter(|(_, neighbour)| tile.has(*neighbour))
+        .map(|(side, _)| side)
+        .collect();
+        move_middle(
+            original,
+            (across, down),
+            &sides,
+            join_band(self.tile_size),
+            self.art_type,
+        )
     }
 
     /// `left` up to the middle and `right` after it, cut where it shows least.

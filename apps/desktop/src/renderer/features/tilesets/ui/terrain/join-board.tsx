@@ -9,7 +9,7 @@ import type { StyleVars } from "../components/tile-art";
 import type { TerrainDetail } from "../tileset-data";
 import type { TileAtlas } from "../tileset-models";
 import { counted } from "../tileset-text";
-import { allJoins, isJoin } from "./terrain-joins";
+import { allJoins, isJoin, joinKey } from "./terrain-joins";
 import type { BrokenEdge, TerrainJoin } from "./terrain-joins";
 
 /** Pairs that show each kind of edge once, for the first look. */
@@ -50,9 +50,6 @@ const examples = {
   ],
 } as const;
 
-const keyOf = ({ direction, first, second }: TerrainJoin) =>
-  `${direction}-${first}-${second}`;
-
 /** How wide a tile is here next to its width on the ground. */
 const boardScale = 0.875;
 
@@ -76,9 +73,9 @@ function JoinGroup({
     <ToggleGroup
       aria-label={label}
       className="terrain-joins"
-      value={current === undefined ? [] : [keyOf(current)]}
+      value={current === undefined ? [] : [joinKey(current)]}
       onValueChange={([next]) => {
-        const picked = joins.find((join) => keyOf(join) === next);
+        const picked = joins.find((join) => joinKey(join) === next);
         if (picked !== undefined) {
           onSelect(picked);
         }
@@ -86,8 +83,8 @@ function JoinGroup({
     >
       {joins.map((join) => (
         <ToggleGroupItem
-          key={keyOf(join)}
-          value={keyOf(join)}
+          key={joinKey(join)}
+          value={joinKey(join)}
           data-direction={join.direction}
           data-broken={join.pixels > 0}
           title={`Tiles ${join.first} and ${join.second}`}
@@ -101,8 +98,7 @@ function JoinGroup({
   );
 }
 
-function brokenText(edges: readonly BrokenEdge[]) {
-  const count = edges.reduce((sum, { joins }) => sum + joins.length, 0);
+function brokenText(edges: readonly BrokenEdge[], count: number) {
   const [edge] = edges;
   return edges.length === 1 && edge !== undefined
     ? `${counted(count, "join")}, ${count === 1 ? "" : "all "}on the ${edge.side} edge of tile ${edge.tile}`
@@ -115,6 +111,7 @@ export function JoinBoard({
   atlas,
   joins,
   edges,
+  broken,
   cell,
   selected,
   onSelect,
@@ -122,6 +119,7 @@ export function JoinBoard({
   atlas: TileAtlas;
   joins: TerrainDetail["joins"];
   edges: readonly BrokenEdge[];
+  broken: readonly TerrainJoin[];
   /** A tile's width on the ground at this zoom. */
   cell: number;
   selected?: TerrainJoin;
@@ -172,17 +170,13 @@ export function JoinBoard({
   };
   return (
     <div className="terrain-board" style={style}>
-      {edges.length > 0 && (
+      {broken.length > 0 && (
         <section data-broken>
           <header>
             <h3>Broken</h3>
-            <p>{brokenText(edges)}</p>
+            <p>{brokenText(edges, broken.length)}</p>
           </header>
-          <JoinGroup
-            {...group}
-            label="Broken joins"
-            joins={edges.flatMap((edge) => edge.joins)}
-          />
+          <JoinGroup {...group} label="Broken joins" joins={broken} />
         </section>
       )}
       {section("sideBySide", "Side by side")}

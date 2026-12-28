@@ -223,7 +223,9 @@
               "name": "Dirt",
               "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
               "now": {
-                "state": "same"
+                "state": "unusable",
+                "reason": "seams",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
               }
             }
           },
@@ -475,6 +477,12 @@
             "breaks": []
           }
         },
+        "faults": [
+          {
+            "tile": 29,
+            "side": "right"
+          }
+        ],
         "matched": {
           "tile": 29,
           "side": "right",
@@ -663,6 +671,31 @@
   "drawTerrainInputs": [
     {
       "projectId": "00000000-0000-4000-8000-000000000001",
+      "sources": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      },
+      "tiles": [1, 32]
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000106",
       "sources": {
         "upper": {
           "revision": {

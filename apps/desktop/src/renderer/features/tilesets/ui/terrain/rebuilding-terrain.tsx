@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import type { TerrainOrigin, TerrainSources } from "@gameartcraft/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
 
@@ -14,11 +15,12 @@ import { StageLabel } from "./terrain-ground";
 import { textureFile } from "./terrain-models";
 import { AtlasDock, AtlasPane, TerrainPanes } from "./terrain-panes";
 import { TerrainFacts, TerrainPanel, TerrainSection } from "./terrain-parts";
+import type { TerrainStore } from "./terrain-state";
 import { useGroundZoom } from "./terrain-zoom";
 import { TileGrid } from "./tile-grid";
 import { useSourcePictures, useSourcesNow } from "./use-source-pictures";
 import { useTerrainReview } from "./use-terrain-review";
-import { tileTotal, useTileRun } from "./use-tile-run";
+import { useTileRun } from "./use-tile-run";
 
 /** The files a rebuild uses, also when the list is read again meanwhile. */
 export interface StartedRebuild {
@@ -48,12 +50,14 @@ const grids = {
 /** Draws the tiles from the files as they are now, next to the approved atlas.
  * Nothing is saved before the last one is done. */
 export function RebuildingTerrain({
+  store,
   seen,
   rebuild: { sources, terrain },
   onStop,
   onStopped,
   ...props
 }: OpenedTerrainProps & {
+  store: TerrainStore;
   seen: SeenTerrain;
   rebuild: StartedRebuild;
   onStop: () => void;
@@ -63,12 +67,13 @@ export function RebuildingTerrain({
   const { atlas, resultId, sha256 } = seen;
   const read = { ...props, resultId };
   const now = useSourcesNow(read, terrain, useSourcePictures(read));
-  const review = useTerrainReview(seen);
+  const review = useTerrainReview(store, seen);
   const [view, setView] = useState<CompareView>("split");
-  const { cell, zoom } = useGroundZoom(atlas.tile.width);
-  const { tiles, saving, error } = useTileRun({
+  const { cell, zoom } = useGroundZoom(store, atlas.tile.width);
+  const { tiles, saving, stay, error } = useTileRun({
     orpc,
     projectId,
+    rebuiltId: resultId,
     sources,
     save: async () =>
       await orpc.tilesets.derive.call({
@@ -107,7 +112,7 @@ export function RebuildingTerrain({
       picture: now[side].picture,
     };
   };
-  const progress = `${done} of ${tileTotal}`;
+  const progress = `${done} of ${TERRAIN_TILES}`;
   const split = view === "split";
   const grid = grids[split ? "split" : "after"];
   return (
@@ -124,13 +129,7 @@ export function RebuildingTerrain({
         />
       }
       action={
-        <TilesetsButton
-          size="small"
-          disabledReason={
-            saving ? "The finished atlas is being saved." : undefined
-          }
-          onClick={onStop}
-        >
+        <TilesetsButton size="small" disabledReason={stay} onClick={onStop}>
           Stop
         </TilesetsButton>
       }
@@ -139,12 +138,13 @@ export function RebuildingTerrain({
         tone: "muted",
         title: saving
           ? "Checking the joins and saving"
-          : `Rebuilding tile ${Math.min(tileTotal, done + 1)} of ${tileTotal}`,
+          : `Rebuilding tile ${Math.min(TERRAIN_TILES, done + 1)} of ${TERRAIN_TILES}`,
         detail: "No request is sent",
         quiet: !saving,
       }}
       zoom={zoom}
       onClose={props.onClose}
+      stay={stay}
       onEscape={() => {
         review.pick(null);
       }}

@@ -12,8 +12,12 @@ const report = z.object({
   grounds: z.array(
     z.object({
       name: z.string(),
+      /** Cells of the filled area without a tile. */
+      empty: z.number(),
       joins: z.number(),
       mismatched: z.number(),
+      /** Neighbours that don't meet at a corner next to an empty cell. */
+      mismatchedAtRim: z.number(),
       broken: z.number(),
       tiles: z.array(z.number()),
     })
@@ -25,8 +29,9 @@ const project = resolve(
   "../../../../apps/desktop/tests/fixtures/godot-terrain"
 );
 
-/** Paints a path and an island with Godot's terrain brush and an atlas that
- * GameArtCraft saved. `evidence` is a path without an extension. */
+/** Paints a path, an island and two areas with an open rim with Godot's
+ * terrain brush and an atlas that GameArtCraft saved. `evidence` is a path
+ * without an extension. */
 export function checkGodotTerrain(
   godot: string,
   atlas: string,
@@ -56,12 +61,14 @@ export function checkGodotTerrain(
   const checked = report.parse(payload);
   expect(checked.errors).toStrictEqual([]);
   expect(run.status).toBe(0);
-  expect(checked.grounds.map(({ name }) => name)).toStrictEqual([
-    "path",
-    "island",
+  const whole = { empty: 0, joins: 432, mismatched: 0, broken: 0 };
+  // The outermost ring of 18 by 12 cells stays empty.
+  const open = { empty: 56, joins: 294, mismatched: 0, broken: 0 };
+  expect(checked.grounds).toMatchObject([
+    { name: "path", ...whole, mismatchedAtRim: 0 },
+    { name: "island", ...whole, mismatchedAtRim: 0 },
+    { name: "open upper", ...open, mismatchedAtRim: 0 },
+    { name: "open lower", ...open },
   ]);
-  for (const ground of checked.grounds) {
-    expect(ground).toMatchObject({ joins: 432, mismatched: 0, broken: 0 });
-  }
   expect(existsSync(picture)).toBeTruthy();
 }

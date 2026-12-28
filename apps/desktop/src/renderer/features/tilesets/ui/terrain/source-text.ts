@@ -51,7 +51,7 @@ export function savedShort(savedAt: string, today = new Date()) {
 }
 
 /** "today 14:02" or "12 Dec 14:02". */
-export function savedLong(savedAt: string, today = new Date()) {
+function savedLong(savedAt: string, today = new Date()) {
   const date = new Date(savedAt);
   return `${date.toDateString() === today.toDateString() ? "today" : day(date, today)} ${clock(date)}`;
 }

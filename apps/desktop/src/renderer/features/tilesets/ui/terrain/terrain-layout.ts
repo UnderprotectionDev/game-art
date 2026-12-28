@@ -1,3 +1,5 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
+
 import type { TileLayout } from "../tileset-models";
 
 /** The corners of a tile that the upper texture covers. A tile's number minus
@@ -9,6 +11,10 @@ export const corner = {
   topLeft: 8,
 };
 export const secondForm = 16;
+export const everyTile = Array.from(
+  { length: TERRAIN_TILES },
+  (_, index) => index + 1
+);
 
 export type GroundShape = "path" | "island";
 export const firstSeed = 214;

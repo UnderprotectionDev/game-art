@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import { useState } from "react";
 
 import { TilesetsButton } from "../components/controls";
@@ -19,13 +20,14 @@ import {
   TerrainPanel,
   TerrainSection,
 } from "./terrain-parts";
+import type { TerrainStore } from "./terrain-state";
 import { useGroundZoom } from "./terrain-zoom";
 import { useSourcePictures } from "./use-source-pictures";
 import { useTerrainReview } from "./use-terrain-review";
-import { tileTotal } from "./use-tile-run";
 
 /** A rebuilt atlas next to the approved one it would replace. */
 export function RebuiltTerrain({
+  store,
   head,
   revision: { terrain: approved },
   seen,
@@ -34,6 +36,7 @@ export function RebuiltTerrain({
   busy,
   ...props
 }: OpenedTerrainProps & {
+  store: TerrainStore;
   head: NewTerrainAtlas;
   revision: ApprovedTerrain;
   seen: SeenTerrain;
@@ -48,9 +51,9 @@ export function RebuiltTerrain({
   const { upper, lower } = terrain;
   const steps = useTilesetSteps(orpc, projectId);
   const pictures = useSourcePictures({ ...props, resultId: head.resultId });
-  const review = useTerrainReview(seen);
+  const review = useTerrainReview(store, seen);
   const [view, setView] = useState<CompareView>("split");
-  const { cell, zoom } = useGroundZoom(seen.atlas.tile.width);
+  const { cell, zoom } = useGroundZoom(store, seen.atlas.tile.width);
   const split = view === "split";
   const { sideBySide, stacked } = seen.detail.joins;
   const total = sideBySide.total + stacked.total;
@@ -86,7 +89,7 @@ export function RebuiltTerrain({
         <TerrainLineage
           upper={lineage("upper")}
           lower={lineage("lower")}
-          result={`New atlas · ${tileTotal} tiles`}
+          result={`New atlas · ${TERRAIN_TILES} tiles`}
           note="not approved"
         />
       }

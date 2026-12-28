@@ -31,8 +31,8 @@ pub use results::*;
 pub use set::*;
 pub use sheet::TileSheet;
 pub use terrain::{
-    TERRAIN_COLUMNS, TERRAIN_ROWS, TerrainBreak, TerrainJoinCheck, TerrainJoins, TerrainSide,
-    TerrainTile, corner_share,
+    TERRAIN_COLUMNS, TERRAIN_ROWS, TerrainBreak, TerrainFault, TerrainJoinCheck, TerrainJoins,
+    TerrainSide, TerrainTile, corner_share,
 };
 pub use terrain_project::*;
 pub use terrain_sources::*;

@@ -96,6 +96,8 @@ const terrainSourceSchema = terrainSourceRefSchema.extend({
     z.strictObject({
       state: z.literal("unusable"),
       reason: z.enum(["missing", "unreadable", "size", "seams"]),
+      /** Of the file, when there is one. */
+      sha256: sha256.optional(),
     }),
   ]),
 });
@@ -249,6 +251,9 @@ const inspectedTerrainSchema = z.strictObject({
     sideBySide: terrainJoinsSchema,
     stacked: terrainJoinsSchema,
   }),
+  /** The tile sides behind the breaks, by tile number. A side breaks the join
+   * with each of its neighbours. */
+  faults: z.array(z.strictObject({ tile: terrainTile, side: terrainSide })),
   /** Set when this result is a matched edge. */
   matched: z
     .strictObject({ tile: terrainTile, side: terrainSide, pixels })
@@ -299,6 +304,9 @@ export type ApproveTilesetInput = z.infer<typeof approveTilesetInputSchema>;
 /** Draws terrain tiles without saving them: all of them for the preview, one
  * by one while an atlas is built. */
 export const drawTerrainInputSchema = projectAssetsInputSchema.extend({
+  /** The atlas a rebuild starts from. It takes every source that its `now`
+   * calls usable; without it both need an intact approved Revision. */
+  resultId: z.uuid().optional(),
   sources: terrainSourcesSchema,
   tiles: z.array(terrainTile).min(1).max(TERRAIN_TILES),
 });

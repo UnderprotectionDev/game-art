@@ -72,6 +72,7 @@ export const oneBreak: Detail["joins"] = {
   },
   stacked: { total: 256, breaks: [] },
 };
+export const oneFault: Detail["faults"] = [{ tile: 29, side: "right" }];
 export const whole: Detail["joins"] = {
   sideBySide: { total: 256, breaks: [] },
   stacked: { total: 256, breaks: [] },
@@ -110,7 +111,10 @@ export const approvedAtlas = (now?: TerrainSource["now"]): TerrainEntry => ({
 
 /** What the core answers for terrains. Tests change it like the core would. */
 export function terrainCore(
-  looks: Record<string, Partial<Pick<Detail, "joins" | "matched">>> = {}
+  looks: Record<
+    string,
+    Partial<Pick<Detail, "faults" | "joins" | "matched">>
+  > = {}
 ) {
   const picture: TerrainPicture = {
     sha256: "e".repeat(64),
@@ -140,6 +144,7 @@ export function terrainCore(
             kind: "terrain",
             atlas: { columns: 8, rows: 4 },
             joins: whole,
+            faults: [],
             matched: null,
             ...looks[resultId.slice(0, 2)],
           },

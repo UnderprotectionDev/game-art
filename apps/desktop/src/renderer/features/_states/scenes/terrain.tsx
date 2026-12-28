@@ -70,6 +70,7 @@ const inspection = (resultId: string, art: Art): TilesetInspection => ({
     kind: "terrain",
     atlas: { columns, rows: 4 },
     joins: wholeJoins(art.breaks ?? []),
+    faults: art.breaks === undefined ? [] : [{ tile: 29, side: "right" }],
     matched: art.matched ?? null,
   },
 });

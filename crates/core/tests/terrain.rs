@@ -6,7 +6,7 @@ mod tileset_support;
 
 use gameartcraft_core::{
     ActionId,
-    assets::Approval,
+    assets::{self, Approval, DiscardCandidatesInput, RestoreDiscardedInput},
     generation::ArtType,
     tilesets::{
         BuildTerrainInput, ListedContent, MadeBy, MatchedEdge, SourceNow, SourceProblem,
@@ -17,7 +17,7 @@ use gameartcraft_core::{
 };
 use image::RgbaImage;
 use std::{collections::HashSet, fs};
-use terrain_support::{art, cut, joins, numbers, sources, terrain_tile};
+use terrain_support::{art, cut, faults, joins, numbers, sources, terrain_tile};
 use tileset_support::{Studio, decode, sha};
 use uuid::Uuid;
 
@@ -166,6 +166,7 @@ fn one_damaged_edge_breaks_eight_joins_and_matching_it_repairs_only_that_tile() 
     assert_eq!(side_by_side.len(), 8);
     assert!(numbers(side_by_side).iter().all(|&(first, _)| first == 29));
     assert!(side_by_side.iter().all(|found| found.pixels == 3));
+    assert_eq!(faults(&broken), [(29, TerrainSide::Right)]);
 
     let step = TilesetStep::MatchEdge {
         tile: terrain_tile(29),
@@ -182,6 +183,7 @@ fn one_damaged_edge_breaks_eight_joins_and_matching_it_repairs_only_that_tile() 
         panic!("Expected a matched terrain");
     };
     assert!(joins.side_by_side.breaks.is_empty() && joins.stacked.breaks.is_empty());
+    assert_eq!(faults(&repaired), []);
     let (before, after) = (decode(&broken.image), decode(&repaired.image));
     let changed: Vec<_> = before
         .enumerate_pixels()
@@ -223,6 +225,10 @@ fn two_tiles_erased_at_the_same_place_are_still_a_break() {
     assert!(breaks.contains(&(1, 2)), "{breaks:?}");
     // Eight neighbours of either tile, one pair counted once.
     assert_eq!(breaks.len(), 15);
+    assert_eq!(
+        faults(&atlas),
+        [(1, TerrainSide::Right), (2, TerrainSide::Left)]
+    );
 }
 
 #[test]
@@ -416,7 +422,7 @@ fn changed_sources(origin: &TerrainOrigin) -> TerrainSources {
             revision: source.revision.clone(),
             sha256: source.sha256.clone(),
         },
-        SourceNow::Unusable { reason } => panic!("{reason:?}"),
+        SourceNow::Unusable { reason, .. } => panic!("{reason:?}"),
     };
     TerrainSources {
         upper: now(&origin.upper),
@@ -535,6 +541,7 @@ fn a_new_revision_of_a_source_changes_its_atlas_too() {
     let smaller = next(&grass);
     let size = SourceNow::Unusable {
         reason: SourceProblem::Size,
+        sha256: Some(smaller.revision.sha256.clone()),
     };
     assert_eq!(now().upper.now, size);
     assert_eq!(now().lower.now, SourceNow::Same {});
@@ -577,6 +584,7 @@ fn a_source_that_a_rebuild_cannot_use_says_why() {
         (Some(b"not a png".to_vec()), SourceProblem::Unreadable),
         (None, SourceProblem::Missing),
     ] {
+        let sha256 = bytes.as_deref().map(sha);
         match bytes {
             Some(bytes) => fs::write(&path, bytes).unwrap(),
             None => fs::remove_file(&path).unwrap(),
@@ -584,7 +592,7 @@ fn a_source_that_a_rebuild_cannot_use_says_why() {
         studio.reopen();
         let listed = studio.listed("Meadow");
         let origin = listed.candidates[0].terrain.clone().unwrap();
-        assert_eq!(origin.upper.now, SourceNow::Unusable { reason });
+        assert_eq!(origin.upper.now, SourceNow::Unusable { reason, sha256 });
         assert_eq!(origin.lower.now, SourceNow::Same {});
     }
     // The atlas itself still opens, but not from other textures.
@@ -602,4 +610,205 @@ fn a_source_that_a_rebuild_cannot_use_says_why() {
         studio.derive(built.result_id, step),
         Err(TilesetWorkError::SourceUnavailable)
     );
+}
+
+/// What another program can do to the record of a texture.
+#[derive(Clone, Copy, Debug)]
+enum RecordDamage {
+    /// No reader can tell which Asset it was.
+    Torn,
+    /// It still names its Asset.
+    WrongField,
+    /// The result that the Revision was approved from.
+    Candidate,
+}
+
+fn damage_record(studio: &Studio, texture: &Approval, damage: RecordDamage) {
+    let candidate = texture.candidate_result_id.to_string();
+    let path = match damage {
+        RecordDamage::Candidate => {
+            let folder = studio.folder().join("assets").join(candidate);
+            folder.join("result.generation.json")
+        }
+        _ => studio.folder().join(&texture.revision.record_path),
+    };
+    let record = fs::read_to_string(&path).unwrap();
+    let damaged = match damage {
+        RecordDamage::WrongField => {
+            record.replace("\"schemaVersion\": 1", "\"schemaVersion\": \"\"")
+        }
+        _ => record[..40].to_owned(),
+    };
+    assert_ne!(record, damaged);
+    fs::write(path, damaged).unwrap();
+}
+
+#[test]
+fn an_unchanged_png_counts_and_rebuilds_its_atlas_when_its_record_is_damaged() {
+    for damage in [
+        RecordDamage::Torn,
+        RecordDamage::WrongField,
+        RecordDamage::Candidate,
+    ] {
+        let mut studio = Studio::new();
+        let [first, dirt] =
+            ["grass", "dirt"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+        let resized = |from: &Approval, tile_size| {
+            let step = TilesetStep::Resize { tile_size };
+            let result = studio.derive(from.revision.result_id, step).unwrap();
+            studio
+                .approve(studio.approve_input(result.result_id))
+                .unwrap()
+        };
+        let grass = resized(&resized(&first, 48), 64);
+        let seen = sources(&grass, &dirt);
+        let built = studio.build("Meadow", seen.clone()).unwrap();
+        damage_record(&studio, &grass, damage);
+        for _ in 0..2 {
+            let listed = studio.listed("Meadow");
+            let origin = listed.candidates[0].terrain.clone().unwrap();
+            assert_eq!(origin.upper.now, SourceNow::Same {}, "{damage:?}");
+            assert_eq!(origin.lower.now, SourceNow::Same {}, "{damage:?}");
+            studio.reopen();
+        }
+
+        let edited = studio.erase(built.result_id, 5 * 64 - 2, 3 * 64 + 20, 3);
+        let step = TilesetStep::Rebuild {
+            sources: seen.clone(),
+        };
+        let rebuilt = studio.derive(edited.result_id, step).unwrap();
+        let atlas = studio.inspect(rebuilt.result_id).image;
+        assert_eq!(atlas, studio.inspect(built.result_id).image);
+        let all: Vec<u8> = (1..=32).collect();
+        let drawn = studio.draw_for(Some(edited.result_id), seen.clone(), &all);
+        assert_eq!(drawn.unwrap(), atlas);
+        // A new terrain still needs textures whose records are whole.
+        assert!(studio.draw(seen.clone(), &[1]).is_err());
+        assert!(studio.build("Other", seen.clone()).is_err());
+
+        let replaced = tileset_support::encode(&art("grass-new"));
+        fs::write(studio.folder().join(&grass.revision.image_path), &replaced).unwrap();
+        let step = TilesetStep::Rebuild { sources: seen };
+        assert!(matches!(
+            studio.derive(edited.result_id, step),
+            Err(TilesetWorkError::SourceChanged | TilesetWorkError::SourceUnavailable)
+        ));
+        let listed = studio.listed("Meadow");
+        let origin = listed.candidates[0].terrain.clone().unwrap();
+        let (SourceNow::Changed { sha256: now, .. }
+        | SourceNow::Unusable {
+            sha256: Some(now), ..
+        }) = origin.upper.now
+        else {
+            panic!("{origin:?}");
+        };
+        assert_eq!(now, sha(&replaced));
+    }
+}
+
+#[test]
+fn tiles_are_drawn_only_for_an_atlas_of_the_same_two_textures() {
+    let studio = Studio::new();
+    let [grass, dirt, stone] =
+        ["grass", "dirt", "stone"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+    let built = studio.build("Meadow", sources(&grass, &dirt)).unwrap();
+    for (result_id, sources) in [
+        (built.result_id, sources(&stone, &dirt)),
+        (grass.revision.result_id, sources(&grass, &dirt)),
+    ] {
+        assert_eq!(
+            studio.draw_for(Some(result_id), sources, &[1]),
+            Err(TilesetWorkError::StepNotAllowed)
+        );
+    }
+}
+
+#[test]
+fn two_terrains_share_the_tiles_of_their_common_texture() {
+    let studio = Studio::new();
+    let [grass, dirt, stone] =
+        ["grass", "dirt", "stone"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+    let [meadow, quarry] =
+        [("Meadow", &grass, &dirt), ("Quarry", &dirt, &stone)].map(|(name, upper, lower)| {
+            let built = studio.build(name, sources(upper, lower)).unwrap();
+            decode(&studio.inspect(built.result_id).image)
+        });
+    // Dirt alone: below everywhere in the first terrain, on top in the second.
+    for (below, above) in [(1, 16), (17, 32)] {
+        assert_eq!(cut(&meadow, below), cut(&quarry, above));
+    }
+    // So any of the four can stand next to any other.
+    assert_eq!(outline(&cut(&meadow, 1)), outline(&cut(&quarry, 32)));
+    assert_eq!(outline(&cut(&meadow, 17)), outline(&cut(&quarry, 16)));
+}
+
+#[test]
+fn the_rest_of_a_crashed_save_goes_away_at_the_next_open() {
+    let mut studio = Studio::new();
+    let built = studio.build("Meadow", grass_dirt(&studio)).unwrap();
+    let saved = studio.folder().join(built.image_path.parent().unwrap());
+    // In the order they are written; the last one is cut off.
+    let files = [
+        "result.png",
+        "upper.png",
+        "lower.png",
+        "result.generation.json",
+    ];
+    let stage = |written: usize| {
+        let path = studio
+            .folder()
+            .join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+        fs::create_dir(&path).unwrap();
+        for (index, file) in files.iter().take(written).enumerate() {
+            let bytes = fs::read(saved.join(file)).unwrap();
+            let end = if index + 1 == written {
+                30
+            } else {
+                bytes.len()
+            };
+            fs::write(path.join(file), &bytes[..end]).unwrap();
+        }
+        path
+    };
+    let stages: Vec<_> = (0..=files.len()).map(stage).collect();
+    studio.reopen();
+    for path in stages {
+        assert!(!path.exists(), "{path:?}");
+    }
+    assert_eq!(
+        studio.listed("Meadow").candidates[0].result_id,
+        built.result_id
+    );
+}
+
+#[test]
+fn a_terrain_goes_to_the_trash_and_comes_back_whole() {
+    let mut studio = Studio::new();
+    let built = studio.build("Meadow", grass_dirt(&studio)).unwrap();
+    let before = studio.inspect(built.result_id).image;
+    let folder = studio.folder().join(built.image_path.parent().unwrap());
+    let input = DiscardCandidatesInput {
+        project_id: studio.project_id,
+        result_ids: vec![built.result_id],
+    };
+    let discarded = assets::discard_candidates(&studio.projects, input).unwrap();
+    assert_eq!(discarded.removed, [built.result_id]);
+    assert!(!folder.exists());
+    let gone = |studio: &Studio| studio.list().iter().all(|tileset| tileset.name != "Meadow");
+    assert!(gone(&studio));
+    studio.reopen();
+    assert!(gone(&studio));
+
+    let input = RestoreDiscardedInput {
+        project_id: studio.project_id,
+        discard_id: discarded.discard_id,
+    };
+    let restored = assets::restore_discarded(&studio.projects, input).unwrap();
+    assert_eq!(restored.restored, [built.result_id]);
+    assert_eq!(studio.inspect(built.result_id).image, before);
+    for side in [SourceSide::Upper, SourceSide::Lower] {
+        in_atlas(&studio, built.result_id, side);
+    }
+    studio.reopen();
+    assert_eq!(studio.inspect(built.result_id).image, before);
 }

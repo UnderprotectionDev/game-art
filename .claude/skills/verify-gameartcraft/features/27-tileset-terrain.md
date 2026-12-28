@@ -4,29 +4,7 @@
 
 ## Make
 
-Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures and is described below. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
-
-## Make a terrain
-
-**Terrain** asks for no words. **On top** and **Below** list the approved textures; **Swap** trades them. Four checks show their real values. A texture without an approved candidate is named under them. The right side draws all 32 tiles from the two files, as a ground and as **32 tiles**; nothing is saved until **Build 32 tiles**, which sends no request and works offline.
-
-Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use …** picks one that fits; **Open in Editor** cuts the larger texture again at the smaller size and leaves the original as it is. A saved terrain in the list opens at full width; it reads **Out of date** once a source changed after its approval.
-
-## Build and review a terrain
-
-**Build 32 tiles** shows the tiles as they are drawn, on a grid or on the **Path** and **Island** grounds. The atlas is saved in one step after the last tile, so **Stop** leaves nothing behind. When a step fails, **Try again** goes on with the tiles that are done.
-
-- **Path** and **Island** are sample grounds; the same **Seed** gives the same ground. Every broken join is a red line on the ground and in the dock. The arrows in the status walk them, **Only broken** shortens the dock, and a tile can be picked on the ground or in the dock. Escape lets go of it.
-- **All joins** lists the broken pairs first and examples of the 512 others; **Show all** opens the rest. **Show on ground** finds a ground that holds the selected pair.
-- **Match this edge** gives one side of a tile back the line its neighbours have and makes a new atlas; **Undo** brings the one before back. **Prepare again** is on once a source changed. **Approve with N breaks** accepts the faults and records that.
-
-## Rebuild an out-of-date terrain
-
-A source PNG that was saved again, or a texture with a newer approved Revision, turns only the terrains made from it **Out of date**. Nothing is rebuilt by itself.
-
-- **In atlas**, **File now** and **Split** show the approved atlas and the changed file. **Other terrain** lists where the others stand. A file that is gone, unreadable, another size or no longer repeating turns **Rebuild atlas** off and says what would help.
-- **Rebuild atlas** draws the tiles one by one from the files as they are now, next to the approved atlas. It is saved in one step at the end; **Stop** leaves nothing behind. When it fails, **Rebuild stopped** says why, with the space needed and free on a full disk, and **Try again** starts over.
-- The new atlas opens in **Before**, **After** and **Split** on the same ground. **Approve atlas** makes the next Revision without asking for a name. **Discard new atlas** sets it aside, and the approved one is out of date again. A rebuilt atlas with a broken join opens the usual review instead.
+Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures, see [28 Terrain transitions](28-terrain-transitions.md). **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
 
 ## Review a platform set
 

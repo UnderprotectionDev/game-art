@@ -8,8 +8,8 @@ use gameartcraft_core::{
     generation::{ArtType, RevisionReference, TargetSize},
     tilesets::{
         ApproveTilesetInput, BuildTerrainInput, DrawTerrainInput, InspectedTileset, TerrainBreak,
-        TerrainJoinCheck, TerrainSourceRef, TerrainSources, TerrainTile, TextureRepeat, Tileset,
-        TilesetDetail, TilesetWorkError,
+        TerrainJoinCheck, TerrainSide, TerrainSourceRef, TerrainSources, TerrainTile,
+        TextureRepeat, Tileset, TilesetDetail, TilesetWorkError,
     },
 };
 use image::{RgbaImage, imageops};
@@ -77,6 +77,17 @@ pub fn joins(inspected: &InspectedTileset) -> &TerrainJoinCheck {
     }
 }
 
+/// The sides the check blames for the breaks.
+pub fn faults(inspected: &InspectedTileset) -> Vec<(u8, TerrainSide)> {
+    match &inspected.inspection.detail {
+        TilesetDetail::Terrain { faults, .. } => faults
+            .iter()
+            .map(|fault| (fault.tile.get(), fault.side))
+            .collect(),
+        other => panic!("Expected a terrain: {other:?}"),
+    }
+}
+
 pub fn numbers(breaks: &[TerrainBreak]) -> Vec<(u8, u8)> {
     breaks
         .iter()
@@ -130,8 +141,19 @@ impl Studio {
     }
 
     pub fn draw(&self, sources: TerrainSources, tiles: &[u8]) -> Result<Vec<u8>, TilesetWorkError> {
+        self.draw_for(None, sources, tiles)
+    }
+
+    /// Tiles for the rebuild of an atlas.
+    pub fn draw_for(
+        &self,
+        result_id: Option<Uuid>,
+        sources: TerrainSources,
+        tiles: &[u8],
+    ) -> Result<Vec<u8>, TilesetWorkError> {
         let input = DrawTerrainInput {
             project_id: self.project_id,
+            result_id,
             sources,
             tiles: tiles.iter().copied().map(terrain_tile).collect(),
         };

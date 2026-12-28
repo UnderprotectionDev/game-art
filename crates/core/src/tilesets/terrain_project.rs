@@ -10,8 +10,8 @@ use super::{
 use crate::{
     ActionId,
     assets::{ResultMetadata, valid_asset_name},
-    generation::{ArtType, RevisionReference},
-    storage::project_files::{self, SourceFile, SourceTextures},
+    generation::ArtType,
+    storage::project_files::{self, CurrentTexture, SourceFile, SourceTextures},
 };
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,9 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DrawTerrainInput {
     pub project_id: Uuid,
+    /// The atlas these tiles are drawn for again. Missing for a new terrain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_id: Option<Uuid>,
     pub sources: TerrainSources,
     pub tiles: Vec<TerrainTile>,
 }
@@ -81,23 +84,54 @@ struct LoadedSource {
     art_type: ArtType,
 }
 
+/// An atlas that is made again. It still knows its textures when their own
+/// records are damaged.
+pub(super) struct RebuiltAtlas<'a> {
+    pub(super) sources: &'a RecordedSources,
+    pub(super) art_type: ArtType,
+}
+
+/// A source that the list calls unusable.
+pub(super) struct UnusableSource {
+    reason: SourceProblem,
+    /// Of the file, when there is one.
+    sha256: Option<String>,
+}
+
+impl From<SourceProblem> for UnusableSource {
+    fn from(reason: SourceProblem) -> Self {
+        Self {
+            reason,
+            sha256: None,
+        }
+    }
+}
+
 fn load_source(
     project: &ProjectTilesets,
     textures: &SourceTextures,
     seen: &TerrainSourceRef,
+    recorded: Option<(&RecordedSource, ArtType)>,
 ) -> Result<LoadedSource, TilesetWorkError> {
-    let current = textures
-        .current(seen.revision.asset_id, &project.project.cancellation)
-        .ok()
-        .flatten()
-        .ok_or(TilesetWorkError::SourceUnavailable)?;
-    let SourceFile { bytes, sha256, .. } =
-        project_files::read_source_file(&project.project.project.folder, &current.path)
-            .map_err(|_| TilesetWorkError::SourceUnavailable)?;
+    let found = match recorded {
+        Some((recorded, _)) => project.source_now(textures, recorded).ok(),
+        None => project
+            .current_texture(textures, seen.revision.asset_id)
+            .and_then(|current| {
+                let folder = &project.project.project.folder;
+                let file = project_files::read_source_file(folder, &current.path).ok()?;
+                Some((current, file))
+            }),
+    };
+    let (current, SourceFile { bytes, sha256, .. }) =
+        found.ok_or(TilesetWorkError::SourceUnavailable)?;
     if sha256 != seen.sha256 {
         return Err(TilesetWorkError::SourceChanged);
     }
-    let art_type = current.art_type.ok_or(TilesetWorkError::SourcesDontFit)?;
+    let art_type = current
+        .art_type
+        .or(recorded.map(|(_, art_type)| art_type))
+        .ok_or(TilesetWorkError::SourcesDontFit)?;
     let image = decode_source(&bytes).map_err(|_| TilesetWorkError::SourceUnavailable)?;
     check_texture(&image).map_err(|_| TilesetWorkError::SourcesDontFit)?;
     Ok(LoadedSource {
@@ -115,19 +149,29 @@ fn load_source(
 
 impl ProjectTilesets {
     /// The user saw `sources`. Anything else that is there now is refused, so
-    /// no atlas is made from a picture nobody looked at.
+    /// no atlas is made from a picture nobody looked at. A new atlas needs the
+    /// records of both textures, `rebuilt` only what the list calls usable.
     pub(super) fn load_sources(
         &self,
         sources: &TerrainSources,
+        rebuilt: Option<&RebuiltAtlas>,
     ) -> Result<LoadedSources, TilesetWorkError> {
         if sources.upper.revision.asset_id == sources.lower.revision.asset_id {
             return Err(TilesetWorkError::SourcesDontFit);
         }
+        let seen = [&sources.upper, &sources.lower].map(|source| source.revision.asset_id);
+        if rebuilt.is_some_and(|atlas| {
+            atlas.sources.both().map(|source| source.revision.asset_id) != seen
+        }) {
+            return Err(TilesetWorkError::StepNotAllowed);
+        }
         let project = &self.project;
         let textures = SourceTextures::read(&project.project.folder, &project.cancellation)
             .map_err(|_| TilesetWorkError::SourceUnavailable)?;
-        let upper = load_source(self, &textures, &sources.upper)?;
-        let lower = load_source(self, &textures, &sources.lower)?;
+        let recorded = rebuilt.map(|atlas| (&atlas.sources.upper, atlas.art_type));
+        let upper = load_source(self, &textures, &sources.upper, recorded)?;
+        let recorded = rebuilt.map(|atlas| (&atlas.sources.lower, atlas.art_type));
+        let lower = load_source(self, &textures, &sources.lower, recorded)?;
         if upper.art_type != lower.art_type || upper.image.dimensions() != lower.image.dimensions()
         {
             return Err(TilesetWorkError::SourcesDontFit);
@@ -153,7 +197,15 @@ impl ProjectTilesets {
             if input.tiles.is_empty() || input.tiles.len() > TerrainTile::all().count() {
                 return Err(TilesetWorkError::StepNotAllowed);
             }
-            let art = self.load_sources(&input.sources)?.art;
+            let atlas = input
+                .result_id
+                .map(|id| self.stored_terrain(id))
+                .transpose()?;
+            let atlas = atlas.as_ref().map(|(sources, art_type)| RebuiltAtlas {
+                sources,
+                art_type: *art_type,
+            });
+            let art = self.load_sources(&input.sources, atlas.as_ref())?.art;
             let tiles = art.draw_tiles(input.tiles.iter().copied(), &self.project.cancellation)?;
             picture(arrange(&tiles, art.size()), art.size())
         })
@@ -169,7 +221,7 @@ impl ProjectTilesets {
         let result = self.while_open(|| {
             let name =
                 valid_asset_name(Some(&input.name)).map_err(|_| TilesetWorkError::NameRequired)?;
-            let loaded = self.load_sources(&input.sources)?;
+            let loaded = self.load_sources(&input.sources, None)?;
             // A replaced file is not what the user approved.
             if loaded
                 .recorded
@@ -199,7 +251,9 @@ impl ProjectTilesets {
             Ok(saved) => {
                 tracing::info!(%project_id, result_id = %saved.result_id, "Terrain saved");
             }
-            Err(error) => tracing::warn!(%project_id, ?error, "Terrain build failed"),
+            Err(error) => {
+                tracing::warn!(%project_id, action_id = %action_id.get(), ?error, "Terrain build failed");
+            }
         }
         result
     }
@@ -225,10 +279,10 @@ impl ProjectTilesets {
             let bytes = match input.version {
                 SourceVersion::InAtlas => copy,
                 SourceVersion::Now => SourceTextures::read(folder, token)
-                    .map_err(|_| SourceProblem::Unreadable)
-                    .and_then(|textures| self.source_now(&textures, &recorded))
+                    .ok()
+                    .and_then(|textures| self.source_now(&textures, &recorded).ok())
                     .map(|(_, file)| file.bytes)
-                    .map_err(|_| TilesetWorkError::SourceUnavailable)?,
+                    .ok_or(TilesetWorkError::SourceUnavailable)?,
             };
             let image = match input.version {
                 SourceVersion::InAtlas => decode(&bytes)?,
@@ -278,17 +332,20 @@ impl ProjectTilesets {
         let mut sizes = [None; 2];
         for (source, size) in origin.both_mut().into_iter().zip(&mut sizes) {
             source.now = match self.source_now(textures, &source.recorded()) {
-                Err(reason) => SourceNow::Unusable { reason },
+                Err(UnusableSource { reason, sha256 }) => SourceNow::Unusable { reason, sha256 },
                 Ok((_, file)) if file.sha256 == source.sha256 => {
                     *size = decode(&file.bytes).ok().map(|image| image.width());
                     SourceNow::Same {}
                 }
-                Ok((revision, file)) => match usable_size(&file.bytes) {
-                    Err(reason) => SourceNow::Unusable { reason },
+                Ok((current, file)) => match usable_size(&file.bytes) {
+                    Err(reason) => SourceNow::Unusable {
+                        reason,
+                        sha256: Some(file.sha256),
+                    },
                     Ok(tile_size) => {
                         *size = Some(tile_size);
                         SourceNow::Changed {
-                            revision,
+                            revision: current.revision,
                             sha256: file.sha256,
                             saved_at: file.saved_at,
                         }
@@ -301,39 +358,67 @@ impl ProjectTilesets {
             && upper != lower
         {
             for source in origin.both_mut() {
-                if matches!(source.now, SourceNow::Changed { .. }) {
+                if let SourceNow::Changed { sha256, .. } = &source.now {
                     source.now = SourceNow::Unusable {
                         reason: SourceProblem::Size,
+                        sha256: Some(sha256.clone()),
                     };
                 }
             }
         }
     }
 
+    fn current_texture(&self, textures: &SourceTextures, asset_id: Uuid) -> Option<CurrentTexture> {
+        textures
+            .current(asset_id, &self.project.cancellation)
+            .ok()
+            .flatten()
+    }
+
+    /// The textures and art type of a saved atlas.
+    fn stored_terrain(
+        &self,
+        result_id: Uuid,
+    ) -> Result<(RecordedSources, ArtType), TilesetWorkError> {
+        let folder = &self.project.project.folder;
+        let stored =
+            project_files::load_tileset(folder, result_id, &self.project.cancellation, true)
+                .map_err(|_| TilesetWorkError::ArtifactUnavailable)?;
+        let art_type = stored.origin.art_type;
+        stored
+            .terrain
+            .map(|terrain| (terrain.sources, art_type))
+            .ok_or(TilesetWorkError::StepNotAllowed)
+    }
+
     /// The active Revision of a recorded source and its file, whatever that
     /// holds now.
-    pub(super) fn source_now(
+    fn source_now(
         &self,
         textures: &SourceTextures,
         recorded: &RecordedSource,
-    ) -> Result<(RevisionReference, SourceFile), SourceProblem> {
+    ) -> Result<(CurrentTexture, SourceFile), UnusableSource> {
         let folder = &self.project.project.folder;
-        let current = textures
-            .current(recorded.revision.asset_id, &self.project.cancellation)
-            .ok()
-            .flatten();
-        if let Some(current) = current {
+        if let Some(current) = self.current_texture(textures, recorded.revision.asset_id) {
             let file = project_files::read_source_file(folder, &current.path)?;
-            return Ok((current.revision, file));
+            return Ok((current, file));
         }
         // Its records can't say which Revision is active. The file the atlas
         // was made from still counts while nobody changed it.
         let file = project_files::read_source_file(folder, &recorded.path)?;
-        if file.sha256 == recorded.sha256 {
-            Ok((recorded.revision.clone(), file))
-        } else {
-            Err(SourceProblem::Unreadable)
+        if file.sha256 != recorded.sha256 {
+            return Err(UnusableSource {
+                reason: SourceProblem::Unreadable,
+                sha256: Some(file.sha256),
+            });
         }
+        let current = CurrentTexture {
+            revision: recorded.revision.clone(),
+            name: recorded.name.clone(),
+            path: recorded.path.clone(),
+            art_type: None,
+        };
+        Ok((current, file))
     }
 }
 

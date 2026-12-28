@@ -26,6 +26,7 @@ import {
   changedNow,
   newAtlas,
   oneBreak,
+  oneFault,
   origin,
   plan,
   terrainCore,
@@ -49,6 +50,10 @@ const seen = async (text: string | RegExp) => {
     expect(document.body.textContent).toMatch(text);
   });
 };
+
+const back = async () => await button("Tilesets");
+const zoomed = () =>
+  screen.getByRole("status", { name: "Current zoom" }).textContent;
 
 /** The tiles on the sample ground, from the top left. */
 const ground = () =>
@@ -212,12 +217,54 @@ describe("building a terrain", () => {
   });
 });
 
+describe("leaving while the finished atlas is saved", () => {
+  afterEach(cleanup);
+
+  it("waits for a new atlas and opens again when the save fails", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const save = Promise.withResolvers<ReturnType<typeof result>>();
+    core.calls.buildTerrain.mockReturnValueOnce(save.promise);
+    const { onStop } = build(core);
+    await seen("Checking the joins and saving");
+    expect(isOff(await back())).toBeTruthy();
+    await user.click(await back());
+    expect(onStop).not.toHaveBeenCalled();
+    save.reject(new ORPCError("WRITE_FAILED"));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch("Could not save the tileset");
+    await user.click(await back());
+    expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a rebuilt atlas, but not for the list to show it", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    const save = Promise.withResolvers<ReturnType<typeof result>>();
+    core.calls.derive.mockReturnValueOnce(save.promise);
+    const { onClose } = open(core, approvedAtlas(changedNow));
+    await user.click(await button("Rebuild atlas"));
+    await seen("Checking the joins and saving");
+    await user.click(await back());
+    expect(onClose).not.toHaveBeenCalled();
+    save.resolve(result("c2"));
+    await waitFor(async () => {
+      expect(isOff(await back())).toBeFalsy();
+    });
+    await user.click(await back());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
 describe("an opened terrain", () => {
   afterEach(cleanup);
 
   it("walks the broken places on the ground", async () => {
     const user = userEvent.setup();
-    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    open(
+      terrainCore({ c1: { joins: oneBreak, faults: oneFault } }),
+      newAtlas()
+    );
     await seen("8 of 512 joins · place 1 of 3");
     await seen("27 of 64");
     await user.click(await button("Next place"));
@@ -238,7 +285,7 @@ describe("an opened terrain", () => {
   it("matches an edge and brings the old atlas back", async () => {
     const user = userEvent.setup();
     const core = terrainCore({
-      c1: { joins: oneBreak },
+      c1: { joins: oneBreak, faults: oneFault },
       c2: { matched: { tile: 29, side: "right", pixels: 212 } },
     });
     const { show, changeSetAside } = open(core, newAtlas());
@@ -261,7 +308,7 @@ describe("an opened terrain", () => {
 
   it("approves an atlas with its breaks under a name", async () => {
     const user = userEvent.setup();
-    const core = terrainCore({ c1: { joins: oneBreak } });
+    const core = terrainCore({ c1: { joins: oneBreak, faults: oneFault } });
     open(core, newAtlas());
     await user.click(await button("Approve with 1 break"));
     const dialog = await screen.findByRole("dialog");
@@ -295,7 +342,10 @@ describe("an opened terrain", () => {
 
   it("shows every join and finds the selected one on a ground", async () => {
     const user = userEvent.setup();
-    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    open(
+      terrainCore({ c1: { joins: oneBreak, faults: oneFault } }),
+      newAtlas()
+    );
     await user.click(await button("All joins"));
     await seen("broken join 1 of 8");
     await seen("248 of 256");
@@ -341,7 +391,10 @@ describe("an opened terrain", () => {
 
   it("takes a number for the ground and goes back to the first", async () => {
     const user = userEvent.setup();
-    open(terrainCore({ c1: { joins: oneBreak } }), newAtlas());
+    open(
+      terrainCore({ c1: { joins: oneBreak, faults: oneFault } }),
+      newAtlas()
+    );
     const seed = await screen.findByRole("textbox", { name: "Seed" });
     const first = ground();
     expect(isOff(await button("Reset"))).toBeTruthy();
@@ -362,7 +415,7 @@ describe("an opened terrain", () => {
 
   it("prepares again only after a texture changed", async () => {
     const user = userEvent.setup();
-    const core = terrainCore({ c1: { joins: oneBreak } });
+    const core = terrainCore({ c1: { joins: oneBreak, faults: oneFault } });
     const { show } = open(core, newAtlas());
     expect(isOff(await button("Prepare again"))).toBeTruthy();
     show(newAtlas("c1", { terrain: origin(changedNow) }));
@@ -385,7 +438,7 @@ describe("an opened terrain", () => {
 
   it("opens the atlas in the Editor", async () => {
     const user = userEvent.setup();
-    const core = terrainCore({ c1: { joins: oneBreak } });
+    const core = terrainCore({ c1: { joins: oneBreak, faults: oneFault } });
     const saved = result("c1");
     core.calls.record.mockResolvedValue({
       steps: [
@@ -466,6 +519,13 @@ const groundOf = (name: string) =>
     .map(({ title }) => title)
     .join(" ");
 
+const torn = (head: string) =>
+  approvedAtlas({
+    state: "unusable",
+    reason: "seams",
+    sha256: head.repeat(64),
+  });
+
 describe("a terrain whose texture changed", () => {
   afterEach(cleanup);
   const stale = approvedAtlas(changedNow);
@@ -515,6 +575,40 @@ describe("a terrain whose texture changed", () => {
     expect(document.body.textContent).not.toMatch("not in the atlas yet");
   });
 
+  it("reads an unusable file again when it is another one", async () => {
+    const core = terrainCore();
+    const reads = () =>
+      core.calls.terrainSource.mock.calls.filter(
+        ([{ version }]) => version === "now"
+      ).length;
+    const { show } = open(core, torn("1"));
+    await waitFor(() => {
+      expect(reads()).toBe(1);
+    });
+    show(torn("2"));
+    await waitFor(() => {
+      expect(reads()).toBe(2);
+    });
+  });
+
+  it("keeps the ground and the zoom from the old atlas to the new one", async () => {
+    const user = userEvent.setup();
+    const { show } = open(terrainCore(), stale);
+    await user.click(await button("Zoom in"));
+    await user.click(await button("Tile 13"));
+    show(rebuilt);
+    await seen("Rebuilt. Look before you approve");
+    expect(zoomed()).toBe("2×");
+    const seed = screen.getByRole("textbox", { name: "Seed" });
+    await user.clear(seed);
+    await user.type(seed, "57{Enter}");
+    const ground57 = groundOf("After");
+    show(stale);
+    await expect(button("Rebuild atlas")).resolves.toBeTruthy();
+    expect(groundOf("In atlas")).toBe(ground57);
+    expect(zoomed()).toBe("2×");
+  });
+
   it("draws the new tiles and saves them in one step", async () => {
     const user = userEvent.setup();
     const core = terrainCore();
@@ -533,9 +627,10 @@ describe("a terrain whose texture changed", () => {
       },
       lower: { revision: plan.lower.revision, sha256: plan.lower.sha256 },
     };
-    expect(core.calls.drawTerrain.mock.calls[0]?.[0].sources).toStrictEqual(
-      sources
-    );
+    expect(core.calls.drawTerrain.mock.calls[0]?.[0]).toMatchObject({
+      resultId: uuid("c9"),
+      sources,
+    });
     expect(core.calls.derive.mock.calls[0]?.[0]).toMatchObject({
       input: { resultId: uuid("c9"), step: { type: "rebuild", sources } },
     });
@@ -662,7 +757,7 @@ describe("a terrain whose texture changed", () => {
   });
 
   it("opens the usual review when a rebuilt atlas has a break", async () => {
-    open(terrainCore({ c2: { joins: oneBreak } }), rebuilt);
+    open(terrainCore({ c2: { joins: oneBreak, faults: oneFault } }), rebuilt);
     await expect(button("Approve with 1 break")).resolves.toBeTruthy();
     await expect(button("Match this edge")).resolves.toBeTruthy();
   });

@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useSelector } from "@tanstack/react-store";
+import { useMemo } from "react";
 
 import type { SeenTerrain } from "../tileset-data";
 import type { TileLayout } from "../tileset-models";
 import type { GroundMark } from "./terrain-ground";
 import {
   brokenEdges,
+  brokenJoins,
   brokenSpots,
   closeUpJoin,
   groundWith,
@@ -18,25 +20,8 @@ import type {
   Spot,
   TerrainJoin,
 } from "./terrain-joins";
-import { terrainGround, firstSeed, groundSize } from "./terrain-layout";
-import type { GroundShape } from "./terrain-layout";
-
-export type ReviewView = GroundShape | "joins";
-
-interface Looking {
-  view: ReviewView;
-  shape: GroundShape;
-  seed: number;
-  /** The tile the user picked, in the result it was picked in. `null` after
-   * the user let go of it. */
-  picked?: { resultId: string; tile: number | null };
-  spot?: Spot;
-  join?: Pick<TerrainJoin, "direction" | "first" | "second">;
-}
-
-/** `undefined` without a choice of the user in this result. */
-const pickedTile = ({ picked }: Looking, resultId: string) =>
-  picked?.resultId === resultId ? picked.tile : undefined;
+import { groundSize, terrainGround } from "./terrain-layout";
+import type { TerrainStore } from "./terrain-state";
 
 /** `pinned` is marked in the dock: the user's tile, or one that breaks. A
  * matched tile is only marked on the ground. */
@@ -65,16 +50,16 @@ function shownSpots(
 
 /** The tile and the place that are marked on the ground. */
 function groundFocus(
-  looking: Looking,
-  { resultId, detail: { matched } }: SeenTerrain,
+  picked: number | null | undefined,
+  /** Kept while the ground changes, so a repaired tile stays in view. */
+  kept: Spot | undefined,
+  { detail: { matched } }: SeenTerrain,
   layout: TileLayout,
   edges: readonly BrokenEdge[],
   broken: readonly BrokenSpot[]
 ) {
-  // Kept while the ground changes, so a repaired tile stays in view.
-  const kept = looking.spot;
   const { pinned, tile } = markedTile(
-    pickedTile(looking, resultId),
+    picked,
     (broken.find((item) => isSpot(item, kept)) ?? broken.at(0))?.edge ??
       edges.at(0),
     matched
@@ -112,63 +97,53 @@ function groundFocus(
 
 /** What the user looks at: a ground and a tile on it, or one join. Without a
  * choice of the user it is the first thing that needs a look. */
-export function useTerrainReview(seen: SeenTerrain) {
+export function useTerrainReview(store: TerrainStore, seen: SeenTerrain) {
   const { resultId, detail } = seen;
-  const [looking, setLooking] = useState<Looking>({
-    view: "path",
-    shape: "path",
-    seed: firstSeed,
-  });
-  const { view, shape, seed } = looking;
-  const edges = useMemo(() => brokenEdges(detail.joins), [detail.joins]);
+  const shape = useSelector(store, (state) => state.shape);
+  const seed = useSelector(store, (state) => state.seed);
+  const spot = useSelector(store, (state) => state.spot);
+  const selected = useSelector(store, (state) => state.join);
+  const picked = useSelector(store, (state) =>
+    state.picked?.resultId === resultId ? state.picked.tile : undefined
+  );
+  const { setSeed, pickJoin, showSpot } = store.actions;
+  const edges = useMemo(() => brokenEdges(detail), [detail]);
   const layout = useMemo(
     () => terrainGround(shape, seed, groundSize.columns, groundSize.rows),
     [shape, seed]
   );
   const broken = useMemo(() => brokenSpots(layout, edges), [layout, edges]);
-  const brokenJoins = edges.flatMap(({ joins }) => joins);
-  const ground = groundFocus(looking, seen, layout, edges, broken);
+  const everyBroken = useMemo(() => brokenJoins(edges), [edges]);
+  const ground = groundFocus(picked, spot, seen, layout, edges, broken);
   const { pinned, spots, place, brokenPlace } = ground;
 
-  const selected = looking.join;
   const join: TerrainJoin | undefined =
     selected === undefined
-      ? brokenJoins.at(0)
+      ? everyBroken.at(0)
       : {
           ...selected,
           pixels:
-            brokenJoins.find((item) => isJoin(item, { ...selected, pixels: 0 }))
+            everyBroken.find((item) => isJoin(item, { ...selected, pixels: 0 }))
               ?.pixels ?? 0,
         };
-  const joinIndex = brokenJoins.findIndex(
+  const joinIndex = everyBroken.findIndex(
     (item) => join !== undefined && isJoin(item, join)
   );
   const joinEdge = edges.find(({ joins }) =>
     joins.some((item) => join !== undefined && isJoin(item, join))
   );
   const pick = (next: number | null, at?: Spot) => {
-    setLooking({ ...looking, picked: { resultId, tile: next }, spot: at });
+    store.actions.pick(resultId, next, at);
   };
   return {
-    view,
     shape,
     seed,
     layout,
     edges,
     broken,
     ground,
-    board: { join, joinIndex, edge: joinEdge, broken: brokenJoins },
-    show: (next: ReviewView) => {
-      setLooking({
-        ...looking,
-        view: next,
-        shape: next === "joins" ? shape : next,
-        spot: next === "joins" || next === shape ? looking.spot : undefined,
-      });
-    },
-    setSeed: (next: number) => {
-      setLooking({ ...looking, seed: next, spot: undefined });
-    },
+    board: { join, joinIndex, edge: joinEdge, broken: everyBroken },
+    setSeed,
     pick,
     /** The next place of the same tile. After its last place the tile is let
      * go, so one press more shows the ground without marks. */
@@ -189,31 +164,22 @@ export function useTerrainReview(seen: SeenTerrain) {
         pick(to.edge.tile, to);
       }
     },
-    pickJoin: (next: TerrainJoin) => {
-      setLooking({ ...looking, join: next });
-    },
+    pickJoin,
     walkJoins: (by: 1 | -1) => {
-      const count = brokenJoins.length;
-      const to =
-        brokenJoins[joinIndex === -1 ? 0 : (joinIndex + by + count) % count];
-      setLooking({ ...looking, join: to });
+      const count = everyBroken.length;
+      pickJoin(
+        everyBroken[joinIndex === -1 ? 0 : (joinIndex + by + count) % count]
+      );
     },
     /** The nearest sample ground that holds the selected pair. */
     showOnGround: () => {
       if (join === undefined) {
         return;
       }
-      const next = joinEdge?.tile ?? join.first;
-      const found = groundWith(join, { shape, seed }, next);
+      const tile = joinEdge?.tile ?? join.first;
+      const found = groundWith(join, { shape, seed }, tile);
       if (found !== undefined) {
-        setLooking({
-          ...looking,
-          view: found.shape,
-          shape: found.shape,
-          seed: found.seed,
-          picked: { resultId, tile: next },
-          spot: found.spot,
-        });
+        showSpot(resultId, tile, found);
       }
     },
   };

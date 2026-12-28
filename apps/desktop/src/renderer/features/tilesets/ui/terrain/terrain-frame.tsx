@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { StageSegments, TilesetsButton } from "../components/controls";
@@ -178,6 +178,7 @@ export function TerrainFrame<V extends string>({
   dock,
   side,
   onClose,
+  stay,
   onEscape,
   children,
 }: {
@@ -197,11 +198,14 @@ export function TerrainFrame<V extends string>({
   dock?: ReactNode;
   side?: ReactNode;
   onClose: () => void;
+  /** Why the user can't leave right now. */
+  stay?: string;
   onEscape?: () => void;
   /** Fills the stage. */
   children: ReactNode;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
+  const stayId = useId();
   return (
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape works wherever the focus is inside the screen.
     <section
@@ -216,12 +220,24 @@ export function TerrainFrame<V extends string>({
       <div className="tilesets-opened terrain-screen" data-art={art}>
         <header className="terrain-identity">
           <div>
-            <button type="button" className="terrain-back" onClick={onClose}>
+            <button
+              type="button"
+              className="terrain-back"
+              aria-disabled={stay !== undefined}
+              aria-describedby={stay === undefined ? undefined : stayId}
+              title={stay}
+              onClick={stay === undefined ? onClose : undefined}
+            >
               <svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true">
                 <path d="M6.5 1L1.5 6l5 5" />
               </svg>
               Tilesets
             </button>
+            {stay !== undefined && (
+              <span id={stayId} hidden>
+                {stay}
+              </span>
+            )}
             <div>
               <h2 title={title}>{title}</h2>
               <p>{note}</p>

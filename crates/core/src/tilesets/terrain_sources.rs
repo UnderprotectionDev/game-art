@@ -74,6 +74,9 @@ pub enum SourceNow {
     },
     Unusable {
         reason: SourceProblem,
+        /// Of the file, when there is one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sha256: Option<String>,
     },
 }
 

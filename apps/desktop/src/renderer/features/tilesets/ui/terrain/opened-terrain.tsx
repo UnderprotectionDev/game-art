@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import type { TerrainOrigin } from "@gameartcraft/contracts";
 import {
   keepPreviousData,
@@ -5,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
+import { useSelector } from "@tanstack/react-store";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -37,7 +39,7 @@ import {
   TerrainDock,
   TerrainGround,
 } from "./terrain-ground";
-import { groundSize } from "./terrain-layout";
+import { countBroken } from "./terrain-joins";
 import { isOutOfDate, sourcesNow, textureFile } from "./terrain-models";
 import type { TerrainEntry } from "./terrain-models";
 import {
@@ -48,11 +50,12 @@ import {
   TerrainSection,
 } from "./terrain-parts";
 import type { TerrainFact } from "./terrain-parts";
-import { usualScale } from "./terrain-zoom";
+import { useTerrainStore } from "./terrain-state";
+import type { TerrainStore } from "./terrain-state";
+import { useGroundZoom } from "./terrain-zoom";
 import { useSourcePictures } from "./use-source-pictures";
 import { groundMarks, useTerrainReview } from "./use-terrain-review";
 import type { TerrainReview } from "./use-terrain-review";
-import { tileTotal } from "./use-tile-run";
 
 export interface OpenedTerrainProps {
   orpc: TilesetsWorkspaceProps["orpc"];
@@ -196,16 +199,17 @@ const placeText = (place: number, count: number) =>
 function reviewStatus(
   shown: Shown | Approved,
   { joins }: SeenTerrain["detail"],
-  review: TerrainReview
+  review: TerrainReview,
+  showsJoins: boolean
 ): TerrainStatus {
-  const { edges, broken, ground, board, view } = review;
+  const { edges, broken, ground, board } = review;
   const tiles = new Set(edges.map(({ tile }) => tile)).size;
   if (tiles > 0) {
     const title =
       tiles === 1
         ? "1 tile doesn't meet its neighbor"
         : `${tiles} tiles don't meet their neighbors`;
-    if (view === "joins") {
+    if (showsJoins) {
       return {
         tone: "danger",
         title,
@@ -221,7 +225,7 @@ function reviewStatus(
     if (ground.brokenPlace !== -1) {
       at = placeText(ground.brokenPlace, broken.length);
     } else if (broken.length > 0) {
-      at = `${broken.length} on this ground`;
+      at = `${countBroken(broken)} on this ground`;
     }
     return {
       tone: "danger",
@@ -238,7 +242,7 @@ function reviewStatus(
   }
   const title = "Every join matches. Take a look";
   const tone = "review";
-  if (ground.tile !== undefined && view !== "joins") {
+  if (ground.tile !== undefined && !showsJoins) {
     const place = placeText(ground.place, ground.spots.length);
     return {
       tone,
@@ -267,7 +271,7 @@ function groundLabel({ shape, broken, ground }: TerrainReview) {
         text:
           ground.edge === undefined
             ? `Sample layout · tile ${tile} is in ${counted(spots.length, "place")}`
-            : `Sample layout · ${counted(broken.length, "broken join")} on this ground`,
+            : `Sample layout · ${counted(countBroken(broken), "broken join")} on this ground`,
       };
 }
 
@@ -476,7 +480,7 @@ function ReviewSide({
                 facts={[
                   {
                     label: "Tiles in the set",
-                    value: `${tileTotal} of ${tileTotal}`,
+                    value: `${TERRAIN_TILES} of ${TERRAIN_TILES}`,
                     tone: "success",
                   },
                   {
@@ -547,7 +551,7 @@ const boardSize = (cell: number) => ({
 const resultNote = ({ approved }: Shown | Approved) =>
   approved
     ? "Approved atlas, up to date"
-    : `${tileTotal} tiles, not approved yet`;
+    : `${TERRAIN_TILES} tiles, not approved yet`;
 
 function HeaderAction({
   shown,
@@ -587,12 +591,84 @@ function HeaderAction({
   );
 }
 
+interface ReviewProps {
+  seen: SeenTerrain;
+  review: TerrainReview;
+  showsJoins: boolean;
+}
+
+function ReviewDock({
+  seen: { atlas },
+  review: { edges, ground, board, pickInDock, pickJoin },
+  showsJoins,
+}: ReviewProps) {
+  const [onlyBroken, setOnlyBroken] = useState(false);
+  const pickInJoins = (tile: number) => {
+    const join = board.broken.find(
+      ({ first, second }) => first === tile || second === tile
+    );
+    if (join !== undefined) {
+      pickJoin(join);
+    }
+  };
+  return (
+    <div className="terrain-dock">
+      <TerrainDock
+        atlas={atlas}
+        edges={edges}
+        tile={
+          showsJoins ? (board.edge?.tile ?? board.join?.first) : ground.pinned
+        }
+        note={`${TERRAIN_TILES} tiles`}
+        onlyBroken={onlyBroken && edges.length > 0}
+        onSelect={showsJoins ? pickInJoins : pickInDock}
+      />
+      {edges.length > 0 && (
+        <OnlyBroken value={onlyBroken} onChange={setOnlyBroken} />
+      )}
+    </div>
+  );
+}
+
+function ReviewStage({
+  seen: { atlas, detail },
+  review,
+  cell,
+  showsJoins,
+}: ReviewProps & { cell: number }) {
+  const { shape, layout, edges, ground, board, pick, pickJoin } = review;
+  return showsJoins ? (
+    <JoinBoard
+      atlas={atlas}
+      joins={detail.joins}
+      edges={edges}
+      broken={board.broken}
+      cell={cell}
+      selected={board.join}
+      onSelect={pickJoin}
+    />
+  ) : (
+    <TerrainGround
+      key={shape}
+      atlas={atlas}
+      layout={layout}
+      cell={cell}
+      marks={groundMarks(review)}
+      spot={ground.spot}
+      label={groundLabel(review)}
+      onSelect={pick}
+    />
+  );
+}
+
 function ReadTerrain({
+  store,
   shown,
   seen,
   busy,
   ...props
 }: OpenedTerrainProps & {
+  store: TerrainStore;
   shown: Shown | Approved;
   seen: SeenTerrain;
   /** A newer result is still being read. */
@@ -603,17 +679,16 @@ function ReadTerrain({
   const tileSize = atlas.tile.width;
   const steps = useTilesetSteps(orpc, projectId);
   const actions = useActions(props, steps, shown, seen, busy);
-  const review = useTerrainReview(seen);
+  const review = useTerrainReview(store, seen);
   const pictures = useSourcePictures({
     ...props,
     resultId: shown.resultId,
   });
   const { data: project } = useQuery(orpc.projects.current.queryOptions());
-  const [scale, setScale] = useState(usualScale(tileSize));
-  const [onlyBroken, setOnlyBroken] = useState(false);
+  const { cell, zoom } = useGroundZoom(store, tileSize);
+  const showsJoins = useSelector(store, (state) => state.showsJoins);
   const [naming, setNaming] = useState(false);
-  const { view, edges, ground, board } = review;
-  const cell = tileSize * scale;
+  const { shape, edges, board } = review;
   const { upper, lower } = shown.terrain;
   const state = atlasState(shown, new Set(edges.map(({ tile }) => tile)).size);
 
@@ -639,14 +714,6 @@ function ReadTerrain({
   };
   const approving = steps.pending?.action === "approve";
   const error = naming ? undefined : actions.error;
-  const pickInJoins = (tile: number) => {
-    const join = board.broken.find(
-      ({ first, second }) => first === tile || second === tile
-    );
-    if (join !== undefined) {
-      review.pickJoin(join);
-    }
-  };
   return (
     <>
       <TerrainFrame
@@ -665,7 +732,7 @@ function ReadTerrain({
               note: textureFile(lower.name),
               picture: pictures.lower,
             }}
-            result={`Atlas · ${tileTotal} tiles`}
+            result={`Atlas · ${TERRAIN_TILES} tiles`}
             note={shown.approved ? "approved" : "not approved"}
           />
         }
@@ -679,44 +746,21 @@ function ReadTerrain({
             onApprove={askApproval}
           />
         }
-        views={{ options: views, value: view, onChange: review.show }}
-        status={reviewStatus(shown, detail, review)}
-        zoom={{
-          tileSize,
-          scale,
-          onScale: setScale,
-          sizeAt: (next) =>
-            view === "joins"
-              ? boardSize(next)
-              : {
-                  width: groundSize.columns * next,
-                  height: groundSize.rows * next,
-                },
+        views={{
+          options: views,
+          value: showsJoins ? "joins" : shape,
+          onChange: store.actions.show,
         }}
+        status={reviewStatus(shown, detail, review, showsJoins)}
+        zoom={showsJoins ? { ...zoom, sizeAt: boardSize } : zoom}
         onClose={onClose}
         onEscape={() => {
-          if (view !== "joins") {
+          if (!showsJoins) {
             review.pick(null);
           }
         }}
         dock={
-          <div className="terrain-dock">
-            <TerrainDock
-              atlas={atlas}
-              edges={edges}
-              tile={
-                view === "joins"
-                  ? (board.edge?.tile ?? board.join?.first)
-                  : ground.pinned
-              }
-              note={`${tileTotal} tiles`}
-              onlyBroken={onlyBroken && edges.length > 0}
-              onSelect={view === "joins" ? pickInJoins : review.pickInDock}
-            />
-            {edges.length > 0 && (
-              <OnlyBroken value={onlyBroken} onChange={setOnlyBroken} />
-            )}
-          </div>
+          <ReviewDock seen={seen} review={review} showsJoins={showsJoins} />
         }
         side={
           <>
@@ -725,7 +769,7 @@ function ReadTerrain({
                 {error}
               </p>
             )}
-            {view === "joins" ? (
+            {showsJoins ? (
               <JoinPanels
                 names={{ upper: upper.name, lower: lower.name }}
                 seen={seen}
@@ -753,38 +797,19 @@ function ReadTerrain({
           </>
         }
       >
-        {view === "joins" ? (
-          <JoinBoard
-            atlas={atlas}
-            joins={detail.joins}
-            edges={edges}
-            cell={cell}
-            selected={board.join}
-            onSelect={(join) => {
-              review.pickJoin(join);
-            }}
-          />
-        ) : (
-          <TerrainGround
-            key={view}
-            atlas={atlas}
-            layout={review.layout}
-            cell={cell}
-            marks={groundMarks(review)}
-            spot={ground.spot}
-            label={groundLabel(review)}
-            onSelect={(tile, spot) => {
-              review.pick(tile, spot);
-            }}
-          />
-        )}
+        <ReviewStage
+          seen={seen}
+          review={review}
+          cell={cell}
+          showsJoins={showsJoins}
+        />
       </TerrainFrame>
       <ApproveTileset
         request={
           naming
             ? {
                 name: entry.name,
-                summary: `Saves all ${tileTotal} tiles as one atlas${
+                summary: `Saves all ${TERRAIN_TILES} tiles as one atlas${
                   board.broken.length === 0
                     ? ""
                     : `, as it is: ${breaksText(board.broken.length, "join")}`
@@ -862,7 +887,7 @@ function UnreadTerrain({
       note={
         entry.head === undefined
           ? "Approved atlas"
-          : "32 tiles, not approved yet"
+          : `${TERRAIN_TILES} tiles, not approved yet`
       }
       art={entry.artType}
       lineage={null}
@@ -904,7 +929,11 @@ function UnreadTerrain({
 
 /** The screen for an approved atlas that is out of date, being rebuilt or
  * rebuilt. Nothing for every other terrain. */
-function useReplacement(props: OpenedTerrainProps, read: Read) {
+function useReplacement(
+  props: OpenedTerrainProps,
+  store: TerrainStore,
+  read: Read
+) {
   const { orpc, projectId, entry, active } = props;
   const { head, revision } = entry;
   const stale =
@@ -928,6 +957,7 @@ function useReplacement(props: OpenedTerrainProps, read: Read) {
     return (
       <RebuildingTerrain
         {...props}
+        store={store}
         seen={approved.data}
         rebuild={started}
         onStop={handleStop}
@@ -942,6 +972,7 @@ function useReplacement(props: OpenedTerrainProps, read: Read) {
       <StaleTerrain
         key={stopped === undefined ? "stale" : "stopped"}
         {...props}
+        store={store}
         revision={revision}
         seen={approved.data}
         stopped={stopped}
@@ -953,6 +984,7 @@ function useReplacement(props: OpenedTerrainProps, read: Read) {
   return isRebuilt && read.data !== undefined && breaksNowhere(read.data) ? (
     <RebuiltTerrain
       {...props}
+      store={store}
       head={head}
       revision={revision}
       seen={read.data}
@@ -972,7 +1004,8 @@ export function OpenedTerrain(props: OpenedTerrainProps) {
     enabled: active && shown !== undefined,
     placeholderData: keepPreviousData,
   });
-  const replacement = useReplacement(props, read);
+  const store = useTerrainStore();
+  const replacement = useReplacement(props, store, read);
   if (replacement !== undefined) {
     return replacement;
   }
@@ -981,6 +1014,7 @@ export function OpenedTerrain(props: OpenedTerrainProps) {
   ) : (
     <ReadTerrain
       {...props}
+      store={store}
       shown={shown}
       seen={read.data}
       busy={read.isPlaceholderData}

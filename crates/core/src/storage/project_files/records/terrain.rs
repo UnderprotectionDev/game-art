@@ -4,7 +4,8 @@ use super::{
     GenerationRecord, MAX_PNG_BYTES, Publication, PublishError, RecordKind, RecordLookup,
     RecordMedia, ResultSource, all_record_entries, approved_revision, checked_project_file,
     is_unsafe_path, named_entry, png_hash, project_file, publish, read_bounded,
-    read_entry_metadata, record_entry, record_error, tilesets, valid_png_hash,
+    read_entry_metadata, record_entry, record_error, recovery::LostRevision, tilesets,
+    valid_png_hash,
 };
 use crate::{
     ActionId,
@@ -220,6 +221,7 @@ pub(crate) struct CurrentTexture {
 pub(crate) struct SourceTextures<'a> {
     folder: &'a Path,
     records: RecordLookup<'a>,
+    lost: Vec<LostRevision>,
 }
 
 impl<'a> SourceTextures<'a> {
@@ -227,22 +229,35 @@ impl<'a> SourceTextures<'a> {
         folder: &'a Path,
         cancellation: &CancellationToken,
     ) -> Result<Self, ProjectError> {
-        let records = all_record_entries(folder, Some(cancellation))?
-            .into_iter()
-            .filter_map(|(path, kind)| {
-                let record = read_entry_metadata(folder, &path, kind).ok()?;
-                Some((path, Rc::new(record)))
-            });
-        let records = RecordLookup::from_records(folder, records.collect::<Vec<_>>());
-        Ok(Self { folder, records })
+        let mut records = Vec::new();
+        let mut lost = Vec::new();
+        for (path, kind) in all_record_entries(folder, Some(cancellation))? {
+            match read_entry_metadata(folder, &path, kind) {
+                Ok(record) => records.push((path, Rc::new(record))),
+                Err(_) => lost.extend(LostRevision::read(&path)),
+            }
+        }
+        Ok(Self {
+            folder,
+            records: RecordLookup::from_records(folder, records),
+            lost,
+        })
     }
 
-    /// `None` when the Asset has no single newest Revision.
+    /// `None` when the Asset has no single newest Revision, or when a lost one
+    /// could be it.
     pub(crate) fn current(
         &self,
         asset_id: Uuid,
         cancellation: &CancellationToken,
     ) -> Result<Option<CurrentTexture>, ProjectError> {
+        if self
+            .lost
+            .iter()
+            .any(|lost| [LostRevision::Of(asset_id), LostRevision::Unknown].contains(lost))
+        {
+            return Ok(None);
+        }
         let index = self.records.index(Some(cancellation))?;
         let revisions: Vec<_> = index
             .by_id

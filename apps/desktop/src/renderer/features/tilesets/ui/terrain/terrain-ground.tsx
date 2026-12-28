@@ -12,6 +12,7 @@ import { layoutSize, placesOf } from "../tile-layout";
 import type { TileAtlas, TileLayout } from "../tileset-models";
 import { isSpot } from "./terrain-joins";
 import type { BrokenEdge, Side, Spot, TerrainJoin } from "./terrain-joins";
+import { everyTile } from "./terrain-layout";
 
 /** The ground starts inside its first tile, as it goes on past the stage. */
 const cutOff = 50 / 64;
@@ -106,7 +107,6 @@ export function GroundStage({
   cell: number;
   spot?: Spot;
   label?: StageLabelText;
-  /** What a screen reader calls the ground. */
   name?: string;
   /** The column at the left edge at first. */
   start?: number;
@@ -162,7 +162,6 @@ export function TerrainGround({
   marks: readonly GroundMark[];
   spot?: Spot;
   label?: StageLabelText;
-  /** What a screen reader calls the ground. */
   name?: string;
   /** The column at the left edge at first. */
   start?: number;
@@ -207,7 +206,6 @@ export function TerrainGround({
   );
 }
 
-const everyTile = Array.from({ length: 32 }, (_, index) => index + 1);
 const dockTile = 32;
 
 /** Every tile of the atlas; the second row holds the second centres. */

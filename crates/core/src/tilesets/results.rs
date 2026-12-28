@@ -3,7 +3,7 @@
 //! approval saves it.
 
 use super::{
-    Extras, FilledTile, PlatformCheck, PlatformSet, RecordedSource, TerrainJoinCheck, TerrainSide,
+    Extras, FilledTile, PlatformCheck, PlatformSet, TerrainFault, TerrainJoinCheck, TerrainSide,
     TerrainSources, TerrainTile, TextureRepeat, TilesetContent, TilesetError, TilesetStep,
     atlas::{PlatformTiles, seams},
     check_tile_size,
@@ -12,6 +12,7 @@ use super::{
     prepare_texture,
     request::set_size,
     terrain::{SharedEdges, TERRAIN_COLUMNS, TerrainArt, arrange, take_apart},
+    terrain_project::RebuiltAtlas,
     texture::art_needed,
 };
 use crate::{
@@ -173,6 +174,7 @@ pub enum TilesetDetail {
     Terrain {
         atlas: AtlasGrid,
         joins: TerrainJoinCheck,
+        faults: Vec<TerrainFault>,
         matched: Option<MatchedEdge>,
     },
 }
@@ -432,7 +434,7 @@ impl ProjectTilesets {
                 tracing::info!(%project_id, %input_result_id, result_id = %saved.result_id, "Tileset result saved");
             }
             Err(error) => {
-                tracing::warn!(%project_id, %input_result_id, ?error, "Tileset step failed");
+                tracing::warn!(%project_id, %input_result_id, action_id = %action_id.get(), ?error, "Tileset step failed");
             }
         }
         result
@@ -564,16 +566,16 @@ impl ProjectTilesets {
         opened: &mut OpenedTileset,
         sources: &TerrainSources,
     ) -> Result<(RecordedStep, [Vec<u8>; 2]), TilesetWorkError> {
-        let asset = |source: &RecordedSource| source.revision.asset_id;
-        let made_from = opened
-            .stored
-            .terrain
-            .as_ref()
-            .map(|terrain| terrain.sources.both().map(asset));
-        if made_from != Some([&sources.upper, &sources.lower].map(|seen| seen.revision.asset_id)) {
-            return Err(TilesetWorkError::StepNotAllowed);
-        }
-        let loaded = self.load_sources(sources)?;
+        let stored = &opened.stored;
+        let atlas = RebuiltAtlas {
+            sources: &stored
+                .terrain
+                .as_ref()
+                .ok_or(TilesetWorkError::StepNotAllowed)?
+                .sources,
+            art_type: stored.origin.art_type,
+        };
+        let loaded = self.load_sources(sources, Some(&atlas))?;
         if loaded.art_type != opened.stored.origin.art_type {
             return Err(TilesetWorkError::SourcesDontFit);
         }
@@ -848,9 +850,11 @@ impl ProjectTilesets {
             }
             (Tiles::Terrain { tiles, art }, _) => {
                 let (columns, rows) = opened.layout.grid();
+                let edges = SharedEdges::find(tiles, art);
                 TilesetDetail::Terrain {
                     atlas: AtlasGrid { columns, rows },
-                    joins: SharedEdges::find(tiles, art).check(tiles),
+                    joins: edges.check(tiles),
+                    faults: edges.faults(tiles),
                     matched: match opened.stored.step {
                         Some(RecordedStep::MatchEdge { tile, side, pixels }) => {
                             Some(MatchedEdge { tile, side, pixels })

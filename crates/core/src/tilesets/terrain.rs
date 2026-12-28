@@ -340,6 +340,14 @@ pub struct TerrainBreak {
     pub pixels: u32,
 }
 
+/// One side of one tile that is not the line its neighbours share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerrainFault {
+    pub tile: TerrainTile,
+    pub side: TerrainSide,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerrainJoins {
@@ -452,16 +460,24 @@ impl SharedEdges {
         }
     }
 
-    /// Tiles with at least one side that is not the shared line.
-    pub(super) fn fault_tiles(&self, tiles: &[RgbaImage]) -> usize {
+    /// The sides behind the breaks of [`Self::check`], by tile number.
+    pub(super) fn faults(&self, tiles: &[RgbaImage]) -> Vec<TerrainFault> {
         TerrainTile::all()
             .zip(tiles)
-            .filter(|(tile, image)| {
+            .flat_map(|(tile, image)| {
                 TerrainSide::ALL
-                    .iter()
-                    .any(|&side| self.wrong(*tile, image, side).contains(&true))
+                    .into_iter()
+                    .filter(move |&side| self.wrong(tile, image, side).contains(&true))
+                    .map(move |side| TerrainFault { tile, side })
             })
-            .count()
+            .collect()
+    }
+
+    /// Tiles with at least one side that is not the shared line.
+    pub(super) fn fault_tiles(&self, tiles: &[RgbaImage]) -> usize {
+        let mut tiles: Vec<_> = self.faults(tiles).iter().map(|fault| fault.tile).collect();
+        tiles.dedup();
+        tiles.len()
     }
 
     /// `image` with the shared line on `side`, joined to its own art where the

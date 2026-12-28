@@ -2,6 +2,7 @@ import type { TerrainDetail } from "../tileset-data";
 import type { TileLayout } from "../tileset-models";
 import {
   corner,
+  everyTile,
   firstSeed,
   groundSize,
   secondForm,
@@ -39,8 +40,6 @@ export interface BrokenSpot extends Spot {
   join: TerrainJoin;
 }
 
-const tileCount = 32;
-const everyTile = Array.from({ length: tileCount }, (_, index) => index + 1);
 /** A tile without its second centre: 0 to 15. */
 const shapeOf = (tile: number) => (tile - 1) % secondForm;
 const covers = (tile: number, bit: number) =>
@@ -61,6 +60,9 @@ const isPair = (
 export const isJoin = (a: TerrainJoin, b: TerrainJoin) =>
   a.direction === b.direction && isPair(a, b);
 
+export const joinKey = ({ direction, first, second }: TerrainJoin) =>
+  `${direction}-${first}-${second}`;
+
 /** Every pair that may meet in one direction, broken or not. */
 export function allJoins(
   joins: TerrainDetail["joins"],
@@ -80,16 +82,16 @@ export function allJoins(
   );
 }
 
-const edgesOf = ({ direction, first, second }: TerrainJoin) =>
-  direction === "sideBySide"
-    ? ([
-        { tile: first, side: "right" },
-        { tile: second, side: "left" },
-      ] as const)
-    : ([
-        { tile: first, side: "bottom" },
-        { tile: second, side: "top" },
-      ] as const);
+/** The joins a side takes part in, and its place in them. */
+const roles = {
+  right: { direction: "sideBySide", place: "first" },
+  left: { direction: "sideBySide", place: "second" },
+  bottom: { direction: "stacked", place: "first" },
+  top: { direction: "stacked", place: "second" },
+} as const satisfies Record<
+  Side,
+  { direction: Direction; place: "first" | "second" }
+>;
 
 const byNeighbour = (tile: number) => (a: TerrainJoin, b: TerrainJoin) => {
   const other = ({ first, second }: TerrainJoin) =>
@@ -97,38 +99,28 @@ const byNeighbour = (tile: number) => (a: TerrainJoin, b: TerrainJoin) => {
   return shapeOf(other(a)) - shapeOf(other(b)) || other(a) - other(b);
 };
 
-/** The fewest tile sides that explain every broken join: one bad side breaks
- * the join with each of its neighbours. */
-export function brokenEdges(joins: TerrainDetail["joins"]): BrokenEdge[] {
-  let left: TerrainJoin[] = (["sideBySide", "stacked"] as const).flatMap(
-    (direction) =>
-      joins[direction].breaks.map((item) => ({ ...item, direction }))
-  );
-  const found: BrokenEdge[] = [];
-  while (left.length > 0) {
-    const groups = new Map<string, BrokenEdge & { joins: TerrainJoin[] }>();
-    for (const join of left) {
-      for (const { tile, side } of edgesOf(join)) {
-        const key = `${tile}-${side}`;
-        const group = groups.get(key) ?? { tile, side, joins: [] };
-        group.joins.push(join);
-        groups.set(key, group);
-      }
-    }
-    let [most] = groups.values();
-    for (const group of groups.values()) {
-      if (most === undefined || group.joins.length > most.joins.length) {
-        most = group;
-      }
-    }
-    if (most === undefined) {
-      break;
-    }
-    const { joins: covered, tile } = most;
-    found.push({ ...most, joins: covered.toSorted(byNeighbour(tile)) });
-    left = left.filter((join) => !covered.includes(join));
-  }
-  return found.toSorted((a, b) => a.tile - b.tile);
+/** The tile sides the core found wrong, with the joins each one breaks. */
+export function brokenEdges({
+  faults,
+  joins,
+}: Pick<TerrainDetail, "faults" | "joins">): BrokenEdge[] {
+  return faults.map(({ tile, side }) => {
+    const { direction, place } = roles[side];
+    return {
+      tile,
+      side,
+      joins: joins[direction].breaks
+        .filter((item) => item[place] === tile)
+        .map((item) => ({ ...item, direction }))
+        .toSorted(byNeighbour(tile)),
+    };
+  });
+}
+
+/** Every broken join once, also when both of its sides are wrong. */
+export function brokenJoins(edges: readonly BrokenEdge[]): TerrainJoin[] {
+  const joins = edges.flatMap((edge) => edge.joins);
+  return [...new Map(joins.map((join) => [joinKey(join), join])).values()];
 }
 
 const steps = {
@@ -156,7 +148,6 @@ function joinAt(
 
 const leftToRight = (a: Spot, b: Spot) => a.column - b.column || a.row - b.row;
 
-/** Where a tile stands on a ground, from left to right. */
 export function spotsOf(layout: TileLayout, tile: number): Spot[] {
   return layout
     .flatMap((cells, row) =>
@@ -165,7 +156,6 @@ export function spotsOf(layout: TileLayout, tile: number): Spot[] {
     .toSorted(leftToRight);
 }
 
-/** Every broken join on a ground, from left to right. */
 export function brokenSpots(
   layout: TileLayout,
   edges: readonly BrokenEdge[]
@@ -179,6 +169,16 @@ export function brokenSpots(
       })
     )
     .toSorted(leftToRight);
+}
+
+/** How many joins of a ground are broken. Two wrong sides can meet in one. */
+export function countBroken(spots: readonly BrokenSpot[]) {
+  const places = spots.map(({ column, row, edge: { side } }) => {
+    const { direction, place } = roles[side];
+    const [x, y] = place === "first" ? [0, 0] : steps[side];
+    return `${direction}-${column + x}-${row + y}`;
+  });
+  return new Set(places).size;
 }
 
 export const isSpot = (a: Spot | undefined, b: Spot | undefined) =>
@@ -245,7 +245,6 @@ export function groundWith(
   return undefined;
 }
 
-/** Another number than the current one. */
 export function anotherSeed(current: number) {
   const next = 1 + Math.floor(Math.random() * (lastSeed - 1));
   return next >= current ? next + 1 : next;

@@ -1,9 +1,9 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
+
 import { PictureView } from "../components/tile-art";
 import type { StyleVars } from "../components/tile-art";
 import type { Picture } from "../tileset-models";
-import { tileTotal } from "./use-tile-run";
-
-const everyTile = Array.from({ length: tileTotal }, (_, index) => index + 1);
+import { everyTile } from "./terrain-layout";
 
 /** The tiles that are done, and empty places for the rest. */
 export function TileGrid({
@@ -33,9 +33,9 @@ export function TileGrid({
         role="progressbar"
         aria-label="Tiles done"
         aria-valuemin={0}
-        aria-valuemax={tileTotal}
+        aria-valuemax={TERRAIN_TILES}
         aria-valuenow={tiles.length}
-        aria-valuetext={`${tiles.length} of ${tileTotal}`}
+        aria-valuetext={`${tiles.length} of ${TERRAIN_TILES}`}
       >
         {everyTile.map((tile, index) => {
           const picture = tiles[index];

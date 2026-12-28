@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import type { TerrainPicture, TerrainSources } from "@gameartcraft/contracts";
 import {
   useInfiniteQuery,
@@ -8,8 +9,6 @@ import { useEffect, useEffectEvent } from "react";
 
 import type { Picture } from "../tileset-models";
 import type { TilesetsWorkspaceProps } from "../tilesets-workspace";
-
-export const tileTotal = 32;
 
 export const pictureOf = ({
   image,
@@ -22,12 +21,15 @@ export const pictureOf = ({
 export function useTileRun({
   orpc,
   projectId,
+  rebuiltId,
   sources,
   save: saveAtlas,
   onSaved,
 }: {
   orpc: TilesetsWorkspaceProps["orpc"];
   projectId: string;
+  /** The result that is rebuilt. Missing for a new terrain. */
+  rebuiltId?: string;
   sources: TerrainSources;
   save: () => Promise<{ resultId: string }>;
   onSaved?: (resultId: string) => void;
@@ -35,10 +37,15 @@ export function useTileRun({
   const queries = useQueryClient();
   const draw = useInfiniteQuery({
     ...orpc.tilesets.drawTerrain.infiniteOptions({
-      input: (tile: number) => ({ projectId, sources, tiles: [tile] }),
+      input: (tile: number) => ({
+        projectId,
+        ...(rebuiltId !== undefined && { resultId: rebuiltId }),
+        sources,
+        tiles: [tile],
+      }),
       initialPageParam: 1,
       getNextPageParam: (_last, pages) =>
-        pages.length < tileTotal ? pages.length + 1 : undefined,
+        pages.length < TERRAIN_TILES ? pages.length + 1 : undefined,
     }),
     retry: false,
     networkMode: "always",
@@ -63,7 +70,7 @@ export function useTileRun({
 
   const { fetchNextPage, isFetching, isError } = draw;
   const done = tiles.length;
-  const drawn = done === tileTotal;
+  const drawn = done === TERRAIN_TILES;
   const { isIdle, mutate } = save;
   const finish = () => {
     mutate(undefined, {
@@ -75,7 +82,7 @@ export function useTileRun({
   useEffect(() => {
     // A fast answer can come without a render in between, so the count of the
     // tiles starts the next one, not the end of a fetch.
-    if (done > 0 && done < tileTotal && !isFetching && !isError) {
+    if (done > 0 && done < TERRAIN_TILES && !isFetching && !isError) {
       void fetchNextPage();
     }
   }, [fetchNextPage, done, isFetching, isError]);
@@ -89,6 +96,12 @@ export function useTileRun({
   return {
     tiles,
     saving: drawn && error === null,
+    /** Why the screen can't be left. Once the atlas is saved it can, also when
+     * it does not show up. */
+    stay:
+      drawn && error === null && !save.isSuccess
+        ? "The finished atlas is being saved."
+        : undefined,
     error: isFetching ? null : error,
     retry: () => {
       if (drawn) {

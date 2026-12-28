@@ -1,5 +1,4 @@
 import type { TerrainPicture, Tileset } from "@gameartcraft/contracts";
-import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import {
@@ -30,11 +29,10 @@ import type {
   SeenTexture,
   TerrainPreview,
 } from "./new-terrain-model";
+import { everyTile } from "./terrain-layout";
 import { splitTilesets } from "./terrain-models";
 
 type Orpc = TilesetsWorkspaceProps["orpc"];
-
-const allTiles = Array.from({ length: TERRAIN_TILES }, (_, index) => index + 1);
 
 /** Stays the same object for one answer, so the ground is painted once. */
 const previewAtlas = ({
@@ -51,7 +49,8 @@ const previewAtlas = ({
   columns: 8,
 });
 
-function useLook(
+/** The inspections of the picked textures. */
+function usePickedInspections(
   { tilesets }: Orpc,
   projectId: string,
   textures: readonly ListedTexture[],
@@ -89,7 +88,7 @@ function usePreview(
           upper: terrainRef(pair?.upper ?? unpicked),
           lower: terrainRef(pair?.lower ?? unpicked),
         },
-        tiles: allTiles,
+        tiles: everyTile,
       },
       retry: false,
       networkMode: "always",
@@ -164,13 +163,13 @@ export function useNewTerrain({
   const textures = listedTextures(splitTilesets(saved.data ?? []).generated);
   const picked = pickedTextures(textures, draft);
   const { upper, lower } = picked;
-  const look = useLook(
+  const inspected = usePickedInspections(
     orpc,
     projectId,
     [upper, lower].filter((texture) => texture !== undefined),
     enabled
   );
-  const { checks, misfit } = terrainChecks(picked, look.seen);
+  const { checks, misfit } = terrainChecks(picked, inspected.seen);
   const paired = upper !== undefined && lower !== undefined;
   const drawn = usePreview(
     orpc,
@@ -184,7 +183,7 @@ export function useNewTerrain({
   if (saved.data === undefined) {
     list = saved.isError ? "failed" : "loading";
   }
-  const error = look.error ?? drawn.error;
+  const error = inspected.error ?? drawn.error;
   let preview: TerrainPreview = { state: "loading" };
   if (!paired) {
     preview = { state: "none" };
@@ -213,7 +212,10 @@ export function useNewTerrain({
     textures,
     waiting: waitingTextures(entries),
     covers,
-    pictures: { upper: look.seen[0]?.prepared, lower: look.seen[1]?.prepared },
+    pictures: {
+      upper: inspected.seen[0]?.prepared,
+      lower: inspected.seen[1]?.prepared,
+    },
     checks,
     misfit,
     blocked,
@@ -224,10 +226,11 @@ export function useNewTerrain({
     preview,
     resize: {
       pending:
-        steps.pending?.action === "resize" || look.seen.includes(undefined),
+        steps.pending?.action === "resize" ||
+        inspected.seen.includes(undefined),
       error: failedSize,
-      unread: look.error
-        ? tilesetErrorMessage(look.error, "A texture could not be read.")
+      unread: inspected.error
+        ? tilesetErrorMessage(inspected.error, "A texture could not be read.")
         : undefined,
     },
   };
@@ -238,13 +241,13 @@ export function useNewTerrain({
         // The list knows which file is there now.
         await saved.refetch();
         await Promise.all([
-          ...(look.error === undefined ? [] : [look.refetch()]),
+          ...(inspected.error === undefined ? [] : [inspected.refetch()]),
           ...(drawn.isError ? [drawn.refetch()] : []),
         ]);
       })();
     },
     onResize: (texture: ListedTexture, tileSize: number) => {
-      const seen = look.seen.find(
+      const seen = inspected.seen.find(
         (item) => item?.resultId === texture.resultId
       );
       if (seen !== undefined) {

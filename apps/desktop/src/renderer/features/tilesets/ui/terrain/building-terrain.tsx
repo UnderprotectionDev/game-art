@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -24,9 +25,10 @@ import {
   TerrainPanel,
   TerrainSection,
 } from "./terrain-parts";
-import { usualScale } from "./terrain-zoom";
+import { useTerrainStore } from "./terrain-state";
+import { useGroundZoom } from "./terrain-zoom";
 import { TileGrid } from "./tile-grid";
-import { pictureOf, tileTotal, useTileRun } from "./use-tile-run";
+import { pictureOf, useTileRun } from "./use-tile-run";
 
 export interface BuildingTerrainProps {
   orpc: TilesetsWorkspaceProps["orpc"];
@@ -38,7 +40,7 @@ export interface BuildingTerrainProps {
   onBuilt: (terrainId: string) => void;
 }
 
-const total = tileTotal;
+const total = TERRAIN_TILES;
 /** Every corner of this tile is covered, so it is the upper texture. Tile 1
  * is the lower one. */
 const upperTile = 16;
@@ -96,6 +98,10 @@ const views = [
 const gridScale = 1.625;
 const gridGap = 12;
 const columns = 8;
+const gridSizeAt = (cell: number) => {
+  const pitch = Math.round(cell * gridScale) + gridGap;
+  return { width: columns * pitch, height: (total / columns) * pitch };
+};
 
 function BuiltGround({
   shape,
@@ -175,11 +181,10 @@ export function BuildingTerrain(props: BuildingTerrainProps) {
   const { plan, onStop } = props;
   const { upper, lower } = plan;
   const { tileSize } = upper;
-  const { tiles, saving, fault, retry } = useTerrainBuild(props);
+  const { tiles, saving, stay, fault, retry } = useTerrainBuild(props);
   const upperPicture = useUpperPicture(props);
   const [view, setView] = useState<BuildView>("tiles");
-  const [scale, setScale] = useState(usualScale(tileSize));
-  const cell = tileSize * scale;
+  const { cell, zoom } = useGroundZoom(useTerrainStore(), tileSize);
   const gridCell = Math.round(cell * gridScale);
   const done = tiles.length;
   let badge = "Building";
@@ -194,11 +199,7 @@ export function BuildingTerrain(props: BuildingTerrainProps) {
   ] as const;
   const size = sizeText({ width: tileSize, height: tileSize });
   let action: ReactNode = (
-    <TilesetsButton
-      size="small"
-      disabledReason={saving ? "The finished atlas is being saved." : undefined}
-      onClick={onStop}
-    >
+    <TilesetsButton size="small" disabledReason={stay} onClick={onStop}>
       Stop
     </TilesetsButton>
   );
@@ -238,22 +239,11 @@ export function BuildingTerrain(props: BuildingTerrainProps) {
       views={{ options: views, value: view, onChange: setView }}
       status={buildStatus(done, saving, fault)}
       zoom={{
-        tileSize,
-        scale,
-        onScale: setScale,
-        sizeAt: (next) =>
-          view === "tiles"
-            ? {
-                width: columns * (Math.round(next * gridScale) + gridGap),
-                height:
-                  (total / columns) * (Math.round(next * gridScale) + gridGap),
-              }
-            : {
-                width: groundSize.columns * next,
-                height: groundSize.rows * next,
-              },
+        ...zoom,
+        ...(view === "tiles" && { sizeAt: gridSizeAt }),
       }}
       onClose={onStop}
+      stay={stay}
       side={
         <>
           {fault !== undefined && (

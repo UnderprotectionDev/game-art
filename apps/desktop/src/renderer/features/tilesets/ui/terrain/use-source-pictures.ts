@@ -1,4 +1,4 @@
-import type { TerrainOrigin } from "@gameartcraft/contracts";
+import type { TerrainOrigin, TerrainSource } from "@gameartcraft/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { Picture } from "../tileset-models";
@@ -40,6 +40,13 @@ export function useSourcePictures({
   };
 }
 
+const versionOf = (now: TerrainSource["now"]) => {
+  if (now.state === "unusable") {
+    return now.sha256 ?? now.reason;
+  }
+  return now.state === "changed" ? now.sha256 : now.state;
+};
+
 /** The files behind an atlas as they are on disk now. An unchanged one is the
  * picture in the atlas. */
 export function useSourcesNow(
@@ -55,10 +62,7 @@ export function useSourcesNow(
     return {
       ...base,
       // The file can change again, and then the same question has a new answer.
-      queryKey: [
-        ...base.queryKey,
-        now.state === "changed" ? now.sha256 : now.state,
-      ],
+      queryKey: [...base.queryKey, versionOf(now)],
       enabled: active && now.state !== "same",
       retry: false,
       networkMode: "always" as const,

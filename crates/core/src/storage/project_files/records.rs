@@ -4,7 +4,8 @@ mod recovery;
 pub(crate) use recovery::{Quarantine, Recovery, recover};
 mod terrain;
 pub(crate) use terrain::{
-    SourceFile, SourceTextures, publish_terrain, read_source_file, tileset_answer_is_gone,
+    CurrentTexture, SourceFile, SourceTextures, publish_terrain, read_source_file,
+    tileset_answer_is_gone,
 };
 mod tilesets;
 pub(crate) use tilesets::{

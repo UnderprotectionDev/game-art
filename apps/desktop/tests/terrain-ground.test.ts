@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   allJoins,
   brokenEdges,
+  brokenJoins,
   brokenSpots,
+  countBroken,
   groundWith,
   spotsOf,
 } from "../src/renderer/features/tilesets/ui/terrain/terrain-joins";
@@ -17,7 +19,7 @@ import {
   fittingScale,
   scaleSteps,
 } from "../src/renderer/features/tilesets/ui/terrain/terrain-zoom";
-import { oneBreak, whole } from "./terrain-core";
+import { oneBreak, oneFault, whole } from "./terrain-core";
 
 const { columns, rows } = groundSize;
 const shapes: GroundShape[] = ["path", "island"];
@@ -86,12 +88,32 @@ describe("terrain grounds", () => {
   });
 
   it("blames one side of one tile for the joins it breaks", () => {
-    const edges = brokenEdges(oneBreak);
+    const edges = brokenEdges({ joins: oneBreak, faults: oneFault });
     expect(edges).toMatchObject([{ tile: 29, side: "right" }]);
     expect(edges[0]?.joins).toHaveLength(8);
     const layout = terrainGround("path", firstSeed, columns, rows);
     expect(brokenSpots(layout, edges)).toHaveLength(3);
     expect(spotsOf(layout, 29)).toHaveLength(3);
+  });
+
+  it("counts a join once when both of its sides are wrong", () => {
+    const right = [1, 2].map((second) => ({ first: 1, second, pixels: 3 }));
+    const left = { first: 17, second: 2, pixels: 3 };
+    const edges = brokenEdges({
+      joins: {
+        ...whole,
+        sideBySide: { total: 256, breaks: [...right, left] },
+      },
+      faults: [
+        { tile: 1, side: "right" },
+        { tile: 2, side: "left" },
+      ],
+    });
+    expect(edges.map(({ joins }) => joins.length)).toStrictEqual([2, 2]);
+    expect(brokenJoins(edges)).toHaveLength(3);
+    const spots = brokenSpots([[1, 2, 1, 1]], edges);
+    expect(spots).toHaveLength(3);
+    expect(countBroken(spots)).toBe(2);
   });
 
   it("finds a ground for every pair", () => {

@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useSelector } from "@tanstack/react-store";
 
 import { wholeWidth } from "../tile-layout";
 import type { TerrainZoom } from "./terrain-frame";
 import { groundSize } from "./terrain-layout";
+import type { TerrainStore } from "./terrain-state";
 
 /** The width a tile has at first, or the closest one without half pixels. */
 const usualCell = 64;
@@ -11,7 +12,7 @@ const largest = 256;
 const scales = [1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8, 12, 16];
 
 /** How many times larger than its pixels a tile is drawn at first. */
-export const usualScale = (tileSize: number) =>
+const usualScale = (tileSize: number) =>
   wholeWidth(tileSize, usualCell) / tileSize;
 
 /** The scales that keep every pixel of a tile the same size. */
@@ -43,22 +44,33 @@ export function fittingScale(
 
 export const scaleText = (scale: number) => `${Number(scale.toFixed(2))}×`;
 
+/** The zoom the user chose, while it suits the size of the tiles. */
+function useTerrainScale(store: TerrainStore, tileSize: number) {
+  return useSelector(store, ({ scale }) =>
+    scale !== undefined && scaleSteps(tileSize).includes(scale)
+      ? scale
+      : usualScale(tileSize)
+  );
+}
+
+const groundSizeAt = (cell: number) => ({
+  width: groundSize.columns * cell,
+  height: groundSize.rows * cell,
+});
+
 /** The zoom of a stage that shows sample grounds. */
-export function useGroundZoom(tileSize: number): {
-  cell: number;
-  zoom: TerrainZoom;
-} {
-  const [scale, setScale] = useState(usualScale(tileSize));
+export function useGroundZoom(
+  store: TerrainStore,
+  tileSize: number
+): { cell: number; zoom: TerrainZoom } {
+  const scale = useTerrainScale(store, tileSize);
   return {
     cell: tileSize * scale,
     zoom: {
       tileSize,
       scale,
-      onScale: setScale,
-      sizeAt: (cell) => ({
-        width: groundSize.columns * cell,
-        height: groundSize.rows * cell,
-      }),
+      onScale: store.actions.zoom,
+      sizeAt: groundSizeAt,
     },
   };
 }

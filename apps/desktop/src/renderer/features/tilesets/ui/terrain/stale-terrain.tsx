@@ -1,3 +1,4 @@
+import { TERRAIN_TILES } from "@gameartcraft/contracts";
 import type { TerrainOrigin } from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -30,10 +31,10 @@ import {
   TexturePane,
 } from "./terrain-panes";
 import { TerrainFacts, TerrainPanel, TerrainSection } from "./terrain-parts";
+import type { TerrainStore } from "./terrain-state";
 import { useGroundZoom } from "./terrain-zoom";
 import { useSourcePictures, useSourcesNow } from "./use-source-pictures";
 import { useTerrainReview } from "./use-terrain-review";
-import { tileTotal } from "./use-tile-run";
 
 const views = [
   ["inAtlas", "In atlas"],
@@ -129,12 +130,14 @@ function StoppedPanel({
 /** An approved atlas whose textures changed since. It stays as it is until the
  * user starts a rebuild and approves what comes out. */
 export function StaleTerrain({
+  store,
   revision: { terrain },
   seen,
   stopped,
   onRebuild,
   ...props
 }: OpenedTerrainProps & {
+  store: TerrainStore;
   revision: ApprovedTerrain;
   seen: SeenTerrain;
   /** The rebuild that ended without a new atlas. */
@@ -146,11 +149,11 @@ export function StaleTerrain({
   const read = { ...props, resultId: seen.resultId };
   const inAtlas = useSourcePictures(read);
   const now = useSourcesNow(read, terrain, inAtlas);
-  const review = useTerrainReview(seen);
+  const review = useTerrainReview(store, seen);
   const [view, setView] = useState<StaleView>(
     stopped === undefined ? "split" : "inAtlas"
   );
-  const { cell, zoom } = useGroundZoom(atlas.tile.width);
+  const { cell, zoom } = useGroundZoom(store, atlas.tile.width);
   const split = view === "split";
   const changed = changedSides(terrain);
   const sources = sourcesNow(terrain);
@@ -174,7 +177,7 @@ export function StaleTerrain({
         <TerrainLineage
           upper={lineage("upper")}
           lower={lineage("lower")}
-          result={`Atlas · ${tileTotal} tiles`}
+          result={`Atlas · ${TERRAIN_TILES} tiles`}
           note="approved"
         />
       }
@@ -199,7 +202,7 @@ export function StaleTerrain({
           : {
               tone: "warning",
               title:
-                stopped.done === tileTotal
+                stopped.done === TERRAIN_TILES
                   ? "The new atlas couldn't be saved"
                   : `New tile ${stopped.done + 1} couldn't be made`,
               detail: stopped.fault.detail,
@@ -233,8 +236,8 @@ export function StaleTerrain({
               {blocked === undefined ? (
                 <TerrainSection overline="What a rebuild does">
                   <p>
-                    Makes {tileTotal} new tiles from the files as they are now.
-                    This atlas stays until you approve the new one.
+                    Makes {TERRAIN_TILES} new tiles from the files as they are
+                    now. This atlas stays until you approve the new one.
                   </p>
                 </TerrainSection>
               ) : (

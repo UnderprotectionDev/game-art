@@ -20,6 +20,14 @@ Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use â
 - **All joins** lists the broken pairs first and examples of the 512 others; **Show all** opens the rest. **Show on ground** finds a ground that holds the selected pair.
 - **Match this edge** gives one side of a tile back the line its neighbours have and makes a new atlas; **Undo** brings the one before back. **Prepare again** is on once a source changed. **Approve with N breaks** accepts the faults and records that.
 
+## Rebuild an out-of-date terrain
+
+A source PNG that was saved again, or a texture with a newer approved Revision, turns only the terrains made from it **Out of date**. Nothing is rebuilt by itself.
+
+- **In atlas**, **File now** and **Split** show the approved atlas and the changed file. **Other terrain** lists where the others stand. A file that is gone, unreadable, another size or no longer repeating turns **Rebuild atlas** off and says what would help.
+- **Rebuild atlas** draws the tiles one by one from the files as they are now, next to the approved atlas. It is saved in one step at the end; **Stop** leaves nothing behind. When it fails, **Rebuild stopped** says why, with the space needed and free on a full disk, and **Try again** starts over.
+- The new atlas opens in **Before**, **After** and **Split** on the same ground. **Approve atlas** makes the next Revision without asking for a name. **Discard new atlas** sets it aside, and the approved one is out of date again. A rebuilt atlas with a broken join opens the usual review instead.
+
 ## Review a platform set
 
 - **Sample ground** and **Shuffled** are two levels that each use every tile of the set (23 or 47). **Compare** puts all ready candidates on the same ground. Pointing at a tile, or the dock below, selects it.

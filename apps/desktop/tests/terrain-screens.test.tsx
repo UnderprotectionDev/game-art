@@ -626,6 +626,7 @@ describe("a terrain whose texture changed", () => {
       await seen("Grass can't be used now");
       await seen(text);
       await seen("grass.png can't be shown.");
+      expect(document.body.textContent).not.toMatch("not in the atlas yet");
     }
   );
 

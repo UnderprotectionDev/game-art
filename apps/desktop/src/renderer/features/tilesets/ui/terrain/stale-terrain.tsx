@@ -14,6 +14,7 @@ import {
   changedSides,
   changeStatus,
   fileNow,
+  fileNowText,
   olderText,
   sourceNote,
 } from "./source-text";
@@ -289,7 +290,7 @@ export function StaleTerrain({
                   split={split}
                   label={{
                     title: "File now",
-                    text: `${file}, not in the atlas yet`,
+                    text: fileNowText(terrain[side]),
                     tone: "warning",
                   }}
                 />

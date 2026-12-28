@@ -86,6 +86,11 @@ export function fileNow({ now }: TerrainSource): TerrainFact {
     : { label, value: unusable[now.reason].short, tone: "danger" };
 }
 
+/** What the file of a source is to the atlas. */
+export function fileNowText({ name, now }: TerrainSource) {
+  return `${textureFile(name)}, ${now.state === "unusable" ? unusable[now.reason].short : "not in the atlas yet"}`;
+}
+
 export function sourceFacts(source: TerrainSource): TerrainFact[] {
   const file = textureFile(source.name);
   return [

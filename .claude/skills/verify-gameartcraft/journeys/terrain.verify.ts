@@ -252,12 +252,31 @@ test("join textures, repair an edge, and rebuild after a file changed", async ()
     ).toContainText("Approved");
     await again.capture("only-one-out-of-date");
     await activate(rail.getByRole("button", { name: /^Grass Dirt/u }));
+    await expect(
+      again.page.getByText("Grass changed after this atlas was made")
+    ).toBeVisible();
+    await expect(
+      again.page.getByRole("region", { name: "Other terrain" })
+    ).toContainText("Up to date");
+    await expect(again.page.getByText(/^saved today/u)).toBeVisible();
     await again.capture("out-of-date");
     await activate(button(again.page, "Rebuild atlas"));
     await expect(button(again.page, "Approve atlas")).toBeVisible({
       timeout: 30_000,
     });
+    await expect(again.page.getByText("512 of 512")).toBeVisible();
+    await expect(
+      again.page.getByRole("region", { name: "Before, sample ground" })
+    ).toBeVisible();
+    await expect(
+      again.page.getByRole("region", { name: "After, sample ground" })
+    ).toBeVisible();
     await again.capture("rebuilt");
+    await activate(button(again.page, "Discard new atlas"));
+    await activate(button(again.page, "Rebuild atlas"));
+    await expect(button(again.page, "Approve atlas")).toBeVisible({
+      timeout: 30_000,
+    });
     expect(approvedFiles(again).filter(isAtlas)).toHaveLength(2);
     await activate(button(again.page, "Approve atlas"));
     await expect(

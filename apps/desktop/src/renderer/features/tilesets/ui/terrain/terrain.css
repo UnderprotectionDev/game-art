@@ -688,6 +688,9 @@ span.terrain-thumb:not(.tilesets-picture) {
   box-shadow: inset 0 1px 0 var(--color-workbench-raised-light);
   overflow: clip;
 }
+.tilesets-area .terrain-panel p[role="alert"] {
+  color: var(--color-workbench-muted-text);
+}
 .terrain-panel > header {
   box-sizing: border-box;
   display: flex;

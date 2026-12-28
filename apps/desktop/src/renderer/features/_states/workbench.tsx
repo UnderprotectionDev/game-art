@@ -27,6 +27,7 @@ import { godotTargetScene } from "./scenes/godot-target";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
 import { spriteSheetScene } from "./scenes/sprite-sheet";
+import { tilesetsScene } from "./scenes/tilesets";
 
 import "./switcher.css";
 
@@ -60,6 +61,7 @@ const scenes: Scene[] = [
   spriteSheetScene,
   godotClipScene,
   godotTargetScene,
+  tilesetsScene,
 ];
 
 // The audit spec reads the state list from here.

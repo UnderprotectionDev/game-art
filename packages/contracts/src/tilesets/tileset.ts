@@ -102,7 +102,7 @@ const terrainSourceSchema = terrainSourceRefSchema.extend({
   ]),
 });
 export type TerrainSource = z.infer<typeof terrainSourceSchema>;
-const terrainOriginSchema = z.strictObject({
+export const terrainOriginSchema = z.strictObject({
   upper: terrainSourceSchema,
   lower: terrainSourceSchema,
 });

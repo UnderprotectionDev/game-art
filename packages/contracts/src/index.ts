@@ -16,6 +16,7 @@ import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { godotContract } from "./exports/godot";
 import { godotClipContract } from "./exports/godot-clip";
+import { godotTilesetContract } from "./exports/godot-tileset";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
@@ -423,6 +424,7 @@ export const contract = {
     ...writePngContract,
     ...godotContract,
     ...godotClipContract,
+    ...godotTilesetContract,
   },
   library: {
     ...libraryContract,
@@ -509,6 +511,39 @@ export type {
   RecordGodotCheckInput,
   StartGodotClipInput,
 } from "./exports/godot-clip";
+export {
+  godotTilesetCheckPoints,
+  godotTilesetDeliveryResultSchema,
+  godotTilesetDeliverySchema,
+  godotTilesetErrors,
+  godotTilesetInputSchema,
+  godotTilesetResultSchema,
+  godotTilesetViewSchema,
+  nativeGodotTilesetPictureResultSchema,
+  recordGodotTilesetCheckInputSchema,
+  sentTilesetsInputSchema,
+  sentTilesetsResultSchema,
+  startGodotTilesetInputSchema,
+} from "./exports/godot-tileset";
+export type {
+  GodotAtlasPlace,
+  GodotTilesetCheckPoint,
+  GodotTilesetCheckResults,
+  GodotTilesetContent,
+  GodotTilesetDelivery,
+  GodotTilesetDeliveryResult,
+  GodotTilesetError,
+  GodotTilesetInput,
+  GodotTilesetPicture,
+  GodotTilesetPictureResult,
+  GodotTilesetProblem,
+  GodotTilesetResult,
+  GodotTilesetView,
+  RecordGodotTilesetCheckInput,
+  SentTileset,
+  SentTilesetsResult,
+  StartGodotTilesetInput,
+} from "./exports/godot-tileset";
 export type {
   DeliverToGodotInput,
   GodotDeliveryPlan,

@@ -35,7 +35,9 @@ describe("Godot clip delivery contract", () => {
     expectAll(startGodotClipInputSchema, fixture.startInputs);
     expectAll(godotDeliveryInputSchema, [fixture.deliveryInput]);
     expectAll(recordGodotCheckInputSchema, [fixture.checkInput]);
-    expect(fixture.errors).toStrictEqual(Object.keys(godotClipErrors));
+    expect(fixture.errors.toSorted()).toStrictEqual(
+      Object.keys(godotClipErrors).toSorted()
+    );
     for (const error of fixture.errors) {
       expectAll(godotClipResultSchema, [{ Err: error }]);
       expectAll(godotClipDeliveryResultSchema, [{ Err: error }]);

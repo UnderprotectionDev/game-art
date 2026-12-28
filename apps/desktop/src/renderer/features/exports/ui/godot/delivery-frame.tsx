@@ -1,13 +1,9 @@
-import type {
-  GodotClipContent,
-  GodotClipDelivery,
-  GodotClipView,
-} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { ReactNode } from "react";
 
 import { fileManager } from "../../../../file-manager";
 import { deliveryOf, useDelivery } from "./delivery-env";
+import type { Content, Delivery, DeliveryKind, Disk } from "./delivery-kind";
 import {
   DeliveryScreen,
   FactRows,
@@ -18,7 +14,6 @@ import {
 } from "./delivery-parts";
 import type { LedgerRow, RailTone } from "./delivery-parts";
 import {
-  animationText,
   changedFiles,
   count,
   deliveryName,
@@ -31,14 +26,14 @@ import { godotErrorMessage, isTargetError } from "./use-godot-delivery";
 
 /** "A-08/R2" */
 export function useRevisionLabel() {
-  const { asset = "" } = useDelivery().place.names;
-  return (clip: GodotClipContent) => `${asset}/${revisionName(clip)}`;
+  const { asset } = useDelivery();
+  return (content: Content) => `${asset}/${revisionName(content)}`;
 }
 
 /** What went wrong with the last thing the user asked for. */
 function ProblemNote() {
-  const { godot, checkTarget } = useDelivery();
-  const { deliver, call, check, show, view } = godot;
+  const { godot, checkTarget, kind } = useDelivery();
+  const { deliver, call, check, show, look } = godot;
   const titles = {
     start: "The delivery didn’t start",
     advance: "The delivery couldn’t go on",
@@ -52,8 +47,8 @@ function ProblemNote() {
     };
   } else if (check.isError) {
     problem = { title: "Your check wasn’t saved", error: check.error };
-  } else if (view.isError) {
-    problem = { title: "The files can’t be checked now", error: view.error };
+  } else if (look.isError) {
+    problem = { title: "The files can’t be checked now", error: look.error };
   } else if (show.isError) {
     return (
       <RailNote tone="danger" title={`${fileManager} didn’t open`}>
@@ -67,7 +62,7 @@ function ProblemNote() {
   return (
     <>
       <RailNote tone="danger" title={problem.title}>
-        {godotErrorMessage(problem.error)}
+        {godotErrorMessage(kind.errors, problem.error)}
       </RailNote>
       {isTargetError(problem.error) && (
         <Button variant="secondary" size="compact" onClick={checkTarget}>
@@ -106,13 +101,13 @@ export function DeliveryFrame({
   actions: ReactNode;
   note?: string;
 }) {
-  const { place, clipName, view } = useDelivery();
+  const { place, name, view } = useDelivery();
   const { from, onLeave, onBack } = place;
   const label = useRevisionLabel();
   return (
     <DeliveryScreen
       label="Godot delivery"
-      trail={[from, clipName, label(view.clip), last]}
+      trail={[from, name, label(view.content), last]}
       {...{ onLeave, onBack }}
       {...{ title, summary, viewer, evidence, ledger }}
       rail={
@@ -138,7 +133,7 @@ export function PairWell({
 }: {
   status: string;
   tone: RailTone;
-  delivery?: GodotClipDelivery;
+  delivery?: Delivery;
 }) {
   const { view } = useDelivery();
   return (
@@ -150,10 +145,12 @@ export function PairWell({
   );
 }
 
-export function FromFact({ clip }: { clip: GodotClipContent }) {
+export function FromFact({ content }: { content: Content }) {
   const label = useRevisionLabel();
   return (
-    <FactRows rows={[{ label: "From", value: `${label(clip)} · approved` }]} />
+    <FactRows
+      rows={[{ label: "From", value: `${label(content)} · approved` }]}
+    />
   );
 }
 
@@ -165,16 +162,19 @@ export function GodotOpenNote({ tone }: { tone: "info" | "warning" }) {
   );
 }
 
+const parts = ["picture", "resource"] as const;
+
 function historyText(
-  delivery: GodotClipDelivery,
-  { disk }: GodotClipView,
+  delivery: Delivery,
+  disk: Disk,
+  { words }: DeliveryKind,
   since?: string
 ): readonly [kind: string, what: string] {
   const files = changedFiles(delivery).length;
   if (delivery.status === "open") {
     const done =
       disk.kind === "open"
-        ? (["picture", "animation"] as const).filter(
+        ? parts.filter(
             (part) => delivery[part].before !== "same" && disk[part] === "after"
           ).length
         : 0;
@@ -185,21 +185,8 @@ function historyText(
   }
   return [
     "past",
-    since ?? `${delivery.clip.animation} · ${count(files, "file")}`,
+    since ?? `${words(delivery.content).history} · ${count(files, "file")}`,
   ];
-}
-
-/** How many files the next delivery writes. Keeping timing from Godot can
- * leave the SpriteFrames as it is. */
-export function nextFiles(view: GodotClipView) {
-  const { disk, picture } = view;
-  const ours = changedFiles(view).length;
-  const timing = "timing" in disk ? disk.timing : null;
-  const kept =
-    timing === null
-      ? ours
-      : Number(picture.before !== "same") + Number(timing.keptChanges);
-  return kept === ours ? count(ours, "file") : `${kept} or ${ours} files`;
 }
 
 /** Every delivery to this path. `next` adds the one that would follow. */
@@ -210,12 +197,12 @@ export function DeliveryHistory({
   next?: boolean;
   children?: ReactNode;
 }) {
-  const { view } = useDelivery();
-  const { disk, deliveries, clip } = view;
+  const { view, kind, nextFiles } = useDelivery();
+  const { disk, deliveries, content } = view;
   let current: string | null = null;
   if (disk.kind === "open") {
     const open = deliveryOf(view, disk.deliveryId);
-    const stays = (["picture", "animation"] as const).some(
+    const stays = parts.some(
       (part) => disk[part] === "before" && open[part].before === "delivered"
     );
     current = stays ? open.replaces : null;
@@ -225,7 +212,7 @@ export function DeliveryHistory({
   let since: string | undefined;
   if (disk.kind === "edited") {
     since =
-      disk.picture === "edited" || disk.animation === "edited"
+      disk.picture === "edited" || disk.resource === "edited"
         ? "edited since"
         : "missing since";
   }
@@ -237,7 +224,7 @@ export function DeliveryHistory({
             <i aria-hidden="true" />
             <b>New</b>
             <span>
-              {clip.animation} · {nextFiles(view)}
+              {kind.words(content).history} · {nextFiles}
             </span>
             <span>on deliver</span>
           </li>
@@ -245,15 +232,16 @@ export function DeliveryHistory({
         {deliveries.map((delivery) => {
           const { deliveryId, updatedAt } = delivery;
           const onDisk = deliveryId === current;
-          const [kind, what] = historyText(
+          const [state, what] = historyText(
             delivery,
-            view,
+            disk,
+            kind,
             onDisk ? since : undefined
           );
           return (
             <li
               key={deliveryId}
-              data-kind={onDisk ? "current" : kind}
+              data-kind={onDisk ? "current" : state}
               aria-current={onDisk || undefined}
             >
               <i aria-hidden="true" />
@@ -269,11 +257,12 @@ export function DeliveryHistory({
   );
 }
 
-/** Scenes that name the SpriteFrames, and the ones we can't read. */
+/** Scenes that name the resource, and what we can't read. */
 export function useSceneRows(
   cells: (scenes: string) => readonly [string, string]
 ): LedgerRow[] {
-  const { scenes } = useDelivery().view;
+  const { view, kind } = useDelivery();
+  const { scenes } = view;
   const { complete } = scenes;
   const many = scenes.names.length;
   const names = scenes.names.join(", ");
@@ -282,21 +271,14 @@ export function useSceneRows(
       ? []
       : [
           {
-            name: `${complete ? "" : "At least "}${count(many, "scene")} ${many === 1 ? "names" : "name"} it`,
+            name: `${complete ? "" : "At least "}${kind.sceneName(many)}`,
             cells: cells(names),
             kind: "same",
             label: "Left alone",
             quiet: true,
           } as const,
         ]),
-    {
-      name: complete
-        ? "Code and binary scenes"
-        : "Code, binary and some other scenes",
-      cells: ["Not read", "Not read"],
-      kind: "unseen",
-      quiet: true,
-    },
+    kind.unseen(complete),
   ];
 }
 
@@ -323,5 +305,7 @@ export function ShowFilesButton({
 }
 
 /** "E-12 · walk 7 frames" */
-export const deliveredAnimation = (delivery: GodotClipDelivery) =>
-  `${deliveryName(delivery)} · ${animationText(delivery.clip)}`;
+export const deliveredResource = (
+  { words }: DeliveryKind,
+  delivery: Delivery
+) => `${deliveryName(delivery)} · ${words(delivery.content).resource}`;

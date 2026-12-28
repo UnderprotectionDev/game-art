@@ -182,6 +182,19 @@ pub struct Join {
     pub second: TileNumber,
 }
 
+impl Join {
+    /// Whether the ground is open next to the first (top or left) and the last
+    /// end of the line the two tiles share. It is closed only where all four
+    /// cells around that end are ground.
+    pub fn open_ends(self) -> [bool; 2] {
+        let corners = match self.direction {
+            JoinDirection::SideBySide => [NORTH_EAST, SOUTH_EAST],
+            JoinDirection::Stacked => [SOUTH_WEST, SOUTH_EAST],
+        };
+        corners.map(|corner| !self.first.has(corner))
+    }
+}
+
 /// Rows of `#` for ground and `.` for empty. Outside is empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ground(&'static [&'static str]);

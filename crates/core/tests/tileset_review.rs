@@ -6,6 +6,7 @@ mod tileset_support;
 
 use gameartcraft_core::{
     ActionId,
+    generation::{ArtType, TargetSize},
     jobs::StartJob,
     styles::{self, SavePaletteInput},
     tilesets::{
@@ -111,6 +112,71 @@ fn a_missing_tile_is_filled_from_tiles_that_are_there() {
         (head.result_id, head.made_by, head.input_result_id),
         (filled.result_id, MadeBy::Fill, Some(id))
     );
+}
+
+#[test]
+fn a_tile_with_less_than_half_its_ground_is_missing() {
+    let studio = Studio::new();
+    let job = studio.generate(
+        studio.request(platform(PlatformSet::AnyShape)),
+        vec![fixture("platform-snow-even.png")],
+    );
+    let prepared = studio
+        .derive(result_id(&job, 0), TilesetStep::Prepare {})
+        .unwrap();
+    // The middle of tile 10, up to 4 pixels from each side.
+    let gutted = studio.erase(prepared.result_id, 9 * TILE + 16, 16, 24);
+    let seen = studio.inspect(gutted.result_id);
+    assert!(cell(&decode(&seen.image), 9).pixels().any(|p| p[3] > 0));
+    let (_, _, _, check) = detail(&seen);
+    let missing: Vec<_> = check.missing.iter().map(|missing| missing.tile).collect();
+    assert_eq!(missing, [tile(10)]);
+    let mut approval = studio.approve_input(gutted.result_id);
+    approval.accept_faults = true;
+    assert_eq!(
+        studio.approve(approval),
+        Err(TilesetWorkError::TilesMissing)
+    );
+    // It can be put together again like any missing tile.
+    let step = TilesetStep::Fill {
+        tiles: vec![tile(10)],
+    };
+    let filled = studio.derive(gutted.result_id, step).unwrap();
+    let seen = studio.inspect(filled.result_id);
+    let (_, _, _, check) = detail(&seen);
+    assert!(check.missing.is_empty());
+    assert!(check.joins.as_ref().unwrap().breaks.is_empty());
+}
+
+#[test]
+fn every_answer_stays_complete_once_it_is_one_atlas() {
+    let studio = Studio::new();
+    for (name, art_type) in [
+        ("platform-snow-even.png", ArtType::PixelArt),
+        ("platform-snow.png", ArtType::PixelArt),
+        ("platform-guide-7x7.png", ArtType::PixelArt),
+        ("platform-moss-hd.png", ArtType::Hd),
+    ] {
+        for size in [32, 64] {
+            let mut input = studio.request(platform(PlatformSet::AnyShape));
+            let settings = input.settings.as_mut().unwrap();
+            settings.art_type = art_type;
+            settings.target_size = Some(TargetSize {
+                width: size,
+                height: size,
+            });
+            let job = studio.generate(input, vec![fixture(name)]);
+            // Read back from the saved atlas, with thin pieces and extra tiles.
+            let saved = studio
+                .derive(result_id(&job, 0), TilesetStep::ExtraTiles {})
+                .unwrap();
+            let seen = studio.inspect(saved.result_id);
+            let (_, extras, filled, check) = detail(&seen);
+            assert_eq!((extras.flat_top, extras.solid), (3, 3));
+            assert_eq!(filled.len(), 24, "{name} {size}");
+            assert_eq!(check.missing, [], "{name} {size}");
+        }
+    }
 }
 
 #[test]

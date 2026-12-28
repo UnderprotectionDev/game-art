@@ -2,9 +2,29 @@
 
 **Tilesets** (⌘3) sits between **Generate** and **Jobs**. The list is on the left, the open tileset beside it.
 
-In the app the area holds an unsent draft for now. Choose **Platform** or **Texture**, describe the materials, pick what you will build and the output rows. **Add thin pieces · 47 tiles** moves the draft to the larger set, and **Example | 23 tiles** switches the pictures on the right. **Terrain** is visible and says it is not available yet. **Generate 4 tilesets** is off and says why. The draft stays while other tabs are open.
+## Make
 
-The review, progress and approved screens have no data yet. They are shown by the `tilesets` scene of the state workbench.
+Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** is visible and says it is not available yet. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open.
+
+## Review a platform set
+
+- **Sample ground** and **Shuffled** are two levels that each use every tile of the set (23 or 47). **Compare** puts all ready candidates on the same ground. Pointing at a tile, or the dock below, selects it.
+- **Joins that match** and **Outer sides clear** are measured on this Mac. A broken join is a red line where it occurs and an entry under **Joins that break**; the entry opens its place, on the other ground if only that one has it. Tiles with art on an open side are dashed in amber and listed under **Sides that are not clear**.
+- **Fill tile N** puts a missing tile together from others. If none holds its parts, only **Make this candidate again** is offered. A set with a missing tile can't be approved.
+- **Open in Editor**, then **Check this set**, measures an edit again. **Approve … as it is** accepts faults and records that.
+- **Add 6 extra tiles** shows **Before**, **After** and **Split** with the candidate's own tiles.
+
+## Review a texture
+
+**1 tile**, **3 × 3** and **Fill** show the source beside the prepared tile at a whole zoom, which the header names. **Outline one tile** marks a copy. **Sideways only** textures never stack.
+
+## Approved
+
+The next approval of a tileset becomes its next Revision. **Add thin pieces** (23 to 47 tiles) and **Add extra tiles** work offline. **Edit locally** on an approved set in the Library ends at **Check in Tilesets**, not at a plain approval. **Send to Godot** is off and says why. Jobs, the title bar and the list show a corner of the ground, never the AI sheet.
+
+## Journey
+
+`journeys/tilesets.verify.ts` covers these paths with the fake Codex and checks the PNG sizes and records on disk. A join is broken for real with the 1 px Eraser on tile 5's right side, and repaired by erasing the same pixels on every tile that shares the side.
 
 ## Comparing with Paper
 

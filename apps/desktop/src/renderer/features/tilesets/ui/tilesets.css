@@ -812,9 +812,6 @@
 }
 .tilesets-sample-tile,
 .tilesets-sample-mark,
-.tilesets-sample-mark[data-mark="blocked"] {
-  border-color: var(--color-workbench-warning);
-}
 .tilesets-sample-break {
   position: absolute;
   top: calc(var(--cell) * var(--row));
@@ -847,6 +844,9 @@
   border-color: var(--color-workbench-danger);
   border-style: dashed;
   background: var(--color-workbench-danger-wash);
+}
+.tilesets-sample-mark[data-mark="blocked"] {
+  border-color: var(--color-workbench-warning);
 }
 .tilesets-sample-break {
   width: 4px;

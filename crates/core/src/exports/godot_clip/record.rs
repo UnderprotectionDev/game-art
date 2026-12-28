@@ -41,6 +41,7 @@ impl GodotRecord for GodotClipRecord {
             asset_id: self.asset_id,
             root: &self.root,
             delivery_id: delivery.delivery_id,
+            replaces: delivery.replaces,
             status: delivery.status,
             files: [
                 (&delivery.picture, &self.picture),

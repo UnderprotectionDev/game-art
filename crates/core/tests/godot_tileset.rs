@@ -904,6 +904,86 @@ fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
     assert_eq!(delivered_files(&other), theirs);
 }
 
+/// Another folder with the same game and our files in it.
+fn copy_game(from: &Path, to: &Path) {
+    new_godot_project(to);
+    fs::create_dir(to.join("gameartcraft")).unwrap();
+    for (name, bytes) in delivered_files(from) {
+        fs::write(to.join("gameartcraft").join(name), bytes).unwrap();
+    }
+}
+
+#[test]
+fn a_renamed_godot_project_keeps_its_deliveries_and_a_living_copy_has_its_own() {
+    let mut game = Game::new();
+    let (first, textures) = game.terrain("Grass Path");
+    let mut last = game.deliver(&first, None);
+    let mut expected = vec![last.delivery_id];
+    let ids = |view: GodotTilesetView| -> Vec<_> {
+        view.deliveries
+            .iter()
+            .map(|delivery| delivery.delivery_id)
+            .collect()
+    };
+    let mut asset = first;
+    let looks = [
+        (&textures[0], new_grass(), "moved"),
+        (&textures[1], new_dirt(), "moved-again"),
+    ];
+    for (texture, look, name) in looks {
+        let moved = game.root.with_file_name(name);
+        fs::rename(&game.root, &moved).unwrap();
+        game.root = moved;
+        game.godot().save_target(&game.root).unwrap();
+        game.studio.replace(&texture.revision, &look);
+        asset = game.rebuild(&asset, &textures);
+        last = game.deliver(&asset, Some(&last));
+        expected.insert(0, last.delivery_id);
+        let view = game.view(&asset);
+        assert!(!extended(&view));
+        assert_eq!(ids(view), expected);
+    }
+
+    let original = game.root.clone();
+    game.root = original.with_file_name("copy");
+    copy_game(&original, &game.root);
+    game.godot().save_target(&game.root).unwrap();
+    let in_copy = game.deliver(&asset, Some(&last));
+    let in_copy = game.deliver(&asset, Some(&in_copy));
+    assert_eq!(ids(game.view(&asset))[0], in_copy.delivery_id);
+    assert!(!ids(game.view(&asset)).contains(&last.delivery_id));
+    game.godot().save_target(&original).unwrap();
+    assert_eq!(ids(game.view(&asset)), expected);
+}
+
+#[test]
+fn an_untouched_older_copy_of_the_game_is_no_edit() {
+    let mut game = Game::new();
+    let (first, textures) = game.terrain("Grass Path");
+    let older = game.deliver(&first, None);
+    let copy = game.root.with_file_name("copy");
+    copy_game(&game.root, &copy);
+    game.studio.replace(&textures[0].revision, &new_grass());
+    let second = game.rebuild(&first, &textures);
+    game.deliver(&second, Some(&older));
+
+    game.godot().save_target(&copy).unwrap();
+    let untouched = GodotTilesetDisk::Delivered {
+        delivery_id: older.delivery_id,
+        extended: false,
+    };
+    assert_eq!(game.view(&second).disk, untouched);
+    fs::write(copy.join("gameartcraft/grass_path.png"), "theirs").unwrap();
+    assert!(matches!(
+        game.view(&second).disk,
+        GodotTilesetDisk::Edited {
+            picture: GodotFileOnDisk::Edited,
+            tile_set: GodotFileOnDisk::Same,
+            ..
+        }
+    ));
+}
+
 #[test]
 fn a_clip_and_a_tileset_of_one_name_never_plan_the_same_files() {
     let game = Game::new();

@@ -418,25 +418,43 @@ impl GodotExports {
         let open = own().find(|record| record.view().status == GodotDeliveryStatus::Open);
         let delivered =
             || own().filter(|record| record.view().status == GodotDeliveryStatus::Delivered);
-        let holds_delivery = |record: &&R| {
+        let holds_delivery = |record: &R| {
             let on_disk = |name: &str| OnDisk::read(&target.delivery_folder.join(name));
             let [(picture, bytes), (resource, _)] = record.view().files;
-            on_disk(&picture.name).holds(Some(&bytes.after))
-                || resource_is_ours(record, &on_disk(&resource.name))
+            [
+                on_disk(&picture.name).holds(Some(&bytes.after)),
+                resource_is_ours(record, &on_disk(&resource.name)),
+            ]
         };
         // A Godot project that moved with its deliveries keeps their paths.
         let last = delivered()
             .find(|record| record.view().root == target.root)
-            .or_else(|| delivered().find(holds_delivery));
+            .or_else(|| delivered().find(|record| holds_delivery(record) == [true; 2]))
+            .or_else(|| delivered().find(|record| holds_delivery(record) != [false; 2]));
         if let Some(known) = open.or(last) {
             let kept = stem(known);
+            // Those a renamed Godot project got under its earlier names. A
+            // root that still exists is another copy with its own deliveries.
+            let mut earlier = HashSet::new();
+            let mut replaced = known.view().replaces;
+            for record in own().map(GodotRecord::view) {
+                if replaced == Some(record.delivery_id) {
+                    replaced = record.replaces;
+                    if !record.root.is_dir() {
+                        earlier.insert(record.delivery_id);
+                    }
+                }
+            }
             let deliveries = own()
                 .filter(|record| {
-                    let root = record.view().root;
+                    let GodotRecordView {
+                        root, delivery_id, ..
+                    } = record.view();
                     stem(record) == kept
                         && (root == target.root
                             || root == known.view().root
-                            || last.is_some_and(|last| root == last.view().root))
+                            || last.is_some_and(|last| root == last.view().root)
+                            || earlier.contains(&delivery_id))
                 })
                 .cloned()
                 .collect();

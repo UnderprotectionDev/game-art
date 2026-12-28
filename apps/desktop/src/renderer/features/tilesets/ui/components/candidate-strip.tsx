@@ -27,6 +27,7 @@ const openStatus = {
   waiting: { text: "Waiting", tone: "muted" },
   failed: { text: "Failed", tone: "danger" },
   stopped: { text: "Stopped", tone: "muted" },
+  setAside: { text: "Set aside", tone: "muted" },
   checking: { text: "Checking", tone: "muted" },
   unreadable: { text: "Can't be cut into tiles", tone: "danger" },
   unavailable: { text: "Can't be shown", tone: "danger" },

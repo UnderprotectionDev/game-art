@@ -109,10 +109,16 @@ import {
   useSetAsideIds,
 } from "./features/library/ui/set-aside";
 import { ProjectCreation } from "./features/projects/ui/project-creation";
-import type { WorkspaceView } from "./features/projects/ui/project-creation";
+import type {
+  Navigate,
+  WorkspaceView,
+} from "./features/projects/ui/project-creation";
 import { QuitConfirmation } from "./features/projects/ui/quit-confirmation";
 import { ArtDirection } from "./features/styles/ui/art-direction";
 import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
+import { tilesetListOptions } from "./features/tilesets/ui/tileset-data";
+import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
+import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
@@ -180,6 +186,29 @@ type ApprovalActions = Pick<
   "renderSavedActions" | "renderParentExport"
 >;
 
+/** A tileset is approved by its own checks, never as one still image. */
+function BackToTileset({
+  label,
+  onBack,
+}: {
+  label: string;
+  onBack: () => void;
+}) {
+  const drafts = useDraftBoundary();
+  return (
+    <Button
+      type="button"
+      size="compact"
+      className="editor-approve"
+      onClick={() => {
+        drafts.request(onBack, "tilesets");
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
 /** The Library's approved Revision in the image editor: local edits become
  * corrections of it, or separate Assets once a newer Revision replaced it.
  * Color variants reference it. */
@@ -192,6 +221,7 @@ function RevisionEditorSurface({
   initialTool,
   onAiEdit,
   onOpenActive,
+  onOpenTileset,
   approvalActions,
 }: {
   orpc: CoreQueryUtils;
@@ -207,6 +237,7 @@ function RevisionEditorSurface({
   initialTool?: EditorTool;
   onAiEdit: () => void;
   onOpenActive: (entry: RevisionEntry) => void;
+  onOpenTileset: (tilesetId: string) => void;
   approvalActions: ApprovalActions;
 }) {
   const identity = entry.approvedRevision;
@@ -218,6 +249,15 @@ function RevisionEditorSurface({
       networkMode: "always",
     })
   );
+  const queries = useQueryClient();
+  const tilesets = tilesetListOptions(orpc.tilesets, project.id);
+  const { data: tilesetId } = useQuery({
+    ...tilesets,
+    select: (list) =>
+      list.find(({ revisions: saved }) =>
+        saved.some((item) => item.revision.revisionId === identity.revisionId)
+      )?.id ?? null,
+  });
   const revision = entry.revisionResult;
   const records = project.generationRecords;
   const active = activeRevisionOf(records, entry);
@@ -255,6 +295,17 @@ function RevisionEditorSurface({
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
       correctionUnavailable={correctionUnavailable}
       renderApproval={(result, png, kind) => {
+        if (typeof tilesetId === "string") {
+          return (
+            <BackToTileset
+              label="Check in Tilesets"
+              onBack={() => {
+                void queries.invalidateQueries({ queryKey: tilesets.queryKey });
+                onOpenTileset(tilesetId);
+              }}
+            />
+          );
+        }
         const approvedRevision = findApprovedRevision(project, result.resultId);
         const variant = kind === "variant";
         const separate =
@@ -324,6 +375,7 @@ function OpenWorkspace({
   onNavigate,
   openConnection,
   reviewRequest,
+  tilesetRequest,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
@@ -333,9 +385,10 @@ function OpenWorkspace({
   codexChecking?: boolean;
   aiEditUnavailableReason?: string;
   library: LibraryStore;
-  onNavigate: (view: WorkspaceView, request?: JobOpenRequest) => void;
+  onNavigate: Navigate;
   openConnection: () => void;
   reviewRequest?: JobOpenRequest;
+  tilesetRequest?: TilesetOpenRequest;
 }) {
   const queries = useQueryClient();
   const drafts = useDraftBoundary();
@@ -377,11 +430,16 @@ function OpenWorkspace({
         : [entry.approvedCandidateResultId]
     )
   );
+  const decisions = reviewDecisions(
+    jobList ?? [],
+    openProject.generationRecords,
+    setAside
+  );
   useJobFinish(
     openProject.id,
     jobList,
-    approvedCandidateIds,
-    setAside,
+    decisions.approved,
+    decisions.setAside,
     (notice) => {
       void notifyJobFinished(notice);
     }
@@ -675,6 +733,9 @@ function OpenWorkspace({
               onOpenActive={(active) => {
                 openApproved(active, "editor");
               }}
+              onOpenTileset={(tilesetId) => {
+                onNavigate("tilesets", { tilesetId, screen: "review" });
+              }}
               onAiEdit={() => {
                 setEditLaunch({
                   revisionId: entry.approvedRevision.revisionId,
@@ -845,7 +906,37 @@ function OpenWorkspace({
         />
       </div>
       <div hidden={view !== "tilesets"} className="tilesets-surface">
-        <TilesetsWorkspace />
+        <TilesetsWorkspace
+          orpc={orpc}
+          project={openProject}
+          active={view === "tilesets"}
+          diagnosis={diagnosis}
+          codexEnabled={codexEnabled}
+          codexChecking={codexChecking}
+          request={tilesetRequest}
+          setAside={setAside}
+          changeSetAside={changeSetAside}
+          openConnection={openConnection}
+          renderEditor={({ input, hd, origin, checkLabel }) => (
+            <EditorWorkspace
+              key={input.resultId}
+              surface="tilesets"
+              {...editorProps}
+              input={input}
+              {...originProps(origin, "candidate")}
+              hd={hd}
+              initialTool="inspect"
+              renderApproval={() => (
+                <BackToTileset
+                  label={checkLabel}
+                  onBack={() => {
+                    origin.onBack();
+                  }}
+                />
+              )}
+            />
+          )}
+        />
       </div>
       <div
         hidden={view !== "generate" && view !== "jobs"}
@@ -856,8 +947,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
-          openJob={(jobId, mode = "detail") => {
-            onNavigate("jobs", { jobId, mode });
+          openJob={(jobId, mode, slotId) => {
+            onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}
           openConnection={openConnection}
           openComposer={() => {
@@ -1116,7 +1207,8 @@ function ProjectWorkspace({
         library,
         navigate,
         openConnection,
-        reviewRequest
+        reviewRequest,
+        tilesetRequest
       ) => (
         <OpenWorkspace
           key={project.id}
@@ -1131,6 +1223,7 @@ function ProjectWorkspace({
           onNavigate={navigate}
           openConnection={openConnection}
           reviewRequest={reviewRequest}
+          tilesetRequest={tilesetRequest}
         />
       )}
     />

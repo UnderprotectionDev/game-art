@@ -42,6 +42,7 @@ export function TilesetsArea({
 export function NewTileset({
   draft,
   styles,
+  onReadStyles,
   submit,
   error,
   example,
@@ -51,6 +52,8 @@ export function NewTileset({
 }: {
   draft: TilesetDraft;
   styles: readonly StyleOption[];
+  /** Set when the saved style could not be read. */
+  onReadStyles?: () => void;
   submit: SubmitState;
   error?: string;
   example: ExampleView;
@@ -63,6 +66,7 @@ export function NewTileset({
       <TilesetForm
         draft={draft}
         styles={styles}
+        onReadStyles={onReadStyles}
         submit={submit}
         error={error}
         onChange={onChange}

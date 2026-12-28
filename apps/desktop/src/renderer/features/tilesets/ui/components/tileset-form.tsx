@@ -33,6 +33,7 @@ import type {
   TileSizeChoice,
 } from "../tileset-models";
 import { counted } from "../tileset-text";
+import { TilesetsButton } from "./controls";
 import { KindPicker } from "./kind-picker";
 import { PictureView } from "./tile-art";
 
@@ -155,9 +156,11 @@ function OutputRows({
   styles,
   disabled,
   onChange,
+  onReadStyles,
 }: {
   output: Output;
   styles: readonly StyleOption[];
+  onReadStyles?: () => void;
   disabled: boolean;
   onChange: (output: Output) => void;
 }) {
@@ -225,6 +228,14 @@ function OutputRows({
           ))}
         </NativeSelect>
       </ComposerRow>
+      {onReadStyles && (
+        <p role="alert" className="tilesets-style-note">
+          Your saved style could not be read.{" "}
+          <TilesetsButton size="small" onClick={onReadStyles}>
+            Try again
+          </TilesetsButton>
+        </p>
+      )}
       <ComposerRow label="Candidates">
         <ComposerSegments
           label="Candidates"
@@ -396,6 +407,7 @@ function SubmitBlock({
 export function TilesetForm({
   draft,
   styles,
+  onReadStyles,
   submit,
   error,
   onChange,
@@ -403,6 +415,7 @@ export function TilesetForm({
 }: {
   draft: TilesetDraft;
   styles: readonly StyleOption[];
+  onReadStyles?: () => void;
   submit: SubmitState;
   /** Why the last send failed. */
   error?: string;
@@ -422,6 +435,7 @@ export function TilesetForm({
     <OutputRows
       output={draft.output}
       styles={styles}
+      onReadStyles={onReadStyles}
       disabled={disabled}
       onChange={(output) => {
         onChange({ ...draft, output });

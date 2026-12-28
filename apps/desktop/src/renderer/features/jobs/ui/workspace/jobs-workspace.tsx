@@ -16,6 +16,7 @@ import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
+import { isTilesetJob } from "../../../tilesets/ui/tileset-entries";
 import {
   canApprove,
   candidateName,
@@ -560,6 +561,7 @@ export function JobsWorkspace({
   usage,
   projectName,
   reviewRequest,
+  openTileset,
   openComposer,
   openMotionComposer,
   openReference,
@@ -571,6 +573,8 @@ export function JobsWorkspace({
   usage: UsageLimit | undefined;
   projectName: string;
   reviewRequest?: JobOpenRequest;
+  /** Tilesets are reviewed in their own tab, never here. */
+  openTileset: (jobId: string, slotId?: string) => void;
   openComposer?: () => void;
   openMotionComposer?: (id: string) => void;
   openReference?: (id: string) => void;
@@ -621,6 +625,11 @@ export function JobsWorkspace({
   });
   const openRequestedJob = useEffectEvent(
     (request: JobOpenRequest, job: GenerationJob | undefined) => {
+      if (job !== undefined && isTilesetJob(job)) {
+        setWorkspace(() => ({ consumedRequest: request, jobId: null }));
+        openTileset(job.id, request.slotId);
+        return;
+      }
       // The Project keeps a clip after its Job left the journal.
       const saved =
         request.mode === "review" && job === undefined && listing !== undefined
@@ -684,6 +693,10 @@ export function JobsWorkspace({
   const waiting = waitingSummary(entries, usage);
   const openJob = (jobId: string, slotId: string | null = null) => {
     const job = entries.find((item) => item.job.id === jobId)?.job;
+    if (job !== undefined && isTilesetJob(job)) {
+      openTileset(job.id);
+      return;
+    }
     navigate(() => ({
       jobId,
       savedClipResultId: undefined,
@@ -758,7 +771,7 @@ export function JobsWorkspace({
       </JobWorkArea>
     );
   }
-  if (entry === undefined) {
+  if (entry === undefined || isTilesetJob(entry.job)) {
     return (
       <div className="jobs-workspace" data-layout="overview">
         {rail}
@@ -790,6 +803,10 @@ export function JobsWorkspace({
               }}
               openSlot={(jobId, slot, review) => {
                 const opened = entries.find(({ job }) => job.id === jobId);
+                if (opened !== undefined && isTilesetJob(opened.job)) {
+                  openTileset(jobId, slot.id);
+                  return;
+                }
                 navigate(() => ({
                   jobId,
                   slotId: slot.id,

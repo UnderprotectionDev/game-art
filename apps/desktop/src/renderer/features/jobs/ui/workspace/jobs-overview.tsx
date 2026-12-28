@@ -36,6 +36,19 @@ function JobsEmpty({ openComposer }: { openComposer?: () => void }) {
   );
 }
 
+/** The answer's own size says nothing about the tiles cut from it. */
+function tilesetSize({
+  request: { tileset, settings },
+}: GenerationJob): string | undefined {
+  if (tileset === undefined) {
+    return undefined;
+  }
+  const { content } = tileset;
+  const kind = content.kind === "platform" ? `${content.set} tiles` : "Texture";
+  const edge = settings?.targetSize?.width;
+  return edge === undefined ? kind : `${kind} · ${edge} px`;
+}
+
 function ReadyCard({
   slot,
   ctx,
@@ -76,7 +89,8 @@ function ReadyCard({
           </span>
           <span className="jobs-ready-meta">
             <b>
-              {candidate.width} × {candidate.height} px
+              {tilesetSize(job) ??
+                `${candidate.width} × ${candidate.height} px`}
             </b>
           </span>
         </span>

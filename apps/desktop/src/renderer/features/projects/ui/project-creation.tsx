@@ -35,7 +35,12 @@ import {
   useHotkey,
   useHotkeys,
 } from "@tanstack/react-hotkeys";
-import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
   ChevronsUpDown,
@@ -74,6 +79,11 @@ import type { LibraryStore } from "../../library/ui/library-state";
 import { useSetAsideIds } from "../../library/ui/set-aside";
 import type { LibraryNotes } from "../../library/ui/set-aside";
 import {
+  reviewDecisions,
+  tilesetRequest,
+} from "../../tilesets/ui/tileset-entries";
+import type { TilesetOpenRequest } from "../../tilesets/ui/tileset-entries";
+import {
   projectError,
   ProjectLauncher,
   useProjectLauncher,
@@ -94,7 +104,8 @@ const views = [
 ] as const;
 export type WorkspaceView = (typeof views)[number];
 
-type Navigate = (view: WorkspaceView, job?: JobOpenRequest) => void;
+type OpenRequest = JobOpenRequest | TilesetOpenRequest;
+export type Navigate = (view: WorkspaceView, request?: OpenRequest) => void;
 
 const viewLabels: Record<WorkspaceView, string> = {
   library: "Library",
@@ -129,7 +140,8 @@ interface Props {
     library: LibraryStore,
     navigate: Navigate,
     openConnection: () => void,
-    reviewRequest?: JobOpenRequest
+    reviewRequest?: JobOpenRequest,
+    tilesetRequest?: TilesetOpenRequest
   ) => ReactNode;
 }
 
@@ -376,17 +388,19 @@ function projectJobIndicators(
   setAside: ReadonlySet<string>
 ) {
   const { activeJobs, pillJobs } = titlebarJobs(jobs);
-  const approved = new Set(
-    project?.generationRecords.flatMap((entry) =>
-      entry.approvedCandidateResultId === undefined
-        ? []
-        : [entry.approvedCandidateResultId]
-    )
+  const decisions = reviewDecisions(
+    jobs,
+    project?.generationRecords ?? [],
+    setAside
   );
   const finished = jobs
     .filter((job) => !job.canCancel)
     .map((job) => {
-      const { candidates, unapproved } = jobCounts(job, approved, setAside);
+      const { candidates, unapproved } = jobCounts(
+        job,
+        decisions.approved,
+        decisions.setAside
+      );
       const clip = job.request.motion !== undefined && candidates.length > 0;
       return { job, count: unapproved.length, clip };
     });
@@ -1285,25 +1299,46 @@ function ProjectReadFailure({
 function useWorkspaceNavigation(
   project: Project | null,
   connectionOpen: boolean,
-  closeConnection: () => void
+  closeConnection: () => void,
+  jobs: Props["jobs"]
 ) {
   const [navigation, setNavigation] = useState<{
     view: WorkspaceView;
     job?: JobOpenRequest;
+    tileset?: TilesetOpenRequest;
     projectId?: string;
   }>({ view: "library" });
   const drafts = useDraftBoundary();
-  const navigate: Navigate = (view, job) => {
-    const proceed = () => {
-      if (connectionOpen) {
-        closeConnection();
-      }
-      setNavigation({ view, job, projectId: project?.id });
-    };
-    if (job === undefined) {
-      proceed();
-    } else {
-      drafts.request(proceed, "jobs");
+  const queries = useQueryClient();
+  // A tileset's job opens in the Tilesets tab, wherever it was clicked.
+  const tilesetOf = ({ jobId, slotId }: JobOpenRequest) => {
+    const job =
+      jobs &&
+      queries
+        .getQueryData(jobListOptions(jobs, project?.id).queryKey)
+        ?.find(({ id }) => id === jobId);
+    return job && tilesetRequest(job, slotId);
+  };
+  const go = (target: Omit<typeof navigation, "projectId">) => {
+    if (connectionOpen) {
+      closeConnection();
+    }
+    setNavigation({ ...target, projectId: project?.id });
+  };
+  const navigate: Navigate = (view, request) => {
+    if (request === undefined) {
+      go({ view });
+      return;
+    }
+    const tileset = "jobId" in request ? tilesetOf(request) : request;
+    if (tileset !== undefined) {
+      drafts.request(() => {
+        go({ view: "tilesets", tileset });
+      }, "tilesets");
+    } else if ("jobId" in request) {
+      drafts.request(() => {
+        go({ view, job: request });
+      }, "jobs");
     }
   };
   return {
@@ -1311,6 +1346,8 @@ function useWorkspaceNavigation(
     navigate,
     reviewRequest:
       navigation.projectId === project?.id ? navigation.job : undefined,
+    tilesetRequest:
+      navigation.projectId === project?.id ? navigation.tileset : undefined,
     resetNavigation: () => {
       setNavigation({ view: "library" });
     },
@@ -1350,8 +1387,13 @@ export function ProjectCreation({
     openConnection,
     closeConnection,
   } = useConnectionNavigation();
-  const { view, navigate, reviewRequest, resetNavigation } =
-    useWorkspaceNavigation(project, connectionOpen, closeConnection);
+  const navigation = useWorkspaceNavigation(
+    project,
+    connectionOpen,
+    closeConnection,
+    jobs
+  );
+  const { view, navigate, resetNavigation } = navigation;
   const online = useOnline();
   const close = useMutation(
     projects.close.mutationOptions({
@@ -1460,7 +1502,8 @@ export function ProjectCreation({
                 library,
                 navigate,
                 openConnection,
-                reviewRequest
+                navigation.reviewRequest,
+                navigation.tilesetRequest
               ) ?? (
                 <p className="p-4">
                   Project open · {project.generationRecords.length} saved

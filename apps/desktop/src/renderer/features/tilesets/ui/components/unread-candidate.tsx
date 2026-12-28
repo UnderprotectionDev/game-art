@@ -1,4 +1,5 @@
 import type { ActionStatus, UnreadCandidate } from "../tileset-models";
+import { ReviewHeader, TilesetsButton } from "./controls";
 import { Inspector, InspectorFooter } from "./inspector-parts";
 
 const waitForStep = "Wait for the current step to finish.";
@@ -43,6 +44,42 @@ export function UnreadStage({
         <p>{text}</p>
       </div>
     </div>
+  );
+}
+
+/** An approved tileset before its picture is there. */
+export function UnreadApproved({
+  name,
+  reason,
+  onRetry,
+}: {
+  name: string;
+  /** Why it can't be read; unset while it is being read. */
+  reason?: string;
+  onRetry: () => void;
+}) {
+  return (
+    <section className="tilesets-review" aria-label={name}>
+      <ReviewHeader trail={`Tilesets › ${name}`} title={name} />
+      <div className="tilesets-stage">
+        <div
+          className="tilesets-unread"
+          role={reason === undefined ? "status" : "alert"}
+        >
+          {reason === undefined ? (
+            <p>Reading the approved picture…</p>
+          ) : (
+            <>
+              <strong>Can&apos;t be shown</strong>
+              <p>{reason}</p>
+              <TilesetsButton size="small" onClick={onRetry}>
+                Try again
+              </TilesetsButton>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 

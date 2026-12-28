@@ -133,8 +133,8 @@ export function ApprovedTileset({
                         disabledReason={add.disabledReason}
                         onClick={add.handleClick}
                       >
-                        Add
-                        <span className="sr-only"> {name.toLowerCase()}</span>
+                        Add{" "}
+                        <span className="sr-only">{name.toLowerCase()}</span>
                       </TilesetsButton>
                     </li>
                   );

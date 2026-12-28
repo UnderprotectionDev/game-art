@@ -26,7 +26,6 @@ import type {
   TilesetDraft,
 } from "../../tilesets/ui/tileset-models";
 import { NewTileset, TilesetsArea } from "../../tilesets/ui/tilesets-area";
-import { TilesetsWorkspace } from "../../tilesets/ui/tilesets-workspace";
 import { done, imageHandlers, job, project, remember } from "../fixtures";
 import { mockCore, pending } from "../mock-core";
 import { click, staticAction } from "../play";
@@ -49,6 +48,13 @@ import {
   styles,
   thinHills,
 } from "./tilesets-data";
+import {
+  approvedSets,
+  LiveTilesets,
+  makingSets,
+  reviewSets,
+} from "./tilesets-live";
+import type { LiveSets } from "./tilesets-live";
 
 const reviewJobs = (count: number): GenerationJob[] =>
   remember([
@@ -351,6 +357,19 @@ const state = (
   },
 });
 
+const live = (id: string, label: string, sets: LiveSets): StateDef => ({
+  id,
+  label,
+  group: "Real tab, fake core",
+  render: () => <LiveTilesets stateId={id} sets={sets} />,
+  play: async (root) => {
+    await openTab(root);
+    if (sets.tilesets.length > 0) {
+      await click(root, ".tilesets-rail button", /Forest hills/u);
+    }
+  },
+});
+
 const thinDraft: TilesetDraft = {
   ...newHills,
   platform: { ...newHills.platform, build: "thin" },
@@ -371,7 +390,10 @@ const platform = "Platform review";
 const texture = "Texture review";
 const grassWith = (
   fields: Partial<TextureReviewModel>
-): TextureReviewModel => ({ ...grassReview, ...fields });
+): TextureReviewModel => ({
+  ...grassReview,
+  ...fields,
+});
 
 export const tilesetsScene: Scene = {
   id: "tilesets",
@@ -423,7 +445,9 @@ export const tilesetsScene: Scene = {
       "missing-tile",
       "Missing tile",
       <PlatformScreen selected="C-404" />,
-      { review: 8 }
+      {
+        review: 8,
+      }
     ),
     state(
       paper,
@@ -449,9 +473,20 @@ export const tilesetsScene: Scene = {
       <TextureScreen view={{ layout: "fill" }} />
     ),
 
-    state(form, "first-open", "First open, not wired", <TilesetsWorkspace />, {
-      review: 0,
-    }),
+    live("first-open", "First open", { jobs: [], tilesets: [], looks: {} }),
+    live("live-making", "Generating", makingSets()),
+    live("live-set-check", "Set check", reviewSets()),
+    live(
+      "live-missing-tile",
+      "Missing tile",
+      reviewSets({
+        missing: [{ tile: 14, sources: [16, 16, 1, 1] }],
+        joins: null,
+      })
+    ),
+    live("live-approved", "Approved set", approvedSets()),
+    live("live-unreadable", "Unreadable sheet", reviewSets("SHEET_UNREADABLE")),
+
     state(
       form,
       "missing-words",
@@ -574,7 +609,7 @@ export const tilesetsScene: Scene = {
               slot: "S2",
               state: "failed",
               reason: "Codex returned no picture.",
-              onRetry: staticAction,
+              retry: { handleRetry: staticAction },
             },
             { slot: "S3", state: "stopped" },
             { slot: "S4", state: "stopped" },
@@ -594,7 +629,7 @@ export const tilesetsScene: Scene = {
             slot,
             state: "failed",
             reason: "The usage limit was reached.",
-            onRetry: staticAction,
+            retry: { handleRetry: staticAction },
           })),
         }}
       />

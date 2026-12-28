@@ -46,12 +46,12 @@ function RetryButton({
   slot: Extract<OpenSlot, { state: "failed" | "stopped" }>;
 }) {
   return (
-    slot.onRetry && (
+    slot.retry && (
       <TilesetsButton
         size="small"
-        onClick={() => {
-          slot.onRetry?.();
-        }}
+        pending={slot.retry.pending}
+        disabledReason={slot.retry.disabledReason}
+        onClick={slot.retry.handleRetry}
       >
         Try {slot.slot} again
       </TilesetsButton>
@@ -81,6 +81,9 @@ function OpenSlotText({ slot }: { slot: OpenSlot }) {
           {slot.after === undefined ? "Next up" : `Starts after ${slot.after}`}
         </p>
       );
+    }
+    case "setAside": {
+      return <p>You set this candidate aside. Its PNG stays in the project.</p>;
     }
     case "failed": {
       return (

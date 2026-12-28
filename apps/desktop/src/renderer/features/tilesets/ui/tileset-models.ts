@@ -108,12 +108,21 @@ export type SubmitState =
 
 // Candidates
 
-/** A request that has not produced a candidate. */
+/** Drawing one candidate again. */
+export interface SlotRetry {
+  handleRetry: () => void;
+  pending?: boolean;
+  /** Why nothing can be sent now. */
+  disabledReason?: string;
+}
+
+/** A request that has no candidate to show. */
 export type OpenSlot = { slot: string } & (
   | { state: "drawing"; startedAt?: string }
   | { state: "waiting"; after?: string; paused?: boolean }
-  | { state: "failed"; reason: string; onRetry?: () => void }
-  | { state: "stopped"; onRetry?: () => void }
+  | { state: "failed"; reason: string; retry?: SlotRetry }
+  | { state: "stopped"; retry?: SlotRetry }
+  | { state: "setAside" }
 );
 
 /** A candidate whose picture is not on screen: still being read, not cut into

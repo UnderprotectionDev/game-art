@@ -19,7 +19,6 @@ import type {
   TilesetDraft,
 } from "../src/renderer/features/tilesets/ui/tileset-models";
 import { NewTileset } from "../src/renderer/features/tilesets/ui/tilesets-area";
-import { TilesetsWorkspace } from "../src/renderer/features/tilesets/ui/tilesets-workspace";
 
 /** What a screen reader says after the control's name. */
 const descriptionOf = (element: HTMLElement) =>
@@ -172,16 +171,6 @@ describe("tilesets area", () => {
       expect(screen.getByRole("alert").textContent).toContain(
         "The requests could not start."
       );
-    });
-
-    it("holds a draft in the app and says generation is not available", async () => {
-      const user = userEvent.setup();
-      render(<TilesetsWorkspace />);
-      expect(screen.getByText(/No tilesets yet/u)).toBeTruthy();
-      const surface = screen.getByRole("textbox", { name: "Surface" });
-      await user.type(surface, "Snow");
-      expect(valueOf(surface)).toBe("Snow");
-      expect(descriptionOf(generate())).toMatch(/is not available yet/u);
     });
   });
 
@@ -472,7 +461,9 @@ describe("tilesets area", () => {
       await user.click(
         within(
           screen.getByRole("list", { name: "Compare candidates" })
-        ).getByRole("button", { name: /C-2/u })
+        ).getByRole("button", {
+          name: /C-2/u,
+        })
       );
       expect(
         screen.getByRole("complementary", { name: "S2 · C-2 · Set check" })
@@ -581,7 +572,12 @@ describe("tilesets area", () => {
                 label: "C-1",
                 picture: { kind: "texture", picture },
               },
-              { slot: "S2", state: "failed", reason: "No picture.", onRetry },
+              {
+                slot: "S2",
+                state: "failed",
+                reason: "No picture.",
+                retry: { handleRetry: onRetry },
+              },
               { slot: "S3", state: "drawing", startedAt: "14:06" },
               { slot: "S4", state: "waiting", after: "S3" },
             ],

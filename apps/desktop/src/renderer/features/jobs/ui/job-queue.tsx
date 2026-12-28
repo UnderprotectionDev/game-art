@@ -3,26 +3,20 @@ import type {
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { useOnline } from "../../ai-connection/ui/use-online";
 import { sessionMessages } from "../../generation/ui/components/generation-capabilities";
 import { GenerationStage } from "../../generation/ui/components/generation-stage";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
-import {
-  allowsGeneration,
-  generationAvailability,
-} from "../../generation/ui/generation-availability";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import {
-  jobListOptions,
-  journalStatusOptions,
-  refreshJournal,
-  usageLimitOptions,
-} from "./job-queries";
+  isTilesetJob,
+  reviewDecisions,
+} from "../../tilesets/ui/tileset-entries";
+import { useGenerationGate } from "./generation-gate";
 import type { JobOpenRequest } from "./job-view-model";
 import { JournalNotice } from "./journal-notice";
 import { UsageLimitNotice } from "./usage-limit-notice";
@@ -42,37 +36,6 @@ const emptyGenerationRecords: Project["generationRecords"] = [];
 
 function ignoreOpenJob(_jobId: string): void {
   // Review is unavailable without a handler.
-}
-
-function useJournal(jobs: JobsQueryUtils, projectId: string) {
-  const queries = useQueryClient();
-  const journal = useQuery(journalStatusOptions(jobs, projectId));
-  const usage = useQuery(usageLimitOptions(jobs));
-  const listing = useQuery(jobListOptions(jobs, projectId));
-  const available = journal.data?.state === "available";
-  const readFailed = usage.isError || listing.isError;
-  const refresh = useEffectEvent(() => {
-    void refreshJournal(queries, jobs, projectId);
-  });
-  // The three reads poll separately. When they disagree the journal just broke
-  // or just recovered, so read all of them again once.
-  useEffect(() => {
-    if (available && readFailed) {
-      refresh();
-    }
-  }, [available, readFailed]);
-  const unavailable = journal.data?.state === "unavailable";
-  // A closed journal can't confirm a usage limit it reported earlier, and a
-  // failed read can't confirm that AI is still available.
-  const unconfirmed =
-    unavailable || (usage.isError && usage.data?.state === "available");
-  return {
-    status: journal.data,
-    unavailable,
-    usage: unconfirmed ? undefined : usage.data,
-    usageError: usage.isError,
-    listing,
-  };
 }
 
 export function JobQueue({
@@ -116,7 +79,11 @@ export function JobQueue({
   codexEnabled?: boolean;
   codexChecking?: boolean;
   view: "generate" | "jobs";
-  openJob?: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
+  openJob?: (
+    jobId: string,
+    mode?: JobOpenRequest["mode"],
+    slotId?: string
+  ) => void;
   openConnection?: () => void;
   openComposer?: () => void;
   openMotionComposer?: (revisionId: string) => void;
@@ -131,17 +98,15 @@ export function JobQueue({
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
   const [reuse, setReuse] = useState<{ job: GenerationJob }>();
-  const online = useOnline();
-  const availability = generationAvailability(
-    diagnosis,
-    online,
-    codexEnabled,
-    codexChecking
-  );
-  const canGenerate = allowsGeneration(diagnosis, online, codexEnabled);
-  const journal = useJournal(jobs, projectId);
+  const { journal, availability, canGenerate, generationAllowed } =
+    useGenerationGate({
+      jobs,
+      projectId,
+      diagnosis,
+      codexEnabled,
+      codexChecking,
+    });
   const { listing, usage, usageError } = journal;
-  const generationAllowed = canGenerate && usage?.state === "available";
   let listingState: ListingState = "loading";
   if (listing.isError && !journal.unavailable) {
     listingState = "failed";
@@ -151,6 +116,8 @@ export function JobQueue({
     listingState = "off";
   }
   const jobList = listing.data ?? [];
+  // Tilesets have their own tab, so Generate never shows them.
+  const images = jobList.filter((job) => !isTilesetJob(job));
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});
   const revisions = new Map(
@@ -160,13 +127,7 @@ export function JobQueue({
         : []
     )
   );
-  const approved = new Set(
-    generationRecords.flatMap((entry) =>
-      entry.approvedCandidateResultId === undefined
-        ? []
-        : [entry.approvedCandidateResultId]
-    )
-  );
+  const decisions = reviewDecisions(jobList, generationRecords, setAside);
   const queries = useQueryClient();
   // The journal signals a refresh when a result is published. Gallery content
   // still comes from portable records, even when this journal has no jobs.
@@ -213,7 +174,7 @@ export function JobQueue({
           canGenerate={generationAllowed}
           generationRecords={generationRecords}
           availability={availability}
-          listing={jobList}
+          listing={images}
           setAside={setAside}
           openJob={reviewJob}
           openConnection={openConnection}
@@ -226,13 +187,13 @@ export function JobQueue({
               job={
                 draft.mode === "edit" || draft.mode === "motion"
                   ? accepted
-                  : (jobList.find(
+                  : (images.find(
                       (item) =>
                         item.request.editRevisionId === undefined &&
                         item.request.motion === undefined
                     ) ?? accepted)
               }
-              listing={jobList}
+              listing={images}
               jobs={jobs}
               previewContext={{ editing, projectId, reviewed, revisions }}
               projectId={projectId}
@@ -262,8 +223,8 @@ export function JobQueue({
             canGenerate: generationAllowed,
             connected: canGenerate && !journal.unavailable,
             paused: usage !== undefined && usage.state !== "available",
-            approved,
-            setAside,
+            approved: decisions.approved,
+            setAside: decisions.setAside,
             changeSetAside,
             revisions,
             generationRecords,
@@ -286,6 +247,9 @@ export function JobQueue({
           usage={usage}
           projectName={projectName}
           reviewRequest={reviewRequest}
+          openTileset={(jobId, slotId) => {
+            reviewJob(jobId, "review", slotId);
+          }}
           openComposer={openComposer}
           openMotionComposer={openMotionComposer}
           openReference={openReference}

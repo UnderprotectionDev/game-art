@@ -453,7 +453,9 @@ impl ProjectSnapshot {
         if owned.cancellation.is_cancelled() {
             return Ok(None);
         }
-        let UsableApprovals { entries, damaged } = usable?;
+        let UsableApprovals {
+            entries, damaged, ..
+        } = usable?;
         let mut project = owned.project.clone();
         project.generation_records.retain(|entry| {
             entry.approved_revision.is_none()

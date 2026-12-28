@@ -740,6 +740,28 @@ fn the_asset_of_a_replaced_or_missing_picture_takes_no_revision() {
 }
 
 #[test]
+fn a_candidate_approved_before_its_picture_was_replaced_becomes_no_second_asset() {
+    let studio = Studio::new();
+    let grass = studio.approved_texture("grass", 64, ArtType::PixelArt);
+    let stone = approve_import(&studio).unwrap();
+    let texture = studio.approve_input(grass.candidate_result_id);
+    let import = Candidate {
+        result_id: stone.candidate_result_id,
+        ..stone.revision.clone()
+    };
+    let saved = [&grass, &stone].map(|approval| studio.read(&approval.revision.image_path));
+    studio.replace(&grass.revision, &art("grass-new"));
+    studio.replace(&stone.revision, &art("snow"));
+    assert!(studio.approve(texture).is_err());
+    let refused = Err(ApprovalError::ArtifactUnavailable);
+    assert_eq!(approve_new(&studio, &import), refused);
+    for (approval, bytes) in [&grass, &stone].into_iter().zip(saved) {
+        fs::write(studio.folder().join(&approval.revision.image_path), bytes).unwrap();
+    }
+    assert_eq!(approve_new(&studio, &import).unwrap(), stone);
+}
+
+#[test]
 fn work_on_a_replaced_picture_becomes_no_new_asset() {
     let studio = Studio::new();
     let stone = approve_import(&studio).unwrap();

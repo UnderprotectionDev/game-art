@@ -393,7 +393,8 @@ impl From<ApprovalError> for ApprovalCommitError {
     }
 }
 
-/// The approvals that the approval of a Candidate can build on.
+/// The approvals that the approval of a Candidate can build on. None for a
+/// damaged Candidate, or for one whose own approval is left out.
 fn approvals_for(
     project: &OwnedProject,
     candidate_id: Uuid,
@@ -402,7 +403,10 @@ fn approvals_for(
         .ok()
         .filter(|usable| {
             let damaged = |record: &DamagedRecord| record.result_id == Some(candidate_id);
-            !usable.damaged.iter().any(damaged)
+            let approved = |entry: &GenerationRecordEntry| {
+                entry.approved_candidate_result_id == Some(candidate_id)
+            };
+            !usable.damaged.iter().any(damaged) && !usable.left_out.iter().any(approved)
         })
         .map(|usable| usable.entries)
         .ok_or(ApprovalError::ArtifactUnavailable)

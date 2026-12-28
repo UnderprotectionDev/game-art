@@ -121,6 +121,8 @@ pub(crate) fn approved_entries(
 /// unreadable or names another identity makes all of them unusable.
 pub(crate) struct UsableApprovals {
     pub(crate) entries: Vec<GenerationRecordEntry>,
+    /// The approvals that the damage makes unusable.
+    pub(crate) left_out: Vec<GenerationRecordEntry>,
     pub(crate) damaged: Vec<DamagedRecord>,
 }
 
@@ -130,9 +132,12 @@ pub(crate) fn usable_approvals(project: &OwnedProject) -> Result<UsableApprovals
     if let Ok(entries) = known.read(folder, &project.cancellation) {
         return Ok(UsableApprovals {
             entries,
+            left_out: vec![],
             damaged: vec![],
         });
     }
+    // An approval meanwhile must not become known after the scan missed it.
+    let known = known.lock()?;
     let recovery = project_files::recover(folder, &project.discarded(), &project.cancellation)?;
     if recovery.damaged.iter().any(|record| {
         record.kind == DamagedRecordKind::Revision && record.reason == DamageReason::InvalidRecord
@@ -141,12 +146,7 @@ pub(crate) fn usable_approvals(project: &OwnedProject) -> Result<UsableApprovals
     }
     let mut entries = recovery.entries;
     entries.retain(|entry| entry.approved_revision.is_some());
-    known.lock()?.validate_revisions(
-        entries
-            .iter()
-            .filter_map(|entry| entry.approved_revision.as_ref())
-            .chain(&recovery.damaged_revisions),
-    )?;
+    known.validate(entries.iter().chain(&recovery.damaged_revisions))?;
     tracing::warn!(
         project_id = %project.project.id,
         damaged_revisions = recovery.damaged_revisions.len(),
@@ -154,6 +154,7 @@ pub(crate) fn usable_approvals(project: &OwnedProject) -> Result<UsableApprovals
     );
     Ok(UsableApprovals {
         entries,
+        left_out: recovery.damaged_revisions,
         damaged: recovery.damaged,
     })
 }
@@ -229,14 +230,8 @@ impl KnownRevisions<'_> {
         &self,
         entries: impl Iterator<Item = &'a GenerationRecordEntry>,
     ) -> Result<(), ProjectError> {
-        self.validate_revisions(entries.filter_map(|entry| entry.approved_revision.as_ref()))
-    }
-
-    fn validate_revisions<'a>(
-        &self,
-        revisions: impl Iterator<Item = &'a RevisionReference>,
-    ) -> Result<(), ProjectError> {
-        let revisions: HashMap<_, _> = revisions
+        let revisions: HashMap<_, _> = entries
+            .filter_map(|entry| entry.approved_revision.as_ref())
             .map(|revision| (revision.revision_id, revision))
             .collect();
         if self

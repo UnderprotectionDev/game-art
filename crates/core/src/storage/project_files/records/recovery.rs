@@ -3,16 +3,13 @@
 //! damage that makes the whole folder untrustworthy stops the open.
 
 use super::{
-    GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, approved_revision, check_png,
-    is_revision_record, named_entry, read_bounded, read_record_metadata, record_entries,
-    record_entry, record_palette, relative_path, superseded_preparation, terrain,
-    validate_record_lineage, validate_record_with_media,
+    GenerationRecord, MAX_JSON_BYTES, PngProblem, RecordMedia, check_png, is_revision_record,
+    named_entry, read_bounded, read_record_metadata, record_entries, record_entry, record_palette,
+    relative_path, superseded_preparation, terrain, validate_record_lineage,
+    validate_record_with_media,
 };
-use crate::{
-    generation::RevisionReference,
-    projects::{
-        DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
-    },
+use crate::projects::{
+    DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, ProjectError,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -28,7 +25,7 @@ pub(crate) struct Recovery {
     pub(crate) entries: Vec<GenerationRecordEntry>,
     pub(crate) damaged: Vec<DamagedRecord>,
     /// The Revisions among the damaged whose own records can still be read.
-    pub(crate) damaged_revisions: Vec<RevisionReference>,
+    pub(crate) damaged_revisions: Vec<GenerationRecordEntry>,
 }
 
 pub(crate) fn recover(
@@ -202,7 +199,7 @@ impl LostRevision {
 #[derive(Default)]
 struct Damage {
     records: Vec<DamagedRecord>,
-    revisions: Vec<RevisionReference>,
+    revisions: Vec<GenerationRecordEntry>,
     result_ids: HashSet<Uuid>,
     record_paths: HashSet<PathBuf>,
     revision_ids: HashSet<Uuid>,
@@ -224,7 +221,10 @@ impl Damage {
         self.result_ids.insert(record.result_id);
         self.revision_ids.extend(record.revision_id);
         self.assets.extend(record.asset_id);
-        self.revisions.extend(approved_revision(record));
+        let entry = record_entry(record);
+        if entry.approved_revision.is_some() {
+            self.revisions.push(entry);
+        }
         self.push(DamagedRecord {
             result_id: Some(record.result_id),
             kind,

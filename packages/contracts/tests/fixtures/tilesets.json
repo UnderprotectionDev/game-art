@@ -158,7 +158,8 @@
             "hasAlpha": true
           }
         }
-      ]
+      ],
+      "activeRevisionId": "00000000-0000-4000-8000-000000000061"
     },
     {
       "id": "00000000-0000-4000-8000-000000000050",
@@ -431,6 +432,7 @@
     "PROCESSING_LIMIT",
     "STALE_PREVIEW",
     "ALREADY_APPROVED",
+    "SET_DECIDED",
     "CORRECTION_PARENT_INVALID",
     "NAME_REQUIRED",
     "WRITE_FAILED"

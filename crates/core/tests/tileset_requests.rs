@@ -6,12 +6,20 @@ mod tileset_support;
 
 use gameartcraft_core::{
     generation::ArtType,
-    jobs::{GenerationJob, JobError, StartJob},
+    jobs::{
+        AttemptRequest, GenerationJob, GenerationProvider, JobError, ProviderEvent, SlotStatus,
+        StartJob, TerminalOutcome,
+    },
     styles::{self, SavePaletteInput, SaveStyleProfileInput},
     tilesets::{PlatformSet, TextureRepeat, TilesetSlot},
 };
 use serde_json::{Value, json};
-use std::fs;
+use std::{
+    fs,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
 use tileset_support::*;
 use uuid::Uuid;
 
@@ -247,4 +255,91 @@ fn a_replacement_must_ask_for_the_same_tileset_and_keeps_its_place() {
             .err(),
         Some(JobError::InvalidRequest)
     );
+}
+
+/// Fails the first slot, then runs until the user cancels the job.
+struct NoPicture;
+
+impl GenerationProvider for NoPicture {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        assert!(observe(ProviderEvent::BeforeSubmission));
+        if request.tileset.as_ref().unwrap().ordinal == 1 {
+            return TerminalOutcome::Failed;
+        }
+        while !request.cancellation.is_cancelled() {
+            thread::sleep(Duration::from_millis(2));
+        }
+        TerminalOutcome::Cancelled
+    }
+}
+
+#[test]
+fn a_slot_that_stopped_before_its_picture_can_be_asked_for_again() {
+    let mut studio = Studio::new();
+    let mut input = studio.request(platform(PlatformSet::Hills));
+    input.candidate_count = 3;
+    let id = studio
+        .jobs
+        .start(&studio.projects, input, Arc::new(NoPicture))
+        .unwrap()
+        .id;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let wait = |studio: &Studio, wanted: [SlotStatus; 3]| loop {
+        let jobs = studio.jobs.list(&studio.projects).unwrap();
+        let job = jobs.into_iter().find(|job| job.id == id).unwrap();
+        if [0, 1, 2].map(|slot| job.slots[slot].status()) == wanted {
+            return job;
+        }
+        assert!(Instant::now() < deadline, "{job:?}");
+        thread::sleep(Duration::from_millis(5));
+    };
+    use SlotStatus::{Cancelled, Failed, Running, Waiting};
+    wait(&studio, [Failed, Running, Waiting]);
+    studio
+        .jobs
+        .cancel(&studio.projects, studio.project_id, id)
+        .unwrap();
+    let job = wait(&studio, [Failed, Cancelled, Cancelled]);
+    assert!(studio.list().is_empty(), "no picture was saved");
+
+    let sheet = fixture("platform-snow-even.png");
+    for (index, restarted) in [(0, false), (1, false), (2, true)] {
+        if restarted {
+            studio.reopen();
+        }
+        let mut again = studio.request(platform(PlatformSet::Hills));
+        again.tileset.as_mut().unwrap().replaces = Some(TilesetSlot {
+            tileset_id: id,
+            slot_id: job.slots[index].id,
+        });
+        // It still has to ask for the same tiles.
+        let mut other_words = again.clone();
+        other_words.tileset.as_mut().unwrap().content = platform(PlatformSet::AnyShape);
+        let mut other_size = again.clone();
+        let size = other_size.settings.as_mut().unwrap();
+        size.target_size.as_mut().unwrap().width = 16;
+        size.target_size.as_mut().unwrap().height = 16;
+        let mut other_art = again.clone();
+        other_art.settings.as_mut().unwrap().art_type = ArtType::Hd;
+        let mut other_slot = again.clone();
+        let slot = other_slot.tileset.as_mut().unwrap().replaces.as_mut();
+        slot.unwrap().slot_id = Uuid::new_v4();
+        for input in [other_words, other_size, other_art, other_slot] {
+            assert_eq!(
+                studio.start(input, vec![]).err(),
+                Some(JobError::InvalidRequest)
+            );
+        }
+        let made = studio.generate(again, vec![sheet.clone()]);
+        assert_eq!(made.slots[0].ordinal, job.slots[index].ordinal);
+        let [tileset] = studio.list().try_into().ok().unwrap();
+        assert_eq!((tileset.id, tileset.candidates.len()), (id, index + 1));
+        let head = &tileset.candidates[index];
+        assert_eq!(head.result_id, result_id(&made, 0));
+        assert_eq!(head.slot_id, job.slots[index].id);
+    }
 }

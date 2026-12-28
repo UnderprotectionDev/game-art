@@ -64,6 +64,7 @@ export const approvalErrorSchema = z.enum([
   "WRITE_FAILED",
   "NAME_REQUIRED",
   "TAGS_INVALID",
+  "TILESET_CHECK_REQUIRED",
 ]);
 
 export const approvalErrors = {
@@ -92,6 +93,10 @@ export const approvalErrors = {
   },
   NAME_REQUIRED: { message: "Enter an Asset name of 1 to 80 characters." },
   TAGS_INVALID: { message: "Enter valid Asset tags." },
+  TILESET_CHECK_REQUIRED: {
+    message:
+      "This picture can't replace a tileset, because its tiles can't be checked any more. Make changes in the Tilesets tab, or save this picture as a separate Asset.",
+  },
 };
 
 export const approvalResultSchema = z.union([

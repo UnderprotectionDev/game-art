@@ -147,9 +147,14 @@ impl ProjectJobs<'_> {
             return Err(JobError::JournalUnavailable);
         }
         input.eligible_index(&job)?;
-        if !job.can_retry_settings() || !job.edit_source_is_active(project)? {
+        if !job.can_retry_settings() {
             return Err(JobError::RetryNotEligible);
         }
+        job.check_edit_source(project)
+            .map_err(|error| match error {
+                JobError::InvalidRequest => JobError::RetryNotEligible,
+                error => error,
+            })?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             let parent = self.validate_replacement_target(target)?;
             if job.reference.as_ref() != Some(&parent.reference)

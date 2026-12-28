@@ -67,6 +67,17 @@ pub(crate) struct TilesetOrigin {
     pub(crate) palette: Option<Palette>,
 }
 
+impl TilesetOrigin {
+    /// The tileset and slot the answer belongs to: its own, or the one it
+    /// stands in for.
+    pub(crate) fn place(&self) -> TilesetSlot {
+        self.intent.replaces.unwrap_or(TilesetSlot {
+            tileset_id: self.job_id,
+            slot_id: self.slot_id,
+        })
+    }
+}
+
 /// The wire and the records name a set by its number of tiles.
 pub(crate) mod set_size {
     use super::PlatformSet;
@@ -144,6 +155,21 @@ impl TilesetIntent {
                             width == height && (MIN_TILE_SIZE..=MAX_TILE_SIZE).contains(&width)
                         })
             })
+    }
+
+    /// Whether this request, with its settings, may stand in for a candidate
+    /// that `asked` was drawing: the same tiles, size and art type.
+    pub(crate) fn asks_like(
+        &self,
+        settings: GenerationSettings,
+        asked: &Self,
+        art_type: ArtType,
+        tile_size: u32,
+    ) -> bool {
+        asked.replaces.is_none()
+            && asked.content == self.content
+            && art_type == settings.art_type
+            && Some(tile_size) == settings.target_size.map(|size| size.width)
     }
 
     /// The picture that gives every tile of the answer a known cell.

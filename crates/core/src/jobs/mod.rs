@@ -141,6 +141,8 @@ pub enum JobError {
     RateLimitUnavailable,
     #[error("Only an eligible terminal attempt can be retried")]
     RetryNotEligible,
+    #[error("A tileset is changed with the tileset steps, not with an AI edit")]
+    TilesetEditUnavailable,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -363,16 +365,16 @@ impl GenerationJob {
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
     }
 
-    fn edit_source_is_active(&self, project: &OwnedProject) -> Result<bool, JobError> {
+    /// An AI edit starts from an active Revision. A tileset has its own checks,
+    /// which the answer to an edit could not pass.
+    fn check_edit_source(&self, project: &OwnedProject) -> Result<(), JobError> {
         if self.request.edit_revision_id.is_none() {
-            return Ok(true);
+            return Ok(());
         }
-        let Some(reference) = &self.reference else {
-            return Ok(false);
-        };
-        project
+        let reference = self.reference.as_ref().ok_or(JobError::InvalidRequest)?;
+        let source = project
             .known_approvals
-            .is_active(&project.project.folder, &project.cancellation, reference)
+            .active_entry(&project.project.folder, &project.cancellation, reference)
             .map_err(|error| {
                 tracing::warn!(
                     project_id = %project.project.id,
@@ -382,7 +384,12 @@ impl GenerationJob {
                     "Could not verify AI Edit approval records"
                 );
                 JobError::ArtifactUnavailable
-            })
+            })?;
+        match source {
+            None => Err(JobError::InvalidRequest),
+            Some(source) if source.tileset => Err(JobError::TilesetEditUnavailable),
+            Some(_) => Ok(()),
+        }
     }
 
     fn can_retry_settings(&self) -> bool {
@@ -865,16 +872,7 @@ impl ProjectJobs<'_> {
             return Err(JobError::InvalidRequest);
         }
         // A replacement keeps the place of the candidate it stands in for.
-        let first_ordinal = match input.tileset.as_ref().filter(|t| t.replaces.is_some()) {
-            Some(tileset) => project_files::replaced_tileset_ordinal(
-                &project.project.folder,
-                tileset,
-                input.settings,
-                &project.cancellation,
-            )
-            .map_err(|_| JobError::InvalidRequest)?,
-            None => 1,
-        };
+        let first_ordinal = self.replaced_ordinal(&input)?.unwrap_or(1);
         let (art_direction, reference) = match input.motion {
             Some(Motion::Replacement(target)) => {
                 let parent = self.validate_replacement_target(target)?;
@@ -908,9 +906,7 @@ impl ProjectJobs<'_> {
             reference,
             art_direction,
         };
-        if !job.edit_source_is_active(project)? {
-            return Err(JobError::InvalidRequest);
-        }
+        job.check_edit_source(project)?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
         let mut entries = self.lock_entries()?;
@@ -923,6 +919,51 @@ impl ProjectJobs<'_> {
                 .enqueue(&mut entries, project.clone(), job.clone(), provider, None)?;
         }
         Ok(job)
+    }
+
+    /// The place of the tileset candidate this request stands in for. A slot
+    /// that stopped before its picture has no record, so the journal is asked
+    /// first; the records still know the slot when the journal is gone.
+    fn replaced_ordinal(&self, input: &StartJob) -> Result<Option<u32>, JobError> {
+        let project = &self.project;
+        let Some((tileset, slot)) = input
+            .tileset
+            .as_ref()
+            .and_then(|tileset| Some((tileset, tileset.replaces?)))
+        else {
+            return Ok(None);
+        };
+        let settings = input.settings.ok_or(JobError::InvalidRequest)?;
+        let asked = self
+            .jobs
+            .journal
+            .find_job(&project.project, slot.tileset_id)?;
+        if let Some(job) = asked {
+            let request = &job.request;
+            let same =
+                request
+                    .tileset
+                    .as_ref()
+                    .zip(request.settings)
+                    .is_some_and(|(asked, saved)| {
+                        saved.target_size.is_some_and(|size| {
+                            tileset.asks_like(settings, asked, saved.art_type, size.width)
+                        })
+                    });
+            let slot = job.slots.iter().find(|saved| saved.id == slot.slot_id);
+            return slot
+                .filter(|_| same)
+                .map(|slot| Some(slot.ordinal))
+                .ok_or(JobError::InvalidRequest);
+        }
+        project_files::replaced_tileset_ordinal(
+            &project.project.folder,
+            tileset,
+            settings,
+            &project.cancellation,
+        )
+        .map(Some)
+        .map_err(|_| JobError::InvalidRequest)
     }
 
     /// Request cancellation without waiting for a provider response. The FIFO
@@ -1654,8 +1695,9 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
-            let source_is_active = match job.edit_source_is_active(owned) {
-                Ok(active) => active,
+            let source_is_usable = match job.check_edit_source(owned) {
+                Ok(()) => true,
+                Err(JobError::InvalidRequest | JobError::TilesetEditUnavailable) => false,
                 Err(error) => {
                     // Nothing was submitted, so the Slot keeps no Attempt.
                     job.slots[index].attempts.pop();
@@ -1667,7 +1709,7 @@ impl Jobs {
                 None => None,
                 Some(expected) => {
                     match project_files::resolve_reference(project, expected.revision_id) {
-                        Ok(reference) if &reference.identity == expected && source_is_active => {
+                        Ok(reference) if &reference.identity == expected && source_is_usable => {
                             Some(reference)
                         }
                         _ => {

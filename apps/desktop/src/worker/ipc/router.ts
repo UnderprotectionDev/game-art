@@ -1,5 +1,10 @@
 import type {
   CleanupInput,
+  ListReferenceSetsResult,
+  SaveReferenceSetInput,
+  SaveReferenceSetResult,
+  DeleteReferenceSetInput,
+  DeleteReferenceSetResult,
   SaveCleanupInput,
   CleanupPreviewResult,
   CleanupResult,
@@ -397,6 +402,11 @@ export function createRouter(
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
   },
   references: {
+    listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
+    saveSet: (input: SaveReferenceSetInput) => Promise<SaveReferenceSetResult>;
+    deleteSet: (
+      input: DeleteReferenceSetInput
+    ) => Promise<DeleteReferenceSetResult>;
     checks: (input: ListReferenceChecksInput) => Promise<ReferenceChecksResult>;
     answerCheck: (
       input: AnswerReferenceCheckInput
@@ -405,6 +415,45 @@ export function createRouter(
 ) {
   const os = implement(contract);
   return os.router({
+    references: {
+      listSets: os.references.listSets.handler(async ({ input, errors }) => {
+        const result = await references.listSets(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveSet: os.references.saveSet.handler(async ({ input, errors }) => {
+        const result = await references.saveSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      deleteSet: os.references.deleteSet.handler(async ({ input, errors }) => {
+        const result = await references.deleteSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      checks: os.references.checks.handler(async ({ input, errors }) => {
+        const result = await references.checks(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      answerCheck: os.references.answerCheck.handler(
+        async ({ input, errors }) => {
+          const result = await references.answerCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {
         const result = await tilesets.list(input);
@@ -1044,24 +1093,6 @@ export function createRouter(
       listPalettes: os.styles.listPalettes.handler(
         async ({ input, errors }) => {
           const result = await styles.listPalettes(input);
-          if ("Err" in result) {
-            throw errors[result.Err]();
-          }
-          return result.Ok;
-        }
-      ),
-    },
-    references: {
-      checks: os.references.checks.handler(async ({ input, errors }) => {
-        const result = await references.checks(input);
-        if ("Err" in result) {
-          throw errors[result.Err]();
-        }
-        return result.Ok;
-      }),
-      answerCheck: os.references.answerCheck.handler(
-        async ({ input, errors }) => {
-          const result = await references.answerCheck(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

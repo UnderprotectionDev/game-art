@@ -3621,26 +3621,52 @@ pub(crate) fn resolve_picture(
     result_id: Uuid,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<ResolvedPicture, ProjectError> {
-    let folder = &project.folder;
-    let records = RecordLookup::disk(folder);
-    let record = records.index(Some(cancellation))?.get(result_id)?;
-    validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
-    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
-        .map_err(record_error)?;
-    if png_hash(&bytes) != record.sha256 {
-        return Err(ProjectError::RecordInvalid);
+    RecordLookup::disk(&project.folder).resolve_picture(result_id, cancellation)
+}
+
+impl RecordLookup<'_> {
+    pub(crate) fn scan_pictures(
+        &self,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<(), ProjectError> {
+        self.index(Some(cancellation)).map(|_| ())
     }
-    Ok(ResolvedPicture {
-        identity: PictureIdentity {
+
+    pub(crate) fn picture_identity(
+        &self,
+        result_id: Uuid,
+    ) -> Result<PictureIdentity, ProjectError> {
+        let record = self.get(result_id)?;
+        Ok(PictureIdentity {
             result_id: record.result_id,
             source_id: record.source_id,
             sha256: record.sha256.clone(),
             revision: approved_revision(&record),
-        },
-        width: record.width,
-        height: record.height,
-        bytes,
-    })
+        })
+    }
+
+    pub(crate) fn resolve_picture(
+        &self,
+        result_id: Uuid,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<ResolvedPicture, ProjectError> {
+        let record = self.index(Some(cancellation))?.get(result_id)?;
+        validate_record_with_media(self, &record, cancellation, RecordMedia::Required)?;
+        let bytes = read_bounded(
+            &project_file(self.folder, &record.image_path)?,
+            MAX_PNG_BYTES,
+        )
+        .map_err(record_error)?;
+        if png_hash(&bytes) != record.sha256 {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Ok(ResolvedPicture {
+            identity: self.picture_identity(result_id)?,
+            width: record.width,
+            height: record.height,
+            bytes,
+        })
+    }
 }
 
 pub(crate) fn resolve_grid_guide(

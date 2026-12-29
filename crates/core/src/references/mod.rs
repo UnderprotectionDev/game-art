@@ -1,10 +1,12 @@
 //! Pictures kept for a purpose, and what a request sends of them.
 mod checks;
+mod sets;
 pub use checks::{
     AnswerCheckInput, CheckAnswer, CheckError, ListChecksInput, ProjectChecks, ReferenceCheck,
     prepare_checks,
 };
 pub(crate) use checks::{answered_checks, checks_passed};
+pub use sets::*;
 
 use crate::generation::RevisionReference;
 use serde::{Deserialize, Serialize};

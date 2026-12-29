@@ -47,6 +47,9 @@ import {
   pixelGridListResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
+  listReferenceSetsResultSchema,
+  saveReferenceSetResultSchema,
+  deleteReferenceSetResultSchema,
   saveStyleProfileResultSchema,
   getStyleProfileResultSchema,
   listPalettesResultSchema,
@@ -97,6 +100,8 @@ import {
   quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
+  SaveReferenceSetInput,
+  DeleteReferenceSetInput,
   CleanupInput,
   SaveCleanupInput,
   ColorVariantInput,
@@ -536,6 +541,9 @@ export const loadCore = (directory: string, appData: string) => {
       "saveStyleProfile",
       "getStyleProfile",
       "listPalettes",
+      "listReferenceSets",
+      "saveReferenceSet",
+      "deleteReferenceSet",
       "listReferenceChecks",
       "answerReferenceCheck",
       "listImports",
@@ -665,6 +673,9 @@ export const loadCore = (directory: string, appData: string) => {
     saveStyleProfile,
     getStyleProfile,
     listPalettes,
+    listReferenceSets,
+    saveReferenceSet,
+    deleteReferenceSet,
     listReferenceChecks,
     answerReferenceCheck,
     listImports,
@@ -1002,6 +1013,22 @@ export const loadCore = (directory: string, appData: string) => {
     async getStyleProfile(input: GetStyleProfileInput) {
       return getStyleProfileResultSchema.parse(
         decode(await getStyleProfile(JSON.stringify(input)))
+      );
+    },
+    async listReferenceSets(input: ProjectAssetsInput) {
+      return listReferenceSetsResultSchema.parse(
+        decode(await listReferenceSets(JSON.stringify(input)))
+      );
+    },
+    async saveReferenceSet(input: SaveReferenceSetInput) {
+      const { actionId, ...payload } = input;
+      return saveReferenceSetResultSchema.parse(
+        decode(await saveReferenceSet(JSON.stringify(payload), actionId))
+      );
+    },
+    async deleteReferenceSet(input: DeleteReferenceSetInput) {
+      return deleteReferenceSetResultSchema.parse(
+        decode(await deleteReferenceSet(JSON.stringify(input)))
       );
     },
     async savePalette(input: SavePaletteInput) {

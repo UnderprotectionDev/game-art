@@ -301,6 +301,9 @@ function routerWith(
       ...tilesets,
     },
     {
+      listSets: vi.fn<Parameters<typeof createRouter>[13]["listSets"]>(),
+      saveSet: vi.fn<Parameters<typeof createRouter>[13]["saveSet"]>(),
+      deleteSet: vi.fn<Parameters<typeof createRouter>[13]["deleteSet"]>(),
       checks: vi.fn<Parameters<typeof createRouter>[13]["checks"]>(),
       answerCheck: vi.fn<Parameters<typeof createRouter>[13]["answerCheck"]>(),
       ...references,

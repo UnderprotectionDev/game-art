@@ -1,0 +1,113 @@
+{
+  "listInput": {
+    "projectId": "a1000000-0000-4000-8000-000000000001"
+  },
+  "saveInput": {
+    "projectId": "a1000000-0000-4000-8000-000000000001",
+    "editingId": "a1000000-0000-4000-8000-000000000002",
+    "name": "Knight poses",
+    "items": [
+      {
+        "resultId": "a1000000-0000-4000-8000-000000000003",
+        "purpose": "pose"
+      }
+    ]
+  },
+  "deleteInput": {
+    "projectId": "a1000000-0000-4000-8000-000000000001",
+    "setId": "a1000000-0000-4000-8000-000000000002"
+  },
+  "saveResult": {
+    "Ok": {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Knight poses",
+      "items": [
+        {
+          "resultId": "a1000000-0000-4000-8000-000000000003",
+          "purpose": "pose",
+          "sourceId": "a1000000-0000-4000-8000-000000000005",
+          "sha256": "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+          "width": 32,
+          "height": 64,
+          "revision": null,
+          "available": false
+        }
+      ]
+    }
+  },
+  "listResult": {
+    "Ok": {
+      "sets": [
+        {
+          "id": "a1000000-0000-4000-8000-000000000002",
+          "name": "Knight poses",
+          "items": [
+            {
+              "resultId": "a1000000-0000-4000-8000-000000000003",
+              "purpose": "pose",
+              "sourceId": "a1000000-0000-4000-8000-000000000005",
+              "sha256": "afafafafafafafafafafafafafafafafafafafafafafafafafafafafafafafaf",
+              "width": 32,
+              "height": 64,
+              "revision": null,
+              "available": false
+            }
+          ]
+        }
+      ],
+      "damaged": ["a1000000-0000-4000-8000-000000000004"]
+    }
+  },
+  "deleteResult": {
+    "Ok": null
+  },
+  "errors": [
+    "ACTION_CONFLICT",
+    "PROJECT_REQUIRED",
+    "INVALID_NAME",
+    "INVALID_ITEMS",
+    "PICTURE_UNAVAILABLE",
+    "RECORD_NOT_FOUND",
+    "WRITE_FAILED",
+    "READ_FAILED"
+  ],
+  "invalidInputs": [
+    {
+      "projectId": "a1000000-0000-4000-8000-000000000001",
+      "editingId": "a1000000-0000-4000-8000-000000000002",
+      "name": "    ",
+      "items": [
+        {
+          "resultId": "a1000000-0000-4000-8000-000000000003",
+          "purpose": "pose"
+        }
+      ]
+    },
+    {
+      "projectId": "a1000000-0000-4000-8000-000000000001",
+      "editingId": "a1000000-0000-4000-8000-000000000002",
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "items": [
+        {
+          "resultId": "a1000000-0000-4000-8000-000000000003",
+          "purpose": "pose"
+        }
+      ]
+    },
+    {
+      "projectId": "a1000000-0000-4000-8000-000000000001",
+      "editingId": "a1000000-0000-4000-8000-000000000002",
+      "name": "Knight poses",
+      "items": [
+        {
+          "resultId": "a1000000-0000-4000-8000-000000000003",
+          "purpose": "pose"
+        },
+        {
+          "resultId": "a1000000-0000-4000-8000-000000000003",
+          "purpose": "style"
+        }
+      ]
+    }
+  ]
+}

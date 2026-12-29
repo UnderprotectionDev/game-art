@@ -1,4 +1,4 @@
-//! Deliveries of two files to a Godot project: one record for each, and the
+//! Deliveries of several files to a Godot project: one record for each, and the
 //! bytes of every file a delivery writes or replaces.
 use super::{
     MAX_JSON_BYTES, MAX_PNG_BYTES,
@@ -9,7 +9,8 @@ use super::{
 use crate::{
     animations::clip_editor::WriteFailure,
     exports::{
-        GodotCheck, GodotDeliveryFile, GodotDeliveryStatus, GodotFileFailure, GodotTargetError,
+        GodotCheck, GodotDeliveryFile, GodotDeliveryStatus, GodotFileFailure, GodotFileState,
+        GodotTargetError,
     },
     projects::OwnedProject,
 };
@@ -36,9 +37,54 @@ pub(crate) struct GodotFileBytes {
     pub(crate) unconfirmed: bool,
 }
 
+/// The paths a delivery keeps for itself: the pictures, then the resource that
+/// reads them. It may write only some of the pictures.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GodotFileNames {
+    /// Inside the delivery folder. Empty for the delivery folder itself.
+    pub(crate) folder: String,
+    pub(crate) pictures: Vec<String>,
+    pub(crate) resource: String,
+}
+
+impl GodotFileNames {
+    /// One picture and its resource, straight in the delivery folder.
+    pub(crate) fn pair(picture: &str, resource: &str) -> Self {
+        Self {
+            folder: String::new(),
+            pictures: vec![picture.to_owned()],
+            resource: resource.to_owned(),
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &String> {
+        self.pictures.iter().chain([&self.resource])
+    }
+
+    /// Their paths inside the delivery folder.
+    pub(crate) fn paths(&self) -> impl Iterator<Item = String> {
+        self.iter().map(|name| format!("{}/{name}", self.folder))
+    }
+
+    /// The names become paths that are written and removed.
+    fn valid(&self) -> bool {
+        let plain = |stem: &str| {
+            stem.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        };
+        let named = |name: &str, extension: &str| {
+            name.strip_suffix(extension)
+                .is_some_and(|stem| !stem.is_empty() && plain(stem))
+        };
+        plain(&self.folder)
+            && self.pictures.iter().all(|name| named(name, ".png"))
+            && named(&self.resource, ".tres")
+    }
+}
+
 /// The record of one delivery as it is saved. Each kind keeps its own form on
-/// the disk; the two views give the shared steps the fields they work on. The
-/// picture always comes before the resource that reads it.
+/// the disk; the two views give the shared steps the fields they work on.
 ///
 /// `schemaVersion` and `projectId` must stay the first two fields: they
 /// identify interrupted staging.
@@ -48,6 +94,7 @@ pub(crate) trait GodotRecord: Clone + Serialize + DeserializeOwned {
     type Error: From<GodotTargetError> + From<GodotFileFailure> + Copy + Debug;
     type CheckResults;
 
+    fn names(&self) -> GodotFileNames;
     fn view(&self) -> GodotRecordView<'_>;
     fn change(&mut self) -> GodotRecordChange<'_, Self::Error, Self::CheckResults>;
     fn into_delivery(self) -> Self::Delivery;
@@ -63,7 +110,27 @@ pub(crate) struct GodotRecordView<'a> {
     pub(crate) delivery_id: Uuid,
     pub(crate) replaces: Option<Uuid>,
     pub(crate) status: GodotDeliveryStatus,
-    pub(crate) files: [(&'a GodotDeliveryFile, &'a GodotFileBytes); 2],
+    /// Whether the delivery made the folder that `names` puts its files in.
+    pub(crate) made_folder: bool,
+    /// The files it writes, in that order: pictures first, the resource last,
+    /// so the resource never names a picture that is not there yet.
+    pub(crate) files: Vec<GodotRecordFile<'a>>,
+}
+
+pub(crate) struct GodotRecordFile<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) state: GodotFileState,
+    pub(crate) bytes: &'a GodotFileBytes,
+}
+
+impl<'a> GodotRecordFile<'a> {
+    pub(crate) fn of(file: &'a GodotDeliveryFile, bytes: &'a GodotFileBytes) -> Self {
+        Self {
+            name: &file.name,
+            state: file.state,
+            bytes,
+        }
+    }
 }
 
 pub(crate) struct GodotRecordChange<'a, Error, CheckResults> {
@@ -73,7 +140,10 @@ pub(crate) struct GodotRecordChange<'a, Error, CheckResults> {
     pub(crate) updated_at: &'a mut OffsetDateTime,
     pub(crate) failure: &'a mut Option<Error>,
     pub(crate) check: &'a mut Option<GodotCheck<CheckResults>>,
-    pub(crate) files: [(&'a mut GodotDeliveryFile, &'a mut GodotFileBytes); 2],
+    /// None where the files go straight in the delivery folder.
+    pub(crate) made_folder: Option<&'a mut bool>,
+    /// In the order of `GodotRecordView::files`.
+    pub(crate) files: Vec<(&'a mut GodotFileState, &'a mut GodotFileBytes)>,
 }
 
 /// Whether closing the Project may still refuse a record.
@@ -85,30 +155,28 @@ pub(crate) enum RecordOf {
     Publication,
 }
 
-fn valid(record: &GodotRecordView<'_>, project_id: Uuid, id: Uuid) -> bool {
+fn valid(record: &impl GodotRecord, project_id: Uuid, id: Uuid) -> bool {
+    let names = record.names();
+    let record = record.view();
     let hash = |hash: &String| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-    // The names become paths that are written and removed.
-    let named = |name: &str, extension: &str| {
-        name.strip_suffix(extension).is_some_and(|stem| {
-            !stem.is_empty()
-                && stem
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        })
-    };
     record.schema_version == GODOT_RECORD_VERSION
         && record.project_id == project_id
         && record.delivery_id == id
         && record.root.is_absolute()
+        && names.valid()
+        && record
+            .files
+            .split_last()
+            .is_some_and(|(resource, pictures)| {
+                resource.name == names.resource
+                    && pictures
+                        .iter()
+                        .all(|file| names.pictures.iter().any(|name| name == file.name))
+            })
         && record
             .files
             .iter()
-            .zip([".png", ".tres"])
-            .all(|((file, bytes), extension)| {
-                hash(&bytes.after)
-                    && bytes.before.as_ref().is_none_or(hash)
-                    && named(&file.name, extension)
-            })
+            .all(|file| hash(&file.bytes.after) && file.bytes.before.as_ref().is_none_or(hash))
 }
 
 fn unreadable(error: io::Error) -> GodotFileFailure {
@@ -148,7 +216,7 @@ pub(crate) fn read_godot_records<R: GodotRecord>(
                 return Err(io::ErrorKind::InvalidData.into());
             }
             let record: R = serde_json::from_slice(&read_bounded(&path, MAX_JSON_BYTES)?)?;
-            if !valid(&record.view(), project.project.id, id) {
+            if !valid(&record, project.project.id, id) {
                 return Err(io::ErrorKind::InvalidData.into());
             }
             records.push(record);

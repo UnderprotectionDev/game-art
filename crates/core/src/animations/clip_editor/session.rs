@@ -1052,9 +1052,10 @@ impl ClipEditor {
         palette: &MaterialPalette,
     ) -> Result<(ClipPaletteDirection, Vec<Vec<u8>>), ClipError> {
         let base = self.revision_base(revision)?;
-        let visible: std::collections::BTreeSet<_> =
-            base.state.visible().map(|frame| frame.pose).collect();
-        let pictures: Vec<_> = visible
+        // A hidden Frame can be shown again, so its picture changes as well.
+        let used: std::collections::BTreeSet<_> =
+            base.state.frames.iter().map(|frame| frame.pose).collect();
+        let pictures: Vec<_> = used
             .into_iter()
             .map(|pose| {
                 base.pictures.poses[pose]

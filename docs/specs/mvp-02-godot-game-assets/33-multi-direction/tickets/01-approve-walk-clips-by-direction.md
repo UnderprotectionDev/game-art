@@ -16,8 +16,6 @@
 - [ ] Karakter kartında aynı kamera açısından sekiz yön birlikte incelenir; yandan görünen kuzeybatı yürüyüşü reddedilip yalnız o yön yeniden istenir.
 - [ ] Manuel kanıt: Kuzeybatı yürüyüşü yenilenirken kamera açısı ve kılıcın tutulduğu el ayrıca incelenir.
 - [ ] Sekiz yönlü örnekte reddedilen yönün dışında diğer onaylı kareler birebir korunur.
-- [x] Aynı onaylı malzeme seçimi ve yerel seed ile yönler/kareler arasında tutarlı palet eşleme yapılabilir; kaynak alfa, maske dışı pikseller ve geometri korunur. Bu AI seed değildir.
-
-Palet eşleme ölçütü sekiz yönlü [Rust entegrasyon testinde](../../../../../crates/core/tests/clip_palette.rs) doğrulandı.
+- [ ] Aynı onaylı malzeme seçimi ve yerel seed ile yönler/kareler arasında tutarlı palet eşleme yapılabilir; kaynak alfa, maske dışı pikseller ve geometri korunur. Bu AI seed değildir.
 
 [Phase Specification](../spec.md)

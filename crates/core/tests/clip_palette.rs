@@ -129,6 +129,14 @@ fn approve_walks(studio: &Studio) -> (Vec<ClipTarget>, ClipPaletteInput) {
                 pivot: Point { x: 24, y: 54 },
             },
         );
+        // The only Frame of the fourth pose. It can be shown again later.
+        studio.edit(
+            source,
+            ClipAction::SetHidden {
+                frame: 6,
+                hidden: true,
+            },
+        );
         let edited = studio.edit(
             source,
             ClipAction::SetRootOffset {

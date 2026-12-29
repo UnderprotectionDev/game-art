@@ -166,6 +166,9 @@ impl ProjectJobs<'_> {
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        if job.request.sent_pictures() > provider.reference_limit() {
+            return Err(JobError::ReferenceLimitExceeded);
+        }
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.ensure_latest_replacement(target, job.id)?;

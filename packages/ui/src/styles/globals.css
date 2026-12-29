@@ -75,6 +75,7 @@
   --color-blue-600: #1f52c9;
   --color-blue-700: #113aa6;
   --color-blue-800: #12338a;
+  --color-blue-900: #20304f;
   --color-red-300: #ff8fab;
   --color-red-400: #ff5d83;
   --color-red-500: #ff3b6b;
@@ -169,6 +170,7 @@
   --color-workbench-selection-hover: var(--color-blue-400);
   --color-workbench-selection-pressed: var(--color-blue-600);
   --color-workbench-selection-light: var(--color-blue-300);
+  --color-workbench-selection-surface: var(--color-blue-900);
   --color-workbench-danger: var(--color-red-500);
   --color-workbench-danger-hover: var(--color-red-400);
   --color-workbench-danger-pressed: var(--color-red-600);

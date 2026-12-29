@@ -102,6 +102,12 @@ impl StartJob {
         })
     }
 
+    fn sent_pictures(&self) -> usize {
+        self.references
+            .as_ref()
+            .map_or(0, |references| references.sent.len())
+    }
+
     fn valid_references(&self) -> bool {
         self.references.as_ref().is_none_or(|references| {
             references.valid()
@@ -984,10 +990,7 @@ impl ProjectJobs<'_> {
         {
             return Err(JobError::InvalidRequest);
         }
-        let sent_pictures = input
-            .references
-            .as_ref()
-            .map_or(0, |references| references.sent.len());
+        let sent_pictures = input.sent_pictures();
         if sent_pictures > REFERENCE_LIMIT {
             return Err(JobError::ReferenceLimitExceeded);
         }
@@ -1157,6 +1160,12 @@ impl ProjectJobs<'_> {
                 .iter()
                 .any(|slot| slot.status() == SlotStatus::Waiting)
         });
+        let paused = waiting.len();
+        let limit = provider.reference_limit();
+        waiting.retain(|job| job.request.sent_pictures() <= limit);
+        if paused > 0 && waiting.is_empty() {
+            return Err(JobError::ReferenceLimitExceeded);
+        }
         for job in &waiting {
             project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         }
@@ -1772,6 +1781,10 @@ impl Jobs {
                 continue;
             }
             if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
+                break;
+            }
+            // An earlier turn used fewer pictures than this request sends.
+            if job.request.sent_pictures() > provider.reference_limit() {
                 break;
             }
             if !provider.accepts_submissions() {

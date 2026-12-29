@@ -38,6 +38,12 @@ pub(crate) use godot_deliveries::{
 mod reference_checks;
 pub(crate) use reference_checks::{read_reference_checks, save_reference_checks};
 
+mod reference_sets;
+pub(crate) use reference_sets::{
+    StoredItem, StoredSet, delete_reference_set, get_reference_set, list_reference_sets,
+    save_reference_set,
+};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 

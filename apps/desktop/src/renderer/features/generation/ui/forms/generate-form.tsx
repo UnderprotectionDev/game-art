@@ -27,12 +27,16 @@ import {
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
-import { useHotkey } from "@tanstack/react-hotkeys";
+import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { acceptsShortcuts, ariaShortcut } from "../../../../shortcuts";
+import {
+  acceptsShortcuts,
+  ariaShortcut,
+  referenceShortcuts,
+} from "../../../../shortcuts";
 import {
   AnimationRail,
   animationJobEntry,
@@ -1456,21 +1460,19 @@ function StillFields({
   );
 }
 
-const submitShortcut = "Mod+Enter";
-
 function useReferenceSubmit(
   panel: RefObject<HTMLFormElement | null>,
   references: ReferenceComposer | undefined,
   shown: boolean
 ) {
   useHotkey(
-    submitShortcut,
+    referenceShortcuts.generate,
     () => {
       panel.current?.requestSubmit();
     },
     {
       enabled: () =>
-        references !== undefined && acceptsShortcuts(panel.current),
+        references?.mode === "ready" && acceptsShortcuts(panel.current),
       ignoreInputs: false,
     }
   );
@@ -1505,6 +1507,7 @@ function GenerateButton({
   children: ReactNode;
 }) {
   const mode = pending ? undefined : references?.mode;
+  const display = useFormatForDisplay();
   return (
     <form.Subscribe selector={(state) => state.canSubmit}>
       {(canSubmit) => (
@@ -1514,7 +1517,9 @@ function GenerateButton({
           disabled={!canSubmit || disabled}
           aria-describedby={hintId}
           aria-keyshortcuts={
-            references ? ariaShortcut(submitShortcut) : undefined
+            mode === "ready"
+              ? ariaShortcut(referenceShortcuts.generate)
+              : undefined
           }
         >
           {mode === "choice" ? (
@@ -1524,7 +1529,9 @@ function GenerateButton({
           ) : (
             children
           )}
-          {mode === "ready" && <kbd aria-hidden="true">⌘↵</kbd>}
+          {mode === "ready" && (
+            <kbd aria-hidden="true">{display(referenceShortcuts.generate)}</kbd>
+          )}
         </Button>
       )}
     </form.Subscribe>

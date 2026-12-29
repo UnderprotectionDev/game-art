@@ -36,23 +36,12 @@ type StageMode = ReturnType<typeof referenceMode>;
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-workbench-focus";
 
-const gives: Record<ReferencePurpose, string> = {
-  character: "Gives face, armour and colours",
-  pose: "Gives the body position only",
-  style: "Gives line, shading and mood",
-};
-const givesShort: Record<ReferencePurpose, string> = {
-  character: "Face, armour, colours",
-  pose: "Body position",
-  style: "Line, shading, mood",
-};
-
 function stageCopy(
   mode: StageMode,
   picks: JobReferences,
   limit: number,
   missing: number,
-  tookTwo: boolean
+  usedOne: boolean
 ) {
   if (mode === "over") {
     return {
@@ -70,7 +59,7 @@ function stageCopy(
     const other = picks.kept.length === 1 ? "one" : "ones";
     return {
       title: "Codex takes 1 image this time. Which one goes?",
-      text: `${tookTwo ? "It took 2 last time. " : ""}Pick one, then describe what the other ${other} showed.`,
+      text: `${usedOne ? "It used 1 of 2 last time. " : ""}Pick one, then describe what the other ${other} showed.`,
     };
   }
   return {
@@ -249,7 +238,10 @@ function PictureCard({
         >
           {picture.name}
         </strong>
-        <span className="text-label text-workbench-label-text shrink-0 font-mono leading-[18px]">
+        <span
+          title={picture.path}
+          className="text-label text-workbench-label-text shrink-0 font-mono leading-[18px]"
+        >
           {picture.version}
         </span>
       </div>
@@ -395,7 +387,7 @@ export function ReferenceStage({
   picks,
   pictures,
   limit,
-  tookTwo,
+  usedOne,
   count,
   disabled,
   problem,
@@ -405,8 +397,9 @@ export function ReferenceStage({
   picks?: JobReferences;
   pictures: ReferencePictures;
   limit: number;
-  /** The latest job with References sent two of them. */
-  tookTwo: boolean;
+  /** The latest job with References sent two. Only a turn that used one of
+   * them lowers the limit to one. */
+  usedOne: boolean;
   count: number;
   disabled: boolean;
   /** Shown while there is no picture to send. */
@@ -435,17 +428,19 @@ export function ReferenceStage({
   const names = cards.map(({ picture }) => picture.name);
   const caption = (item: PickedReference, name: string, index: number) => {
     if (over) {
-      return index < limit ? givesShort[item.purpose] : "One image too many";
+      return index < limit
+        ? purposes[item.purpose].short
+        : "One image too many";
     }
     if (mode === "ready") {
-      return gives[item.purpose];
+      return purposes[item.purpose].gives;
     }
     if (picks?.sent.includes(item) !== true) {
       return `The ${item.purpose} is in your description instead.`;
     }
     return item.purpose === "character"
       ? `Suggested. Keeps ${name} the same.`
-      : gives[item.purpose];
+      : purposes[item.purpose].gives;
   };
   const left = mode === "choice" ? picks?.kept[0]?.purpose : undefined;
   return (
@@ -468,7 +463,7 @@ export function ReferenceStage({
                 shownPictures(picks.sent).filter(
                   ({ picture }) => picture.missing
                 ).length,
-                tookTwo
+                usedOne
               )}
               sent={picks.sent}
               limit={limit}

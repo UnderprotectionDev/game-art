@@ -460,7 +460,7 @@ function revisionOutput(
 }
 
 /** The saved sets, and how many pictures one request can send. */
-function useReferenceSets(
+function useDraftReferences(
   { references, projectId, referenceLimit }: DraftProps,
   refused: number | undefined
 ) {
@@ -544,7 +544,7 @@ export function useGenerationForm(props: DraftProps) {
       },
     })
   );
-  const referenceSets = useReferenceSets(
+  const referenceSets = useDraftReferences(
     props,
     refusedReferences(start.error, start.variables)
   );

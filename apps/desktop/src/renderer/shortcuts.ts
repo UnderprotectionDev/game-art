@@ -44,6 +44,12 @@ export const toolShortcuts = {
   variant: "R",
 } as const;
 
+export const referenceShortcuts = {
+  generate: "Mod+Enter",
+  yes: "Y",
+  no: "N",
+} as const;
+
 const openLayer =
   '[data-open]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])';
 

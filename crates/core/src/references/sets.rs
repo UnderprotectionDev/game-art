@@ -4,17 +4,14 @@ use crate::{
     assets::ProjectAssetsInput,
     generation::RevisionReference,
     projects::{OwnedProject, Projects},
-    storage::project_files::{RecordLookup, resolve_picture},
+    storage::project_files::{self, RecordLookup, StoredItem, StoredSet, resolve_picture},
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
-mod files;
-use files::{StoredItem, StoredSet};
-
 const NAME_MAX_LENGTH: usize = 80;
-const MAX_ITEMS: usize = 64;
+pub(crate) const MAX_ITEMS: usize = 64;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -82,7 +79,7 @@ pub enum ReferenceSetError {
     ReadFailed,
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name == name.trim()
         && name.encode_utf16().count() <= NAME_MAX_LENGTH
@@ -126,7 +123,11 @@ impl ProjectReferenceSets {
         }
 
         let id = input.editing_id.unwrap_or_else(|| action_id.get());
-        let existing = files::get(&owned.project.folder, id, input.editing_id.is_some())?;
+        let existing = project_files::get_reference_set(
+            &owned.project.folder,
+            id,
+            input.editing_id.is_some(),
+        )?;
         if input.editing_id.is_some() && existing.is_none() {
             return Err(ReferenceSetError::RecordNotFound);
         }
@@ -180,7 +181,7 @@ impl ProjectReferenceSets {
         };
         let records = picture_lookup(owned, !set.items.is_empty());
         let result = present(owned, records.as_ref(), set.clone());
-        files::save(owned, &set, input.editing_id.is_some())?;
+        project_files::save_reference_set(owned, &set)?;
         tracing::info!(project_id = %input.project_id, set_id = %id, "Reference Set saved");
         Ok(result)
     }
@@ -190,7 +191,7 @@ impl ProjectReferenceSets {
         input: ProjectAssetsInput,
     ) -> Result<ReferenceSetList, ReferenceSetError> {
         let owned = self.active(input.project_id)?;
-        let (sets, damaged) = files::list(&owned.project.folder)?;
+        let (sets, damaged) = project_files::list_reference_sets(&owned.project.folder)?;
         let records = picture_lookup(owned, sets.iter().any(|set| !set.items.is_empty()));
         let sets = sets
             .into_iter()
@@ -207,7 +208,7 @@ impl ProjectReferenceSets {
             .lock()
             .map_err(|_| ReferenceSetError::WriteFailed)?;
         self.active(input.project_id)?;
-        files::delete(owned, input.set_id)?;
+        project_files::delete_reference_set(owned, input.set_id)?;
         tracing::info!(project_id = %input.project_id, set_id = %input.set_id, "Reference Set deleted");
         Ok(())
     }

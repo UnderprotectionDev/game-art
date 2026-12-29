@@ -16,7 +16,7 @@ function PurposeOption({ purpose }: { purpose: ReferencePurpose }) {
   const id = useId();
   const { label, takes } = purposes[purpose];
   return (
-    <label className="group/purpose rounded-card bg-workbench-surface-quiet border-workbench-border has-data-checked:border-workbench-selection-light has-focus-visible:ring-workbench-focus relative flex items-center gap-3 border px-3 py-[9px] has-focus-visible:ring-2 has-data-checked:border-2 has-data-checked:bg-[#20304f]">
+    <label className="group/purpose rounded-card bg-workbench-surface-quiet border-workbench-border has-data-checked:border-workbench-selection-light has-focus-visible:ring-workbench-focus has-data-checked:bg-workbench-selection-surface relative flex items-center gap-3 border px-3 py-[9px] has-focus-visible:ring-2 has-data-checked:border-2">
       {/* Out of the flow with the hidden input it brings along. */}
       <span className="absolute">
         <RadioGroupItem

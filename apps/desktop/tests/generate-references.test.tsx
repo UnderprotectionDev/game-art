@@ -370,7 +370,7 @@ describe("Generate with a Reference Set", () => {
       name: "Codex takes 1 image this time. Which one goes?",
     });
     expect(screen.getByText("Suggested. Keeps Knight the same.")).toBeDefined();
-    expect(screen.queryByText(/It took 2 last time/u)).toBeNull();
+    expect(screen.queryByText(/last time/u)).toBeNull();
     await waitFor(() => {
       expect(document.activeElement).toBe(prompt());
     });
@@ -398,7 +398,7 @@ describe("Generate with a Reference Set", () => {
         }),
       ],
     });
-    await screen.findByText(/^It took 2 last time\./u);
+    await screen.findByText(/^It used 1 of 2 last time\./u);
     const other = await screen.findByRole("button", {
       name: "Send Knight, thrust",
     });

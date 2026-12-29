@@ -194,20 +194,22 @@ impl Studio {
         self.job(id)
     }
 
-    fn retry(&self, job: &GenerationJob) -> GenerationJob {
+    fn try_retry(&self, job: &GenerationJob) -> Result<GenerationJob, JobError> {
         let slot = &job.slots[0];
-        self.jobs
-            .retry(
-                &self.projects,
-                RetrySlot {
-                    project_id: self.project_id,
-                    job_id: job.id,
-                    slot_id: slot.id,
-                    attempt_id: slot.attempts.last().unwrap().id,
-                },
-                self.connection.provider().unwrap(),
-            )
-            .unwrap();
+        self.jobs.retry(
+            &self.projects,
+            RetrySlot {
+                project_id: self.project_id,
+                job_id: job.id,
+                slot_id: slot.id,
+                attempt_id: slot.attempts.last().unwrap().id,
+            },
+            self.connection.provider().unwrap(),
+        )
+    }
+
+    fn retry(&self, job: &GenerationJob) -> GenerationJob {
+        self.try_retry(job).unwrap();
         self.drain();
         self.job(job.id)
     }
@@ -456,24 +458,44 @@ fn a_report_confirms_only_the_images_it_names() {
 }
 
 #[test]
-fn a_lower_limit_stops_later_jobs_but_not_admitted_slots() {
+fn a_lower_limit_holds_every_unsent_request_until_a_new_check() {
     let studio = Studio::new();
+    let continue_waiting = || {
+        studio.jobs.continue_after_limit(
+            &studio.projects,
+            studio.project_id,
+            studio.connection.provider().unwrap(),
+        )
+    };
+    fs::write(studio.home("rejection"), "-32600").unwrap();
+    let failed = studio.run(studio.request(&studio.both(), &[]));
+    fs::remove_file(studio.home("rejection")).unwrap();
     fs::write(studio.home("report"), "some").unwrap();
-    let job = studio.run(StartJob {
+    let two = StartJob {
         candidate_count: 2,
         ..studio.request(&studio.both(), &[])
-    });
-    assert!(
-        job.slots
+    };
+    let job = studio.run(two.clone());
+    let statuses = |id| {
+        studio
+            .job(id)
+            .slots
             .iter()
-            .all(|slot| slot.status() == SlotStatus::Succeeded)
-    );
-    assert_eq!(studio.received(2), [KNIGHT, POSE]);
-
-    let two = studio.request(&studio.both(), &[]);
+            .map(|slot| slot.status())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
-        studio.start(two.clone()),
-        Err(JobError::ReferenceLimitExceeded)
+        statuses(job.id),
+        [SlotStatus::Succeeded, SlotStatus::Waiting]
+    );
+    assert_eq!(studio.submissions(), 2);
+
+    let refused = JobError::ReferenceLimitExceeded;
+    assert_eq!(continue_waiting().unwrap_err(), refused);
+    assert_eq!(studio.try_retry(&failed).unwrap_err(), refused);
+    assert_eq!(
+        studio.start(studio.request(&studio.both(), &[])),
+        Err(refused)
     );
     assert_eq!(studio.submissions(), 2);
     let [knight, pose] = studio.both();
@@ -481,7 +503,9 @@ fn a_lower_limit_stops_later_jobs_but_not_admitted_slots() {
     assert_eq!(studio.received(3), [KNIGHT]);
 
     studio.diagnose();
-    studio.run(two);
+    continue_waiting().unwrap();
+    studio.drain();
+    assert_eq!(statuses(job.id), [SlotStatus::Succeeded; 2]);
     assert_eq!(studio.received(4), [KNIGHT, POSE]);
 }
 

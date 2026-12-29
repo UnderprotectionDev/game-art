@@ -8,10 +8,13 @@ import {
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
 import { Input } from "@gameartcraft/ui/components/input";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { observeVisibleRect } from "../../../library/ui/gallery-viewport";
 import type { LibraryItem } from "../../../library/ui/library-state";
 import { fitsSet, holdsPicture } from "../reference-sets";
 import { PictureView } from "./set-picture";
@@ -21,8 +24,82 @@ export interface PictureGroup {
   items: LibraryItem[];
 }
 
-/** Each shown picture reads its file, so a large Library opens in steps. */
-const step = 48;
+const columns = 4;
+
+type PickerRow =
+  | { key: string; heading: string }
+  | { key: string; group: string; items: LibraryItem[] };
+
+function pickerRows(groups: readonly PictureGroup[]): PickerRow[] {
+  return groups
+    .filter(({ items }) => items.length > 0)
+    .flatMap(({ name, items }) => [
+      { key: name, heading: name },
+      ...Array.from(
+        { length: Math.ceil(items.length / columns) },
+        (_, row) => ({
+          key: `${name}-${row}`,
+          group: name,
+          items: items.slice(row * columns, (row + 1) * columns),
+        })
+      ),
+    ]);
+}
+
+/** Each shown picture reads its file, so only the visible rows exist. */
+function PictureRows({
+  groups,
+  renderItem,
+}: {
+  groups: readonly PictureGroup[];
+  renderItem: (item: LibraryItem) => ReactNode;
+}) {
+  const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
+  const rows = pickerRows(groups);
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual owns viewport subscriptions.
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getItemKey: (index) => rows[index].key,
+    estimateSize: (index) => ("heading" in rows[index] ? 27 : 180),
+    getScrollElement: () => scroll,
+    overscan: 2,
+    observeElementRect: observeVisibleRect,
+  });
+  return (
+    <div
+      ref={setScroll}
+      className="-mx-1 min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-1 py-1"
+    >
+      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map(({ key, index, start }) => {
+          const row = rows[index];
+          return (
+            <div
+              key={key}
+              ref={virtualizer.measureElement}
+              data-index={index}
+              className="absolute inset-x-0"
+              style={{ top: start }}
+            >
+              {"heading" in row ? (
+                <h3 className="text-data text-workbench-text pb-2 leading-[19px] font-semibold">
+                  {row.heading}
+                </h3>
+              ) : (
+                <ul
+                  aria-label={row.group}
+                  className="grid grid-cols-4 gap-3 pb-4"
+                >
+                  {row.items.map(renderItem)}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function PictureOption({
   item,
@@ -112,24 +189,12 @@ function PicturePicker({
 }) {
   const [picks, setPicks] = useState<LibraryItem[]>([]);
   const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(step);
   const text = search.trim().toLowerCase();
   const matching = groups.map((group) => ({
     ...group,
     items: group.items.filter(({ name }) => name.toLowerCase().includes(text)),
   }));
   const total = matching.reduce((sum, { items }) => sum + items.length, 0);
-  const shown = matching
-    .map((group, index) => {
-      const before = matching
-        .slice(0, index)
-        .reduce((sum, { items }) => sum + items.length, 0);
-      return {
-        ...group,
-        items: group.items.slice(0, Math.max(0, limit - before)),
-      };
-    })
-    .filter(({ items }) => items.length > 0);
   const empty = groups.every(({ items }) => items.length === 0);
   const fits = fitsSet(set, picks.length);
   return (
@@ -148,65 +213,45 @@ function PicturePicker({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
-            setLimit(step);
           }}
         />
       )}
-      <div className="-mx-1 flex min-h-0 flex-1 [scrollbar-width:thin] flex-col gap-5 overflow-y-auto px-1 py-1">
-        {shown.map(({ name, items }) => (
-          <section key={name} aria-label={name} className="flex flex-col gap-2">
-            <h3 className="text-data text-workbench-text leading-[19px] font-semibold">
-              {name}
-            </h3>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-3">
-              {items.map((item) => {
-                const { resultId } = item.candidate;
-                const picked = picks.some(
-                  ({ candidate }) => candidate.resultId === resultId
-                );
-                return (
-                  <PictureOption
-                    key={resultId}
-                    item={item}
-                    held={holdsPicture(set, item.candidate)}
-                    picked={picked}
-                    catalog={catalog}
-                    projectId={projectId}
-                    onToggle={() => {
-                      setPicks(
-                        picked
-                          ? picks.filter(
-                              ({ candidate }) => candidate.resultId !== resultId
-                            )
-                          : [...picks, item]
-                      );
-                    }}
-                  />
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-        {total > limit && (
-          <Button
-            variant="quiet"
-            size="compact"
-            className="self-center"
-            onClick={() => {
-              setLimit(limit + step);
-            }}
-          >
-            Show more
-          </Button>
-        )}
-        {total === 0 && (
-          <p className="text-data text-workbench-muted-text py-8 text-center leading-5">
-            {empty
-              ? "Your Library has no images yet. Import a PNG to start."
-              : `Nothing matches “${search.trim()}”.`}
-          </p>
-        )}
-      </div>
+      {total === 0 ? (
+        <p className="text-data text-workbench-muted-text py-8 text-center leading-5">
+          {empty
+            ? "Your Library has no images yet. Import a PNG to start."
+            : `Nothing matches “${search.trim()}”.`}
+        </p>
+      ) : (
+        <PictureRows
+          groups={matching}
+          renderItem={(item) => {
+            const { resultId } = item.candidate;
+            const picked = picks.some(
+              ({ candidate }) => candidate.resultId === resultId
+            );
+            return (
+              <PictureOption
+                key={resultId}
+                item={item}
+                held={holdsPicture(set, item.candidate)}
+                picked={picked}
+                catalog={catalog}
+                projectId={projectId}
+                onToggle={() => {
+                  setPicks(
+                    picked
+                      ? picks.filter(
+                          ({ candidate }) => candidate.resultId !== resultId
+                        )
+                      : [...picks, item]
+                  );
+                }}
+              />
+            );
+          }}
+        />
+      )}
       {!fits && (
         <p
           role="alert"

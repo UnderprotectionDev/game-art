@@ -8,9 +8,11 @@ import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { clipReference } from "../../animations/ui/clip-reference";
 import { isRevisionEntry } from "../../candidates/ui/import-session";
+import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { candidateName } from "../../jobs/ui/job-view-model";
 import { candidateItems } from "../../library/ui/library-candidates";
+import type { LibraryItem } from "../../library/ui/library-state";
 
 export type ReferenceCatalog = Pick<CoreQueryUtils["library"], "list"> &
   Partial<Pick<CoreQueryUtils["library"], "preview">>;
@@ -20,9 +22,18 @@ export interface ReferencePicture {
   name: string;
   /** The exact Revision, or what the picture is while it is not an Asset. */
   version: string;
+  /** Where the exact file is in the project folder. */
+  path?: string;
   size?: string;
   src?: string;
   missing: boolean;
+}
+
+function savedPath(
+  entry: RevisionEntry | undefined,
+  saved: LibraryItem | undefined
+) {
+  return (entry?.revisionResult ?? saved?.candidate)?.imagePath;
 }
 
 /** Names, versions and images of the pictures one generation can use. */
@@ -105,6 +116,7 @@ export function useReferencePictures(
       version:
         reference?.revision ??
         (imported ? "Imported PNG" : shortId("C", resultId)),
+      path: savedPath(entry, saved),
       size: pixels && `${pixels.width} × ${pixels.height}`,
       src: preview?.data,
       missing: item?.available === false || (preview?.isError ?? false),

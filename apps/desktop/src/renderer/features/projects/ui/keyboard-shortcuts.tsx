@@ -10,6 +10,7 @@ import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import {
   clipShortcuts,
   editorShortcuts,
+  referenceShortcuts,
   toolShortcuts,
   workspaceShortcuts,
 } from "../../../shortcuts";
@@ -68,6 +69,14 @@ const groups = [
       ["Undo", editorShortcuts.undo],
       ["Redo", editorShortcuts.redo],
       ["Close approval", editorShortcuts.back],
+    ],
+  },
+  {
+    name: "Reference images",
+    rows: [
+      ["Generate", referenceShortcuts.generate],
+      ["Answer Yes", referenceShortcuts.yes],
+      ["Answer No", referenceShortcuts.no],
     ],
   },
 ] as const;

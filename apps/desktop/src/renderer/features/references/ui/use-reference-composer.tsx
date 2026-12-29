@@ -132,7 +132,7 @@ export function useReferenceComposer({
           picks={picks}
           pictures={pictures}
           limit={limit}
-          tookTwo={latest?.request.references?.sent.length === 2}
+          usedOne={latest?.request.references?.sent.length === 2}
           count={count}
           disabled={disabled}
           problem={

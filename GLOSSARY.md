@@ -55,7 +55,7 @@ AI üretiminden alınan veya kullanıcıdan içe aktarılan özgün görsel; ken
 _Avoid_: Candidate, Asset
 
 **Action ID** (İşlem kimliği):
-Yanıtı kaybolan PNG içe alma, yerel düzenleme veya Palette oluşturma isteğini yayımlanmış sonucuyla eşleştiren UUID.
+Yanıtı kaybolan PNG içe alma, yerel düzenleme, Palette veya Referans seti oluşturma isteğini yayımlanmış sonucuyla eşleştiren UUID.
 
 **Candidate** (Aday):
 Bir üretimden, içe aktarımdan veya düzenlemeden elde edilen, kullanıcı onayını bekleyen görsel sonuç. Özgün kaynak ve yerel düzeltmeleriyle hazırlanmış onay önizlemesi birbirinden ayırt edilir.

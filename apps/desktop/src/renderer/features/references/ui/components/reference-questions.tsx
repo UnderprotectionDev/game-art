@@ -15,7 +15,7 @@ import { Check, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { acceptsShortcuts } from "../../../../shortcuts";
+import { acceptsShortcuts, referenceShortcuts } from "../../../../shortcuts";
 import { referenceEvidence, useReferencePicture } from "./reference-review";
 import type { ReferenceReview } from "./reference-review";
 
@@ -204,7 +204,7 @@ function Question({
             type="button"
             variant="secondary"
             className="text-data h-10 flex-1 basis-0 px-4 leading-[18px]"
-            aria-keyshortcuts={answer === "yes" ? "Y" : "N"}
+            aria-keyshortcuts={referenceShortcuts[answer]}
             aria-pressed={check.answer === answer}
             disabled={saving}
             focusableWhenDisabled
@@ -316,12 +316,12 @@ export function ReferenceQuestions({
     }
   };
   useHotkeys(
-    (["Y", "N"] as const).map((hotkey) => ({
-      hotkey,
+    (["yes", "no"] as const).map((answer) => ({
+      hotkey: referenceShortcuts[answer],
       callback: (event) => {
         // A held key must not answer the next question too.
         if (!event.repeat) {
-          answerWith(hotkey === "Y" ? "yes" : "no");
+          answerWith(answer);
         }
       },
     })),

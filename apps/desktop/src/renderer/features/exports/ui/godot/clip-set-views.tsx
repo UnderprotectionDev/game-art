@@ -35,7 +35,7 @@ import { fitPath, JumpPath } from "./jump-path";
 /** The largest picture on a direction's card, in CSS px. */
 const cardPicture = 96;
 
-export function fitCard({ cell }: Pick<ClipSetContent, "cell">) {
+function fitCard({ cell }: Pick<ClipSetContent, "cell">) {
   const fit = Math.min(cardPicture / cell.width, cardPicture / cell.height);
   return fit < 1 ? fit : Math.floor(fit);
 }
@@ -187,7 +187,7 @@ export function FirstSetViewer({ content }: { content: Content }) {
 }
 
 /** What happens to one direction in the next delivery. */
-export function planState({
+function planState({
   selected,
   change,
   onDisk,
@@ -263,10 +263,7 @@ export function useDirectionsTab(content: Content): PanelTab {
 }
 
 /** The delivery as if it only had this direction. */
-export function directionOf(
-  delivery: Delivery,
-  facing: Facing
-): Delivery | undefined {
+function directionOf(delivery: Delivery, facing: Facing): Delivery | undefined {
   const clip = clipSetOf(delivery.content).directions.find(
     (each) => each.facing === facing
   );

@@ -27,7 +27,7 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 23 Clip editing (MVP 2) | [23-clip-editing.md](23-clip-editing.md) | `journeys/clip-editing.verify.ts` |
 | 24 Sprite sheet (MVP 2) | [24-sprite-sheet.md](24-sprite-sheet.md) | `journeys/sprite-sheet.verify.ts` |
 | 25 Godot delivery | [25-godot-delivery.md](25-godot-delivery.md) | `journeys/godot-delivery.verify.ts` |
-| 26 Godot clip delivery | [26-godot-clip.md](26-godot-clip.md) | `journeys/godot-clip.verify.ts` |
+| 26 Godot clip delivery | [26-godot-clip.md](26-godot-clip.md) | `journeys/godot-clip.verify.ts`, `journeys/direction-delivery.verify.ts` |
 | 27 Tilesets | [27-tileset-terrain.md](27-tileset-terrain.md) | `journeys/tilesets.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 28 Terrain transitions | [28-terrain-transitions.md](28-terrain-transitions.md) | `journeys/terrain.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 29 Godot 4 TileSet delivery | [29-godot-tileset.md](29-godot-tileset.md) | `journeys/godot-tileset.verify.ts` |

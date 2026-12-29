@@ -128,6 +128,9 @@ func draw_frames(hero: AnimatedSprite2D, path: String) -> void:
 				await RenderingServer.frame_post_draw
 				var seen := viewport.get_texture().get_image()
 				seen.convert(Image.FORMAT_RGBA8)
+				# The import gives transparent pixels the colour of their neighbours.
+				seen.premultiply_alpha()
+				stage.premultiply_alpha()
 				if seen.get_data() != stage.get_data():
 					errors.append("%s frame %d is drawn differently." % [names[row], index])
 				stage = seen

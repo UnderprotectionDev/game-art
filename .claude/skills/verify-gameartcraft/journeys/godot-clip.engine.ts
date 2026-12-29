@@ -32,6 +32,12 @@ export const godotClipFixture = resolve(
   "../../../../apps/desktop/tests/fixtures/godot-clip"
 );
 
+export function importProblems(outputs: readonly (string | null)[]) {
+  return outputs
+    .flatMap((output) => (output ?? "").split(/\r?\n/u))
+    .filter((line) => /(?:SCRIPT ERROR|ERROR):/u.test(line));
+}
+
 export function checkGodotWalk(
   godot: string,
   game: string,
@@ -63,9 +69,7 @@ export function checkGodotWalk(
   const payload: unknown = JSON.parse(reports[0] ?? "null");
   const checked = report.safeParse(payload);
   const importErrors = [
-    ...[imported.stdout, imported.stderr, rendered.stderr]
-      .flatMap((output) => (output ?? "").split(/\r?\n/u))
-      .filter((line) => /(?:SCRIPT ERROR|ERROR):/u.test(line)),
+    ...importProblems([imported.stdout, imported.stderr, rendered.stderr]),
     ...[imported.error, rendered.error].flatMap((failure) =>
       failure === undefined ? [] : [failure.message]
     ),

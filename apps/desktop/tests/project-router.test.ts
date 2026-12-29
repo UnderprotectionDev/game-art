@@ -3,6 +3,8 @@ import {
   listReferenceChecksInputSchema,
   referenceChecksResultSchema,
   approveClipInputSchema,
+  clipPaletteInputSchema,
+  applyClipPaletteInputSchema,
   clipDocumentResultSchema,
   clipListResultSchema,
   editClipInputSchema,
@@ -72,6 +74,7 @@ import backgroundExamples from "../../../packages/contracts/tests/fixtures/backg
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
 import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
+import clipPaletteExamples from "../../../packages/contracts/tests/fixtures/clip-palette.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import godotTilesetExamples from "../../../packages/contracts/tests/fixtures/godot-tileset.json";
@@ -294,6 +297,10 @@ function routerWith(
       open: vi.fn<Parameters<typeof createRouter>[11]["open"]>(),
       edit: vi.fn<Parameters<typeof createRouter>[11]["edit"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
+      previewPalette:
+        vi.fn<Parameters<typeof createRouter>[11]["previewPalette"]>(),
+      applyPalette:
+        vi.fn<Parameters<typeof createRouter>[11]["applyPalette"]>(),
       spriteSheet: vi.fn<Parameters<typeof createRouter>[11]["spriteSheet"]>(),
       ...clips,
     },
@@ -558,6 +565,45 @@ describe("Clip oRPC commands", () => {
       call(router.clips.approve, approveInput)
     ).resolves.toStrictEqual(clipExamples.document);
     expect(approve).toHaveBeenCalledWith(approveInput);
+  });
+
+  it("routes clip palette preview and apply with the expected Revisions", async () => {
+    const preview = clipPaletteExamples.preview.Ok.map((direction) => ({
+      ...direction,
+      direction: {
+        ...direction.direction,
+        view: {
+          ...direction.direction.view,
+          facing: "nw" as const,
+          plan: { camera: "side" as const, equipment: [] },
+        },
+      },
+      pictures: direction.pictures.map((picture) => ({
+        ...picture,
+        png: "data:image/png;base64,AA==",
+      })),
+    }));
+    const previewPalette = vi
+      .fn<Parameters<typeof createRouter>[11]["previewPalette"]>()
+      .mockResolvedValue({ Ok: preview });
+    const applyPalette = vi
+      .fn<Parameters<typeof createRouter>[11]["applyPalette"]>()
+      .mockResolvedValueOnce(clipPaletteExamples.applied)
+      .mockResolvedValueOnce({ Err: "EDIT_STALE" });
+    const router = withClips({ previewPalette, applyPalette });
+    const input = clipPaletteInputSchema.parse(clipPaletteExamples.input);
+    const apply = applyClipPaletteInputSchema.parse(clipPaletteExamples.apply);
+    await expect(
+      call(router.clips.previewPalette, input)
+    ).resolves.toStrictEqual(preview);
+    expect(previewPalette).toHaveBeenCalledWith(clipPaletteExamples.input);
+    await expect(call(router.clips.applyPalette, apply)).resolves.toStrictEqual(
+      clipPaletteExamples.applied.Ok
+    );
+    expect(applyPalette).toHaveBeenCalledWith(clipPaletteExamples.apply);
+    await expect(call(router.clips.applyPalette, apply)).rejects.toMatchObject({
+      code: "EDIT_STALE",
+    });
   });
 
   it("keeps clip failures distinct", async () => {

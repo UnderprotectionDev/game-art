@@ -115,12 +115,12 @@ export function tilesetWords(content: Content): ContentWords {
   const { tiles } = tileset;
   const size = pictureSize(tileset);
   return {
-    picture: `${size} · ${count(tiles, "tile")}`,
-    pictureRead: `${size} · same pixels as ${revisionName(tileset)}`,
+    picture: () => `${size} · ${count(tiles, "tile")}`,
+    pictureRead: () => `${size} · same pixels as ${revisionName(tileset)}`,
     resource: `TileSet · ${count(tiles, "tile")}`,
     resourceNew: `TileSet · ${count(terrainsOf(tileset).length, "terrain")} · ${casesText(tileset)}`,
     resourceRead: `${count(tiles, "tile")} · all pictures found`,
-    replaced: "atlas",
+    replaced: () => "atlas is",
     mismatch: "the TileSet would still be the old one",
     checks: checks(tileset),
   };

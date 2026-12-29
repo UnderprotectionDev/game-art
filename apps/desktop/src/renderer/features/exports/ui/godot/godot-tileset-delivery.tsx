@@ -10,7 +10,12 @@ import { deliveryOf } from "./delivery-env";
 import type { DeliveryView } from "./delivery-kind";
 import { DeliveryScreens } from "./delivery-screens";
 import type { DeliveryState, GodotDeliveryProps } from "./delivery-screens";
-import { changedFiles, count } from "./delivery-words";
+import {
+  changedFiles,
+  count,
+  revisionName,
+  sameRevision,
+} from "./delivery-words";
 import {
   CannotDeliver,
   newerSources,
@@ -66,6 +71,7 @@ function tilesetState(tileset: GodotTilesetView): DeliveryState {
     undecided: blocked !== undefined,
     blocked,
     prepare: <PrepareTileset view={view} />,
+    holds: sameRevision(tileset.tileset),
   };
 }
 
@@ -84,6 +90,7 @@ export function GodotTilesetDelivery({
   const { exports } = orpc;
   const { assetId, revision, onLeave, onBack } = place;
   const projectId = project.id;
+  const asset = shortId("A", assetId);
   const input = { projectId, assetId, revisionId: revision.revisionId };
   const look = useQuery(
     exports.godotTileset.queryOptions({ input, ...lookAtFiles })
@@ -108,8 +115,8 @@ export function GodotTilesetDelivery({
         {...{ exports, project, chooseGodotRoot, lookKey, godot }}
         place={{ from: "Tilesets", onLeave, onBack }}
         name={place.name}
-        asset={shortId("A", assetId)}
-        revision={revision.number}
+        asset={asset}
+        source={`${asset}/${revisionName({ revision })}`}
         state={view && tilesetState(view)}
         retrying={look.isFetching}
         deliver={() => {

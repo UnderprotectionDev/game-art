@@ -28,16 +28,16 @@ import type {
   DeliveryKind,
   DeliveryView,
 } from "./delivery-kind";
-import { count } from "./delivery-words";
+import { byName, count } from "./delivery-words";
 
 const clipWords = (clip: GodotClipContent): ContentWords => ({
-  picture: pictureText(clip),
-  pictureRead: samePixels(clip),
+  picture: () => pictureText(clip),
+  pictureRead: () => samePixels(clip),
   resource: animationText(clip),
   resourceNew: `SpriteFrames · “${clip.animation}” · ${count(clip.frames.length, "duration")}`,
   resourceRead: `${count(clip.frames.length, "frame")} · all pictures found`,
   history: clip.animation,
-  replaced: clip.animation,
+  replaced: (before) => `${clipOf(before).animation} is`,
   mismatch: `${clip.animation} would look wrong`,
   checks: checkRows(clip),
 });
@@ -68,28 +68,43 @@ export const clipKind: DeliveryKind = {
 
 export const clipDelivery = ({
   clip,
+  picture,
   animation,
   timing,
   ...delivery
 }: GodotClipDelivery): Delivery => ({
   ...delivery,
   content: clip,
+  pictures: [picture],
   resource: animation,
   facts:
     timing === "godot" ? [{ label: "Timing", value: "Kept from Godot" }] : [],
 });
 
-function clipDisk(disk: GodotClipView["disk"]): DeliveryView["disk"] {
+function clipDisk({
+  disk,
+  picture,
+  animation,
+}: GodotClipView): DeliveryView["disk"] {
   if (disk.kind === "edited") {
-    return { ...disk, resource: disk.animation };
+    return {
+      ...disk,
+      files: byName([picture, disk.picture], [animation, disk.animation]),
+    };
   }
-  return disk.kind === "open" ? { ...disk, resource: disk.animation } : disk;
+  return disk.kind === "open"
+    ? {
+        ...disk,
+        files: byName([picture, disk.picture], [animation, disk.animation]),
+      }
+    : disk;
 }
 
 export const clipDeliveryView = (view: GodotClipView): DeliveryView => ({
   ...view,
   content: view.clip,
+  pictures: [view.picture],
   resource: view.animation,
-  disk: clipDisk(view.disk),
+  disk: clipDisk(view),
   deliveries: view.deliveries.map(clipDelivery),
 });

@@ -2,8 +2,16 @@ import { Button } from "@gameartcraft/ui/components/button";
 import type { ReactNode } from "react";
 
 import { fileManager } from "../../../../file-manager";
+import { clipSetName, clipSetSource, clipSource } from "./clip-set-words";
 import { deliveryOf, useDelivery } from "./delivery-env";
-import type { Content, Delivery, DeliveryKind, Disk } from "./delivery-kind";
+import type {
+  Content,
+  Delivery,
+  DeliveryKind,
+  DeliveryView,
+  Disk,
+  OtherPictures,
+} from "./delivery-kind";
 import {
   DeliveryScreen,
   FactRows,
@@ -18,17 +26,83 @@ import {
   count,
   deliveryName,
   filePair,
+  filesOf,
   folderPath,
   revisionName,
   whenText,
 } from "./delivery-words";
 import { godotErrorMessage, isTargetError } from "./use-godot-delivery";
 
-/** "A-08/R2" */
+/** "A-08/R2", or "8 approved clips" */
 export function useRevisionLabel() {
   const { asset } = useDelivery();
-  return (content: Content) => `${asset}/${revisionName(content)}`;
+  return (content: Content) => {
+    if (!("revision" in content)) {
+      return clipSetSource(content);
+    }
+    return "assetId" in content && content.assetId !== undefined
+      ? clipSource({ ...content, assetId: content.assetId })
+      : `${asset}/${revisionName(content)}`;
+  };
 }
+
+/** "Warden Walk", or "Warden Walks" for several directions */
+export function useContentName() {
+  const { name } = useDelivery();
+  return (content: Content) =>
+    "facings" in content ? clipSetName(content) : name;
+}
+
+/** What a delivery left alone besides the files it writes. */
+export const otherRows = (
+  others: OtherPictures | undefined,
+  cells: readonly [string, string]
+): LedgerRow[] =>
+  others === undefined
+    ? []
+    : [
+        {
+          name: others.name,
+          cells,
+          kind: "same",
+          label: "Left alone",
+          quiet: true,
+        },
+      ];
+
+/** A list of many files starts with the resource when it is new. */
+export const fileRows = (
+  { pictures, resource }: Pick<DeliveryView, "pictures" | "resource">,
+  pictureRows: readonly LedgerRow[],
+  resourceRow: LedgerRow
+) =>
+  resource.before === "nothing" && pictures.length > 1
+    ? [resourceRow, ...pictureRows]
+    : [...pictureRows, resourceRow];
+
+/** The files that don't fit, by their state when they share it. */
+export function moreRows(hidden: readonly LedgerRow[]): LedgerRow {
+  const [{ kind, label }] = hidden;
+  const alike = hidden.every((row) => row.kind === kind && row.label === label);
+  return {
+    name: `… ${count(hidden.length, "more file")}`,
+    cells: ["", "scroll to see all"],
+    kind: alike ? kind : "pending",
+    label: `${hidden.length} ${alike && label !== undefined ? label.toLowerCase() : "more"}`,
+    quiet: true,
+  };
+}
+
+/** "Same as E-12", as long as nobody changed them. */
+export const otherState = (
+  others: OtherPictures | undefined,
+  last: string | undefined
+) => {
+  if (others?.unchanged === undefined || last === undefined) {
+    return "Not read";
+  }
+  return others.unchanged ? `Same as ${last}` : "Changed outside this app";
+};
 
 /** What went wrong with the last thing the user asked for. */
 function ProblemNote() {
@@ -86,7 +160,10 @@ export function DeliveryFrame({
   list,
   actions,
   note,
+  of,
 }: {
+  /** What the screen is about, unless that is the next delivery. */
+  of?: Delivery;
   title: string;
   summary: string;
   /** The end of the trail. */
@@ -101,13 +178,17 @@ export function DeliveryFrame({
   actions: ReactNode;
   note?: string;
 }) {
-  const { place, name, view } = useDelivery();
+  const { place, view } = useDelivery();
   const { from, onLeave, onBack } = place;
   const label = useRevisionLabel();
+  const nameOf = useContentName();
+  // The trail of one clip starts at the Revision the user came with.
+  const content =
+    of !== undefined && "facings" in of.content ? of.content : view.content;
   return (
     <DeliveryScreen
       label="Godot delivery"
-      trail={[from, name, label(view.content), last]}
+      trail={[from, nameOf(content), label(content), last]}
       {...{ onLeave, onBack }}
       {...{ title, summary, viewer, evidence, ledger }}
       rail={
@@ -146,10 +227,15 @@ export function PairWell({
 }
 
 export function FromFact({ content }: { content: Content }) {
-  const label = useRevisionLabel();
+  const source = useRevisionLabel()(content);
   return (
     <FactRows
-      rows={[{ label: "From", value: `${label(content)} · approved` }]}
+      rows={[
+        {
+          label: "From",
+          value: source.includes("approved") ? source : `${source} · approved`,
+        },
+      ]}
     />
   );
 }
@@ -162,8 +248,6 @@ export function GodotOpenNote({ tone }: { tone: "info" | "warning" }) {
   );
 }
 
-const parts = ["picture", "resource"] as const;
-
 function historyText(
   delivery: Delivery,
   disk: Disk,
@@ -175,8 +259,8 @@ function historyText(
   if (delivery.status === "open") {
     const done =
       disk.kind === "open"
-        ? parts.filter(
-            (part) => delivery[part].before !== "same" && disk[part] === "after"
+        ? changedFiles(delivery).filter(
+            ({ name }) => disk.files.get(name) === "after"
           ).length
         : 0;
     return ["failed", `stopped · ${done} of ${files}`];
@@ -202,8 +286,9 @@ export function DeliveryHistory({
   let current: string | null = null;
   if (disk.kind === "open") {
     const open = deliveryOf(view, disk.deliveryId);
-    const stays = parts.some(
-      (part) => disk[part] === "before" && open[part].before === "delivered"
+    const stays = filesOf(open).some(
+      ({ name, before }) =>
+        disk.files.get(name) === "before" && before === "delivered"
     );
     current = stays ? open.replaces : null;
   } else if (disk.kind !== "new") {
@@ -211,10 +296,9 @@ export function DeliveryHistory({
   }
   let since: string | undefined;
   if (disk.kind === "edited") {
-    since =
-      disk.picture === "edited" || disk.resource === "edited"
-        ? "edited since"
-        : "missing since";
+    since = [...disk.files.values()].includes("edited")
+      ? "edited since"
+      : "missing since";
   }
   return (
     <RailSection overline="Deliveries to this path" grow>

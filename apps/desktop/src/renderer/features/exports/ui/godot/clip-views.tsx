@@ -15,7 +15,7 @@ import type { Content, Delivery, LeftOnDisk } from "./delivery-kind";
 import { FileText } from "./delivery-parts";
 import { deliveryName } from "./delivery-words";
 
-function framesTab(clip: GodotClipContent): StripsTab {
+export function framesTab(clip: GodotClipContent): StripsTab {
   const { frames, plays, animation } = clip;
   const hidden = hiddenText(clip);
   const order =
@@ -211,7 +211,7 @@ export function ClipReceiptViewer({
           strips: [
             {
               label: clip.animation,
-              note: `${name} · ${revision(clip)} · read from ${delivery.picture.resPath}`,
+              note: `${name} · ${revision(clip)} · read from ${delivery.pictures[0].resPath}`,
               clip,
               tone: "muted",
             },

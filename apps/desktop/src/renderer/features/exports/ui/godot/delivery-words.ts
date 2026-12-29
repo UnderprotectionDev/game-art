@@ -2,7 +2,12 @@ import { formatClock } from "@gameartcraft/ui/lib/data-format";
 
 import { joinLabels } from "../../../animations/store/join-labels";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
-import type { Content, Delivery, DeliveryView } from "./delivery-kind";
+import type {
+  Delivery,
+  DeliveryFile,
+  NextFile,
+  OtherPictures,
+} from "./delivery-kind";
 
 export const count = (many: number, one: string) =>
   `${many} ${many === 1 ? one : `${one}s`}`;
@@ -10,7 +15,15 @@ export const count = (many: number, one: string) =>
 export const deliveryName = ({ deliveryId }: { deliveryId: string }) =>
   shortId("E", deliveryId);
 
-export const revisionName = ({ revision }: Content) => `R${revision.number}`;
+export const revisionName = ({ revision }: { revision: { number: number } }) =>
+  `R${revision.number}`;
+
+/** Tells whether a delivery is of the same Revision as `asked`. */
+export const sameRevision =
+  (asked: { revision: { revisionId: string } }) =>
+  ({ content }: Delivery) =>
+    "revision" in content &&
+    content.revision.revisionId === asked.revision.revisionId;
 
 /** A path as the ledger names it. */
 export const ledgerPath = ({ resPath }: { resPath: string }) =>
@@ -18,9 +31,41 @@ export const ledgerPath = ({ resPath }: { resPath: string }) =>
 
 export const folderPath = (folder: string) => `${folder.replace(/\/$/u, "")}/`;
 
-/** The two files of a delivery, which share their stem. */
-export const filePair = ({ resource }: Pick<DeliveryView, "resource">) =>
-  `${resource.name} + .png`;
+/** What is known about files, by their names. */
+export const byName = <State>(
+  ...files: readonly (readonly [{ name: string }, State])[]
+): ReadonlyMap<string, State> =>
+  new Map(files.map(([{ name }, state]) => [name, state]));
+
+interface Files<F> {
+  pictures: readonly F[];
+  resource: F;
+}
+
+/** In the order they are written. */
+export const filesOf = <F>({ pictures, resource }: Files<F>) => [
+  ...pictures,
+  resource,
+];
+
+/** "Both files" or "All 9 files". */
+export const everyFile = (many: number) =>
+  many === 2 ? "Both files" : `All ${many} files`;
+
+const stem = (name: string) => name.replace(/\.[^.]+$/u, "");
+
+/** The files of a delivery in a few words. A clip's two share their stem. */
+export function filePair({ pictures, resource }: Files<{ name: string }>) {
+  const [first] = pictures;
+  if (pictures.length !== 1 || first === undefined) {
+    return pictures.length === 0
+      ? resource.name
+      : `${pictures.length} PNGs + ${resource.name}`;
+  }
+  return stem(first.name) === stem(resource.name)
+    ? `${resource.name} + .png`
+    : `${first.name} + ${resource.name}`;
+}
 
 export const dayText = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -43,25 +88,27 @@ export const stampText = (iso: string) =>
 export const atText = (iso: string) =>
   `${isToday(iso) ? "at" : "on"} ${stampText(iso)}`;
 
-type Files = Record<
-  "picture" | "resource",
-  Pick<Delivery["picture"], "name" | "before">
->;
+type Written = Pick<DeliveryFile, "name" | "before">;
 
 /** The files a delivery writes. It leaves one alone that is already right. */
-export const changedFiles = ({ picture, resource }: Files) =>
-  [picture, resource].filter(({ before }) => before !== "same");
+export const changedFiles = <F extends Written>(files: Files<F>) =>
+  filesOf(files).filter(({ before }) => before !== "same");
 
 /** "2 new files", "1 replaced · 0 deleted" */
-export function changeText(files: Files) {
+export function changeText({
+  others,
+  ...files
+}: Files<NextFile> & { others?: OtherPictures }) {
   const changed = changedFiles(files);
   const added = changed.filter(({ before }) => before === "nothing").length;
   if (added > 0 && added === changed.length) {
     return count(added, "new file");
   }
+  const same = files.pictures.length + 1 - changed.length;
   return [
     `${changed.length - added} replaced`,
     ...(added === 0 ? [] : [`${added} new`]),
+    ...(others === undefined ? [] : [`${others.count + same} left alone`]),
     "0 deleted",
   ].join(" · ");
 }

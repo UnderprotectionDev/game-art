@@ -16,8 +16,8 @@ const footTile = 96;
 
 /** The first cell as it is in the PNG, with the line its feet stand on. */
 function FootCell({ clip }: { clip: GodotClipContent }) {
-  const { cell, pivot, frames, revision } = clip;
-  const { data } = useSheetPicture(revision.revisionId);
+  const { cell, pivot, frames } = clip;
+  const { data } = useSheetPicture(clip);
   const pictures = useMemo(() => data && sheetPictures(data), [data]);
   const scale = Math.min(footTile / cell.width, footTile / cell.height);
   const inside =
@@ -108,7 +108,9 @@ export function FirstClipEvidence({ content }: { content: Content }) {
     <>
       <FootLineTile content={content} />
       <EvidenceTile title="How the files depend">
-        <LinkedWords words={[view.resource.name, "reads", view.picture.name]} />
+        <LinkedWords
+          words={[view.resource.name, "reads", view.pictures[0].name]}
+        />
       </EvidenceTile>
       <InYourSceneTile clip={clipOf(content)} />
     </>
@@ -116,7 +118,12 @@ export function FirstClipEvidence({ content }: { content: Content }) {
 }
 
 export function CheckClipTile({
-  delivery: { content, picture, resource, replaces },
+  delivery: {
+    content,
+    pictures: [picture],
+    resource,
+    replaces,
+  },
 }: {
   delivery: Delivery;
 }) {

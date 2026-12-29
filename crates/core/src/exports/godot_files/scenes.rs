@@ -15,7 +15,7 @@ const MAX_TOTAL_BYTES: usize = 128 * 1024 * 1024;
 pub(super) fn naming(root: &Path, project: &Path, needles: &[String]) -> GodotScenes {
     let needles: Vec<_> = needles.iter().map(|name| format!("\"{name}\"")).collect();
     let mut names = Vec::new();
-    let complete = visit(root, project, "tscn", |name, content| {
+    let complete = visit(root, project, &["tscn"], &[], |name, content| {
         let text = String::from_utf8_lossy(content);
         if needles.iter().any(|needle| text.contains(needle.as_str())) {
             names.push(name.to_owned());
@@ -25,11 +25,28 @@ pub(super) fn naming(root: &Path, project: &Path, needles: &[String]) -> GodotSc
     GodotScenes { names, complete }
 }
 
+/// Whether a missing resource can be replaced without breaking a scene.
+pub(super) fn has_no_references(root: &Path, project: &Path, paths: &[String]) -> bool {
+    let needles: Vec<_> = paths.iter().map(|path| format!("\"{path}\"")).collect();
+    let mut referenced = false;
+    let complete = visit(
+        root,
+        project,
+        &["tscn", "tres"],
+        &["scn", "res"],
+        |_, content| {
+            let text = String::from_utf8_lossy(content);
+            referenced |= needles.iter().any(|needle| text.contains(needle.as_str()));
+        },
+    );
+    complete && !referenced
+}
+
 /// Whether no resource of the project has this identity. One that cannot be
 /// read might.
 pub(super) fn uid_is_free(root: &Path, project: &Path, uid: &str) -> bool {
     let mut free = true;
-    let complete = visit(root, project, "tres", |_, content| {
+    let complete = visit(root, project, &["tres"], &[], |_, content| {
         free &= header_uid(content).as_deref() != Some(uid);
     });
     free && complete
@@ -38,7 +55,13 @@ pub(super) fn uid_is_free(root: &Path, project: &Path, uid: &str) -> bool {
 /// Reads every file with this extension. A project over the limits is searched
 /// only that far, and what cannot be read leaves the search incomplete, which
 /// is what this returns.
-fn visit(root: &Path, project: &Path, extension: &str, mut found: impl FnMut(&str, &[u8])) -> bool {
+fn visit(
+    root: &Path,
+    project: &Path,
+    readable: &[&str],
+    opaque: &[&str],
+    mut found: impl FnMut(&str, &[u8]),
+) -> bool {
     let mut complete = true;
     let (mut entries, mut bytes) = (0, 0);
     let mut folders: Vec<PathBuf> = vec![root.to_path_buf()];
@@ -70,11 +93,15 @@ fn visit(root: &Path, project: &Path, extension: &str, mut found: impl FnMut(&st
                 if path != project {
                     folders.push(path);
                 }
-            } else if kind.is_file()
-                && path
-                    .extension()
-                    .is_some_and(|own| own.eq_ignore_ascii_case(extension))
-            {
+                continue;
+            }
+            let has_extension = |extensions: &[&str]| {
+                path.extension()
+                    .is_some_and(|own| extensions.iter().any(|ext| own.eq_ignore_ascii_case(ext)))
+            };
+            if has_extension(opaque) || kind.is_symlink() && has_extension(readable) {
+                complete = false;
+            } else if kind.is_file() && has_extension(readable) {
                 let Ok(content) = read_bounded(&path, MAX_FILE_BYTES) else {
                     complete = false;
                     continue;

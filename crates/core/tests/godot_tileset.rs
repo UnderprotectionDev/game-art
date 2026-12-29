@@ -718,8 +718,53 @@ fn a_missing_tile_set_counts_until_no_scene_can_name_it() {
     assert_blocked("a scene that is too large to search");
     fs::remove_file(&scene).unwrap();
 
+    let binary_scene = game.root.join("forest.scn");
+    fs::write(&binary_scene, b"RSRC").unwrap();
+    assert_blocked("a scene in a binary format");
+    fs::remove_file(&binary_scene).unwrap();
+    let resource = game.root.join("level.tres");
+    fs::write(
+        &resource,
+        "[ext_resource path=\"res://gameartcraft/frozen_cave.tres\"]",
+    )
+    .unwrap();
+    assert_blocked("a resource that can be used by a scene");
+    fs::remove_file(&resource).unwrap();
+    assert_blocked("the moved TileSet still has the delivered UID");
+    fs::remove_file(&moved).unwrap();
+
     assert_eq!(game.view(&hills).problems, []);
     game.deliver(&hills, Some(&delivered));
+}
+
+#[test]
+fn missing_files_in_a_moved_project_still_protect_its_painted_map() {
+    let mut game = Game::new();
+    let hills = game.studio.approve_as(game.snow(), "Frozen cave");
+    let more = game.revise(&hills, TilesetStep::ExtraTiles {});
+    game.deliver(&more, None);
+    fs::write(
+        game.root.join("forest.tscn"),
+        "[ext_resource path=\"res://gameartcraft/frozen_cave.tres\"]",
+    )
+    .unwrap();
+    fs::remove_file(game.path("frozen_cave.png")).unwrap();
+    fs::remove_file(game.path("frozen_cave.tres")).unwrap();
+    let moved = game.root.with_file_name("moved-game");
+    fs::rename(&game.root, &moved).unwrap();
+    game.root = moved;
+    game.godot().save_target(&game.root).unwrap();
+
+    let view = game.view(&hills);
+    assert!(matches!(
+        &view.problems[..],
+        [GodotTilesetProblem::Gone { places }] if places.len() == 6
+    ));
+    assert_eq!(view.scenes.names.len(), 1);
+    assert_eq!(
+        game.try_start(&hills, None),
+        Err(GodotTilesetFailure::TilesetBreaksMaps.into())
+    );
 }
 
 #[test]
@@ -840,6 +885,29 @@ fn delivered_files(root: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 #[test]
+fn a_matching_tileset_in_another_project_keeps_its_own_delivery() {
+    let game = Game::new();
+    let first = game.studio.approve_as(game.snow(), "Frozen cave");
+    game.deliver(&first, None);
+
+    let other = game.root.with_file_name("other-game");
+    new_godot_project(&other);
+    game.godot().save_target(&other).unwrap();
+    let second = game.studio.approve_as(game.snow(), "Frozen cave");
+    let delivery = game.deliver(&second, None);
+    let original = delivered_files(&other);
+
+    let view = game.view(&first);
+    assert_eq!(view.disk, GodotTilesetDisk::New);
+    assert_ne!(view.tile_set.name, delivery.tile_set.name);
+    game.deliver(&first, None);
+    let delivered = delivered_files(&other);
+    for (name, bytes) in original {
+        assert_eq!(delivered.get(&name), Some(&bytes));
+    }
+}
+
+#[test]
 fn an_open_delivery_never_takes_a_name_that_another_asset_has_in_the_next_godot_project() {
     for written in 0..=2 {
         let game = Game::new();
@@ -917,6 +985,24 @@ fn an_open_delivery_leaves_a_foreign_file_in_the_next_godot_project_alone() {
     }
     godot.return_tileset(open.delivery_id).unwrap();
     assert_eq!(delivered_files(&other), theirs);
+}
+
+#[test]
+fn returning_a_delivery_records_where_its_files_were_restored() {
+    let mut game = Game::new();
+    let cave = game.studio.approve_as(game.snow(), "Cave");
+    let open = game.try_start(&cave, None).unwrap();
+    game.advance(&open);
+    let moved = game.root.with_file_name("moved-game");
+    fs::rename(&game.root, &moved).unwrap();
+    game.root = moved;
+    let godot = game.godot();
+    godot.save_target(&game.root).unwrap();
+
+    let returned = godot.return_tileset(open.delivery_id).unwrap();
+    assert_eq!(returned.status, GodotDeliveryStatus::Returned);
+    assert!(!game.path("cave.png").exists());
+    assert_eq!(game.view(&cave).deliveries, [returned]);
 }
 
 fn copy_game(from: &Path, to: &Path) {
@@ -1071,7 +1157,7 @@ fn a_delivery_is_remembered_with_its_check_its_files_and_its_godot_project() {
     assert_eq!(checked.check.as_ref().unwrap().results, results);
     assert_eq!(game.view(&hills).deliveries, [checked]);
 
-    let shown = godot.clip_delivery_path(delivered.delivery_id).unwrap();
+    let shown = godot.delivery_path(delivered.delivery_id).unwrap();
     assert_eq!(shown, Some(game.path("frozen_cave.tres")));
     let inspected = godot.inspect(exports::GodotFolder::Picked, Some(&game.root));
     assert_eq!(inspected.unwrap().delivered_files, 1);

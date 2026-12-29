@@ -349,14 +349,9 @@ impl GodotExports {
         let disk = self.look_at_tileset(&place, &found, &draft)?;
         let after = [png_hash(&approved.png), png_hash(&draft.after)];
         let files = place.files(&found, &after, |_| draft.now == GodotFileOnDisk::Same);
-        let no_map_can_use_it = || {
-            let scenes = self.naming_scenes(&place, &files[1], self.delivered_uid(&place));
-            scenes.complete && scenes.names.is_empty()
-        };
         let last = place
-            .last
-            .as_ref()
-            .filter(|_| !(found.both_missing() && no_map_can_use_it()))
+            .known()
+            .filter(|_| !(found.both_missing() && self.has_no_references(&place, &files[1])))
             .map(|last| &last.delivery.tileset);
         Ok(Plan {
             problems: approved.problems(last),
@@ -385,10 +380,11 @@ impl GodotExports {
                 files: [picture, tile_set],
                 problems,
             } = self.plan_tileset(asset_id, revision_id)?;
-            let scenes = if disk == GodotTilesetDisk::New {
+            let scenes = if disk == GodotTilesetDisk::New && place.known().is_none() {
                 GodotScenes::none()
             } else {
-                self.naming_scenes(&place, &tile_set, draft.uid)
+                let uid = draft.uid.or_else(|| self.delivered_uid(&place));
+                self.naming_scenes(&place, &tile_set, uid)
             };
             Ok(GodotTilesetView {
                 asset_id,

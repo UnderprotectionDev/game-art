@@ -368,6 +368,17 @@ impl GodotExports {
         scenes::naming(&place.target.root, self.folder(), &names)
     }
 
+    pub(super) fn has_no_references<R: GodotRecord>(
+        &self,
+        place: &Place<R>,
+        resource: &GodotPlannedFile,
+    ) -> bool {
+        let names: Vec<_> = std::iter::once(resource.res_path.clone())
+            .chain(self.delivered_uid(place))
+            .collect();
+        scenes::has_no_references(&place.target.root, self.folder(), &names)
+    }
+
     /// Stems that a delivery of another Asset holds in this Godot project.
     fn stems_in_use(
         &self,
@@ -415,6 +426,7 @@ impl GodotExports {
         let open = own().find(|record| record.view().status == GodotDeliveryStatus::Open);
         let delivered =
             || own().filter(|record| record.view().status == GodotDeliveryStatus::Delivered);
+        let taken = self.stems_in_use(&target.root, asset_id)?;
         let holds_delivery = |record: &R| {
             let on_disk = |name: &str| OnDisk::read(&target.delivery_folder.join(name));
             let [(picture, bytes), (resource, _)] = record.view().files;
@@ -426,8 +438,16 @@ impl GodotExports {
         // A Godot project that moved with its deliveries keeps their paths.
         let last = delivered()
             .find(|record| record.view().root == target.root)
-            .or_else(|| delivered().find(|record| holds_delivery(record) == [true; 2]))
-            .or_else(|| delivered().find(|record| holds_delivery(record) != [false; 2]));
+            .or_else(|| {
+                delivered()
+                    .filter(|record| !taken.contains(&stem(record)))
+                    .find(|record| holds_delivery(record) == [true; 2])
+            })
+            .or_else(|| {
+                delivered()
+                    .filter(|record| !taken.contains(&stem(record)))
+                    .find(|record| holds_delivery(record) != [false; 2])
+            });
         if let Some(known) = open.or(last) {
             let kept = stem(known);
             // Those a renamed Godot project got under its earlier names. A
@@ -464,7 +484,6 @@ impl GodotExports {
                 target,
             });
         }
-        let taken = self.stems_in_use(&target.root, asset_id)?;
         let free = |candidate: &String| {
             !taken.contains(candidate)
                 && PARTS.iter().all(|part| {
@@ -574,10 +593,9 @@ impl GodotExports {
         let target = self.target_of(record)?;
         let view = record.view();
         let moved = target.root != view.root;
-        let taken = moved
-            && self
-                .stems_in_use(&target.root, view.asset_id)?
-                .contains(&stem(&view));
+        let taken = self
+            .stems_in_use(&target.root, view.asset_id)?
+            .contains(&stem(&view));
         Ok(OpenPlace {
             target,
             moved,
@@ -694,6 +712,7 @@ impl GodotExports {
             let place = self.open_place(&record)?;
             let target = &place.target;
             self.clean_staging(target, &record);
+            record.change().root.clone_from(&target.root);
             let mut of = RecordOf::Plan;
             // The other way round than they were written, so the resource never
             // names cells of an older picture on its own.
@@ -891,7 +910,7 @@ impl GodotExports {
     }
 
     /// Of a clip or a tileset delivery.
-    pub fn clip_delivery_path(&self, delivery_id: Uuid) -> Result<Option<PathBuf>, GodotClipError> {
+    pub fn delivery_path(&self, delivery_id: Uuid) -> Result<Option<PathBuf>, GodotClipError> {
         self.step::<GodotClipRecord, _>("path", delivery_id, || {
             if let Some(clip) = self.find_record::<GodotClipRecord>(delivery_id)? {
                 return Ok(self.path_to_show(&clip)?);

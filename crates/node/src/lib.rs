@@ -2143,7 +2143,7 @@ pub enum GodotTask {
     AdvanceClip(exports::GodotDeliveryInput),
     ReturnClip(exports::GodotDeliveryInput),
     CheckClip(exports::RecordGodotCheckInput),
-    ClipPath(exports::GodotDeliveryInput),
+    DeliveryPath(exports::GodotDeliveryInput),
     Tileset(exports::GodotTilesetInput),
     StartTileset(exports::StartGodotTilesetInput),
     AdvanceTileset(exports::GodotDeliveryInput),
@@ -2165,7 +2165,7 @@ impl Task for GodotTask {
             Self::Deliver(input) => input.project_id,
             Self::Clip(input) => input.project_id,
             Self::StartClip(input) => input.project_id,
-            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::ClipPath(input) => {
+            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::DeliveryPath(input) => {
                 input.project_id
             }
             Self::CheckClip(input) => input.project_id,
@@ -2213,8 +2213,8 @@ impl Task for GodotTask {
             Self::CheckClip(input) => serde_json::to_string(
                 &clips.and_then(|godot| godot.record_clip_check(input.delivery_id, input.results)),
             ),
-            Self::ClipPath(input) => serde_json::to_string(
-                &clips.and_then(|godot| godot.clip_delivery_path(input.delivery_id)),
+            Self::DeliveryPath(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.delivery_path(input.delivery_id)),
             ),
             Self::Tileset(input) => serde_json::to_string(
                 &tilesets.and_then(|godot| godot.tileset(input.asset_id, input.revision_id)),
@@ -2322,7 +2322,7 @@ pub fn record_godot_check(input: String) -> Result<AsyncTask<GodotTask>> {
 
 #[napi]
 pub fn godot_delivery_path(input: String) -> Result<AsyncTask<GodotTask>> {
-    Ok(AsyncTask::new(GodotTask::ClipPath(
+    Ok(AsyncTask::new(GodotTask::DeliveryPath(
         serde_json::from_str(&input).map_err(godot_input_error)?,
     )))
 }

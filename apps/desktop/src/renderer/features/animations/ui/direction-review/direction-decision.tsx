@@ -85,7 +85,7 @@ function ClipTools({ props }: { props: DirectionReviewProps }) {
 }
 
 /** Why the clip is not on screen, and what to do about it. */
-export function ClipNotice({
+function ClipNotice({
   opened,
   openPoses,
 }: Pick<DirectionReviewModel, "opened"> &

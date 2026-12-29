@@ -575,6 +575,17 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await withFreeSpace(await core.buildTerrain(input), projectFolder),
       terrainSource: async (input) => await core.terrainSource(input),
+    },
+    {
+      listSets: async (input) => await core.listReferenceSets(input),
+      saveSet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveReferenceSet(input),
+      deleteSet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.deleteReferenceSet(input),
     }
   )
 );

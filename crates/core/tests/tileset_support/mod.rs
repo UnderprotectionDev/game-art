@@ -103,7 +103,7 @@ impl GenerationProvider for Provider {
         if !observe(ProviderEvent::BeforeSubmission) {
             return TerminalOutcome::UsageLimit;
         }
-        let image = request.attached_png().map(<[u8]>::to_vec);
+        let image = request.attached_pngs().first().map(|png| png.to_vec());
         let index = {
             let mut sent = self.sent.lock().unwrap();
             sent.push(Sent {
@@ -255,6 +255,7 @@ impl Studio {
                 transparent_background: matches!(content, TilesetContent::Platform { .. }),
             }),
             reference_revision_id: None,
+            references: None,
             motion: None,
             tileset: Some(TilesetIntent {
                 name: "Frozen cave".into(),

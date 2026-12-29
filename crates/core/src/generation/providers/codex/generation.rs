@@ -8,6 +8,7 @@ use crate::jobs::{
     AccountScope, AttemptRequest, CleanupReason, GenerationProvider, JobError, ObservedInputImage,
     ProviderEvent, RateLimitReading, TerminalOutcome,
 };
+use crate::references::REFERENCE_LIMIT;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -315,6 +316,13 @@ impl GenerationProvider for CodexProvider {
         })
     }
 
+    fn reference_limit(&self) -> usize {
+        self.connection
+            .current()
+            .and_then(|diagnosis| diagnosis.reference_limit)
+            .unwrap_or(REFERENCE_LIMIT)
+    }
+
     fn accepts_submissions(&self) -> bool {
         let state = self.connection.state.lock().unwrap();
         !state.disabled && state.disables == self.disables
@@ -342,7 +350,7 @@ impl GenerationProvider for CodexProvider {
 }
 
 impl AppServer {
-    async fn start_image_thread(&mut self, scratch: &Path, has_reference: bool) -> Option<String> {
+    async fn start_image_thread(&mut self, scratch: &Path, attached: usize) -> Option<String> {
         let response = self
             .request("config/read", json!({"cwd": scratch}))
             .await
@@ -383,10 +391,15 @@ impl AppServer {
                 }
             }
         });
-        if has_reference {
-            params["developerInstructions"] = json!(
-                "Use the one attached image from this turn's conversation input. Set num_last_images_to_include to 1 in the built-in image generation tool and omit referenced_image_paths. This thread has no local filesystem environment."
-            );
+        if attached > 0 {
+            let images = if attached == 1 {
+                "the one attached image".to_owned()
+            } else {
+                format!("all {attached} attached images")
+            };
+            params["developerInstructions"] = json!(format!(
+                "Use {images} from this turn's conversation input. Set num_last_images_to_include to {attached} in the built-in image generation tool and omit referenced_image_paths. This thread has no local filesystem environment."
+            ));
         }
         let thread = self.request("thread/start", params).await.ok()?;
         // An older server may ignore the experimental request field. Require
@@ -532,8 +545,13 @@ impl CodexProvider {
         let _cleanup = Scratch(scratch.clone());
         let mut input =
             vec![json!({"type":"text","text":request.provider_prompt(),"text_elements":[]})];
-        let attached_path = if let Some(png) = request.attached_png() {
-            let path = scratch.join("reference.png");
+        let mut attached_paths = Vec::new();
+        for (index, png) in request.attached_pngs().into_iter().enumerate() {
+            let path = scratch.join(if index == 0 {
+                "reference.png".to_owned()
+            } else {
+                format!("reference-{}.png", index + 1)
+            });
             if std::fs::write(&path, png).is_err() {
                 return TerminalOutcome::Failed;
             }
@@ -543,14 +561,17 @@ impl CodexProvider {
                 return TerminalOutcome::Failed;
             };
             input.push(json!({"type":"localImage","path":path}));
-            Some(path)
-        } else {
-            None
-        };
+            attached_paths.push(path);
+        }
+        let sent_images: Vec<_> = attached_paths
+            .iter()
+            .map(PathBuf::as_path)
+            .zip(request.sent_hashes())
+            .collect();
         let thread_id = tokio::select! {
             biased;
             () = request.cancellation.cancelled() => return TerminalOutcome::Cancelled,
-            thread = server.start_image_thread(&scratch, attached_path.is_some()) => thread,
+            thread = server.start_image_thread(&scratch, attached_paths.len()) => thread,
         };
         let Some(thread_id) = thread_id.as_deref() else {
             return TerminalOutcome::Failed;
@@ -716,39 +737,7 @@ impl CodexProvider {
                             turn_id: turn_id.into(),
                             tool_id: tool_id.into(),
                             path,
-                            observed_input_images: item["inputImages"].as_array().and_then(
-                                |images| {
-                                    images
-                                        .iter()
-                                        .map(|image| {
-                                            let hash = image["sha256"].as_str()?;
-                                            let path = image["path"].as_str()?;
-                                            if hash.len() != 64
-                                                || !hash.bytes().all(|byte| {
-                                                    byte.is_ascii_digit()
-                                                        || (b'a'..=b'f').contains(&byte)
-                                                })
-                                                || !Path::new(path).is_absolute()
-                                            {
-                                                return None;
-                                            }
-                                            Some(ObservedInputImage {
-                                                sha256: hash.to_owned(),
-                                                matches_sent_reference: request
-                                                    .reference
-                                                    .as_ref()
-                                                    .is_some_and(|reference| {
-                                                        reference.identity.sha256 == hash
-                                                    })
-                                                    && attached_path
-                                                        .as_ref()
-                                                        .and_then(|path| path.to_str())
-                                                        == Some(path),
-                                            })
-                                        })
-                                        .collect()
-                                },
-                            ),
+                            observed_input_images: observed_images(item, &sent_images),
                         })
                         && !verified
                     {
@@ -792,6 +781,33 @@ impl CodexProvider {
             }
         }
     }
+}
+
+/// The images Codex reports for a tool call, or None for a missing or
+/// malformed report.
+fn observed_images(item: &Value, sent: &[(&Path, &str)]) -> Option<Vec<ObservedInputImage>> {
+    item["inputImages"]
+        .as_array()?
+        .iter()
+        .map(|image| {
+            let hash = image["sha256"].as_str()?;
+            let path = Path::new(image["path"].as_str()?);
+            if hash.len() != 64
+                || !hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                || !path.is_absolute()
+            {
+                return None;
+            }
+            Some(ObservedInputImage {
+                sha256: hash.to_owned(),
+                matches_sent_reference: sent.iter().any(|(sent_path, sent_hash)| {
+                    *sent_hash == hash && sent_path.as_os_str() == path.as_os_str()
+                }),
+            })
+        })
+        .collect()
 }
 
 struct Scratch(PathBuf);

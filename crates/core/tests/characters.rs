@@ -197,6 +197,7 @@ impl Views for Studio {
                 transparent_background: true,
             }),
             reference_revision_id: Some(KNIGHT_REVISION.parse().unwrap()),
+            references: None,
             motion: None,
             tileset: None,
             view: Some(ViewIntent {

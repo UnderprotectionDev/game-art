@@ -596,6 +596,22 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.rejectView(input),
+    },
+    {
+      listSets: async (input) => await core.listReferenceSets(input),
+      saveSet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveReferenceSet(input),
+      deleteSet: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.deleteReferenceSet(input),
+      checks: async (input) => await core.listReferenceChecks(input),
+      answerCheck: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.answerReferenceCheck(input),
     }
   )
 );

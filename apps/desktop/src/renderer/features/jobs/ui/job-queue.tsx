@@ -104,6 +104,8 @@ export function JobQueue({
   openReference,
   reviewRequest,
   editLaunch,
+  references,
+  referenceLaunch,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -114,6 +116,7 @@ export function JobQueue({
   openClipSheet,
   compareClips,
   tilesets,
+  referenceReview,
   characters,
   viewLaunch,
   closeViewLaunch,
@@ -122,6 +125,7 @@ export function JobQueue({
   JobsContext,
   | "characters"
   | "openViews"
+  | "referenceReview"
   | "tilesets"
   | "clips"
   | "openClip"
@@ -130,7 +134,7 @@ export function JobQueue({
 > & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
-    Partial<Pick<CoreQueryUtils["library"], "record">>;
+    Partial<Pick<CoreQueryUtils["library"], "record" | "preview">>;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   /** Makes Generate ask for directions of this character. */
   viewLaunch?: ViewLaunch;
@@ -152,6 +156,8 @@ export function JobQueue({
   openReference?: (revisionId: string) => void;
   reviewRequest?: JobOpenRequest;
   editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
+  references?: Pick<CoreQueryUtils["references"], "listSets">;
+  referenceLaunch?: { referenceSetId: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   setAside?: ReadonlySet<string>;
@@ -244,7 +250,12 @@ export function JobQueue({
         hidden={view === "jobs" || requestsViews}
       >
         <GenerateForm
+          shown={view !== "jobs"}
           editLaunch={editLaunch}
+          references={references}
+          referenceLimit={diagnosis?.referenceLimit}
+          referenceLaunch={referenceLaunch}
+          catalog={catalog}
           reuse={reuse}
           jobs={jobs}
           revisionRecord={catalog?.record}
@@ -297,6 +308,7 @@ export function JobQueue({
           active={view === "jobs"}
           ctx={{
             jobs,
+            referenceReview,
             tilesets,
             characters,
             openViews,

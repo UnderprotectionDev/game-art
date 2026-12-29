@@ -133,6 +133,7 @@ impl Desk {
             candidate_count,
             settings: Some(Default::default()),
             reference_revision_id: None,
+            references: None,
             edit_revision_id: None,
             tileset: None,
             view: None,

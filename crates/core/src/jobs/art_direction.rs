@@ -56,7 +56,7 @@ impl<'a> Selection<'a> {
         }
         let profile_reference = profile
             .and_then(|profile| profile.reference.as_ref())
-            .filter(|_| !input.sends_guide());
+            .filter(|_| !input.sends_guide() && input.references.is_none());
         Some(Self {
             profile_reference,
             reference_id: profile_reference

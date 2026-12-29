@@ -684,6 +684,7 @@ impl ProjectTilesets {
                 | ApprovalError::StalePreview
                 | ApprovalError::PreparationRequired
                 | ApprovalError::TilesetCheckRequired
+                | ApprovalError::ReferenceCheckRequired
                 | ApprovalError::TagsInvalid => TilesetWorkError::ArtifactUnavailable,
             },
         })

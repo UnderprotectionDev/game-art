@@ -269,6 +269,12 @@ fn record_dependencies(
                 .revision_id
                 .is_some_and(|id| requested.contains(&id));
         }
+        // A retry and the review both need the exact picture.
+        uses_result |= ai.job_references().is_some_and(|picked| {
+            picked
+                .picked()
+                .any(|item| requested.contains(&item.result_id))
+        });
     }
     uses_result
 }

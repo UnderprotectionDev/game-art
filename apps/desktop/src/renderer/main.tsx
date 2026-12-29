@@ -413,6 +413,9 @@ function OpenWorkspace({
     revisionId: string;
     intent: ExportIntent;
   }>();
+  const [referenceLaunch, setReferenceLaunch] = useState<{
+    referenceSetId: string;
+  }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
     mode?: "reference" | "motion";
@@ -663,6 +666,7 @@ function OpenWorkspace({
         {...approvalActions}
         jobs={orpc.jobs}
         records={orpc.library}
+        references={orpc.references}
         assets={orpc.assets}
         projects={orpc.projects}
         catalog={catalog}
@@ -809,6 +813,7 @@ function OpenWorkspace({
           assets={orpc.assets}
           catalog={catalog}
           jobs={orpc.jobs}
+          references={orpc.references}
           active={view === "library"}
           project={openProject}
           projectId={openProject.id}
@@ -871,6 +876,10 @@ function OpenWorkspace({
             />
           )}
           onGenerate={() => {
+            onNavigate("generate");
+          }}
+          onUseReferenceSet={(referenceSetId) => {
+            setReferenceLaunch({ referenceSetId });
             onNavigate("generate");
           }}
           onJobs={() => {
@@ -1065,6 +1074,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
+          references={orpc.references}
+          referenceLaunch={referenceLaunch}
           openJob={(jobId, mode, slotId) => {
             onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}
@@ -1101,6 +1112,7 @@ function OpenWorkspace({
             openClipView({ compare });
           }}
           jobs={orpc.jobs}
+          referenceReview={orpc}
           tilesets={orpc.tilesets}
           editing={orpc.editing}
           styles={orpc.styles}
@@ -1119,6 +1131,7 @@ function OpenWorkspace({
               {...trigger?.context}
               jobs={orpc.jobs}
               records={orpc.library}
+              references={orpc.references}
               assets={orpc.assets}
               projects={orpc.projects}
               catalog={catalog}
@@ -1184,6 +1197,7 @@ function OpenWorkspace({
                   {...options}
                   jobs={orpc.jobs}
                   records={orpc.library}
+                  references={orpc.references}
                   assets={orpc.assets}
                   projects={orpc.projects}
                   catalog={catalog}

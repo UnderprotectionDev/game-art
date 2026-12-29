@@ -1,0 +1,33 @@
+{
+  "listInput": {
+    "projectId": "019b0000-0000-7000-8000-000000000001",
+    "resultId": "019b0000-0000-7000-8000-000000000002"
+  },
+  "answerInput": {
+    "projectId": "019b0000-0000-7000-8000-000000000001",
+    "resultId": "019b0000-0000-7000-8000-000000000002",
+    "purpose": "pose",
+    "referenceResultId": "019b0000-0000-7000-8000-000000000004",
+    "answer": "no"
+  },
+  "result": {
+    "Ok": [
+      {
+        "purpose": "character",
+        "resultId": "019b0000-0000-7000-8000-000000000003",
+        "answer": "yes"
+      },
+      {
+        "purpose": "pose",
+        "resultId": "019b0000-0000-7000-8000-000000000004",
+        "answer": null
+      }
+    ]
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "PICTURE_UNAVAILABLE",
+    "WRITE_FAILED",
+    "READ_FAILED"
+  ]
+}

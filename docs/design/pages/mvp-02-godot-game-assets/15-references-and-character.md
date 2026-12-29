@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-p
 
 **Yüzey sınırı:** 15.1 Library’deki referans setleri ve Composer’daki gönderim girdileridir. 15.2 ve 15.3 Subject workspace içinde aynı Character Card’ın bölümleridir (kart, Views ve Animations). 15.4 Composer ve Review’da ayrı bir hedef karakter klibidir. Oynatma ve düzenleme için 12 kullanılır; ayrı karakter editörü çizilmez.
 
-**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; 15.2’nin üç ekranı çizildi. 15.3’ün Views ve Review ekranları 29 Aralık 2026’da Paper’da çizilmiş bulundu.
+**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; 15.2’nin üç ekranı çizildi. 15.3’ün Views ve Review ekranları 29 Aralık 2026’da Paper’da çizilmiş bulundu. 15.1’in beş ekranı çizildi ve 29 Aralık 2026’da uygulandı.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -17,10 +17,13 @@ Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-p
 
 **Artboard’lar**
 
-- [ ] `15.1 · Reference Set · Style and pose roles · 1440`
-- [ ] `15.1 · Generate · Character and pose file preview · 1440`
-- [ ] `15.1 · Generate · Explicit one-image fallback · 1440`
-- [ ] `15.1 · Generate · Third reference exceeds capacity · 1440`
+- [x] `15.1 · Reference Set · Style and pose roles · 1440`
+- [x] `15.1 · Generate · Character and pose file preview · 1440`
+- [x] `15.1 · Generate · Explicit one-image fallback · 1440`
+- [x] `15.1 · Generate · Third reference exceeds capacity · 1440`
+- [x] `15.1 · Review · Sent and confirmed inputs · 1440`
+
+**Paper’dan bilinçli farklar.** Tek görsel ekranı bağlantı tanısının bildirdiği kapasiteyi gösterir. Aracın kullandığı görseller Jobs incelemesinde gösterilir. Karakter önerisi “Keeps Knight the same” der. Seçili amaç zemini `workbench-selection-surface` token’ıdır.
 
 ### İçerik ve eylemler
 

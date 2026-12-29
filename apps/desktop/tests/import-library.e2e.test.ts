@@ -178,6 +178,11 @@ test("an import keeps its name and sprite size through a restart, asks before a 
         .getByRole("button", { name: "Grid", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
     await applyGrid(page);
+    // The result can change while Apply is still settling. Wait for the
+    // saved state before asking the editor to leave.
+    await expect(
+      editor.getByRole("status", { name: "Editor status" })
+    ).toContainText("64×64 · saved");
     const prepared = await editor.getAttribute("data-result-id");
     await backToLibrary(page);
 

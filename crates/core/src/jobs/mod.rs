@@ -13,6 +13,7 @@ use crate::{
     characters::{self, Facing, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
+    references::{JobReferences, PictureIdentity, REFERENCE_LIMIT, ResolvedReferences},
     storage::{
         job_journal::{JobJournal, ProjectScope, project_scope},
         project_files,
@@ -49,6 +50,9 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// Pictures with a purpose each. Replaces `reference_revision_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<JobReferences>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +106,24 @@ impl StartJob {
         })
     }
 
+    fn sent_pictures(&self) -> usize {
+        self.references
+            .as_ref()
+            .map_or(0, |references| references.sent.len())
+    }
+
+    fn valid_references(&self) -> bool {
+        self.references.as_ref().is_none_or(|references| {
+            references.valid()
+                && self.reference_revision_id.is_none()
+                && self.edit_revision_id.is_none()
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.view.is_none()
+                && self.settings.is_some()
+        })
+    }
+
     fn valid_view_intent(&self) -> bool {
         self.view.as_ref().is_none_or(|view| {
             view.admits(self.settings)
@@ -138,6 +160,8 @@ pub enum JobError {
     ProjectRequired,
     #[error("Invalid generation request")]
     InvalidRequest,
+    #[error("Codex takes fewer images than were picked")]
+    ReferenceLimitExceeded,
     #[error("Effective generation input exceeds the record budget")]
     InputTooLarge,
     #[error("The generation job journal is unavailable")]
@@ -305,6 +329,9 @@ pub struct GenerationJob {
     pub request: StartJob,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<RevisionReference>,
+    /// The exact pictures of `request.references.sent`, in its order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<PictureIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlot>,
@@ -369,6 +396,17 @@ impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
+            && self.request.valid_references()
+            && self
+                .pictures
+                .iter()
+                .map(|picture| picture.result_id)
+                .eq(self
+                    .request
+                    .references
+                    .iter()
+                    .flat_map(|references| &references.sent)
+                    .map(|item| item.result_id))
             && self.request.valid_view_intent()
             && ArtDirection::matches_request(
                 &self.request,
@@ -381,6 +419,58 @@ impl GenerationJob {
         self.reference
             .as_ref()
             .map(|identity| (identity, self.request.edit_revision_id.is_some()))
+    }
+
+    /// Read every input again before an Attempt. A changed picture is an error,
+    /// never a smaller request.
+    fn resolve_inputs(
+        &self,
+        project: &Project,
+        cancellation: &CancellationToken,
+    ) -> Result<(Option<ResolvedReference>, Option<ResolvedReferences>), ProjectError> {
+        let reference = self
+            .reference
+            .as_ref()
+            .map(|expected| {
+                project_files::resolve_reference(project, expected.revision_id).and_then(
+                    |reference| {
+                        if &reference.identity == expected {
+                            Ok(reference)
+                        } else {
+                            Err(ProjectError::RecordInvalid)
+                        }
+                    },
+                )
+            })
+            .transpose()?;
+        let references = self
+            .request
+            .references
+            .as_ref()
+            .map(|request| {
+                let pictures = self
+                    .pictures
+                    .iter()
+                    .map(|expected| {
+                        let picture = project_files::resolve_picture(
+                            project,
+                            expected.result_id,
+                            cancellation,
+                        )?;
+                        if &picture.identity == expected {
+                            Ok(picture)
+                        } else {
+                            Err(ProjectError::RecordInvalid)
+                        }
+                    })
+                    .collect::<Result<_, _>>()?;
+                Ok(ResolvedReferences {
+                    request: request.clone(),
+                    pictures,
+                })
+            })
+            .transpose()?;
+        Ok((reference, references))
     }
 
     /// An AI edit starts from an active Revision. A tileset has its own checks,
@@ -491,6 +581,7 @@ pub struct AttemptRequest {
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
+    pub references: Option<ResolvedReferences>,
     pub art_direction: Option<ArtDirection>,
     pub edit: bool,
     pub cancellation: CancellationToken,
@@ -547,17 +638,37 @@ impl AttemptRequest {
         Ok((source, Some(failure)))
     }
 
-    /// The one picture sent with the words.
-    pub fn attached_png(&self) -> Option<&[u8]> {
+    /// The pictures sent with the words, in order.
+    pub fn attached_pngs(&self) -> Vec<&[u8]> {
         let guide = self
             .tileset
             .as_ref()
             .and_then(|tileset| tileset.guide.as_deref());
-        guide.or_else(|| {
-            self.reference
-                .as_ref()
-                .map(|reference| reference.bytes.as_slice())
-        })
+        if let Some(guide) = guide {
+            return vec![guide];
+        }
+        let reference = self.reference.iter().map(|reference| &reference.bytes);
+        let pictures = self
+            .references
+            .iter()
+            .flat_map(|references| &references.pictures)
+            .map(|picture| &picture.bytes);
+        reference.chain(pictures).map(Vec::as_slice).collect()
+    }
+
+    /// SHA-256 of each attached Reference, in the order of `attached_pngs`. A
+    /// layout guide is not a Reference.
+    pub(crate) fn sent_hashes(&self) -> Vec<&str> {
+        let reference = self
+            .reference
+            .iter()
+            .map(|reference| &reference.identity.sha256);
+        let pictures = self
+            .references
+            .iter()
+            .flat_map(|references| &references.pictures)
+            .map(|picture| &picture.identity.sha256);
+        reference.chain(pictures).map(String::as_str).collect()
     }
 
     pub fn provider_prompt(&self) -> String {
@@ -570,6 +681,8 @@ impl AttemptRequest {
             format!(
                 "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
             )
+        } else if let Some(references) = &self.references {
+            format!("{prefix} {}", references.request.prompt_direction())
         } else if self.reference.is_some()
             && profile.is_some_and(|profile| profile.reference.is_some())
         {
@@ -691,6 +804,11 @@ pub trait GenerationProvider: Send + Sync + 'static {
     /// False once the user withdraws the connection this work was queued on.
     fn accepts_submissions(&self) -> bool {
         true
+    }
+
+    /// Pictures one request can send under the provider’s current capability.
+    fn reference_limit(&self) -> usize {
+        REFERENCE_LIMIT
     }
 
     /// Read only account metadata; never submits a generation request.
@@ -902,9 +1020,14 @@ impl ProjectJobs<'_> {
         }
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
+            || !input.valid_references()
             || !input.valid_view_intent()
         {
             return Err(JobError::InvalidRequest);
+        }
+        let sent_pictures = input.sent_pictures();
+        if sent_pictures > REFERENCE_LIMIT {
+            return Err(JobError::ReferenceLimitExceeded);
         }
         // A replacement keeps the place of the candidate it stands in for.
         let first_ordinal = self.replaced_ordinal(&input)?.unwrap_or(1);
@@ -925,6 +1048,7 @@ impl ProjectJobs<'_> {
             }
             _ => ArtDirection::resolve(&project.project, &input)?,
         };
+        let pictures = self.admit_pictures(&input)?;
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -939,11 +1063,15 @@ impl ProjectJobs<'_> {
                 .collect(),
             request: input,
             reference,
+            pictures,
             art_direction,
         };
         job.check_edit_source(project)?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        if sent_pictures > provider.reference_limit() {
+            return Err(JobError::ReferenceLimitExceeded);
+        }
         let _approval = self.lock_view_approval(&job.request)?;
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id)?;
@@ -959,6 +1087,42 @@ impl ProjectJobs<'_> {
                 .enqueue(&mut entries, project.clone(), job.clone(), provider, None)?;
         }
         Ok(job)
+    }
+
+    /// Two copies of one picture would not be two References, and Codex's
+    /// report could not tell them apart.
+    fn admit_pictures(&self, input: &StartJob) -> Result<Vec<PictureIdentity>, JobError> {
+        let project = &self.project;
+        let mut pictures: Vec<PictureIdentity> = Vec::new();
+        for item in input.references.iter().flat_map(|picked| &picked.sent) {
+            let picture = project_files::resolve_picture(
+                &project.project,
+                item.result_id,
+                &project.cancellation,
+            )
+            .map_err(|_| {
+                if project.cancellation.is_cancelled() {
+                    JobError::ProjectRequired
+                } else {
+                    JobError::ArtifactUnavailable
+                }
+            })?;
+            if item
+                .expected_sha256
+                .as_ref()
+                .is_some_and(|expected| expected != &picture.identity.sha256)
+            {
+                return Err(JobError::ArtifactUnavailable);
+            }
+            if pictures
+                .iter()
+                .any(|other| other.sha256 == picture.identity.sha256)
+            {
+                return Err(JobError::InvalidRequest);
+            }
+            pictures.push(picture.identity);
+        }
+        Ok(pictures)
     }
 
     /// A view request and an approval of the same direction wait for each other.
@@ -1077,6 +1241,12 @@ impl ProjectJobs<'_> {
                 .iter()
                 .any(|slot| slot.status() == SlotStatus::Waiting)
         });
+        let paused = waiting.len();
+        let limit = provider.reference_limit();
+        waiting.retain(|job| job.request.sent_pictures() <= limit);
+        if paused > 0 && waiting.is_empty() {
+            return Err(JobError::ReferenceLimitExceeded);
+        }
         for job in &waiting {
             project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         }
@@ -1750,6 +1920,10 @@ impl Jobs {
             if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
                 break;
             }
+            // An earlier turn used fewer pictures than this request sends.
+            if job.request.sent_pictures() > provider.reference_limit() {
+                break;
+            }
             if !provider.accepts_submissions() {
                 // Never sent, so not a failure; never resend it on its own.
                 recovery::cancel_waiting(&mut job);
@@ -1835,20 +2009,18 @@ impl Jobs {
                     return Err(error);
                 }
             };
-            let reference = match &job.reference {
-                None => None,
-                Some(expected) => {
-                    match project_files::resolve_reference(project, expected.revision_id) {
-                        Ok(reference) if &reference.identity == expected && source_is_usable => {
-                            Some(reference)
-                        }
-                        _ => {
-                            let attempt = job.slots[index].attempts.last_mut().unwrap();
-                            attempt.artifact_invalid = true;
-                            attempt.terminal = Some(TerminalOutcome::Failed);
-                            return journal.save(project, job);
-                        }
-                    }
+            let (reference, references) = match job.resolve_inputs(project, cancellation) {
+                _ if cancellation.is_cancelled() => {
+                    job.slots[index].attempts.pop();
+                    recovery::cancel_waiting(job);
+                    return journal.save(project, job);
+                }
+                Ok(inputs) if source_is_usable => inputs,
+                _ => {
+                    let attempt = job.slots[index].attempts.last_mut().unwrap();
+                    attempt.artifact_invalid = true;
+                    attempt.terminal = Some(TerminalOutcome::Failed);
+                    return journal.save(project, job);
                 }
             };
             let request = AttemptRequest {
@@ -1866,6 +2038,7 @@ impl Jobs {
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,
+                references,
                 art_direction: job.art_direction.clone(),
                 edit: job.request.edit_revision_id.is_some(),
                 cancellation: cancellation.clone(),

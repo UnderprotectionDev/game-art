@@ -53,9 +53,13 @@ import {
   pixelGridListResultSchema,
   paletteLockListResultSchema,
   savePaletteResultSchema,
+  listReferenceSetsResultSchema,
+  saveReferenceSetResultSchema,
+  deleteReferenceSetResultSchema,
   saveStyleProfileResultSchema,
   getStyleProfileResultSchema,
   listPalettesResultSchema,
+  referenceChecksResultSchema,
   jobResultSchema,
   jobErrorSchema,
   nativeClipPreviewSchema,
@@ -102,6 +106,8 @@ import {
   quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
+  SaveReferenceSetInput,
+  DeleteReferenceSetInput,
   LinkCharacterAssetInput,
   UnlinkCharacterAssetInput,
   CleanupInput,
@@ -141,6 +147,8 @@ import type {
   SaveStyleProfileInput,
   GetStyleProfileInput,
   ListPalettesInput,
+  AnswerReferenceCheckInput,
+  ListReferenceChecksInput,
   ProjectAssetsInput,
   ConfirmImportInput,
   DiscardCandidatesInput,
@@ -552,6 +560,11 @@ export const loadCore = (directory: string, appData: string) => {
       "saveStyleProfile",
       "getStyleProfile",
       "listPalettes",
+      "listReferenceSets",
+      "saveReferenceSet",
+      "deleteReferenceSet",
+      "listReferenceChecks",
+      "answerReferenceCheck",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -683,6 +696,11 @@ export const loadCore = (directory: string, appData: string) => {
     saveStyleProfile,
     getStyleProfile,
     listPalettes,
+    listReferenceSets,
+    saveReferenceSet,
+    deleteReferenceSet,
+    listReferenceChecks,
+    answerReferenceCheck,
     listImports,
     catalogNeedsRebuild,
     listGallery,
@@ -1038,6 +1056,22 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await getStyleProfile(JSON.stringify(input)))
       );
     },
+    async listReferenceSets(input: ProjectAssetsInput) {
+      return listReferenceSetsResultSchema.parse(
+        decode(await listReferenceSets(JSON.stringify(input)))
+      );
+    },
+    async saveReferenceSet(input: SaveReferenceSetInput) {
+      const { actionId, ...payload } = input;
+      return saveReferenceSetResultSchema.parse(
+        decode(await saveReferenceSet(JSON.stringify(payload), actionId))
+      );
+    },
+    async deleteReferenceSet(input: DeleteReferenceSetInput) {
+      return deleteReferenceSetResultSchema.parse(
+        decode(await deleteReferenceSet(JSON.stringify(input)))
+      );
+    },
     async savePalette(input: SavePaletteInput) {
       const { actionId, ...payload } = input;
       return savePaletteResultSchema.parse(
@@ -1047,6 +1081,16 @@ export const loadCore = (directory: string, appData: string) => {
     async listPalettes(input: ListPalettesInput) {
       return listPalettesResultSchema.parse(
         decode(await listPalettes(JSON.stringify(input)))
+      );
+    },
+    async listReferenceChecks(input: ListReferenceChecksInput) {
+      return referenceChecksResultSchema.parse(
+        decode(await listReferenceChecks(JSON.stringify(input)))
+      );
+    },
+    async answerReferenceCheck(input: AnswerReferenceCheckInput) {
+      return referenceChecksResultSchema.parse(
+        decode(await answerReferenceCheck(JSON.stringify(input)))
       );
     },
     async inspectExportPng(

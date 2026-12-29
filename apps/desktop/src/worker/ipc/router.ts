@@ -12,6 +12,11 @@ import type {
   ViewPreviewResult,
   ViewRejectionResult,
   CleanupInput,
+  ListReferenceSetsResult,
+  SaveReferenceSetInput,
+  SaveReferenceSetResult,
+  DeleteReferenceSetInput,
+  DeleteReferenceSetResult,
   SaveCleanupInput,
   CleanupPreviewResult,
   CleanupResult,
@@ -64,6 +69,9 @@ import type {
   SavePaletteResult,
   ListPalettesInput,
   ListPalettesResult,
+  AnswerReferenceCheckInput,
+  ListReferenceChecksInput,
+  ReferenceChecksResult,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -413,6 +421,17 @@ export function createRouter(
     viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
     approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
     rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
+  },
+  references: {
+    listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
+    saveSet: (input: SaveReferenceSetInput) => Promise<SaveReferenceSetResult>;
+    deleteSet: (
+      input: DeleteReferenceSetInput
+    ) => Promise<DeleteReferenceSetResult>;
+    checks: (input: ListReferenceChecksInput) => Promise<ReferenceChecksResult>;
+    answerCheck: (
+      input: AnswerReferenceCheckInput
+    ) => Promise<ReferenceChecksResult>;
   }
 ) {
   const os = implement(contract);
@@ -467,6 +486,45 @@ export function createRouter(
       rejectView: os.characters.rejectView.handler(
         async ({ input, errors }) => {
           const result = await characters.rejectView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    references: {
+      listSets: os.references.listSets.handler(async ({ input, errors }) => {
+        const result = await references.listSets(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveSet: os.references.saveSet.handler(async ({ input, errors }) => {
+        const result = await references.saveSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      deleteSet: os.references.deleteSet.handler(async ({ input, errors }) => {
+        const result = await references.deleteSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      checks: os.references.checks.handler(async ({ input, errors }) => {
+        const result = await references.checks(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      answerCheck: os.references.answerCheck.handler(
+        async ({ input, errors }) => {
+          const result = await references.answerCheck(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

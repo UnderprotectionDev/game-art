@@ -16,6 +16,7 @@ import {
 } from "../characters/view-intent";
 import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { targetSizeSchema } from "../editing/pixel-grid";
+import { jobReferencesSchema } from "../references/picked";
 import { paletteSchema } from "../styles/palette";
 import { styleProfileSchema } from "../styles/style-profile";
 import { trimUnicodeWhitespace } from "../text";
@@ -73,6 +74,8 @@ const startJobFields = z.strictObject({
   candidateCount: z.number().int().min(1).max(4),
   settings: newGenerationSettingsSchema,
   referenceRevisionId: z.uuid().optional(),
+  /** Pictures with a purpose each. Replaces `referenceRevisionId`. */
+  references: jobReferencesSchema.optional(),
   motion: motionSchema.optional(),
   tileset: tilesetIntentSchema.optional(),
   view: viewIntentSchema.optional(),
@@ -100,6 +103,28 @@ function validEditIntent({
       settings !== null)
   );
 }
+
+function validReferences({
+  references,
+  referenceRevisionId,
+  editRevisionId,
+  motion,
+  tileset,
+  settings,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  return (
+    references === undefined ||
+    (referenceRevisionId === undefined &&
+      editRevisionId === undefined &&
+      motion === undefined &&
+      tileset === undefined &&
+      settings !== null)
+  );
+}
+
+const referencesError = {
+  message: "Pictures with a purpose can't join another source image.",
+};
 
 const editIntentError = {
   message: "AI Edit requires one candidate and one approved source Revision.",
@@ -202,11 +227,13 @@ const viewIntentError = {
 export const startJobDraftSchema = startJobFields
   .omit({ projectId: true, requestId: true })
   .refine(validEditIntent, editIntentError)
+  .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
   .refine(validViewIntent, viewIntentError);
 export const startJobInputSchema = startJobFields
   .refine(validEditIntent, editIntentError)
+  .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
   .refine(validViewIntent, viewIntentError);
@@ -272,6 +299,7 @@ export const jobSchema = z.strictObject({
   id: z.uuid(),
   request: savedJobFields
     .refine(validEditIntent, editIntentError)
+    .refine(validReferences, referencesError)
     .refine(validMotionIntent, motionIntentError)
     .refine(validTilesetIntent, tilesetIntentError)
     .refine(validViewIntent, viewIntentError),
@@ -311,6 +339,9 @@ export const jobErrors = {
   },
   PROJECT_REQUIRED: { message: "Open a project with write ownership first." },
   INVALID_REQUEST: { message: "Enter a valid generation request." },
+  REFERENCE_LIMIT_EXCEEDED: {
+    message: "Codex takes fewer images than you picked. Nothing was sent.",
+  },
   INPUT_TOO_LARGE: {
     message:
       "The combined prompt, Style Profile and Palette exceed the generation record budget.",
@@ -347,6 +378,7 @@ export const jobErrorSchema = z.enum([
   "RETRY_NOT_ELIGIBLE",
   "TILESET_EDIT_UNAVAILABLE",
   "INVALID_REQUEST",
+  "REFERENCE_LIMIT_EXCEEDED",
   "INPUT_TOO_LARGE",
   "JOURNAL_UNAVAILABLE",
   "ARTIFACT_UNAVAILABLE",

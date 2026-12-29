@@ -13,6 +13,8 @@ import {
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { purposes } from "../../../references/ui/components/purpose";
+import type { ReferenceComposer } from "../../../references/ui/use-reference-composer";
 import type { generationAvailability } from "../generation-availability";
 import { dimensions } from "./generation-settings-fields";
 
@@ -46,6 +48,26 @@ function CapabilityRow({
   );
 }
 
+function PictureRows({
+  pictures,
+  active,
+}: {
+  pictures: ReferenceComposer["sent"];
+  active: boolean;
+}) {
+  return pictures.map(({ resultId, name, version, purpose, size }) => (
+    <CapabilityRow
+      key={resultId}
+      active={active}
+      detail={[purposes[purpose].label, version, size]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      {name}
+    </CapabilityRow>
+  ));
+}
+
 export function GenerationCapabilities({
   availability,
   settings,
@@ -53,6 +75,8 @@ export function GenerationCapabilities({
   count,
   profile,
   reference,
+  pictures,
+  profileReference = false,
   referenceConflict,
   edit,
   palette,
@@ -66,6 +90,10 @@ export function GenerationCapabilities({
   count: number;
   profile?: string;
   reference?: string;
+  /** The picked pictures, when they come from a Reference Set. */
+  pictures?: Pick<ReferenceComposer, "sent" | "stays">;
+  /** The Style Profile has a reference picture of its own. */
+  profileReference?: boolean;
   referenceConflict: boolean;
   edit: boolean;
   palette?: string;
@@ -120,16 +148,20 @@ export function GenerationCapabilities({
             >
               Style Profile rules{profile === undefined ? "" : ` · ${profile}`}
             </CapabilityRow>
-            <CapabilityRow
-              detail={
-                referenceConflict
-                  ? "Choose one reference first"
-                  : (reference ?? "none")
-              }
-              active={!referenceConflict && Boolean(reference)}
-            >
-              {edit ? "Source Revision image" : "Reference image"}
-            </CapabilityRow>
+            {pictures ? (
+              <PictureRows pictures={pictures.sent} active />
+            ) : (
+              <CapabilityRow
+                detail={
+                  referenceConflict
+                    ? "Choose one reference first"
+                    : (reference ?? "none")
+                }
+                active={!referenceConflict && Boolean(reference)}
+              >
+                {edit ? "Source Revision image" : "Reference image"}
+              </CapabilityRow>
+            )}
           </ul>
         </section>
         <section>
@@ -167,6 +199,22 @@ export function GenerationCapabilities({
             <CapabilityRow detail="in editor">Alpha cleanup</CapabilityRow>
           </ul>
         </section>
+        {pictures && (pictures.stays.length > 0 || profileReference) && (
+          <section>
+            <h3>Stays on this Mac</h3>
+            <ul>
+              <PictureRows pictures={pictures.stays} active={false} />
+              {profileReference && (
+                <CapabilityRow
+                  active={false}
+                  detail="its rules and palette still go as text"
+                >
+                  {profile}&apos;s own reference picture
+                </CapabilityRow>
+              )}
+            </ul>
+          </section>
+        )}
         <section>
           <h3>Native controls unavailable</h3>
           <div className="composer-capability-tags">

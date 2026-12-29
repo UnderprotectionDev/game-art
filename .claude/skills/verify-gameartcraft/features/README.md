@@ -31,6 +31,7 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 27 Tilesets | [27-tileset-terrain.md](27-tileset-terrain.md) | `journeys/tilesets.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 28 Terrain transitions | [28-terrain-transitions.md](28-terrain-transitions.md) | `journeys/terrain.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 29 Godot 4 TileSet delivery | [29-godot-tileset.md](29-godot-tileset.md) | `journeys/godot-tileset.verify.ts` |
+| 30 Reference Sets | [30-reference-sets.md](30-reference-sets.md) | `journeys/reference-sets.verify.ts` |
 | 31 Character Card | [31-character-card.md](31-character-card.md) | `journeys/character-card.verify.ts` |
 | 32 Direction views | [32-direction-views.md](32-direction-views.md) | `journeys/direction-views.verify.ts` |
 

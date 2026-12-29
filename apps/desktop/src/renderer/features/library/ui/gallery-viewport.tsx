@@ -3,7 +3,7 @@ import {
   observeElementRect,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import type { Range } from "@tanstack/react-virtual";
+import type { Range, Virtualizer } from "@tanstack/react-virtual";
 import { Toolbar } from "@ui-sdk/react/toolbar";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -88,6 +88,23 @@ function useGalleryViewport() {
   return { ref, scroll, ...geometry };
 }
 
+/** Hidden views keep their last size. DOM environments without layout
+ * observers still get an initial range. */
+export function observeVisibleRect<T extends Element>(
+  instance: Virtualizer<T, Element>,
+  publish: (rect: { width: number; height: number }) => void
+): (() => void) | undefined {
+  if (typeof ResizeObserver === "undefined") {
+    publish({ height: 768, width: 768 });
+    return undefined;
+  }
+  return observeElementRect(instance, (rect) => {
+    if (rect.height > 0) {
+      publish(rect);
+    }
+  });
+}
+
 function useGalleryRows(
   rows: TileRow[],
   viewport: ReturnType<typeof useGalleryViewport>,
@@ -121,18 +138,7 @@ function useGalleryRows(
       return instance.itemSizeCache.get(row.key) ?? row.height;
     },
     rangeExtractor,
-    observeElementRect: (instance, publish): (() => void) | undefined => {
-      if (typeof ResizeObserver === "undefined") {
-        // DOM environments without layout observers still get an initial range.
-        publish({ height: 768, width: 768 });
-        return undefined;
-      }
-      return observeElementRect(instance, (rect) => {
-        if (rect.height > 0) {
-          publish(rect);
-        }
-      });
-    },
+    observeElementRect: observeVisibleRect,
   });
 }
 

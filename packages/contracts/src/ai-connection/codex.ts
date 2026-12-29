@@ -27,6 +27,9 @@ export const codexDiagnosisSchema = z.strictObject({
   version: z.string().min(1).nullable(),
   imageGenerationCapability: z.boolean().nullable(),
   imageToolStatus: z.enum(["unknown", "unavailable", "verified"]),
+  /** Set once a finished turn showed that Codex used fewer Reference images
+   * than one request sent. Missing means the default limit. */
+  referenceLimit: z.number().int().positive().optional(),
   runtime: z
     .strictObject({
       selectedExecutable: z.boolean(),

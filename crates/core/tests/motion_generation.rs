@@ -241,6 +241,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     let mut candidates = vec![];
     for (motion, prompt) in [(Motion::Walk, "Walk"), (Motion::Custom, "Raise the shield")] {
         let input = StartJob {
+            references: None,
             tileset: None,
             view: None,
             project_id: project.id,

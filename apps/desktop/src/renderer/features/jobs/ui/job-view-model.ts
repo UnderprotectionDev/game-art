@@ -95,6 +95,13 @@ export function slotNames(slots: Slot[]) {
   return ordinals.map((value) => `S${value}`).join(", ");
 }
 
+/** The first line or sentence part of a prompt. */
+export function promptTitle(prompt: string) {
+  const [firstPart] = prompt.split(/\n|[,.](?=\s)/u);
+  const title = firstPart?.trim() ?? "";
+  return title === "" ? prompt : title;
+}
+
 export function jobTitle(job: GenerationJob) {
   const { tileset, view } = job.request;
   if (tileset !== undefined) {
@@ -111,9 +118,7 @@ export function jobTitle(job: GenerationJob) {
   if (motion !== undefined && clipDisplayName(prompt) !== prompt) {
     return clipDisplayName(prompt);
   }
-  const [firstPart] = job.request.prompt.split(/\n|[,.](?=\s)/u);
-  const title = firstPart?.trim() ?? "";
-  return title === "" ? job.request.prompt : title;
+  return promptTitle(prompt);
 }
 
 /** The first graphemes of `text` within `limit` characters, cut after a whole

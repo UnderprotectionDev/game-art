@@ -33,6 +33,7 @@ import {
   slotName,
 } from "../job-view-model";
 import type { JobOpenRequest, Slot } from "../job-view-model";
+import type { JobImages } from "./candidate-questions";
 import { CompareReview, GridReview, HdReview } from "./candidate-review";
 import type { ReviewProps } from "./candidate-review";
 import { UsageBanner } from "./job-banner";
@@ -43,6 +44,7 @@ import { JobsOverview } from "./jobs-overview";
 import { JobsRail } from "./jobs-rail";
 import type { JobFilter, RailEntry } from "./jobs-rail";
 import { comparePage } from "./review-reference";
+import { SentImagesReview } from "./sent-images-review";
 import type { EditorRequest, JobsContext } from "./types";
 
 interface WorkspaceState {
@@ -60,6 +62,8 @@ interface WorkspaceState {
    * dropped by any other navigation so a panel never opens on its own. */
   approvalSlotId?: string;
   consumedRequest?: JobOpenRequest;
+  /** Which images of the open job are on screen. */
+  images: JobImages["view"];
 }
 
 const initialState: WorkspaceState = {
@@ -69,6 +73,7 @@ const initialState: WorkspaceState = {
   review: "single",
   filter: "active",
   page: 0,
+  images: "candidates",
 };
 
 /** The slot a job opens on when none is chosen: the newest checked PNG,
@@ -422,15 +427,6 @@ function JobSurface({
       />
     );
   }
-  if (state.mode !== "review") {
-    return <JobDetail {...detail} viewStore={viewStore} />;
-  }
-  if (isDrawingClip(job, slot)) {
-    return <PendingClipSurface {...detail} />;
-  }
-  if (candidate === undefined && !isOpenRedraw(job, slot)) {
-    return <JobDetail {...detail} viewStore={viewStore} />;
-  }
   const target = pixelTarget(job);
   const review: ReviewProps = {
     ...detail,
@@ -456,6 +452,26 @@ function JobSurface({
       }));
     },
   };
+  const { referenceReview } = ctx;
+  const { references } = job.request;
+  if (state.images === "sent" && referenceReview && references) {
+    return (
+      <SentImagesReview
+        {...review}
+        review={referenceReview}
+        references={references}
+      />
+    );
+  }
+  if (state.mode !== "review") {
+    return <JobDetail {...detail} viewStore={viewStore} />;
+  }
+  if (isDrawingClip(job, slot)) {
+    return <PendingClipSurface {...detail} />;
+  }
+  if (slotCandidate(slot) === undefined && !isOpenRedraw(job, slot)) {
+    return <JobDetail {...detail} viewStore={viewStore} />;
+  }
   return (
     <CandidateReviewSurface
       review={review}
@@ -610,11 +626,16 @@ export function JobsWorkspace({
   const setWorkspace = (
     change: (current: WorkspaceState) => Partial<WorkspaceState>
   ) => {
-    store.setState((current) => ({
-      ...current,
-      approvalSlotId: undefined,
-      ...change(current),
-    }));
+    store.setState((current) => {
+      const changes = change(current);
+      const jobId = changes.jobId === undefined ? current.jobId : changes.jobId;
+      return {
+        ...current,
+        approvalSlotId: undefined,
+        images: jobId === current.jobId ? current.images : "candidates",
+        ...changes,
+      };
+    });
   };
   const navigate = (change: Parameters<typeof setWorkspace>[0]) => {
     setWorkspace((current) => ({
@@ -686,6 +707,7 @@ export function JobsWorkspace({
             ? request
             : current.consumedRequest,
         jobId: request.jobId,
+        images: "candidates",
         savedClipResultId: undefined,
         attemptId: undefined,
         slotId: slot?.id ?? null,
@@ -908,6 +930,12 @@ export function JobsWorkspace({
     },
     openReview,
     back,
+    images: {
+      view: state.images,
+      open: (images: JobImages["view"]) => {
+        navigate(() => ({ images, slotId: slot.id }));
+      },
+    },
   };
   const clipRevision = animationReviewRevision(state, job, slot);
   return (

@@ -38,14 +38,23 @@ pub(crate) use godot_deliveries::{
     RecordOf, keep_godot_file, kept_godot_file, read_godot_records, save_godot_record,
 };
 
+mod reference_checks;
+pub(crate) use reference_checks::{read_reference_checks, save_reference_checks};
+
+mod reference_sets;
+pub(crate) use reference_sets::{
+    StoredItem, StoredSet, delete_reference_set, get_reference_set, list_reference_sets,
+    save_reference_set,
+};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 
 mod palettes;
 mod records;
 pub(crate) use records::{
-    MotionArtifact, PublishError, RecordLookup, motion_artifact, publish_scale_removal,
-    scale_removal_input, staged_export_source,
+    MotionArtifact, PublishError, RecordLookup, motion_artifact, picked_for_source,
+    publish_scale_removal, scale_removal_input, staged_export_source,
 };
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};
@@ -102,7 +111,7 @@ pub(crate) use records::{
     publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
     publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
     read_provider_artifact, read_scale_candidate, read_verified_candidate_png, recover,
-    recover_candidate, reference_preview, resolve_grid_guide, resolve_reference,
+    recover_candidate, reference_preview, resolve_grid_guide, resolve_picture, resolve_reference,
     scale_result_preview, validate_effective_input, validate_png_stream,
     verified_candidate_decoder,
 };

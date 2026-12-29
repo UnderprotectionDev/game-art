@@ -88,7 +88,9 @@ impl Jobs {
         if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
             return Ok(());
         }
-        if !provider.accepts_submissions() {
+        if job.request.sent_pictures() > provider.reference_limit()
+            || !provider.accepts_submissions()
+        {
             // No new attempt: the slot stays eligible for an explicit retry.
             return Ok(());
         }
@@ -166,6 +168,9 @@ impl ProjectJobs<'_> {
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        if job.request.sent_pictures() > provider.reference_limit() {
+            return Err(JobError::ReferenceLimitExceeded);
+        }
         let _approval = self.lock_view_approval(&job.request)?;
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id)

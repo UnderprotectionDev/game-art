@@ -69,7 +69,12 @@ pub(crate) fn library_record(
         let metadata = result_metadata(&record);
         let revision = approved_revision(&record);
         if let Some(ai) = &record.generation {
-            generation = Some(generation_details(project, record.result_id, ai.clone())?);
+            generation = Some(generation_details(
+                project,
+                &records,
+                record.result_id,
+                ai.clone(),
+            )?);
         }
         steps.push(RecordStep {
             schema_version: record.schema_version,
@@ -156,6 +161,7 @@ fn record_lineage(
 
 fn generation_details(
     project: &OwnedProject,
+    records: &RecordLookup<'_>,
     result_id: Uuid,
     ai: AiGeneration,
 ) -> Result<RecordGeneration, ProjectError> {
@@ -165,7 +171,7 @@ fn generation_details(
     let sent_references: Option<Vec<_>> = ai.sent_references.map(|references| {
         references
             .into_iter()
-            .map(|reference| reference_details(project, reference))
+            .map(|reference| reference_details(project, records, reference))
             .collect()
     });
     let used_references = ai.used_references.map(|references| {
@@ -209,22 +215,49 @@ fn generation_details(
     })
 }
 
-fn reference_details(project: &OwnedProject, reference: Reference) -> RecordReference {
-    let result_id = reference.revision_id.and_then(|id| {
-        let (_, record, identity) = reference_record(
-            &project.project,
-            id,
-            &project.cancellation,
-            RecordMedia::SavedMetadata,
-        )
-        .ok()?;
-        (reference.asset_id == Some(identity.asset_id)
-            && reference.source_id == identity.source_id
-            && reference.source_version == identity.revision_id.to_string()
-            && reference.sha256 == identity.sha256)
-            .then_some(record.result_id)
-    });
+fn reference_details(
+    project: &OwnedProject,
+    records: &RecordLookup<'_>,
+    reference: Reference,
+) -> RecordReference {
+    let result_id = match reference.revision_id {
+        Some(id) => approved_result(project, id, &reference),
+        None => unapproved_result(project, records, &reference),
+    };
     reference_fields(reference, result_id)
+}
+
+fn approved_result(project: &OwnedProject, id: Uuid, reference: &Reference) -> Option<Uuid> {
+    let (_, record, identity) = reference_record(
+        &project.project,
+        id,
+        &project.cancellation,
+        RecordMedia::SavedMetadata,
+    )
+    .ok()?;
+    (reference.asset_id == Some(identity.asset_id)
+        && reference.source_id == identity.source_id
+        && reference.source_version == identity.revision_id.to_string()
+        && reference.sha256 == identity.sha256)
+        .then_some(record.result_id)
+}
+
+/// A picture that was not approved names its result as its version.
+fn unapproved_result(
+    project: &OwnedProject,
+    records: &RecordLookup<'_>,
+    reference: &Reference,
+) -> Option<Uuid> {
+    let record = records.get(reference.source_version.parse().ok()?).ok()?;
+    validate_record_lineage(
+        records,
+        &record,
+        &project.cancellation,
+        RecordMedia::SavedMetadata,
+    )
+    .ok()?;
+    (record.source_id == reference.source_id && record.sha256 == reference.sha256)
+        .then_some(record.result_id)
 }
 
 fn reference_fields(reference: Reference, result_id: Option<Uuid>) -> RecordReference {

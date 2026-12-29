@@ -11,6 +11,7 @@ pub mod generation;
 pub mod jobs;
 pub mod library;
 pub mod projects;
+pub mod references;
 mod storage;
 pub mod styles;
 pub mod tilesets;

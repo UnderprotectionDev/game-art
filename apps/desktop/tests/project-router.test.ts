@@ -1,4 +1,7 @@
 import {
+  answerReferenceCheckInputSchema,
+  listReferenceChecksInputSchema,
+  referenceChecksResultSchema,
   approveClipInputSchema,
   clipDocumentResultSchema,
   clipListResultSchema,
@@ -77,6 +80,7 @@ import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-c
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
 import importExamples from "../../../packages/contracts/tests/fixtures/png-import.json";
 import examples from "../../../packages/contracts/tests/fixtures/projects.json";
+import checkExamples from "../../../packages/contracts/tests/fixtures/reference-checks.json";
 import tilesetExamples from "../../../packages/contracts/tests/fixtures/tilesets.json";
 import { createRouter, projectWasClosed } from "../src/worker/ipc/router";
 
@@ -96,7 +100,8 @@ function routerWith(
   clips?: Partial<Parameters<typeof createRouter>[11]>,
   exports?: Partial<Parameters<typeof createRouter>[8]>,
   tilesets?: Partial<Parameters<typeof createRouter>[12]>,
-  characters?: Partial<Parameters<typeof createRouter>[13]>
+  characters?: Partial<Parameters<typeof createRouter>[13]>,
+  references?: Partial<Parameters<typeof createRouter>[14]>
 ) {
   return createRouter(
     "0.0.0",
@@ -314,6 +319,14 @@ function routerWith(
       approveView: vi.fn<Parameters<typeof createRouter>[13]["approveView"]>(),
       rejectView: vi.fn<Parameters<typeof createRouter>[13]["rejectView"]>(),
       ...characters,
+    },
+    {
+      listSets: vi.fn<Parameters<typeof createRouter>[14]["listSets"]>(),
+      saveSet: vi.fn<Parameters<typeof createRouter>[14]["saveSet"]>(),
+      deleteSet: vi.fn<Parameters<typeof createRouter>[14]["deleteSet"]>(),
+      checks: vi.fn<Parameters<typeof createRouter>[14]["checks"]>(),
+      answerCheck: vi.fn<Parameters<typeof createRouter>[14]["answerCheck"]>(),
+      ...references,
     }
   );
 }
@@ -424,6 +437,70 @@ describe("Library note oRPC commands", () => {
         setAside: false,
       })
     ).rejects.toMatchObject({ code: "NOTE_WRITE_FAILED", defined: true });
+  });
+});
+
+const withReferences = (
+  references: Partial<Parameters<typeof createRouter>[14]>
+) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    references
+  );
+
+describe("Reference check oRPC commands", () => {
+  const listInput = listReferenceChecksInputSchema.parse(
+    checkExamples.listInput
+  );
+  const answerInput = answerReferenceCheckInputSchema.parse(
+    checkExamples.answerInput
+  );
+  const result = referenceChecksResultSchema.parse(checkExamples.result);
+
+  it("passes both commands to the core and returns the answers", async () => {
+    const checks = vi
+      .fn<Parameters<typeof createRouter>[14]["checks"]>()
+      .mockResolvedValue(result);
+    const answerCheck = vi
+      .fn<Parameters<typeof createRouter>[14]["answerCheck"]>()
+      .mockResolvedValue(result);
+    const { references } = withReferences({ checks, answerCheck });
+    await expect(call(references.checks, listInput)).resolves.toStrictEqual(
+      checkExamples.result.Ok
+    );
+    await expect(
+      call(references.answerCheck, answerInput)
+    ).resolves.toStrictEqual(checkExamples.result.Ok);
+    expect(checks).toHaveBeenCalledWith(listInput);
+    expect(answerCheck).toHaveBeenCalledWith(answerInput);
+  });
+
+  it("keeps check failures distinct", async () => {
+    const { references } = withReferences({
+      checks: vi
+        .fn<Parameters<typeof createRouter>[14]["checks"]>()
+        .mockResolvedValue({ Err: "READ_FAILED" }),
+      answerCheck: vi
+        .fn<Parameters<typeof createRouter>[14]["answerCheck"]>()
+        .mockResolvedValue({ Err: "WRITE_FAILED" }),
+    });
+    await expect(call(references.checks, listInput)).rejects.toMatchObject({
+      code: "READ_FAILED",
+      defined: true,
+    });
+    await expect(
+      call(references.answerCheck, answerInput)
+    ).rejects.toMatchObject({ code: "WRITE_FAILED", defined: true });
   });
 });
 

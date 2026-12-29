@@ -79,6 +79,11 @@ fn open_cleans_only_recognizable_local_staging() {
     let mut staged = vec![stage, probe, style];
     for (directory, bytes) in [
         ("palettes", b"{\n  \"schemaVersion\": 1,".as_slice()),
+        (
+            "reference-sets",
+            b"{\n  \"schemaVersion\": 1,\n  \"set\": {".as_slice(),
+        ),
+        ("reference-checks", b"{\n  \"schemaVersion\": 1,".as_slice()),
         ("asset-tags", b"{\n  \"schemaVersion\": 1,"),
         ("png-exports", b"{\"schemaVersion\":1,"),
     ] {

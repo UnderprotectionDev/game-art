@@ -7,6 +7,8 @@
 }
 .views-main.clips-main {
   gap: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-workbench-border) transparent;
 }
 .clips-tools {
   display: flex;
@@ -20,7 +22,16 @@
   line-height: 18px;
 }
 .clips-tools > [data-slot="button"]:first-child {
-  padding-inline: 10px;
+  width: 36px;
+  padding: 0;
+}
+.clips-main > header > :first-child {
+  min-width: 0;
+}
+.clips-main > header p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .clips-unread {
   font-size: 14px;
@@ -42,7 +53,7 @@
 }
 .clips-cards > li {
   flex: 1 0 0;
-  min-width: 200px;
+  min-width: 274px;
 }
 .clips-cards button {
   display: flex;

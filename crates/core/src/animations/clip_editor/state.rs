@@ -142,6 +142,15 @@ impl ClipState {
             })
     }
 
+    /// The state a save keeps, without what only the working edit needs.
+    pub(crate) fn settled(&self) -> Self {
+        let mut settled = self.clone();
+        for frame in &mut settled.frames {
+            frame.repeats = None;
+        }
+        settled
+    }
+
     pub(crate) fn visible(&self) -> impl Iterator<Item = &FrameState> {
         self.frames.iter().filter(|frame| !frame.hidden)
     }

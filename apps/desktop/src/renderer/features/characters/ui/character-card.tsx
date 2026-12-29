@@ -1,6 +1,5 @@
 import type {
   ClipTarget,
-  Facing,
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
@@ -40,6 +39,7 @@ import type { ClipsPick } from "./clips/clips-section";
 import { LinkDialog } from "./link-dialog";
 import type { LinkRequest } from "./link-dialog";
 import { focusPicked, LinkedInspection } from "./linked-inspection";
+import { ClipPaletteMatch } from "./palette/clip-palette-match";
 import { CharacterStage } from "./stage/character-stage";
 import type { ViewLaunch } from "./views/view-launch";
 import { facingsOf } from "./views/view-words";
@@ -56,8 +56,6 @@ interface CharacterCardActions {
   openGodot: (target: ClipTarget) => void;
   /** Opens the Godot page of one action in every direction. */
   openGodotSet?: (action: { characterAssetId: string; action: string }) => void;
-  /** Opens the color match of one approved direction. */
-  onMatchColours?: (clip: { action: string; facing: Facing }) => void;
   /** Open Generate for directions of the character. Nothing is sent yet. */
   onMakeViews: (launch: ViewLaunch) => void;
   onMakeClips: (launch: ClipLaunch) => void;
@@ -65,7 +63,7 @@ interface CharacterCardActions {
   onSetAside?: (resultId: string) => void;
   onNewAnimation: (revisionId: string) => void;
   /** Opens a generated clip in clip review, by its Job. */
-  onReview: (jobId: string) => void;
+  onReview: (jobId: string, resultId?: string) => void;
   /** Opens a linked Asset's own page. */
   onOpenAsset: (entry: RevisionEntry) => void;
   onBack: () => void;
@@ -213,6 +211,26 @@ function PlayingClip({
   );
 }
 
+type MatchedClip = Pick<
+  ComponentProps<typeof ClipPaletteMatch>,
+  "action" | "facing"
+>;
+
+/** The color match covers the directions, so they are as before after it. */
+function useMatchFocus(matching: MatchedClip | undefined) {
+  const openerRef = useRef<Element>(null);
+  useEffect(() => {
+    if (
+      matching === undefined &&
+      document.activeElement === document.body &&
+      openerRef.current instanceof HTMLElement
+    ) {
+      openerRef.current.focus();
+    }
+  }, [matching]);
+  return openerRef;
+}
+
 function Animations({
   others,
   pick,
@@ -225,6 +243,9 @@ function Animations({
   onShow,
   onNewAnimation,
   openSheet,
+  onReview,
+  matching,
+  onMatching,
   ...openers
 }: Omit<ReturnType<typeof animationsOf>, "staged"> & {
   shownId?: string;
@@ -235,17 +256,19 @@ function Animations({
     | "onPick"
     | "openClip"
     | "onMakeClips"
-    | "onReview"
     | "onOpenViews"
-    | "onSetAside"
-    | "onMatchColours"
   > &
   Pick<
     ComponentProps<typeof CharacterAnimations>,
     "openSheet" | "onShow" | "onNewAnimation"
   > &
-  Notices) {
+  Notices & {
+    onReview: (jobId: string, resultId: string) => void;
+    matching: MatchedClip | undefined;
+    onMatching: (clip: MatchedClip | undefined) => void;
+  }) {
   const { orpc, projectId, model } = useCharacter();
+  const openerRef = useMatchFocus(matching);
   const list = {
     onShow,
     onNewAnimation,
@@ -253,53 +276,73 @@ function Animations({
     openSheet,
   };
   return (
-    <ClipsSection
-      {...openers}
-      place={{ core: orpc, projectId }}
-      assetId={model.subject.assetId}
-      active={active}
-      others={{
-        count: others.length,
-        stage: <PlayingClip animations={others} shownId={shownId} />,
-        list: (
-          <CharacterAnimations
-            {...list}
-            animations={others}
-            shownId={playingOf(others, shownId)?.clip.assetId}
-            notices={null}
-          />
-        ),
-      }}
-      notices={problems}
-      pick={pick}
-      onPick={onPick}
-      referenceLimit={referenceLimit}
-      renderFallback={(problem) => (
-        <>
-          <PlayingClip animations={model.animations} shownId={shownId} />
-          <CharacterAnimations
-            {...list}
-            animations={model.animations}
-            shownId={playingOf(model.animations, shownId)?.clip.assetId}
-            notices={
-              <>
-                {notices}
-                {problem && (
-                  <ReadFailed
-                    retrying={problem.retrying}
-                    onRetry={() => {
-                      problem.retry();
-                    }}
-                  >
-                    {problem.message}
-                  </ReadFailed>
-                )}
-              </>
-            }
-          />
-        </>
+    <>
+      {matching && (
+        <ClipPaletteMatch
+          {...matching}
+          characterAssetId={model.subject.assetId}
+          onBack={() => {
+            onMatching(undefined);
+          }}
+          onReview={(jobId, resultId) => {
+            onMatching(undefined);
+            onReview(jobId, resultId);
+          }}
+        />
       )}
-    />
+      <ClipsSection
+        {...openers}
+        onReview={onReview}
+        onMatchColours={(clip) => {
+          openerRef.current = document.activeElement;
+          onMatching(clip);
+        }}
+        place={{ core: orpc, projectId }}
+        assetId={model.subject.assetId}
+        active={active && matching === undefined}
+        others={{
+          count: others.length,
+          stage: <PlayingClip animations={others} shownId={shownId} />,
+          list: (
+            <CharacterAnimations
+              {...list}
+              animations={others}
+              shownId={playingOf(others, shownId)?.clip.assetId}
+              notices={null}
+            />
+          ),
+        }}
+        notices={problems}
+        pick={pick}
+        onPick={onPick}
+        referenceLimit={referenceLimit}
+        renderFallback={(problem) => (
+          <>
+            <PlayingClip animations={model.animations} shownId={shownId} />
+            <CharacterAnimations
+              {...list}
+              animations={model.animations}
+              shownId={playingOf(model.animations, shownId)?.clip.assetId}
+              notices={
+                <>
+                  {notices}
+                  {problem && (
+                    <ReadFailed
+                      retrying={problem.retrying}
+                      onRetry={() => {
+                        problem.retry();
+                      }}
+                    >
+                      {problem.message}
+                    </ReadFailed>
+                  )}
+                </>
+              }
+            />
+          </>
+        )}
+      />
+    </>
   );
 }
 
@@ -341,7 +384,6 @@ function CharacterSurface({
   openSheet,
   openGodot,
   openGodotSet,
-  onMatchColours,
   onMakeViews,
   onMakeClips,
   onSetAside,
@@ -363,6 +405,7 @@ function CharacterSurface({
   // The direction views, also while linked ones fill the section.
   const [facingViews, setFacingViews] = useState(false);
   const [clipsPick, setClipsPick] = useState<ClipsPick>();
+  const [matching, setMatching] = useState<MatchedClip>();
   // The linked Assets take the overview's place while one is inspected.
   const [inspecting, setInspecting] = useState(false);
   const [pickedId, setPickedId] = useState<string>();
@@ -400,8 +443,8 @@ function CharacterSurface({
   const views = useFacingViews(active);
   const showsFacingViews =
     section === "views" && (facingViews || views.fillSection);
-  const handleReview = (jobId: string) => {
-    onReview(jobId);
+  const handleReview = (jobId: string, resultId: string) => {
+    onReview(jobId, resultId);
   };
   const inspection = {
     pickedId,
@@ -418,7 +461,7 @@ function CharacterSurface({
         assetId={subject.assetId}
         active={active}
         onMake={onMakeViews}
-        onOpenReview={handleReview}
+        onOpenReview={onReview}
         onSetAside={onSetAside}
       />
     );
@@ -453,8 +496,8 @@ function CharacterSurface({
         openClip={openClip}
         openSheet={openSheet}
         onMakeClips={onMakeClips}
-        onSetAside={onSetAside}
-        onMatchColours={onMatchColours}
+        matching={matching}
+        onMatching={setMatching}
         onPick={setClipsPick}
         onShow={setShownId}
         onNewAnimation={handleNewAnimation}
@@ -509,6 +552,7 @@ function CharacterSurface({
           setSection(next);
           setInspecting(false);
           setFacingViews(false);
+          setMatching(undefined);
           onTurn();
         }}
         views={views.approved}

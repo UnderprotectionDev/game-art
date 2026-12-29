@@ -305,6 +305,8 @@ function fakeCore({
         .fn<Client["characters"]["clips"]>()
         .mockRejectedValue(new ORPCError("CHARACTER_UNSUPPORTED")),
       viewPreview: vi.fn<Client["characters"]["viewPreview"]>(),
+      previewMatch: vi.fn<Client["characters"]["previewMatch"]>(),
+      saveMatch: vi.fn<Client["characters"]["saveMatch"]>(),
       ...characters,
     },
     assets: {
@@ -316,8 +318,6 @@ function fakeCore({
       preview: vi.fn<Client["jobs"]["preview"]>(),
     },
     clips: {
-      previewPalette: vi.fn<Client["clips"]["previewPalette"]>(),
-      applyPalette: vi.fn<Client["clips"]["applyPalette"]>(),
       list:
         listClips ??
         vi

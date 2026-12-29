@@ -8,11 +8,12 @@ import type {
   Project,
   ViewRejection,
 } from "@gameartcraft/contracts";
-import { motionClipOptions } from "@gameartcraft/contracts";
+import { clipMatchSchema, motionClipOptions } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { vi } from "vitest";
 
+import examples from "../../../packages/contracts/tests/fixtures/character-clips.json";
 import {
   approvedView,
   characterAssetId,
@@ -88,6 +89,17 @@ export const clipInReview = (facing: Facing): DirectionClip => ({
     plan,
   },
 });
+
+const [match] = examples.matches;
+const tealMatch = clipMatchSchema.parse({
+  ...match,
+  pictures: match?.pictures.map((name) => ({ name, now: png, after: png })),
+});
+/** A match keeps the job of the clip it came from. */
+export const savedMatch = {
+  jobId: clipJobId("e"),
+  resultId: uuid("c1d"),
+};
 
 export const walkOf = (
   clips: DirectionClip[],
@@ -274,9 +286,18 @@ export function fakeClips({
     return await Promise.resolve(job);
   });
   const { calls } = base;
+  const matches = {
+    previewMatch: vi
+      .fn<Client["characters"]["previewMatch"]>()
+      .mockResolvedValue(tealMatch),
+    saveMatch: vi
+      .fn<Client["characters"]["saveMatch"]>()
+      .mockResolvedValue(savedMatch),
+  };
   const client = {
     characters: {
       ...calls,
+      ...matches,
       list: async () => await Promise.resolve({ cards: [], damaged: [] }),
       link: vi.fn<Client["characters"]["link"]>(),
       unlink: vi.fn<Client["characters"]["unlink"]>(),
@@ -295,7 +316,7 @@ export function fakeClips({
   };
   return {
     state: base.state,
-    calls: { ...calls, start, open },
+    calls: { ...calls, ...matches, start, open },
     project: { id: projectId, generationRecords: records },
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the calls these screens make are there.
     orpc: createTanstackQueryUtils(client as unknown as Client),

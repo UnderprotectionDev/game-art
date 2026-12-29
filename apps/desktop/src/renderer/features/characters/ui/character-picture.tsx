@@ -148,7 +148,13 @@ export function CharacterPicture({
 }
 
 /** The first visible frame of the approved clip Revision. */
-export function ClipPicture({ clip, size }: { clip: ClipAsset; size: number }) {
+export function ClipPicture({
+  clip,
+  size,
+}: {
+  clip: Pick<ClipAsset, "assetId">;
+  size: number;
+}) {
   const { orpc, projectId } = useCharacter();
   const dpr = usePixelRatio();
   const { data, isError } = useOpenedClip(orpc.clips, projectId, {

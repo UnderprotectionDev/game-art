@@ -587,6 +587,26 @@ describe("reviewing one direction of a walk", () => {
     expect(calls.approveClip).toHaveBeenCalledOnce();
   });
 
+  it("reviews a colour match by its own result after the job left the list", async () => {
+    const { calls } = open({
+      jobs: [],
+      clips: [clipInReview("nw", "10b1", "c399")],
+      saved: true,
+      resultId: uuid("c399"),
+    });
+    await stages();
+    expect(calls.openClip).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: {
+          kind: "candidate",
+          jobId: uuid("10b1"),
+          resultId: uuid("c399"),
+        },
+      }),
+      expect.anything()
+    );
+  });
+
   it("says in the title bar that a clip waits", async () => {
     const { orpc } = fakeDirectionClips();
     render(

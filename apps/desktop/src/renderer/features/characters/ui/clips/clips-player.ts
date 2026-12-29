@@ -14,7 +14,7 @@ import { usePlaybackTicks } from "../../../animations/ui/clip-editor/use-clip-cl
 import { sheetTransport } from "../../../animations/ui/sprite-sheet/sheet-env";
 import { ownSpeed, previewTimeline, retimed } from "../../store/preview-speed";
 import type { PreviewSpeed } from "../../store/preview-speed";
-import { openingClock, ownsSpace } from "../stage/clip-stage";
+import { openingClock, ownsSpace } from "../stage/use-clip-player";
 import { shownTrack } from "./clips-data";
 import type { ClipReading } from "./clips-data";
 

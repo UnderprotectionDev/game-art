@@ -11,7 +11,10 @@ import type { ClipsCore } from "./clips/clips-data";
 
 export type CharacterQueries = ClipsCore &
   Pick<CoreQueryUtils, "library"> & {
-    characters: Pick<CoreQueryUtils["characters"], "list" | "link" | "unlink">;
+    characters: Pick<
+      CoreQueryUtils["characters"],
+      "list" | "link" | "unlink" | "previewMatch" | "saveMatch"
+    >;
   };
 
 interface CharacterEnv {

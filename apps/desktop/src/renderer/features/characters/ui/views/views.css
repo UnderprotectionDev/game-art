@@ -15,7 +15,7 @@
 .views-section {
   container: views-section / inline-size;
 }
-.views-host[hidden] {
+:is(.views-host, .views-section)[hidden] {
   display: none;
 }
 :where(.views-host, .views-section)

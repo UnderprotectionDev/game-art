@@ -24,8 +24,6 @@ import {
   clipDocumentResultSchema,
   clipListResultSchema,
   nativeOpenedClipResultSchema,
-  nativeClipPalettePreviewResultSchema,
-  applyClipPaletteResultSchema,
   nativeSpriteSheetResultSchema,
   nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
@@ -37,6 +35,8 @@ import {
   characterViewsResultSchema,
   directionClipApprovalResultSchema,
   directionClipRejectionResultSchema,
+  nativeClipMatchResultSchema,
+  savedClipMatchResultSchema,
   viewApprovalResultSchema,
   viewPreviewMetadataResultSchema,
   viewRejectionResultSchema,
@@ -130,8 +130,6 @@ import type {
   ClipReviewEditInput,
   ApprovalInput,
   ApproveClipInput,
-  ApplyClipPaletteInput,
-  ClipPaletteInput,
   EditClipInput,
   OpenClipInput,
   SpriteSheetInput,
@@ -140,6 +138,8 @@ import type {
   ApproveDirectionClipInput,
   CharacterViewsInput,
   RejectDirectionClipInput,
+  ClipMatchInput,
+  SaveClipMatchInput,
   RejectViewInput,
   ViewPreviewInput,
   BuildTerrainInput,
@@ -319,38 +319,30 @@ function decodeOpenedClip(result: unknown) {
   return { Ok: { document: opened.Ok.document, pictures } };
 }
 
-function decodeClipPalette(result: unknown) {
+function decodeClipMatch(result: unknown) {
   if (typeof result !== "object" || result === null) {
-    throw new TypeError("Invalid clip palette preview");
+    throw new TypeError("Invalid clip match");
   }
-  const preview = nativeClipPalettePreviewResultSchema.parse(
+  const matched = nativeClipMatchResultSchema.parse(
     decode(Reflect.get(result, "metadata"))
   );
-  if ("Err" in preview) {
-    return preview;
+  if ("Err" in matched) {
+    return matched;
   }
+  const names = matched.Ok.pictures;
   const pngs: unknown = Reflect.get(result, "pngs");
-  const pictureCount = preview.Ok.reduce(
-    (total, direction) => total + direction.pictures.length,
-    0
-  );
-  if (!Array.isArray(pngs) || pngs.length !== pictureCount) {
-    throw new TypeError("Invalid clip palette pictures");
+  if (!Array.isArray(pngs) || pngs.length !== names.length * 2) {
+    throw new TypeError("Invalid clip match pictures");
   }
-  let index = 0;
-  return {
-    Ok: preview.Ok.map((direction) => ({
-      ...direction,
-      pictures: direction.pictures.map((picture) => {
-        const png = pngDataUrl(pngs[index]);
-        index += 1;
-        if (png === null) {
-          throw new TypeError("Missing clip palette picture");
-        }
-        return { ...picture, png };
-      }),
-    })),
-  };
+  const pictures = names.map((name, index) => {
+    const now = pngDataUrl(pngs[index]);
+    const after = pngDataUrl(pngs[names.length + index]);
+    if (now === null || after === null) {
+      throw new TypeError("Missing clip match picture");
+    }
+    return { name, now, after };
+  });
+  return { Ok: { ...matched.Ok, pictures } };
 }
 
 function decodeSpriteSheet(result: unknown) {
@@ -510,8 +502,6 @@ export const loadCore = (directory: string, appData: string) => {
       "openClip",
       "editClip",
       "approveClip",
-      "previewClipPalette",
-      "applyClipPalette",
       "listTilesets",
       "inspectTileset",
       "coverTileset",
@@ -527,6 +517,8 @@ export const loadCore = (directory: string, appData: string) => {
       "listCharacterClips",
       "approveDirectionClip",
       "rejectDirectionClip",
+      "previewClipMatch",
+      "saveClipMatch",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -657,8 +649,6 @@ export const loadCore = (directory: string, appData: string) => {
     openClip,
     editClip,
     approveClip,
-    previewClipPalette,
-    applyClipPalette,
     listTilesets,
     inspectTileset,
     coverTileset,
@@ -674,6 +664,8 @@ export const loadCore = (directory: string, appData: string) => {
     listCharacterClips,
     approveDirectionClip,
     rejectDirectionClip,
+    previewClipMatch,
+    saveClipMatch,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -1457,14 +1449,6 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await approveClip(JSON.stringify(input)))
       );
     },
-    async previewClipPalette(input: ClipPaletteInput) {
-      return decodeClipPalette(await previewClipPalette(JSON.stringify(input)));
-    },
-    async applyClipPalette(input: ApplyClipPaletteInput) {
-      return applyClipPaletteResultSchema.parse(
-        decode(await applyClipPalette(JSON.stringify(input)))
-      );
-    },
     async characterViews(input: CharacterViewsInput) {
       return characterViewsResultSchema.parse(
         decode(await listCharacterViews(JSON.stringify(input)))
@@ -1505,6 +1489,14 @@ export const loadCore = (directory: string, appData: string) => {
     async approveDirectionClip(input: ApproveDirectionClipInput) {
       return directionClipApprovalResultSchema.parse(
         decode(await approveDirectionClip(JSON.stringify(input)))
+      );
+    },
+    async previewClipMatch(input: ClipMatchInput) {
+      return decodeClipMatch(await previewClipMatch(JSON.stringify(input)));
+    },
+    async saveClipMatch(input: SaveClipMatchInput) {
+      return savedClipMatchResultSchema.parse(
+        decode(await saveClipMatch(JSON.stringify(input)))
       );
     },
     async rejectDirectionClip(input: RejectDirectionClipInput) {

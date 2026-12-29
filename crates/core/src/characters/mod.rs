@@ -1,6 +1,7 @@
 //! Character Cards and the generation and review of direction views.
 
 mod card;
+mod clip_match;
 mod clips;
 mod intent;
 mod picture;
@@ -13,6 +14,10 @@ pub use card::{
     unlink,
 };
 pub(crate) use card::{MAX_LINKS, normalize_note};
+pub use clip_match::{
+    ClipMatch, ClipMatchChecks, ClipMatchGroup, ClipMatchInput, ClipMatchPreview,
+    ClipMatchReference, ClipMaterialName, SaveClipMatchInput, SavedClipMatch,
+};
 pub use clips::{
     ActionClips, ApproveDirectionClipInput, ApprovedClip, CharacterClips, ClipDirectionError,
     ClipRequest, DirectionClip, PendingClip, RejectDirectionClipInput, ReplacedClip,

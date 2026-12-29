@@ -290,10 +290,7 @@ function OpenReview({
 }) {
   const { view } = job.request;
   const { changeSetAside } = ctx;
-  const questions = viewQuestions(
-    view,
-    compared && { facing: compared, words: "in the approved view" }
-  );
+  const questions = viewQuestions(view, compared && { facing: compared });
   // A picture that can no longer be prepared is not judged from memory.
   const sha256 = preview.isSuccess ? preview.data.sha256 : undefined;
   const replaced = replacedCandidate(listing, job, ctx.setAside);

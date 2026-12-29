@@ -73,6 +73,7 @@ function ClipTools({ props }: { props: DirectionReviewProps }) {
               type="button"
               variant="link"
               size={null}
+              className="text-workbench-muted-text font-medium"
               onClick={open}
             >
               {label}
@@ -214,7 +215,7 @@ export function OpenDecision({
     view,
     compared && {
       facing: compared,
-      words: `in the ${clipWords(compared, action)}`,
+      clip: clipWords(compared, action),
     }
   );
   const finishing = stillDrawn(slot);
@@ -259,6 +260,7 @@ export function OpenDecision({
                   type="button"
                   variant="link"
                   size={null}
+                  className="text-workbench-muted-text font-medium"
                   onClick={() => {
                     openClip({ kind: "asset", assetId: droppedEdit.assetId });
                   }}

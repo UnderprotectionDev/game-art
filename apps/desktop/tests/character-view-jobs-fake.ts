@@ -237,6 +237,7 @@ export function fakeViews({
   return {
     state,
     calls,
+    client,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the calls these screens make are there.
     orpc: createTanstackQueryUtils(client as unknown as Client),
   };

@@ -171,6 +171,8 @@ const cropHeight = 84;
 const cropScale = 3;
 /** Two crops side by side, each this wide. */
 const cropWidth = 132;
+/** The closer crop cuts at most two columns from each side of a drawing. */
+const closeColumns = 48;
 
 /** How many columns the drawing takes, once its pictures are read. */
 function useDrawnColumns({ track, pictures }: PlacedClip) {
@@ -216,7 +218,7 @@ export function PlayingCrop({
   const { frame } = useStepFrame(playback, track);
   // A carried item can reach past the closer crop.
   const scale =
-    useDrawnColumns(clip) * cropScale > cropWidth ? cropScale - 1 : cropScale;
+    useDrawnColumns(clip) > closeColumns ? cropScale - 1 : cropScale;
   const width = cropWidth / scale;
   const height = cropHeight / scale;
   const start = {

@@ -25,6 +25,11 @@
   --picture: min(332.8px, 94%, calc(48vh * 0.774));
 }
 
+.direction-review .view-review-card > header {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
 .direction-review .character-player {
   min-height: 36px;
   padding: 0;
@@ -40,6 +45,7 @@
 .direction-frames-row {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
   align-items: center;
 }
 .direction-frames-row > header {
@@ -74,7 +80,7 @@
   gap: 8px;
 }
 .direction-frames-time {
-  margin-left: 88px;
+  margin-left: 96px;
 }
 .direction-frames-time > i {
   height: 4px;
@@ -113,17 +119,15 @@
 .direction-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 4px 8px;
+  margin-inline: -4px;
   font-size: 13px;
   line-height: 18px;
-}
-.direction-tools [data-slot="button"],
-.direction-warning [data-slot="button"] {
-  color: var(--color-workbench-muted-text);
-  font-size: 13px;
 }
 .direction-warning {
   display: grid;
   justify-items: center;
   gap: 4px;
+  font-size: 13px;
+  line-height: 19px;
 }

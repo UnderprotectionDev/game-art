@@ -86,17 +86,31 @@ export const bestComparison =
       Number(sameSides(a.item.facing, facing)) || a.distance - b.distance;
 
 const placeWords = {
-  left: "on the left of the picture",
-  right: "on the right of the picture",
+  left: "on the left",
+  right: "on the right",
   near: "on the side near the player",
   far: "on the far side, partly hidden",
 };
 
+/** Names the approved clip that shows it, when there is one. */
+function placeHint(
+  place: keyof typeof placeWords,
+  alike: boolean,
+  clip: string | undefined
+) {
+  if (alike && clip !== undefined) {
+    return `It should sit ${placeWords[place]}, as in the ${clip}.`;
+  }
+  const picture =
+    place === "left" || place === "right" ? " of the picture" : "";
+  return `It should sit ${placeWords[place]}${picture}${alike ? ", as in the approved view" : ""}.`;
+}
+
 /** What the user checks, one at a time. */
 export function viewQuestions(
   { facing, plan, characterName }: ViewIntent,
-  /** The approved picture beside it, and how a hint names that picture. */
-  compared?: { facing: Facing; words: string }
+  /** The approved picture beside it. A clip has a name: "north walk". */
+  compared?: { facing: Facing; clip?: string }
 ): ViewQuestion[] {
   const carries = plan.equipment.map((carried, index): ViewQuestion => {
     const place = sideOnScreen(facing, carried.side);
@@ -106,7 +120,7 @@ export function viewQuestions(
     return {
       text: carriedQuestion(carried),
       reason: { kind: "equipment", index },
-      hint: `It should sit ${placeWords[place]}${alike ? `, as ${compared.words}` : ""}.`,
+      hint: placeHint(place, alike, compared?.clip),
     };
   });
   return [

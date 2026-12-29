@@ -14,6 +14,7 @@ const localWriteProcedures = new Set([
   "editing.applyPaletteRemap",
   "editing.applyPixelGrid",
   "editing.removeIntegerScale",
+  "references.saveSet",
   "styles.savePalette",
   "tilesets.approve",
   "tilesets.buildTerrain",
@@ -59,7 +60,8 @@ export function withActionIds<T extends ClientContext>(
         typeof input !== "object" ||
         input === null ||
         ("actionId" in input && input.actionId !== undefined) ||
-        (procedure === "styles.savePalette" &&
+        ((procedure === "styles.savePalette" ||
+          procedure === "references.saveSet") &&
           "editingId" in input &&
           input.editingId !== undefined)
       ) {

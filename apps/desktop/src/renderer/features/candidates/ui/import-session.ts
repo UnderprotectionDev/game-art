@@ -9,6 +9,7 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import type { EditorTool } from "../../editor/store/editor-store";
 import type { EditorOrigin } from "../../editor/ui/workspace/editor-env";
 import type { LibraryDetailActions } from "../../library/ui/library-detail";
+import type { ReferenceSetQueries } from "../../references/ui/reference-sets";
 import type { PrepareResult } from "./approval-panel";
 import { isSourceSize } from "./import-confirmation";
 import type { ImportEditorSettings } from "./import-confirmation";
@@ -108,6 +109,9 @@ export interface PngImportProps {
   detailActions?: LibraryDetailActions;
   onGenerate?: () => void;
   onJobs?: () => void;
+  references?: ReferenceSetQueries;
+  /** Takes a Reference Set to Generate. */
+  onUseReferenceSet?: (setId: string) => void;
 }
 
 export interface EditorSelection {

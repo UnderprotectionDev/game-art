@@ -131,3 +131,7 @@
   font-size: 13px;
   line-height: 19px;
 }
+.view-review-inspector > footer .direction-warning [data-slot="button"] {
+  width: auto;
+  font-size: 13px;
+}

@@ -386,6 +386,9 @@ function OpenWorkspace({
     revisionId: string;
     intent: ExportIntent;
   }>();
+  const [referenceLaunch, setReferenceLaunch] = useState<{
+    referenceSetId: string;
+  }>();
   const [editLaunch, setEditLaunch] = useState<{
     revisionId: string;
     mode?: "reference" | "motion";
@@ -766,6 +769,10 @@ function OpenWorkspace({
           onGenerate={() => {
             onNavigate("generate");
           }}
+          onUseReferenceSet={(referenceSetId) => {
+            setReferenceLaunch({ referenceSetId });
+            onNavigate("generate");
+          }}
           onJobs={() => {
             onNavigate("jobs");
           }}
@@ -949,6 +956,8 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
+          references={orpc.references}
+          referenceLaunch={referenceLaunch}
           openJob={(jobId, mode, slotId) => {
             onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}

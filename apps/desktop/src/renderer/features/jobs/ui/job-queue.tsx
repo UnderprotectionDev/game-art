@@ -56,6 +56,8 @@ export function JobQueue({
   openReference,
   reviewRequest,
   editLaunch,
+  references,
+  referenceLaunch,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -78,7 +80,7 @@ export function JobQueue({
 > & {
   jobs: JobsQueryUtils;
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
-    Partial<Pick<CoreQueryUtils["library"], "record">>;
+    Partial<Pick<CoreQueryUtils["library"], "record" | "preview">>;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectName?: string;
   projectId: string;
@@ -97,6 +99,8 @@ export function JobQueue({
   openReference?: (revisionId: string) => void;
   reviewRequest?: JobOpenRequest;
   editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
+  references?: Pick<CoreQueryUtils["references"], "listSets">;
+  referenceLaunch?: { referenceSetId: string };
   generationRecords?: Project["generationRecords"];
   editing: ReviewEditing;
   setAside?: ReadonlySet<string>;
@@ -173,6 +177,10 @@ export function JobQueue({
       <div className="composer-surface" hidden={view === "jobs"}>
         <GenerateForm
           editLaunch={editLaunch}
+          references={references}
+          referenceLimit={diagnosis?.referenceLimit}
+          referenceLaunch={referenceLaunch}
+          catalog={catalog}
           reuse={reuse}
           jobs={jobs}
           revisionRecord={catalog?.record}

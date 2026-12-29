@@ -27,10 +27,12 @@ import {
 import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
-import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
-import type { ReactNode } from "react";
+import { useHotkey } from "@tanstack/react-hotkeys";
+import { ChevronDown, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 
+import { acceptsShortcuts, ariaShortcut } from "../../../../shortcuts";
 import {
   AnimationRail,
   animationJobEntry,
@@ -45,6 +47,10 @@ import {
   walkPrompt,
 } from "../../../animations/ui/motion-presets";
 import type { JobOpenRequest } from "../../../jobs/ui/job-view-model";
+import { ReferenceSetField } from "../../../references/ui/components/reference-set-field";
+import { useReferenceComposer } from "../../../references/ui/use-reference-composer";
+import type { ReferenceComposer } from "../../../references/ui/use-reference-composer";
+import type { ReferenceCatalog } from "../../../references/ui/use-reference-pictures";
 import {
   GenerationCapabilities,
   sessionMessages,
@@ -92,6 +98,7 @@ const modes = [
   { value: "motion", label: "Motion" },
 ] as const satisfies readonly { value: Mode; label: string }[];
 interface ComposerProps extends DraftProps {
+  catalog?: ReferenceCatalog;
   canGenerate: boolean;
   availability: ReturnType<typeof generationAvailability>;
   listing: readonly GenerationJob[];
@@ -211,8 +218,15 @@ function missingInput(
   prompt: string,
   referenceConflict: boolean,
   hasReference: boolean,
-  hasApproved: boolean
+  hasApproved: boolean,
+  references?: ReferenceComposer
 ) {
+  if (references) {
+    return (
+      references.blocked ??
+      (prompt === "" ? "Write a prompt to turn on Generate." : null)
+    );
+  }
   if (referenceConflict) {
     return "Choose which reference to use.";
   }
@@ -254,14 +268,24 @@ function SubmitError({ error }: { error: unknown }) {
 function SubmitSummary({
   job,
   count,
+  references,
   openJob,
   children,
 }: {
   job?: GenerationJob;
   count: number;
+  references?: ReferenceComposer;
   openJob: (jobId: string) => void;
   children: ReactNode;
 }) {
+  if (references?.mode === "over") {
+    return (
+      <p className="composer-over-limit">
+        <TriangleAlert size={15} aria-hidden="true" />
+        {references.sent.length} images picked, {references.limit} can go
+      </p>
+    );
+  }
   if (job) {
     return (
       <>
@@ -282,7 +306,11 @@ function SubmitSummary({
       </>
     );
   }
-  const requests = count === 1 ? "1 request" : `${count} separate requests`;
+  let requests = count === 1 ? "1 request" : `${count} separate requests`;
+  if (references) {
+    const images = references.sent.length;
+    requests = `${count === 1 ? "1 request" : `${count} requests`}, ${images === 1 ? "1 image" : `${images} images`}`;
+  }
   return (
     <>
       <strong>{count === 0 ? "Enter 1–4 candidates" : requests}</strong>
@@ -291,7 +319,14 @@ function SubmitSummary({
   );
 }
 
-function intentCopy(mode: Mode, reference?: ComposerReference) {
+function intentCopy(
+  mode: Mode,
+  reference: ComposerReference | undefined,
+  pictures: boolean
+) {
+  if (pictures) {
+    return "The references stay unchanged.";
+  }
   if (mode === "motion") {
     return reference
       ? `Pick a motion for ${reference.name}. The clip is made from the approved image and appears in this list.`
@@ -315,9 +350,15 @@ function ComposerReferencePicker({
   reference,
   disabled,
   pinnedEditRevisionId,
-}: Omit<Parameters<typeof ComposerIntent>[0], "listing" | "onModeChange">) {
+}: Omit<
+  Parameters<typeof ComposerIntent>[0],
+  "listing" | "onModeChange" | "children"
+>) {
   const edit = draft.mode === "edit";
-  if (draft.mode === "text" && selection.profile?.reference === undefined) {
+  if (
+    draft.references !== undefined ||
+    (draft.mode === "text" && selection.profile?.reference === undefined)
+  ) {
     return null;
   }
   return (
@@ -363,6 +404,7 @@ function ComposerIntent({
   disabled,
   pinnedEditRevisionId,
   onModeChange,
+  children,
 }: {
   form: Form;
   draft: Draft;
@@ -374,6 +416,7 @@ function ComposerIntent({
   disabled: boolean;
   pinnedEditRevisionId?: string;
   onModeChange: () => void;
+  children?: ReactNode;
 }) {
   const edit = draft.mode === "edit";
   let heading = edit && reference ? `Edit ${reference.name}` : "Generate";
@@ -449,7 +492,7 @@ function ComposerIntent({
         }}
       />
       <p className="composer-intent-copy">
-        {intentCopy(draft.mode, reference)}
+        {intentCopy(draft.mode, reference, draft.references !== undefined)}
       </p>
       {draft.mode !== "motion" && (
         <ComposerReferencePicker
@@ -470,6 +513,7 @@ function ComposerIntent({
             : "Choose one Reference. Select the Profile option in the reference list, or turn Style Profile Off."}
         </p>
       )}
+      {children}
     </section>
   );
 }
@@ -860,6 +904,7 @@ function ComposerOutput({
   editSettingsPending,
   editSettingsError,
   retryEditSettings,
+  children,
 }: {
   form: Form;
   draft: Draft;
@@ -868,6 +913,7 @@ function ComposerOutput({
   editSettingsPending: boolean;
   editSettingsError: boolean;
   retryEditSettings?: () => Promise<unknown>;
+  children?: ReactNode;
 }) {
   const settingsField = profile ? "profileSettings" : "settings";
   const customField = profile ? "customProfileTarget" : "customTarget";
@@ -914,16 +960,33 @@ function ComposerOutput({
       />
       {draft.mode !== "edit" && (
         <form.Field name="candidateCount">
-          {(field) => (
-            <CandidateCount
-              count={count}
-              onChange={field.handleChange}
-              onBlur={field.handleBlur}
-              disabled={disabled}
-            />
-          )}
+          {(field) =>
+            draft.references ? (
+              <ComposerRow label="Candidates">
+                <ComposerSegments
+                  label="Candidate count"
+                  options={(count === 3 ? [1, 2, 3, 4] : [1, 2, 4]).map(
+                    (value) => ({ value: `${value}`, label: `${value}` })
+                  )}
+                  value={`${count}`}
+                  disabled={disabled}
+                  onChange={(value) => {
+                    field.handleChange(Number(value));
+                  }}
+                />
+              </ComposerRow>
+            ) : (
+              <CandidateCount
+                count={count}
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+                disabled={disabled}
+              />
+            )
+          }
         </form.Field>
       )}
+      {children}
     </section>
   );
 }
@@ -1027,17 +1090,17 @@ function ComposerDirection({
   draft,
   selection,
   savedProfile,
-  palettes,
   readFailed,
   disabled,
+  children,
 }: {
   form: Form;
   draft: Draft;
   selection: ComposerSelection;
   savedProfile: StyleProfile | null;
-  palettes: Palette[];
   readFailed: boolean;
   disabled: boolean;
+  children?: ReactNode;
 }) {
   const { profile } = selection;
   const direction = directionField(draft.mode);
@@ -1103,13 +1166,7 @@ function ComposerDirection({
           Saved Style Profile unavailable. Off is still available.
         </p>
       )}
-      <ComposerPalette
-        form={form}
-        draft={draft}
-        selection={selection}
-        palettes={palettes}
-        disabled={disabled}
-      />
+      {children}
       {selection.paletteConflict && (
         <p role="alert">
           Choose one Palette: remove the independent Palette to use the profile
@@ -1325,6 +1382,293 @@ function stageContext(
   return { source: draft.mode === "edit" ? reference : undefined };
 }
 
+/** Prompt, output and art direction of everything but a motion clip. */
+function StillFields({
+  form,
+  draft,
+  selection,
+  savedProfile,
+  palettes,
+  readFailed,
+  pictures,
+  pending,
+  editSettingsPending,
+  editSettingsError,
+  retryEditSettings,
+}: Pick<
+  ReturnType<typeof useGenerationForm>,
+  | "form"
+  | "draft"
+  | "selection"
+  | "savedProfile"
+  | "palettes"
+  | "readFailed"
+  | "editSettingsPending"
+  | "editSettingsError"
+  | "retryEditSettings"
+> & {
+  /** Picked pictures fill the stage, so the form is shorter. */
+  pictures: boolean;
+  pending: boolean;
+}) {
+  const disabled = pending || editSettingsPending;
+  const palette = (
+    <ComposerPalette
+      form={form}
+      draft={draft}
+      selection={selection}
+      palettes={palettes}
+      disabled={disabled}
+    />
+  );
+  return (
+    <>
+      <ComposerPrompt
+        form={form}
+        changePrompt={draft.mode !== "text" && !pictures}
+        edit={draft.mode === "edit"}
+        disabled={pending}
+      />
+      <ComposerOutput
+        form={form}
+        draft={draft}
+        profile={selection.profile}
+        disabled={disabled}
+        editSettingsPending={editSettingsPending}
+        editSettingsError={editSettingsError}
+        retryEditSettings={retryEditSettings}
+      >
+        {pictures && palette}
+      </ComposerOutput>
+      <ComposerDirection
+        form={form}
+        draft={draft}
+        selection={selection}
+        savedProfile={savedProfile}
+        readFailed={readFailed}
+        disabled={disabled}
+      >
+        {!pictures && palette}
+      </ComposerDirection>
+    </>
+  );
+}
+
+const submitShortcut = "Mod+Enter";
+
+function useReferenceSubmit(
+  panel: RefObject<HTMLFormElement | null>,
+  references: ReferenceComposer | undefined
+) {
+  useHotkey(
+    submitShortcut,
+    () => {
+      panel.current?.requestSubmit();
+    },
+    {
+      enabled: () =>
+        references !== undefined && acceptsShortcuts(panel.current),
+      ignoreInputs: false,
+    }
+  );
+  // What the picture left behind showed has to be put into words.
+  const choosing = references?.mode === "choice";
+  useEffect(() => {
+    if (choosing) {
+      panel.current
+        ?.querySelector<HTMLTextAreaElement>("#generation-prompt")
+        ?.focus();
+    }
+  }, [choosing, panel]);
+}
+
+function GenerateButton({
+  form,
+  references,
+  pending,
+  disabled,
+  hintId,
+  children,
+}: {
+  form: Form;
+  references?: ReferenceComposer;
+  pending: boolean;
+  disabled: boolean;
+  hintId: string;
+  children: ReactNode;
+}) {
+  const mode = pending ? undefined : references?.mode;
+  return (
+    <form.Subscribe selector={(state) => state.canSubmit}>
+      {(canSubmit) => (
+        <Button
+          type="submit"
+          className="composer-generate"
+          disabled={!canSubmit || disabled}
+          aria-describedby={hintId}
+          aria-keyshortcuts={
+            references ? ariaShortcut(submitShortcut) : undefined
+          }
+        >
+          {mode === "choice" ? (
+            <span className="truncate">
+              Generate with {references?.sent[0]?.name} only
+            </span>
+          ) : (
+            children
+          )}
+          {mode === "ready" && <kbd aria-hidden="true">⌘↵</kbd>}
+        </Button>
+      )}
+    </form.Subscribe>
+  );
+}
+
+/** What a request sends, whether it can go, and the button that sends it. */
+function ComposerSubmit({
+  form,
+  draft,
+  selection,
+  reference,
+  references,
+  accepted,
+  status,
+  error,
+  pending,
+  ready,
+  outputDisabled,
+  canGenerate,
+  availability,
+  generationRecords,
+  usageError,
+  journalUnavailable,
+  reuse,
+  openJob,
+  openConnection,
+}: Pick<
+  ComposerProps,
+  | "canGenerate"
+  | "availability"
+  | "generationRecords"
+  | "usageError"
+  | "journalUnavailable"
+  | "reuse"
+  | "openJob"
+  | "openConnection"
+> & {
+  form: Form;
+  draft: Draft;
+  selection: ComposerSelection;
+  reference?: ComposerReference;
+  references?: ReferenceComposer;
+  accepted?: GenerationJob;
+  status: ReturnType<typeof submissionStatus>;
+  error: unknown;
+  pending: boolean;
+  ready: boolean;
+  outputDisabled: boolean;
+}) {
+  const hintId = useId();
+  const { settings, count, direction, settingsField } = draftOutput(
+    draft,
+    selection
+  );
+  const isMotion = draft.mode === "motion";
+  const edit = draft.mode === "edit";
+  const prompt = trimUnicodeWhitespace(draftPrompt(draft));
+  const again = status.waiting || status.verifying;
+  const disabled = [!canGenerate, pending, status.verifying, !ready].some(
+    Boolean
+  );
+  const showsJob = [
+    edit,
+    isMotion,
+    again,
+    references !== undefined && status.submittedJobId !== undefined,
+  ].some(Boolean);
+  const missing = missingInput(
+    draft,
+    prompt,
+    selection.referenceConflict,
+    reference !== undefined,
+    hasApprovedRevision(generationRecords),
+    references
+  );
+  // The warning above, or an active button, already says it.
+  const quiet =
+    references !== undefined &&
+    (references.mode === "over" ||
+      ((pending || !disabled) && missing === null));
+  return (
+    <div className="composer-submit">
+      <SubmitError error={error} />
+      {!isMotion && !references && (
+        <DraftRequest
+          settings={settings}
+          reference={reference?.name}
+          edit={edit}
+          referenceConflict={selection.referenceConflict}
+        />
+      )}
+      <ChangedSince job={reuse?.job} selection={selection} />
+      <div className="composer-section-heading">
+        <SubmitSummary
+          job={showsJob ? accepted : undefined}
+          count={count}
+          references={references}
+          openJob={openJob}
+        >
+          {!isMotion && (
+            <GenerationCapabilities
+              availability={availability}
+              settings={settings}
+              count={count}
+              promptLength={prompt.length}
+              profile={selection.profile?.name}
+              reference={reference?.name}
+              pictures={references}
+              profileReference={Boolean(selection.profile?.reference)}
+              referenceConflict={selection.referenceConflict}
+              edit={edit}
+              palette={selection.palette?.name}
+              paletteLock={selection.paletteLock}
+              disabled={outputDisabled}
+              onGridChange={(grid) => {
+                form.setFieldValue(`${direction}.${settingsField}`, {
+                  ...settings,
+                  grid,
+                });
+              }}
+            />
+          )}
+        </SubmitSummary>
+      </div>
+      <GenerateButton
+        form={form}
+        references={references}
+        pending={pending}
+        disabled={disabled}
+        hintId={hintId}
+      >
+        {submitLabel(pending, again, count, draft, motionBlocked(availability))}
+      </GenerateButton>
+      <p id={hintId} className={quiet ? "sr-only" : undefined}>
+        {submitHint(
+          availability,
+          usageError,
+          canGenerate,
+          status.verifying,
+          journalUnavailable,
+          missing,
+          // Only the other stages repeat the full reason.
+          references ? undefined : openConnection,
+          draft
+        )}
+      </p>
+    </div>
+  );
+}
+
 export function GenerateForm(props: ComposerProps) {
   const {
     canGenerate,
@@ -1334,13 +1678,12 @@ export function GenerateForm(props: ComposerProps) {
     openJob,
     openConnection,
     renderStage,
-    usageError,
-    journalUnavailable,
     editLaunch,
   } = props;
   const {
     form,
     draft,
+    referenceSets,
     selection,
     start,
     savedProfile,
@@ -1355,22 +1698,28 @@ export function GenerateForm(props: ComposerProps) {
       openJob(jobId, "review");
     },
   });
-  const { reference, ready } = useComposerReference(
+  const references = useReferenceComposer({
+    draft: draft.references,
+    sets: referenceSets.query,
+    limit: referenceSets.limit,
+    catalog: props.catalog,
+    projectId: props.projectId,
+    records: generationRecords,
+    listing,
+  });
+  const { reference, ready: sourceReady } = useComposerReference(
     props,
     draft,
     selection,
     savedProfile,
     editSettingsPending
   );
+  const ready = sourceReady && (references?.blocked ?? null) === null;
   const outputDisabled = start.isPending || editSettingsPending;
   const launchPin = useLaunchPin(editLaunch);
-  const { settings, count, direction, settingsField } = draftOutput(
-    draft,
-    selection
-  );
+  const { settings, count } = draftOutput(draft, selection);
   const isMotion = draft.mode === "motion";
   const figure = useMotionFigure(props, isMotion, reference);
-  const edit = draft.mode === "edit";
   const prompt = trimUnicodeWhitespace(draftPrompt(draft));
   const accepted = acceptedJob(
     draft,
@@ -1378,37 +1727,49 @@ export function GenerateForm(props: ComposerProps) {
     start.data,
     start.variables?.requestId
   );
-  const { verifying, waiting, submittedJobId } = submissionStatus(
+  const status = submissionStatus(
     accepted,
     draft,
     canGenerate,
     availability,
     start.isPending
   );
-  const submitError =
-    start.isError && accepted === undefined ? start.error : null;
-  const hintId = useId();
-  const stage = renderStage(
-    {
-      mode: draft.mode,
-      prompt,
-      settings,
-      count,
-      ...stageContext(draft, reference, palettes),
-      figure,
-      pending: start.isPending,
-      submittedJobId,
-    },
-    accepted
-  );
+  const panel = useRef<HTMLFormElement>(null);
+  useReferenceSubmit(panel, references);
+  const stage =
+    references?.renderStage({
+      count: count === 0 ? 1 : count,
+      disabled: start.isPending,
+      onDraft: (next) => {
+        form.setFieldValue("references", next);
+      },
+    }) ??
+    renderStage(
+      {
+        mode: draft.mode,
+        prompt,
+        settings,
+        count,
+        ...stageContext(draft, reference, palettes),
+        figure,
+        pending: start.isPending,
+        submittedJobId: status.submittedJobId,
+      },
+      accepted
+    );
   return (
-    <div className="generation-composer" data-motion={isMotion}>
+    <div
+      className="generation-composer"
+      data-motion={isMotion}
+      data-references={references !== undefined}
+    >
       <form
+        ref={panel}
         className="composer-panel"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (canGenerate && !start.isPending && !verifying && ready) {
+          if (canGenerate && !start.isPending && !status.verifying && ready) {
             void form.handleSubmit();
           }
         }}
@@ -1420,7 +1781,7 @@ export function GenerateForm(props: ComposerProps) {
           openJob={openJob}
           openReference={props.openReference}
           disabled={start.isPending}
-          verifying={verifying}
+          verifying={status.verifying}
           newAnimation={() => {
             start.reset();
             form.setFieldValue("motion", "walk");
@@ -1449,7 +1810,18 @@ export function GenerateForm(props: ComposerProps) {
             onModeChange={() => {
               launchPin.handleRelease();
             }}
-          />
+          >
+            {draft.mode === "reference" && !references && props.references && (
+              <ReferenceSetField
+                list={referenceSets.query.data}
+                failed={referenceSets.query.isError}
+                disabled={start.isPending}
+                onSet={(setId) => {
+                  form.setFieldValue("references", { setId });
+                }}
+              />
+            )}
+          </ComposerIntent>
           {isMotion ? (
             <MotionFields
               banners={
@@ -1470,32 +1842,19 @@ export function GenerateForm(props: ComposerProps) {
               figure={figure}
             />
           ) : (
-            <>
-              <ComposerPrompt
-                form={form}
-                changePrompt={draft.mode !== "text"}
-                edit={edit}
-                disabled={start.isPending}
-              />
-              <ComposerOutput
-                form={form}
-                draft={draft}
-                profile={selection.profile}
-                disabled={outputDisabled}
-                editSettingsPending={editSettingsPending}
-                editSettingsError={editSettingsError}
-                retryEditSettings={retryEditSettings}
-              />
-              <ComposerDirection
-                form={form}
-                draft={draft}
-                selection={selection}
-                savedProfile={savedProfile}
-                palettes={palettes}
-                readFailed={readFailed}
-                disabled={outputDisabled}
-              />
-            </>
+            <StillFields
+              form={form}
+              draft={draft}
+              selection={selection}
+              savedProfile={savedProfile}
+              palettes={palettes}
+              readFailed={readFailed}
+              pictures={references !== undefined}
+              pending={start.isPending}
+              editSettingsPending={editSettingsPending}
+              editSettingsError={editSettingsError}
+              retryEditSettings={retryEditSettings}
+            />
           )}
         </div>
         <div className="composer-inspector">
@@ -1520,93 +1879,20 @@ export function GenerateForm(props: ComposerProps) {
               </div>
             </div>
           )}
-          <div className="composer-submit">
-            <SubmitError error={submitError} />
-            {!isMotion && (
-              <DraftRequest
-                settings={settings}
-                reference={reference?.name}
-                edit={edit}
-                referenceConflict={selection.referenceConflict}
-              />
-            )}
-            <ChangedSince job={props.reuse?.job} selection={selection} />
-            <div className="composer-section-heading">
-              <SubmitSummary
-                job={
-                  edit || isMotion || waiting || verifying
-                    ? accepted
-                    : undefined
-                }
-                count={count}
-                openJob={openJob}
-              >
-                {!isMotion && (
-                  <GenerationCapabilities
-                    availability={availability}
-                    settings={settings}
-                    count={count}
-                    promptLength={prompt.length}
-                    profile={selection.profile?.name}
-                    reference={reference?.name}
-                    referenceConflict={selection.referenceConflict}
-                    edit={edit}
-                    palette={selection.palette?.name}
-                    paletteLock={selection.paletteLock}
-                    disabled={outputDisabled}
-                    onGridChange={(grid) => {
-                      form.setFieldValue(`${direction}.${settingsField}`, {
-                        ...settings,
-                        grid,
-                      });
-                    }}
-                  />
-                )}
-              </SubmitSummary>
-            </div>
-            <form.Subscribe selector={(state) => state.canSubmit}>
-              {(canSubmit) => (
-                <Button
-                  type="submit"
-                  className="composer-generate"
-                  disabled={
-                    !canSubmit ||
-                    !canGenerate ||
-                    start.isPending ||
-                    verifying ||
-                    !ready
-                  }
-                  aria-describedby={hintId}
-                >
-                  {submitLabel(
-                    start.isPending,
-                    waiting || verifying,
-                    count,
-                    draft,
-                    motionBlocked(availability)
-                  )}
-                </Button>
-              )}
-            </form.Subscribe>
-            <p id={hintId}>
-              {submitHint(
-                availability,
-                usageError,
-                canGenerate,
-                verifying,
-                journalUnavailable,
-                missingInput(
-                  draft,
-                  prompt,
-                  selection.referenceConflict,
-                  reference !== undefined,
-                  hasApprovedRevision(generationRecords)
-                ),
-                openConnection,
-                draft
-              )}
-            </p>
-          </div>
+          <ComposerSubmit
+            {...props}
+            form={form}
+            draft={draft}
+            selection={selection}
+            reference={reference}
+            references={references}
+            accepted={accepted}
+            status={status}
+            error={start.isError && accepted === undefined ? start.error : null}
+            pending={start.isPending}
+            ready={ready}
+            outputDisabled={outputDisabled}
+          />
         </div>
       </form>
       {!isMotion && stage}

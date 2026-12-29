@@ -1700,3 +1700,205 @@ html:has(
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+
+/* The stage shows the pictures that go, so the form steps back beside it. */
+.generation-composer[data-references="true"] {
+  grid-template-columns: 320px minmax(0, 1fr);
+
+  .composer-panel {
+    background: var(--color-workbench-sidebar);
+  }
+  :is(.composer-scroll, .composer-submit) {
+    scrollbar-gutter: auto;
+  }
+  .composer-scroll > .composer-section {
+    margin-inline: 20px;
+    padding: 15px 0;
+    gap: 6px;
+  }
+  .composer-scroll > .composer-intent {
+    padding: 18px 0 0;
+    gap: 8px;
+  }
+  .composer-intent > .composer-section-heading {
+    margin-bottom: 7px;
+  }
+  .composer-section-heading h2 {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 28px;
+  }
+  .composer-section h3,
+  .composer-prompt-field label {
+    color: var(--color-workbench-text);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 19px;
+    text-transform: none;
+  }
+  .composer-intent .composer-link {
+    color: var(--color-workbench-muted-text);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 18px;
+    padding: 0;
+  }
+  .composer-link svg {
+    width: 13px;
+    height: 13px;
+  }
+  .composer-segments[data-slot="toggle-group"] {
+    border-radius: 8px;
+  }
+  .composer-segments button[data-slot="toggle-group-item"] {
+    min-width: 31px;
+    height: 26px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 16px;
+  }
+  /* Five sizes share the row with their label. */
+  .composer-segments:has(> :nth-child(5))
+    button[data-slot="toggle-group-item"] {
+    padding-inline: 6px;
+  }
+  .composer-modes button[data-slot="toggle-group-item"] {
+    height: 30px;
+    padding: 6px 8px;
+  }
+  .composer-segments button[aria-pressed="true"] {
+    background: var(--color-workbench-nav);
+    color: var(--color-workbench-nav-ink);
+    box-shadow: var(--shadow-raised-nav);
+    font-weight: 600;
+  }
+  .composer-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 34px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .composer-row > span {
+    flex: none;
+  }
+  .composer-row [data-slot="native-select-wrapper"] {
+    width: auto;
+    max-width: 100%;
+  }
+  .composer-panel select[data-slot="native-select"] {
+    height: 34px;
+    padding: 0 20px 0 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    font-size: 14px;
+    line-height: 19px;
+  }
+  [data-slot="native-select-icon"] {
+    right: 0;
+    width: 14px;
+  }
+  .composer-swatches {
+    width: 128px;
+    border: 0;
+    border-radius: 0;
+  }
+  .composer-palette {
+    justify-content: end;
+  }
+  .composer-palette [data-slot="switch"] {
+    margin-left: 0;
+  }
+  /* A lock the profile owns can't be changed here, so its colours say it. */
+  .composer-palette:has([data-slot="switch"][data-disabled][data-checked])
+    > :not(.composer-swatches) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .composer-prompt {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 138px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-pixel-edge);
+    border-radius: 6px;
+    background: var(--color-workbench-preview);
+    box-shadow: var(--shadow-recessed);
+  }
+  .composer-prompt:focus-within {
+    outline: 2px solid var(--color-workbench-selection-light);
+    outline-offset: -2px;
+  }
+  .composer-prompt textarea[data-slot="textarea"] {
+    min-height: 69px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 15px;
+    line-height: 23px;
+    resize: none;
+  }
+  .composer-prompt > span {
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  .composer-submit {
+    gap: 10px;
+    padding: 16px 20px 18px;
+  }
+  .composer-submit .composer-section-heading {
+    min-height: 18px;
+    gap: 3px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .composer-submit .composer-section-heading > strong {
+    color: var(--color-workbench-muted-text);
+    font-weight: 400;
+  }
+  .composer-submit .composer-link {
+    padding: 0;
+    gap: 3px;
+    color: var(--color-workbench-link);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .composer-over-limit {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 500;
+  }
+  .composer-over-limit svg {
+    color: var(--color-workbench-warning);
+  }
+  .composer-generate[data-slot="button"] {
+    min-width: 0;
+    padding-inline: 16px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .composer-generate[data-slot="button"]:disabled {
+    border-color: var(--color-pixel-edge);
+    background: var(--color-workbench-utility-disabled);
+  }
+  .composer-generate kbd {
+    font: 13px/17px var(--font-sans);
+  }
+}
+@media (max-width: 850px) {
+  .generation-composer[data-references="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

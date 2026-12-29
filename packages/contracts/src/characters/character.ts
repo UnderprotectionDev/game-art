@@ -35,6 +35,8 @@ const characterCardSchema = z.strictObject({
   /** The Asset the character is. An Asset without links has no card file. */
   assetId: z.uuid(),
   links: z.array(characterLinkSchema).max(MAX_CHARACTER_LINKS),
+  /** The subject and linked Assets whose Revisions can originate animations. */
+  animationSourceAssetIds: z.array(z.uuid()).max(MAX_CHARACTER_LINKS + 1),
 });
 export type CharacterCard = z.infer<typeof characterCardSchema>;
 

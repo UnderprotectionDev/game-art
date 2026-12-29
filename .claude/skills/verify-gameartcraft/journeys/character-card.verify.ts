@@ -11,6 +11,7 @@ import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
 
+import { createPalette } from "../../../../apps/desktop/tests/art-direction-helpers";
 import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 import {
@@ -18,11 +19,21 @@ import {
   continueToEdit,
   generateClip,
   hashFolder,
+  openKnight,
   restart,
   settled,
   sheet,
 } from "./clip-editing.steps";
-import { approve, editor, library, tile } from "./mvp-journey-helpers";
+import {
+  activeTool,
+  approve,
+  editor,
+  inspector,
+  library,
+  selectTool,
+  tile,
+} from "./mvp-journey-helpers";
+import { approvedRevision, approveFirstSliceWalk } from "./sprite-sheet.steps";
 
 const art = resolve(import.meta.dirname, "character-art");
 
@@ -46,7 +57,9 @@ async function createProject(s: Session) {
   await activate(
     page.getByRole("button", { name: "Create project", exact: true })
   );
-  await page.getByRole("textbox", { name: "Project name" }).fill("Knight");
+  await page
+    .getByRole("textbox", { name: "Project name" })
+    .fill("Ormancı Platformer");
   await activate(page.getByRole("button", { name: "Choose folder" }));
   await activate(page.getByRole("button", { name: "Create Project" }));
   await expect(
@@ -54,8 +67,46 @@ async function createProject(s: Session) {
   ).toBeVisible();
 }
 
-/** Import PNG, then approval in the editor, with no edit in between. */
-async function importApproved(s: Session, path: string, name: string) {
+/** Paper's palette for this project. */
+const ember = {
+  name: "Ember 16",
+  colors: [
+    "#160816",
+    "#84291C",
+    "#2747C8",
+    "#504D65",
+    "#4B6029",
+    "#D6442F",
+    "#797A92",
+    "#769635",
+    "#05AFFA",
+    "#DE8746",
+    "#ABC740",
+    "#B3B4C3",
+    "#F9BB2A",
+    "#5CF4FE",
+    "#FBD09C",
+    "#F9F5E4",
+  ],
+};
+
+async function lockToPalette({ page }: Session, palette: string) {
+  await selectTool(page, "Palette");
+  await inspector(page)
+    .getByRole("combobox", { name: "Palette" })
+    .selectOption({ label: `${palette} · 16 colors` });
+  await inspector(page).getByRole("switch", { name: "Palette Lock" }).click();
+  await inspector(page).getByRole("button", { name: "Apply lock" }).click();
+  await expect(activeTool(page).getByLabel("Lineage")).toContainText(palette);
+}
+
+/** Import PNG, then approval in the editor. A palette is applied before it. */
+async function importApproved(
+  s: Session,
+  path: string,
+  name: string,
+  palette?: string
+) {
   const { page } = s;
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await s.pickPath(path);
@@ -65,6 +116,9 @@ async function importApproved(s: Session, path: string, name: string) {
   ).toBeVisible();
   await activate(page.getByRole("button", { name: "Import and edit" }));
   await expect(editor(page)).toBeVisible();
+  if (palette !== undefined) {
+    await lockToPalette(s, palette);
+  }
   const approved = await approve(
     s,
     editor(page).getByRole("button", { name: /^Keep C-/u }),
@@ -152,20 +206,38 @@ async function link(s: Session, name: string, kind: string, note?: string) {
   await expect(dialog).toBeHidden();
 }
 
-/** The knight seen from the other side. */
-function mirrored(source: string, path: string) {
-  const from = PNG.sync.read(readFileSync(source));
-  const to = new PNG({ width: from.width, height: from.height });
-  for (let y = 0; y < from.height; y += 1) {
-    for (let x = 0; x < from.width; x += 1) {
-      const at = (y * from.width + x) * 4;
-      const target = (y * from.width + from.width - 1 - x) * 4;
-      from.data.copy(to.data, target, at, at + 4);
-    }
+/** A generated sheet: four 64 × 64 poses, one px down so none touches an edge. */
+function poseSheet(s: Session, name: string, poses: readonly string[]) {
+  const sheetPng = new PNG({ width: 128, height: 128 });
+  for (const [index, pose] of poses.entries()) {
+    const source = PNG.sync.read(readFileSync(resolve(art, `${pose}.png`)));
+    PNG.bitblt(
+      source,
+      sheetPng,
+      0,
+      0,
+      64,
+      63,
+      (index % 2) * 64,
+      Math.floor(index / 2) * 64 + 1
+    );
   }
-  writeFileSync(path, PNG.sync.write(to));
+  const path = resolve(s.root, `${name}.png`);
+  writeFileSync(path, PNG.sync.write(sheetPng));
   return path;
 }
+
+/** The knight's other views, as Paper draws them. His own picture is south-east. */
+const views = [
+  "North",
+  "North-east",
+  "East",
+  "South",
+  "South-west",
+  "West",
+  "North-west",
+] as const;
+const viewName = (view: string) => `Knight ${view.toLowerCase()}`;
 
 test("the knight's pose, view, portrait, walk and equipment open from one Character Card", async () => {
   test.setTimeout(300_000);
@@ -174,33 +246,58 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await resize(s.app, s.page, [1440, 900]);
     s.page.setDefaultTimeout(10_000);
     await createProject(s);
+    await s.page
+      .getByRole("tab", { name: "Art Direction", exact: true })
+      .click();
+    await createPalette(s.page, ember.name, ember.colors);
     const files = {
       Knight: resolve(art, "knight.png"),
       Thrust: resolve(art, "thrust.png"),
-      "Knight left": mirrored(
-        resolve(art, "knight.png"),
-        resolve(s.root, "knight-left.png")
-      ),
       Portrait: resolve(art, "portrait.png"),
       Sword: resolve(art, "sword.png"),
       Shield: resolve(art, "shield.png"),
       Goblin: resolve(art, "goblin.png"),
+      ...Object.fromEntries(
+        views.map((view) => [
+          viewName(view),
+          resolve(art, `${view.toLowerCase()}.png`),
+        ])
+      ),
     };
     const assets = new Map<string, Approved>();
     for (const [name, path] of Object.entries(files)) {
+      const palette = name === "Sword" ? ember.name : undefined;
       // oxlint-disable-next-line eslint/no-await-in-loop -- The app imports one PNG at a time.
-      assets.set(name, await importApproved(s, path, name));
+      assets.set(name, await importApproved(s, path, name, palette));
     }
     const knight = assets.get("Knight");
     if (knight === undefined) {
       throw new Error("The knight was not approved");
     }
+    const east = assets.get(viewName("East"));
     const review = await generateClip(s, {
       request: 1,
-      reference: knight.revisionId,
+      frames: 6,
+      png: poseSheet(s, "walk", ["walk-1", "walk-3", "walk-4", "walk-6"]),
+      reference: east?.revisionId,
     });
-    await continueToEdit(s, review);
+    const walkEditor = await continueToEdit(s, review);
+    for (const frame of [1, 2, 3, 4, 5, 6]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One frame is selected at a time.
+      await walkEditor.select(frame);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- See above.
+      await walkEditor.setDuration(frame, 100);
+    }
     await approveFirst(s, "Walk");
+    const standing = await generateClip(s, {
+      request: 2,
+      preset: "Idle",
+      frames: 4,
+      png: poseSheet(s, "idle", ["east", "east", "east", "east"]),
+      reference: east?.revisionId,
+    });
+    await continueToEdit(s, standing);
+    await approveFirst(s, "Idle");
     // Nothing on the card may change an Asset or a clip.
     const untouched = () => ({
       assets: hashFolder(resolve(s.projectFolder, "assets")),
@@ -231,31 +328,31 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await expect(goblin.surface).toBeHidden();
     await expect(tile(s.page, "Goblin")).toBeFocused();
 
+    const linked = [
+      ["Portrait", "Portrait", "For the dialogue box"],
+      ["Thrust", "Pose", undefined],
+      ["Sword", "Equipment", "Right hand"],
+      ["Shield", "Equipment", "Left arm"],
+      ...views.map((view) => [viewName(view), "View", view] as const),
+    ] as const;
     let card = await openCard(s, "Knight");
-    await expect(card.stage).toContainText("Walk");
-    await link(s, "Portrait", "Portrait", "Dialogue box");
-    await link(s, "Thrust", "Pose", "Sword raised");
-    await link(s, "Sword", "Equipment", "Right hand");
-    await link(s, "Shield", "Equipment", "Left hand");
-    await link(s, "Knight left", "View", "From the left");
+    await expect(card.section.first()).toHaveText("Overview 1");
+    for (const [name, kind, note] of linked) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- The dialog links one Asset.
+      await link(s, name, kind, note);
+    }
     const sections = [
-      "Overview 7",
-      "Views 2",
-      "Animations 1",
+      "Overview 6",
+      "Views 8",
+      "Animations 2",
       "Portraits 1",
       "Equipment 2",
     ];
     await expect(card.section).toHaveText(sections);
-    const links = [
-      ["Portrait", "portrait", "Dialogue box"],
-      ["Thrust", "pose", "Sword raised"],
-      ["Sword", "equipment", "Right hand"],
-      ["Shield", "equipment", "Left hand"],
-      ["Knight left", "view", "From the left"],
-    ].map(([name = "", kind, note]) => ({
+    const links = linked.map(([name, kind, note]) => ({
       assetId: assets.get(name)?.assetId,
-      kind,
-      note,
+      kind: kind.toLowerCase(),
+      ...(note === undefined ? {} : { note }),
     }));
     expect(savedCard()).toEqual({
       schemaVersion: 1,
@@ -264,22 +361,28 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     });
     expect(untouched()).toEqual(before);
     s.note(
-      `characters/${knight.assetId}.json lists five links by Asset ID. Every file in assets/ and clips/ kept its bytes.`
+      `characters/${knight.assetId}.json lists eleven links by Asset ID. Every file in assets/ and clips/ kept its bytes.`
     );
 
     s = await restart(s);
     card = await openCard(s, "Knight");
     await expect(card.section).toHaveText(sections);
     await settled(s);
+    // Paper draws the walk on its third frame.
+    const next = card.stage.getByRole("button", { name: "Next frame" });
+    await expect(async () => {
+      await next.click();
+      await expect(card.stage).toContainText("3 / 6", { timeout: 100 });
+    }).toPass();
     await s.capture("knight-overview");
 
     await card.surface
-      .getByRole("button", { name: /^Show Knight left/u })
+      .getByRole("button", { name: /^Show Knight west/u })
       .click();
-    await expect(card.stage).toContainText("Knight left");
+    await expect(card.stage).toContainText("Knight west");
     await s.capture("view-on-stage");
     await card.surface.getByRole("button", { name: /^Show Walk/u }).click();
-    await expect(card.stage).toContainText("Walk");
+    await expect(card.stage).toContainText("Walk, east");
 
     await card.linked.getByRole("button", { name: /^Inspect Sword/u }).click();
     await expect(
@@ -289,10 +392,9 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     ).toBeFocused();
     const facts = [
       ["Sword", "28 × 11", "Right hand"],
-      ["Shield", "22 × 24", "Left hand"],
-      ["Portrait", "31 × 40", "Dialogue box"],
-      ["Thrust", "64 × 64", "Sword raised"],
-      ["Knight left", "64 × 64", "From the left"],
+      ["Shield", "22 × 24", "Left arm"],
+      ["Portrait", "31 × 40", "For the dialogue box"],
+      ["Thrust", "64 × 64", "Imported PNG"],
     ];
     for (const [name = "", size = "", note = ""] of facts) {
       // oxlint-disable eslint/no-await-in-loop -- One Asset is inspected at a time.
@@ -374,25 +476,33 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
       .getByRole("toolbar", { name: "Equipment of Knight" })
       .getByRole("button", { name: /^Shield/u })
       .click();
-    await activate(card.selected.getByRole("button", { name: "Edit link" }));
+    const linkOption = async (name: string) => {
+      await activate(
+        card.selected.getByRole("button", { name: "Link options for Shield" })
+      );
+      await activate(s.page.getByRole("menuitem", { name, exact: true }));
+    };
+    await linkOption("Edit link");
     const edit = s.page.getByRole("dialog", { name: "Edit link to Shield" });
     await edit
       .getByRole("textbox", { name: "Held in (optional)" })
-      .fill("Left arm");
+      .fill("Left hand");
     await activate(edit.getByRole("button", { name: "Save link" }));
     await expect(edit).toBeHidden();
-    await expect(card.selected).toContainText("Left arm");
+    await expect(card.selected).toContainText("Left hand");
     expect(savedCard().links).toEqual(
       links.map((saved) =>
-        saved.note === "Left hand" ? { ...saved, note: "Left arm" } : saved
+        "note" in saved && saved.note === "Left arm"
+          ? { ...saved, note: "Left hand" }
+          : saved
       )
     );
-    await activate(
-      card.selected.getByRole("button", { name: "Unlink Shield" })
-    );
+    await settled(s);
+    await s.capture("shield-note-edited");
+    await linkOption("Unlink");
     await expect(card.section.last()).toHaveText("Equipment 1");
     expect(savedCard().links).toEqual(
-      links.filter(({ note }) => note !== "Left hand")
+      links.filter((saved) => !("note" in saved && saved.note === "Left arm"))
     );
     expect(untouched()).toEqual(before);
     s.note("Unlinking the shield removed one link; the shield Asset stayed.");
@@ -437,7 +547,7 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await activate(library(s.page));
     await expect(card.surface).toBeVisible();
 
-    await generateClip(s, { request: 2, reference: knight.revisionId });
+    await generateClip(s, { request: 3, reference: knight.revisionId });
     await activate(library(s.page));
     const needsYou = card.surface.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("waits for approval");
@@ -456,8 +566,52 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await expect(card.surface).toBeVisible();
     await expect(needsYou).toContainText("waits for approval");
     s.note(
-      "The second walk waited for approval on the card, opened in review and left the card where it was."
+      "The third clip waited for approval on the card, opened in review and left the card where it was."
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test("the first-slice walk opens on the card and the last unlink returns focus", async () => {
+  test.setTimeout(120_000);
+  let s = await openKnight();
+  try {
+    await approveFirstSliceWalk(s);
+    const { state } = approvedRevision(s.projectFolder, 1);
+    expect(
+      state.frames
+        .filter(({ hidden }) => !hidden)
+        .map(({ id, durationMs }) => [id, durationMs])
+    ).toEqual([
+      [1, 160],
+      [4, 80],
+      [2, 80],
+    ]);
+    expect(state.frames.find(({ id }) => id === 2)?.placement.pivot.x).toBe(30);
+    await importApproved(s, resolve(art, "sword.png"), "Sword");
+    s = await restart(s);
+    const card = await openCard(s, "Knight");
+    await card.open("Animations");
+    const walk = card.surface.getByRole("button", { name: /^Show Walk/u });
+    await expect(walk).toContainText("3 frames · 320 ms");
+    await expect(walk.locator("canvas")).toBeVisible();
+    await expect(card.stage).toContainText("Walk");
+    await s.capture("first-slice-walk-on-the-card");
+
+    await card.open("Overview");
+    await link(s, "Sword", "Equipment");
+    await activate(
+      card.linked.getByRole("button", { name: /^Inspect Sword/u })
+    );
+    await activate(
+      card.selected.getByRole("button", { name: "Link options for Sword" })
+    );
+    await activate(
+      s.page.getByRole("menuitem", { name: "Unlink", exact: true })
+    );
+    await expect(card.section.first()).toBeFocused();
+    await expect(card.section.last()).toHaveText("Equipment 0");
   } finally {
     await s.close();
   }

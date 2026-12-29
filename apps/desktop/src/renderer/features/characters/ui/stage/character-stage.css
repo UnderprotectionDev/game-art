@@ -49,12 +49,12 @@
   display: block;
   max-width: none;
 }
-.character-stage .clip-canvas {
+.character-card .clip-canvas {
   position: relative;
   flex: none;
   background: none;
 }
-.character-stage .clip-canvas > canvas {
+.character-card .clip-canvas > canvas {
   position: absolute;
   image-rendering: pixelated;
 }

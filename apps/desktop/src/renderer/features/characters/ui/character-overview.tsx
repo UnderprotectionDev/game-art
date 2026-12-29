@@ -8,7 +8,7 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { moveByRow, useCharacter } from "./character-env";
 import type { CharacterLinked } from "./character-model";
 import { linksOf } from "./character-model";
-import { CharacterPicture } from "./character-picture";
+import { CharacterPicture, ClipPicture } from "./character-picture";
 import type { LinkRequest } from "./link-dialog";
 
 export interface OverviewActions {
@@ -65,6 +65,7 @@ function Cell({
   label,
   entry,
   shown,
+  children,
   ...button
 }: ComponentProps<typeof Button> & {
   label: string;
@@ -81,7 +82,9 @@ function Cell({
       title={label}
       aria-pressed={shown}
     >
-      <CharacterPicture entry={entry} box={{ width: 48, height: 48 }} />
+      {children ?? (
+        <CharacterPicture entry={entry} box={{ width: 48, height: 48 }} />
+      )}
     </Button>
   );
 }
@@ -141,7 +144,7 @@ function MovesAndViews({
           />
         ))}
       </Toolbar>
-      {animations.map(({ clip, name, reference }) => (
+      {animations.map(({ clip, name }) => (
         <div key={clip.assetId} className="character-move">
           <header>
             <h3 title={name}>{name}</h3>
@@ -152,12 +155,13 @@ function MovesAndViews({
           </header>
           <Cell
             label={`Show ${name}, ${shortId("A", clip.assetId)}/R${clip.active.number}`}
-            entry={reference}
             shown={shownId === clip.assetId}
             onClick={() => {
               onShow(clip.assetId);
             }}
-          />
+          >
+            <ClipPicture clip={clip} size={48} />
+          </Cell>
         </div>
       ))}
     </section>
@@ -188,7 +192,9 @@ function LinkedTile({
         {asset ? (
           <CharacterPicture
             entry={asset.entry}
-            box={{ width: 80, height: 80 }}
+            box={{ width: 74, height: 72 }}
+            maxScale={2.5}
+            fit="drawn"
           />
         ) : (
           <span className="character-picture-missing">Can’t be read</span>
@@ -245,7 +251,7 @@ function FirstSteps({
     <>
       <EmptyCard
         title="Animations"
-        text="Drawn from this image."
+        text="Works best after the views."
         action="New animation"
         onClick={onNewAnimation}
       />
@@ -309,7 +315,6 @@ function CardActions({
 /** Everything on the card, beside the stage. */
 export function CharacterOverview({
   shownId,
-  lead,
   notices,
   onShow,
   onInspect,
@@ -318,12 +323,10 @@ export function CharacterOverview({
   onReview,
 }: OverviewActions & {
   shownId?: string;
-  /** Goes above everything else. */
-  lead?: ReactNode;
   notices: ReactNode;
 }) {
   const { model } = useCharacter();
-  const linked = model.links.filter(({ link }) => link.kind !== "view");
+  const linked = linksOf(model, "pose", "portrait", "equipment");
   const empty =
     model.card === "read" &&
     model.clipsRead &&
@@ -334,7 +337,6 @@ export function CharacterOverview({
       aria-label={`Everything on ${model.subject.name}`}
     >
       <div>
-        {lead}
         {notices}
         <NeedsYou onReview={onReview} />
         {empty ? (

@@ -131,6 +131,8 @@ export interface NewClip {
   request: number;
   /** A name makes it a custom motion, whose poses are never re-aligned. */
   name?: string;
+  /** One of the ready motions. Walk if left out. */
+  preset?: string;
   frames?: 4 | 6 | 8;
   png?: string;
   /** Approved Revision the clip is drawn from. The fixture's knight if left out. */
@@ -140,7 +142,14 @@ export interface NewClip {
 /** Generate → Motion → one finished clip, open in clip review. */
 export async function generateClip(
   s: Session,
-  { request, name, frames = 8, png = sheet, reference = revisionId }: NewClip
+  {
+    request,
+    name,
+    preset,
+    frames = 8,
+    png = sheet,
+    reference = revisionId,
+  }: NewClip
 ) {
   const { page } = s;
   s.plan(request, "ok", png);
@@ -159,6 +168,9 @@ export async function generateClip(
   await page
     .getByRole("combobox", { name: "Choose Reference" })
     .selectOption(reference);
+  if (preset !== undefined) {
+    await activate(page.getByRole("button", { name: preset, exact: true }));
+  }
   if (name !== undefined) {
     await activate(page.getByRole("button", { name: "Custom motion" }));
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);

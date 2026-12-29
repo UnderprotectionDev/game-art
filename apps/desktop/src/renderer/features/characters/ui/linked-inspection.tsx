@@ -1,8 +1,15 @@
-import type { LibraryRecord } from "@gameartcraft/contracts";
+import type { CharacterLink, LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@gameartcraft/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { CheckIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
@@ -17,11 +24,12 @@ import {
 import { linkKinds } from "./character-model";
 import type { CharacterAsset, CharacterLinked } from "./character-model";
 import { CharacterPicture } from "./character-picture";
+import type { Side } from "./character-picture";
 import type { LinkRequest } from "./link-dialog";
 
 /** The palette the image was last locked or remapped to. A later recolour or
  * hand edit may have left it. */
-function paletteName(record: LibraryRecord) {
+function paletteStep(record: LibraryRecord) {
   const last = record.steps.find(
     ({ local }) =>
       local !== null &&
@@ -37,7 +45,7 @@ function paletteName(record: LibraryRecord) {
     palette !== null &&
     "name" in palette &&
     typeof palette.name === "string"
-    ? palette.name
+    ? { name: palette.name, step: last }
     : undefined;
 }
 
@@ -51,15 +59,21 @@ function Facts({ link, asset }: CharacterLinked & { asset: CharacterAsset }) {
       retry: false,
     })
   );
-  const palette = record && paletteName(record);
+  const palette = record && paletteStep(record);
   let origin = isError ? "Can’t be read" : "…";
   if (record) {
-    origin = originText(record);
+    // The palette has its own row, so it isn't named again as an edit.
+    const [latest, ...older] = record.steps.filter(
+      (step) => step !== palette?.step
+    );
+    origin = originText(
+      latest === undefined ? record : { ...record, steps: [latest, ...older] }
+    );
   }
   const rows = [
     ["Real size", `${width} × ${height}`],
     [linkKinds[link.kind].note, link.note],
-    ["Palette", palette],
+    ["Palette", palette?.name],
     ["Came from", origin],
   ] as const;
   return (
@@ -77,49 +91,86 @@ function Facts({ link, asset }: CharacterLinked & { asset: CharacterAsset }) {
   );
 }
 
-function Unlink({
-  assetId,
-  name,
-  onUnlinked,
-}: {
-  assetId: string;
-  name: string;
-  onUnlinked: () => void;
-}) {
+/** Where the character holds it, for someone who faces the character: their
+ * right hand is on the left of the picture. */
+function heldSide({ kind, note = "" }: CharacterLink): Side | undefined {
+  if (kind !== "equipment") {
+    return undefined;
+  }
+  if (/\bright\b/iu.test(note)) {
+    return "left";
+  }
+  return /\bleft\b/iu.test(note) ? "right" : undefined;
+}
+
+function useUnlink(assetId: string) {
   const { projectId, model } = useCharacter();
   const { unlink } = useCharacterLinks();
-  const handleUnlink = async () => {
-    try {
-      // This button leaves with its link, and mutate() drops the callbacks of
-      // a component that is gone.
-      await unlink.mutateAsync({
+  return {
+    pending: unlink.isPending,
+    error: unlink.error && (
+      <p className="character-link-error" role="alert">
+        {characterErrorMessage(unlink.error)}
+      </p>
+    ),
+    handleUnlink: () => {
+      unlink.mutate({
         projectId,
         assetId: model.subject.assetId,
         linkedAssetId: assetId,
       });
-      onUnlinked();
-    } catch {
-      // The message below comes from unlink.error.
-    }
+    },
   };
+}
+
+function LinkOptions({
+  name,
+  pending,
+  onEditLink,
+  onUnlink,
+}: {
+  name: string;
+  pending: boolean;
+  onEditLink: () => void;
+  onUnlink: () => void;
+}) {
+  // The menu hands the focus back first, so what opens next can take it.
+  const chosen = useRef<() => void>(undefined);
   return (
-    <>
-      <Button
-        size="compact"
-        variant="quiet"
-        aria-label={`Unlink ${name}`}
-        disabled={unlink.isPending}
-        focusableWhenDisabled
-        onClick={() => {
-          void handleUnlink();
-        }}
+    <DropdownMenu
+      onOpenChangeComplete={(open) => {
+        if (!open) {
+          chosen.current?.();
+          chosen.current = undefined;
+        }
+      }}
+    >
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size={null} />}
+        className="character-link-options"
+        aria-label={`Link options for ${name}`}
+        title="Link options"
+        disabled={pending}
       >
-        {unlink.isPending ? "Unlinking…" : "Unlink"}
-      </Button>
-      {unlink.error && (
-        <p role="alert">{characterErrorMessage(unlink.error)}</p>
-      )}
-    </>
+        <EllipsisIcon aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          onClick={() => {
+            chosen.current = onEditLink;
+          }}
+        >
+          Edit link
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => {
+            chosen.current = onUnlink;
+          }}
+        >
+          Unlink
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -127,18 +178,14 @@ function SelectedAsset({
   linked: { link, asset },
   onEditLink,
   onOpenAsset,
-  onUnlinked,
 }: {
   linked: CharacterLinked;
   onEditLink: () => void;
   onOpenAsset: (entry: RevisionEntry) => void;
-  onUnlinked: () => void;
 }) {
   const { subject } = useCharacter().model;
   const name = asset?.name ?? shortId("A", link.assetId);
-  const unlink = (
-    <Unlink assetId={link.assetId} name={name} onUnlinked={onUnlinked} />
-  );
+  const unlink = useUnlink(link.assetId);
   if (asset === undefined) {
     return (
       <aside className="character-aside" aria-label="Selected Asset">
@@ -148,11 +195,25 @@ function SelectedAsset({
             This Asset’s record can’t be read right now. The link is kept, and
             the Asset comes back once its files are readable.
           </p>
-          <div className="character-link-actions">{unlink}</div>
+          <div>
+            <Button
+              size="compact"
+              variant="quiet"
+              aria-label={`Unlink ${name}`}
+              disabled={unlink.pending}
+              focusableWhenDisabled
+              onClick={unlink.handleUnlink}
+            >
+              {unlink.pending ? "Unlinking…" : "Unlink"}
+            </Button>
+          </div>
+          {unlink.error}
         </div>
       </aside>
     );
   }
+  const side = heldSide(link);
+  const inHand = side !== undefined && /\bhand\b/iu.test(link.note ?? "");
   return (
     <aside className="character-aside" aria-label="Selected Asset">
       <div>
@@ -166,6 +227,8 @@ function SelectedAsset({
               <CharacterPicture
                 entry={asset.entry}
                 box={{ width: 124, height: 132 }}
+                maxScale={4.4}
+                fit="drawn"
               />
             </span>
             <figcaption>On its own</figcaption>
@@ -174,23 +237,31 @@ function SelectedAsset({
             <span className="character-well">
               <CharacterPicture
                 entry={subject.entry}
-                box={{ width: 140, height: 140 }}
+                box={
+                  side
+                    ? { width: 132, height: 150 }
+                    : { width: 140, height: 140 }
+                }
+                fit={side ?? "drawn"}
               />
             </span>
-            <figcaption title={subject.name}>On {subject.name}</figcaption>
+            <figcaption title={subject.name}>
+              {inHand ? "In hand" : `On ${subject.name}`}
+            </figcaption>
           </figure>
         </div>
-        <p className="character-approved">
+        <div className="character-approved">
           <CheckIcon aria-hidden="true" />
-          Approved
-        </p>
-        <Facts link={link} asset={asset} />
-        <div className="character-link-actions">
-          <Button size="compact" variant="quiet" onClick={onEditLink}>
-            Edit link
-          </Button>
-          {unlink}
+          <span>Approved</span>
+          <LinkOptions
+            name={name}
+            pending={unlink.pending}
+            onEditLink={onEditLink}
+            onUnlink={unlink.handleUnlink}
+          />
         </div>
+        {unlink.error}
+        <Facts link={link} asset={asset} />
       </div>
       <footer>
         <Button
@@ -234,8 +305,9 @@ function Tile({
         {asset ? (
           <CharacterPicture
             entry={asset.entry}
-            box={{ width: 224, height: 224 }}
+            box={{ width: 224, height: 204 }}
             maxScale={7}
+            fit="drawn"
           />
         ) : (
           <span className="character-picture-missing">Can’t be read</span>
@@ -250,17 +322,33 @@ function Tile({
 }
 
 /** Moves the focus to the picked tile, or to Link an Asset without one. */
+function focusTile() {
+  const target =
+    document.querySelector<HTMLElement>(
+      '.character-tile[aria-pressed="true"]'
+    ) ??
+    document.querySelector<HTMLElement>(".character-inspection header button");
+  target?.focus();
+}
+
+/** The same, once the inspection is on screen. */
 export function focusPicked() {
-  requestAnimationFrame(() => {
-    const target =
-      document.querySelector<HTMLElement>(
-        '.character-tile[aria-pressed="true"]'
-      ) ??
-      document.querySelector<HTMLElement>(
-        ".character-inspection header button"
-      );
-    target?.focus();
-  });
+  requestAnimationFrame(focusTile);
+}
+
+/** An unlinked Asset takes its tile and buttons with it. When one of them had
+ * the focus, the next picked tile gets it. */
+function useFocusAfterUnlink(pickedId: string | undefined) {
+  const previous = useRef(pickedId);
+  useEffect(() => {
+    if (
+      previous.current !== pickedId &&
+      document.activeElement === document.body
+    ) {
+      focusTile();
+    }
+    previous.current = pickedId;
+  }, [pickedId]);
 }
 
 /** Linked Assets next to the character, with the picked one up close. */
@@ -288,6 +376,7 @@ export function LinkedInspection({
   const { subject } = model;
   const picked =
     links.find(({ link }) => link.assetId === pickedId) ?? links.at(0);
+  useFocusAfterUnlink(picked?.link.assetId);
   return (
     <>
       <div className="character-inspection">
@@ -315,9 +404,14 @@ export function LinkedInspection({
             <span className="character-well">
               <CharacterPicture
                 entry={subject.entry}
-                box={{ width: 288, height: 440 }}
+                box={{ width: 262, height: 440 }}
+                maxScale={4.6}
+                fit="drawn"
                 alt={subject.name}
               />
+              <span className="character-hero-label" aria-hidden="true">
+                <span>{subject.name}</span>
+              </span>
             </span>
             <figcaption>
               <b title={subject.name}>{subject.name}</b>
@@ -367,7 +461,6 @@ export function LinkedInspection({
             onLink?.({ edit: picked.link });
           }}
           onOpenAsset={onOpenAsset}
-          onUnlinked={focusPicked}
         />
       )}
     </>

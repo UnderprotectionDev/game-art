@@ -147,6 +147,10 @@ fn links_survive_reopen_without_changing_asset_identity() {
     assert_eq!(upserted.links[0].kind, CharacterLinkKind::Portrait);
     assert_eq!(upserted.links[1], pose(other.asset_id));
     assert_eq!(
+        upserted.animation_source_asset_ids,
+        [character.asset_id, other.asset_id]
+    );
+    assert_eq!(
         project.link(character.asset_id, portrait).unwrap(),
         upserted
     );

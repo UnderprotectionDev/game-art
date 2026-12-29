@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { approvedLabel } from "../../animations/ui/approved-clip";
 import { useCharacter } from "./character-env";
 import type { CharacterAnimation } from "./character-model";
-import { CharacterPicture } from "./character-picture";
+import { ClipPicture } from "./character-picture";
 
 export interface ClipOpeners {
   openClip: (target: ClipTarget) => void;
@@ -14,7 +14,7 @@ export interface ClipOpeners {
 }
 
 function AnimationRow({
-  animation: { clip, name, reference },
+  animation: { clip, name },
   shown,
   onShow,
   openClip,
@@ -38,7 +38,7 @@ function AnimationRow({
         onClick={onShow}
       >
         <span className="character-well">
-          <CharacterPicture entry={reference} box={{ width: 48, height: 48 }} />
+          <ClipPicture clip={clip} size={48} />
         </span>
         <span>
           <b title={name}>{name}</b>

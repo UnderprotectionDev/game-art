@@ -146,12 +146,7 @@ export function characterModel({
     link,
     asset: findAsset(records, link.assetId),
   }));
-  const drawnFrom = new Set([
-    assetId,
-    ...links
-      .filter(({ link }) => link.kind === "view" || link.kind === "pose")
-      .map(({ link }) => link.assetId),
-  ]);
+  const drawnFrom = new Set(saved?.animationSourceAssetIds ?? [assetId]);
   const references = new Map(
     records
       .filter(isRevisionEntry)
@@ -177,7 +172,11 @@ export function characterModel({
         clip,
         name: clipDisplayName(clip.name),
         reference: references.get(clip.origin.referenceRevisionId),
-      })),
+      }))
+      // The card opens on a movement, not on standing still.
+      .toSorted(
+        (a, b) => Number(a.name === "Idle") - Number(b.name === "Idle")
+      ),
     // Until the list is read, nothing tells an approved clip from a new one.
     waiting:
       clips === undefined
@@ -193,8 +192,24 @@ export function characterModel({
   };
 }
 
-export function linksOf(model: CharacterModel, kind: CharacterLinkKind) {
-  return model.links.filter(({ link }) => link.kind === kind);
+export function linksOf(model: CharacterModel, ...kinds: CharacterLinkKind[]) {
+  return kinds.flatMap((kind) =>
+    model.links.filter(({ link }) => link.kind === kind)
+  );
+}
+
+/** "Walk, east" for a clip drawn from the view that is noted as "East". */
+export function clipLabel(
+  model: CharacterModel,
+  { name, reference }: CharacterAnimation
+) {
+  const drawnFrom = reference?.approvedRevision.assetId;
+  const note = linksOf(model, "view").find(
+    ({ link }) => link.assetId === drawnFrom
+  )?.link.note;
+  return note === undefined
+    ? name
+    : `${name}, ${note.charAt(0).toLocaleLowerCase("en")}${note.slice(1)}`;
 }
 
 /** Approved images that can join this character. */
@@ -283,14 +298,18 @@ export function sectionCount(
   if (id === "animations") {
     return animations;
   }
-  const links =
-    kind === undefined ? model.links.length : linksOf(model, kind).length;
   if (kind !== undefined) {
     // The character's own picture is its first view.
     const own = kind === "view" ? 1 : 0;
-    return model.card === "read" ? own + links : undefined;
+    return model.card === "read"
+      ? own + linksOf(model, kind).length
+      : undefined;
   }
+  // Views have their own count. A new character has just its picture.
   return model.card === "read" && animations !== undefined
-    ? 1 + links + animations
+    ? Math.max(
+        1,
+        linksOf(model, "pose", "portrait", "equipment").length + animations
+      )
     : undefined;
 }

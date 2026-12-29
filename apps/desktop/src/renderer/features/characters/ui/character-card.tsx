@@ -19,7 +19,12 @@ import {
   useCharacter,
 } from "./character-env";
 import type { CharacterQueries } from "./character-env";
-import { characterModel, characterSections, linksOf } from "./character-model";
+import {
+  characterModel,
+  characterSections,
+  clipLabel,
+  linksOf,
+} from "./character-model";
 import type {
   CharacterAnimation,
   CharacterAsset,
@@ -47,10 +52,6 @@ interface CharacterCardActions {
   /** Opens a linked Asset's own page. */
   onOpenAsset: (entry: RevisionEntry) => void;
   onBack: () => void;
-  /** Replaces what the Views section shows. */
-  renderViews?: (model: CharacterModel) => ReactNode;
-  /** Goes on top of the overview's right column. */
-  overviewLead?: ReactNode;
 }
 
 function ReadFailed({
@@ -131,7 +132,7 @@ function Stage({ shown }: { shown: ReturnType<typeof shownOn> }) {
     <CharacterStage
       clips={orpc.clips}
       projectId={projectId}
-      label={shown.animation.name}
+      label={clipLabel(model, shown.animation)}
       subject={{ kind: "clip", asset: shown.animation.clip }}
     />
   ) : (
@@ -157,8 +158,6 @@ function CharacterSurface({
   onReview,
   onOpenAsset,
   onBack,
-  renderViews,
-  overviewLead,
 }: CharacterCardActions & {
   /** Another part of the card takes the place of the shown one. */
   onTurn: () => void;
@@ -177,6 +176,26 @@ function CharacterSurface({
   const current = characterSections.find(({ id }) => id === section);
   const kind = current?.kind;
   const link = model.card === "read" ? setRequest : undefined;
+  // Views are looked at on the stage and in their own section.
+  const inspected = linksOf(model, "portrait", "pose", "equipment");
+  const showingInspection =
+    section === "overview" && inspecting && inspected.length > 0;
+  const wasInspecting = useRef(false);
+  useEffect(() => {
+    if (
+      wasInspecting.current &&
+      !showingInspection &&
+      section === "overview" &&
+      document.activeElement === document.body
+    ) {
+      document
+        .querySelector<HTMLElement>(
+          '.character-card:not([hidden]) .character-nav[aria-current="page"]'
+        )
+        ?.focus();
+    }
+    wasInspecting.current = showingInspection;
+  }, [section, showingInspection]);
   const handleNewAnimation = () => {
     onNewAnimation(subject.entry.approvedRevision.revisionId);
   };
@@ -188,9 +207,7 @@ function CharacterSurface({
   };
   let content: ReactNode;
   let staged: CharacterAnimation | undefined;
-  if (section === "views" && renderViews) {
-    content = renderViews(model);
-  } else if (kind !== undefined) {
+  if (kind !== undefined) {
     content = (
       <LinkedInspection
         key={section}
@@ -221,11 +238,11 @@ function CharacterSurface({
         />
       </>
     );
-  } else if (inspecting && model.links.length > 0) {
+  } else if (showingInspection) {
     content = (
       <LinkedInspection
         title={`Linked to ${subject.name}`}
-        links={model.links}
+        links={inspected}
         onLink={link}
         {...inspection}
       />
@@ -237,12 +254,15 @@ function CharacterSurface({
         <Stage shown={shown} />
         <CharacterOverview
           shownId={shown.animation?.clip.assetId ?? shown.asset?.assetId}
-          lead={overviewLead}
           notices={notices}
           onShow={setShownId}
           onInspect={(assetId) => {
             setPickedId(assetId);
-            setInspecting(true);
+            if (inspected.some((item) => item.link.assetId === assetId)) {
+              setInspecting(true);
+            } else {
+              setSection("views");
+            }
             onTurn();
             focusPicked();
           }}

@@ -38,10 +38,7 @@ fn valid_id(id: Uuid) -> bool {
 fn read_record(directory: &Path, asset_id: Uuid) -> io::Result<CharacterCard> {
     let path = directory.join(format!("{asset_id}.json"));
     let Some(record) = library_notes::read_note::<CardRecord>(&path, MAX_BYTES)? else {
-        return Ok(CharacterCard {
-            asset_id,
-            links: vec![],
-        });
+        return Ok(CharacterCard::from_links(asset_id, vec![]));
     };
     let mut seen = HashSet::new();
     if record.schema_version != SCHEMA_VERSION
@@ -59,10 +56,7 @@ fn read_record(directory: &Path, asset_id: Uuid) -> io::Result<CharacterCard> {
     {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    Ok(CharacterCard {
-        asset_id,
-        links: record.links,
-    })
+    Ok(CharacterCard::from_links(asset_id, record.links))
 }
 
 fn directory_unavailable(project: &Project, error: &io::Error) {
@@ -124,10 +118,7 @@ pub(crate) fn read(project: &Project, asset_id: Uuid) -> Result<CharacterCard, C
             card_unavailable(project, asset_id, &error);
             CharacterError::CardUnreadable
         }),
-        None => Ok(CharacterCard {
-            asset_id,
-            links: vec![],
-        }),
+        None => Ok(CharacterCard::from_links(asset_id, vec![])),
     }
 }
 

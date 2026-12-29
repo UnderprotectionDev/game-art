@@ -234,6 +234,17 @@ interface Setup {
   setAside?: ReadonlySet<string>;
 }
 
+const cardWithLinks = (assetId: string, links: CharacterLink[]) => ({
+  assetId,
+  links,
+  animationSourceAssetIds: [
+    assetId,
+    ...links
+      .filter(({ kind }) => kind === "view" || kind === "pose")
+      .map((link) => link.assetId),
+  ],
+});
+
 function fakeCore({
   links = [],
   records = images,
@@ -246,11 +257,11 @@ function fakeCore({
     cards:
       links.length === 0 || damaged
         ? []
-        : [{ assetId: assetOf(knight), links }],
+        : [cardWithLinks(assetOf(knight), links)],
     damaged: damaged ? [assetOf(knight)] : [],
   };
   const save = (assetId: string, next: CharacterLink[]) => {
-    const card = { assetId, links: next };
+    const card = cardWithLinks(assetId, next);
     cards = { ...cards, cards: [card] };
     return card;
   };
@@ -380,13 +391,13 @@ describe("Character Card overview", () => {
 
   it("counts every linked Asset under its section", async () => {
     setup({ links: allLinks, clips: [walk, stab, slimeHop] });
-    await expect(nav("Overview 7")).resolves.toBeTruthy();
+    await expect(nav("Overview 5")).resolves.toBeTruthy();
     expect(
       within(screen.getByRole("navigation", { name: "Character sections" }))
         .getAllByRole("button")
         .map((item) => item.textContent)
     ).toStrictEqual([
-      "Overview 7",
+      "Overview 5",
       "Views 2",
       "Animations 2",
       "Portraits 1",
@@ -480,7 +491,7 @@ describe("Character Card overview", () => {
       records,
       setAside: new Set([stab.origin.resultId]),
     });
-    await expect(nav("Overview 2")).resolves.toBeTruthy();
+    await expect(nav("Overview 1")).resolves.toBeTruthy();
     expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull();
   });
 
@@ -543,7 +554,7 @@ describe("Character Card overview", () => {
     act(() => {
       first.focus();
     });
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowLeft}");
     expect(document.activeElement).toBe(button("Inspect Portrait, A-A003/R1"));
     await user.tab();
     expect(document.activeElement).toBe(button("Link an Asset"));
@@ -555,18 +566,18 @@ describe("Character Card overview", () => {
     // jsdom does not lay out: two tiles in the first row, one below.
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
       function offsetTop(this: HTMLElement) {
-        return this.title === "Thrust" ? 100 : 0;
+        return this.title === "Sword" ? 100 : 0;
       }
     );
     const { user } = setup({ links: allLinks });
-    const first = await findButton("Inspect Sword, A-A002/R1");
+    const first = await findButton("Inspect Thrust, A-A004/R1");
     act(() => {
       first.focus();
     });
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(button("Inspect Thrust, A-A004/R1"));
+    expect(document.activeElement).toBe(button("Inspect Sword, A-A002/R1"));
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(button("Inspect Thrust, A-A004/R1"));
+    expect(document.activeElement).toBe(button("Inspect Sword, A-A002/R1"));
     await user.keyboard("{ArrowUp}");
     expect(document.activeElement).toBe(first);
     vi.restoreAllMocks();
@@ -604,10 +615,10 @@ describe("Linked Assets up close", () => {
     await expect(side.findByText("Ember 16")).resolves.toBeTruthy();
     for (const fact of [
       "A-A002/R1",
-      "On Knight",
+      "In hand",
       "28 × 11",
       "Right hand",
-      "Imported PNG · palette",
+      "Imported PNG",
     ]) {
       side.getByText(fact);
     }
@@ -669,7 +680,8 @@ describe("Linked Assets up close", () => {
   it("unlinks an Asset", async () => {
     const { user } = setup({ links: [swordLink, portraitLink] });
     await user.click(await findButton("Inspect Sword, A-A002/R1"));
-    await user.click(button("Unlink Sword"));
+    await user.click(button("Link options for Sword"));
+    await user.click(await screen.findByRole("menuitem", { name: "Unlink" }));
     await expect(nav("Equipment 0")).resolves.toBeTruthy();
     expect(
       within(selected()).getByRole("heading", { name: "Portrait" })
@@ -678,6 +690,23 @@ describe("Linked Assets up close", () => {
       expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
     });
     expect(document.activeElement?.textContent).toMatch(/^Portrait/u);
+  });
+
+  it("returns focus to Overview after unlinking its last Asset", async () => {
+    const { user } = setup({ links: [swordLink] });
+    const inspect = await findButton("Inspect Sword, A-A002/R1");
+    inspect.focus();
+    await user.keyboard("{Enter}");
+    const options = await findButton("Link options for Sword");
+    options.focus();
+    await user.keyboard("{Enter}");
+    const unlink = await screen.findByRole("menuitem", { name: "Unlink" });
+    unlink.focus();
+    await user.keyboard("{Enter}");
+    const overview = await nav("Overview 1");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(overview);
+    });
   });
 
   it("keeps a link whose Asset can't be read and can remove it", async () => {
@@ -737,7 +766,10 @@ describe("Link dialog", () => {
       .mockRejectedValue(new ORPCError("WRITE_FAILED"));
     const { user } = setup({ links: [swordLink], characters: { link } });
     await user.click(await nav("Equipment 1"));
-    await user.click(button("Edit link"));
+    await user.click(button("Link options for Sword"));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Edit link" })
+    );
     const note = await screen.findByRole<HTMLInputElement>("textbox", {
       name: "Held in (optional)",
     });
@@ -770,7 +802,7 @@ describe("Character Card problems", () => {
       .fn<Client["characters"]["list"]>()
       .mockRejectedValueOnce(new Error("unreadable"))
       .mockResolvedValue({
-        cards: [{ assetId: assetOf(knight), links: [swordLink] }],
+        cards: [cardWithLinks(assetOf(knight), [swordLink])],
         damaged: [],
       });
     const { user } = setup({ characters: { list } });

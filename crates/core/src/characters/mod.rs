@@ -54,6 +54,23 @@ pub(crate) fn normalize_note(note: &str) -> Result<&str, CharacterError> {
 pub struct CharacterCard {
     pub asset_id: Uuid,
     pub links: Vec<CharacterLink>,
+    pub animation_source_asset_ids: Vec<Uuid>,
+}
+
+impl CharacterCard {
+    pub(crate) fn from_links(asset_id: Uuid, links: Vec<CharacterLink>) -> Self {
+        let animation_source_asset_ids = std::iter::once(asset_id)
+            .chain(links.iter().filter_map(|link| {
+                matches!(link.kind, CharacterLinkKind::View | CharacterLinkKind::Pose)
+                    .then_some(link.asset_id)
+            }))
+            .collect();
+        Self {
+            asset_id,
+            links,
+            animation_source_asset_ids,
+        }
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,7 +232,7 @@ impl OpenCharacters {
             } else {
                 self.gallery.ensure_open()?;
             }
-            Ok(card)
+            Ok(CharacterCard::from_links(asset_id, card.links))
         });
         result.inspect_err(|error| {
             tracing::warn!(project_id = %self.gallery.project().id, %asset_id, ?error, "Character Card edit failed");

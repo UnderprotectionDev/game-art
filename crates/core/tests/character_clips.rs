@@ -587,7 +587,8 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     assert_eq!(both.approved.as_ref().unwrap().revision.number, 1);
     assert!(matches!(
         both.pending,
-        Some(PendingClip::InReview { result_id, .. }) if result_id == second.result_id
+        Some(PendingClip::InReview { result_id, replaces: None, .. })
+            if result_id == second.result_id
     ));
     set.reject(second, wrong_camera()).unwrap();
     let both = set.at(Facing::Nw);
@@ -595,7 +596,20 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     assert!(matches!(both.pending, Some(PendingClip::Rejected { .. })));
 
     let third = set.draw(set.walk(Facing::Nw), moved);
+    let Some(PendingClip::InReview {
+        replaces: Some(replaced),
+        ..
+    }) = set.at(Facing::Nw).pending
+    else {
+        panic!("the new clip must name the rejected one");
+    };
+    assert_eq!(replaced.result_id, second.result_id);
+    assert_eq!(replaced.rejection, Some(wrong_camera()));
     let unreviewed = set.open(third.target());
+    assert_eq!(
+        unreviewed.direction.as_ref().unwrap().view,
+        view(Facing::Nw)
+    );
     assert_eq!(
         set.editor_approve(&unreviewed, named()),
         Err(ClipError::DirectionReviewRequired)

@@ -78,6 +78,7 @@ export type {
   ClipAction,
   ClipAsset,
   ClipChange,
+  ClipDirection,
   ClipDocument,
   ClipError,
   ClipFrame,

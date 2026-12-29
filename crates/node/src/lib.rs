@@ -1396,6 +1396,77 @@ pub fn list_palettes(input: String) -> Result<AsyncTask<ListPalettes>> {
     Ok(AsyncTask::new(ListPalettes(input)))
 }
 
+use gameartcraft_core::references::{
+    self, DeleteReferenceSetInput, ReferenceSet, ReferenceSetError, ReferenceSetList,
+    SaveReferenceSetInput,
+};
+
+pub struct SaveReferenceSet(SaveReferenceSetInput, ActionId);
+impl Task for SaveReferenceSet {
+    type Output = std::result::Result<ReferenceSet, ReferenceSetError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let sets = with_projects(|projects| references::prepare_reference_sets(projects))?;
+        Ok(sets.save_set(self.0.clone(), self.1))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Reference Set result encoding failed"))
+    }
+}
+#[napi]
+pub fn save_reference_set(
+    input: String,
+    action_id: Option<String>,
+) -> Result<AsyncTask<SaveReferenceSet>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Reference Set input"))?;
+    Ok(AsyncTask::new(SaveReferenceSet(
+        input,
+        parse_action_id(action_id)?,
+    )))
+}
+
+pub struct ListReferenceSets(ProjectAssetsInput);
+impl Task for ListReferenceSets {
+    type Output = std::result::Result<ReferenceSetList, ReferenceSetError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let sets = with_projects(|projects| references::prepare_reference_sets(projects))?;
+        Ok(sets.list_sets(self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Reference Sets result encoding failed"))
+    }
+}
+#[napi]
+pub fn list_reference_sets(input: String) -> Result<AsyncTask<ListReferenceSets>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Reference Set list input"))?;
+    Ok(AsyncTask::new(ListReferenceSets(input)))
+}
+
+pub struct DeleteReferenceSet(DeleteReferenceSetInput);
+impl Task for DeleteReferenceSet {
+    type Output = std::result::Result<(), ReferenceSetError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let sets = with_projects(|projects| references::prepare_reference_sets(projects))?;
+        Ok(sets.delete_set(self.0))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Reference Set delete result encoding failed"))
+    }
+}
+#[napi]
+pub fn delete_reference_set(input: String) -> Result<AsyncTask<DeleteReferenceSet>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Reference Set delete input"))?;
+    Ok(AsyncTask::new(DeleteReferenceSet(input)))
+}
+
 use gameartcraft_core::styles::{
     GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
 };

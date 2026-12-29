@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { acceptsShortcuts } from "../../../../shortcuts";
 import { PlayerBar } from "../stage/player-bar";
+import { rejectedIn } from "../views/view-tiles";
 import {
   cameraWords,
   facingRing,
@@ -314,9 +315,17 @@ function firstFacing(
   { tiles }: DirectedAction,
   facings: readonly Facing[]
 ): Facing {
-  const having = (state: ClipTile["state"]) =>
-    facings.find((facing) => tiles.get(facing)?.state === state);
-  return having("rejected") ?? having("inReview") ?? "s";
+  const having = (fits: (tile: ClipTile) => boolean) =>
+    facings.find((facing) => {
+      const tile = tiles.get(facing);
+      return tile !== undefined && fits(tile);
+    });
+  return (
+    having(({ state }) => state === "rejected") ??
+    having(({ state }) => state === "inReview") ??
+    having((tile) => rejectedIn(tile) !== undefined) ??
+    "s"
+  );
 }
 
 function ReadyClips({

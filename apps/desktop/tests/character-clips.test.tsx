@@ -180,6 +180,44 @@ describe("character animations by direction", () => {
     });
   });
 
+  it("asks for a rejected redraw again with its reason", async () => {
+    const redrawn = {
+      ...approvedClip("nw"),
+      pending: rejectedClip("nw").pending,
+    };
+    const { user, onMakeClips } = open({
+      actions: [walkOf([approvedClip("n"), redrawn])],
+    });
+    const redo = await findButton("Redo north-west in Generate");
+    button("North-west, approved");
+    const rail = within(details());
+    rail.getByText("The redraw was rejected. The approved clip stays in use.");
+    rail.getByText("Wrong direction");
+    rail.getByText("He is seen from the side.");
+    await user.click(redo);
+    expect(onMakeClips).toHaveBeenCalledExactlyOnceWith({
+      characterAssetId,
+      action: "Walk",
+      facings: ["nw"],
+      note: "Wrong direction. He is seen from the side.",
+    });
+  });
+
+  it("keeps the reason when the clip that was asked with it fails", async () => {
+    const { user, onMakeClips } = open({
+      actions: [walkOf([rejectedClip("nw")])],
+      jobs: [clipJob("nw", slots.failed(1))],
+    });
+    await user.click(await findButton("North-west, not made"));
+    await user.click(button("Retry north-west in Generate"));
+    expect(onMakeClips).toHaveBeenCalledExactlyOnceWith({
+      characterAssetId,
+      action: "Walk",
+      facings: ["nw"],
+      note: "Wrong direction. He is seen from the side.",
+    });
+  });
+
   it("matches the colours of a direction, and comes back to it", async () => {
     const { user, calls, onReview, onBack } = open({
       actions: [walkOf([approvedClip("n"), approvedClip("e")])],

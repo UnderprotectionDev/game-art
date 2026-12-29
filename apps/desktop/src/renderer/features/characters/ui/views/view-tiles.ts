@@ -8,11 +8,24 @@ import type {
 import { straightFacings } from "./view-words";
 import type { DirectionCount } from "./view-words";
 
+/** Why a picture was rejected. A new request offers it as its note. */
+export type Rejected = Pick<
+  Extract<CharacterView, { state: "rejected" }>,
+  "plan" | "rejection"
+>;
+
 /** A facing without a saved picture: nothing yet, or a job on its way. */
 export type JobTile =
   | { state: "missing"; facing: Facing }
   | { state: "making"; facing: Facing; jobId: string }
-  | { state: "failed"; facing: Facing; jobId: string; slotId: string };
+  | {
+      state: "failed";
+      facing: Facing;
+      jobId: string;
+      slotId: string;
+      /** The picture that this job should have replaced. */
+      rejected?: Rejected;
+    };
 
 /** What the grid shows for one facing: the saved view, or a job on its way. */
 export type ViewTile = JobTile | CharacterView;
@@ -21,7 +34,22 @@ export type ViewTile = JobTile | CharacterView;
 export type DecisionTile =
   | JobTile
   | Exclude<CharacterView, { state: "approved" }>
-  | { state: "approved"; facing: Facing };
+  | {
+      state: "approved";
+      facing: Facing;
+      /** A redraw that was rejected since. */
+      rejected?: Rejected;
+    };
+
+/** What the last answer to a request was, until a newer one is approved. */
+export function rejectedIn(tile: DecisionTile): Rejected | undefined {
+  if (tile.state === "rejected") {
+    return tile;
+  }
+  return tile.state === "approved" || tile.state === "failed"
+    ? tile.rejected
+    : undefined;
+}
 
 export type ViewJobs = readonly Pick<
   GenerationJob,
@@ -33,7 +61,10 @@ const lastCandidate = (job: ViewJobs[number]) =>
 
 /** A facing that is not approved, with its own jobs, newest first. */
 export function undecidedTile<
-  Saved extends { state: "inReview" | "rejected"; jobId: string },
+  Saved extends { jobId: string } & (
+    | { state: "inReview" }
+    | ({ state: "rejected" } & Rejected)
+  ),
 >(
   saved: Saved | undefined,
   jobs: ViewJobs,
@@ -45,7 +76,13 @@ export function undecidedTile<
     const [slot] = job.slots;
     return slot === undefined
       ? (saved ?? { state: "missing", facing })
-      : { state: "failed", facing, jobId: job.id, slotId: slot.id };
+      : {
+          state: "failed",
+          facing,
+          jobId: job.id,
+          slotId: slot.id,
+          ...(saved?.state === "rejected" && { rejected: saved }),
+        };
   };
   const active = jobs.find(({ canCancel }) => canCancel);
   if (active !== undefined && active.id !== waiting?.jobId) {

@@ -7,7 +7,7 @@ import type {
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { undecidedTile } from "../views/view-tiles";
-import type { JobTile, ViewJobs } from "../views/view-tiles";
+import type { DecisionTile, JobTile, ViewJobs } from "../views/view-tiles";
 import { nearestFacing } from "../views/views-rejected";
 
 type ApprovedClip = NonNullable<DirectionClip["approved"]>;
@@ -16,7 +16,7 @@ type PendingClip = NonNullable<DirectionClip["pending"]> & { facing: Facing };
 /** What the matrix shows for one facing. A redraw of an approved direction
  * still has the approved clip. */
 export type ClipTile =
-  | { state: "approved"; facing: Facing; approved: ApprovedClip }
+  | (Extract<DecisionTile, { state: "approved" }> & { approved: ApprovedClip })
   | ((JobTile | PendingClip) & { approved?: ApprovedClip });
 export type ClipTiles = ReadonlyMap<Facing, ClipTile>;
 
@@ -43,7 +43,12 @@ export function clipTile(
   }
   return tile.state === "making" || tile.state === "inReview"
     ? { ...tile, approved }
-    : { state: "approved", facing, approved };
+    : {
+        state: "approved",
+        facing,
+        approved,
+        ...(saved?.state === "rejected" && { rejected: saved }),
+      };
 }
 
 /** The clip a tile plays. */

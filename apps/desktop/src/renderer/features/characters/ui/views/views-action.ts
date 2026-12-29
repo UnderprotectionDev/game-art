@@ -1,6 +1,7 @@
 import type { Facing } from "@gameartcraft/contracts";
 
 import type { ViewLaunch } from "./view-launch";
+import { rejectedIn } from "./view-tiles";
 import type { DecisionTile } from "./view-tiles";
 import {
   diagonalFacings,
@@ -40,11 +41,27 @@ export type ViewsAction = { label?: string; caption: string } & (
 
 export const lower = (facing: Facing) => facingWords[facing].name.toLowerCase();
 
+/** A new request of one direction, with the reason its last picture was
+ * rejected for. */
+export function againLaunch(
+  tile: DecisionTile
+): Pick<ViewLaunch, "facings" | "note"> {
+  const { rejection, plan } = rejectedIn(tile) ?? {};
+  return {
+    facings: [tile.facing],
+    ...(rejection &&
+      plan && {
+        note: [`${rejectionWords(rejection, plan)}.`, rejection.note]
+          .join(" ")
+          .trim(),
+      }),
+  };
+}
+
 function redo(
   tile: Extract<DecisionTile, { state: "rejected" }>,
   approved: number
 ): ViewsAction {
-  const { facing, rejection, plan } = tile;
   let caption = "Nothing is sent yet.";
   if (approved === 1) {
     caption += " The other one stays.";
@@ -53,16 +70,9 @@ function redo(
   }
   return {
     kind: "make",
-    label: `Redo ${lower(facing)} in Generate`,
+    label: `Redo ${lower(tile.facing)} in Generate`,
     caption,
-    launch: {
-      facings: [facing],
-      ...(rejection && {
-        note: [`${rejectionWords(rejection, plan)}.`, rejection.note]
-          .join(" ")
-          .trim(),
-      }),
-    },
+    launch: againLaunch(tile),
   };
 }
 
@@ -141,7 +151,7 @@ export function viewsAction(
       kind: "make",
       label: `Retry ${lower(selected)} in Generate`,
       caption: stays,
-      launch: { facings: [selected] },
+      launch: againLaunch(tile),
     };
   }
   const missing = (facings: readonly Facing[]) =>

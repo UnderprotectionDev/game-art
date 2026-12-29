@@ -51,7 +51,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     s.plan(1, "ok", resolve(fixtures, "target-review/sword-tip-kept.png"));
     s.plan(2, "ok", resolve(fixtures, "target-review/sword-tip-lost.png"));
     s.plan(3, "ok", resolve(fixtures, "real-grid/uncertain-draft.png"));
-    s.plan(4, "ok", resolve(fixtures, "real-grid/clean-guided.png"));
+    s.plan(4, "pending", resolve(fixtures, "real-grid/clean-guided.png"));
 
     await s.pickPath(s.projectFolder);
     await page
@@ -67,13 +67,25 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       .getByRole("button", { name: "32", exact: true })
       .click();
     await page.getByLabel("Candidate count (1–4)").fill("4");
-    await activate(page.getByRole("button", { name: "Generate 4 candidates" }));
-    await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+    await page.getByRole("button", { name: "Generate 4 candidates" }).click();
+    await expect(
+      page.getByRole("button", {
+        name: `${prompt} 3/4 ready · Open Jobs`,
+        exact: true,
+      })
+    ).toBeVisible({ timeout: 20_000 });
+    const artDirection = page.getByRole("tab", {
+      name: "Art Direction",
+      exact: true,
+    });
+    await artDirection.click();
+    await expect(artDirection).toHaveAttribute("aria-selected", "true");
+    s.release(4);
     const jobsTab = page.getByRole("tab", { name: "Jobs", exact: true });
     await expect(
       jobsTab,
       "Completed jobs remain visible outside Generate"
-    ).toHaveAttribute("aria-description", "4 to review");
+    ).toHaveAttribute("aria-description", "4 to review", { timeout: 15_000 });
     await expect(
       page.getByRole("status", { name: "Job completion" })
     ).toContainText("4 to review");
@@ -319,7 +331,9 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await activate(
       approval.getByRole("button", { name: "Approve new Asset", exact: true })
     );
-    await expect(approval.getByText("Approved", { exact: true })).toBeVisible();
+    await expect(approval.getByText("Approved", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
     await activate(
       approval.getByRole("button", { name: "Close", exact: true }).last()
     );

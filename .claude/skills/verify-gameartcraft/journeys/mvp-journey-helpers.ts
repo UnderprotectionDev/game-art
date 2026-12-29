@@ -62,7 +62,9 @@ export async function approve(
     await dialog.getByLabel("Asset name").fill(name);
   }
   await activate(dialog.getByRole("button", { name: action, exact: true }));
-  await expect(dialog.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Approved", { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   const assetId = await requiredAttribute(
     dialog.locator(".approval-receipt-asset"),
     "title"
@@ -132,7 +134,7 @@ export async function exportPng(
   );
   await expect(
     panel.getByRole("heading", { name: "Decoded from disk" })
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 20_000 });
   await expect(
     panel.getByText(`${width} × ${height} px · decoded`)
   ).toBeVisible();

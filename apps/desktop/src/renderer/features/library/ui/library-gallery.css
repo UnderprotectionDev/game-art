@@ -2207,6 +2207,15 @@
   border-left: 1px solid var(--color-workbench-border);
 }
 
+@media (max-width: 850px) {
+  .library-detail-heading:has(.library-detail-header-actions > *) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    padding-block: 8px;
+  }
+}
+
 .library-detail-header-actions button {
   height: 36px;
   padding-inline: 14px;

@@ -263,6 +263,7 @@ fn check_turn_timeout(emit_image: bool) {
                 candidate_count: 1,
                 settings: Some(Default::default()),
                 reference_revision_id: None,
+                references: None,
                 edit_revision_id: None,
                 tileset: None,
                 motion: None,

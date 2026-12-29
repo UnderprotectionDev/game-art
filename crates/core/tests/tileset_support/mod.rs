@@ -255,6 +255,7 @@ impl Studio {
                 transparent_background: matches!(content, TilesetContent::Platform { .. }),
             }),
             reference_revision_id: None,
+            references: None,
             motion: None,
             tileset: Some(TilesetIntent {
                 name: "Frozen cave".into(),

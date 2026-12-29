@@ -12,6 +12,7 @@ use crate::{
     animations::{self, Motion},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
+    references::JobReferences,
     storage::{
         job_journal::{JobJournal, ProjectScope, project_scope},
         project_files,
@@ -48,6 +49,9 @@ pub struct StartJob {
     pub settings: Option<GenerationSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_revision_id: Option<Uuid>,
+    /// Pictures with a purpose each. Replaces `reference_revision_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<JobReferences>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

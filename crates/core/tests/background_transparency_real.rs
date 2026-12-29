@@ -295,6 +295,7 @@ fn real_background_pairs() {
             }.into(),
             candidate_count: 1, settings: Some(Default::default()),
             reference_revision_id: Some(approved.revision_id),
+            references: None,
             edit_revision_id: None,
             tileset: None,
             motion: None,

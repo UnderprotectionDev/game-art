@@ -25,6 +25,7 @@ import { libraryNotesContract } from "./library/notes";
 import { libraryRecordContract } from "./library/record";
 import { assetTagsContract } from "./library/tags";
 import { projectsContract } from "./projects/project";
+import { referencesContract } from "./references/reference-set";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 import { tilesetsContract } from "./tilesets/tileset";
@@ -242,6 +243,44 @@ export type {
 } from "./assets/import-png";
 
 export {
+  REFERENCE_LIMIT,
+  jobReferencesSchema,
+  referencePurposeSchema,
+} from "./references/picked";
+export type {
+  JobReferences,
+  PickedReference,
+  ReferencePurpose,
+} from "./references/picked";
+export {
+  REFERENCE_SET_NAME_MAX_LENGTH,
+  answerReferenceCheckInputSchema,
+  deleteReferenceSetInputSchema,
+  deleteReferenceSetResultSchema,
+  listReferenceChecksInputSchema,
+  listReferenceSetsResultSchema,
+  referenceChecksResultSchema,
+  referenceErrorSchema,
+  referenceErrors,
+  saveReferenceSetInputSchema,
+  saveReferenceSetResultSchema,
+} from "./references/reference-set";
+export type {
+  AnswerReferenceCheckInput,
+  DeleteReferenceSetInput,
+  DeleteReferenceSetResult,
+  ListReferenceChecksInput,
+  ListReferenceSetsResult,
+  ReferenceCheck,
+  ReferenceChecksResult,
+  ReferenceSet,
+  ReferenceSetItem,
+  ReferenceSetList,
+  SaveReferenceSetInput,
+  SaveReferenceSetResult,
+} from "./references/reference-set";
+
+export {
   listPalettesInputSchema,
   savePaletteInputSchema,
   savePaletteResultSchema,
@@ -445,6 +484,7 @@ export const contract = {
   },
   jobs: jobsContract,
   clips: clipsContract,
+  references: referencesContract,
   tilesets: tilesetsContract,
   codex: {
     enabled: oc.output(z.boolean()),

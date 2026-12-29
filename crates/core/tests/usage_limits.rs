@@ -53,6 +53,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         candidate_count: count,
         settings: Some(Default::default()),
         reference_revision_id: None,
+        references: None,
         edit_revision_id: None,
         tileset: None,
         motion: None,

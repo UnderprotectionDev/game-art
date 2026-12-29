@@ -120,6 +120,7 @@ fn capture_animation_strategy() {
                         ..Default::default()
                     }),
                     reference_revision_id: Some(revision.revision_id),
+                    references: None,
                     edit_revision_id: None,
                     motion: None,
                     style_profile_id: None,

@@ -46,6 +46,7 @@ use crate::{
     },
     library::record::{PendingPreparation, RecordHdDelivery},
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
+    references::{PictureIdentity, ResolvedPicture},
     styles::Palette,
     tilesets::TilesetRecipe,
 };
@@ -3579,6 +3580,35 @@ pub(crate) fn resolve_reference(
     revision_id: Uuid,
 ) -> Result<ResolvedReference, ProjectError> {
     resolve_reference_with_dimensions(project, revision_id).map(|(reference, _, _)| reference)
+}
+
+/// Resolve any saved result of the Project as a picture. Validate the record
+/// and the exact bytes independently on every call.
+pub(crate) fn resolve_picture(
+    project: &Project,
+    result_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<ResolvedPicture, ProjectError> {
+    let folder = &project.folder;
+    let records = RecordLookup::disk(folder);
+    let record = records.index(Some(cancellation))?.get(result_id)?;
+    validate_record_with_media(&records, &record, cancellation, RecordMedia::Required)?;
+    let bytes = read_bounded(&project_file(folder, &record.image_path)?, MAX_PNG_BYTES)
+        .map_err(record_error)?;
+    if png_hash(&bytes) != record.sha256 {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(ResolvedPicture {
+        identity: PictureIdentity {
+            result_id: record.result_id,
+            source_id: record.source_id,
+            sha256: record.sha256.clone(),
+            revision: approved_revision(&record),
+        },
+        width: record.width,
+        height: record.height,
+        bytes,
+    })
 }
 
 pub(crate) fn resolve_grid_guide(

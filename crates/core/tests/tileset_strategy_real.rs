@@ -101,6 +101,7 @@ fn capture_tileset_strategy() {
                 &projects,
                 StartJob {
                     tileset: None,
+                    references: None,
                     project_id: project.id,
                     request_id: Uuid::new_v4(),
                     prompt: prompt.into(),

@@ -141,6 +141,7 @@ fn generated_hd_cleanup_exports_source_size_2k_contain_and_4k_cover() {
                 transparent_background: true,
             }),
             reference_revision_id: None,
+            references: None,
             edit_revision_id: None,
             tileset: None,
             motion: None,

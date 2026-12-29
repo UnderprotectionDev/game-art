@@ -99,7 +99,7 @@ pub(crate) use records::{
     publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
     publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
     read_provider_artifact, read_scale_candidate, read_verified_candidate_png, recover,
-    recover_candidate, reference_preview, resolve_grid_guide, resolve_reference,
+    recover_candidate, reference_preview, resolve_grid_guide, resolve_picture, resolve_reference,
     scale_result_preview, validate_effective_input, validate_png_stream,
     verified_candidate_decoder,
 };

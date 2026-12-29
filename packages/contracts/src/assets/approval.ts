@@ -65,6 +65,7 @@ export const approvalErrorSchema = z.enum([
   "NAME_REQUIRED",
   "TAGS_INVALID",
   "TILESET_CHECK_REQUIRED",
+  "REFERENCE_CHECK_REQUIRED",
 ]);
 
 export const approvalErrors = {
@@ -96,6 +97,10 @@ export const approvalErrors = {
   TILESET_CHECK_REQUIRED: {
     message:
       "This picture can't replace a tileset, because its tiles can't be checked any more. Make changes in the Tilesets tab.",
+  },
+  REFERENCE_CHECK_REQUIRED: {
+    message:
+      "Compare this Candidate with its Reference images in Jobs first. Both answers must be Yes.",
   },
 };
 

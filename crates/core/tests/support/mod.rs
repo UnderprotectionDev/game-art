@@ -175,6 +175,7 @@ impl Studio {
                 ..GenerationSettings::default()
             }),
             reference_revision_id: Some(reference.revision_id),
+            references: None,
             motion: Some(motion),
             edit_revision_id: None,
             style_profile_id: None,

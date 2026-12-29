@@ -24,7 +24,7 @@ import {
 import thrust from "../images/references/knight-thrust.png?inline";
 import knight from "../images/references/knight.png?inline";
 import ranger from "../images/references/ranger.png?inline";
-import stag from "../images/references/stag.png?inline";
+import stag from "../images/references/spirit.png?inline";
 import { mockCore, pending } from "../mock-core";
 import type { Handlers } from "../mock-core";
 import { click, find, tick } from "../play";

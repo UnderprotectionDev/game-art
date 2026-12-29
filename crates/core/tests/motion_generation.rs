@@ -242,6 +242,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     for (motion, prompt) in [(Motion::Walk, "Walk"), (Motion::Custom, "Raise the shield")] {
         let input = StartJob {
             tileset: None,
+            view: None,
             project_id: project.id,
             request_id: Uuid::new_v4(),
             prompt: prompt.into(),

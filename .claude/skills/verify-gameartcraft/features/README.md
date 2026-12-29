@@ -31,5 +31,6 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 27 Tilesets | [27-tileset-terrain.md](27-tileset-terrain.md) | `journeys/tilesets.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 28 Terrain transitions | [28-terrain-transitions.md](28-terrain-transitions.md) | `journeys/terrain.verify.ts`, `audits/tilesets-parity/parity.ts` |
 | 29 Godot 4 TileSet delivery | [29-godot-tileset.md](29-godot-tileset.md) | `journeys/godot-tileset.verify.ts` |
+| 32 Direction views | [32-direction-views.md](32-direction-views.md) | `journeys/direction-views.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

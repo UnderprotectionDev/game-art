@@ -8,6 +8,7 @@ import {
   slotCandidate,
   slotName,
   slotNames,
+  targetLabel,
 } from "../job-view-model";
 import type { Slot, Tone } from "../job-view-model";
 import type { RailEntry } from "./jobs-rail";
@@ -36,10 +37,13 @@ function JobsEmpty({ openComposer }: { openComposer?: () => void }) {
   );
 }
 
-/** The answer's own size says nothing about the tiles cut from it. */
-function tilesetSize({
-  request: { tileset, settings },
-}: GenerationJob): string | undefined {
+/** The answer's own size says nothing about the tiles or the view made from
+ * it. */
+function preparedSize(job: GenerationJob): string | undefined {
+  const { tileset, settings, view } = job.request;
+  if (view !== undefined) {
+    return `${targetLabel(job)} px`;
+  }
   if (tileset === undefined) {
     return undefined;
   }
@@ -94,7 +98,7 @@ function ReadyCard({
           </span>
           <span className="jobs-ready-meta">
             <b>
-              {tilesetSize(job) ??
+              {preparedSize(job) ??
                 `${candidate.width} × ${candidate.height} px`}
             </b>
           </span>

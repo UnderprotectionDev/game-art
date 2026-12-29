@@ -3214,5 +3214,103 @@ pub fn approve_tileset(
     Ok(AsyncTask::new(ApproveTileset(input, action_id)))
 }
 
+use gameartcraft_core::characters::{
+    self, ApproveViewInput, CharacterViews, CharacterViewsInput, RejectViewInput, ViewError,
+    ViewPreview, ViewPreviewInput, ViewRejection,
+};
+
+pub struct ListCharacterViews(CharacterViewsInput);
+impl Task for ListCharacterViews {
+    type Output = std::result::Result<CharacterViews, ViewError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .and_then(|project| project.views(self.0.asset_id)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character views encoding failed"))
+    }
+}
+#[napi]
+pub fn list_character_views(input: String) -> Result<AsyncTask<ListCharacterViews>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid character views input"))?;
+    Ok(AsyncTask::new(ListCharacterViews(input)))
+}
+
+pub struct PreviewView(ViewPreviewInput);
+impl Task for PreviewView {
+    type Output = std::result::Result<ViewPreview, ViewError>;
+    type JsValue = NativeInspectedPng;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .and_then(|project| project.preview(self.0.result_id)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|preview| &preview.metadata))
+            .map_err(|_| Error::from_reason("View preview encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|preview| display_png(preview.png)),
+        })
+    }
+}
+#[napi]
+pub fn preview_view(input: String) -> Result<AsyncTask<PreviewView>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid view preview input"))?;
+    Ok(AsyncTask::new(PreviewView(input)))
+}
+
+pub struct ApproveView(ApproveViewInput, ActionId);
+impl Task for ApproveView {
+    type Output = std::result::Result<gameartcraft_core::assets::Approval, ViewError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .and_then(|project| project.approve(self.0.clone(), self.1, jobs().ok())),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("View approval encoding failed"))
+    }
+}
+#[napi]
+pub fn approve_view(input: String, action_id: Option<String>) -> Result<AsyncTask<ApproveView>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid view approval input"))?;
+    let action_id = parse_action_id(action_id)?;
+    Ok(AsyncTask::new(ApproveView(input, action_id)))
+}
+
+pub struct RejectView(RejectViewInput);
+impl Task for RejectView {
+    type Output = std::result::Result<ViewRejection, ViewError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .and_then(|project| project.reject(self.0.clone())),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("View rejection encoding failed"))
+    }
+}
+#[napi]
+pub fn reject_view(input: String) -> Result<AsyncTask<RejectView>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid view rejection input"))?;
+    Ok(AsyncTask::new(RejectView(input)))
+}
+
 #[cfg(test)]
 mod project_lock_tests;

@@ -575,6 +575,18 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await withFreeSpace(await core.buildTerrain(input), projectFolder),
       terrainSource: async (input) => await core.terrainSource(input),
+    },
+    {
+      views: async (input) => await core.characterViews(input),
+      viewPreview: async (input) => await core.viewPreview(input),
+      approveView: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveView(input),
+      rejectView: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.rejectView(input),
     }
   )
 );

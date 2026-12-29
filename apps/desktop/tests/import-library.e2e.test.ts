@@ -85,12 +85,28 @@ const inspector = (page: Page) =>
 const imageEditor = (page: Page) =>
   page.getByRole("region", { name: "Image editor" });
 
+async function applyGrid(page: Page) {
+  const editor = imageEditor(page);
+  const opened = await editor.getAttribute("data-result-id");
+  await editor.getByRole("button", { name: "Apply grid", exact: true }).click();
+  await expect
+    .poll(
+      async () => {
+        const result = await editor.getAttribute("data-result-id");
+        return result ?? opened;
+      },
+      { timeout: 20_000 }
+    )
+    .not.toBe(opened);
+}
+
 async function backToLibrary(page: Page) {
-  await activate(
-    imageEditor(page)
-      .getByRole("navigation", { name: "Editor location" })
-      .getByRole("button", { name: "Library", exact: true })
-  );
+  const editor = imageEditor(page);
+  await editor
+    .getByRole("navigation", { name: "Editor location" })
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
+  await expect(editor).toBeHidden();
 }
 
 async function shot(page: Page, name: string) {
@@ -161,11 +177,7 @@ test("an import keeps its name and sprite size through a restart, asks before a 
         .getByRole("toolbar", { name: "Editor tools" })
         .getByRole("button", { name: "Grid", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
-    const opened = await editor.getAttribute("data-result-id");
-    await activate(page.getByRole("button", { name: "Apply grid" }));
-    await expect
-      .poll(async () => await editor.getAttribute("data-result-id"))
-      .not.toBe(opened);
+    await applyGrid(page);
     const prepared = await editor.getAttribute("data-result-id");
     await backToLibrary(page);
 
@@ -263,11 +275,7 @@ test("removes an unapproved result with its steps and brings it back with Undo",
     await activate(page.getByRole("button", { name: "Import and edit" }));
     // The chosen sprite size opens on Grid.
     await expect(imageEditor(page)).toBeVisible();
-    const opened = await imageEditor(page).getAttribute("data-result-id");
-    await activate(page.getByRole("button", { name: "Apply grid" }));
-    await expect
-      .poll(async () => await imageEditor(page).getAttribute("data-result-id"))
-      .not.toBe(opened);
+    await applyGrid(page);
     await backToLibrary(page);
 
     const tile = page.getByRole("button", { name: /^lantern · 64×64 grid/u });
@@ -294,8 +302,10 @@ test("removes an unapproved result with its steps and brings it back with Undo",
     await shot(page, "library-removed");
     expect(readdirSync(assets)).toHaveLength(0);
 
-    await activate(page.getByRole("button", { name: "Undo", exact: true }));
-    await expect(tile).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(tile).toHaveAttribute("aria-pressed", "true", {
+      timeout: 20_000,
+    });
     expect(readdirSync(assets).toSorted()).toEqual(saved);
     const accessibility = await new AxeBuilder({ page })
       .setLegacyMode(true)

@@ -3,6 +3,7 @@ pub use action_id::ActionId;
 
 pub mod animations;
 pub mod assets;
+pub mod characters;
 pub mod diagnostics;
 pub mod editing;
 pub mod exports;

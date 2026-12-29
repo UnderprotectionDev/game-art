@@ -150,11 +150,11 @@ impl ProjectJobs<'_> {
         if !job.can_retry_settings() {
             return Err(JobError::RetryNotEligible);
         }
-        job.check_edit_source(project)
-            .map_err(|error| match error {
-                JobError::InvalidRequest => JobError::RetryNotEligible,
-                error => error,
-            })?;
+        let retry_error = |error| match error {
+            JobError::InvalidRequest => JobError::RetryNotEligible,
+            error => error,
+        };
+        job.check_edit_source(project).map_err(retry_error)?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             let parent = self.validate_replacement_target(target)?;
             if job.reference.as_ref() != Some(&parent.reference)
@@ -166,6 +166,12 @@ impl ProjectJobs<'_> {
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        let _approval = self.lock_view_approval(&job.request)?;
+        if let Some(view) = &job.request.view {
+            self.check_view_queue(view, job.request.request_id)
+                .map_err(retry_error)?;
+            characters::check_retry(project, view, &job).map_err(retry_error)?;
+        }
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.ensure_latest_replacement(target, job.id)?;

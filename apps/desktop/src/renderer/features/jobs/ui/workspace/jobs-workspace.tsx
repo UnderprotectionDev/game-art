@@ -15,6 +15,8 @@ import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
+import { ViewReview } from "../../../characters/ui/views/view-review";
+import { isViewJob } from "../../../characters/ui/views/view-review-model";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import { isTilesetJob } from "../../../tilesets/ui/tileset-entries";
 import {
@@ -398,13 +400,35 @@ function JobSurface({
 }) {
   const { ctx, job, slot } = detail;
   const { state } = store;
+  const candidate = slotCandidate(slot);
+  // The generic review can't approve a direction view.
+  if (isViewJob(job) && candidate !== undefined) {
+    return (
+      <ViewReview
+        ctx={ctx}
+        job={job}
+        slot={slot}
+        candidate={candidate}
+        listing={listing ?? []}
+        back={detail.back}
+        openJob={(jobId) => {
+          navigate(() => ({
+            jobId,
+            slotId: null,
+            attemptId: undefined,
+            mode: "review",
+          }));
+        }}
+      />
+    );
+  }
   if (state.mode !== "review") {
     return <JobDetail {...detail} viewStore={viewStore} />;
   }
   if (isDrawingClip(job, slot)) {
     return <PendingClipSurface {...detail} />;
   }
-  if (slotCandidate(slot) === undefined && !isOpenRedraw(job, slot)) {
+  if (candidate === undefined && !isOpenRedraw(job, slot)) {
     return <JobDetail {...detail} viewStore={viewStore} />;
   }
   const target = pixelTarget(job);

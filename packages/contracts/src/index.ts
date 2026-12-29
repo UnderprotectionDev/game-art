@@ -6,6 +6,7 @@ import { clipsContract } from "./animations/clip-editor";
 import { approvalContract } from "./assets/approval";
 import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
+import { viewsContract } from "./characters/views";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
 import { hdResizeContract } from "./editing/hd-resize";
@@ -129,6 +130,50 @@ export type {
   TilesetStepResult,
   TilesetStorageFull,
 } from "./tilesets/tileset";
+
+export {
+  cameraAngleSchema,
+  facingSchema,
+  VIEW_SIZE_MAX,
+  VIEW_SIZE_MIN,
+  viewIntentSchema,
+} from "./characters/view-intent";
+export type {
+  CameraAngle,
+  CarriedItem,
+  Facing,
+  ViewIntent,
+  ViewPlan,
+} from "./characters/view-intent";
+export {
+  approveViewInputSchema,
+  characterViewsInputSchema,
+  characterViewsResultSchema,
+  rejectViewInputSchema,
+  VIEW_NOTE_MAX_LENGTH,
+  viewApprovalResultSchema,
+  viewErrors,
+  viewErrorSchema,
+  viewPreviewInputSchema,
+  viewPreviewMetadataResultSchema,
+  viewPreviewResultSchema,
+  viewRejectionResultSchema,
+} from "./characters/views";
+export type {
+  ApproveViewInput,
+  CharacterView,
+  CharacterViews,
+  CharacterViewsInput,
+  CharacterViewsResult,
+  RejectViewInput,
+  ViewApprovalResult,
+  ViewChecks,
+  ViewPreview,
+  ViewPreviewInput,
+  ViewPreviewResult,
+  ViewRejection,
+  ViewRejectionResult,
+} from "./characters/views";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -446,6 +491,7 @@ export const contract = {
   jobs: jobsContract,
   clips: clipsContract,
   tilesets: tilesetsContract,
+  characters: viewsContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc

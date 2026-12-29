@@ -6,6 +6,7 @@ import { clipsContract } from "./animations/clip-editor";
 import { approvalContract } from "./assets/approval";
 import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
+import { charactersContract } from "./characters/character";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
 import { hdResizeContract } from "./editing/hd-resize";
@@ -129,6 +130,26 @@ export type {
   TilesetStepResult,
   TilesetStorageFull,
 } from "./tilesets/tileset";
+
+export {
+  CHARACTER_NOTE_MAX_LENGTH,
+  MAX_CHARACTER_LINKS,
+  characterCardResultSchema,
+  characterCardsResultSchema,
+  characterErrors,
+  linkCharacterAssetInputSchema,
+  unlinkCharacterAssetInputSchema,
+} from "./characters/character";
+export type {
+  CharacterCard,
+  CharacterCardResult,
+  CharacterCards,
+  CharacterCardsResult,
+  CharacterLink,
+  CharacterLinkKind,
+  LinkCharacterAssetInput,
+  UnlinkCharacterAssetInput,
+} from "./characters/character";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -445,6 +466,7 @@ export const contract = {
   },
   jobs: jobsContract,
   clips: clipsContract,
+  characters: charactersContract,
   tilesets: tilesetsContract,
   codex: {
     enabled: oc.output(z.boolean()),

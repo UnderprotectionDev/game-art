@@ -414,6 +414,81 @@ describe("Character Card overview", () => {
     });
   });
 
+  it("exports the only clip while an image is on the stage", async () => {
+    const { user, openGodot } = setup({ clips: [walk] });
+    await user.click(await findButton("Show Knight, A-A001/R1"));
+    await user.click(button("Export to Godot"));
+    expect(openGodot).toHaveBeenCalledWith({
+      kind: "asset",
+      assetId: walk.assetId,
+    });
+  });
+
+  it("shows the clips before it exports one of several nobody chose", async () => {
+    const { user, openGodot } = setup({
+      links: [swordLink, poseLink],
+      clips: [walk, stab],
+    });
+    const animations = await nav("Animations 2");
+    await user.click(button("Show Knight, A-A001/R1"));
+    await user.click(button("Export to Godot"));
+    expect(openGodot).not.toHaveBeenCalled();
+    expect(animations.getAttribute("aria-current")).toBe("page");
+    expect(within(stage()).getByText("Walk")).toBeTruthy();
+    await user.click(button("Export to Godot"));
+    expect(openGodot).toHaveBeenCalledWith({
+      kind: "asset",
+      assetId: walk.assetId,
+    });
+  });
+
+  it("exports no clip from the inspection, which has no stage", async () => {
+    const { user, openGodot } = setup({
+      links: [swordLink, poseLink],
+      clips: [walk, stab],
+    });
+    await user.click(await findButton(/^Show Stab, A-/u));
+    await user.click(button("Inspect Sword, A-A002/R1"));
+    await user.click(button("Export to Godot"));
+    expect(openGodot).not.toHaveBeenCalled();
+    expect(within(stage()).getByText("Stab")).toBeTruthy();
+  });
+
+  it("gives the linked Assets one Tab stop", async () => {
+    const { user } = setup({ links: allLinks });
+    const first = await findButton("Inspect Sword, A-A002/R1");
+    act(() => {
+      first.focus();
+    });
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(button("Inspect Portrait, A-A003/R1"));
+    await user.tab();
+    expect(document.activeElement).toBe(button("Link an Asset"));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(button("Inspect Portrait, A-A003/R1"));
+  });
+
+  it("moves between the rows of a wrapped grid", async () => {
+    // jsdom does not lay out: two tiles in the first row, one below.
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(
+      function offsetTop(this: HTMLElement) {
+        return this.title === "Thrust" ? 100 : 0;
+      }
+    );
+    const { user } = setup({ links: allLinks });
+    const first = await findButton("Inspect Sword, A-A002/R1");
+    act(() => {
+      first.focus();
+    });
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(button("Inspect Thrust, A-A004/R1"));
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(button("Inspect Thrust, A-A004/R1"));
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(first);
+    vi.restoreAllMocks();
+  });
+
   it("lists the approved clips with their editors", async () => {
     const { user, openClip, openSheet } = setup({ clips: [walk] });
     await user.click(await nav("Animations 1"));
@@ -455,6 +530,26 @@ describe("Linked Assets up close", () => {
     }
     await user.click(side.getByRole("button", { name: "Open Sword" }));
     expect(onOpenAsset).toHaveBeenCalledWith(sword);
+  });
+
+  it("keeps the keyboard on the picked tile", async () => {
+    const { user } = setup({ links: allLinks });
+    const inspect = await findButton("Inspect Portrait, A-A003/R1");
+    act(() => {
+      inspect.focus();
+    });
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button(/^Portrait A-/u));
+    });
+  });
+
+  it("keeps the keyboard on the rail between sections", async () => {
+    const { user } = setup({ links: allLinks });
+    const equipment = await nav("Equipment 1");
+    await user.click(equipment);
+    expect(button(/^Sword A-/u)).toBeTruthy();
+    expect(document.activeElement).toBe(equipment);
   });
 
   it("starts at the top of what opens", async () => {

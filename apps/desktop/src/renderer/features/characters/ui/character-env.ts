@@ -81,29 +81,20 @@ export function useCharacterLinks() {
   };
 }
 
-/** Arrow keys move the focus between the buttons of a wrapped grid. */
-export function moveInGrid(event: KeyboardEvent<HTMLElement>) {
+/** Up and Down for a toolbar that wraps its buttons into rows. */
+export function moveByRow(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+    return;
+  }
+  event.preventDefault();
   const buttons = [
     ...event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
   ];
   const at = buttons.findIndex((button) =>
     button.contains(document.activeElement)
   );
-  const from = buttons[at];
-  if (from === undefined) {
-    return;
-  }
   const columns = buttons.filter(
     ({ offsetTop }) => offsetTop === buttons[0]?.offsetTop
   ).length;
-  const step = new Map([
-    ["ArrowLeft", -1],
-    ["ArrowRight", 1],
-    ["ArrowUp", -columns],
-    ["ArrowDown", columns],
-  ]).get(event.key);
-  if (step !== undefined) {
-    event.preventDefault();
-    buttons[at + step]?.focus();
-  }
+  buttons[at + (event.key === "ArrowUp" ? -columns : columns)]?.focus();
 }

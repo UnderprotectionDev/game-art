@@ -1,10 +1,11 @@
 import { Button } from "@gameartcraft/ui/components/button";
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { PlusIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
-import { moveInGrid, useCharacter } from "./character-env";
+import { moveByRow, useCharacter } from "./character-env";
 import type { CharacterLinked } from "./character-model";
 import { linksOf } from "./character-model";
 import { CharacterPicture } from "./character-picture";
@@ -64,22 +65,21 @@ function Cell({
   label,
   entry,
   shown,
-  onClick,
-}: {
+  ...button
+}: ComponentProps<typeof Button> & {
   label: string;
   entry?: RevisionEntry;
   shown: boolean;
-  onClick: () => void;
 }) {
   return (
     <Button
+      {...button}
       className="character-cell"
       variant="ghost"
       size={null}
       aria-label={label}
       title={label}
       aria-pressed={shown}
-      onClick={onClick}
     >
       <CharacterPicture entry={entry} box={{ width: 48, height: 48 }} />
     </Button>
@@ -104,30 +104,33 @@ function MovesAndViews({
         <h3>Views</h3>
         <small>{views.length + 1}</small>
       </header>
-      <div
-        role="toolbar"
-        tabIndex={-1}
-        aria-label="Views"
-        onKeyDown={moveInGrid}
-      >
-        <Cell
-          label={`Show ${subject.name}, ${subject.label}`}
-          entry={subject.entry}
-          shown={shownId === subject.assetId}
+      <Toolbar aria-label="Views" onKeyDown={moveByRow}>
+        <ToolbarButton
+          render={
+            <Cell
+              label={`Show ${subject.name}, ${subject.label}`}
+              entry={subject.entry}
+              shown={shownId === subject.assetId}
+            />
+          }
           onClick={() => {
             onShow(subject.assetId);
           }}
         />
         {views.map(({ link: { assetId }, asset }) => (
-          <Cell
+          <ToolbarButton
             key={assetId}
-            label={
-              asset
-                ? `Show ${asset.name}, ${asset.label}`
-                : `${shortId("A", assetId)} can’t be read`
+            render={
+              <Cell
+                label={
+                  asset
+                    ? `Show ${asset.name}, ${asset.label}`
+                    : `${shortId("A", assetId)} can’t be read`
+                }
+                entry={asset?.entry}
+                shown={shownId === assetId}
+              />
             }
-            entry={asset?.entry}
-            shown={shownId === assetId}
             onClick={() => {
               if (asset) {
                 onShow(assetId);
@@ -137,7 +140,7 @@ function MovesAndViews({
             }}
           />
         ))}
-      </div>
+      </Toolbar>
       {animations.map(({ clip, name, reference }) => (
         <div key={clip.assetId} className="character-move">
           <header>
@@ -170,10 +173,9 @@ function LinkedTile({
 }) {
   const name = asset?.name ?? shortId("A", link.assetId);
   return (
-    <Button
+    <ToolbarButton
       className="character-linked"
-      variant="ghost"
-      size={null}
+      render={<Button variant="ghost" size={null} />}
       aria-label={
         asset ? `Inspect ${name}, ${asset.label}` : `${name} can’t be read`
       }
@@ -196,7 +198,7 @@ function LinkedTile({
         <b>{name}</b>
         <small>{asset?.revision}</small>
       </span>
-    </Button>
+    </ToolbarButton>
   );
 }
 
@@ -353,12 +355,7 @@ export function CharacterOverview({
                   <h2>Linked Assets</h2>
                   {linked.length === 0 && <small>None yet</small>}
                 </header>
-                <div
-                  role="toolbar"
-                  tabIndex={-1}
-                  aria-label="Linked Assets"
-                  onKeyDown={moveInGrid}
-                >
+                <Toolbar aria-label="Linked Assets" onKeyDown={moveByRow}>
                   {linked.map((item) => (
                     <LinkedTile
                       key={item.link.assetId}
@@ -366,7 +363,7 @@ export function CharacterOverview({
                       onInspect={onInspect}
                     />
                   ))}
-                </div>
+                </Toolbar>
               </section>
             )}
           </>

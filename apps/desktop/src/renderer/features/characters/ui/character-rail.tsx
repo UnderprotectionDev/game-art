@@ -3,23 +3,27 @@ import { ChevronLeftIcon } from "lucide-react";
 
 import { useCharacter } from "./character-env";
 import { characterSections, sectionCount } from "./character-model";
-import type { SectionId } from "./character-model";
+import type { CharacterAnimation, SectionId } from "./character-model";
 import { CharacterPicture } from "./character-picture";
 
 export function CharacterRail({
   section,
   onSection,
+  staged,
   onExport,
   onBack,
 }: {
   section: SectionId;
   onSection: (section: SectionId) => void;
-  /** Missing while there is no approved clip to deliver. */
-  onExport?: () => void;
+  /** The clip on the stage. */
+  staged?: CharacterAnimation;
+  onExport: (assetId: string) => void;
   onBack: () => void;
 }) {
   const { model } = useCharacter();
-  const { subject } = model;
+  const { subject, animations } = model;
+  const exported =
+    staged ?? (animations.length === 1 ? animations.at(0) : undefined);
   const noClips = model.clipsRead ? "No approved clips yet." : "";
   return (
     <aside className="character-rail" aria-label="Character">
@@ -69,12 +73,19 @@ export function CharacterRail({
           className="character-button"
           variant="secondary"
           size="compact"
-          disabled={onExport === undefined}
-          onClick={onExport}
+          disabled={animations.length === 0}
+          onClick={() => {
+            if (exported) {
+              onExport(exported.clip.assetId);
+            } else {
+              // Its stage shows which of the clips goes to Godot.
+              onSection("animations");
+            }
+          }}
         >
           Export to Godot
         </Button>
-        <p>{onExport === undefined ? noClips : "Approved clips only."}</p>
+        <p>{animations.length === 0 ? noClips : "Approved clips only."}</p>
       </footer>
     </aside>
   );

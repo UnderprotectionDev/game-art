@@ -1,6 +1,7 @@
 import type { LibraryRecord } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { CheckIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -9,7 +10,7 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { originText } from "../../library/ui/library-provenance";
 import {
   characterErrorMessage,
-  moveInGrid,
+  moveByRow,
   useCharacter,
   useCharacterLinks,
 } from "./character-env";
@@ -216,10 +217,9 @@ function Tile({
   const name = asset?.name ?? shortId("A", link.assetId);
   const kind = linkKinds[link.kind].label;
   return (
-    <Button
+    <ToolbarButton
       className="character-tile"
-      variant="ghost"
-      size={null}
+      render={<Button variant="ghost" size={null} />}
       aria-pressed={picked}
       onClick={onPick}
     >
@@ -238,8 +238,22 @@ function Tile({
         <b title={name}>{name}</b> <small>{asset?.label}</small>
       </span>{" "}
       <span title={link.note}>{link.note ?? kind}</span>
-    </Button>
+    </ToolbarButton>
   );
+}
+
+/** Moves the focus to the picked tile, or to Link an Asset without one. */
+export function focusPicked() {
+  requestAnimationFrame(() => {
+    const target =
+      document.querySelector<HTMLElement>(
+        '.character-tile[aria-pressed="true"]'
+      ) ??
+      document.querySelector<HTMLElement>(
+        ".character-inspection header button"
+      );
+    target?.focus();
+  });
 }
 
 /** Linked Assets next to the character, with the picked one up close. */
@@ -304,12 +318,10 @@ export function LinkedInspection({
             </figcaption>
           </figure>
           {links.length > 0 ? (
-            <div
+            <Toolbar
               className="character-tiles"
-              role="toolbar"
-              tabIndex={-1}
               aria-label={title}
-              onKeyDown={moveInGrid}
+              onKeyDown={moveByRow}
             >
               {links.map((linked) => (
                 <Tile
@@ -329,7 +341,7 @@ export function LinkedInspection({
                   }}
                 />
               ))}
-            </div>
+            </Toolbar>
           ) : (
             model.card === "read" && (
               <div className="character-nothing">
@@ -348,15 +360,7 @@ export function LinkedInspection({
             onLink?.({ edit: picked.link });
           }}
           onOpenAsset={onOpenAsset}
-          onUnlinked={() => {
-            requestAnimationFrame(() => {
-              document
-                .querySelector<HTMLElement>(
-                  '.character-tile[aria-pressed="true"], .character-inspection header button'
-                )
-                ?.focus();
-            });
-          }}
+          onUnlinked={focusPicked}
         />
       )}
     </>

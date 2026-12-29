@@ -17,6 +17,7 @@ import {
 import type { CharacterQueries } from "./character-env";
 import { characterModel, characterSections, linksOf } from "./character-model";
 import type {
+  CharacterAnimation,
   CharacterAsset,
   CharacterModel,
   SectionId,
@@ -25,7 +26,7 @@ import { CharacterOverview } from "./character-overview";
 import { CharacterRail } from "./character-rail";
 import { LinkDialog } from "./link-dialog";
 import type { LinkRequest } from "./link-dialog";
-import { LinkedInspection } from "./linked-inspection";
+import { focusPicked, LinkedInspection } from "./linked-inspection";
 import { CharacterStage } from "./stage/character-stage";
 
 import "./character-card.css";
@@ -169,7 +170,6 @@ function CharacterSurface({
   const [request, setRequest] = useState<LinkRequest>();
   const { subject } = model;
   const shown = shownOn(model, shownId);
-  const playing = shown.animation ?? model.animations.at(0);
   const current = characterSections.find(({ id }) => id === section);
   const kind = current?.kind;
   const link = model.card === "read" ? setRequest : undefined;
@@ -183,6 +183,7 @@ function CharacterSurface({
     notices,
   };
   let content: ReactNode;
+  let staged: CharacterAnimation | undefined;
   if (section === "views" && renderViews) {
     content = renderViews(model);
   } else if (kind !== undefined) {
@@ -202,11 +203,12 @@ function CharacterSurface({
       />
     );
   } else if (section === "animations") {
+    staged = shown.animation ?? model.animations.at(0);
     content = (
       <>
-        <Stage shown={playing ? { animation: playing } : { asset: subject }} />
+        <Stage shown={staged ? { animation: staged } : { asset: subject }} />
         <CharacterAnimations
-          shownId={playing?.clip.assetId}
+          shownId={staged?.clip.assetId}
           onShow={setShownId}
           onNewAnimation={handleNewAnimation}
           openClip={openClip}
@@ -225,6 +227,7 @@ function CharacterSurface({
       />
     );
   } else {
+    staged = shown.animation;
     content = (
       <>
         <Stage shown={shown} />
@@ -237,6 +240,7 @@ function CharacterSurface({
             setPickedId(assetId);
             setInspecting(true);
             onTurn();
+            focusPicked();
           }}
           onLink={link}
           onNewAnimation={handleNewAnimation}
@@ -254,12 +258,10 @@ function CharacterSurface({
           setInspecting(false);
           onTurn();
         }}
-        onExport={
-          playing &&
-          (() => {
-            openGodot({ kind: "asset", assetId: playing.clip.assetId });
-          })
-        }
+        staged={staged}
+        onExport={(assetId) => {
+          openGodot({ kind: "asset", assetId });
+        }}
         onBack={onBack}
       />
       {content}

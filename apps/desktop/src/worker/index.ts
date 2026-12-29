@@ -575,6 +575,17 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await withFreeSpace(await core.buildTerrain(input), projectFolder),
       terrainSource: async (input) => await core.terrainSource(input),
+    },
+    {
+      list: async (input) => await core.listCharacters(input),
+      link: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.linkCharacterAsset(input),
+      unlink: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.unlinkCharacterAsset(input),
     }
   )
 );

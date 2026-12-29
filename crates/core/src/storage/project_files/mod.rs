@@ -7,6 +7,7 @@ mod leftovers;
 pub(crate) use leftovers::clean as clean_leftovers;
 
 mod asset_tags;
+pub(crate) mod characters;
 pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags};
 
 mod clip_edits;

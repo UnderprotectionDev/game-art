@@ -163,6 +163,29 @@ impl OpenGallery {
         save: impl FnOnce(&OwnedProject) -> Result<(), ProjectError>,
     ) -> Result<(), GalleryError> {
         let _refresh = library.refresh.lock().map_err(|_| failed)?;
+        self.with_approved_revisions(|owned, revisions| {
+            if !revisions.iter().any(|entry| {
+                entry
+                    .approved_revision
+                    .as_ref()
+                    .is_some_and(|revision| revision.asset_id == asset_id)
+            }) {
+                return Err(GalleryError::AssetRequired);
+            }
+            save(owned).map_err(|error| {
+                if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
+                    GalleryError::ProjectRequired
+                } else {
+                    failed
+                }
+            })
+        })
+    }
+
+    pub(crate) fn with_approved_revisions<T, E: From<GalleryError>>(
+        &self,
+        action: impl FnOnce(&OwnedProject, &[GenerationRecordEntry]) -> Result<T, E>,
+    ) -> Result<T, E> {
         let owned = &self.0;
         let _approval = owned
             .approval
@@ -178,20 +201,6 @@ impl OpenGallery {
             .validate(revisions.iter())
             .map_err(|_| GalleryError::RecordInvalid)?;
         drop(known);
-        if !revisions.iter().any(|entry| {
-            entry
-                .approved_revision
-                .as_ref()
-                .is_some_and(|revision| revision.asset_id == asset_id)
-        }) {
-            return Err(GalleryError::AssetRequired);
-        }
-        save(owned).map_err(|error| {
-            if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
-                GalleryError::ProjectRequired
-            } else {
-                failed
-            }
-        })
+        action(owned, &revisions)
     }
 }

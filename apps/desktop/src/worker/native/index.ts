@@ -2,6 +2,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
+  characterCardResultSchema,
+  characterCardsResultSchema,
   cleanupPreviewMetadataResultSchema,
   cleanupPreviewResultSchema,
   cleanupResultSchema,
@@ -96,6 +98,8 @@ import {
   quitImpactSchema,
 } from "@gameartcraft/contracts";
 import type {
+  LinkCharacterAssetInput,
+  UnlinkCharacterAssetInput,
   CleanupInput,
   SaveCleanupInput,
   ColorVariantInput,
@@ -421,6 +425,9 @@ export const loadCore = (directory: string, appData: string) => {
       "initializeLibrary",
       "catalogNeedsRebuild",
       "listGallery",
+      "listCharacters",
+      "linkCharacterAsset",
+      "unlinkCharacterAsset",
       "saveAssetTags",
       "renameAsset",
       "listSetAside",
@@ -663,6 +670,9 @@ export const loadCore = (directory: string, appData: string) => {
     listImports,
     catalogNeedsRebuild,
     listGallery,
+    listCharacters,
+    linkCharacterAsset,
+    unlinkCharacterAsset,
     saveAssetTags,
     renameAsset,
     listSetAside,
@@ -694,6 +704,21 @@ export const loadCore = (directory: string, appData: string) => {
     async listGallery(input: GalleryListInput) {
       return galleryListResultSchema.parse(
         decode(await listGallery(JSON.stringify(input)))
+      );
+    },
+    async listCharacters(input: ProjectAssetsInput) {
+      return characterCardsResultSchema.parse(
+        decode(await listCharacters(JSON.stringify(input)))
+      );
+    },
+    async linkCharacterAsset(input: LinkCharacterAssetInput) {
+      return characterCardResultSchema.parse(
+        decode(await linkCharacterAsset(JSON.stringify(input)))
+      );
+    },
+    async unlinkCharacterAsset(input: UnlinkCharacterAssetInput) {
+      return characterCardResultSchema.parse(
+        decode(await unlinkCharacterAsset(JSON.stringify(input)))
       );
     },
     async saveAssetTags(input: SaveAssetTagsInput) {

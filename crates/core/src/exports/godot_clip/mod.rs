@@ -135,14 +135,14 @@ fn cells(sheet: &ApprovedSheet, picture: &str, padding: Padding) -> Vec<Cell> {
         .map(|(column, drawn)| Cell {
             picture: Arc::clone(&picture),
             region: Rect {
-                x: (column * width).cast_signed() + drawn.x,
+                x: f64::from(column * width) + drawn.x,
                 ..drawn
             },
             margin: Rect {
-                x: drawn.x + padding.left,
-                y: drawn.y + padding.top,
-                width: width.cast_signed() - drawn.width + padding.left + padding.right,
-                height: height.cast_signed() - drawn.height + padding.top + padding.bottom,
+                x: drawn.x + f64::from(padding.left),
+                y: drawn.y + f64::from(padding.top),
+                width: f64::from(width) - drawn.width + f64::from(padding.left + padding.right),
+                height: f64::from(height) - drawn.height + f64::from(padding.top + padding.bottom),
             },
         })
         .collect()
@@ -169,10 +169,10 @@ pub(super) fn drawn_areas(sheet: &ApprovedSheet) -> Vec<Rect> {
                 (left, top, right, bottom) = (0, 0, width, height);
             }
             Rect {
-                x: left.cast_signed(),
-                y: top.cast_signed(),
-                width: (right - left).cast_signed(),
-                height: (bottom - top).cast_signed(),
+                x: left.into(),
+                y: top.into(),
+                width: (right - left).into(),
+                height: (bottom - top).into(),
             }
         })
         .collect()

@@ -100,10 +100,10 @@ impl DirectionPicture {
         let mut cells = Vec::with_capacity(frames.len());
         for (column, (shown, drawn)) in (0..).zip(frames.iter().zip(drawn_areas(sheet))) {
             let margin = Rect {
-                x: drawn.x + offset.x,
-                y: drawn.y + offset.y,
-                width: width.cast_signed() - drawn.width,
-                height: height.cast_signed() - drawn.height,
+                x: drawn.x + f64::from(offset.x),
+                y: drawn.y + f64::from(offset.y),
+                width: f64::from(width) - drawn.width,
+                height: f64::from(height) - drawn.height,
             };
             let region = *regions
                 .entry(shown.repeats.unwrap_or(shown.id))
@@ -111,7 +111,7 @@ impl DirectionPicture {
                     let left = u32::try_from(columns.len()).unwrap_or(u32::MAX);
                     columns.push(column);
                     Rect {
-                        x: left.saturating_mul(width).cast_signed() + margin.x,
+                        x: f64::from(left.saturating_mul(width)) + margin.x,
                         y: margin.y,
                         ..drawn
                     }

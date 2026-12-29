@@ -6,7 +6,7 @@ mod model;
 mod palette;
 mod picture;
 mod session;
-mod sprite_sheet;
+pub(crate) mod sprite_sheet;
 mod state;
 mod track;
 
@@ -15,5 +15,5 @@ pub use model::*;
 pub use palette::*;
 pub use session::ClipEditor;
 pub(crate) use session::{ClipSessions, WorkingEdit};
-pub(crate) use sprite_sheet::ApprovedSheet;
+pub(crate) use sprite_sheet::{ApprovedDirections, ApprovedSheet};
 pub(crate) use state::{ClipState, Replacements};

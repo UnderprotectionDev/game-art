@@ -246,6 +246,9 @@ impl Studio {
 
     /// The knight's approved still view, which its clips are drawn from.
     pub fn approve_view(&self, view: &ViewIntent) {
+        if self.approved_view(view.facing).is_some() {
+            return;
+        }
         let knight = image::load_from_memory(KNIGHT).unwrap().into_rgba8();
         let request = StartJob {
             view: Some(view.clone()),

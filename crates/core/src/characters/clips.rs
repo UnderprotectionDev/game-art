@@ -637,12 +637,12 @@ fn direction_clip(
                     result_id,
                     plan,
                     replaces: newest_first.next().and_then(|before| {
-                        set_aside
-                            .remove(&before.result_id)
+                        set.set_aside
+                            .get(&before.result_id)
                             .map(|rejection| ReplacedClip {
                                 result_id: before.result_id,
                                 plan: before.direction.view.plan.clone(),
-                                rejection,
+                                rejection: rejection.clone(),
                             })
                     }),
                 },

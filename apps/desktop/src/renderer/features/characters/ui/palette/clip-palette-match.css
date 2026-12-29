@@ -104,7 +104,7 @@
   display: grid;
   gap: 10px;
 }
-.clip-match-sources h3 {
+.clip-match-sources > header h3 {
   font-size: 15px;
   line-height: 21px;
 }
@@ -227,7 +227,7 @@
 }
 .clip-match-alike {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   padding: 14px;
@@ -235,6 +235,7 @@
   line-height: 21px;
 }
 .clip-match-alike > :first-child {
+  white-space: nowrap;
   color: var(--color-workbench-muted-text);
 }
 .clip-match-alike > :last-child {
@@ -311,6 +312,9 @@
 .clip-match-side p:is([data-invalid="true"], [role="alert"]) {
   color: var(--color-workbench-danger-soft);
 }
+.clip-match-side.character-aside > footer > p {
+  line-height: 18px;
+}
 .clip-match-save {
   height: 44px;
   font-size: 15px;
@@ -321,6 +325,10 @@
   .clip-match-main {
     grid-column: 2;
     overflow: visible;
+  }
+  .clip-match-main,
+  .clip-match-side.character-aside {
+    min-height: auto;
   }
   .clip-match-pair .character-well,
   .clip-match-waiting {

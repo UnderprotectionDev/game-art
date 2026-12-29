@@ -1,11 +1,10 @@
 import { clipMaterialNameLength } from "@gameartcraft/contracts";
-import type { ColorFamily } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
 import { ArrowRightIcon, CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 
-import { frameWords, materialName, sentence } from "./match-words";
+import { alikeWords, frameWords, materialName, sentence } from "./match-words";
 import { matchErrorMessage } from "./use-clip-match";
 import type { ClipMatchWork } from "./use-clip-match";
 
@@ -153,9 +152,6 @@ function SeedRow({
   );
 }
 
-const listed = (families: readonly ColorFamily[]) =>
-  sentence(families.join(", "));
-
 export function MatchSide({ work }: { work: ClipMatchWork }) {
   const { match, groups, save, canSave, onSave } = work;
   const compared = match !== undefined && match.references.length > 0;
@@ -177,7 +173,9 @@ export function MatchSide({ work }: { work: ClipMatchWork }) {
             )}
             {match.matching.length > 0 && (
               <div className="clip-match-alike">
-                <span>{listed(match.matching)}</span>
+                <span title={sentence(match.matching.join(", "))}>
+                  {alikeWords(match.matching)}
+                </span>
                 <span>Already match</span>
               </div>
             )}

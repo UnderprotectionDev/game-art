@@ -52,3 +52,12 @@ export function nowWords(
 
 export const frameWords = (shown: number, all: number) =>
   shown === all ? `all ${all} frames` : `${shown} of ${all} frames`;
+
+/** "Black, grey, 5 more": as much as fits on one line. */
+export function alikeWords(families: readonly ColorFamily[]) {
+  return sentence(
+    families.length <= 3
+      ? families.join(", ")
+      : `${families.slice(0, 2).join(", ")}, ${families.length - 2} more`
+  );
+}

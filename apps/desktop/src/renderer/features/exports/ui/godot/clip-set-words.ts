@@ -132,7 +132,7 @@ function nameRange(clips: readonly GodotDirectionClip[]) {
 }
 
 /** The SpriteFrames, before there is one. */
-export function newResourceText({ directions }: ClipSetContent) {
+function newResourceText({ directions }: ClipSetContent) {
   const cells = shared(directions, ({ frames }) => frames.length);
   const repeats = directions.some(
     (clip) => posesOf(clip) !== clip.frames.length

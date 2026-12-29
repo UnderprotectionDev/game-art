@@ -114,7 +114,7 @@ export interface ContentWords {
   checks: readonly { point: string; name: string; expected: string }[];
 }
 
-export interface PictureState extends Pick<NextFile, "facing"> {
+interface PictureState extends Pick<NextFile, "facing"> {
   kind: ResultKind;
   label?: string;
 }

@@ -23,7 +23,6 @@ import {
   targetLabel,
 } from "../../../jobs/ui/job-view-model";
 import type { Candidate, Slot } from "../../../jobs/ui/job-view-model";
-import { RetryAction } from "../../../jobs/ui/workspace/inspector";
 import {
   FocusHeader,
   PersistenceAlert,
@@ -141,35 +140,6 @@ function useAnswers(sha256: string | undefined, count: number) {
       change({ yes: answered, open: next === -1 ? null : next });
     },
   };
-}
-
-/** Why the picture can be judged but not approved yet. */
-function TurnNotice({
-  ctx,
-  job,
-  slot,
-}: {
-  ctx: JobsContext;
-  job: GenerationJob;
-  slot: Slot;
-}) {
-  if (latestAttempt(slot)?.terminal === null) {
-    return (
-      <output className="view-review-notice">
-        Codex is still finishing this request. You can approve the view when it
-        ends.
-      </output>
-    );
-  }
-  return (
-    <div className="view-review-notice" role="alert">
-      <p>
-        The request ended early, so this picture can&apos;t be approved. Reject
-        it or make it again.
-      </p>
-      <RetryAction ctx={ctx} job={job} slot={slot} primary={false} />
-    </div>
-  );
 }
 
 function Rejected({
@@ -313,7 +283,7 @@ function useReviewState(
         : decision.reject.data,
     completed:
       preview.data?.completed === true ||
-      latestAttempt(slot)?.terminal === "completed",
+      typeof latestAttempt(slot)?.terminal === "string",
   };
 }
 
@@ -489,7 +459,12 @@ function OpenReview({
       }
     >
       <div ref={surface} className="view-review-body" tabIndex={-1}>
-        {!completed && <TurnNotice ctx={ctx} job={job} slot={slot} />}
+        {!completed && (
+          <output className="view-review-notice">
+            Codex is still finishing this request. You can approve the view when
+            it ends.
+          </output>
+        )}
         <PreviewNotice preview={preview} onSetAside={setAside} />
         {sha256 !== undefined && (
           <QuestionList

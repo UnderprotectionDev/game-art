@@ -96,6 +96,7 @@ async function approveView(page: Page, name: string) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- the questions open one after another
     await answer(page, "y");
   }
+  await expect(action).toBeEnabled();
   await activate(action);
   await expect(
     details(page).getByText("Approved", { exact: true })
@@ -175,7 +176,7 @@ test("a knight gets four, then eight views, and only the rejected one is drawn a
 
     // Directions go out clockwise from north.
     for (const [index, facing] of ["n", "e", "s", "w"].entries()) {
-      s.plan(index + 1, "ok", picture(facing));
+      s.plan(index + 1, facing === "e" ? "cutoff" : "ok", picture(facing));
     }
     await expect(
       page.getByRole("heading", { name: "Will go to Codex" })
@@ -193,6 +194,10 @@ test("a knight gets four, then eight views, and only the rejected one is drawn a
       }
       // oxlint-disable-next-line eslint/no-await-in-loop -- one review at a time
       await approveView(page, name);
+      if (name === "East") {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one review at a time
+        await s.capture("east-approved-after-interrupt");
+      }
       // oxlint-disable-next-line eslint/no-await-in-loop -- one review at a time
       await activate(button(page, "Open all views"));
     }

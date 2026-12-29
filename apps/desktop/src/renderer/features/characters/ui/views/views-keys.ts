@@ -1,4 +1,6 @@
 import type { Facing } from "@gameartcraft/contracts";
+import type { KeyboardEvent } from "react";
+import { useRef } from "react";
 
 import { compassRows, facingRing } from "./view-words";
 
@@ -15,7 +17,7 @@ function place(facing: Facing): readonly [x: number, y: number] {
 }
 
 /** The facing an arrow key leads to; the straightest way wins. */
-export function facingAfterKey(
+function facingAfterKey(
   from: Facing,
   key: string,
   shown: readonly Facing[] = facingRing
@@ -35,4 +37,28 @@ export function facingAfterKey(
     })
     .filter(({ ahead }) => ahead > 0)
     .toSorted((a, b) => a.cost - b.cost)[0]?.facing;
+}
+
+export function useFacingFocus(
+  shown?: readonly Facing[],
+  select?: (facing: Facing) => void
+) {
+  const buttons = useRef(new Map<Facing, HTMLButtonElement>());
+  return {
+    connect: (facing: Facing, button: HTMLButtonElement | null) => {
+      if (button === null) {
+        buttons.current.delete(facing);
+      } else {
+        buttons.current.set(facing, button);
+      }
+    },
+    move: (facing: Facing, event: KeyboardEvent<HTMLButtonElement>) => {
+      const next = facingAfterKey(facing, event.key, shown);
+      if (next !== undefined) {
+        event.preventDefault();
+        select?.(next);
+        buttons.current.get(next)?.focus();
+      }
+    },
+  };
 }

@@ -10,7 +10,7 @@ pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     animations::{self, Motion},
-    characters::{self, ViewIntent},
+    characters::{self, Facing, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{
@@ -771,6 +771,9 @@ struct ActiveEntry {
     cancellation: CancellationToken,
     queued: usize,
     finish_close: bool,
+    view: Option<(Uuid, Facing)>,
+    request_id: Uuid,
+    retrying: bool,
 }
 
 impl ActiveJobs {
@@ -794,20 +797,8 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
-/// Whether a job is drawing this direction or waits to.
-fn draws_view(
-    jobs: &[GenerationJob],
-    view: &ViewIntent,
-    entries: &HashMap<Uuid, ActiveEntry>,
-    own: impl Fn(&GenerationJob) -> bool,
-) -> bool {
-    jobs.iter().any(|job| {
-        !own(job)
-            && job.request.view.as_ref().is_some_and(|other| {
-                (other.character_asset_id, other.facing) == (view.character_asset_id, view.facing)
-            })
-            && (entries.contains_key(&job.id) || job.view().can_cancel)
-    })
+fn view_direction(view: &ViewIntent) -> (Uuid, Facing) {
+    (view.character_asset_id, view.facing)
 }
 
 pub struct ProjectJobs<'a> {
@@ -954,15 +945,13 @@ impl ProjectJobs<'_> {
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
         let _approval = self.lock_view_approval(&job.request)?;
+        if let Some(view) = &job.request.view {
+            self.check_view_queue(view, job.request.request_id)?;
+            characters::check_request(project, view, &job.request)?;
+        }
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
-        }
-        if let Some(view) = &job.request.view {
-            self.check_view_queue(view, job.request.request_id, &entries)?;
-            // Read under both locks: a picture can be approved while the
-            // provider is resolved, and its direction is never paid for again.
-            characters::check_request(project, view, &job.request)?;
         }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
         if inserted {
@@ -986,18 +975,17 @@ impl ProjectJobs<'_> {
             .map_err(|_| JobError::ArtifactUnavailable)
     }
 
-    /// One direction of a character is drawn once at a time. The same request
-    /// sent again is not another one.
-    fn check_view_queue(
-        &self,
-        view: &ViewIntent,
-        request_id: Uuid,
-        entries: &HashMap<Uuid, ActiveEntry>,
-    ) -> Result<(), JobError> {
-        let jobs = self.jobs.journal.list(&self.project.project)?.jobs;
-        if draws_view(&jobs, view, entries, |job| {
-            job.request.request_id == request_id
-        }) {
+    /// Called under the approval lock before reading candidate records. A
+    /// matching active job might publish a picture while those reads run.
+    fn check_view_queue(&self, view: &ViewIntent, request_id: Uuid) -> Result<(), JobError> {
+        let project = &self.project.project;
+        if self
+            .jobs
+            .active_view(project, view, |_, entry| entry.request_id != request_id)
+            || self
+                .jobs
+                .waiting_view(project, view, |job| job.request.request_id != request_id)?
+        {
             return Err(JobError::InvalidRequest);
         }
         Ok(())
@@ -1079,6 +1067,10 @@ impl ProjectJobs<'_> {
     ) -> Result<UsageLimitStatus, JobError> {
         let project = &self.project;
         self.reconcile()?;
+        let _approval = project
+            .approval
+            .lock()
+            .map_err(|_| JobError::ArtifactUnavailable)?;
         let mut waiting = self.jobs.journal.list(&project.project)?.jobs;
         waiting.retain(|job| {
             job.slots
@@ -1213,18 +1205,54 @@ impl CandidatePreview {
 }
 
 impl Jobs {
-    /// Another job for the same direction. The caller holds the Project's
-    /// approval lock, which a new view request takes first.
+    fn active_view(
+        &self,
+        project: &Project,
+        view: &ViewIntent,
+        matches_job: impl Fn(Uuid, &ActiveEntry) -> bool,
+    ) -> bool {
+        let direction = Some(view_direction(view));
+        self.active
+            .entries
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(&id, entry)| {
+                entry.scope.0 == project.id
+                    && entry.scope.1 == project.folder
+                    && entry.view == direction
+                    && matches_job(id, entry)
+            })
+    }
+
+    fn waiting_view(
+        &self,
+        project: &Project,
+        view: &ViewIntent,
+        matches_job: impl Fn(&GenerationJob) -> bool,
+    ) -> Result<bool, JobError> {
+        let direction = Some(view_direction(view));
+        Ok(self.journal.list(project)?.jobs.iter().any(|job| {
+            matches_job(job)
+                && job.request.view.as_ref().map(view_direction) == direction
+                && job.view().can_cancel
+        }))
+    }
+
+    /// The FIFO's active entries still identify redraws if journal rows are
+    /// unreadable. The approval lock excludes new view enqueues.
     pub(crate) fn draws_view(
         &self,
         project: &OwnedProject,
         view: &ViewIntent,
         own_job_id: Uuid,
-    ) -> bool {
-        let entries = self.active.entries.lock().unwrap();
-        self.journal.list(&project.project).is_ok_and(|listing| {
-            draws_view(&listing.jobs, view, &entries, |job| job.id == own_job_id)
-        })
+    ) -> Result<bool, JobError> {
+        if self.active_view(&project.project, view, |id, entry| {
+            id != own_job_id || entry.retrying
+        }) {
+            return Ok(true);
+        }
+        self.waiting_view(&project.project, view, |job| job.id != own_job_id)
     }
 
     /// Fails only when the worker cannot start. The journal reports its own
@@ -1668,8 +1696,13 @@ impl Jobs {
             cancellation: project.cancellation.child_token(),
             queued: 0,
             finish_close: false,
+            view: job.request.view.as_ref().map(view_direction),
+            request_id: job.request.request_id,
+            retrying: false,
         });
         let cancellation = entry.cancellation.clone();
+        let was_retrying = entry.retrying;
+        entry.retrying |= retry.is_some();
         entry.queued += 1;
         if self
             .dispatch
@@ -1682,6 +1715,7 @@ impl Jobs {
             })
             .is_err()
         {
+            entry.retrying = was_retrying;
             entry.queued -= 1;
             if entry.queued == 0 {
                 entries.remove(&job_id);

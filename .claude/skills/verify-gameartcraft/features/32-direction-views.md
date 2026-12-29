@@ -25,6 +25,7 @@ Select the character in the Library and choose **Open views** under **Direction 
 | Evidence | Check |
 | --- | --- |
 | `views-four`, `views-eight-rejected`, `views-eight-approved` | Four views, then eight. North-west is rejected for the sword and drawn again alone. |
+| `east-approved-after-interrupt` | An interrupted Codex turn with a saved East PNG still allows approval. |
 | Request count and file hashes | Nine requests make eight views. The character and the seven approved views keep their bytes. |
 | Approved PNGs | Every picture is 64 × 64 with its feet on row 61. |
 | `reopened-offline`, `views-narrow` | The set opens again without Codex, also at 760 × 550. |

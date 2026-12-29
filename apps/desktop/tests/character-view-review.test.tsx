@@ -280,22 +280,27 @@ describe("reviewing a direction view", () => {
     expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
   });
 
-  it.each([
-    [null, "Codex is still finishing this request."],
-    ["interrupted", "The request ended early"],
-  ] as const)(
-    "holds the approval while the turn is %s",
-    async (terminal, text) => {
-      const { user } = open({
-        jobs: [viewJob("10b1", "nw", unfinished("c322", terminal))],
-        preview: { completed: false },
-      });
-      await screen.findByText(new RegExp(text, "u"));
-      await question("Seen from behind, turned left?");
-      await user.keyboard("yyyy");
-      expect(approveButton().disabled).toBeTruthy();
-    }
-  );
+  it("holds the approval while Codex still works on the request", async () => {
+    const { user } = open({
+      jobs: [viewJob("10b1", "nw", unfinished("c322", null))],
+      preview: { completed: false },
+    });
+    await screen.findByText(/Codex is still finishing this request/u);
+    await question("Seen from behind, turned left?");
+    await user.keyboard("yyyy");
+    expect(approveButton().disabled).toBeTruthy();
+  });
+
+  it("approves a picture whose request ended early", async () => {
+    const { calls, user } = open({
+      jobs: [viewJob("10b1", "nw", unfinished("c322", "interrupted"))],
+    });
+    calls.approveView.mockResolvedValue(approval);
+    await answerAll(user);
+    await user.click(approveButton());
+    await expect(screen.findByText(/Saved as/u)).resolves.toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull();
+  });
 
   it("shows a rejected view with its reason and brings it back", async () => {
     const aside = new Set([uuid("c322")]);

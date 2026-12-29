@@ -1,6 +1,5 @@
 import type { Facing } from "@gameartcraft/contracts";
 import { CheckIcon } from "lucide-react";
-import { useRef } from "react";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import type { ViewTile } from "./view-tiles";
@@ -8,7 +7,7 @@ import { compassRows, facingsOf, facingWords } from "./view-words";
 import type { DirectionCount } from "./view-words";
 import { countWord } from "./views-action";
 import type { ViewsPlace } from "./views-data";
-import { facingAfterKey } from "./views-keys";
+import { useFacingFocus } from "./views-keys";
 import { tilePicture, ViewPicture } from "./views-picture";
 import { stateWords, ViewStatus } from "./views-status";
 
@@ -57,8 +56,8 @@ export function ViewsGrid({
   pixels: number;
   onSelect: (facing: Facing) => void;
 }) {
-  const buttons = useRef(new Map<Facing, HTMLButtonElement>());
   const facings = facingsOf(count);
+  const focus = useFacingFocus(facings, onSelect);
   const shown = facings.flatMap((facing) => tiles.get(facing) ?? []);
   const having = (state: ViewTile["state"]) =>
     shown.filter((tile) => tile.state === state).length;
@@ -93,9 +92,7 @@ export function ViewsGrid({
             className="views-tile"
             data-state={tile.state}
             ref={(button) => {
-              if (button !== null) {
-                buttons.current.set(facing, button);
-              }
+              focus.connect(facing, button);
             }}
             aria-label={`${name}, ${stateWords[tile.state].toLowerCase()}`}
             aria-pressed={facing === selected}
@@ -104,12 +101,7 @@ export function ViewsGrid({
               onSelect(facing);
             }}
             onKeyDown={(event) => {
-              const next = facingAfterKey(facing, event.key, facings);
-              if (next !== undefined) {
-                event.preventDefault();
-                onSelect(next);
-                buttons.current.get(next)?.focus();
-              }
+              focus.move(facing, event);
             }}
           >
             {picture ? (

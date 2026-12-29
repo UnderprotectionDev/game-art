@@ -264,7 +264,12 @@ impl Character {
         }
         let now = self.palette.as_ref().unwrap_or(&self.look.colors);
         if let Some(palette) = palette {
-            return same_colors(palette, now);
+            return palette.colors.len() == now.colors.len()
+                && palette
+                    .colors
+                    .iter()
+                    .zip(&now.colors)
+                    .all(|(before, now)| before.eq_ignore_ascii_case(now));
         }
         // A character's own colors are the ones of the Revision it was sent as.
         // A Revision that can't be read is no sign of a change.
@@ -565,7 +570,7 @@ impl ProjectCharacters {
         })
     }
 
-    /// Without a readable job journal nothing can be on its way.
+    /// Projects can also be used without a job runner.
     pub fn approve(
         self,
         input: ApproveViewInput,
@@ -618,13 +623,13 @@ impl ProjectCharacters {
             action_id,
             Some(&name),
             |records, cancellation| {
+                // A redraw can finish and publish while we read the records.
+                let redrawn = jobs.map_or(Ok(false), |jobs| {
+                    jobs.draws_view(&self.project, &recipe.view, job_id)
+                });
                 self.check_approval(records, &recipe, palette.as_ref(), action_id)
                     .and_then(|new| {
-                        let redrawn = new
-                            && jobs.is_some_and(|jobs| {
-                                jobs.draws_view(&self.project, &recipe.view, job_id)
-                            });
-                        if redrawn {
+                        if new && redrawn.map_err(|_| ViewError::ArtifactUnavailable)? {
                             Err(ViewError::ViewBeingMade)
                         } else {
                             Ok(())

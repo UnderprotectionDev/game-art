@@ -1,8 +1,8 @@
 import type { Facing } from "@gameartcraft/contracts";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { compassRows, facingRing, facingWords } from "./view-words";
-import { facingAfterKey } from "./views-keys";
+import { useFacingFocus } from "./views-keys";
 
 import "./views-compass.css";
 
@@ -20,7 +20,7 @@ export function Compass({
   disabled?: readonly Facing[];
   label: string;
 }) {
-  const buttons = useRef(new Map<Facing, HTMLButtonElement>());
+  const focus = useFacingFocus();
   const [focused, setFocused] = useState<Facing | null>(null);
   const entry =
     focused ??
@@ -58,9 +58,7 @@ export function Compass({
             key={facing}
             type="button"
             ref={(button) => {
-              if (button !== null) {
-                buttons.current.set(facing, button);
-              }
+              focus.connect(facing, button);
             }}
             aria-label={facingWords[facing].name}
             aria-pressed={selected.includes(facing)}
@@ -74,11 +72,7 @@ export function Compass({
               setFocused(null);
             }}
             onKeyDown={(event) => {
-              const next = facingAfterKey(facing, event.key);
-              if (next !== undefined) {
-                event.preventDefault();
-                buttons.current.get(next)?.focus();
-              }
+              focus.move(facing, event);
             }}
             onClick={() => {
               if (!disabled.includes(facing)) {

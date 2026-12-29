@@ -598,7 +598,7 @@ fn a_failed_direction_is_retried_until_another_picture_is_approved() {
 }
 
 #[test]
-fn an_approval_needs_the_seen_picture_every_answer_and_a_finished_turn() {
+fn an_approval_needs_the_seen_picture_and_every_answer() {
     let studio = Studio::new();
     let result_id = studio.draw(Facing::S, encode(&knight()));
     let input = Views::approve_input(&studio, result_id);
@@ -678,24 +678,42 @@ fn an_approval_needs_the_seen_picture_every_answer_and_a_finished_turn() {
     // An action that already approved another view cannot name a second one.
     let north = Views::approve_input(&studio, studio.draw(Facing::N, encode(&knight())));
     assert_eq!(approve(&north, action), Err(ViewError::ActionConflict));
+}
 
-    let cut_off = studio.scripted(Some(encode(&knight())), TerminalOutcome::Failed);
+#[test]
+fn a_verified_picture_is_approved_however_its_turn_ended() {
+    let studio = Studio::new();
+    let cut_off = |terminal| Arc::new(studio.scripted(Some(encode(&knight())), terminal));
     let job = studio
         .jobs
         .start(
             &studio.projects,
             studio.view_request(Facing::W),
-            Arc::new(cut_off),
+            cut_off(TerminalOutcome::Interrupted),
         )
         .unwrap();
     let job = wait(&studio, job.id, SlotStatus::CandidateTurnIncomplete);
     let west = tileset_support::result_id(&job, 0);
-    assert!(!studio.preview(west).unwrap().metadata.completed);
-    let west = Views::approve_input(&studio, west);
-    assert_eq!(
-        approve(&west, ActionId::new()),
-        Err(ViewError::ReviewIncomplete)
+    assert!(studio.preview(west).unwrap().metadata.completed);
+
+    // The picture waits for a decision, so no second one is paid for.
+    let retry = RetrySlot {
+        project_id: studio.project_id,
+        job_id: job.id,
+        slot_id: job.slots[0].id,
+        attempt_id: job.slots[0].attempts[0].id,
+    };
+    assert!(
+        studio
+            .jobs
+            .retry(&studio.projects, retry, cut_off(TerminalOutcome::Completed))
+            .is_err()
     );
+    studio.approve_view(west);
+    assert!(matches!(
+        state(&studio.views(), Facing::W),
+        Some(CharacterView::Approved { .. })
+    ));
 }
 
 #[test]
@@ -751,7 +769,7 @@ fn a_picture_without_one_whole_character_can_only_be_rejected() {
 }
 
 #[test]
-fn a_corrected_view_stays_approved_with_its_active_revision() {
+fn a_local_correction_does_not_replace_the_reviewed_view() {
     let studio = Studio::new();
     let approval = studio.approve_view(studio.draw(Facing::S, encode(&knight())));
     let parent = RevisionReference {
@@ -760,13 +778,15 @@ fn a_corrected_view_stays_approved_with_its_active_revision() {
         source_id: approval.revision.source_id,
         sha256: approval.revision.sha256.clone(),
     };
-    let edited = studio.erase(approval.revision.result_id, 10, 10, 2);
+    let edited = studio.erase(approval.revision.result_id, 0, GROUND, 32);
     let input = studio.approve_picture(&edited, Some(parent));
     let corrected = assets::approve(&studio.projects, input).unwrap();
+    assert_ne!(corrected.revision.sha256, approval.revision.sha256);
+    assert_eq!(studio.views().ground_row, GROUND);
     assert!(matches!(
         state(&studio.views(), Facing::S),
-        Some(CharacterView::Approved { revision, revision_number: 2, .. })
-            if revision.revision_id == corrected.revision_id
+        Some(CharacterView::Approved { revision, revision_number: 1, .. })
+            if revision.revision_id == approval.revision_id
     ));
 }
 
@@ -1117,6 +1137,7 @@ fn a_restored_picture_is_not_approved_while_its_direction_is_drawn_again() {
         .jobs
         .start(&studio.projects, request, Arc::new(held))
         .unwrap();
+    wait(&studio, again.id, SlotStatus::Running);
     studio.set_aside(first, false);
     let input = Views::approve_input(&studio, first);
     let approve = || {
@@ -1125,27 +1146,52 @@ fn a_restored_picture_is_not_approved_while_its_direction_is_drawn_again() {
             .approve(input.clone(), ActionId::new(), Some(&studio.jobs))
     };
     assert_eq!(approve(), Err(ViewError::ViewBeingMade));
+    let sql = rusqlite::Connection::open(studio.root.path().join("jobs.sqlite3")).unwrap();
+    let id = again.id.to_string();
+    let snapshot: String = sql
+        .query_row(
+            "SELECT snapshot FROM jobs WHERE job_id = ?1",
+            [&id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    sql.execute(
+        "UPDATE jobs SET snapshot = 'invalid' WHERE job_id = ?1",
+        [&id],
+    )
+    .unwrap();
+    let while_damaged = approve();
+    sql.execute(
+        "UPDATE jobs SET snapshot = ?2 WHERE job_id = ?1",
+        [&id, &snapshot],
+    )
+    .unwrap();
     release.send(()).unwrap();
-    wait(&studio, again.id, SlotStatus::Failed);
+    assert_eq!(while_damaged, Err(ViewError::ViewBeingMade));
+    assert!(
+        studio
+            .jobs
+            .wait_for_project(studio.project_id, Duration::from_secs(10))
+    );
     approve().unwrap();
 }
 
 #[test]
 fn a_palette_edited_in_place_starts_another_set() {
     let studio = Studio::new();
-    let save = |editing_id, colors: [&str; 2]| {
+    let save = |editing_id, colors: &[&str]| {
         styles::save_palette(
             &studio.projects,
             SavePaletteInput {
                 editing_id,
                 project_id: studio.project_id,
                 name: "Ember".into(),
-                colors: colors.map(String::from).to_vec(),
+                colors: colors.iter().map(|color| (*color).into()).collect(),
             },
         )
         .unwrap()
     };
-    let palette = save(None, ["#000000", "#FF0000"]);
+    let palette = save(None, &["#000000", "#FF0000"]);
     let imported = studio.import(ArtType::PixelArt, &decode(KNIGHT));
     let remap = PaletteRemapInput {
         project_id: studio.project_id,
@@ -1174,8 +1220,10 @@ fn a_palette_edited_in_place_starts_another_set() {
     ));
     let views = || studio.characters().views(character.asset_id).unwrap().views;
     assert_eq!(views().len(), 1);
-    save(Some(palette.id), ["#000000", "#0000FF"]);
+    save(Some(palette.id), &["#000000"]);
     assert!(views().is_empty());
-    save(Some(palette.id), ["#000000", "#FF0000"]);
+    save(Some(palette.id), &["#000000", "#0000FF"]);
+    assert!(views().is_empty());
+    save(Some(palette.id), &["#000000", "#FF0000"]);
     assert_eq!(views().len(), 1);
 }

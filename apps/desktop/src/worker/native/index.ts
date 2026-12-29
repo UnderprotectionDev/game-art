@@ -31,6 +31,10 @@ import {
   tilesetListResultSchema,
   nativeTilesetCoverResultSchema,
   tilesetStepResultSchema,
+  characterViewsResultSchema,
+  viewApprovalResultSchema,
+  viewPreviewMetadataResultSchema,
+  viewRejectionResultSchema,
   paletteLockResultSchema,
   paletteRemapResultSchema,
   paletteRemapListResultSchema,
@@ -117,6 +121,10 @@ import type {
   OpenClipInput,
   SpriteSheetInput,
   ApproveTilesetInput,
+  ApproveViewInput,
+  CharacterViewsInput,
+  RejectViewInput,
+  ViewPreviewInput,
   BuildTerrainInput,
   DeriveTilesetInput,
   DrawTerrainInput,
@@ -455,6 +463,10 @@ export const loadCore = (directory: string, appData: string) => {
       "drawTerrain",
       "buildTerrain",
       "terrainSource",
+      "listCharacterViews",
+      "previewView",
+      "approveView",
+      "rejectView",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -583,6 +595,10 @@ export const loadCore = (directory: string, appData: string) => {
     drawTerrain,
     buildTerrain,
     terrainSource,
+    listCharacterViews,
+    previewView,
+    approveView,
+    rejectView,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -1303,6 +1319,38 @@ export const loadCore = (directory: string, appData: string) => {
     async approveClip(input: ApproveClipInput) {
       return clipDocumentResultSchema.parse(
         decode(await approveClip(JSON.stringify(input)))
+      );
+    },
+    async characterViews(input: CharacterViewsInput) {
+      return characterViewsResultSchema.parse(
+        decode(await listCharacterViews(JSON.stringify(input)))
+      );
+    },
+    async viewPreview(input: ViewPreviewInput) {
+      const result = await previewView(JSON.stringify(input));
+      if (typeof result !== "object" || result === null) {
+        throw new TypeError("Invalid view preview result");
+      }
+      const metadata = viewPreviewMetadataResultSchema.parse(
+        decode(Reflect.get(result, "result"))
+      );
+      if ("Err" in metadata) {
+        return metadata;
+      }
+      const png = pngDataUrl(Reflect.get(result, "png"));
+      if (png === null) {
+        throw new TypeError("Missing view preview");
+      }
+      return { Ok: { ...metadata.Ok, png } };
+    },
+    async approveView({ actionId, ...input }: ApproveViewInput) {
+      return viewApprovalResultSchema.parse(
+        decode(await approveView(JSON.stringify(input), actionId))
+      );
+    },
+    async rejectView(input: RejectViewInput) {
+      return viewRejectionResultSchema.parse(
+        decode(await rejectView(JSON.stringify(input)))
       );
     },
     async listTilesets(input: ProjectAssetsInput) {

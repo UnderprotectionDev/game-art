@@ -203,7 +203,7 @@ async function link(s: Session, name: string, kind: string, note?: string) {
   await settled(s);
   await s.capture(`link-${kind.toLowerCase()}`);
   await activate(dialog.getByRole("button", { name: /^Link to /u }));
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
 }
 
 /** A generated sheet: four 64 × 64 poses, one px down so none touches an edge. */

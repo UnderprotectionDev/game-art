@@ -48,7 +48,9 @@
 │   │   │   │   │   │   ├── assets/
 │   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── stage/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       ├── stage/
+│   │   │   │   │   │       └── views/
 │   │   │   │   │   ├── design-documents/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

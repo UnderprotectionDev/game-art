@@ -3,6 +3,14 @@ import type {
   CharacterCardsResult,
   LinkCharacterAssetInput,
   UnlinkCharacterAssetInput,
+  ApproveViewInput,
+  CharacterViewsInput,
+  CharacterViewsResult,
+  RejectViewInput,
+  ViewApprovalResult,
+  ViewPreviewInput,
+  ViewPreviewResult,
+  ViewRejectionResult,
   CleanupInput,
   SaveCleanupInput,
   CleanupPreviewResult,
@@ -401,6 +409,10 @@ export function createRouter(
     list: (input: ProjectAssetsInput) => Promise<CharacterCardsResult>;
     link: (input: LinkCharacterAssetInput) => Promise<CharacterCardResult>;
     unlink: (input: UnlinkCharacterAssetInput) => Promise<CharacterCardResult>;
+    views: (input: CharacterViewsInput) => Promise<CharacterViewsResult>;
+    viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
+    approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
+    rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
   }
 ) {
   const os = implement(contract);
@@ -408,6 +420,13 @@ export function createRouter(
     characters: {
       list: os.characters.list.handler(async ({ input, errors }) => {
         const result = await characters.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      views: os.characters.views.handler(async ({ input, errors }) => {
+        const result = await characters.views(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }
@@ -427,6 +446,33 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      viewPreview: os.characters.viewPreview.handler(
+        async ({ input, errors }) => {
+          const result = await characters.viewPreview(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      approveView: os.characters.approveView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.approveView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      rejectView: os.characters.rejectView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.rejectView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {

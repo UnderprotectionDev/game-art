@@ -6,10 +6,12 @@ use super::{
 };
 use crate::{
     assets::valid_asset_name,
+    characters::ViewRejection,
     projects::{OwnedProject, ProjectError},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
+    collections::HashMap,
     fs, io,
     io::Write,
     path::{Path, PathBuf},
@@ -33,6 +35,9 @@ struct NameRecord {
 struct SetAsideRecord {
     schema_version: u32,
     result_id: Uuid,
+    /// Why a character view was rejected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rejection: Option<ViewRejection>,
 }
 
 pub(super) fn directory(folder: &Path, name: &str, create: bool) -> io::Result<Option<PathBuf>> {
@@ -175,21 +180,24 @@ pub(crate) fn save_asset_name(
     Ok(())
 }
 
-fn valid_set_aside(path: &Path, result_id: Uuid) -> io::Result<bool> {
-    match read_note::<SetAsideRecord>(path, MAX_BYTES)? {
-        Some(record) if record.schema_version == 1 && record.result_id == result_id => Ok(true),
-        Some(_) => Err(io::ErrorKind::InvalidData.into()),
-        None => Ok(false),
+fn read_set_aside(path: &Path, result_id: Uuid) -> io::Result<Option<SetAsideRecord>> {
+    let record = read_note::<SetAsideRecord>(path, MAX_BYTES)?;
+    if record
+        .as_ref()
+        .is_some_and(|record| record.schema_version != 1 || record.result_id != result_id)
+    {
+        return Err(io::ErrorKind::InvalidData.into());
     }
+    Ok(record)
 }
 
 /// Notes that cannot be read count as not set aside, so a Candidate is never
 /// hidden by a damaged file.
-pub(crate) fn set_aside_results(folder: &Path) -> io::Result<Vec<Uuid>> {
+pub(crate) fn set_aside_notes(folder: &Path) -> io::Result<HashMap<Uuid, Option<ViewRejection>>> {
     let Some(directory) = directory(folder, SET_ASIDE, false)? else {
-        return Ok(vec![]);
+        return Ok(HashMap::new());
     };
-    let mut results = Vec::new();
+    let mut notes = HashMap::new();
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         let id = path
@@ -198,16 +206,49 @@ pub(crate) fn set_aside_results(folder: &Path) -> io::Result<Vec<Uuid>> {
             .and_then(|name| name.strip_suffix(".json"))
             .and_then(|name| Uuid::parse_str(name).ok());
         let Some(id) = id else { continue };
-        match valid_set_aside(&path, id) {
-            Ok(true) => results.push(id),
-            Ok(false) => {}
+        match read_set_aside(&path, id) {
+            Ok(Some(record)) => {
+                notes.insert(id, record.rejection);
+            }
+            Ok(None) => {}
             Err(error) => {
                 tracing::warn!(result_id = %id, kind = ?error.kind(), "Set aside note unavailable");
             }
         }
     }
+    Ok(notes)
+}
+
+pub(crate) fn set_aside_results(folder: &Path) -> io::Result<Vec<Uuid>> {
+    let mut results: Vec<_> = set_aside_notes(folder)?.into_keys().collect();
     results.sort_unstable();
     Ok(results)
+}
+
+/// Set a view aside with the reason. Restoring it removes both, and another
+/// rejection replaces the reason.
+pub(crate) fn save_view_rejection(
+    project: &OwnedProject,
+    result_id: Uuid,
+    rejection: &ViewRejection,
+) -> Result<(), ProjectError> {
+    let write_error = |_| ProjectError::WriteFailed;
+    let directory = directory(&project.project.folder, SET_ASIDE, true)
+        .map_err(write_error)?
+        .ok_or(ProjectError::WriteFailed)?;
+    read_set_aside(&directory.join(format!("{result_id}.json")), result_id).map_err(write_error)?;
+    write_note(
+        project,
+        &directory,
+        result_id,
+        &SetAsideRecord {
+            schema_version: 1,
+            result_id,
+            rejection: Some(rejection.clone()),
+        },
+    )?;
+    synced(&directory);
+    Ok(())
 }
 
 pub(crate) fn save_set_aside(
@@ -225,39 +266,35 @@ pub(crate) fn save_set_aside(
     let mut changes = Vec::new();
     for &result_id in results {
         let target = directory.join(format!("{result_id}.json"));
-        if valid_set_aside(&target, result_id).map_err(write_error)? != set_aside {
-            changes.push((result_id, target));
-        }
-    }
-    let write = |result_id| {
-        write_note(
-            project,
-            &directory,
-            result_id,
-            &SetAsideRecord {
+        let saved = read_set_aside(&target, result_id).map_err(write_error)?;
+        if saved.is_some() != set_aside {
+            let record = saved.unwrap_or(SetAsideRecord {
                 schema_version: 1,
                 result_id,
-            },
-        )
-    };
+                rejection: None,
+            });
+            changes.push((record, target));
+        }
+    }
+    let write = |record: &SetAsideRecord| write_note(project, &directory, record.result_id, record);
     let remove =
         |target: &Path| project.commit_publication(|| fs::remove_file(target).map_err(write_error));
-    for (index, (result_id, target)) in changes.iter().enumerate() {
+    for (index, (record, target)) in changes.iter().enumerate() {
         let changed = if set_aside {
-            write(*result_id)
+            write(record)
         } else {
             remove(target)
         };
         if let Err(error) = changed {
             // The change is reported as failed, so put the earlier notes back.
-            for (result_id, target) in &changes[..index] {
+            for (record, target) in &changes[..index] {
                 let restored = if set_aside {
                     remove(target)
                 } else {
-                    write(*result_id)
+                    write(record)
                 };
                 if restored.is_err() {
-                    tracing::warn!(%result_id, "Set aside change could not be undone");
+                    tracing::warn!(result_id = %record.result_id, "Set aside change could not be undone");
                 }
             }
             synced(&directory);

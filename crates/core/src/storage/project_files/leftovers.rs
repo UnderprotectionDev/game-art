@@ -12,6 +12,7 @@ const STYLE_PROFILE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"styleProfile\": {
 const GODOT_TARGET: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"godotRoot\": \"";
 const PALETTE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"palette\": {";
 const TAGS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"assetId\": \"";
+const REFERENCE_SET: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"set\": {";
 const REFERENCE_CHECKS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"sourceId\": \"";
 const RECORD: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"resultId\": \"";
 const CLIP_EDIT: &[u8] = b"{\"schemaVersion\":1,\"clipId\":\"";
@@ -77,6 +78,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         TempName {
             prefix: ".",
             shape: TempShape::File(&[RECORD]),
+        },
+    ),
+    (
+        "reference-sets",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[REFERENCE_SET]),
         },
     ),
     (

@@ -38,7 +38,7 @@ function AnimationRow({
         onClick={onShow}
       >
         <span className="character-well">
-          <CharacterPicture entry={reference} box={{ width: 42, height: 48 }} />
+          <CharacterPicture entry={reference} box={{ width: 48, height: 48 }} />
         </span>
         <span>
           <b title={name}>{name}</b>

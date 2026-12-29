@@ -133,12 +133,14 @@ export interface NewClip {
   name?: string;
   frames?: 4 | 6 | 8;
   png?: string;
+  /** Approved Revision the clip is drawn from. The fixture's knight if left out. */
+  reference?: string;
 }
 
 /** Generate → Motion → one finished clip, open in clip review. */
 export async function generateClip(
   s: Session,
-  { request, name, frames = 8, png = sheet }: NewClip
+  { request, name, frames = 8, png = sheet, reference = revisionId }: NewClip
 ) {
   const { page } = s;
   s.plan(request, "ok", png);
@@ -156,7 +158,7 @@ export async function generateClip(
   }
   await page
     .getByRole("combobox", { name: "Choose Reference" })
-    .selectOption(revisionId);
+    .selectOption(reference);
   if (name !== undefined) {
     await activate(page.getByRole("button", { name: "Custom motion" }));
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);

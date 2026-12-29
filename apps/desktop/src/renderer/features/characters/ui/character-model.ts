@@ -204,7 +204,7 @@ interface CharacterSection {
   label: string;
   /** The links this section lists. */
   kind?: CharacterLinkKind;
-  empty?: string;
+  empty?: { title: string; text: string };
 }
 export type SectionId = CharacterSection["id"];
 
@@ -214,20 +214,29 @@ export const characterSections: readonly CharacterSection[] = [
     id: "views",
     label: "Views",
     kind: "view",
-    empty: "Link an approved image that shows another side.",
+    empty: {
+      title: "No other views yet",
+      text: "Link an approved image that shows another side.",
+    },
   },
   { id: "animations", label: "Animations" },
   {
     id: "portraits",
     label: "Portraits",
     kind: "portrait",
-    empty: "Link an approved image for dialogue boxes.",
+    empty: {
+      title: "None yet",
+      text: "Link an approved image for dialogue boxes.",
+    },
   },
   {
     id: "equipment",
     label: "Equipment",
     kind: "equipment",
-    empty: "Link a sword or a shield you already have.",
+    empty: {
+      title: "None yet",
+      text: "Link a sword or a shield you already have.",
+    },
   },
 ];
 
@@ -243,7 +252,9 @@ export function sectionCount(
   const links =
     kind === undefined ? model.links.length : linksOf(model, kind).length;
   if (kind !== undefined) {
-    return model.card === "read" ? links : undefined;
+    // The character's own picture is its first view.
+    const own = kind === "view" ? 1 : 0;
+    return model.card === "read" ? own + links : undefined;
   }
   return model.card === "read" && animations !== undefined
     ? 1 + links + animations

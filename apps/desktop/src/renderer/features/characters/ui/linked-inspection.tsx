@@ -145,7 +145,6 @@ function SelectedAsset({
       </aside>
     );
   }
-  const box = { width: 124, height: 132 };
   return (
     <aside className="character-aside" aria-label="Selected Asset">
       <div>
@@ -156,13 +155,19 @@ function SelectedAsset({
         <div className="character-pair">
           <figure>
             <span className="character-well">
-              <CharacterPicture entry={asset.entry} box={box} />
+              <CharacterPicture
+                entry={asset.entry}
+                box={{ width: 124, height: 132 }}
+              />
             </span>
             <figcaption>On its own</figcaption>
           </figure>
           <figure>
             <span className="character-well">
-              <CharacterPicture entry={subject.entry} box={box} />
+              <CharacterPicture
+                entry={subject.entry}
+                box={{ width: 140, height: 140 }}
+              />
             </span>
             <figcaption title={subject.name}>On {subject.name}</figcaption>
           </figure>
@@ -223,6 +228,7 @@ function Tile({
           <CharacterPicture
             entry={asset.entry}
             box={{ width: 224, height: 224 }}
+            maxScale={7}
           />
         ) : (
           <span className="character-picture-missing">Can’t be read</span>
@@ -249,7 +255,7 @@ export function LinkedInspection({
 }: {
   title: string;
   links: readonly CharacterLinked[];
-  empty?: string;
+  empty?: { title: string; text: string };
   pickedId?: string;
   onPick: (assetId: string) => void;
   /** Missing while the card can't take links. */
@@ -288,7 +294,7 @@ export function LinkedInspection({
             <span className="character-well">
               <CharacterPicture
                 entry={subject.entry}
-                box={{ width: 266, height: 440 }}
+                box={{ width: 288, height: 440 }}
                 alt={subject.name}
               />
             </span>
@@ -312,6 +318,14 @@ export function LinkedInspection({
                   picked={linked === picked}
                   onPick={() => {
                     onPick(linked.link.assetId);
+                    // In small windows the picked Asset stands below the tiles.
+                    requestAnimationFrame(() => {
+                      document
+                        .querySelector(
+                          ".character-inspection ~ .character-aside"
+                        )
+                        ?.scrollIntoView({ block: "nearest" });
+                    });
                   }}
                 />
               ))}
@@ -319,8 +333,8 @@ export function LinkedInspection({
           ) : (
             model.card === "read" && (
               <div className="character-nothing">
-                <h3>None yet</h3>
-                <p>{empty}</p>
+                <h3>{empty?.title}</h3>
+                <p>{empty?.text}</p>
               </div>
             )
           )}

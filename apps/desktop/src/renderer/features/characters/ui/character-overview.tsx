@@ -81,7 +81,7 @@ function Cell({
       aria-pressed={shown}
       onClick={onClick}
     >
-      <CharacterPicture entry={entry} box={{ width: 42, height: 48 }} />
+      <CharacterPicture entry={entry} box={{ width: 48, height: 48 }} />
     </Button>
   );
 }
@@ -186,7 +186,7 @@ function LinkedTile({
         {asset ? (
           <CharacterPicture
             entry={asset.entry}
-            box={{ width: 80, height: 76 }}
+            box={{ width: 80, height: 80 }}
           />
         ) : (
           <span className="character-picture-missing">Can’t be read</span>

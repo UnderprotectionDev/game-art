@@ -339,7 +339,7 @@ describe("Character Card overview", () => {
         .map((item) => item.textContent)
     ).toStrictEqual([
       "Overview 7",
-      "Views 1",
+      "Views 2",
       "Animations 2",
       "Portraits 1",
       "Equipment 1",

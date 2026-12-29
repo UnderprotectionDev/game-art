@@ -32,11 +32,30 @@ export function shelfOrder<T extends PickedReference>(items: readonly T[]) {
   };
 }
 
-function defaultPicks(set: ReferenceSet): JobReferences {
+function defaultPicks(
+  set: ReferenceSet,
+  preferApproved: boolean
+): JobReferences {
+  const preferred = preferApproved
+    ? set.items.find(
+        (item) =>
+          item.purpose === "character" &&
+          item.available &&
+          item.revision !== null
+      )
+    : undefined;
+  const items = preferred
+    ? [preferred, ...set.items.filter((item) => item !== preferred)]
+    : set.items;
+
   return {
-    sent: shelfOrder(set.items)
+    sent: shelfOrder(items)
       .leads.slice(0, REFERENCE_LIMIT)
-      .map(({ resultId, purpose }) => ({ resultId, purpose })),
+      .map(({ resultId, purpose, sha256 }) => ({
+        resultId,
+        purpose,
+        expectedSha256: sha256,
+      })),
     kept: [],
   };
 }
@@ -46,14 +65,20 @@ function defaultPicks(set: ReferenceSet): JobReferences {
 export function fitReferences(
   draft: ReferenceDraft,
   sets: readonly ReferenceSet[],
-  limit: number
+  limit: number,
+  approved: ReadonlySet<string>
 ): ReferenceDraft {
   const set = sets.find(({ id }) => id === draft.setId);
-  const picks = draft.picks ?? (set && defaultPicks(set));
+  const picks = draft.picks ?? (set && defaultPicks(set, limit === 1));
   if (picks === undefined || limit > 1 || picks.sent.length <= 1) {
     return { ...draft, picks };
   }
-  const [first, ...others] = byPurpose(picks.sent);
+  const ordered = byPurpose(picks.sent);
+  const first =
+    ordered.find(
+      (item) => item.purpose === "character" && approved.has(item.resultId)
+    ) ?? ordered[0];
+  const others = ordered.filter((item) => item !== first);
   return {
     ...draft,
     picks: {
@@ -98,10 +123,10 @@ export function takeOut(
 
 export function addPicture(
   { sent, kept }: JobReferences,
-  { resultId, purpose }: PickedReference
+  { resultId, purpose, expectedSha256 }: PickedReference
 ): JobReferences {
   return {
-    sent: [...sent, { resultId, purpose }],
+    sent: [...sent, { resultId, purpose, expectedSha256 }],
     kept: kept.filter((item) => item.resultId !== resultId),
   };
 }
@@ -109,12 +134,14 @@ export function addPicture(
 export function swapPicture(
   picks: JobReferences,
   outId: string,
-  { resultId, purpose }: PickedReference
+  { resultId, purpose, expectedSha256 }: PickedReference
 ): JobReferences {
   const swap = (items: PickedReference[]) =>
     items
       .filter((item) => item.resultId !== resultId)
-      .map((item) => (item.resultId === outId ? { resultId, purpose } : item));
+      .map((item) =>
+        item.resultId === outId ? { resultId, purpose, expectedSha256 } : item
+      );
   return { sent: swap(picks.sent), kept: swap(picks.kept) };
 }
 

@@ -116,6 +116,7 @@ fn capture_reference_roles() {
                             .map(|(purpose, (picture, _))| PickedReference {
                                 result_id: picture.result_id,
                                 purpose: *purpose,
+                                expected_sha256: None,
                             })
                             .collect(),
                         kept: Vec::new(),

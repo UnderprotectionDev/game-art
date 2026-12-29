@@ -69,6 +69,7 @@ export const listReferenceChecksInputSchema = projectAssetsInputSchema.extend({
 export const answerReferenceCheckInputSchema =
   listReferenceChecksInputSchema.extend({
     purpose: checkedPurposeSchema,
+    referenceResultId: z.uuid(),
     answer: z.enum(["yes", "no"]),
   });
 

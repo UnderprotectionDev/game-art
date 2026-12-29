@@ -92,7 +92,6 @@ export function useReferenceComposer({
   } else if (sentPictures.some(({ src }) => src === undefined)) {
     blocked = "Loading the pictures…";
   }
-  const latest = listing.find(({ request }) => request.references);
   const describe = (
     items: readonly {
       resultId: string;
@@ -132,7 +131,6 @@ export function useReferenceComposer({
           picks={picks}
           pictures={pictures}
           limit={limit}
-          usedOne={latest?.request.references?.sent.length === 2}
           count={count}
           disabled={disabled}
           problem={

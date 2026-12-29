@@ -132,7 +132,7 @@ impl ProjectReferenceSets {
             return Err(ReferenceSetError::RecordNotFound);
         }
         if let Some(existing) = existing.as_ref().filter(|_| input.editing_id.is_none()) {
-            if existing.name == name && existing.picks().eq(input.items.iter().copied()) {
+            if existing.name == name && existing.picks().eq(input.items.iter().cloned()) {
                 let records = picture_lookup(owned, !existing.items.is_empty());
                 let result = present(owned, records.as_ref(), existing.clone());
                 self.active(input.project_id)?;

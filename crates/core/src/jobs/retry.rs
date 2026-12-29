@@ -88,7 +88,9 @@ impl Jobs {
         if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
             return Ok(());
         }
-        if !provider.accepts_submissions() {
+        if job.request.sent_pictures() > provider.reference_limit()
+            || !provider.accepts_submissions()
+        {
             // No new attempt: the slot stays eligible for an explicit retry.
             return Ok(());
         }

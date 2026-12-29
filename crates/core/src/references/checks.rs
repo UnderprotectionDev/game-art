@@ -38,6 +38,7 @@ pub struct AnswerCheckInput {
     pub project_id: Uuid,
     pub result_id: Uuid,
     pub purpose: ReferencePurpose,
+    pub reference_result_id: Uuid,
     pub answer: CheckAnswer,
 }
 
@@ -54,18 +55,24 @@ pub enum CheckError {
     ReadFailed,
 }
 
-/// One question per purpose, character before pose. A sent picture is compared
-/// before one that stayed behind. Style has no question.
+/// Compare each sent Character or Pose. If none was sent for a role,
+/// compare the first picture kept for that role.
 fn questions(references: &JobReferences) -> impl Iterator<Item = ReferenceCheck> {
     [ReferencePurpose::Character, ReferencePurpose::Pose]
         .into_iter()
-        .filter_map(|purpose| {
-            let compared = references.picked().find(|item| item.purpose == purpose)?;
-            Some(ReferenceCheck {
-                purpose,
-                result_id: compared.result_id,
-                answer: None,
-            })
+        .flat_map(|purpose| {
+            let sent = references
+                .sent
+                .iter()
+                .filter(move |item| item.purpose == purpose);
+            let kept = references.kept.iter().find(|item| item.purpose == purpose);
+            let use_kept = sent.clone().next().is_none();
+            sent.chain(kept.filter(|_| use_kept))
+                .map(move |item| ReferenceCheck {
+                    purpose,
+                    result_id: item.result_id,
+                    answer: None,
+                })
         })
 }
 
@@ -149,7 +156,7 @@ impl ProjectChecks {
             let (source_id, mut checks) = source_checks(&self.0, &records, input.result_id)?;
             let check = checks
                 .iter_mut()
-                .find(|check| check.purpose == input.purpose)
+                .find(|check| check.purpose == input.purpose && check.result_id == input.reference_result_id)
                 .ok_or(CheckError::PictureUnavailable)?;
             check.answer = Some(input.answer);
             project_files::save_reference_checks(&self.0, source_id, checks.clone()).map_err(

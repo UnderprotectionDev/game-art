@@ -271,22 +271,15 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
   await s.capture("answered-no");
 
   await page.getByRole("tab", { name: "Generate", exact: true }).click();
+  await expect(page.getByText("2 of 2 images")).toBeVisible();
   await expect(
-    page.getByRole("heading", {
-      name: "Codex takes 1 image this time. Which one goes?",
-    })
+    page.getByRole("heading", { name: "Will go to Codex" })
   ).toBeVisible();
-  await expect(page.getByText(/^It used 1 of 2 last time\./u)).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Prompt" })).toBeFocused();
-  // Three pictures still fit beside the result.
-  await expect(page.getByText("1 of 1 image")).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText("1 new candidate")).toBeInViewport({ ratio: 1 });
-  await s.capture("one-image-choice");
-  await activate(
-    page.getByRole("button", { name: "Generate with Knight only" })
-  );
+  await s.capture("capacity-after-partial-report");
+  await activate(page.getByRole("button", { name: /^Generate/u }));
   await expect.poll(() => requests(s)).toBe("2");
-  await expect.poll(() => sentPictures(s).length).toBe(3);
+  await expect.poll(() => sentPictures(s).length).toBe(4);
+  s.note("A partial usage report leaves the next request at two images.");
 
   await page.getByRole("tab", { name: /^Jobs/u }).click();
   await activate(

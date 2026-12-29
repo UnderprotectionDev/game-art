@@ -288,7 +288,8 @@
       "sent": [
         {
           "resultId": "22222222-2222-4222-8222-222222222222",
-          "purpose": "character"
+          "purpose": "character",
+          "expectedSha256": "5e9b433537f5a04b4f4d2ee36abd7352ed796d226e68b93611ededc94642db03"
         }
       ],
       "kept": [

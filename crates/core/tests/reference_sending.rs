@@ -8,7 +8,10 @@ use gameartcraft_core::{
     },
     editing::{ApplyHdResizeInput, HdFit, apply_hd_resize},
     generation::{ArtType, GenerationSettings, Grid, TargetSize, providers::codex::Connection},
-    jobs::{GenerationJob, JobError, Jobs, RetrySlot, SlotStatus, StartJob},
+    jobs::{
+        AttemptRequest, GenerationJob, GenerationProvider, JobError, Jobs, ProviderEvent,
+        RetrySlot, SlotStatus, StartJob, TerminalOutcome,
+    },
     library::{GalleryPreviewInput, Library},
     projects::Projects,
     references::{
@@ -22,7 +25,11 @@ use std::{
     fs,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
-    time::Duration,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant},
 };
 use uuid::Uuid;
 
@@ -41,7 +48,11 @@ fn sha(bytes: &[u8]) -> String {
 }
 
 fn picked(result_id: Uuid, purpose: ReferencePurpose) -> PickedReference {
-    PickedReference { result_id, purpose }
+    PickedReference {
+        result_id,
+        purpose,
+        expected_sha256: None,
+    }
 }
 
 /// A Project with an approved knight and two imported pictures, connected to
@@ -265,6 +276,11 @@ impl Studio {
                 project_id: self.project_id,
                 result_id,
                 purpose,
+                reference_result_id: self
+                    .checks(result_id)
+                    .into_iter()
+                    .find(|check| check.purpose == purpose)
+                    .map_or(Uuid::nil(), |check| check.result_id),
                 answer,
             })
     }
@@ -385,30 +401,36 @@ fn refused_pictures_never_reach_the_provider() {
     let revision = Some(studio.knight.2);
     let refused = [
         (
-            studio.request(&[knight, pose, style], &[]),
+            studio.request(&[knight.clone(), pose.clone(), style], &[]),
             JobError::ReferenceLimitExceeded,
         ),
-        (studio.request(&[], &[pose]), JobError::InvalidRequest),
-        (studio.request(&[pose], &[pose]), JobError::InvalidRequest),
         (
-            studio.request(&[pose, picked(copy.result_id, Style)], &[]),
+            studio.request(&[], std::slice::from_ref(&pose)),
             JobError::InvalidRequest,
         ),
         (
-            studio.request(&[knight, picked(Uuid::new_v4(), Pose)], &[]),
+            studio.request(std::slice::from_ref(&pose), std::slice::from_ref(&pose)),
+            JobError::InvalidRequest,
+        ),
+        (
+            studio.request(&[pose.clone(), picked(copy.result_id, Style)], &[]),
+            JobError::InvalidRequest,
+        ),
+        (
+            studio.request(&[knight.clone(), picked(Uuid::new_v4(), Pose)], &[]),
             JobError::ArtifactUnavailable,
         ),
         (
             StartJob {
                 reference_revision_id: revision,
-                ..studio.request(&[pose], &[])
+                ..studio.request(std::slice::from_ref(&pose), &[])
             },
             JobError::InvalidRequest,
         ),
         (
             StartJob {
                 edit_revision_id: revision,
-                ..studio.request(&[pose], &[])
+                ..studio.request(std::slice::from_ref(&pose), &[])
             },
             JobError::InvalidRequest,
         ),
@@ -427,13 +449,13 @@ fn refused_pictures_never_reach_the_provider() {
 
 #[test]
 fn a_report_confirms_only_the_images_it_names() {
-    // What Codex reports, the roles it confirms and the limit it proves.
-    for (report, used, limit) in [
-        (None, Value::Null, None),
-        (Some("none"), json!([]), None),
-        (Some("unknown"), Value::Null, None),
-        (Some("all"), json!(["character", "pose"]), None),
-        (Some("some"), json!(["character"]), Some(1)),
+    // What Codex reports and the roles it confirms.
+    for (report, used) in [
+        (None, Value::Null),
+        (Some("none"), json!([])),
+        (Some("unknown"), Value::Null),
+        (Some("all"), json!(["character", "pose"])),
+        (Some("some"), json!(["character"])),
     ] {
         let mut studio = Studio::new();
         if let Some(report) = report {
@@ -448,34 +470,77 @@ fn a_report_confirms_only_the_images_it_names() {
         assert_eq!(json!(roles), used, "{report:?}");
         assert_eq!(generation["sentReferences"].as_array().unwrap().len(), 2);
         let diagnosis = serde_json::to_value(studio.connection.current()).unwrap();
-        assert_eq!(
-            diagnosis.get("referenceLimit"),
-            limit.map(|n| json!(n)).as_ref()
-        );
+        assert!(diagnosis.get("referenceLimit").is_none());
         studio.reopen_with(&job, |_| {});
         assert_eq!(studio.job(job.id), job, "{report:?}");
     }
 }
 
+struct ProviderWithCapacity {
+    server: Arc<dyn GenerationProvider>,
+    limit: AtomicUsize,
+}
+
+impl GenerationProvider for ProviderWithCapacity {
+    fn reference_limit(&self) -> usize {
+        self.limit.load(Ordering::SeqCst)
+    }
+
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.server.generate(request, observe)
+    }
+}
+
 #[test]
-fn a_lower_limit_holds_every_unsent_request_until_a_new_check() {
+fn a_lower_limit_holds_waiting_slots_and_a_retry_that_was_already_queued() {
     let studio = Studio::new();
+    let provider = Arc::new(ProviderWithCapacity {
+        server: studio.connection.provider().unwrap(),
+        limit: AtomicUsize::new(2),
+    });
     let continue_waiting = || {
-        studio.jobs.continue_after_limit(
-            &studio.projects,
-            studio.project_id,
-            studio.connection.provider().unwrap(),
-        )
+        studio
+            .jobs
+            .continue_after_limit(&studio.projects, studio.project_id, provider.clone())
     };
     fs::write(studio.home("rejection"), "-32600").unwrap();
     let failed = studio.run(studio.request(&studio.both(), &[]));
     fs::remove_file(studio.home("rejection")).unwrap();
-    fs::write(studio.home("report"), "some").unwrap();
+
+    let hold = studio.home("hold-turn");
+    fs::write(&hold, "").unwrap();
     let two = StartJob {
         candidate_count: 2,
         ..studio.request(&studio.both(), &[])
     };
-    let job = studio.run(two.clone());
+    let job = studio
+        .jobs
+        .start(&studio.projects, two, provider.clone())
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while studio.submissions() < 2 {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let slot = &failed.slots[0];
+    let retry = RetrySlot {
+        project_id: studio.project_id,
+        job_id: failed.id,
+        slot_id: slot.id,
+        attempt_id: slot.attempts[0].id,
+    };
+    studio
+        .jobs
+        .retry(&studio.projects, retry, provider.clone())
+        .unwrap();
+    provider.limit.store(1, Ordering::SeqCst);
+    fs::remove_file(hold).unwrap();
+    studio.drain();
+
     let statuses = |id| {
         studio
             .job(id)
@@ -488,25 +553,92 @@ fn a_lower_limit_holds_every_unsent_request_until_a_new_check() {
         statuses(job.id),
         [SlotStatus::Succeeded, SlotStatus::Waiting]
     );
+    assert_eq!(studio.job(failed.id).slots[0].attempts.len(), 1);
     assert_eq!(studio.submissions(), 2);
-
     let refused = JobError::ReferenceLimitExceeded;
     assert_eq!(continue_waiting().unwrap_err(), refused);
-    assert_eq!(studio.try_retry(&failed).unwrap_err(), refused);
     assert_eq!(
-        studio.start(studio.request(&studio.both(), &[])),
+        studio
+            .jobs
+            .retry(&studio.projects, retry, provider.clone())
+            .unwrap_err(),
+        refused
+    );
+    assert_eq!(
+        studio.jobs.start(
+            &studio.projects,
+            studio.request(&studio.both(), &[]),
+            provider.clone()
+        ),
         Err(refused)
     );
-    assert_eq!(studio.submissions(), 2);
+
     let [knight, pose] = studio.both();
-    studio.run(studio.request(&[knight], &[pose]));
+    studio
+        .jobs
+        .start(
+            &studio.projects,
+            studio.request(&[knight], &[pose]),
+            provider.clone(),
+        )
+        .unwrap();
+    studio.drain();
     assert_eq!(studio.received(3), [KNIGHT]);
 
-    studio.diagnose();
+    provider.limit.store(2, Ordering::SeqCst);
     continue_waiting().unwrap();
     studio.drain();
     assert_eq!(statuses(job.id), [SlotStatus::Succeeded; 2]);
     assert_eq!(studio.received(4), [KNIGHT, POSE]);
+}
+
+#[test]
+fn a_set_picture_with_a_different_hash_is_refused_before_submission() {
+    let studio = Studio::new();
+    let mut picture = picked(studio.knight.0, Character);
+    picture.expected_sha256 = Some(sha(POSE));
+    assert_eq!(
+        studio.start(studio.request(&[picture], &[])),
+        Err(JobError::ArtifactUnavailable)
+    );
+    assert_eq!(studio.submissions(), 0);
+}
+
+#[test]
+fn approval_requires_an_answer_for_each_sent_picture_with_the_same_role() {
+    let studio = Studio::new();
+    let [knight, mut other] = studio.both();
+    other.purpose = Character;
+    let ids = [knight.result_id, other.result_id];
+    let job = studio.run(studio.request(&[knight, other], &[]));
+    let result = candidate(&job);
+    let checks = studio.checks(result.result_id);
+    assert_eq!(
+        checks
+            .iter()
+            .map(|check| check.result_id)
+            .collect::<Vec<_>>(),
+        ids
+    );
+    let review = prepare_checks(&studio.projects, studio.project_id).unwrap();
+    let answer = |reference_result_id| {
+        review
+            .answer(AnswerCheckInput {
+                project_id: studio.project_id,
+                result_id: result.result_id,
+                purpose: Character,
+                reference_result_id,
+                answer: CheckAnswer::Yes,
+            })
+            .unwrap()
+    };
+    answer(ids[0]);
+    assert_eq!(
+        studio.approve(result),
+        Err(ApprovalError::ReferenceCheckRequired)
+    );
+    answer(ids[1]);
+    studio.approve(result).unwrap();
 }
 
 #[test]
@@ -591,7 +723,7 @@ fn approval_waits_until_every_answer_of_the_source_is_yes() {
             grid: Grid::None,
             transparent_background: false,
         }),
-        ..studio.request(&[knight], &[pose])
+        ..studio.request(std::slice::from_ref(&knight), std::slice::from_ref(&pose))
     });
     let resized = |studio: &Studio, slot: usize| {
         let result_id = job.slots[slot].attempts[0]
@@ -608,7 +740,7 @@ fn approval_waits_until_every_answer_of_the_source_is_yes() {
         apply_hd_resize(&studio.projects, input).unwrap().candidate
     };
     let (first, second) = (resized(&studio, 0), resized(&studio, 1));
-    let question = |item: PickedReference, answer| ReferenceCheck {
+    let question = |item: &PickedReference, answer| ReferenceCheck {
         purpose: item.purpose,
         result_id: item.result_id,
         answer,
@@ -617,14 +749,14 @@ fn approval_waits_until_every_answer_of_the_source_is_yes() {
     let refused = Err(ApprovalError::ReferenceCheckRequired);
     assert_eq!(
         studio.checks(first.result_id),
-        [question(knight, None), question(pose, None)]
+        [question(&knight, None), question(&pose, None)]
     );
     assert_eq!(studio.approve(&first), refused);
     studio.answer(first.result_id, Character, yes).unwrap();
     assert_eq!(studio.approve(&first), refused);
     assert_eq!(
         studio.answer(first.result_id, Pose, no).unwrap(),
-        [question(knight, Some(yes)), question(pose, Some(no))]
+        [question(&knight, Some(yes)), question(&pose, Some(no))]
     );
     assert_eq!(studio.approve(&first), refused);
     assert_eq!(
@@ -638,7 +770,7 @@ fn approval_waits_until_every_answer_of_the_source_is_yes() {
     studio.reopen_with(&job, |_| {});
     assert_eq!(
         studio.checks(first.result_id),
-        [question(knight, Some(yes)), question(pose, Some(yes))]
+        [question(&knight, Some(yes)), question(&pose, Some(yes))]
     );
     assert_eq!(studio.approve(&second), refused);
     studio.approve(&first).unwrap();

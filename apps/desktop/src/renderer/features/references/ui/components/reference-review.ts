@@ -121,6 +121,9 @@ export function approvalHold(
       : "You answered No in Jobs, so this can’t be approved.";
   }
   const open = checks.filter(({ answer }) => answer === null);
+  if (checks.length > 2 && open.length > 0) {
+    return `Answer the remaining questions${place} first.`;
+  }
   if (checks.length === 1 && open.length === 1) {
     return `Answer the question${place} first.`;
   }

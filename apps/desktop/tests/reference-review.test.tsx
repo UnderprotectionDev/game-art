@@ -471,9 +471,16 @@ describe("Identity and pose questions", () => {
         projectId,
         resultId: result.resultId,
         purpose: "character",
+        referenceResultId: knight.resultId,
         answer: "yes",
       },
-      { projectId, resultId: result.resultId, purpose: "pose", answer: "no" },
+      {
+        projectId,
+        resultId: result.resultId,
+        purpose: "pose",
+        referenceResultId: thrust.resultId,
+        answer: "no",
+      },
     ]);
     await user.click(
       screen.getByRole("button", { name: /Is this the thrust\?/u })

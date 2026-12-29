@@ -136,7 +136,12 @@ function UseMenu({
             <DropdownMenuItem
               key={out.resultId}
               onClick={() => {
-                onChange(swapPicture(picks, out.resultId, item));
+                onChange(
+                  swapPicture(picks, out.resultId, {
+                    ...item,
+                    expectedSha256: item.sha256,
+                  })
+                );
               }}
             >
               <PurposeSwatch purpose={out.purpose} />
@@ -148,7 +153,9 @@ function UseMenu({
           {limit > 1 && (
             <DropdownMenuItem
               onClick={() => {
-                onChange(addPicture(picks, item));
+                onChange(
+                  addPicture(picks, { ...item, expectedSha256: item.sha256 })
+                );
               }}
             >
               {room ? "Add to this generation" : "Add without swapping"}

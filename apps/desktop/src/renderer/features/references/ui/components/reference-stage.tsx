@@ -40,8 +40,7 @@ function stageCopy(
   mode: StageMode,
   picks: JobReferences,
   limit: number,
-  missing: number,
-  usedOne: boolean
+  missing: number
 ) {
   if (mode === "over") {
     return {
@@ -59,7 +58,7 @@ function stageCopy(
     const other = picks.kept.length === 1 ? "one" : "ones";
     return {
       title: "Codex takes 1 image this time. Which one goes?",
-      text: `${usedOne ? "It used 1 of 2 last time. " : ""}Pick one, then describe what the other ${other} showed.`,
+      text: `Pick one, then describe what the other ${other} showed.`,
     };
   }
   return {
@@ -387,7 +386,6 @@ export function ReferenceStage({
   picks,
   pictures,
   limit,
-  usedOne,
   count,
   disabled,
   problem,
@@ -399,7 +397,6 @@ export function ReferenceStage({
   limit: number;
   /** The latest job with References sent two. Only a turn that used one of
    * them lowers the limit to one. */
-  usedOne: boolean;
   count: number;
   disabled: boolean;
   /** Shown while there is no picture to send. */
@@ -462,8 +459,7 @@ export function ReferenceStage({
                 limit,
                 shownPictures(picks.sent).filter(
                   ({ picture }) => picture.missing
-                ).length,
-                usedOne
+                ).length
               )}
               sent={picks.sent}
               limit={limit}

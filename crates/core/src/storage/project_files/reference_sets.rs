@@ -39,6 +39,7 @@ impl StoredSet {
         self.items.iter().map(|item| PickedReference {
             result_id: item.result_id,
             purpose: item.purpose,
+            expected_sha256: None,
         })
     }
 }

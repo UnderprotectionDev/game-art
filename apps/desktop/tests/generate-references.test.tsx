@@ -89,9 +89,21 @@ const forestCast: ReferenceSet = {
     item(knight, "character"),
   ],
 };
-const sentKnight = { resultId: knight.resultId, purpose: "character" };
-const sentThrust = { resultId: thrust.resultId, purpose: "pose" };
-const sentRanger = { resultId: ranger.resultId, purpose: "style" };
+const sentKnight = {
+  resultId: knight.resultId,
+  purpose: "character",
+  expectedSha256: knight.revisionResult.sha256,
+};
+const sentThrust = {
+  resultId: thrust.resultId,
+  purpose: "pose",
+  expectedSha256: thrust.revisionResult.sha256,
+};
+const sentRanger = {
+  resultId: ranger.resultId,
+  purpose: "style",
+  expectedSha256: ranger.revisionResult.sha256,
+};
 
 const verified: CodexDiagnosis = {
   diagnosticId: "11111111-1111-4111-8111-111111111111",
@@ -211,7 +223,7 @@ function renderGenerate({
   };
   const utils = createTanstackQueryUtils(client);
   const queries = new QueryClient();
-  const element = (current: "generate" | "jobs") => (
+  const element = (current: "generate" | "jobs", capacity = limit) => (
     <QueryClientProvider client={queries}>
       <JobQueue
         view={current}
@@ -222,7 +234,7 @@ function renderGenerate({
         styles={utils.styles}
         editing={utils.editing}
         projectId={projectId}
-        diagnosis={{ ...verified, referenceLimit: limit }}
+        diagnosis={{ ...verified, referenceLimit: capacity }}
         generationRecords={generationRecords}
         openComposer={() => {
           rerender(element("generate"));
@@ -231,7 +243,13 @@ function renderGenerate({
     </QueryClientProvider>
   );
   const { rerender } = render(element(view));
-  return { start, saveSet };
+  return {
+    start,
+    saveSet,
+    setLimit: (capacity: number) => {
+      rerender(element(view, capacity));
+    },
+  };
 }
 
 const stage = async () =>
@@ -365,7 +383,20 @@ describe("Generate with a Reference Set", () => {
   });
 
   it("suggests the character when Codex takes one image", async () => {
-    const { start } = renderGenerate({ limit: 1 });
+    const imported = {
+      ...item(ranger, "character"),
+      resultId: uuid("c1", 1),
+      sourceId: uuid("c2", 1),
+      revision: null,
+    };
+    const { start } = renderGenerate({
+      limit: 1,
+      generationRecords: [knight, thrust],
+      list: {
+        sets: [{ ...forestCast, items: [imported, ...forestCast.items] }],
+        damaged: [],
+      },
+    });
     await screen.findByRole("heading", {
       name: "Codex takes 1 image this time. Which one goes?",
     });
@@ -398,7 +429,9 @@ describe("Generate with a Reference Set", () => {
         }),
       ],
     });
-    await screen.findByText(/^It used 1 of 2 last time\./u);
+    await screen.findByText(
+      "Pick one, then describe what the other one showed."
+    );
     const other = await screen.findByRole("button", {
       name: "Send Knight, thrust",
     });
@@ -415,31 +448,33 @@ describe("Generate with a Reference Set", () => {
     });
   });
 
-  it("offers the one-image choice when the core refuses two, and keeps the draft", async () => {
+  it("uses the current diagnosis after a refusal and restores two images after recheck", async () => {
     const start = vi
       .fn<Client["jobs"]["start"]>()
       .mockRejectedValue(new ORPCError("REFERENCE_LIMIT_EXCEEDED"));
-    renderGenerate({ start });
+    const { setLimit } = renderGenerate({ start });
     await stage();
     await userEvent.type(prompt(), "Thrusts");
     await enabled();
     await userEvent.click(generate());
     await screen.findByText(jobErrors.REFERENCE_LIMIT_EXCEEDED.message);
+    expect(screen.getByText("2 of 2 images")).toBeDefined();
+    setLimit(1);
     expect(
       screen.getByRole("heading", {
         name: "Codex takes 1 image this time. Which one goes?",
       })
     ).toBeDefined();
     expect(prompt()).toHaveProperty("value", "Thrusts");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Generate with Knight only" })
-    );
+    setLimit(2);
+    await screen.findByText("2 of 2 images");
+    await userEvent.click(generate());
     await waitFor(() => {
       expect(start).toHaveBeenCalledTimes(2);
     });
     expect(start.mock.calls[1]?.[0].references).toStrictEqual({
-      sent: [sentKnight],
-      kept: [sentThrust],
+      sent: [sentKnight, sentThrust],
+      kept: [],
     });
   });
 
@@ -588,8 +623,8 @@ describe("Generate with a Reference Set", () => {
       view: "jobs",
       jobs: [
         referenceJob({
-          sent: [{ resultId: knight.resultId, purpose: "character" }],
-          kept: [{ resultId: thrust.resultId, purpose: "pose" }],
+          sent: [{ ...sentKnight, purpose: "character" }],
+          kept: [{ ...sentThrust, purpose: "pose" }],
         }),
       ],
     });

@@ -23,7 +23,7 @@ Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-p
 - [x] `15.1 · Generate · Third reference exceeds capacity · 1440`
 - [x] `15.1 · Review · Sent and confirmed inputs · 1440`
 
-**Paper’dan bilinçli farklar.** Tek görsel ekranı “It took 2 last time” yerine “It used 1 of 2 last time” der, çünkü sınır yalnız Codex iki görselden birini kullandığında iner. Karakter önerisi “Keeps Knight the same” der. Seçili amaç zemini `workbench-selection-surface` token’ıdır.
+**Paper’dan bilinçli farklar.** Tek görsel ekranı bağlantı tanısının bildirdiği kapasiteyi gösterir. Aracın kullandığı görseller Jobs incelemesinde gösterilir. Karakter önerisi “Keeps Knight the same” der. Seçili amaç zemini `workbench-selection-surface` token’ıdır.
 
 ### İçerik ve eylemler
 

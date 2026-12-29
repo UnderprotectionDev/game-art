@@ -53,11 +53,13 @@ impl ReferencePurpose {
 
 /// A saved picture picked for one purpose. The result ID pins the exact
 /// Revision, Candidate or imported PNG.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PickedReference {
     pub result_id: Uuid,
     pub purpose: ReferencePurpose,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_sha256: Option<String>,
 }
 
 pub fn are_distinct<'a>(items: impl IntoIterator<Item = &'a PickedReference>) -> bool {

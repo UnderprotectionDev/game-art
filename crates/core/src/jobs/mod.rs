@@ -407,6 +407,7 @@ impl GenerationJob {
     fn resolve_inputs(
         &self,
         project: &Project,
+        cancellation: &CancellationToken,
     ) -> Result<(Option<ResolvedReference>, Option<ResolvedReferences>), ProjectError> {
         let reference = self
             .reference
@@ -435,7 +436,7 @@ impl GenerationJob {
                         let picture = project_files::resolve_picture(
                             project,
                             expected.result_id,
-                            &CancellationToken::new(),
+                            cancellation,
                         )?;
                         if &picture.identity == expected {
                             Ok(picture)
@@ -779,7 +780,7 @@ pub trait GenerationProvider: Send + Sync + 'static {
         true
     }
 
-    /// Pictures one request can send, lowered by what Codex was seen to use.
+    /// Pictures one request can send under the provider’s current capability.
     fn reference_limit(&self) -> usize {
         REFERENCE_LIMIT
     }
@@ -1067,6 +1068,13 @@ impl ProjectJobs<'_> {
                     JobError::ArtifactUnavailable
                 }
             })?;
+            if item
+                .expected_sha256
+                .as_ref()
+                .is_some_and(|expected| expected != &picture.identity.sha256)
+            {
+                return Err(JobError::ArtifactUnavailable);
+            }
             if pictures
                 .iter()
                 .any(|other| other.sha256 == picture.identity.sha256)
@@ -1872,7 +1880,12 @@ impl Jobs {
                     return Err(error);
                 }
             };
-            let (reference, references) = match job.resolve_inputs(project) {
+            let (reference, references) = match job.resolve_inputs(project, cancellation) {
+                _ if cancellation.is_cancelled() => {
+                    job.slots[index].attempts.pop();
+                    recovery::cancel_waiting(job);
+                    return journal.save(project, job);
+                }
                 Ok(inputs) if source_is_usable => inputs,
                 _ => {
                     let attempt = job.slots[index].attempts.last_mut().unwrap();

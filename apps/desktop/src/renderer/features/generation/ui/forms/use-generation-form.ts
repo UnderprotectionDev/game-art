@@ -11,7 +11,6 @@ import type {
 } from "@gameartcraft/contracts";
 import {
   REFERENCE_LIMIT,
-  jobErrorSchema,
   motionClipOptions,
   motionReplacement,
   motionSettings,
@@ -22,7 +21,6 @@ import {
   trimUnicodeWhitespace,
 } from "@gameartcraft/contracts";
 import { toast } from "@gameartcraft/ui/components/sonner";
-import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import {
   hashKey,
@@ -66,7 +64,7 @@ export interface DraftProps {
   generationRecords: Project["generationRecords"];
   editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
   references?: Pick<CoreQueryUtils["references"], "listSets">;
-  /** How many images Codex took, once a finished turn showed fewer. */
+  /** The current connection’s supported image count. */
   referenceLimit?: number;
   /** Opens this Reference Set with its default pictures. */
   referenceLaunch?: { referenceSetId: string };
@@ -460,10 +458,12 @@ function revisionOutput(
 }
 
 /** The saved sets, and how many pictures one request can send. */
-function useDraftReferences(
-  { references, projectId, referenceLimit }: DraftProps,
-  refused: number | undefined
-) {
+function useDraftReferences({
+  references,
+  projectId,
+  referenceLimit,
+  generationRecords,
+}: DraftProps) {
   const query = useQuery(
     references
       ? references.listSets.queryOptions({
@@ -473,12 +473,18 @@ function useDraftReferences(
         })
       : { queryKey: ["reference-sets", "unavailable"], queryFn: skipToken }
   );
-  const limit = Math.min(
-    REFERENCE_LIMIT,
-    referenceLimit ?? REFERENCE_LIMIT,
-    // The core refused this many, so it knows a lower limit already.
-    refused === undefined ? REFERENCE_LIMIT : Math.max(1, refused - 1)
-  );
+  const limit = Math.min(REFERENCE_LIMIT, referenceLimit ?? REFERENCE_LIMIT);
+  const sets = query.data?.sets ?? [];
+  const approved = new Set([
+    ...sets.flatMap(({ items }) =>
+      items.flatMap((item) =>
+        item.revision && item.available ? [item.resultId] : []
+      )
+    ),
+    ...generationRecords.flatMap(({ approvedRevision, revisionResult }) =>
+      approvedRevision && revisionResult ? [revisionResult.resultId] : []
+    ),
+  ]);
   return {
     query,
     limit,
@@ -487,7 +493,7 @@ function useDraftReferences(
       ...draft,
       references:
         draft.mode === "reference" && draft.references
-          ? fitReferences(draft.references, query.data?.sets ?? [], limit)
+          ? fitReferences(draft.references, sets, limit, approved)
           : undefined,
     }),
     sendable: ({ references: pictures }: Draft) => {
@@ -498,13 +504,6 @@ function useDraftReferences(
       return picks.sent.length > 0 && referenceMode(picks, limit) !== "over";
     },
   };
-}
-
-function refusedReferences(error: unknown, input: StartJob | undefined) {
-  return error instanceof ORPCError &&
-    jobErrorSchema.safeParse(error.code).data === "REFERENCE_LIMIT_EXCEEDED"
-    ? input?.references?.sent.length
-    : undefined;
 }
 
 export function useGenerationForm(props: DraftProps) {
@@ -544,10 +543,7 @@ export function useGenerationForm(props: DraftProps) {
       },
     })
   );
-  const referenceSets = useDraftReferences(
-    props,
-    refusedReferences(start.error, start.variables)
-  );
+  const referenceSets = useDraftReferences(props);
   const validateDraft = ({ value }: { value: Draft }) =>
     startJobDraftSchema.safeParse(
       jobInput(

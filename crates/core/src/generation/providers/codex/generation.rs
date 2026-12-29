@@ -11,7 +11,7 @@ use crate::jobs::{
 use crate::references::REFERENCE_LIMIT;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashSet, VecDeque},
+    collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
@@ -141,20 +141,6 @@ impl Connection {
             .filter(|diagnosis| diagnosis.diagnostic_id == id)
         {
             diagnosis.observe_image_tool_turn(outcome);
-        }
-    }
-
-    fn observe_reference_limit(&self, id: Uuid, used: usize) {
-        if let Some(diagnosis) = self
-            .state
-            .lock()
-            .unwrap()
-            .diagnosis
-            .as_mut()
-            .filter(|diagnosis| diagnosis.diagnostic_id == id)
-        {
-            let limit = diagnosis.reference_limit.get_or_insert(used);
-            *limit = used.min(*limit);
         }
     }
 
@@ -656,7 +642,6 @@ impl CodexProvider {
         });
         let mut budget = self.timing.begin(Instant::now());
         let mut verified = false;
-        let mut used_images = None;
         loop {
             let next = if Instant::now() >= budget.deadline() {
                 None
@@ -757,9 +742,6 @@ impl CodexProvider {
                         && !verified
                     {
                         verified = true;
-                        used_images = observed_images(item, &sent_images)
-                            .as_deref()
-                            .and_then(confirmed_images);
                         budget.verified(Instant::now());
                         self.connection.observe(
                             self.diagnostic_id,
@@ -778,16 +760,7 @@ impl CodexProvider {
                 Some("turn/completed") if params["turn"]["id"] == turn_id => {
                     let turn = &params["turn"];
                     return match turn["status"].as_str() {
-                        Some("completed") => {
-                            // An empty report names no image, so it proves nothing.
-                            if let Some(used) = used_images
-                                && (1..sent_images.len()).contains(&used)
-                            {
-                                self.connection
-                                    .observe_reference_limit(self.diagnostic_id, used);
-                            }
-                            TerminalOutcome::Completed
-                        }
+                        Some("completed") => TerminalOutcome::Completed,
                         Some("interrupted") => TerminalOutcome::Interrupted,
                         Some("failed")
                             if turn["error"]["message"]
@@ -835,17 +808,6 @@ fn observed_images(item: &Value, sent: &[(&Path, &str)]) -> Option<Vec<ObservedI
             })
         })
         .collect()
-}
-
-/// How many sent images a report names. An unknown or repeated image leaves
-/// the report unexplained.
-fn confirmed_images(report: &[ObservedInputImage]) -> Option<usize> {
-    let hashes: HashSet<_> = report
-        .iter()
-        .filter(|image| image.matches_sent_reference)
-        .map(|image| &image.sha256)
-        .collect();
-    (hashes.len() == report.len()).then_some(hashes.len())
 }
 
 struct Scratch(PathBuf);

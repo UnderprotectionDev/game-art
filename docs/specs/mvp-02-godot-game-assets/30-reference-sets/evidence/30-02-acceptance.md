@@ -4,6 +4,8 @@
 
 ## Derlenmiş uygulama
 
+Bu ilk koşudaki kısmi rapordan kapasite çıkarımı inceleme sonrasında kaldırıldı. Tek görsel seçimi, güncel arayüz testinde tek girdi bildiren bağlantı tanısıyla sınanır.
+
 [Tek koşu](../../../../../.claude/skills/verify-gameartcraft/journeys/reference-sets.verify.ts):
 
 - Gönderilecek iki görsel, adı, amacı ve sürümüyle üretimden önce göründü. [Ekran](30-02-will-go-to-codex.png)

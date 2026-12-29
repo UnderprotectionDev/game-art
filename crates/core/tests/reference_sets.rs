@@ -31,6 +31,7 @@ fn imported_picture_and_purpose_round_trip_after_reopen() {
             items: vec![PickedReference {
                 result_id: picture.result_id,
                 purpose: ReferencePurpose::Pose,
+                expected_sha256: None,
             }],
         },
     )
@@ -110,10 +111,12 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
     let pose = PickedReference {
         result_id: setup.import().result_id,
         purpose: ReferencePurpose::Pose,
+        expected_sha256: None,
     };
     let style = PickedReference {
         result_id: setup.import().result_id,
         purpose: ReferencePurpose::Style,
+        expected_sha256: None,
     };
 
     for name in [
@@ -124,7 +127,7 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
         &"😀".repeat(41),
     ] {
         assert_eq!(
-            references::save_set(&setup.projects, setup.input(name, vec![pose])),
+            references::save_set(&setup.projects, setup.input(name, vec![pose.clone()])),
             Err(ReferenceSetError::InvalidName)
         );
     }
@@ -134,9 +137,10 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
             setup.input(
                 "Duplicate",
                 vec![
-                    pose,
+                    pose.clone(),
                     PickedReference {
                         purpose: ReferencePurpose::Style,
+                        expected_sha256: None,
                         ..pose
                     }
                 ]
@@ -147,6 +151,7 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
     let oversized = (0..65)
         .map(|_| PickedReference {
             result_id: Uuid::new_v4(),
+            expected_sha256: None,
             ..pose
         })
         .collect();
@@ -158,11 +163,14 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
 
     let commands = references::prepare_reference_sets(&setup.projects);
     let action = ActionId::new();
-    let input = setup.input("Zebra", vec![style, pose]);
+    let input = setup.input("Zebra", vec![style.clone(), pose.clone()]);
     let zebra = commands.save_set(input.clone(), action).unwrap();
     assert_eq!(commands.save_set(input, action), Ok(zebra.clone()));
     assert_eq!(
-        commands.save_set(setup.input("Different", vec![style, pose]), action),
+        commands.save_set(
+            setup.input("Different", vec![style.clone(), pose.clone()]),
+            action
+        ),
         Err(ReferenceSetError::ActionConflict)
     );
     assert_eq!(
@@ -191,12 +199,14 @@ fn replacement_preserves_missing_pins_and_refuses_unavailable_new_pictures() {
     let pose = PickedReference {
         result_id: missing.result_id,
         purpose: ReferencePurpose::Pose,
+        expected_sha256: None,
     };
     let style = PickedReference {
         result_id: tampered.result_id,
         purpose: ReferencePurpose::Style,
+        expected_sha256: None,
     };
-    let input = setup.input("Original", vec![pose, style]);
+    let input = setup.input("Original", vec![pose.clone(), style.clone()]);
     let commands = references::prepare_reference_sets(&setup.projects);
     let action = ActionId::new();
     let original = commands.save_set(input.clone(), action).unwrap();
@@ -206,7 +216,7 @@ fn replacement_preserves_missing_pins_and_refuses_unavailable_new_pictures() {
     let unavailable = setup.list().sets.remove(0);
     assert!(unavailable.items.iter().all(|item| !item.available));
     assert_eq!(commands.save_set(input, action), Ok(unavailable));
-    for picture in [pose, style] {
+    for picture in [pose.clone(), style] {
         assert_eq!(
             references::save_set(&setup.projects, setup.input("New", vec![picture])),
             Err(ReferenceSetError::PictureUnavailable)
@@ -216,6 +226,7 @@ fn replacement_preserves_missing_pins_and_refuses_unavailable_new_pictures() {
         "Updated",
         vec![PickedReference {
             purpose: ReferencePurpose::Character,
+            expected_sha256: None,
             ..pose
         }],
     );
@@ -279,10 +290,12 @@ fn deleting_a_set_leaves_images_records_and_the_library_catalog_intact() {
         PickedReference {
             result_id: candidate.result_id,
             purpose: ReferencePurpose::Style,
+            expected_sha256: None,
         },
         PickedReference {
             result_id: import.result_id,
             purpose: ReferencePurpose::Pose,
+            expected_sha256: None,
         },
     ];
     let paths = [
@@ -337,6 +350,7 @@ fn a_discarded_picture_is_unavailable_until_restored() {
     let item = PickedReference {
         result_id: picture.result_id,
         purpose: ReferencePurpose::Character,
+        expected_sha256: None,
     };
     let saved =
         references::save_set(&setup.projects, setup.input("Character", vec![item])).unwrap();
@@ -437,6 +451,7 @@ fn an_approved_picture_reports_its_exact_revision_and_checks_the_source_pin() {
             vec![PickedReference {
                 result_id: approved.result_id,
                 purpose: ReferencePurpose::Character,
+                expected_sha256: None,
             }],
         ),
     )
@@ -456,6 +471,7 @@ fn an_approved_picture_reports_its_exact_revision_and_checks_the_source_pin() {
             vec![PickedReference {
                 result_id: approved.result_id,
                 purpose: ReferencePurpose::Character,
+                expected_sha256: None,
             }],
         ),
     )

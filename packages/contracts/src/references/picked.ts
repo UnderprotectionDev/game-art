@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { resultMetadataSchema } from "../assets/candidate";
+
 /** Pictures one request sends unless Codex is known to take fewer. More need a
  * recorded acceptance with a real session (ticket 30.02). */
 export const REFERENCE_LIMIT = 2;
@@ -12,6 +14,7 @@ export type ReferencePurpose = z.infer<typeof referencePurposeSchema>;
 export const pickedReferenceSchema = z.strictObject({
   resultId: z.uuid(),
   purpose: referencePurposeSchema,
+  expectedSha256: resultMetadataSchema.shape.sha256.optional(),
 });
 export type PickedReference = z.infer<typeof pickedReferenceSchema>;
 

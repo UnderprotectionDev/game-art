@@ -278,7 +278,7 @@ export function ReferenceQuestions({
   candidateImage?: { src?: string };
 }): ReactNode {
   const surface = useRef<HTMLDivElement>(null);
-  const [reopened, setReopened] = useState<Purpose>();
+  const [reopened, setReopened] = useState<string>();
   const queries = useQueryClient();
   const input = { projectId, resultId };
   const checks = useQuery(
@@ -308,11 +308,16 @@ export function ReferenceQuestions({
   const questions = checks.data ?? [];
   const current = locked
     ? undefined
-    : (questions.find(({ purpose }) => purpose === reopened) ??
+    : (questions.find((check) => check.resultId === reopened) ??
       questions.find(({ answer }) => answer === null));
   const answerWith = (answer: AnswerReferenceCheckInput["answer"]) => {
     if (current !== undefined && !save.isPending) {
-      save.mutate({ ...input, purpose: current.purpose, answer });
+      save.mutate({
+        ...input,
+        purpose: current.purpose,
+        referenceResultId: current.resultId,
+        answer,
+      });
     }
   };
   useHotkeys(
@@ -382,7 +387,7 @@ export function ReferenceQuestions({
       )}
       {questions.map((check, index) => (
         <Question
-          key={check.purpose}
+          key={check.resultId}
           review={review}
           projectId={projectId}
           records={records}
@@ -402,7 +407,7 @@ export function ReferenceQuestions({
           failure={save.isError ? answerFailure(save.error) : undefined}
           onOpen={() => {
             save.reset();
-            setReopened(check.purpose);
+            setReopened(check.resultId);
           }}
           onAnswer={answerWith}
         />

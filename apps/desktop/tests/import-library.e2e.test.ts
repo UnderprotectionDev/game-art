@@ -268,6 +268,9 @@ test("removes an unapproved result with its steps and brings it back with Undo",
     await expect
       .poll(async () => await imageEditor(page).getAttribute("data-result-id"))
       .not.toBe(opened);
+    await expect(
+      imageEditor(page).getByText(/already has exactly these pixels/u)
+    ).toBeVisible();
     await backToLibrary(page);
 
     const tile = page.getByRole("button", { name: /^lantern · 64×64 grid/u });

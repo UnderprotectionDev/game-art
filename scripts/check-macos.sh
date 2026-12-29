@@ -28,7 +28,7 @@ const expected = new Set([
 for (const entry of entries) {
   if (expected.delete(entry)) continue;
   if (/^\/out\/main\/chunks\/[\w-]+\.js$/.test(entry)) continue;
-  assert.match(entry, /^\/out\/renderer\/assets\/[\w-]+\.(?:js|css|png|ttf)$/);
+  assert.match(entry, /^\/out\/renderer\/assets\/[\w-]+\.(?:js|css|png|ttf|webp)$/);
 }
 assert.deepEqual([...expected], [], "Missing application entries");
 require("node:fs").writeFileSync("apps/desktop/dist/inventory/contents.txt", entries.join("\n") + "\n");

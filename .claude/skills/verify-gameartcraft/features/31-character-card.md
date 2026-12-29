@@ -8,11 +8,11 @@ Open it with **Character card** in the Library, on the details of a selected app
 - **Moves and views** and **Linked Assets** show everything on the card. A view or a clip plays on the stage; any other Asset opens next to the character.
 - **Animations** lists the approved clips drawn from the character or from a linked view or pose. Nobody links them by hand.
 - **Edit link** and **Unlink** change the link only. **Open <name>** shows the Asset's own page, and Escape returns to the card.
-- **Export to Godot** opens the Godot page of the clip on the stage.
+- **Export to Godot** opens the Godot page of the clip on the stage, or of the only clip. With several clips and none on the stage it opens **Animations** first.
 
 ## Journey
 
-[character-card.verify.ts](../journeys/character-card.verify.ts) imports and approves the sprites in `journeys/character-art/`, generates a walk with the fake Codex and builds the knight's card.
+[character-card.verify.ts](../journeys/character-card.verify.ts) imports and approves the sprites in `journeys/character-art/`, generates a walk with the fake Codex and builds the knight's card. A second walk stays unapproved and waits under **Needs you**.
 
 | Evidence | Check |
 | --- | --- |
@@ -24,6 +24,7 @@ Open it with **Character card** in the Library, on the details of a selected app
 
 ## Gotchas
 
+- A clip that finishes while the project is open joins **Needs you** only after the project is opened again.
 - The shelf shows only the Assets that fit in one row. Open **All** before you look for an older one.
 - Escape on the card always returns to the gallery, also while a linked Asset is inspected.
 - The clip list carries no frames, so an animation's thumbnail is the image the clip was drawn from.

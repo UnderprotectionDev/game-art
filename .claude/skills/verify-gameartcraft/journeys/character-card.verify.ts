@@ -22,7 +22,7 @@ import {
   settled,
   sheet,
 } from "./clip-editing.steps";
-import { approve, editor, tile } from "./mvp-journey-helpers";
+import { approve, editor, library, tile } from "./mvp-journey-helpers";
 
 const art = resolve(import.meta.dirname, "character-art");
 
@@ -282,6 +282,11 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await expect(card.stage).toContainText("Walk");
 
     await card.linked.getByRole("button", { name: /^Inspect Sword/u }).click();
+    await expect(
+      card.surface
+        .getByRole("toolbar", { name: "Linked to Knight" })
+        .getByRole("button", { name: /^Sword/u })
+    ).toBeFocused();
     const facts = [
       ["Sword", "28 × 11", "Right hand"],
       ["Shield", "22 × 24", "Left hand"],
@@ -333,6 +338,35 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await activate(clip.getByRole("button", { name: /Library/u }).first());
     await expect(card.surface).toBeVisible();
 
+    await activate(
+      card.surface.getByRole("button", { name: /^Sprite sheet of Walk/u })
+    );
+    const walkSheet = s.page.getByRole("region", {
+      name: "Sprite sheet",
+      exact: true,
+    });
+    await expect(
+      walkSheet.getByRole("navigation", { name: "Clip location" })
+    ).toContainText("Walk");
+    await settled(s);
+    await s.capture("sheet-from-the-card");
+    await activate(walkSheet.getByRole("button", { name: "‹ Library" }));
+    await expect(card.surface).toBeVisible();
+
+    await activate(
+      card.surface.getByRole("button", { name: "Export to Godot" })
+    );
+    const delivery = s.page.getByRole("navigation", {
+      name: "Delivery location",
+    });
+    await expect(delivery).toContainText("Walk");
+    await settled(s);
+    await s.capture("godot-from-the-card");
+    await activate(
+      delivery.getByRole("button", { name: "Library", exact: true })
+    );
+    await expect(card.surface).toBeVisible();
+
     await card.open("Equipment");
     await settled(s);
     await s.capture("equipment");
@@ -340,6 +374,19 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
       .getByRole("toolbar", { name: "Equipment of Knight" })
       .getByRole("button", { name: /^Shield/u })
       .click();
+    await activate(card.selected.getByRole("button", { name: "Edit link" }));
+    const edit = s.page.getByRole("dialog", { name: "Edit link to Shield" });
+    await edit
+      .getByRole("textbox", { name: "Held in (optional)" })
+      .fill("Left arm");
+    await activate(edit.getByRole("button", { name: "Save link" }));
+    await expect(edit).toBeHidden();
+    await expect(card.selected).toContainText("Left arm");
+    expect(savedCard().links).toEqual(
+      links.map((saved) =>
+        saved.note === "Left hand" ? { ...saved, note: "Left arm" } : saved
+      )
+    );
     await activate(
       card.selected.getByRole("button", { name: "Unlink Shield" })
     );
@@ -372,6 +419,47 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     }
     goblin = await openCard(s, "Goblin");
     await expect(goblin.section.first()).toHaveText("Overview 1");
+    await s.page.keyboard.press("Escape");
+
+    await resize(s.app, s.page, [1440, 900]);
+    card = await openCard(s, "Knight");
+    await activate(card.surface.getByRole("button", { name: "New animation" }));
+    await expect(
+      s.page
+        .getByRole("group", { name: "Start from" })
+        .getByRole("button", { name: "Motion", exact: true })
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      s.page.getByRole("combobox", { name: "Choose Reference" })
+    ).toHaveValue(knight.revisionId);
+    await settled(s);
+    await s.capture("new-animation-from-the-card");
+    await activate(library(s.page));
+    await expect(card.surface).toBeVisible();
+
+    await generateClip(s, { request: 2, reference: knight.revisionId });
+    // The project lists clips without approval as they were when it opened.
+    s = await restart(s);
+    card = await openCard(s, "Knight");
+    const needsYou = card.surface.getByRole("region", { name: "Needs you" });
+    await expect(needsYou).toContainText("waits for approval");
+    await settled(s);
+    await s.capture("needs-you");
+    await activate(needsYou.getByRole("button", { name: /^Review /u }));
+    await expect(
+      s.page.getByRole("region", {
+        name: "Clip candidate review",
+        exact: true,
+      })
+    ).toBeVisible();
+    await settled(s);
+    await s.capture("review-from-the-card");
+    await activate(library(s.page));
+    await expect(card.surface).toBeVisible();
+    await expect(needsYou).toContainText("waits for approval");
+    s.note(
+      "The second walk waited for approval on the card, opened in review and left the card where it was."
+    );
   } finally {
     await s.close();
   }

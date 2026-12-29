@@ -1,4 +1,8 @@
 import type {
+  CharacterCardResult,
+  CharacterCardsResult,
+  LinkCharacterAssetInput,
+  UnlinkCharacterAssetInput,
   ApproveViewInput,
   CharacterViewsInput,
   CharacterViewsResult,
@@ -402,6 +406,9 @@ export function createRouter(
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
   },
   characters: {
+    list: (input: ProjectAssetsInput) => Promise<CharacterCardsResult>;
+    link: (input: LinkCharacterAssetInput) => Promise<CharacterCardResult>;
+    unlink: (input: UnlinkCharacterAssetInput) => Promise<CharacterCardResult>;
     views: (input: CharacterViewsInput) => Promise<CharacterViewsResult>;
     viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
     approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
@@ -411,8 +418,29 @@ export function createRouter(
   const os = implement(contract);
   return os.router({
     characters: {
+      list: os.characters.list.handler(async ({ input, errors }) => {
+        const result = await characters.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       views: os.characters.views.handler(async ({ input, errors }) => {
         const result = await characters.views(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      link: os.characters.link.handler(async ({ input, errors }) => {
+        const result = await characters.link(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      unlink: os.characters.unlink.handler(async ({ input, errors }) => {
+        const result = await characters.unlink(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

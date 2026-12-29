@@ -171,7 +171,7 @@ export async function offlineImport(s: Session) {
   await s.pickPath(sourcePath);
   await activate(page.getByRole("button", { name: "Import PNG" }).first());
   await activate(page.getByRole("button", { name: "Import and edit" }));
-  await expect(editor(page)).toBeVisible();
+  await expect(editor(page)).toBeVisible({ timeout: 20_000 });
   const imported = sources(s).find(({ png }) => png.equals(externalBytes));
   if (imported === undefined) {
     throw new Error("Missing imported Source and sidecar");

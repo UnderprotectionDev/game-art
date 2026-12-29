@@ -65,6 +65,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        super::characters::DIRECTORY,
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[TAGS]),
+        },
+    ),
+    (
         "asset-names",
         TempName {
             prefix: ".",

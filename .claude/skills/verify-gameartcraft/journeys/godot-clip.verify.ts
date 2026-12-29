@@ -10,16 +10,11 @@ import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
-import { PNG } from "pngjs";
 
 import { activate, test } from "../harness";
 import type { Session } from "../harness";
 import {
-  approveFirst,
   clipEditor,
-  continueToEdit,
-  generateClip,
-  opaqueBounds,
   openKnight,
   restart,
   setClipPixel,
@@ -28,61 +23,18 @@ import { checkGodotWalk, godotClipFixture } from "./godot-clip.engine";
 import type { ExpectedWalk } from "./godot-clip.engine";
 import {
   approvedRevision,
+  approveFirstSliceWalk,
   assertCells,
   button,
   expectedSheet,
-  nameCharacter,
   sheetFromJobs,
   sheetView,
   verifyPng,
 } from "./sprite-sheet.steps";
 
-const replacement = resolve(
-  import.meta.dirname,
-  "../../../../crates/core/tests/fixtures/animation-strategy/sheet-replacement.png"
-);
 const visibleIds = [1, 4, 2];
 const hiddenIds = [3];
 const godot = process.env.GAC_VERIFY_GODOT ?? "";
-
-async function posePixels(review: Locator, id: number) {
-  await activate(button(review, `Inspect pose ${id}`));
-  const image = review.getByRole("img", { name: `Playback pose ${id}` });
-  await expect(image).toBeVisible();
-  const src = await image.getAttribute("src");
-  return PNG.sync.read(Buffer.from(src?.split(",")[1] ?? "", "base64"));
-}
-
-async function regenerate(s: Session, review: Locator) {
-  const before = await posePixels(review, 2);
-  s.plan(2, "ok", replacement);
-  await review
-    .getByRole("textbox", { name: "Description for F2" })
-    .fill("Keep the character and redraw the second walk pose.");
-  await activate(button(review, "Redraw F2 · 1 AI request"));
-  await expect(
-    review.getByRole("img", { name: "Proposed pose" })
-  ).toBeVisible();
-  await review
-    .getByRole("checkbox", { name: "Approve character identity" })
-    .press("Space");
-  await review
-    .getByRole("checkbox", { name: "Approve motion pose" })
-    .press("Space");
-  await s.capture("single-frame-regeneration");
-  await activate(button(review, "Accept F2′"));
-  await expect(review.getByText("F2 uses the redrawn pose.")).toBeVisible();
-  const after = await posePixels(review, 2);
-  expect(after.data.equals(before.data)).toBe(false);
-  writeFileSync(
-    test.info().outputPath("f2-before.png"),
-    PNG.sync.write(before)
-  );
-  writeFileSync(
-    test.info().outputPath("f2-redrawn.png"),
-    PNG.sync.write(after)
-  );
-}
 
 async function approveEdit(s: Session, number: number) {
   const editor = clipEditor(s);
@@ -257,50 +209,7 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
       await s.capture(label);
     };
 
-    await nameCharacter(s);
-    const review = await generateClip(s, { request: 1, frames: 4 });
-    await regenerate(s, review);
-    const f1 = await posePixels(review, 1);
-    const f2 = await posePixels(review, 2);
-    const f4 = await posePixels(review, 4);
-    for (const pose of [f1, f2, f4]) {
-      expect([pose.width, pose.height]).toEqual([64, 64]);
-    }
-    const feet = [
-      [1, opaqueBounds(f1).bottom + 1],
-      [2, opaqueBounds(f2).bottom + 1],
-      [4, opaqueBounds(f4).bottom + 1],
-    ] as const;
-    let editor = await continueToEdit(s, review);
-    await editor.select(4);
-    await editor.press("← Earlier");
-    await expect.poll(editor.order).toBe("F1 F2 F4 F3");
-    await editor.press("← Earlier");
-    await expect.poll(editor.order).toBe("F1 F4 F2 F3");
-    await editor.select(3);
-    await editor.press("Hidden");
-    await editor.select(1);
-    await editor.press("2× 160");
-    await expect(editor.frame(1)).toHaveAccessibleName("F1, 160 ms");
-    expect(await editor.order()).toBe("F1 F4 F2 (F3)");
-    await editor.mode("Align");
-    for (const [id, y] of feet) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- The inspector follows the selected frame.
-      await editor.frame(id).click();
-      // oxlint-disable-next-line eslint/no-await-in-loop -- Apply each pivot before selecting the next frame.
-      await setClipPixel(
-        editor.surface.getByRole("spinbutton", { name: `F${id} pivot y` }),
-        y
-      );
-    }
-    await editor.frame(2).click();
-    await setClipPixel(
-      editor.surface.getByRole("spinbutton", { name: "F2 pivot x" }),
-      30
-    );
-    await s.capture("aligned-with-double-stance-and-hidden-frame");
-    await editor.mode("Timeline");
-    await approveFirst(s, "Walk");
+    await approveFirstSliceWalk(s);
     await makeSheet(s);
     const r1 = approval(s, 1, [160, 80, 80]);
     await preview(s, sheetView(s));
@@ -317,7 +226,7 @@ test("an approved knight walk keeps its timing, feet and scene through Godot del
     const foot = verify("r1", r1);
 
     await activate(button(await sheetFromJobs(s), "Back to clip"));
-    editor = clipEditor(s);
+    let editor = clipEditor(s);
     await editor.mode("Align");
     await editor.frame(2).click();
     await setClipPixel(

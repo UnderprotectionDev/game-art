@@ -1,0 +1,48 @@
+import type { ClipFrame } from "@gameartcraft/contracts";
+
+import type { ClipClock } from "../../animations/store/clip-clock-store";
+import { clipTimeline } from "../../animations/store/clip-timeline";
+
+export const previewSpeeds = [8, 10, 12] as const;
+export type PreviewSpeed = (typeof previewSpeeds)[number];
+
+/** Whole milliseconds, as the clock rounds down when it pauses. */
+const frameMs = (speed: PreviewSpeed) => Math.round(1000 / speed);
+
+/** The speed the clip was approved with, when all its frames share one. */
+export function ownSpeed(frames: readonly ClipFrame[]) {
+  return previewSpeeds.find((speed) =>
+    frames.every(
+      ({ hidden, durationMs }) => hidden || durationMs === frameMs(speed)
+    )
+  );
+}
+
+/** The clip in its own timing, or with every frame at one speed. */
+export function previewTimeline(
+  frames: readonly ClipFrame[],
+  speed: PreviewSpeed | undefined
+) {
+  return clipTimeline(
+    speed === undefined
+      ? frames
+      : frames.map((frame) => ({ ...frame, durationMs: frameMs(speed) }))
+  );
+}
+type Timeline = ReturnType<typeof clipTimeline>;
+
+/** Moves the clock to another timing without leaving the frame it shows. */
+export function retimed(
+  { playing, ms }: ClipClock,
+  from: Timeline,
+  to: Timeline
+): ClipClock {
+  const frame = from.frameAt(ms);
+  return {
+    playing,
+    ms:
+      frame === undefined || ms >= from.lengthMs
+        ? to.lengthMs
+        : to.startOf(frame.id),
+  };
+}

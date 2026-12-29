@@ -45,8 +45,11 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   ├── characters/
+│   │   │   │   │   │   ├── assets/
+│   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       ├── stage/
 │   │   │   │   │   │       └── views/
 │   │   │   │   │   ├── design-documents/
 │   │   │   │   │   │   └── ui/

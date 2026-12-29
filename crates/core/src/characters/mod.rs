@@ -1,12 +1,17 @@
-//! Four and eight direction views of one approved character: what a view
-//! request asks for, the local preparation of its answer, and the review of
-//! each direction on its own.
+//! Character Cards and the generation and review of direction views.
 
+mod card;
 mod intent;
 mod picture;
 mod recipe;
 mod views;
 
+pub use card::{
+    CharacterCard, CharacterCards, CharacterError, CharacterLink, CharacterLinkKind,
+    LinkCharacterAssetInput, OpenCharacters, UnlinkCharacterAssetInput, link, list, prepare,
+    unlink,
+};
+pub(crate) use card::{MAX_LINKS, normalize_note};
 pub use intent::{CameraAngle, CarriedItem, Facing, Held, Side, ViewIntent, ViewPlan};
 pub use picture::ViewChecks;
 pub(crate) use recipe::ViewRecipe;

@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 const ASSET_NAMES: &str = "asset-names";
 const SET_ASIDE: &str = "set-aside";
-const MAX_BYTES: u64 = 8 * 1024;
+pub(super) const MAX_BYTES: u64 = 8 * 1024;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -59,7 +59,7 @@ pub(super) fn directory(folder: &Path, name: &str, create: bool) -> io::Result<O
 
 /// A missing note is `None`. A damaged or newer note is an error, so a save
 /// never replaces it.
-pub(super) fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+pub(super) fn read_note<T: DeserializeOwned>(path: &Path, max_bytes: u64) -> io::Result<Option<T>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() => {}
         Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
@@ -67,7 +67,7 @@ pub(super) fn read_note<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T
         Err(error) => return Err(error),
     }
     Ok(Some(serde_json::from_slice(&read_bounded(
-        path, MAX_BYTES,
+        path, max_bytes,
     )?)?))
 }
 
@@ -112,7 +112,9 @@ fn synced(directory: &Path) {
 }
 
 fn read_name(directory: &Path, asset_id: Uuid) -> io::Result<Option<String>> {
-    let Some(record) = read_note::<NameRecord>(&directory.join(format!("{asset_id}.json")))? else {
+    let Some(record) =
+        read_note::<NameRecord>(&directory.join(format!("{asset_id}.json")), MAX_BYTES)?
+    else {
         return Ok(None);
     };
     if record.schema_version != 1
@@ -179,7 +181,7 @@ pub(crate) fn save_asset_name(
 }
 
 fn read_set_aside(path: &Path, result_id: Uuid) -> io::Result<Option<SetAsideRecord>> {
-    let record = read_note::<SetAsideRecord>(path)?;
+    let record = read_note::<SetAsideRecord>(path, MAX_BYTES)?;
     if record
         .as_ref()
         .is_some_and(|record| record.schema_version != 1 || record.result_id != result_id)

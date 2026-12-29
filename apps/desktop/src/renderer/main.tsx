@@ -66,13 +66,12 @@ import {
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import { CharacterCardSurface } from "./features/characters/ui/character-card";
+import { useCharacterPlace } from "./features/characters/ui/character-place";
 import { ViewApprovalGate } from "./features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
 import { viewsCharacter } from "./features/characters/ui/views/views-character";
-import type {
-  ViewsCharacter,
-  ViewsPage,
-} from "./features/characters/ui/views/views-character";
+import type { ViewsPage } from "./features/characters/ui/views/views-character";
 import { ViewsEntry } from "./features/characters/ui/views/views-entry";
 import { ViewsHost } from "./features/characters/ui/views/views-host";
 import type { EditorTool } from "./features/editor/store/editor-store";
@@ -358,19 +357,23 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
-/** What the Library tab shows; an opened page covers the gallery. */
-function libraryPage(
-  exportSelection: object | undefined,
-  clip: ClipView | undefined,
-  views: ViewsCharacter | undefined
-) {
-  if (exportSelection !== undefined) {
+/** The Library tab shows one page at a time, the newest detour on top. */
+function libraryPage(open: {
+  exporting: boolean;
+  clip: boolean;
+  card: boolean;
+  views: boolean;
+}) {
+  if (open.exporting) {
     return "export";
   }
-  if (clip !== undefined) {
+  if (open.clip) {
     return "clip";
   }
-  return views === undefined ? "gallery" : "views";
+  if (open.views) {
+    return "views";
+  }
+  return open.card ? "card" : "gallery";
 }
 
 function OpenWorkspace({
@@ -419,6 +422,7 @@ function OpenWorkspace({
     browseVersion: number;
   }>();
   const [clipView, setClipView] = useState<ClipView>();
+  const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
   const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
@@ -564,10 +568,14 @@ function OpenWorkspace({
     viewsPage,
     browseVersion
   );
-  const page =
-    view === "library"
-      ? libraryPage(exportSelection, openedClip, openedViews)
-      : undefined;
+  const page = libraryPage({
+    exporting: exportSelection !== undefined,
+    clip: openedClip !== undefined,
+    card: character.place?.away === false,
+    views: openedViews !== undefined,
+  });
+  const showsPage = (shown: typeof page) =>
+    view === "library" && page === shown;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
@@ -696,7 +704,7 @@ function OpenWorkspace({
           clips={orpc.clips}
           project={openProject}
           view={openedClip}
-          hidden={page !== "clip"}
+          hidden={!showsPage("clip")}
           onView={setClipView}
           onShowInLibrary={(entry) => {
             openApproved(
@@ -715,13 +723,45 @@ function OpenWorkspace({
           onBack={closeClipView}
         />
       )}
+      {character.place && (
+        <CharacterCardSurface
+          key={character.place.assetId}
+          orpc={orpc}
+          project={openProject}
+          assetId={character.place.assetId}
+          hidden={!showsPage("card")}
+          jobs={jobList}
+          setAside={setAside}
+          openClip={(target) => {
+            openClipView({ target });
+          }}
+          openSheet={(target) => {
+            openClipView({ target, sheet: true });
+          }}
+          openGodot={(target) => {
+            openClipView({ target, sheet: "godot" });
+          }}
+          onNewAnimation={(revisionId) => {
+            launchEdit({ revisionId, mode: "motion" });
+          }}
+          onReview={(jobId) => {
+            onNavigate("jobs", { jobId, mode: "review" });
+          }}
+          onOpenAsset={(entry) => {
+            character.openAsset(entry);
+          }}
+          onBack={() => {
+            character.leave();
+          }}
+        />
+      )}
       {openedViews && (
         <ViewsHost
           key={openedViews.assetId}
           core={orpc}
           projectId={openProject.id}
           character={openedViews}
-          hidden={page !== "views"}
+          hidden={!showsPage("views")}
           onMake={(launch) => {
             setViewLaunch(launch);
             onNavigate("generate");
@@ -738,7 +778,7 @@ function OpenWorkspace({
         />
       )}
       {exportSelection && (
-        <div className="library-surface" hidden={page !== "export"}>
+        <div className="library-surface" hidden={!showsPage("export")}>
           <ExportWorkspace
             key={exportSelection.request.id}
             orpc={orpc}
@@ -759,7 +799,7 @@ function OpenWorkspace({
           />
         </div>
       )}
-      <div hidden={page !== "gallery"} className="library-surface">
+      <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
@@ -898,6 +938,10 @@ function OpenWorkspace({
             },
             onExport: quickExport.exportPng,
             onRename: setRenaming,
+            onCharacterCard: (entry) => {
+              setViewsPage(undefined);
+              character.open(entry);
+            },
             onPalette: (seed) => {
               setPaletteRequest((previous) => ({
                 id: (previous?.id ?? 0) + 1,

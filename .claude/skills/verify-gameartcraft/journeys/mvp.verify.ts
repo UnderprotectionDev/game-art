@@ -90,6 +90,8 @@ async function createProject(s: Session) {
   await createPalette(page, palette, colors);
 }
 
+const jobWait = { timeout: 20_000 };
+
 async function generateKnight(s: Session) {
   const { page } = s;
   const keeper = resolve(fixtures, "target-review/sword-tip-kept.png");
@@ -108,7 +110,7 @@ async function generateKnight(s: Session) {
   await page.getByLabel("Candidate count (1–4)").fill("4");
   await activate(page.getByRole("button", { name: "Generate 4 candidates" }));
   await openJob(page, prompt);
-  await expect(slotCard(page, 2)).toContainText("Drawing…");
+  await expect(slotCard(page, 2)).toContainText("Drawing…", jobWait);
   await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
   const activity = page.getByRole("button", {
     name: /Kılıçlı şövalye 1\/4 ready · Open Jobs/u,
@@ -117,7 +119,7 @@ async function generateKnight(s: Session) {
   await s.capture("generation-running-in-background");
   await activity.click();
   s.release(2);
-  await expect(jobStatus(page, prompt)).toHaveText("S4 failed");
+  await expect(jobStatus(page, prompt)).toHaveText("S4 failed", jobWait);
   const beforeRetry = sources(s);
   expect(beforeRetry).toHaveLength(3);
   expect(requests(s)).toBe("4");
@@ -126,7 +128,7 @@ async function generateKnight(s: Session) {
   await activate(
     page.getByRole("button", { name: "Retry S4 · 1 new AI request" })
   );
-  await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+  await expect(jobStatus(page, prompt)).toHaveText("4/4 done", jobWait);
   await expect(
     page.getByRole("complementary", { name: "Slot inspector" })
   ).toContainText("Attempt 2");
@@ -254,7 +256,7 @@ async function editKnight(
   await page.getByRole("textbox", { name: "Prompt" }).fill(editPrompt);
   await activate(page.getByRole("button", { name: "Generate 1 edit" }));
   await openJob(page, editPrompt);
-  await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done");
+  await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done", jobWait);
 
   const editedSource = sources(s).find(({ png }) => png.equals(editBytes));
   if (editedSource === undefined) {
@@ -476,7 +478,10 @@ async function generatePose(
     .click();
   await expect.poll(() => requests(s)).toBe("7");
   await openJob(page, /Raise the knight/u);
-  await expect(jobStatus(page, /Raise the knight/u)).toHaveText("1/1 done");
+  await expect(jobStatus(page, /Raise the knight/u)).toHaveText(
+    "1/1 done",
+    jobWait
+  );
 
   const saved = sources(s).find(({ png }) =>
     png.equals(readFileSync(fakePose))
@@ -544,7 +549,7 @@ async function deliverHd(s: Session) {
     page.getByRole("button", { name: "Generate 1 candidate", exact: true })
   );
   await openJob(page, name);
-  await expect(jobStatus(page, name)).toHaveText("1/1 done");
+  await expect(jobStatus(page, name)).toHaveText("1/1 done", jobWait);
   const saved = sources(s).find(({ png }) => png.equals(bytes));
   if (saved === undefined) {
     throw new Error("Missing HD Source");

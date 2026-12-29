@@ -1181,6 +1181,89 @@ pub fn list_gallery(input: String) -> Result<AsyncTask<ListGallery>> {
     Ok(AsyncTask::new(ListGallery(input)))
 }
 
+use gameartcraft_core::characters::{
+    CharacterCard, CharacterCards, CharacterError, LinkCharacterAssetInput,
+    UnlinkCharacterAssetInput,
+};
+
+pub struct ListCharacters(ProjectAssetsInput);
+
+impl Task for ListCharacters {
+    type Output = std::result::Result<CharacterCards, CharacterError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare(projects, self.0.project_id))?
+                .and_then(|opened| opened.list()),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character Card result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn list_characters(input: String) -> Result<AsyncTask<ListCharacters>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Character Card input"))?;
+    Ok(AsyncTask::new(ListCharacters(input)))
+}
+
+pub struct LinkCharacterAsset(LinkCharacterAssetInput);
+
+impl Task for LinkCharacterAsset {
+    type Output = std::result::Result<CharacterCard, CharacterError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare(projects, self.0.project_id))?
+                .and_then(|opened| opened.link(self.0.asset_id, self.0.link.clone())),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character Card result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn link_character_asset(input: String) -> Result<AsyncTask<LinkCharacterAsset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Character Card input"))?;
+    Ok(AsyncTask::new(LinkCharacterAsset(input)))
+}
+
+pub struct UnlinkCharacterAsset(UnlinkCharacterAssetInput);
+
+impl Task for UnlinkCharacterAsset {
+    type Output = std::result::Result<CharacterCard, CharacterError>;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare(projects, self.0.project_id))?
+                .and_then(|opened| opened.unlink(self.0.asset_id, self.0.linked_asset_id)),
+        )
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character Card result encoding failed"))
+    }
+}
+
+#[napi]
+pub fn unlink_character_asset(input: String) -> Result<AsyncTask<UnlinkCharacterAsset>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Character Card input"))?;
+    Ok(AsyncTask::new(UnlinkCharacterAsset(input)))
+}
+
 pub struct SaveAssetTags(SaveAssetTagsInput);
 
 impl Task for SaveAssetTags {

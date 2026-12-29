@@ -276,6 +276,9 @@ test("removes an unapproved result with its steps and brings it back with Undo",
     // The chosen sprite size opens on Grid.
     await expect(imageEditor(page)).toBeVisible();
     await applyGrid(page);
+    await expect(
+      imageEditor(page).getByText(/already has exactly these pixels/u)
+    ).toBeVisible();
     await backToLibrary(page);
 
     const tile = page.getByRole("button", { name: /^lantern · 64×64 grid/u });

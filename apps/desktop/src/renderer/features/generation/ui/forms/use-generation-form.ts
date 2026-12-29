@@ -2,6 +2,7 @@ import type {
   ClipOptions,
   GenerationJob,
   GenerationSettings,
+  JobReferences,
   LibraryRecord,
   Palette,
   Project,
@@ -9,6 +10,8 @@ import type {
   StyleProfile,
 } from "@gameartcraft/contracts";
 import {
+  REFERENCE_LIMIT,
+  jobErrorSchema,
   motionClipOptions,
   motionReplacement,
   motionSettings,
@@ -19,6 +22,7 @@ import {
   trimUnicodeWhitespace,
 } from "@gameartcraft/contracts";
 import { toast } from "@gameartcraft/ui/components/sonner";
+import { ORPCError } from "@orpc/client";
 import { useForm, useSelector } from "@tanstack/react-form";
 import {
   hashKey,
@@ -33,6 +37,12 @@ import type { CoreQueryUtils } from "../../../../ipc/client";
 import { clipReference } from "../../../animations/ui/clip-reference";
 import { walkPrompt as walkDescription } from "../../../animations/ui/motion-presets";
 import type { MotionPreset } from "../../../animations/ui/motion-presets";
+import {
+  byPurpose,
+  fitReferences,
+  referenceMode,
+} from "../../../references/ui/reference-picks";
+import type { ReferenceDraft } from "../../../references/ui/reference-picks";
 import {
   isProfileReferenceApproved,
   referenceDisplayName,
@@ -55,6 +65,11 @@ export interface DraftProps {
   projectId: string;
   generationRecords: Project["generationRecords"];
   editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
+  references?: Pick<CoreQueryUtils["references"], "listSets">;
+  /** How many images Codex took, once a finished turn showed fewer. */
+  referenceLimit?: number;
+  /** Opens this Reference Set with its default pictures. */
+  referenceLaunch?: { referenceSetId: string };
   /** A saved job whose request fills the draft again. */
   reuse?: { job: GenerationJob };
   openMotionJob?: (jobId: string) => void;
@@ -70,9 +85,10 @@ type DirectionDraft = Pick<
 };
 export type Draft = Omit<
   StartJob,
-  "requestId" | "projectId" | "motion" | keyof DirectionDraft
+  "requestId" | "projectId" | "motion" | "references" | keyof DirectionDraft
 > & {
   mode: Mode;
+  references?: ReferenceDraft;
   direction: DirectionDraft;
   editDirection: DirectionDraft;
   editSettingsFor?: string;
@@ -124,6 +140,24 @@ export function draftMotionPrompt(draft: Draft) {
   return prompt === "" || prompt === walkDescription ? "Walk" : prompt;
 }
 
+const noPicks: JobReferences = { sent: [], kept: [] };
+
+function referenceInput({
+  references,
+  referenceRevisionId,
+}: Pick<Draft, "references" | "referenceRevisionId">) {
+  if (references) {
+    const { sent, kept } = references.picks ?? noPicks;
+    return { references: { sent: byPurpose(sent), kept } };
+  }
+  return referenceRevisionId === undefined ? {} : { referenceRevisionId };
+}
+
+/** Picked pictures need no approved Revision; the other image modes do. */
+function needsRevision(draft: Draft) {
+  return draft.mode !== "text" && draft.references === undefined;
+}
+
 function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
   const {
     mode,
@@ -133,6 +167,7 @@ function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
     direction: _direction,
     editDirection: _editDirection,
     referenceRevisionId,
+    references,
     motion,
     walkPrompt: _walkPrompt,
     motionPrompt: _motionPrompt,
@@ -175,9 +210,7 @@ function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
     ...(styleProfileId === undefined ? {} : { styleProfileId }),
     ...(paletteId === undefined ? {} : { paletteId }),
     ...(paletteLock === true ? { paletteLock } : {}),
-    ...(mode === "reference" && referenceRevisionId !== undefined
-      ? { referenceRevisionId }
-      : {}),
+    ...(mode === "reference" ? referenceInput(draft) : {}),
   };
 }
 
@@ -239,7 +272,12 @@ export function draftFromRequest(
   }
   return {
     ...draft,
-    mode: request.referenceRevisionId === undefined ? "text" : "reference",
+    mode:
+      request.referenceRevisionId === undefined &&
+      request.references === undefined
+        ? "text"
+        : "reference",
+    references: request.references && { picks: request.references },
     prompt: request.prompt,
     candidateCount: request.candidateCount,
     referenceRevisionId: request.referenceRevisionId,
@@ -290,16 +328,18 @@ function resolveSelection(
   const profile =
     input.styleProfileId === savedProfile?.id ? savedProfile : null;
   const explicitRevisionId = input.editRevisionId ?? input.referenceRevisionId;
+  // The picked pictures take the place of the profile's own reference.
+  const profileReference =
+    input.references === undefined ? profile?.reference : undefined;
   const referenceConflict =
-    Boolean(profile?.reference) && explicitRevisionId !== undefined;
+    Boolean(profileReference) && explicitRevisionId !== undefined;
   const paletteConflict =
     Boolean(profile?.paletteId) && input.paletteId !== undefined;
   const paletteId = profile?.paletteId ?? input.paletteId;
   const palette = palettes.find((item) => item.id === paletteId);
-  const revisionId = explicitRevisionId ?? profile?.reference?.revisionId;
+  const revisionId = explicitRevisionId ?? profileReference?.revisionId;
   const referenceMatches =
-    !profile?.reference ||
-    isProfileReferenceApproved(profile.reference, records);
+    !profileReference || isProfileReferenceApproved(profileReference, records);
   const profileUnavailable =
     input.styleProfileId !== undefined && profile === null;
   const paletteUnavailable = paletteId !== undefined && palette === undefined;
@@ -419,16 +459,66 @@ function revisionOutput(
   };
 }
 
-export function useGenerationForm({
-  jobs,
-  revisionRecord,
-  styles,
-  projectId,
-  generationRecords,
-  editLaunch,
-  reuse,
-  openMotionJob,
-}: DraftProps) {
+/** The saved sets, and how many pictures one request can send. */
+function useReferenceSets(
+  { references, projectId, referenceLimit }: DraftProps,
+  refused: number | undefined
+) {
+  const query = useQuery(
+    references
+      ? references.listSets.queryOptions({
+          input: { projectId },
+          networkMode: "always",
+          retry: false,
+        })
+      : { queryKey: ["reference-sets", "unavailable"], queryFn: skipToken }
+  );
+  const limit = Math.min(
+    REFERENCE_LIMIT,
+    referenceLimit ?? REFERENCE_LIMIT,
+    // The core refused this many, so it knows a lower limit already.
+    refused === undefined ? REFERENCE_LIMIT : Math.max(1, refused - 1)
+  );
+  return {
+    query,
+    limit,
+    /** Only a reference draft uses pictures; other modes keep them aside. */
+    fit: (draft: Draft): Draft => ({
+      ...draft,
+      references:
+        draft.mode === "reference" && draft.references
+          ? fitReferences(draft.references, query.data?.sets ?? [], limit)
+          : undefined,
+    }),
+    sendable: ({ references: pictures }: Draft) => {
+      if (pictures === undefined) {
+        return true;
+      }
+      const { picks = noPicks } = pictures;
+      return picks.sent.length > 0 && referenceMode(picks, limit) !== "over";
+    },
+  };
+}
+
+function refusedReferences(error: unknown, input: StartJob | undefined) {
+  return error instanceof ORPCError &&
+    jobErrorSchema.safeParse(error.code).data === "REFERENCE_LIMIT_EXCEEDED"
+    ? input?.references?.sent.length
+    : undefined;
+}
+
+export function useGenerationForm(props: DraftProps) {
+  const {
+    jobs,
+    revisionRecord,
+    styles,
+    projectId,
+    generationRecords,
+    editLaunch,
+    referenceLaunch,
+    reuse,
+    openMotionJob,
+  } = props;
   const queries = useQueryClient();
   const { savedProfile, readFailed, palettes } = useSavedArtDirection(
     styles,
@@ -454,14 +544,27 @@ export function useGenerationForm({
       },
     })
   );
+  const referenceSets = useReferenceSets(
+    props,
+    refusedReferences(start.error, start.variables)
+  );
   const validateDraft = ({ value }: { value: Draft }) =>
-    startJobDraftSchema.safeParse(jobInput(value)).success
+    startJobDraftSchema.safeParse(
+      jobInput(
+        // The set's default pictures are checked when they are known.
+        value.references?.picks ? value : { ...value, references: undefined }
+      )
+    ).success
       ? undefined
       : "Enter valid generation settings.";
   const form = useForm({
     defaultValues,
     validators: { onMount: validateDraft, onChange: validateDraft },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value: saved }) => {
+      const value = referenceSets.fit(saved);
+      if (!referenceSets.sendable(value)) {
+        return;
+      }
       const input = jobInput(value);
       const selection = resolveSelection(
         input,
@@ -471,7 +574,7 @@ export function useGenerationForm({
       );
       if (
         !selection.valid ||
-        (value.mode !== "text" && selection.revisionId === undefined) ||
+        (needsRevision(value) && selection.revisionId === undefined) ||
         (value.mode === "edit" &&
           (value.editSettingsFor !== value.editRevisionId ||
             !generationRecords.some(
@@ -507,6 +610,9 @@ export function useGenerationForm({
           )
           ? previous.requestId
           : crypto.randomUUID();
+      if (value.references) {
+        form.setFieldValue("references", value.references);
+      }
       await start
         .mutateAsync(
           startJobInputSchema.parse({ ...input, projectId, requestId })
@@ -533,6 +639,9 @@ export function useGenerationForm({
         form.setFieldValue("motionFrames", undefined);
         form.setFieldValue("motionPlays", undefined);
       }
+      if (mode === "reference") {
+        form.setFieldValue("references", undefined);
+      }
       form.setFieldValue(
         mode === "edit" ? "editRevisionId" : "referenceRevisionId",
         editLaunch.revisionId
@@ -540,6 +649,14 @@ export function useGenerationForm({
       form.setFieldValue("mode", mode);
     }
   }, [editLaunch, form, resetStart]);
+  useEffect(() => {
+    if (referenceLaunch) {
+      form.setFieldValue("references", {
+        setId: referenceLaunch.referenceSetId,
+      });
+      form.setFieldValue("mode", "reference");
+    }
+  }, [form, referenceLaunch]);
   const fillFrom = useEffectEvent((request: GenerationJob["request"]) => {
     const previous = form.state.values;
     const next = draftFromRequest(previous, request);
@@ -578,7 +695,9 @@ export function useGenerationForm({
     return retire;
   });
   useEffect(() => (reuse ? fillFrom(reuse.job.request) : undefined), [reuse]);
-  const draft = useSelector(form.store, (state) => state.values);
+  const draft = referenceSets.fit(
+    useSelector(form.store, (state) => state.values)
+  );
   const editRevisionId =
     draft.mode === "edit" ? draft.editRevisionId : undefined;
   const editResult =
@@ -617,6 +736,7 @@ export function useGenerationForm({
     form,
     start,
     draft,
+    referenceSets,
     selection,
     savedProfile,
     readFailed,
@@ -687,7 +807,7 @@ export function useComposerReference(
     !editSettingsPending &&
     selection.valid &&
     (revisionId === undefined
-      ? draft.mode === "text"
+      ? !needsRevision(draft)
       : referenceReady && (!edit || revision?.activeRevision === true));
   if (revisionId === undefined) {
     return { ready };

@@ -949,6 +949,7 @@ function OpenWorkspace({
           view={view === "jobs" ? "jobs" : "generate"}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
+          references={orpc.references}
           openJob={(jobId, mode, slotId) => {
             onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}

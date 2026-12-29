@@ -169,6 +169,10 @@ const TOO_MUCH: f32 = 4.0;
 /// Below this share of the clip an amount says nothing.
 const SMALL_SHARE: f32 = 0.02;
 
+/// A wrong color can be any color, so how much of the body it covers says as
+/// much as the color itself.
+const AMOUNT_WEIGHT: f32 = 0.15;
+
 /// Two approved families this close in score fit about equally well.
 const FAMILY_TIE: f32 = 0.03;
 /// Two approved shades this close to the wanted one fit about equally well.
@@ -238,24 +242,40 @@ pub(crate) fn match_colors(own: &ColorCounts, approved: &[ColorCounts], seed: u6
         seed_matters |= options > 1;
         seeded_offset(&key, seed, options)
     };
-    let groups = most_used_first(&differing)
-        .into_iter()
-        .filter_map(|family| {
-            let shades = &differing[&family];
+    let order = most_used_first(&differing);
+    let fits: Vec<Vec<_>> = order
+        .iter()
+        .map(|family| {
+            let shades = &differing[family];
             let place = mean(shades);
-            let scored = lacking
+            lacking
                 .iter()
                 .map(|(&to, other)| {
                     let distance = distance_squared(place, mean(other)).sqrt();
                     let amount = (total(shades) / total(other)).ln().abs();
-                    (distance + 0.05 * amount, to)
+                    (distance + AMOUNT_WEIGHT * amount, to)
                 })
+                .collect()
+        })
+        .collect();
+    let mut taken = best_places(&fits);
+    let groups = order
+        .into_iter()
+        .zip(&fits)
+        .enumerate()
+        .filter_map(|(index, (family, fits))| {
+            let (score, best) = *fits.get(*taken.get(index)?)?;
+            let options: Vec<_> = fits
+                .iter()
+                .enumerate()
+                .filter(|(place, (other, to))| {
+                    *to == best || (!taken.contains(place) && *other <= score + FAMILY_TIE)
+                })
+                .map(|(place, (_, to))| (place, *to))
                 .collect();
-            let options = equally_good(scored, FAMILY_TIE);
-            let to = match options.as_slice() {
-                [] => return None,
-                options => options[pick(format!("{family:?}"), options.len())],
-            };
+            let (place, to) = options[pick(format!("{family:?}"), options.len())];
+            taken[index] = place;
+            let shades = &differing[&family];
             let targets = if to == family {
                 &approved[&to]
             } else {
@@ -274,6 +294,33 @@ pub(crate) fn match_colors(own: &ColorCounts, approved: &[ColorCounts], seed: u6
         matching: most_used_first(&alike),
         seed_matters,
     }
+}
+
+/// The place of each row's group so that the scores add up to the least. Two
+/// groups share a place only when there are not enough: a clip with two wrong
+/// materials lacks two right ones.
+fn best_places<T>(fits: &[Vec<(f32, T)>]) -> Vec<usize> {
+    const SHARED: f32 = 100.0;
+    let mut best: BTreeMap<u32, (f32, Vec<usize>)> = BTreeMap::from([(0, (0.0, Vec::new()))]);
+    for fit in fits {
+        let mut next: BTreeMap<u32, (f32, Vec<usize>)> = BTreeMap::new();
+        for (used, (sum, places)) in &best {
+            for (place, (score, _)) in fit.iter().enumerate() {
+                let bit = 1 << place;
+                let sum = sum + score + if used & bit == 0 { 0.0 } else { SHARED };
+                let known = next.get(&(used | bit));
+                if known.is_none_or(|(known, _)| sum < *known) {
+                    let places = places.iter().copied().chain([place]).collect();
+                    next.insert(used | bit, (sum, places));
+                }
+            }
+        }
+        best = next;
+    }
+    best.into_values()
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, places)| places)
+        .unwrap_or_default()
 }
 
 /// Light shades stay light and dark ones dark: across families only the
@@ -391,6 +438,24 @@ mod tests {
         assert!(result(1).seed_matters);
         assert_eq!(result(7), result(7));
         assert!((0..20).any(|seed| result(seed) != result(0)));
+    }
+
+    #[test]
+    fn two_wrong_materials_take_two_right_ones() {
+        // Purple alone would take blue too, and the plume would match the cloak.
+        let purple = [110, 70, 180];
+        let own = counts(&[(purple, 60), (TEAL, 40)]);
+        let found = match_colors(&own, &[counts(&[(RED, 60), (BLUE, 40)])], 1);
+        let pairs: Vec<_> = found.groups.iter().flat_map(pairs).collect();
+        assert_eq!(pairs, [(purple, RED), (TEAL, BLUE)]);
+        // With one right color left, both take it.
+        let found = match_colors(&own, &[counts(&[(BLUE, 40)])], 1);
+        assert!(
+            found
+                .groups
+                .iter()
+                .all(|group| group.to == ColorFamily::Blue)
+        );
     }
 
     #[test]

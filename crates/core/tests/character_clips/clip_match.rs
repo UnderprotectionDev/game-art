@@ -402,7 +402,7 @@ fn the_jobs_review_opens_a_match_by_its_result() {
     assert_eq!(colors(&clip.sheet), [DARK_BLUE, BLUE, RED]);
 }
 
-const GREEN: [u8; 3] = [118, 150, 53];
+const VIOLET: [u8; 3] = [110, 70, 180];
 const PAPER_BLUE: [u8; 3] = [39, 71, 200];
 const PLUME: [u8; 3] = [214, 68, 47];
 
@@ -421,17 +421,19 @@ fn painted(picture: &RgbaImage, changes: &[([u8; 3], [u8; 3])]) -> RgbaImage {
     picture
 }
 
-/// A teal and a green stone on the coat, which puts both in the character's colors.
+/// a teal and a violet stone on the coat, which puts both in the character's colors.
 fn with_stones(picture: &RgbaImage) -> RgbaImage {
+    with_stone(&with_stone(picture, TEAL, 4), VIOLET, 9)
+}
+
+fn with_stone(picture: &RgbaImage, [r, g, b]: [u8; 3], place: usize) -> RgbaImage {
     let mut picture = picture.clone();
-    let coat: Vec<_> = picture
+    let (x, y, _) = picture
         .enumerate_pixels()
         .filter(|(.., pixel)| pixel.0[..3] == PAPER_BLUE)
-        .map(|(x, y, _)| (x, y))
-        .collect();
-    for (at, [r, g, b]) in [(coat[4], TEAL), (coat[9], GREEN)] {
-        picture.put_pixel(at.0, at.1, Rgba([r, g, b, 255]));
-    }
+        .nth(place)
+        .unwrap();
+    picture.put_pixel(x, y, Rgba([r, g, b, 255]));
     picture
 }
 
@@ -505,14 +507,19 @@ fn write_the_teal_walk_project() {
         let teal = painted(&picture, &[(PAPER_BLUE, TEAL)]);
         if facing == Facing::Nw {
             draw(facing, "Walk", ClipPreset::Walk, &teal);
-            let wrong = painted(&teal, &[(PLUME, GREEN)]);
+            let wrong = painted(&teal, &[(PLUME, VIOLET)]);
             draw(facing, "Run", ClipPreset::Custom, &wrong);
             draw(facing, "Idle", ClipPreset::Custom, &picture);
             continue;
         }
         set.approve(draw(facing, "Walk", ClipPreset::Walk, &picture));
         if matches!(facing, Facing::N | Facing::E) {
-            let run = draw(facing, "Run", ClipPreset::Custom, &with_stones(&picture));
+            let run = draw(
+                facing,
+                "Run",
+                ClipPreset::Custom,
+                &with_stone(&picture, TEAL, 4),
+            );
             set.approve(run);
         }
     }

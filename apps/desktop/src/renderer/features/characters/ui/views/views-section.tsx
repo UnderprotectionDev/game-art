@@ -1,0 +1,343 @@
+import type { CharacterViews, Facing, ViewPlan } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@gameartcraft/ui/components/toggle-group";
+import { ChevronRightIcon } from "lucide-react";
+import { useState } from "react";
+
+import { useOnline } from "../../../ai-connection/ui/use-online";
+import type { ViewLaunch } from "./view-launch";
+import type { ViewTile } from "./view-tiles";
+import { cameraWords, facingRing, facingsOf, facingWords } from "./view-words";
+import type { DirectionCount } from "./view-words";
+import { viewsAction } from "./views-action";
+import type { ViewsAction } from "./views-action";
+import { useCharacterViews } from "./views-data";
+import type { ViewsCore, ViewsPlace, ViewsState } from "./views-data";
+import { tileId, ViewsGrid } from "./views-grid";
+import {
+  CameraCard,
+  draftPlan,
+  EquipmentCard,
+  EquipmentEditor,
+  FacingCard,
+  hasUnnamedItem,
+  planDraft,
+} from "./views-plan";
+import type { PlanDraft } from "./views-plan";
+import { RejectedView } from "./views-rejected";
+import { ViewStatus } from "./views-status";
+
+import "./views.css";
+
+interface ViewsOpeners {
+  /** Opens Generate for these directions. Nothing is sent yet. */
+  onMake: (launch: ViewLaunch) => void;
+  /** Opens the review of one view in Jobs. */
+  onOpenReview: (jobId: string) => void;
+}
+
+const newPlan: ViewPlan = { camera: "lowTopDown", equipment: [] };
+const counts = [4, 8] as const satisfies readonly DirectionCount[];
+
+function colorWords({ palette, colors }: CharacterViews) {
+  return (
+    palette?.name ?? `its own ${colors} ${colors === 1 ? "color" : "colors"}`
+  );
+}
+
+/** What still happens in Jobs, under the directions. */
+function Waiting({
+  tiles,
+  onOpenReview,
+}: {
+  tiles: readonly ViewTile[];
+  onOpenReview: (jobId: string) => void;
+}) {
+  const online = useOnline();
+  const waiting = tiles.filter((tile) => tile.state === "inReview");
+  const [first] = waiting;
+  return (
+    <div className="views-waiting">
+      {first !== undefined && (
+        <p>
+          {waiting.length === 1
+            ? `${facingWords[first.facing].name} is waiting in Jobs.`
+            : `${waiting.length} views are waiting in Jobs.`}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenReview(first.jobId);
+            }}
+          >
+            Open Review
+            <ChevronRightIcon size={14} aria-hidden="true" />
+          </button>
+        </p>
+      )}
+      {!online && (
+        <output>
+          You’re offline. You can look and review, but Codex can’t draw new
+          views.
+        </output>
+      )}
+    </div>
+  );
+}
+
+/** The shown direction, what every direction shares, and the next step. */
+function Inspector({
+  place,
+  character,
+  tiles,
+  tile,
+  saved,
+  draft,
+  onDraft,
+  action,
+  onFacing,
+  onMake,
+  onOpenReview,
+}: {
+  place: ViewsPlace;
+  character: CharacterViews;
+  tiles: ReadonlyMap<Facing, ViewTile>;
+  tile: ViewTile;
+  saved: ViewPlan;
+  draft: PlanDraft;
+  /** Left out while the camera and equipment are settled. */
+  onDraft?: (draft: PlanDraft) => void;
+  action: ViewsAction;
+  onFacing: (facing: Facing) => void;
+} & ViewsOpeners) {
+  const plan = draftPlan(draft);
+  const first = [...tiles.values()].every(({ state }) => state === "missing");
+  const unnamed = action.kind === "make" && hasUnnamedItem(plan);
+  const change =
+    onDraft &&
+    ((next: Partial<PlanDraft>) => {
+      onDraft({ ...draft, ...next });
+    });
+  return (
+    <aside className="views-inspector" aria-label="View details">
+      <div className="views-inspector-body">
+        <header>
+          <h2>
+            {first ? "New views" : `${facingWords[tile.facing].name} view`}
+          </h2>
+          <span>{tileId(tile)}</span>
+        </header>
+        {first && (
+          <p className="views-intro">
+            Every direction shares this camera and what the character carries.
+          </p>
+        )}
+        {tile.state === "rejected" ? (
+          <RejectedView
+            place={place}
+            character={character}
+            tiles={tiles}
+            tile={tile}
+            plan={saved}
+            camera={plan.camera}
+          />
+        ) : (
+          !first && <ViewStatus state={tile.state} />
+        )}
+        {(tile.state !== "rejected" || change !== undefined) && (
+          <CameraCard
+            camera={plan.camera}
+            onCamera={
+              change &&
+              ((camera) => {
+                change({ camera });
+              })
+            }
+          />
+        )}
+        {!first && tile.state !== "rejected" && (
+          <FacingCard facing={tile.facing} onFacing={onFacing} />
+        )}
+        {change === undefined ? (
+          tile.state !== "rejected" && (
+            <EquipmentCard equipment={plan.equipment} />
+          )
+        ) : (
+          <EquipmentEditor
+            equipment={draft.equipment}
+            onEquipment={(equipment) => {
+              change({ equipment });
+            }}
+          />
+        )}
+      </div>
+      <footer>
+        {action.label !== undefined && (
+          <Button
+            disabled={unnamed}
+            onClick={() => {
+              if (action.kind === "review") {
+                onOpenReview(action.jobId);
+              } else if (action.kind === "make") {
+                onMake({
+                  characterAssetId: character.characterAssetId,
+                  plan,
+                  ...action.launch,
+                });
+              }
+            }}
+          >
+            {action.label}
+          </Button>
+        )}
+        <p>{unnamed ? "Name every item or remove it." : action.caption}</p>
+      </footer>
+    </aside>
+  );
+}
+
+function ReadyViews({
+  place,
+  views,
+  onMake,
+  onOpenReview,
+}: {
+  place: ViewsPlace;
+  views: Extract<ViewsState, { state: "ready" }>;
+} & ViewsOpeners) {
+  const { character, tiles } = views;
+  const [pickedCount, setPickedCount] = useState<DirectionCount>();
+  const [picked, setPicked] = useState<Facing>();
+  const [edited, setEdited] = useState<PlanDraft>();
+  const count = pickedCount ?? views.startingCount;
+  const facings = facingsOf(count);
+  const all = facingRing.flatMap((facing) => tiles.get(facing) ?? []);
+  const selected =
+    picked !== undefined && facings.includes(picked)
+      ? picked
+      : (facings.find((facing) => tiles.get(facing)?.state === "rejected") ??
+        "s");
+  const tile = tiles.get(selected) ?? { state: "missing", facing: selected };
+
+  // Views on their way or in review would not match another camera.
+  const settled = all.some(
+    ({ state }) =>
+      state === "approved" || state === "inReview" || state === "making"
+  );
+  const saved = views.plan ?? newPlan;
+  const draft = settled || !edited ? planDraft(saved) : edited;
+  const select = (facing: Facing) => {
+    setPicked(facing);
+    if (!facings.includes(facing)) {
+      setPickedCount(8);
+    }
+  };
+
+  const { width, height } = character.targetSize;
+  return (
+    <div className="views-layout">
+      <section className="views-main" aria-label="Views">
+        <header>
+          <div>
+            <h2>Views</h2>
+            <p>
+              {cameraWords[draft.camera]} camera, {width} × {height},{" "}
+              {colorWords(character)}
+            </p>
+          </div>
+          <ToggleGroup
+            aria-label="Number of directions"
+            value={[`${count}`]}
+            onValueChange={(next: unknown[]) => {
+              const wanted = counts.find((option) => `${option}` === next[0]);
+              if (wanted !== undefined) {
+                setPickedCount(wanted);
+              }
+            }}
+          >
+            {counts.map((option) => (
+              <ToggleGroupItem key={option} value={`${option}`}>
+                {option} directions
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </header>
+        <ViewsGrid
+          place={place}
+          tiles={tiles}
+          count={count}
+          selected={selected}
+          pixels={width}
+          onSelect={select}
+        />
+        <Waiting tiles={all} onOpenReview={onOpenReview} />
+      </section>
+      <Inspector
+        place={place}
+        character={character}
+        tiles={tiles}
+        tile={tile}
+        saved={saved}
+        draft={draft}
+        onDraft={settled ? undefined : setEdited}
+        action={viewsAction(tiles, selected, count, saved)}
+        onFacing={select}
+        onMake={onMake}
+        onOpenReview={onOpenReview}
+      />
+    </div>
+  );
+}
+
+/** The four or eight directions of one character, with what to do next. */
+export function ViewsSection({
+  core,
+  projectId,
+  assetId,
+  active = true,
+  ...openers
+}: {
+  core: ViewsCore;
+  projectId: string;
+  assetId: string;
+  /** False while the section is mounted but hidden. */
+  active?: boolean;
+} & ViewsOpeners) {
+  const place = { core, projectId };
+  const views = useCharacterViews(place, assetId, active);
+  return (
+    <div className="views-section">
+      {views.state === "ready" && (
+        <ReadyViews key={assetId} place={place} views={views} {...openers} />
+      )}
+      {views.state === "loading" && (
+        <output className="views-message">Loading views…</output>
+      )}
+      {views.state === "unsupported" && (
+        <div className="views-message" role="alert">
+          <h2>This image can’t have direction views</h2>
+          <p>{views.message}</p>
+        </div>
+      )}
+      {views.state === "error" && (
+        <div className="views-message" role="alert">
+          <h2>The views can’t be shown</h2>
+          <p>{views.message}</p>
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={views.retrying}
+            focusableWhenDisabled
+            onClick={() => {
+              views.retry();
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

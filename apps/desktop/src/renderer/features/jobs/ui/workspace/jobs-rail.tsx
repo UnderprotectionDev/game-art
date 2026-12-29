@@ -1,7 +1,13 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
-import { jobSettled, jobStatus, jobTitle, shortJobId } from "../job-view-model";
+import {
+  jobSettled,
+  jobStatus,
+  jobTitle,
+  shortJobId,
+  viewDecision,
+} from "../job-view-model";
 import type { JobCounts } from "../job-view-model";
 import { SlotThumb } from "./slot-thumb";
 import type { JobsContext } from "./types";
@@ -137,7 +143,8 @@ export function JobsRail({
       )}
       <ol className="jobs-rail-list">
         {visible.map(({ job, counts }) => {
-          const status = jobStatus(job, counts, ctx.paused);
+          const status =
+            viewDecision(job, counts) ?? jobStatus(job, counts, ctx.paused);
           return (
             <li key={job.id}>
               <Button

@@ -1,0 +1,288 @@
+{
+  "startInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000002",
+      "prompt": "Knight, north-west view. Longer cape",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 48,
+          "height": 48
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000021",
+      "view": {
+        "characterAssetId": "00000000-0000-4000-8000-000000000020",
+        "characterName": "Knight",
+        "facing": "nw",
+        "plan": {
+          "camera": "lowTopDown",
+          "equipment": [
+            {
+              "item": "Sword",
+              "held": "hand",
+              "side": "right"
+            },
+            {
+              "item": "Shield",
+              "held": "arm",
+              "side": "left"
+            }
+          ]
+        }
+      },
+      "paletteId": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000003",
+      "prompt": "Knight, south view",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 48,
+          "height": 48
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000021",
+      "view": {
+        "characterAssetId": "00000000-0000-4000-8000-000000000020",
+        "characterName": "Knight",
+        "facing": "s",
+        "plan": {
+          "camera": "side",
+          "equipment": []
+        }
+      }
+    }
+  ],
+  "viewsInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "assetId": "00000000-0000-4000-8000-000000000020"
+    }
+  ],
+  "views": [
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "revision": {
+        "assetId": "00000000-0000-4000-8000-000000000020",
+        "revisionId": "00000000-0000-4000-8000-000000000021",
+        "sourceId": "00000000-0000-4000-8000-000000000022",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "revisionNumber": 2,
+      "name": "Knight",
+      "targetSize": {
+        "width": 48,
+        "height": 48
+      },
+      "palette": {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "name": "Ember 16"
+      },
+      "colors": 16,
+      "baselineRow": 44,
+      "plan": {
+        "camera": "lowTopDown",
+        "equipment": [
+          {
+            "item": "Sword",
+            "held": "hand",
+            "side": "right"
+          },
+          {
+            "item": "Shield",
+            "held": "arm",
+            "side": "left"
+          }
+        ]
+      },
+      "views": [
+        {
+          "state": "approved",
+          "facing": "n",
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000030",
+            "revisionId": "00000000-0000-4000-8000-000000000031",
+            "sourceId": "00000000-0000-4000-8000-000000000032",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "revisionNumber": 1
+        },
+        {
+          "state": "rejected",
+          "facing": "e",
+          "jobId": "00000000-0000-4000-8000-000000000040",
+          "resultId": "00000000-0000-4000-8000-000000000041",
+          "rejection": {
+            "reason": {
+              "kind": "equipment",
+              "index": 1
+            },
+            "note": "The shield is on the wrong arm"
+          }
+        },
+        {
+          "state": "rejected",
+          "facing": "s",
+          "jobId": "00000000-0000-4000-8000-000000000042",
+          "resultId": "00000000-0000-4000-8000-000000000043",
+          "rejection": null
+        },
+        {
+          "state": "inReview",
+          "facing": "nw",
+          "jobId": "00000000-0000-4000-8000-000000000044",
+          "resultId": "00000000-0000-4000-8000-000000000045"
+        }
+      ]
+    },
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "revision": {
+        "assetId": "00000000-0000-4000-8000-000000000020",
+        "revisionId": "00000000-0000-4000-8000-000000000021",
+        "sourceId": "00000000-0000-4000-8000-000000000022",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "revisionNumber": 1,
+      "name": "Knight",
+      "targetSize": {
+        "width": 128,
+        "height": 128
+      },
+      "palette": null,
+      "colors": 256,
+      "baselineRow": 127,
+      "plan": null,
+      "views": []
+    }
+  ],
+  "previewInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000045"
+    }
+  ],
+  "previews": [
+    {
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "view": {
+        "characterAssetId": "00000000-0000-4000-8000-000000000020",
+        "characterName": "Knight",
+        "facing": "nw",
+        "plan": {
+          "camera": "lowTopDown",
+          "equipment": [
+            {
+              "item": "Sword",
+              "held": "hand",
+              "side": "right"
+            },
+            {
+              "item": "Shield",
+              "held": "arm",
+              "side": "left"
+            }
+          ]
+        }
+      },
+      "completed": true,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "checks": {
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "colors": 14,
+        "recoloredPixels": 212,
+        "baselineRow": 44,
+        "baselineShift": -2
+      }
+    }
+  ],
+  "approveInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "actionId": "00000000-0000-4000-8000-000000000050",
+      "expectedSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "answers": {
+        "facing": true,
+        "camera": true,
+        "equipment": [true, true]
+      }
+    }
+  ],
+  "rejectInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "facing"
+        },
+        "note": ""
+      }
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "camera"
+        },
+        "note": "Too low"
+      }
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "equipment",
+          "index": 3
+        },
+        "note": ""
+      }
+    }
+  ],
+  "approvals": [
+    {
+      "assetId": "00000000-0000-4000-8000-000000000060",
+      "revisionId": "00000000-0000-4000-8000-000000000061",
+      "candidateResultId": "00000000-0000-4000-8000-000000000045",
+      "revision": {
+        "resultId": "00000000-0000-4000-8000-000000000050",
+        "sourceId": "00000000-0000-4000-8000-000000000062",
+        "imagePath": "assets/revision-00000000-0000-4000-8000-000000000050/result.png",
+        "recordPath": "assets/revision-00000000-0000-4000-8000-000000000050/result.generation.json",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "width": 48,
+        "height": 48,
+        "hasAlpha": true
+      }
+    }
+  ],
+  "errors": [
+    "PROJECT_REQUIRED",
+    "CHARACTER_NOT_FOUND",
+    "CHARACTER_UNSUPPORTED",
+    "ARTIFACT_UNAVAILABLE",
+    "VIEW_FRAME_INVALID",
+    "VIEW_CHANGED",
+    "REVIEW_INCOMPLETE",
+    "ALREADY_APPROVED",
+    "ACTION_CONFLICT",
+    "WRITE_FAILED"
+  ]
+}

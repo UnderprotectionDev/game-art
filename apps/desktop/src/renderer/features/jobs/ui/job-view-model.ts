@@ -5,6 +5,7 @@ import {
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
 import { clipDisplayName } from "../../animations/ui/motion-presets";
+import { viewTitle } from "../../characters/ui/views/view-words";
 import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 
@@ -95,9 +96,12 @@ export function slotNames(slots: Slot[]) {
 }
 
 export function jobTitle(job: GenerationJob) {
-  const { tileset } = job.request;
+  const { tileset, view } = job.request;
   if (tileset !== undefined) {
     return tileset.name;
+  }
+  if (view !== undefined) {
+    return viewTitle(view.characterName, view.facing);
   }
   const clip = motionClipOptions(job.request.motion);
   if (clip !== undefined) {
@@ -254,6 +258,26 @@ export function jobCounts(
     setAside: aside,
     unapproved: job.request.motion === undefined ? open : [],
   };
+}
+
+/** A direction view holds one picture, so its decision is the status
+ * once its work stopped. */
+export function viewDecision(
+  job: GenerationJob,
+  counts: JobCounts
+): { label: string; tone: Tone } | undefined {
+  if (job.request.view === undefined || job.canCancel) {
+    return undefined;
+  }
+  if (counts.approved.length > 0) {
+    return { label: "Approved", tone: "success" };
+  }
+  if (counts.setAside.length > 0) {
+    return { label: "Rejected", tone: "muted" };
+  }
+  return counts.unapproved.some(({ status }) => status === "succeeded")
+    ? { label: "To review", tone: "review" }
+    : undefined;
 }
 
 /** The short status the rail, activity list and title muting share. */

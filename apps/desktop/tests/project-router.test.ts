@@ -43,6 +43,14 @@ import {
   startGodotClipInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
+  approveViewInputSchema,
+  characterViewsInputSchema,
+  characterViewsResultSchema,
+  rejectViewInputSchema,
+  viewApprovalResultSchema,
+  viewErrorSchema,
+  viewPreviewInputSchema,
+  viewPreviewResultSchema,
   buildTerrainInputSchema,
   deriveTilesetInputSchema,
   drawTerrainInputSchema,
@@ -59,6 +67,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
@@ -86,7 +95,8 @@ function routerWith(
   libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
   clips?: Partial<Parameters<typeof createRouter>[11]>,
   exports?: Partial<Parameters<typeof createRouter>[8]>,
-  tilesets?: Partial<Parameters<typeof createRouter>[12]>
+  tilesets?: Partial<Parameters<typeof createRouter>[12]>,
+  characters?: Partial<Parameters<typeof createRouter>[13]>
 ) {
   return createRouter(
     "0.0.0",
@@ -294,6 +304,13 @@ function routerWith(
       terrainSource:
         vi.fn<Parameters<typeof createRouter>[12]["terrainSource"]>(),
       ...tilesets,
+    },
+    {
+      views: vi.fn<Parameters<typeof createRouter>[13]["views"]>(),
+      viewPreview: vi.fn<Parameters<typeof createRouter>[13]["viewPreview"]>(),
+      approveView: vi.fn<Parameters<typeof createRouter>[13]["approveView"]>(),
+      rejectView: vi.fn<Parameters<typeof createRouter>[13]["rejectView"]>(),
+      ...characters,
     }
   );
 }
@@ -466,6 +483,90 @@ describe("Clip oRPC commands", () => {
       code: "CLIP_UNAVAILABLE",
       defined: true,
     });
+  });
+});
+
+describe("Character view oRPC commands", () => {
+  type Characters = Parameters<typeof createRouter>[13];
+  const withCharacters = (characters: Partial<Characters>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      characters
+    ).characters;
+  const views = characterViewsInputSchema.parse(viewExamples.viewsInputs[0]);
+  const seen = viewPreviewInputSchema.parse(viewExamples.previewInputs[0]);
+  const approval = approveViewInputSchema.parse(viewExamples.approveInputs[0]);
+  const rejection = rejectViewInputSchema.parse(viewExamples.rejectInputs[2]);
+
+  it("passes every command on and returns what the core saved", async () => {
+    const preview = {
+      ...viewExamples.previews[0],
+      png: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    const core = {
+      views: vi
+        .fn<Characters["views"]>()
+        .mockResolvedValue(
+          characterViewsResultSchema.parse({ Ok: viewExamples.views[0] })
+        ),
+      viewPreview: vi
+        .fn<Characters["viewPreview"]>()
+        .mockResolvedValue(viewPreviewResultSchema.parse({ Ok: preview })),
+      approveView: vi
+        .fn<Characters["approveView"]>()
+        .mockResolvedValue(
+          viewApprovalResultSchema.parse({ Ok: viewExamples.approvals[0] })
+        ),
+      rejectView: vi
+        .fn<Characters["rejectView"]>()
+        .mockResolvedValue({ Ok: rejection.rejection }),
+    };
+    const router = withCharacters(core);
+    await expect(
+      Promise.all([
+        call(router.views, views),
+        call(router.viewPreview, seen),
+        call(router.approveView, approval),
+        call(router.rejectView, rejection),
+      ])
+    ).resolves.toStrictEqual([
+      viewExamples.views[0],
+      preview,
+      viewExamples.approvals[0],
+      rejection.rejection,
+    ]);
+    expect(core.views).toHaveBeenCalledWith(views);
+    expect(core.viewPreview).toHaveBeenCalledWith(seen);
+    expect(core.approveView).toHaveBeenCalledWith(approval);
+    expect(core.rejectView).toHaveBeenCalledWith(rejection);
+  });
+
+  it.each(viewErrorSchema.options)("exposes %s", async (code) => {
+    const fail = async () => await Promise.resolve({ Err: code });
+    const router = withCharacters({
+      views: fail,
+      viewPreview: fail,
+      approveView: fail,
+      rejectView: fail,
+    });
+    const error = { code, defined: true };
+    await expect(call(router.views, views)).rejects.toMatchObject(error);
+    await expect(call(router.viewPreview, seen)).rejects.toMatchObject(error);
+    await expect(call(router.approveView, approval)).rejects.toMatchObject(
+      error
+    );
+    await expect(call(router.rejectView, rejection)).rejects.toMatchObject(
+      error
+    );
   });
 });
 

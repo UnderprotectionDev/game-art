@@ -66,6 +66,14 @@ import {
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
+import { viewsCharacter } from "./features/characters/ui/views/views-character";
+import type {
+  ViewsCharacter,
+  ViewsPage,
+} from "./features/characters/ui/views/views-character";
+import { ViewsEntry } from "./features/characters/ui/views/views-entry";
+import { ViewsHost } from "./features/characters/ui/views/views-host";
 import type { EditorTool } from "./features/editor/store/editor-store";
 import {
   createDraftBoundary,
@@ -349,6 +357,21 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
+/** What the Library tab shows; an opened page covers the gallery. */
+function libraryPage(
+  exportSelection: object | undefined,
+  clip: ClipView | undefined,
+  views: ViewsCharacter | undefined
+) {
+  if (exportSelection !== undefined) {
+    return "export";
+  }
+  if (clip !== undefined) {
+    return "clip";
+  }
+  return views === undefined ? "gallery" : "views";
+}
+
 function OpenWorkspace({
   orpc,
   openProject,
@@ -395,6 +418,8 @@ function OpenWorkspace({
     browseVersion: number;
   }>();
   const [clipView, setClipView] = useState<ClipView>();
+  const [viewsPage, setViewsPage] = useState<ViewsPage>();
+  const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -503,6 +528,15 @@ function OpenWorkspace({
         from: view === "jobs" ? "jobs" : "library",
         browseVersion: library.state.browseVersion,
       });
+      setViewsPage(undefined);
+      setExportRequest(undefined);
+      onNavigate("library");
+    }, "library");
+  };
+  const openViews = (assetId: string) => {
+    drafts.request(() => {
+      setViewsPage({ assetId, browseVersion: library.state.browseVersion });
+      setClipView(undefined);
       setExportRequest(undefined);
       onNavigate("library");
     }, "library");
@@ -518,11 +552,15 @@ function OpenWorkspace({
   };
   const openedClip =
     clipView?.browseVersion === browseVersion ? clipView : undefined;
-  const showClip =
-    view === "library" &&
-    openedClip !== undefined &&
-    exportSelection === undefined;
-  const showExport = view === "library" && exportSelection !== undefined;
+  const openedViews = viewsCharacter(
+    openProject.generationRecords,
+    viewsPage,
+    browseVersion
+  );
+  const page =
+    view === "library"
+      ? libraryPage(exportSelection, openedClip, openedViews)
+      : undefined;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
@@ -644,7 +682,7 @@ function OpenWorkspace({
           clips={orpc.clips}
           project={openProject}
           view={openedClip}
-          hidden={!showClip}
+          hidden={page !== "clip"}
           onView={setClipView}
           onShowInLibrary={(entry) => {
             openApproved(
@@ -663,8 +701,27 @@ function OpenWorkspace({
           onBack={closeClipView}
         />
       )}
+      {openedViews && (
+        <ViewsHost
+          key={openedViews.assetId}
+          core={orpc}
+          projectId={openProject.id}
+          character={openedViews}
+          hidden={page !== "views"}
+          onMake={(launch) => {
+            setViewLaunch(launch);
+            onNavigate("generate");
+          }}
+          onOpenReview={(jobId) => {
+            onNavigate("jobs", { jobId, mode: "review" });
+          }}
+          onBack={() => {
+            setViewsPage(undefined);
+          }}
+        />
+      )}
       {exportSelection && (
-        <div className="library-surface" hidden={!showExport}>
+        <div className="library-surface" hidden={page !== "export"}>
           <ExportWorkspace
             key={exportSelection.request.id}
             orpc={orpc}
@@ -685,10 +742,7 @@ function OpenWorkspace({
           />
         </div>
       )}
-      <div
-        hidden={view !== "library" || showExport || showClip}
-        className="library-surface"
-      >
+      <div hidden={page !== "gallery"} className="library-surface">
         <PngImport
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
@@ -800,21 +854,28 @@ function OpenWorkspace({
               />
             ),
             renderAnimations: (ids) => (
-              <AssetClips
-                clips={orpc.clips}
-                projectId={openProject.id}
-                records={openProject.generationRecords}
-                revisionIds={ids}
-                openClip={(target) => {
-                  openClipView({ target });
-                }}
-                openSheet={(target) => {
-                  openClipView({ target, sheet: true });
-                }}
-                review={(jobId) => {
-                  onNavigate("jobs", { jobId, mode: "review" });
-                }}
-              />
+              <>
+                <ViewsEntry
+                  records={openProject.generationRecords}
+                  revisionIds={ids}
+                  onOpen={openViews}
+                />
+                <AssetClips
+                  clips={orpc.clips}
+                  projectId={openProject.id}
+                  records={openProject.generationRecords}
+                  revisionIds={ids}
+                  openClip={(target) => {
+                    openClipView({ target });
+                  }}
+                  openSheet={(target) => {
+                    openClipView({ target, sheet: true });
+                  }}
+                  review={(jobId) => {
+                    onNavigate("jobs", { jobId, mode: "review" });
+                  }}
+                />
+              </>
             ),
             onReviewExport: (revisionId) => {
               openExportPage(revisionId, { kind: "prepare" });
@@ -967,6 +1028,12 @@ function OpenWorkspace({
             }
           }}
           projectName={openProject.name}
+          characters={orpc.characters}
+          viewLaunch={viewLaunch}
+          closeViewLaunch={() => {
+            setViewLaunch(undefined);
+          }}
+          openViews={openViews}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });

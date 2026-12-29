@@ -1,0 +1,153 @@
+import type { Facing, ViewPlan } from "@gameartcraft/contracts";
+
+import type { ViewLaunch } from "./view-launch";
+import type { ViewTile } from "./view-tiles";
+import {
+  diagonalFacings,
+  facingsOf,
+  facingWords,
+  rejectionWords,
+} from "./view-words";
+import type { DirectionCount } from "./view-words";
+
+const countWords = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+];
+
+export const countWord = (count: number) => countWords[count] ?? `${count}`;
+
+export type ViewsAction = { label?: string; caption: string } & (
+  | { kind: "make"; launch: Pick<ViewLaunch, "facings" | "note"> }
+  | { kind: "review"; jobId: string }
+  | { kind: "none" }
+);
+
+const lower = (facing: Facing) => facingWords[facing].name.toLowerCase();
+
+function redo(
+  tile: Extract<ViewTile, { state: "rejected" }>,
+  plan: ViewPlan,
+  approved: number
+): ViewsAction {
+  const { facing, rejection } = tile;
+  let caption = "Nothing is sent yet.";
+  if (approved === 1) {
+    caption += " The other one stays.";
+  } else if (approved > 1) {
+    caption += ` The other ${countWord(approved)} stay.`;
+  }
+  return {
+    kind: "make",
+    label: `Redo ${lower(facing)} in Generate`,
+    caption,
+    launch: {
+      facings: [facing],
+      ...(rejection && {
+        note: [`${rejectionWords(rejection, plan)}.`, rejection.note]
+          .join(" ")
+          .trim(),
+      }),
+    },
+  };
+}
+
+function review(tile: Extract<ViewTile, { state: "inReview" }>): ViewsAction {
+  return {
+    kind: "review",
+    label: `Review ${lower(tile.facing)} in Jobs`,
+    caption: "Check the direction and equipment there.",
+    jobId: tile.jobId,
+  };
+}
+
+function makeLabel(facings: readonly Facing[], started: boolean) {
+  const [first] = facings;
+  if (facings.length === 1 && first !== undefined) {
+    return `Make ${lower(first)} in Generate`;
+  }
+  if (
+    facings.length === diagonalFacings.length &&
+    facings.every((facing) => diagonalFacings.includes(facing))
+  ) {
+    return `Make the ${facings.length} diagonals in Generate`;
+  }
+  return started
+    ? `Make ${facings.length} missing views in Generate`
+    : `Make ${facings.length} views in Generate`;
+}
+
+/** The one thing to do next: first for the shown direction, then the set. */
+export function viewsAction(
+  tiles: ReadonlyMap<Facing, ViewTile>,
+  selected: Facing,
+  count: DirectionCount,
+  plan: ViewPlan
+): ViewsAction {
+  const all = [...tiles.values()];
+  const approved = all.filter(({ state }) => state === "approved").length;
+  const tile = tiles.get(selected);
+  if (tile?.state === "rejected") {
+    return redo(tile, plan, approved);
+  }
+  if (tile?.state === "inReview") {
+    return review(tile);
+  }
+  const stays =
+    approved > 0
+      ? "Your approved views stay as they are."
+      : "Nothing is sent yet.";
+  if (tile?.state === "failed") {
+    return {
+      kind: "make",
+      label: `Retry ${lower(selected)} in Generate`,
+      caption: stays,
+      launch: { facings: [selected] },
+    };
+  }
+  const missing = (facings: readonly Facing[]) =>
+    facings.filter((facing) => tiles.get(facing)?.state === "missing");
+  const make = (facings: readonly Facing[]): ViewsAction => ({
+    kind: "make",
+    label: makeLabel(
+      facings,
+      all.some(({ state }) => state !== "missing")
+    ),
+    caption: stays,
+    launch: { facings },
+  });
+  const shown = facingsOf(count);
+  const wanted = missing(shown);
+  if (wanted.length > 0) {
+    return make(wanted);
+  }
+  const again = shown.find((facing) => {
+    const state = tiles.get(facing)?.state;
+    return state === "rejected" || state === "failed";
+  });
+  if (again !== undefined) {
+    return viewsAction(tiles, again, count, plan);
+  }
+  const diagonals = missing(diagonalFacings);
+  if (diagonals.length > 0) {
+    return make(diagonals);
+  }
+  const waiting = all.find((other) => other.state === "inReview");
+  if (waiting !== undefined) {
+    return review(waiting);
+  }
+  return {
+    kind: "none",
+    caption:
+      approved === all.length
+        ? `All ${all.length} views are approved.`
+        : "The last views are being made. You can leave this page.",
+  };
+}

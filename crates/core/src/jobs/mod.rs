@@ -10,6 +10,7 @@ pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     animations::{self, Motion},
+    characters::{self, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     storage::{
@@ -52,6 +53,9 @@ pub struct StartJob {
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tileset: Option<TilesetIntent>,
+    /// One direction of an approved character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<ViewIntent>,
     /// An explicit full-image correction of an approved Revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_revision_id: Option<Uuid>,
@@ -95,6 +99,19 @@ impl StartJob {
                 && self.reference_revision_id.is_none()
                 && self.edit_revision_id.is_none()
                 && (tileset.replaces.is_none() || self.candidate_count == 1)
+        })
+    }
+
+    fn valid_view_intent(&self) -> bool {
+        self.view.as_ref().is_none_or(|view| {
+            view.admits(self.settings)
+                && self.reference_revision_id.is_some()
+                && self.candidate_count == 1
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.edit_revision_id.is_none()
+                && self.style_profile_id.is_none()
+                && !self.palette_lock
         })
     }
 
@@ -352,6 +369,7 @@ impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
+            && self.request.valid_view_intent()
             && ArtDirection::matches_request(
                 &self.request,
                 self.art_direction.as_ref(),
@@ -469,6 +487,7 @@ pub struct AttemptRequest {
     pub prompt: String,
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
+    pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
@@ -586,6 +605,12 @@ impl AttemptRequest {
             let tile_size = settings.target_size.map_or(0, |size| size.width);
             let direction = tileset.intent.direction(settings.art_type, tile_size);
             prompt.push_str(&format!("\n\n{direction}"));
+        } else if let Some(view) = &self.view {
+            let size = self
+                .settings
+                .and_then(|settings| settings.target_size)
+                .map_or(0, |size| size.width);
+            prompt.push_str(&format!("\n\n{}", view.direction(size)));
         } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
@@ -868,8 +893,14 @@ impl ProjectJobs<'_> {
         if !input.settings.is_some_and(GenerationSettings::valid) {
             return Err(JobError::InvalidRequest);
         }
-        if !input.valid_motion_intent() || !input.valid_tileset_intent() {
+        if !input.valid_motion_intent()
+            || !input.valid_tileset_intent()
+            || !input.valid_view_intent()
+        {
             return Err(JobError::InvalidRequest);
+        }
+        if let Some(view) = &input.view {
+            characters::check_request(project, view, &input)?;
         }
         // A replacement keeps the place of the candidate it stands in for.
         let first_ordinal = self.replaced_ordinal(&input)?.unwrap_or(1);
@@ -913,12 +944,38 @@ impl ProjectJobs<'_> {
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
         }
+        if let Some(view) = &job.request.view {
+            self.check_view_queue(view, job.request.request_id, &entries)?;
+        }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
         if inserted {
             self.jobs
                 .enqueue(&mut entries, project.clone(), job.clone(), provider, None)?;
         }
         Ok(job)
+    }
+
+    /// One direction of a character is drawn once at a time. The same request
+    /// sent again is not another one.
+    fn check_view_queue(
+        &self,
+        view: &ViewIntent,
+        request_id: Uuid,
+        entries: &HashMap<Uuid, ActiveEntry>,
+    ) -> Result<(), JobError> {
+        let jobs = self.jobs.journal.list(&self.project.project)?.jobs;
+        let in_flight = |job: &GenerationJob| {
+            job.request.request_id != request_id
+                && job.request.view.as_ref().is_some_and(|other| {
+                    (other.character_asset_id, other.facing)
+                        == (view.character_asset_id, view.facing)
+                })
+                && (entries.contains_key(&job.id) || job.view().can_cancel)
+        };
+        if jobs.iter().any(in_flight) {
+            return Err(JobError::InvalidRequest);
+        }
+        Ok(())
     }
 
     /// The place of the tileset candidate this request stands in for. A slot
@@ -1732,6 +1789,7 @@ impl Jobs {
                     ordinal: job.slots[index].ordinal,
                     guide: intent.guide(),
                 }),
+                view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

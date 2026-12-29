@@ -269,7 +269,26 @@ export function ReuseRequest({
   ctx: JobsContext;
   job: GenerationJob;
 }) {
-  const { reuseRequest } = ctx;
+  const { openViews, reuseRequest } = ctx;
+  const { view } = job.request;
+  // A direction is made again from its character, never as a loose request.
+  if (view !== undefined) {
+    return (
+      openViews && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="compact"
+          className="jobs-reuse"
+          onClick={() => {
+            openViews(view.characterAssetId);
+          }}
+        >
+          Open views
+        </Button>
+      )
+    );
+  }
   if (!reuseRequest || job.canCancel || motionReplacement(job.request.motion)) {
     return null;
   }

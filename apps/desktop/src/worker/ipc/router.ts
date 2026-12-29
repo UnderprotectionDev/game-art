@@ -1,4 +1,12 @@
 import type {
+  ApproveViewInput,
+  CharacterViewsInput,
+  CharacterViewsResult,
+  RejectViewInput,
+  ViewApprovalResult,
+  ViewPreviewInput,
+  ViewPreviewResult,
+  ViewRejectionResult,
   CleanupInput,
   SaveCleanupInput,
   CleanupPreviewResult,
@@ -392,10 +400,52 @@ export function createRouter(
     drawTerrain: (input: DrawTerrainInput) => Promise<TerrainPictureResult>;
     buildTerrain: (input: BuildTerrainInput) => Promise<TilesetStepResult>;
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
+  },
+  characters: {
+    views: (input: CharacterViewsInput) => Promise<CharacterViewsResult>;
+    viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
+    approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
+    rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    characters: {
+      views: os.characters.views.handler(async ({ input, errors }) => {
+        const result = await characters.views(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      viewPreview: os.characters.viewPreview.handler(
+        async ({ input, errors }) => {
+          const result = await characters.viewPreview(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      approveView: os.characters.approveView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.approveView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      rejectView: os.characters.rejectView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.rejectView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {
         const result = await tilesets.list(input);

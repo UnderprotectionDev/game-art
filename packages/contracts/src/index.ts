@@ -52,11 +52,6 @@ export type {
 } from "./animations/clip";
 
 export {
-  applyClipPaletteInputSchema,
-  applyClipPaletteResultSchema,
-  clipPaletteInputSchema,
-  clipPaletteRecipeSchema,
-  nativeClipPalettePreviewResultSchema,
   approveClipInputSchema,
   clipDocumentResultSchema,
   clipErrors,
@@ -70,10 +65,6 @@ export {
   spriteSheetInputSchema,
 } from "./animations/clip-editor";
 export type {
-  ApplyClipPaletteInput,
-  ClipPaletteInput,
-  ClipPalettePreview,
-  ClipPaletteTarget,
   ApproveClipInput,
   ClipAction,
   ClipAsset,
@@ -214,7 +205,9 @@ export {
   clipDirectionErrorSchema,
   directionClipApprovalResultSchema,
   directionClipRejectionResultSchema,
+  nativeClipMatchResultSchema,
   rejectDirectionClipInputSchema,
+  savedClipMatchResultSchema,
 } from "./characters/clips";
 export type {
   ActionClips,
@@ -224,8 +217,23 @@ export type {
   DirectionClip,
   DirectionClipApprovalResult,
   DirectionClipRejectionResult,
+  ClipMatchResult,
   RejectDirectionClipInput,
+  SavedClipMatchResult,
 } from "./characters/clips";
+export {
+  clipMatchInputSchema,
+  clipMatchSchema,
+  clipMaterialNameLength,
+  saveClipMatchInputSchema,
+} from "./characters/clip-match";
+export type {
+  ClipMatch,
+  ClipMatchGroup,
+  ClipMatchInput,
+  ColorFamily,
+  SaveClipMatchInput,
+} from "./characters/clip-match";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";

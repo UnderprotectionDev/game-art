@@ -44,8 +44,6 @@ function mount(clip: FakeClip, client: Partial<Clips> = {}) {
   const onBack = vi.fn<() => void>();
   const server: { clips: Clips } = {
     clips: {
-      previewPalette: vi.fn<Clips["previewPalette"]>(),
-      applyPalette: vi.fn<Clips["applyPalette"]>(),
       open: async () => await Promise.resolve(clip.open()),
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       // oxlint-disable-next-line require-await -- A refusal has to reject, not throw.

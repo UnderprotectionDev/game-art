@@ -18,9 +18,10 @@ use gameartcraft_core::{
     assets::{self, ApprovalInput},
     characters::{
         ActionClips, ApproveDirectionClipInput, ApproveViewInput, CameraAngle, CarriedItem,
-        CharacterClips, CharacterViewsInput, ClipDirectionError, DirectionClip, Facing, Held,
-        PendingClip, RejectDirectionClipInput, Side, ViewAnswers, ViewIntent, ViewPlan,
-        ViewProblem, ViewRejection, prepare_characters,
+        CharacterClips, CharacterViewsInput, ClipDirectionError, ClipMatch, ClipMatchInput,
+        DirectionClip, Facing, Held, PendingClip, RejectDirectionClipInput, SaveClipMatchInput,
+        SavedClipMatch, Side, ViewAnswers, ViewIntent, ViewPlan, ViewProblem, ViewRejection,
+        prepare_characters,
     },
     editing::{self, ApplyPaletteRemapInput, PaletteRemapInput},
     generation::TargetSize,
@@ -902,5 +903,9 @@ fn the_shared_contract_examples_are_the_core_types() {
     same::<CharacterClips>(&fixture["clips"]);
     same::<ApproveDirectionClipInput>(&fixture["approveInputs"]);
     same::<RejectDirectionClipInput>(&fixture["rejectInputs"]);
+    same::<ClipMatchInput>(&fixture["matchInputs"]);
+    same::<ClipMatch>(&fixture["matches"]);
+    same::<SaveClipMatchInput>(&fixture["saveMatchInputs"]);
+    same::<SavedClipMatch>(&fixture["savedMatches"]);
     same::<ClipDirectionError>(&fixture["errors"]);
 }

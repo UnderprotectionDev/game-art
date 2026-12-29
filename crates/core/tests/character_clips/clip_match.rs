@@ -2,10 +2,7 @@
 
 use super::*;
 use gameartcraft_core::{
-    characters::{
-        ClipMatch, ClipMatchInput, ClipMatchPreview, ClipMaterialName, SaveClipMatchInput,
-        SavedClipMatch,
-    },
+    characters::{ClipMatchPreview, ClipMaterialName},
     editing::ColorFamily,
     styles::ListPalettesInput,
 };

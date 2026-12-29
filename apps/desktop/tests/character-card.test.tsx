@@ -300,8 +300,6 @@ function fakeCore({
       ...characters,
     },
     clips: {
-      previewPalette: vi.fn<Client["clips"]["previewPalette"]>(),
-      applyPalette: vi.fn<Client["clips"]["applyPalette"]>(),
       list:
         listClips ??
         vi

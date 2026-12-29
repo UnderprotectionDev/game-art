@@ -577,11 +577,6 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.approveClip(input),
-      previewPalette: async (input) => await core.previewClipPalette(input),
-      applyPalette: async (input) =>
-        shuttingDown
-          ? { Err: "PROJECT_REQUIRED" }
-          : await core.applyClipPalette(input),
       spriteSheet: async (input) =>
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -635,6 +630,11 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.rejectDirectionClip(input),
+      previewMatch: async (input) => await core.previewClipMatch(input),
+      saveMatch: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveClipMatch(input),
     },
     {
       listSets: async (input) => await core.listReferenceSets(input),

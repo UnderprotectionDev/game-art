@@ -13,6 +13,7 @@ import type { ApprovalContext } from "../../../candidates/ui/candidate-approval"
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
 import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
 import type { ChangeSetAside } from "../../../library/ui/set-aside";
+import type { ReferenceReview } from "../../../references/ui/components/reference-review";
 import type { Candidate } from "../job-view-model";
 
 export type JobsQueryUtils = CoreQueryUtils["jobs"];
@@ -59,6 +60,8 @@ export type ReviewedRequests = Record<
   { request: ApplyPixelGridInput; hash: string }
 >;
 export interface JobsContext {
+  /** Pictures and questions of jobs sent with Reference images. */
+  referenceReview?: ReferenceReview;
   revisions: ReadonlyMap<string, Candidate>;
   generationRecords?: Project["generationRecords"];
   reviewed: Store<ReviewedRequests>;

@@ -11,12 +11,15 @@ import {
   candidateItems,
   savedSelection,
 } from "../../library/ui/library-candidates";
+import { openReferenceSetId } from "../../library/ui/library-state";
 import type {
   ImportTrigger,
   ReturnFocus,
   ImportWork,
   LibraryStore,
 } from "../../library/ui/library-state";
+import { useReferenceSets } from "../../references/ui/reference-sets";
+import type { ReferenceSetsModel } from "../../references/ui/reference-sets";
 import { fileStem } from "./candidate-size";
 import {
   fileName,
@@ -31,6 +34,27 @@ export function revisionIds(
   entries: readonly { approvedRevision: { revisionId: string } }[]
 ): ReadonlySet<string> {
   return new Set(entries.map((entry) => entry.approvedRevision.revisionId));
+}
+
+/** The Reference Set an import was asked for in, if any. */
+function useImportSet(
+  sets: ReferenceSetsModel,
+  library: LibraryStore,
+  trigger: ImportTrigger | undefined
+) {
+  const filter = useSelector(library, (state) => state.filter);
+  const id =
+    trigger === "reference-set" ? openReferenceSetId(filter) : undefined;
+  return {
+    sets,
+    id,
+    name: sets.sets?.find((set) => set.id === id)?.name,
+    add: (result: Pick<Candidate, "resultId" | "sha256">) => {
+      if (id !== undefined) {
+        sets.add(id, [result]);
+      }
+    },
+  };
 }
 
 export function PngImport({
@@ -52,6 +76,8 @@ export function PngImport({
   detailActions,
   onGenerate,
   onJobs,
+  references,
+  onUseReferenceSet,
   library,
   revisionEditorRequest,
   onCloseRequestedRevisionEditor,
@@ -91,6 +117,11 @@ export function PngImport({
   const settings = useSelector(view, (state) => state.settings);
   const returnFocus = useSelector(view, (state) => state.returnFocus);
   const revisions = (project?.generationRecords ?? []).filter(isRevisionEntry);
+  const importSet = useImportSet(
+    useReferenceSets(references, projectId),
+    library,
+    useSelector(view, (state) => state.trigger)
+  );
   const setEditor = (next?: EditorSelection) => {
     view.setState((state) => ({
       ...state,
@@ -168,7 +199,8 @@ export function PngImport({
         async (actionId) =>
           await assets.importPng.call({ ...request, actionId })
       ),
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      importSet.add(saved);
       await queries.invalidateQueries({
         queryKey: catalog.list.queryKey({ input }),
       });
@@ -199,18 +231,23 @@ export function PngImport({
         return { file, error };
       }
     },
-    onSuccess: (next, { trigger }) => {
-      if (next) {
+    onSuccess: (draft, { trigger: asked }) => {
+      if (draft) {
         view.setState((state) => ({
           ...state,
-          draft: next,
+          draft,
           draftOpenedAt: library.state.browseVersion,
           editor: undefined,
-          trigger: trigger ?? state.trigger,
+          trigger:
+            // Changing the file keeps what its import was opened for.
+            asked ??
+            (state.draftOpenedAt === library.state.browseVersion && state.draft
+              ? state.trigger
+              : undefined),
         }));
         importPng.reset();
       } else {
-        view.setState((state) => ({ ...state, returnFocus: trigger }));
+        view.setState((state) => ({ ...state, returnFocus: asked }));
       }
     },
   });
@@ -265,8 +302,16 @@ export function PngImport({
       }
     );
   };
+  const importsIntoSet = importSet.id !== undefined;
   const complete = useCallback(() => {
-    if (savedCandidate && draft && settings) {
+    if (savedCandidate && importsIntoSet) {
+      library.setState((state) => ({
+        ...state,
+        selectedId: savedCandidate.resultId,
+      }));
+      view.setState(() => ({ returnFocus: "reference-set" }));
+      resetImport();
+    } else if (savedCandidate && draft && settings) {
       const name = fileStem(fileName(draft.file));
       const candidate = savedCandidate;
       library.setState((state) => ({
@@ -285,7 +330,15 @@ export function PngImport({
       }));
       resetImport();
     }
-  }, [draft, savedCandidate, resetImport, settings, library, view]);
+  }, [
+    draft,
+    savedCandidate,
+    importsIntoSet,
+    resetImport,
+    settings,
+    library,
+    view,
+  ]);
   const pending = chooser.isPending || importPng.isPending || discard.isPending;
   const busy = pending || copying;
   const choose = useEffectEvent(() => {
@@ -312,6 +365,7 @@ export function PngImport({
       <ImportConfirmation
         draft={draft}
         pending={pending}
+        setName={importSet.name}
         existingWork={existingWork()}
         error={importPng.error ?? undefined}
         saved={importPng.data}
@@ -342,6 +396,18 @@ export function PngImport({
         }}
         onOpenExisting={(work) => {
           discard.mutate();
+          if (importsIntoSet && existing) {
+            importSet.add(existing.result);
+            library.setState((state) => ({
+              ...state,
+              selectedId: existing.result.resultId,
+            }));
+            view.setState((state) => ({
+              ...state,
+              returnFocus: "reference-set",
+            }));
+            return;
+          }
           openWork(work);
         }}
         onImportAgain={() => {
@@ -416,6 +482,8 @@ export function PngImport({
       detailActions={detailActions}
       onGenerate={onGenerate}
       onJobs={onJobs}
+      referenceSets={importSet.sets}
+      onUseReferenceSet={onUseReferenceSet}
       showFolder={showFolder}
       library={library}
       damagedRecords={project?.damagedRecords}

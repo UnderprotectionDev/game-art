@@ -1,4 +1,5 @@
 import type {
+  ApproveViewInput,
   CharacterView,
   CharacterViews,
   Facing,
@@ -70,9 +71,19 @@ function sideOnScreen(facing: Facing, side: "left" | "right") {
   return fromBehind === (side === "right") ? "right" : "left";
 }
 
-/** Whether both views show the right hand in the same place. */
-export const sameSides = (a: Facing, b: Facing) =>
+/** Whether both show the right hand in the same place. */
+const sameSides = (a: Facing, b: Facing) =>
   sideOnScreen(a, "right") === sideOnScreen(b, "right");
+
+/** Puts the approved neighbour first whose equipment is easiest to compare. */
+export const bestComparison =
+  (facing: Facing) =>
+  (
+    a: { item: { facing: Facing }; distance: number },
+    b: { item: { facing: Facing }; distance: number }
+  ) =>
+    Number(sameSides(b.item.facing, facing)) -
+      Number(sameSides(a.item.facing, facing)) || a.distance - b.distance;
 
 const placeWords = {
   left: "on the left of the picture",
@@ -84,16 +95,18 @@ const placeWords = {
 /** What the user checks, one at a time. */
 export function viewQuestions(
   { facing, plan, characterName }: ViewIntent,
-  compared?: Facing
+  /** The approved picture beside it, and how a hint names that picture. */
+  compared?: { facing: Facing; words: string }
 ): ViewQuestion[] {
   const carries = plan.equipment.map((carried, index): ViewQuestion => {
     const place = sideOnScreen(facing, carried.side);
     const alike =
-      compared !== undefined && sideOnScreen(compared, carried.side) === place;
+      compared !== undefined &&
+      sideOnScreen(compared.facing, carried.side) === place;
     return {
       text: carriedQuestion(carried),
       reason: { kind: "equipment", index },
-      hint: `It should sit ${placeWords[place]}${alike ? ", as in the approved view" : ""}.`,
+      hint: `It should sit ${placeWords[place]}${alike ? `, as ${compared.words}` : ""}.`,
     };
   });
   return [
@@ -115,34 +128,47 @@ export function viewQuestions(
   ];
 }
 
-export interface Neighbour {
+/** The core accepts an approval only with every answer a yes. */
+export const allYes = (
+  questions: readonly ViewQuestion[]
+): ApproveViewInput["answers"] => ({
+  facing: true,
+  camera: true,
+  equipment: questions
+    .filter(({ reason }) => reason.kind === "equipment")
+    .map(() => true as const),
+});
+
+export interface Neighbour<
+  T extends Pick<CharacterView, "facing" | "state"> = CharacterView,
+> {
   facing: Facing;
-  view?: CharacterView;
+  item?: T;
   /** Steps on the compass. */
   distance: number;
 }
 
-/** The picture to compare with on one side: the nearest approved view, then
- * the nearest one in review, then the empty place itself. */
-export function neighbour(
-  views: readonly CharacterView[],
+/** What to compare with on one side: the nearest approved item, then the
+ * nearest one in review, then the empty place itself. */
+export function neighbour<T extends Pick<CharacterView, "facing" | "state">>(
+  items: readonly T[],
   facing: Facing,
   side: -1 | 1,
   count: DirectionCount
-): Neighbour {
+): Neighbour<T> {
   const from = facingRing.indexOf(facing);
-  const places = [1, 2, 3].map((distance): Neighbour => {
+  const places = [1, 2, 3].map((distance): Neighbour<T> => {
     const next = facingRing.at((from + side * distance) % 8) ?? facing;
     return {
       facing: next,
       distance,
-      view: views.find((view) => view.facing === next),
+      item: items.find((item) => item.facing === next),
     };
   });
   const shown = facingsOf(count);
   return (
-    places.find(({ view }) => view?.state === "approved") ??
-    places.find(({ view }) => view?.state === "inReview") ??
+    places.find(({ item }) => item?.state === "approved") ??
+    places.find(({ item }) => item?.state === "inReview") ??
     places.find((place) => shown.includes(place.facing)) ?? {
       facing,
       distance: 0,

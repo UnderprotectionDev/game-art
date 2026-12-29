@@ -92,7 +92,7 @@ function ReviewMark({ children }: { children: ReactNode }) {
 
 function NeighbourCard({
   source,
-  place: { facing, view },
+  place: { facing, item: view },
 }: {
   source: PictureSource;
   place: Neighbour;

@@ -6,6 +6,7 @@ use crate::{
     jobs::Preparation,
     library::normalize_tags,
     projects::{DamagedRecord, GenerationRecordEntry, OwnedProject, ProjectError, Projects},
+    references::{answered_checks, checks_passed},
     storage::project_files,
 };
 use serde::{Deserialize, Serialize};
@@ -105,6 +106,8 @@ pub enum ApprovalError {
     TagsInvalid,
     #[error("Only a tileset that passed its own checks can follow a tileset Revision")]
     TilesetCheckRequired,
+    #[error("The Candidate must be compared with its Reference images first")]
+    ReferenceCheckRequired,
 }
 
 /// Operation and approval facts from a verified result lineage, newest first.
@@ -466,6 +469,11 @@ fn commit_content(
         } else {
             Err(ApprovalError::AlreadyApproved.into())
         };
+    }
+    let answered = answered_checks(project, &records, content.candidate_result_id())
+        .map_err(|_| ApprovalError::ArtifactUnavailable)?;
+    if !checks_passed(&answered) {
+        return Err(ApprovalError::ReferenceCheckRequired.into());
     }
     // Export rejects an incomplete PNG, so a new Revision must not hold one.
     content

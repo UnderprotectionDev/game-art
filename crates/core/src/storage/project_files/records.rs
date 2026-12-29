@@ -46,7 +46,7 @@ use crate::{
     },
     library::record::{PendingPreparation, RecordHdDelivery},
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
-    references::{PictureIdentity, ResolvedPicture},
+    references::{JobReferences, PictureIdentity, ReferencePurpose, ResolvedPicture},
     styles::Palette,
     tilesets::TilesetRecipe,
 };
@@ -59,7 +59,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     cell::OnceCell,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     io::{self, Cursor, Write},
     path::{Path, PathBuf},
@@ -71,6 +71,7 @@ use uuid::Uuid;
 const CODEX_PROVIDER: &str = "codex-app-server";
 const CODEX_PROTOCOL_VERSION: &str = "v2";
 const EDIT_SOURCE_ROLE: &str = "editSource";
+const JOB_REFERENCES: &str = "references";
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -117,23 +118,23 @@ struct AiGeneration {
     approval: String,
 }
 
-// Provider metadata is evidence only when the reported image matches the
-// single sent Revision. An explicit empty report differs from no report.
+/// The sent References that Codex reports as used, in sent order. Provider
+/// metadata is evidence only when every reported image is a different sent
+/// one. An explicit empty report differs from no report.
 fn verified_used_references(
     sent: &[Reference],
     observed: Option<&[ObservedInputImage]>,
 ) -> Option<Vec<Reference>> {
-    observed.and_then(|images| match images {
-        [] => Some(vec![]),
-        [image]
-            if sent.len() == 1
-                && image.matches_sent_reference
-                && image.sha256 == sent[0].sha256 =>
-        {
-            Some(sent.to_vec())
-        }
-        _ => None,
-    })
+    let observed = observed?;
+    let used = observed
+        .iter()
+        .map(|image| {
+            sent.iter().position(|reference| {
+                image.matches_sent_reference && image.sha256 == reference.sha256
+            })
+        })
+        .collect::<Option<BTreeSet<_>>>()?;
+    (used.len() == observed.len()).then(|| used.iter().map(|&index| sent[index].clone()).collect())
 }
 
 impl AiGeneration {
@@ -243,6 +244,34 @@ impl AiGeneration {
             })
     }
 
+    /// The pictures the request picked with a purpose each.
+    fn job_references(&self) -> Option<JobReferences> {
+        JobReferences::deserialize(self.requested_settings.get(JOB_REFERENCES)?).ok()
+    }
+
+    /// Each picked picture that was sent has its own Reference, in order.
+    fn job_references_valid(&self) -> bool {
+        if !self.requested_settings.contains_key(JOB_REFERENCES) {
+            return true;
+        }
+        self.job_references().is_some_and(|picked| {
+            let hashes: HashSet<_> = self.references.iter().map(|sent| &sent.sha256).collect();
+            picked.valid()
+                && picked.sent.len() == self.references.len()
+                && hashes.len() == self.references.len()
+                && picked
+                    .sent
+                    .iter()
+                    .zip(&self.references)
+                    .all(|(item, sent)| {
+                        let version = sent.revision_id.unwrap_or(item.result_id);
+                        sent.role == item.purpose.role()
+                            && sent.asset_id.is_some() == sent.revision_id.is_some()
+                            && sent.source_version == version.to_string()
+                    })
+        })
+    }
+
     fn reference_evidence_valid(&self) -> bool {
         match &self.sent_references {
             Some(sent) => {
@@ -252,7 +281,9 @@ impl AiGeneration {
                     && self.observed_input_images.as_ref().is_none_or(|images| {
                         images.iter().all(|image| {
                             !image.matches_sent_reference
-                                || (sent.len() == 1 && image.sha256 == sent[0].sha256)
+                                || sent
+                                    .iter()
+                                    .any(|reference| reference.sha256 == image.sha256)
                         })
                     })
             }
@@ -617,6 +648,7 @@ fn parse_record_metadata(
                 && ai.terminal_outcome().is_ok()
                 && ai.actual_settings_evidence_valid()
                 && ai.reference_evidence_valid()
+                && ai.job_references_valid()
                 && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
                 && ai.tileset_evidence_valid(&record)
@@ -3763,6 +3795,20 @@ impl Reference {
             sha256: reference.sha256.clone(),
         }
     }
+
+    fn picture(purpose: ReferencePurpose, picture: &PictureIdentity) -> Self {
+        let revision = picture.revision.as_ref();
+        Self {
+            role: purpose.role().into(),
+            asset_id: revision.map(|revision| revision.asset_id),
+            revision_id: revision.map(|revision| revision.revision_id),
+            source_id: picture.source_id,
+            source_version: revision
+                .map_or(picture.result_id, |revision| revision.revision_id)
+                .to_string(),
+            sha256: picture.sha256.clone(),
+        }
+    }
 }
 
 /// Publication policy: commit ordering and post-rename durability handling.
@@ -3848,6 +3894,10 @@ pub(crate) fn publish_candidate(
             if let Some(motion) = &request.motion {
                 requested_settings.insert("motion".into(), serde_json::json!(motion));
             }
+            if let Some(references) = &request.references {
+                requested_settings
+                    .insert(JOB_REFERENCES.into(), serde_json::json!(references.request));
+            }
             let mut sent_settings = BTreeMap::from([(
                 "prompt".into(),
                 serde_json::Value::String(request.provider_prompt()),
@@ -3877,6 +3927,14 @@ pub(crate) fn publish_candidate(
                 .reference
                 .iter()
                 .map(|reference| Reference::sent(&reference.identity, request.edit))
+                .chain(request.references.iter().flat_map(|references| {
+                    references
+                        .request
+                        .sent
+                        .iter()
+                        .zip(&references.pictures)
+                        .map(|(item, picture)| Reference::picture(item.purpose, &picture.identity))
+                }))
                 .collect();
             let used_references =
                 verified_used_references(&references, observed_input_images.as_deref());
@@ -4606,6 +4664,16 @@ pub(crate) fn recover_candidate(
         if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
             return Err(ProjectError::RecordInvalid);
         }
+    } else if let Some(picked) = &job.request.references {
+        let expected: Vec<_> = picked
+            .sent
+            .iter()
+            .zip(&job.pictures)
+            .map(|(item, picture)| Reference::picture(item.purpose, picture))
+            .collect();
+        if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
+            return Err(ProjectError::RecordInvalid);
+        }
     } else if !ai.references.is_empty()
         || ai
             .sent_references
@@ -4627,6 +4695,13 @@ pub(crate) fn recover_candidate(
                 .motion
                 .as_ref()
                 .map(|motion| serde_json::json!(motion))
+                .as_ref()
+        || ai.requested_settings.get(JOB_REFERENCES)
+            != job
+                .request
+                .references
+                .as_ref()
+                .map(|references| serde_json::json!(references))
                 .as_ref()
         || ai.requested_settings.get(tilesets::INTENT)
             != tileset.map(|tileset| serde_json::json!(tileset)).as_ref()
@@ -5188,6 +5263,10 @@ impl ApprovalContent {
         self.correction_parent.as_ref()
     }
 
+    pub(crate) fn candidate_result_id(&self) -> Uuid {
+        self.record.result_id
+    }
+
     pub(crate) fn validate_png(&self) -> Result<(), ProjectError> {
         validate_png_stream(&self.bytes)
     }
@@ -5199,6 +5278,29 @@ impl ApprovalContent {
             correction_parent: self.correction_parent.clone(),
         }
     }
+}
+
+/// The pictures picked for the generation a result comes from, with the
+/// Source that every step of that result shares.
+pub(crate) struct PickedForSource {
+    pub(crate) source_id: Uuid,
+    pub(crate) references: Option<JobReferences>,
+}
+
+pub(crate) fn picked_for_source(
+    records: &RecordLookup<'_>,
+    result_id: Uuid,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<PickedForSource, ProjectError> {
+    let lineage = records.walk(result_id, cancellation)?;
+    let origin = lineage.last().ok_or(ProjectError::RecordInvalid)?;
+    Ok(PickedForSource {
+        source_id: origin.source_id,
+        references: origin
+            .generation
+            .as_ref()
+            .and_then(AiGeneration::job_references),
+    })
 }
 
 pub(crate) struct ExistingApproval {

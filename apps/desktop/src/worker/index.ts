@@ -586,6 +586,11 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.deleteReferenceSet(input),
+      checks: async (input) => await core.listReferenceChecks(input),
+      answerCheck: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.answerReferenceCheck(input),
     }
   )
 );

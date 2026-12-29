@@ -35,14 +35,17 @@ pub(crate) use godot_deliveries::{
     RecordOf, keep_godot_file, kept_godot_file, read_godot_records, save_godot_record,
 };
 
+mod reference_checks;
+pub(crate) use reference_checks::{read_reference_checks, save_reference_checks};
+
 mod style_profile;
 pub(crate) use style_profile::{get_style_profile, save_style_profile, validate_profile_budget};
 
 mod palettes;
 mod records;
 pub(crate) use records::{
-    MotionArtifact, PublishError, RecordLookup, motion_artifact, publish_scale_removal,
-    scale_removal_input, staged_export_source,
+    MotionArtifact, PublishError, RecordLookup, motion_artifact, picked_for_source,
+    publish_scale_removal, scale_removal_input, staged_export_source,
 };
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};

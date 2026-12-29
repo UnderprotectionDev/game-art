@@ -73,6 +73,10 @@ pub struct Diagnosis {
     pub usage: Option<rate_limits::UsageWindows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_tool_observed_at: Option<u64>,
+    /// Set once a finished turn showed that Codex used fewer Reference images
+    /// than one request sent. A new diagnosis starts without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_limit: Option<usize>,
     #[serde(skip)]
     observed_limit: Option<crate::jobs::RateLimitReading>,
     #[serde(skip)]
@@ -687,6 +691,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
         usage: None,
         observed_limit: None,
         image_tool_observed_at: None,
+        reference_limit: None,
     };
     if let Some(path) = &result.executable {
         result.status = match version(path).await {

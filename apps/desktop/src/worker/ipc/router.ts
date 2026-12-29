@@ -57,6 +57,9 @@ import type {
   SavePaletteResult,
   ListPalettesInput,
   ListPalettesResult,
+  AnswerReferenceCheckInput,
+  ListReferenceChecksInput,
+  ReferenceChecksResult,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -404,6 +407,10 @@ export function createRouter(
     deleteSet: (
       input: DeleteReferenceSetInput
     ) => Promise<DeleteReferenceSetResult>;
+    checks: (input: ListReferenceChecksInput) => Promise<ReferenceChecksResult>;
+    answerCheck: (
+      input: AnswerReferenceCheckInput
+    ) => Promise<ReferenceChecksResult>;
   }
 ) {
   const os = implement(contract);
@@ -430,6 +437,22 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      checks: os.references.checks.handler(async ({ input, errors }) => {
+        const result = await references.checks(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      answerCheck: os.references.answerCheck.handler(
+        async ({ input, errors }) => {
+          const result = await references.answerCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
     },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {

@@ -697,6 +697,11 @@ describe("Linked Assets up close", () => {
     const inspect = await findButton("Inspect Sword, A-A002/R1");
     inspect.focus();
     await user.keyboard("{Enter}");
+    // The inspection moves focus to the selected tile on the next frame.
+    const tile = await findButton(/^Sword A-/u);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(tile);
+    });
     const options = await findButton("Link options for Sword");
     options.focus();
     await user.keyboard("{Enter}");

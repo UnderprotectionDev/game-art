@@ -36,6 +36,15 @@ const directionClipSchema = z.strictObject({
         jobId: z.uuid(),
         resultId: z.uuid(),
         plan: viewPlanSchema,
+        /** The clip rejected right before this one was drawn. */
+        replaces: z
+          .strictObject({
+            resultId: z.uuid(),
+            plan: viewPlanSchema,
+            /** Null when the clip was set aside outside the direction review. */
+            rejection: viewRejectionSchema.nullable(),
+          })
+          .optional(),
       }),
       z.strictObject({
         state: z.literal("rejected"),
@@ -105,7 +114,7 @@ export type RejectDirectionClipInput = z.infer<
   typeof rejectDirectionClipInputSchema
 >;
 
-const clipDirectionErrors = {
+export const clipDirectionErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   CHARACTER_NOT_FOUND: {
     message: "This character has no approved image in the project.",

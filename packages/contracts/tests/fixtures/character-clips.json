@@ -75,6 +75,19 @@
                 "plan": {
                   "camera": "side",
                   "equipment": []
+                },
+                "replaces": {
+                  "resultId": "00000000-0000-4000-8000-000000000048",
+                  "plan": {
+                    "camera": "side",
+                    "equipment": []
+                  },
+                  "rejection": {
+                    "reason": {
+                      "kind": "facing"
+                    },
+                    "note": ""
+                  }
                 }
               }
             }

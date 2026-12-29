@@ -73,6 +73,8 @@ export interface JobsContext {
   characters?: CoreQueryUtils["characters"];
   /** Opens a character's direction views. */
   openViews?: (characterAssetId: string) => void;
+  /** Opens a character's card. */
+  openCharacter?: (characterAssetId: string) => void;
   projectId: string;
   /** New AI requests are allowed: connection ready, job journal readable and
    * no usage limit. */

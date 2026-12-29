@@ -119,13 +119,17 @@ export function ClipCanvas({
   /** Lets a hidden frame show whole where it reaches past the canvas. */
   pictureSize?: number;
   pictures: ClipPictures;
-  /** Device pixels for one picture pixel. */
-  scale: number;
+  /** Device pixels for one picture pixel. CSS sets the size without it. */
+  scale?: number;
   label: string;
   /** Marks placed over the picture. */
   children?: ReactNode;
 }) {
-  const size = scaledSize(canvas, scale, usePixelRatio());
+  const dpr = usePixelRatio();
+  const size =
+    scale === undefined
+      ? { aspectRatio: `${canvas.width} / ${canvas.height}` }
+      : scaledSize(canvas, scale, dpr);
   const bleed = hiddenBleed(layers, canvas, pictureSize ?? 0);
   const width = canvas.width + bleed.left + bleed.right;
   const height = canvas.height + bleed.top + bleed.bottom;

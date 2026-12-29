@@ -8,14 +8,10 @@ import type {
   ViewRejection,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { acceptsShortcuts } from "../../../../shortcuts";
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
 import {
   latestAttempt,
@@ -29,6 +25,14 @@ import {
 } from "../../../jobs/ui/workspace/job-detail";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
 import {
+  approvalHint,
+  Inspector,
+  QuestionInspector,
+  useAnswers,
+} from "./view-review-inspector";
+import {
+  allYes,
+  bestComparison,
   neighbour,
   nextReview,
   refreshAfterDecision,
@@ -36,7 +40,6 @@ import {
   replacement,
   viewErrorCode,
   viewErrorMessage,
-  sameSides,
   viewQuestions,
 } from "./view-review-model";
 import type { OpenJob, ViewJob } from "./view-review-model";
@@ -48,8 +51,7 @@ import {
   useApprovedPicture,
 } from "./view-review-pictures";
 import type { NewView, ReviewState } from "./view-review-pictures";
-import { QuestionList } from "./view-review-questions";
-import type { Crop, ReviewAnswers } from "./view-review-questions";
+import type { Crop } from "./view-review-questions";
 import { startingCount } from "./view-tiles";
 import {
   cameraWords,
@@ -61,17 +63,6 @@ import {
 import "./view-review.css";
 
 type Characters = CoreQueryUtils["characters"];
-
-interface ReviewDraft extends ReviewAnswers {
-  /** The prepared picture the answers are about. */
-  sha256?: string;
-}
-const noAnswers: ReviewDraft = {
-  yes: [],
-  open: 0,
-  rejecting: false,
-  note: "",
-};
 
 function useDecision(
   characters: Characters,
@@ -109,39 +100,6 @@ function useDecision(
   return { approve, reject };
 }
 
-function useAnswers(sha256: string | undefined, count: number) {
-  const store = useCreateStore<ReviewDraft>(noAnswers);
-  const draft = useSelector(store, (state) =>
-    state.sha256 === sha256 ? state : noAnswers
-  );
-  const change = (next: Partial<ReviewDraft>) => {
-    store.setState(() => ({ ...draft, ...next, sha256 }));
-  };
-  return {
-    draft,
-    change,
-    left: count - draft.yes.filter(Boolean).length,
-    reset: () => {
-      store.setState(() => noAnswers);
-    },
-    handleAnswer: (yes: boolean) => {
-      if (draft.open === null) {
-        return;
-      }
-      if (!yes) {
-        change({ rejecting: true });
-        return;
-      }
-      const answered = Array.from(
-        { length: count },
-        (_, index) => index === draft.open || (draft.yes[index] ?? false)
-      );
-      const next = answered.indexOf(false);
-      change({ yes: answered, open: next === -1 ? null : next });
-    },
-  };
-}
-
 function Rejected({
   view,
   rejection,
@@ -170,45 +128,15 @@ function Rejected({
   );
 }
 
-function approvalHint(left: number, completed: boolean) {
-  const others = "The other views do not change.";
-  if (!completed) {
-    return `This view can't be approved now. ${others}`;
-  }
-  if (left > 0) {
-    return `${left === 1 ? "Answer the last question first." : "Answer every question first."} ${others}`;
-  }
-  return others;
-}
-
 function viewName(facing: Facing) {
   return `${facingWords[facing].name.toLowerCase()} view`;
 }
 
-function Inspector({
-  candidate,
-  slot,
-  children,
-  footer,
-}: {
-  candidate: Candidate;
-  slot: Slot;
-  children: ReactNode;
-  footer: ReactNode;
-}) {
-  return (
-    <aside className="view-review-inspector" aria-label="View review">
-      <div>
-        <header>
-          <h3>{shortCandidateId(candidate)}</h3>
-          <span>Attempt {slot.attempts.length}</span>
-        </header>
-        {children}
-      </div>
-      <footer>{footer}</footer>
-    </aside>
-  );
-}
+const inspected = (candidate: Candidate, slot: Slot) => ({
+  label: "View review",
+  title: shortCandidateId(candidate),
+  attempt: slot.attempts.length,
+});
 
 export interface ViewReviewProps {
   ctx: JobsContext;
@@ -360,38 +288,11 @@ function OpenReview({
   crops: readonly Crop[];
   compared: Facing | undefined;
 }) {
-  const surface = useRef<HTMLDivElement>(null);
-  const approveButton = useRef<HTMLButtonElement>(null);
   const { view } = job.request;
   const { changeSetAside } = ctx;
-  const { draft } = answers;
-  const questions = viewQuestions(view, compared);
-  const pending = approve.isPending || reject.isPending;
+  const questions = viewQuestions(view, compared && { facing: compared });
   // A picture that can no longer be prepared is not judged from memory.
   const sha256 = preview.isSuccess ? preview.data.sha256 : undefined;
-  const canAnswer =
-    sha256 !== undefined && !pending && !draft.rejecting && draft.open !== null;
-  const canApprove =
-    sha256 !== undefined && !pending && answers.left === 0 && completed;
-  const keys = [
-    { hotkey: "Y", yes: true },
-    { hotkey: "N", yes: false },
-  ] as const;
-  useHotkeys(
-    keys.map(({ hotkey, yes }) => ({
-      hotkey,
-      callback: () => {
-        answers.handleAnswer(yes);
-      },
-    })),
-    {
-      enabled: () => canAnswer && acceptsShortcuts(surface.current),
-      ignoreInputs: true,
-      // A held key answers one question, not the next ones too.
-      requireReset: true,
-      conflictBehavior: "allow",
-    }
-  );
   const replaced = replacedCandidate(listing, job, ctx.setAside);
   const failure = approve.error ?? reject.error;
   const setAside =
@@ -399,23 +300,23 @@ function OpenReview({
     (() => {
       changeSetAside([candidate.resultId], true);
     });
-  // The pressed button goes away with its question, so the focus moves on.
-  const moveFocus = () => {
-    requestAnimationFrame(() => {
-      const next = surface.current?.querySelector<HTMLButtonElement>(
-        "[aria-current=step] .view-review-answers button"
-      );
-      const { current: approval } = approveButton;
-      (
-        next ?? (approval?.disabled === false ? approval : surface.current)
-      )?.focus();
-    });
-  };
   return (
-    <Inspector
-      candidate={candidate}
-      slot={slot}
-      footer={
+    <QuestionInspector
+      {...inspected(candidate, slot)}
+      subject={viewName(view.facing)}
+      plan={view.plan}
+      questions={questions}
+      answers={answers}
+      crops={crops}
+      ready={sha256 !== undefined}
+      completed={completed}
+      approving={approve.isPending}
+      rejecting={reject.isPending}
+      hint={approvalHint(answers.left, {
+        others: "The other views do not change.",
+        blocked: completed ? undefined : "This view can't be approved now.",
+      })}
+      failure={
         <>
           {failure !== null && (
             <p role="alert">
@@ -430,86 +331,39 @@ function OpenReview({
               Set aside
             </Button>
           )}
-          <Button
-            ref={approveButton}
-            type="button"
-            disabled={!canApprove}
-            onClick={() => {
-              if (canApprove) {
-                reject.reset();
-                approve.mutate({
-                  expectedSha256: sha256,
-                  answers: {
-                    facing: true,
-                    camera: true,
-                    equipment: questions
-                      .filter(({ reason }) => reason.kind === "equipment")
-                      .map(() => true as const),
-                  },
-                });
-              }
-            }}
-          >
-            {approve.isPending
-              ? "Approving…"
-              : `Approve ${viewName(view.facing)}`}
-          </Button>
-          <p>{approvalHint(answers.left, completed)}</p>
         </>
       }
+      notice={
+        <>
+          {!completed && (
+            <output className="view-review-notice">
+              Codex is still finishing this request. You can approve the view
+              when it ends.
+            </output>
+          )}
+          <PreviewNotice preview={preview} onSetAside={setAside} />
+        </>
+      }
+      onApprove={() => {
+        if (sha256 !== undefined) {
+          reject.reset();
+          approve.mutate({
+            expectedSha256: sha256,
+            answers: allYes(questions),
+          });
+        }
+      }}
+      onReject={(rejection) => {
+        approve.reset();
+        reject.mutate(rejection);
+      }}
     >
-      <div ref={surface} className="view-review-body" tabIndex={-1}>
-        {!completed && (
-          <output className="view-review-notice">
-            Codex is still finishing this request. You can approve the view when
-            it ends.
-          </output>
-        )}
-        <PreviewNotice preview={preview} onSetAside={setAside} />
-        {sha256 !== undefined && (
-          <QuestionList
-            view={view}
-            questions={questions}
-            answers={draft}
-            crops={crops}
-            pending={pending}
-            onOpen={(index) => {
-              answers.change({
-                open: index,
-                rejecting: false,
-                yes: draft.yes.map((yes, place) => yes && place !== index),
-              });
-              moveFocus();
-            }}
-            onAnswer={(yes) => {
-              answers.handleAnswer(yes);
-              if (yes) {
-                moveFocus();
-              }
-            }}
-            onNote={(note) => {
-              answers.change({ note });
-            }}
-            onCancel={() => {
-              answers.change({ rejecting: false });
-              moveFocus();
-            }}
-            onReject={() => {
-              const reason = questions[draft.open ?? -1]?.reason;
-              if (reason !== undefined && !pending) {
-                approve.reset();
-                reject.mutate({ reason, note: draft.note });
-              }
-            }}
-          />
-        )}
-        {replaced && (
-          <p className="view-review-replaces">
-            Replaces <b>{shortCandidateId(replaced)}, rejected</b>
-          </p>
-        )}
-      </div>
-    </Inspector>
+      {replaced && (
+        <p className="view-review-replaces">
+          Replaces <b>{shortCandidateId(replaced)}, rejected</b>
+        </p>
+      )}
+    </QuestionInspector>
   );
 }
 
@@ -562,8 +416,7 @@ function DecidedReview({ props, review }: InspectorProps) {
   );
   return (
     <Inspector
-      candidate={candidate}
-      slot={slot}
+      {...inspected(candidate, slot)}
       footer={
         <>
           {next && (
@@ -664,14 +517,10 @@ function Review({
   const before = neighbour(saved, facing, -1, count);
   const after = neighbour(saved, facing, 1, count);
   const [compared] = [before, after]
-    .flatMap(({ view: item, distance }) =>
+    .flatMap(({ item, distance }) =>
       item?.state === "approved" ? [{ item, distance }] : []
     )
-    .toSorted(
-      (a, b) =>
-        Number(sameSides(b.item.facing, facing)) -
-          Number(sameSides(a.item.facing, facing)) || a.distance - b.distance
-    );
+    .toSorted(bestComparison(facing));
   const comparison = useApprovedPicture(
     ctx,
     (compared?.item ?? views.data)?.revision.revisionId
@@ -689,7 +538,9 @@ function Review({
   };
   const { short } = facingWords[facing];
   const crops = [
-    ...(png === undefined ? [] : [{ label: `New ${short}`, png }]),
+    ...(png === undefined
+      ? []
+      : [{ label: `New ${short}`, picture: <img src={png} alt="" /> }]),
     ...(comparison.data === undefined
       ? []
       : [
@@ -698,7 +549,7 @@ function Review({
               compared === undefined
                 ? `Approved ${characterName}`
                 : `Approved ${facingWords[compared.item.facing].short}`,
-            png: comparison.data,
+            picture: <img src={comparison.data} alt="" />,
           },
         ]),
   ];

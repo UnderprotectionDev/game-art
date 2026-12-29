@@ -1,5 +1,10 @@
 import type {
   CleanupInput,
+  ListReferenceSetsResult,
+  SaveReferenceSetInput,
+  SaveReferenceSetResult,
+  DeleteReferenceSetInput,
+  DeleteReferenceSetResult,
   SaveCleanupInput,
   CleanupPreviewResult,
   CleanupResult,
@@ -392,10 +397,40 @@ export function createRouter(
     drawTerrain: (input: DrawTerrainInput) => Promise<TerrainPictureResult>;
     buildTerrain: (input: BuildTerrainInput) => Promise<TilesetStepResult>;
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
+  },
+  references: {
+    listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
+    saveSet: (input: SaveReferenceSetInput) => Promise<SaveReferenceSetResult>;
+    deleteSet: (
+      input: DeleteReferenceSetInput
+    ) => Promise<DeleteReferenceSetResult>;
   }
 ) {
   const os = implement(contract);
   return os.router({
+    references: {
+      listSets: os.references.listSets.handler(async ({ input, errors }) => {
+        const result = await references.listSets(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveSet: os.references.saveSet.handler(async ({ input, errors }) => {
+        const result = await references.saveSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      deleteSet: os.references.deleteSet.handler(async ({ input, errors }) => {
+        const result = await references.deleteSet(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+    },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {
         const result = await tilesets.list(input);

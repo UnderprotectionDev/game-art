@@ -15,7 +15,7 @@ const replacementResult = z.strictObject({
 });
 const clipPreset = z.enum(["walk", "custom"]);
 const clipPlays = z.enum(["loop", "once"]);
-const clipOptions = z.strictObject({
+export const clipOptions = z.strictObject({
   preset: clipPreset,
   name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
   frames: z.literal([4, 6, 8]),

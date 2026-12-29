@@ -46,7 +46,12 @@ import {
   startGodotClipInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
+  approveDirectionClipInputSchema,
   approveViewInputSchema,
+  characterClipsResultSchema,
+  clipDirectionErrorSchema,
+  directionClipApprovalResultSchema,
+  rejectDirectionClipInputSchema,
   characterViewsInputSchema,
   characterViewsResultSchema,
   rejectViewInputSchema,
@@ -70,6 +75,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import directionExamples from "../../../packages/contracts/tests/fixtures/character-clips.json";
 import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
@@ -318,6 +324,9 @@ function routerWith(
       viewPreview: vi.fn<Parameters<typeof createRouter>[13]["viewPreview"]>(),
       approveView: vi.fn<Parameters<typeof createRouter>[13]["approveView"]>(),
       rejectView: vi.fn<Parameters<typeof createRouter>[13]["rejectView"]>(),
+      clips: vi.fn<Parameters<typeof createRouter>[13]["clips"]>(),
+      approveClip: vi.fn<Parameters<typeof createRouter>[13]["approveClip"]>(),
+      rejectClip: vi.fn<Parameters<typeof createRouter>[13]["rejectClip"]>(),
       ...characters,
     },
     {
@@ -605,22 +614,85 @@ describe("Clip oRPC commands", () => {
   });
 });
 
+type CharacterCommands = Parameters<typeof createRouter>[13];
+const withCharacters = (characters: Partial<CharacterCommands>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    characters
+  ).characters;
+
+describe("Direction clip oRPC commands", () => {
+  const clips = characterViewsInputSchema.parse(
+    directionExamples.clipsInputs[0]
+  );
+  const approval = approveDirectionClipInputSchema.parse(
+    directionExamples.approveInputs[0]
+  );
+  const rejection = rejectDirectionClipInputSchema.parse(
+    directionExamples.rejectInputs[0]
+  );
+
+  it("passes every command on and returns what the core saved", async () => {
+    const core = {
+      clips: vi
+        .fn<CharacterCommands["clips"]>()
+        .mockResolvedValue(
+          characterClipsResultSchema.parse({ Ok: directionExamples.clips[0] })
+        ),
+      approveClip: vi.fn<CharacterCommands["approveClip"]>().mockResolvedValue(
+        directionClipApprovalResultSchema.parse({
+          Ok: clipExamples.document,
+        })
+      ),
+      rejectClip: vi
+        .fn<CharacterCommands["rejectClip"]>()
+        .mockResolvedValue({ Ok: rejection.rejection }),
+    };
+    const router = withCharacters(core);
+    await expect(
+      Promise.all([
+        call(router.clips, clips),
+        call(router.approveClip, approval),
+        call(router.rejectClip, rejection),
+      ])
+    ).resolves.toStrictEqual([
+      directionExamples.clips[0],
+      clipExamples.document,
+      rejection.rejection,
+    ]);
+    expect(core.clips).toHaveBeenCalledWith(clips);
+    expect(core.approveClip).toHaveBeenCalledWith(approval);
+    expect(core.rejectClip).toHaveBeenCalledWith(rejection);
+  });
+
+  it.each(clipDirectionErrorSchema.options)("exposes %s", async (code) => {
+    const fail = async () => await Promise.resolve({ Err: code });
+    const router = withCharacters({
+      clips: fail,
+      approveClip: fail,
+      rejectClip: fail,
+    });
+    const error = { code, defined: true };
+    await expect(call(router.clips, clips)).rejects.toMatchObject(error);
+    await expect(call(router.approveClip, approval)).rejects.toMatchObject(
+      error
+    );
+    await expect(call(router.rejectClip, rejection)).rejects.toMatchObject(
+      error
+    );
+  });
+});
+
 describe("Character view oRPC commands", () => {
-  type Characters = Parameters<typeof createRouter>[13];
-  const withCharacters = (characters: Partial<Characters>) =>
-    routerWith(
-      { Ok: examples.project },
-      undefined,
-      null,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      characters
-    ).characters;
   const views = characterViewsInputSchema.parse(viewExamples.viewsInputs[0]);
   const seen = viewPreviewInputSchema.parse(viewExamples.previewInputs[0]);
   const approval = approveViewInputSchema.parse(viewExamples.approveInputs[0]);
@@ -633,20 +705,20 @@ describe("Character view oRPC commands", () => {
     };
     const core = {
       views: vi
-        .fn<Characters["views"]>()
+        .fn<CharacterCommands["views"]>()
         .mockResolvedValue(
           characterViewsResultSchema.parse({ Ok: viewExamples.views[0] })
         ),
       viewPreview: vi
-        .fn<Characters["viewPreview"]>()
+        .fn<CharacterCommands["viewPreview"]>()
         .mockResolvedValue(viewPreviewResultSchema.parse({ Ok: preview })),
       approveView: vi
-        .fn<Characters["approveView"]>()
+        .fn<CharacterCommands["approveView"]>()
         .mockResolvedValue(
           viewApprovalResultSchema.parse({ Ok: viewExamples.approvals[0] })
         ),
       rejectView: vi
-        .fn<Characters["rejectView"]>()
+        .fn<CharacterCommands["rejectView"]>()
         .mockResolvedValue({ Ok: rejection.rejection }),
     };
     const router = withCharacters(core);

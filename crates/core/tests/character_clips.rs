@@ -13,17 +13,20 @@ use gameartcraft_core::{
             SpriteSheet, SpriteSheetInput,
         },
     },
+    assets::{self, ApprovalInput},
     characters::{
         ActionClips, ApproveDirectionClipInput, ApproveViewInput, CameraAngle, CarriedItem,
         CharacterClips, CharacterViewsInput, ClipDirectionError, DirectionClip, Facing, Held,
         PendingClip, RejectDirectionClipInput, Side, ViewAnswers, ViewIntent, ViewPlan,
         ViewProblem, ViewRejection, prepare_characters,
     },
+    editing::{self, ApplyPaletteRemapInput, PaletteRemapInput},
     generation::TargetSize,
     jobs::{
         AttemptRequest, GenerationJob, GenerationProvider, JobError, ProviderEvent, RetrySlot,
         SlotStatus, StartJob, TerminalOutcome,
     },
+    styles::{self, SavePaletteInput},
 };
 use image::imageops;
 use serde_json::Value;
@@ -161,33 +164,38 @@ impl Set {
             views: HashMap::new(),
             asked: Arc::default(),
         };
-        let knight = imageops::resize(&decode(KNIGHT), 256, 256, imageops::FilterType::Nearest);
-        let knight = encode(&knight);
         for &facing in facings {
-            let mut input = set.walk(facing);
-            input.motion = None;
-            input.view = Some(view(facing));
-            input.reference_revision_id = Some(KNIGHT_REVISION.parse().unwrap());
-            input.settings.as_mut().unwrap().target_size = Some(TargetSize {
-                width: 32,
-                height: 32,
-            });
-            let result_id = result_id(&set.studio.generate(input, vec![knight.clone()]), 0);
-            let characters =
-                || prepare_characters(&set.studio.projects, set.studio.project_id).unwrap();
-            let expected_sha256 = characters().preview(result_id).unwrap().metadata.sha256;
-            let input = ApproveViewInput {
-                project_id: set.studio.project_id,
-                result_id,
-                expected_sha256,
-                answers: answers(),
-            };
-            let approval = characters()
-                .approve(input, ActionId::new(), Some(&set.studio.jobs))
-                .unwrap();
-            set.views.insert(facing as u8, approval.revision_id);
+            set.approve_view(facing, KNIGHT_REVISION.parse().unwrap(), None);
         }
         set
+    }
+
+    fn approve_view(&mut self, facing: Facing, character: Uuid, palette_id: Option<Uuid>) {
+        let knight = imageops::resize(&decode(KNIGHT), 256, 256, imageops::FilterType::Nearest);
+        let knight = encode(&knight);
+        let mut input = self.walk(facing);
+        input.motion = None;
+        input.view = Some(view(facing));
+        input.reference_revision_id = Some(character);
+        input.palette_id = palette_id;
+        input.settings.as_mut().unwrap().target_size = Some(TargetSize {
+            width: 32,
+            height: 32,
+        });
+        let result_id = result_id(&self.studio.generate(input, vec![knight.clone()]), 0);
+        let characters =
+            || prepare_characters(&self.studio.projects, self.studio.project_id).unwrap();
+        let expected_sha256 = characters().preview(result_id).unwrap().metadata.sha256;
+        let input = ApproveViewInput {
+            project_id: self.studio.project_id,
+            result_id,
+            expected_sha256,
+            answers: answers(),
+        };
+        let approval = characters()
+            .approve(input, ActionId::new(), Some(&self.studio.jobs))
+            .unwrap();
+        self.views.insert(facing as u8, approval.revision_id);
     }
 
     fn walk(&self, facing: Facing) -> StartJob {
@@ -571,7 +579,7 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     let asset = asset_id(&r1);
     let (r1_sheet, r1_png) = set.sheet_of(asset, None);
     // Local changes of the approved clip that nobody approved.
-    set.edit(r1.target, ClipAction::SetGround { y: 60 });
+    let local = set.edit(r1.target, ClipAction::SetGround { y: 60 });
 
     let moved = [body(30, 50); 4];
     let second = set.draw(set.walk(Facing::Nw), moved);
@@ -604,6 +612,8 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     let r2 = set.approve(third);
     assert_eq!((asset_id(&r2), r2.name.as_str()), (asset, r1.name.as_str()));
     assert_eq!(r2.base.revision.unwrap().number, 2);
+    // A window that still shows the old edit can't pass as reviewed.
+    assert!(r2.version > local.version);
     assert_eq!(r2.base.frames[0].duration_ms, 160);
     assert_eq!((r2.base.ground_y, &r2.changes), (51, &vec![]));
     assert_eq!(r2.origin.result_id, third.result_id);
@@ -759,6 +769,79 @@ fn an_approval_needs_the_seen_clip_and_every_answer() {
         }),
         Err(ClipDirectionError::ActionConflict)
     );
+}
+
+/// The knight's next Revision in the colors of a new palette.
+fn recolored(set: &Set) -> (Uuid, Uuid) {
+    let studio = &set.studio;
+    let project_id = studio.project_id;
+    let knight = studio.projects.current().unwrap().generation_records[0].clone();
+    let palette = styles::save_palette(
+        &studio.projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id,
+            name: "Ember".into(),
+            colors: vec!["#000000".into(), "#FF0000".into(), "#FFFFFF".into()],
+        },
+    )
+    .unwrap();
+    let remap = PaletteRemapInput {
+        project_id,
+        result_id: knight.result_id,
+        palette_id: palette.id,
+    };
+    let preview = editing::preview_palette_remap(&studio.projects, remap).unwrap();
+    let input = ApplyPaletteRemapInput {
+        remap,
+        expected_sha256: preview.sha256,
+    };
+    let picture = editing::apply_palette_remap(&studio.projects, input)
+        .unwrap()
+        .candidate;
+    let approval = assets::approve(
+        &studio.projects,
+        ApprovalInput {
+            project_id,
+            result_id: picture.result_id,
+            expected_sha256: picture.sha256,
+            prepared: None,
+            correction_parent: knight.approved_revision,
+            name: Some("Knight".into()),
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    (approval.revision_id, palette.id)
+}
+
+#[test]
+fn a_recolored_character_needs_clips_from_its_new_views() {
+    let mut set = Set::new(&[Facing::N, Facing::E]);
+    let north = asset_id(&set.approve(set.draw(set.walk(Facing::N), STILL)));
+    let old = set.draw(set.walk(Facing::E), STILL);
+    let (character, palette_id) = recolored(&set);
+    assert_eq!(
+        set.try_approve(set.approval(old)),
+        Err(ClipDirectionError::ClipOutdated)
+    );
+    set.reject(old, wrong_camera()).unwrap();
+    // The approved clip is not lost.
+    assert_eq!(set.at(Facing::N).approved.unwrap().asset_id, north);
+
+    set.approve_view(Facing::N, character, Some(palette_id));
+    let without_palette = set.walk(Facing::N);
+    let artist = set.artist(None, TerminalOutcome::Failed);
+    assert_eq!(
+        set.start(without_palette, artist).unwrap_err(),
+        JobError::InvalidRequest
+    );
+    let mut request = set.walk(Facing::N);
+    request.palette_id = Some(palette_id);
+    let redrawn = set.approve(set.draw(request, STILL));
+    assert_eq!(asset_id(&redrawn), north);
+    assert_eq!(set.only_action().palette.unwrap().id, palette_id);
 }
 
 #[test]

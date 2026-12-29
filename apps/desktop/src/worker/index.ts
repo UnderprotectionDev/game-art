@@ -596,6 +596,15 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.rejectView(input),
+      clips: async (input) => await core.characterClips(input),
+      approveClip: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveDirectionClip(input),
+      rejectClip: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.rejectDirectionClip(input),
     },
     {
       listSets: async (input) => await core.listReferenceSets(input),

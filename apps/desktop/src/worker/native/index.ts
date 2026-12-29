@@ -31,7 +31,10 @@ import {
   tilesetListResultSchema,
   nativeTilesetCoverResultSchema,
   tilesetStepResultSchema,
+  characterClipsResultSchema,
   characterViewsResultSchema,
+  directionClipApprovalResultSchema,
+  directionClipRejectionResultSchema,
   viewApprovalResultSchema,
   viewPreviewMetadataResultSchema,
   viewRejectionResultSchema,
@@ -128,7 +131,9 @@ import type {
   SpriteSheetInput,
   ApproveTilesetInput,
   ApproveViewInput,
+  ApproveDirectionClipInput,
   CharacterViewsInput,
+  RejectDirectionClipInput,
   RejectViewInput,
   ViewPreviewInput,
   BuildTerrainInput,
@@ -475,6 +480,9 @@ export const loadCore = (directory: string, appData: string) => {
       "previewView",
       "approveView",
       "rejectView",
+      "listCharacterClips",
+      "approveDirectionClip",
+      "rejectDirectionClip",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -612,6 +620,9 @@ export const loadCore = (directory: string, appData: string) => {
     previewView,
     approveView,
     rejectView,
+    listCharacterClips,
+    approveDirectionClip,
+    rejectDirectionClip,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -1395,6 +1406,21 @@ export const loadCore = (directory: string, appData: string) => {
     async rejectView(input: RejectViewInput) {
       return viewRejectionResultSchema.parse(
         decode(await rejectView(JSON.stringify(input)))
+      );
+    },
+    async characterClips(input: CharacterViewsInput) {
+      return characterClipsResultSchema.parse(
+        decode(await listCharacterClips(JSON.stringify(input)))
+      );
+    },
+    async approveDirectionClip(input: ApproveDirectionClipInput) {
+      return directionClipApprovalResultSchema.parse(
+        decode(await approveDirectionClip(JSON.stringify(input)))
+      );
+    },
+    async rejectDirectionClip(input: RejectDirectionClipInput) {
+      return directionClipRejectionResultSchema.parse(
+        decode(await rejectDirectionClip(JSON.stringify(input)))
       );
     },
     async listTilesets(input: ProjectAssetsInput) {

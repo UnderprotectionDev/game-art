@@ -105,7 +105,7 @@ export type RejectDirectionClipInput = z.infer<
   typeof rejectDirectionClipInputSchema
 >;
 
-const clipDirectionErrors = {
+export const clipDirectionErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   CHARACTER_NOT_FOUND: {
     message: "This character has no approved image in the project.",

@@ -104,6 +104,7 @@ fn walk(facing: Facing) -> Motion {
         frames: 6,
         plays: ClipPlays::Loop,
         view: Some(walking(facing)),
+        step: None,
     })
 }
 

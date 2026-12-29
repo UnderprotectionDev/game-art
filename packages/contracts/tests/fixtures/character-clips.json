@@ -39,6 +39,51 @@
         }
       },
       "paletteId": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000003",
+      "prompt": "Knight, north-west walk. Seen from the side",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000031",
+      "motion": {
+        "clip": {
+          "preset": "walk",
+          "name": "Walk",
+          "frames": 8,
+          "plays": "loop",
+          "view": {
+            "characterAssetId": "00000000-0000-4000-8000-000000000020",
+            "characterName": "Knight",
+            "facing": "nw",
+            "plan": {
+              "camera": "lowTopDown",
+              "equipment": [
+                {
+                  "item": "Sword",
+                  "held": "hand",
+                  "side": "right"
+                }
+              ]
+            }
+          },
+          "step": {
+            "assetId": "00000000-0000-4000-8000-000000000041",
+            "revisionId": "00000000-0000-4000-8000-000000000042",
+            "frame": 3
+          }
+        }
+      },
+      "paletteId": "00000000-0000-4000-8000-000000000009"
     }
   ],
   "clipsInputs": [

@@ -212,6 +212,7 @@ export {
   approveDirectionClipInputSchema,
   characterClipsResultSchema,
   clipDirectionErrorSchema,
+  clipDirectionErrors,
   directionClipApprovalResultSchema,
   directionClipRejectionResultSchema,
   rejectDirectionClipInputSchema,

@@ -63,6 +63,7 @@ fn job_view_matches_the_shared_contract_fixture() {
         request: input,
         reference: None,
         pictures: vec![],
+        step: None,
         art_direction: None,
         slots: view
             .slots

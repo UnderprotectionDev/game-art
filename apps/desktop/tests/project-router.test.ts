@@ -86,7 +86,8 @@ function routerWith(
   libraryNotes?: Partial<Parameters<typeof createRouter>[10]>,
   clips?: Partial<Parameters<typeof createRouter>[11]>,
   exports?: Partial<Parameters<typeof createRouter>[8]>,
-  tilesets?: Partial<Parameters<typeof createRouter>[12]>
+  tilesets?: Partial<Parameters<typeof createRouter>[12]>,
+  characters?: Partial<Parameters<typeof createRouter>[13]>
 ) {
   return createRouter(
     "0.0.0",
@@ -294,9 +295,54 @@ function routerWith(
       terrainSource:
         vi.fn<Parameters<typeof createRouter>[12]["terrainSource"]>(),
       ...tilesets,
+    },
+    {
+      list: vi.fn<Parameters<typeof createRouter>[13]["list"]>(),
+      link: vi.fn<Parameters<typeof createRouter>[13]["link"]>(),
+      unlink: vi.fn<Parameters<typeof createRouter>[13]["unlink"]>(),
+      ...characters,
     }
   );
 }
+
+describe("Character Card oRPC commands", () => {
+  it("serves cards and maps edit errors", async () => {
+    type Characters = Parameters<typeof createRouter>[13];
+    const list = vi.fn<Characters["list"]>().mockResolvedValue({
+      Ok: { cards: [], damaged: [examples.project.id] },
+    });
+    const link = vi.fn<Characters["link"]>().mockResolvedValue({
+      Err: "CARD_UNREADABLE",
+    });
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { list, link }
+    );
+    const input = { projectId: examples.project.id };
+    await expect(call(router.characters.list, input)).resolves.toStrictEqual({
+      cards: [],
+      damaged: [examples.project.id],
+    });
+    const edit = {
+      ...input,
+      assetId: examples.project.id,
+      link: { assetId: crypto.randomUUID(), kind: "pose" as const },
+    };
+    await expect(call(router.characters.link, edit)).rejects.toMatchObject({
+      code: "CARD_UNREADABLE",
+    });
+    expect(link).toHaveBeenCalledWith(edit);
+  });
+});
 
 const withNotes = (notes: Partial<Parameters<typeof createRouter>[10]>) =>
   routerWith(
@@ -1270,7 +1316,9 @@ describe("Background oRPC commands", () => {
       call(router.editing.applyBackground, input)
     ).resolves.toStrictEqual(backgroundExamples.result);
     await expect(
-      call(router.editing.listBackgroundResults, { projectId: input.projectId })
+      call(router.editing.listBackgroundResults, {
+        projectId: input.projectId,
+      })
     ).resolves.toStrictEqual([backgroundExamples.result]);
     await expect(
       call(router.editing.backgroundPreview, {

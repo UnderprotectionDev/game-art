@@ -1,0 +1,63 @@
+{
+  "listInput": {
+    "projectId": "00000001-0001-4001-8001-000000000001"
+  },
+  "linkInput": {
+    "projectId": "00000001-0001-4001-8001-000000000001",
+    "assetId": "00000002-0002-4002-8002-000000000002",
+    "link": {
+      "assetId": "00000003-0003-4003-8003-000000000003",
+      "kind": "equipment",
+      "note": "Right hand"
+    }
+  },
+  "unlinkInput": {
+    "projectId": "00000001-0001-4001-8001-000000000001",
+    "assetId": "00000002-0002-4002-8002-000000000002",
+    "linkedAssetId": "00000003-0003-4003-8003-000000000003"
+  },
+  "listResult": {
+    "Ok": {
+      "cards": [
+        {
+          "assetId": "00000002-0002-4002-8002-000000000002",
+          "links": [
+            {
+              "assetId": "00000003-0003-4003-8003-000000000003",
+              "kind": "equipment",
+              "note": "Right hand"
+            }
+          ]
+        }
+      ],
+      "damaged": ["00000004-0004-4004-8004-000000000004"]
+    }
+  },
+  "linkResult": {
+    "Ok": {
+      "assetId": "00000002-0002-4002-8002-000000000002",
+      "links": [
+        {
+          "assetId": "00000003-0003-4003-8003-000000000003",
+          "kind": "equipment",
+          "note": "Right hand"
+        }
+      ]
+    }
+  },
+  "unlinkResult": {
+    "Ok": {
+      "assetId": "00000002-0002-4002-8002-000000000002",
+      "links": []
+    }
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "RECORD_INVALID",
+    "ASSET_REQUIRED",
+    "LINK_INVALID",
+    "CARD_FULL",
+    "CARD_UNREADABLE",
+    "WRITE_FAILED"
+  ]
+}

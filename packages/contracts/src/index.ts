@@ -51,6 +51,11 @@ export type {
 } from "./animations/clip";
 
 export {
+  applyClipPaletteInputSchema,
+  applyClipPaletteResultSchema,
+  clipPaletteInputSchema,
+  clipPaletteRecipeSchema,
+  nativeClipPalettePreviewResultSchema,
   approveClipInputSchema,
   clipDocumentResultSchema,
   clipErrors,
@@ -64,6 +69,10 @@ export {
   spriteSheetInputSchema,
 } from "./animations/clip-editor";
 export type {
+  ApplyClipPaletteInput,
+  ClipPaletteInput,
+  ClipPalettePreview,
+  ClipPaletteTarget,
   ApproveClipInput,
   ClipAction,
   ClipAsset,

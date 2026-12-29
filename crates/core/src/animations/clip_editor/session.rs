@@ -9,6 +9,10 @@ use super::{
         ClipTarget, OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved,
         WriteFailure,
     },
+    palette::{
+        ApplyClipPaletteInput, ClipPaletteDirection, ClipPaletteInput, ClipPalettePreview,
+        ClipPaletteRecipe, ClipPaletteTarget, recolor_pictures,
+    },
     picture::{Picture, Pictures},
     sprite_sheet::ApprovedSheet,
     state::{ClipState, Replacements},
@@ -16,6 +20,7 @@ use super::{
 };
 use crate::{
     assets::valid_asset_name,
+    editing::MaterialPalette,
     jobs::{CandidatePreview, JobError},
     projects::OwnedProject,
     storage::{
@@ -624,7 +629,7 @@ impl ClipEditor {
                 .previous()
                 .map(|revision| self.revision_base(revision))
                 .transpose()?,
-            reviewed: self.reviewed(&clip.active, &active.pictures),
+            reviewed: self.reviewed(clip, &active.pictures),
             base: active,
             saved: edit.clone(),
             edit,
@@ -678,7 +683,8 @@ impl ClipEditor {
 
     /// Pictures applied in clip review since the approval. Without a readable
     /// review or generated sheet the Revision's own pictures stay in use.
-    fn reviewed(&self, active: &ClipRevision, approved: &Pictures) -> Option<Reviewed> {
+    fn reviewed(&self, clip: &SavedClip, approved: &Pictures) -> Option<Reviewed> {
+        let active = &clip.active;
         let ClipOrigin {
             job_id, result_id, ..
         } = active.origin;
@@ -693,7 +699,20 @@ impl ClipEditor {
                     && approved.has(pose)
                     && let Some(frame) = frame
                 {
-                    pictures.poses[pose] = Some(Picture::read(frame.png)?);
+                    let mut picture = Picture::read(frame.png)?;
+                    for recipe in clip
+                        .revisions()
+                        .filter_map(|revision| revision.palette_recipe.as_ref())
+                    {
+                        if recipe.algorithm_version != MaterialPalette::ALGORITHM_VERSION {
+                            return Err(JobError::ArtifactUnavailable);
+                        }
+                        let mut result = recolor_pictures(&recipe.palette, &[(pose, &picture)])
+                            .map_err(|_| JobError::ArtifactUnavailable)?;
+                        let (_, png) = result.pop().expect("one replacement picture");
+                        picture = Picture::read(png)?;
+                    }
+                    pictures.poses[pose] = Some(picture);
                 }
             }
             Ok(Reviewed {
@@ -869,6 +888,196 @@ impl ClipEditor {
         )
     }
 
+    pub fn preview_palette(
+        &self,
+        input: ClipPaletteInput,
+    ) -> Result<ClipPalettePreview, ClipError> {
+        self.run("preview_palette", None, |_| {
+            let catalog = Catalog::read(&self.project.project.folder)?;
+            let selected = self.palette_selection(&input, &catalog, None)?;
+            let mut preview = ClipPalettePreview {
+                directions: Vec::new(),
+                pngs: Vec::new(),
+            };
+            for (clip, _) in selected {
+                let (direction, pngs) = self.palette_preview(&clip.active, &input.palette)?;
+                preview.directions.push(direction);
+                preview.pngs.extend(pngs);
+            }
+            Ok(preview)
+        })
+    }
+
+    pub fn apply_palette(
+        &self,
+        request: ApplyClipPaletteInput,
+    ) -> Result<Vec<ClipPaletteTarget>, ClipError> {
+        self.run("apply_palette", None, |sessions| {
+            let ApplyClipPaletteInput { operation_id, mut input } = request;
+            if operation_id.is_nil() {
+                return Err(ClipError::EditInvalid);
+            }
+            input.clips.sort_unstable_by_key(|target| target.asset_id);
+            let folder = &self.project.project.folder;
+            let catalog = Catalog::read(folder)?;
+            let selected = self.palette_selection(&input, &catalog, Some(operation_id))?;
+            let mut writes = Vec::new();
+            let mut applied = Vec::new();
+            for (clip, completed) in selected {
+                let asset_id = clip.asset_id;
+                if let Some(revision) = completed {
+                    applied.push(ClipPaletteTarget { asset_id, revision_id: revision.revision_id });
+                    continue;
+                }
+                let active = &clip.active;
+                let working_edit = self.saved_edit(asset_id, Some(active.revision_id), &catalog)?;
+                if working_edit.is_some() || sessions.get(&asset_id).is_some_and(|session| {
+                    session.failure.is_some() || session.edit != session.saved || session.edit_unreadable
+                }) {
+                    return Err(ClipError::EditInvalid);
+                }
+                let (preview, pngs) = self.palette_preview(active, &input.palette)?;
+                if preview.changed_pixels == 0 {
+                    continue;
+                }
+                let mut revision = active.clone();
+                revision.revision_id = Uuid::new_v4();
+                revision.number = active.number.checked_add(1).ok_or(ClipError::EditInvalid)?;
+                revision.parent_revision_id = Some(active.revision_id);
+                revision.operation_id = operation_id;
+                revision.edit_id = Uuid::new_v4();
+                revision.palette_recipe = Some(ClipPaletteRecipe {
+                    source_revision_id: active.revision_id,
+                    algorithm_version: MaterialPalette::ALGORITHM_VERSION,
+                    palette: input.palette.clone(),
+                    clips: input.clips.clone(),
+                });
+                revision.created_at = OffsetDateTime::now_utc();
+
+                let mut files = project_files::read_revision_pictures(folder, active)
+                    .map_err(|_| ClipError::ClipUnavailable)?;
+                for (picture, png) in preview.pictures.into_iter().zip(pngs) {
+                    files[picture.pose] = Some(png);
+                }
+                for picture in &mut revision.pictures {
+                    let png = files[picture.pose].as_ref().ok_or(ClipError::ClipUnavailable)?;
+                    picture.sha256 = project_files::png_hash(png);
+                }
+                applied.push(ClipPaletteTarget { asset_id, revision_id: revision.revision_id });
+                writes.push((revision, files));
+            }
+            for (revision, files) in writes {
+                let files: Vec<_> = files.iter().enumerate().filter_map(|(pose, png)| {
+                    Some((pose, png.as_deref()?))
+                }).collect();
+                project_files::publish_clip_revision(&self.project, &revision, &files)?;
+                sessions.remove(&revision.asset_id);
+                tracing::info!(project_id = %input.project_id, asset_id = %revision.asset_id,
+                    revision_id = %revision.revision_id, %operation_id, "Clip palette Revision published");
+            }
+            Ok(applied)
+        })
+    }
+
+    fn palette_selection<'a>(
+        &self,
+        input: &ClipPaletteInput,
+        catalog: &'a Catalog,
+        operation_id: Option<Uuid>,
+    ) -> Result<Vec<(&'a SavedClip, Option<&'a ClipRevision>)>, ClipError> {
+        if input.project_id != self.project.project.id {
+            return Err(ClipError::ProjectRequired);
+        }
+        if !(1..=8).contains(&input.clips.len()) {
+            return Err(ClipError::EditInvalid);
+        }
+        if let Some(id) = operation_id
+            && (catalog.saved_by(id).is_some()
+                || catalog
+                    .clips
+                    .iter()
+                    .flat_map(SavedClip::revisions)
+                    .filter(|revision| revision.operation_id == id)
+                    .any(|revision| {
+                        revision.palette_recipe.as_ref().is_none_or(|recipe| {
+                            recipe.palette != input.palette || recipe.clips != input.clips
+                        })
+                    }))
+        {
+            return Err(ClipError::EditInvalid);
+        }
+        let mut group = None;
+        let mut facings = Vec::new();
+        input
+            .clips
+            .iter()
+            .map(|target| {
+                let clip = catalog
+                    .find(ClipTarget::Asset {
+                        asset_id: target.asset_id,
+                    })?
+                    .ok_or(ClipError::ClipUnavailable)?;
+                let completed = operation_id.and_then(|id| {
+                    clip.revisions().find(|revision| {
+                        revision.operation_id == id
+                            && revision.palette_recipe.as_ref().is_some_and(|recipe| {
+                                recipe.source_revision_id == target.revision_id
+                            })
+                    })
+                });
+                let revision = completed.unwrap_or(&clip.active);
+                if completed.is_none() && revision.revision_id != target.revision_id {
+                    return Err(ClipError::EditStale);
+                }
+                let direction = revision.direction.as_ref().ok_or(ClipError::EditInvalid)?;
+                let identity = (
+                    direction.view.character_asset_id,
+                    &direction.action,
+                    &direction.view.plan.camera,
+                );
+                if group.get_or_insert(identity) != &identity
+                    || facings.contains(&direction.view.facing)
+                {
+                    return Err(ClipError::EditInvalid);
+                }
+                facings.push(direction.view.facing);
+                Ok((clip, completed))
+            })
+            .collect()
+    }
+
+    fn palette_preview(
+        &self,
+        revision: &ClipRevision,
+        palette: &MaterialPalette,
+    ) -> Result<(ClipPaletteDirection, Vec<Vec<u8>>), ClipError> {
+        let base = self.revision_base(revision)?;
+        // A hidden Frame can be shown again, so its picture changes as well.
+        let used: std::collections::BTreeSet<_> =
+            base.state.frames.iter().map(|frame| frame.pose).collect();
+        let pictures: Vec<_> = used
+            .into_iter()
+            .map(|pose| {
+                base.pictures.poses[pose]
+                    .as_deref()
+                    .map(|picture| (pose, picture))
+                    .ok_or(ClipError::ClipUnavailable)
+            })
+            .collect::<Result<_, _>>()?;
+        let (pictures, pngs): (Vec<_>, Vec<_>) =
+            recolor_pictures(palette, &pictures)?.into_iter().unzip();
+        Ok((
+            ClipPaletteDirection {
+                asset_id: revision.asset_id,
+                revision: revision_id(revision),
+                direction: revision.direction.clone().ok_or(ClipError::EditInvalid)?,
+                changed_pixels: pictures.iter().map(|picture| picture.changed_pixels).sum(),
+                pictures,
+            },
+            pngs,
+        ))
+    }
+
     fn publish(&self, session: &Session, revision: &ClipRevision) -> Result<(), ClipError> {
         let pictures = session.pictures(&session.edit.state);
         let files: Vec<_> = revision
@@ -923,6 +1132,7 @@ impl Session {
             separate,
             origin: self.origin,
             direction: self.direction.clone().filter(|_| !separate),
+            palette_recipe: None,
             state: ClipState {
                 frames: state
                     .frames

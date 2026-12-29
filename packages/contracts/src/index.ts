@@ -663,7 +663,9 @@ export {
 } from "./exports/godot-clip-set";
 export type {
   GodotClipSetDelivery,
+  GodotClipSetDeliveryFile,
   GodotClipSetDeliveryResult,
+  GodotClipSetFile,
   GodotClipSetFrame,
   GodotClipSetInput,
   GodotClipSetResult,

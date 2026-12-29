@@ -1,7 +1,10 @@
 use super::{GodotCheckResults, GodotClipDelivery, GodotClipError, GodotClipFrame};
 use crate::{
     animations::clip_editor::Point,
-    storage::project_files::{GodotFileBytes, GodotRecord, GodotRecordChange, GodotRecordView},
+    storage::project_files::{
+        GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
+        GodotRecordView,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -32,6 +35,10 @@ impl GodotRecord for GodotClipRecord {
     type Error = GodotClipError;
     type CheckResults = GodotCheckResults;
 
+    fn names(&self) -> GodotFileNames {
+        GodotFileNames::pair(&self.delivery.picture.name, &self.delivery.animation.name)
+    }
+
     fn view(&self) -> GodotRecordView<'_> {
         let delivery = &self.delivery;
         GodotRecordView {
@@ -43,9 +50,10 @@ impl GodotRecord for GodotClipRecord {
             delivery_id: delivery.delivery_id,
             replaces: delivery.replaces,
             status: delivery.status,
-            files: [
-                (&delivery.picture, &self.picture),
-                (&delivery.animation, &self.animation),
+            made_folder: false,
+            files: vec![
+                GodotRecordFile::of(&delivery.picture, &self.picture),
+                GodotRecordFile::of(&delivery.animation, &self.animation),
             ],
         }
     }
@@ -59,9 +67,10 @@ impl GodotRecord for GodotClipRecord {
             updated_at: &mut delivery.updated_at,
             failure: &mut delivery.failure,
             check: &mut delivery.check,
-            files: [
-                (&mut delivery.picture, &mut self.picture),
-                (&mut delivery.animation, &mut self.animation),
+            made_folder: None,
+            files: vec![
+                (&mut delivery.picture.state, &mut self.picture),
+                (&mut delivery.animation.state, &mut self.animation),
             ],
         }
     }

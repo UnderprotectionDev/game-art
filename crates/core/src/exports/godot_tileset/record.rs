@@ -1,6 +1,7 @@
 use super::{GodotTilesetCheckResults, GodotTilesetDelivery, GodotTilesetError};
 use crate::storage::project_files::{
-    GodotFileBytes, GodotRecord, GodotRecordChange, GodotRecordView,
+    GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
+    GodotRecordView,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -25,6 +26,10 @@ impl GodotRecord for GodotTilesetRecord {
     type Error = GodotTilesetError;
     type CheckResults = GodotTilesetCheckResults;
 
+    fn names(&self) -> GodotFileNames {
+        GodotFileNames::pair(&self.delivery.picture.name, &self.delivery.tile_set.name)
+    }
+
     fn view(&self) -> GodotRecordView<'_> {
         let delivery = &self.delivery;
         GodotRecordView {
@@ -36,9 +41,10 @@ impl GodotRecord for GodotTilesetRecord {
             delivery_id: delivery.delivery_id,
             replaces: delivery.replaces,
             status: delivery.status,
-            files: [
-                (&delivery.picture, &self.picture),
-                (&delivery.tile_set, &self.tile_set),
+            made_folder: false,
+            files: vec![
+                GodotRecordFile::of(&delivery.picture, &self.picture),
+                GodotRecordFile::of(&delivery.tile_set, &self.tile_set),
             ],
         }
     }
@@ -52,9 +58,10 @@ impl GodotRecord for GodotTilesetRecord {
             updated_at: &mut delivery.updated_at,
             failure: &mut delivery.failure,
             check: &mut delivery.check,
-            files: [
-                (&mut delivery.picture, &mut self.picture),
-                (&mut delivery.tile_set, &mut self.tile_set),
+            made_folder: None,
+            files: vec![
+                (&mut delivery.picture.state, &mut self.picture),
+                (&mut delivery.tile_set.state, &mut self.tile_set),
             ],
         }
     }

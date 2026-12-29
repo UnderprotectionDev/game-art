@@ -156,8 +156,10 @@ pub use godot_files::{
 
 mod godot_clip_set;
 pub use godot_clip_set::{
-    GodotClipSetDelivery, GodotClipSetDisk, GodotClipSetFrame, GodotClipSetInput, GodotClipSetView,
-    GodotDirectionChange, GodotDirectionClip, GodotDirectionPlan, StartGodotClipSetInput,
+    GodotClipSetDelivery, GodotClipSetDeliveryFile, GodotClipSetDisk, GodotClipSetFile,
+    GodotClipSetFolder, GodotClipSetFrame, GodotClipSetInput, GodotClipSetOpenFile,
+    GodotClipSetPicture, GodotClipSetView, GodotDirectionChange, GodotDirectionClip,
+    GodotDirectionPlan, GodotFileChange, StartGodotClipSetInput,
 };
 
 mod godot_tileset;

@@ -11,7 +11,7 @@ use super::{
     GodotDeliveryStatus, GodotExports, GodotFileOnDisk, GodotPlannedFile, GodotScenes,
     file_name::{ascii_stem, reserved_stem},
     godot::CheckedTarget,
-    godot_files::{OnDisk, OnDiskPair},
+    godot_files::{OnDisk, OnDiskPair, pair_names},
 };
 use crate::{
     storage::project_files::{GODOT_RECORD_VERSION, png_hash, read_godot_records},
@@ -235,7 +235,12 @@ impl GodotExports {
         } else {
             &stem
         };
-        self.place(target, asset_id, plain, GodotTilesetRecord::still_in)
+        self.place(
+            target,
+            asset_id,
+            pair_names(plain, asset_id),
+            GodotTilesetRecord::still_in,
+        )
     }
 
     fn tile_set_draft(
@@ -311,7 +316,7 @@ impl GodotExports {
         draft: &Draft,
     ) -> Result<GodotTilesetDisk, GodotTilesetError> {
         if let Some(open) = &place.open {
-            let [picture, tile_set] = self.open_files(open)?;
+            let [picture, tile_set] = self.open_pair(open)?;
             return Ok(GodotTilesetDisk::Open {
                 delivery_id: open.delivery.delivery_id,
                 picture,
@@ -344,14 +349,14 @@ impl GodotExports {
         let target = self.checked()?;
         let approved = self.approved_tileset(asset_id, revision_id)?;
         let place = self.tileset_place(target, asset_id, &approved.name)?;
-        let found = place.read();
+        let found = place.read_pair();
         let draft = self.tile_set_draft(&place, &found.resource, &approved.content)?;
         let disk = self.look_at_tileset(&place, &found, &draft)?;
         let after = [png_hash(&approved.png), png_hash(&draft.after)];
-        let files = place.files(&found, &after, |_| draft.now == GodotFileOnDisk::Same);
+        let files = place.pair(&found, &after, |_| draft.now == GodotFileOnDisk::Same);
         let last = place
             .known()
-            .filter(|_| !(found.both_missing() && self.has_no_references(&place, &files[1])))
+            .filter(|_| !(found.both_missing() && self.has_no_references(&place)))
             .map(|last| &last.delivery.tileset);
         Ok(Plan {
             problems: approved.problems(last),
@@ -384,7 +389,7 @@ impl GodotExports {
                 GodotScenes::none()
             } else {
                 let uid = draft.uid.or_else(|| self.delivered_uid(&place));
-                self.naming_scenes(&place, &tile_set, uid)
+                self.naming_scenes(&place, uid)
             };
             Ok(GodotTilesetView {
                 asset_id,
@@ -392,7 +397,7 @@ impl GodotExports {
                 target: place.describe_target(),
                 picture,
                 tile_set,
-                seen: place.seen(&found),
+                seen: place.pair_seen(&found),
                 tileset: approved.content,
                 origin: approved.origin,
                 problems,
@@ -436,7 +441,7 @@ impl GodotExports {
                 GodotTilesetDisk::Delivered { delivery_id, .. }
                 | GodotTilesetDisk::Edited { delivery_id, .. } => Some(delivery_id),
             };
-            if last != input.replaces || plan.place.seen(&plan.found) != input.seen {
+            if last != input.replaces || plan.place.pair_seen(&plan.found) != input.seen {
                 return Err(super::GodotFileFailure::DeliveryChanged.into());
             }
             if plan.approved.out_of_date() {
@@ -447,7 +452,7 @@ impl GodotExports {
             }
             let after = [&*plan.approved.png, &*plan.draft.after];
             let [picture_bytes, tile_set_bytes] =
-                self.keep_files::<GodotTilesetRecord>(&plan.found, after)?;
+                self.keep_pair::<GodotTilesetRecord>(&plan.found, after)?;
             let [picture, tile_set] = plan.files.map(GodotPlannedFile::waiting);
             let now = OffsetDateTime::now_utc();
             let target = &plan.place.target;

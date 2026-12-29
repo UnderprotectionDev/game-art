@@ -5,7 +5,7 @@ use crate::{
     animations::{ClipPlays, clip_editor::Point},
     exports::godot_files::tres,
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{collections::BTreeMap, fmt::Write, sync::Arc};
 
 const LONGEST_MS: f64 = 60_000.0;
 
@@ -38,9 +38,11 @@ impl std::fmt::Display for Rect {
     }
 }
 
-/// One cell of the picture. The margin adds the clear edges its region lacks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One cell of a picture. The margin adds the clear edges its region lacks.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::exports) struct Cell {
+    /// The picture's `res://` path.
+    pub(in crate::exports) picture: Arc<str>,
     pub(in crate::exports) region: Rect,
     pub(in crate::exports) margin: Rect,
 }
@@ -96,32 +98,45 @@ pub(in crate::exports) struct Animation {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::exports) struct SpriteFrames {
-    /// The picture's `res://` path.
-    pub(in crate::exports) picture: String,
     pub(in crate::exports) pivot: Point,
     /// By name; their order in the file means nothing to Godot.
     pub(in crate::exports) animations: BTreeMap<String, Animation>,
 }
 
-/// An animation's place in the text, and the id of each frame's cell.
+/// An animation's place in the text, and the ids of its one picture and of each
+/// frame's cell.
 pub(in crate::exports) struct Entry {
     pub(in crate::exports) name: String,
+    pub(in crate::exports) picture_id: String,
     pub(in crate::exports) cell_ids: Vec<String>,
 }
 
 impl SpriteFrames {
     pub(in crate::exports) fn write(&self, entries: &[Entry], uid: Option<&str>) -> String {
         let uid = uid.map_or_else(String::new, |uid| format!(" uid=\"{uid}\""));
-        let mut text = format!(
-            "[gd_resource type=\"SpriteFrames\" format=3{uid}]\n\n\
-             [ext_resource type=\"Texture2D\" path=\"{}\" id=\"1\"]\n",
-            self.picture
-        );
-        let mut animations = Vec::with_capacity(entries.len());
-        for Entry { name, cell_ids } in entries {
-            let Some(animation) = self.animations.get(name) else {
-                continue;
-            };
+        let mut text = format!("[gd_resource type=\"SpriteFrames\" format=3{uid}]\n\n");
+        let entries = || {
+            entries
+                .iter()
+                .filter_map(|entry| Some((entry, self.animations.get(&entry.name)?)))
+        };
+        // Writing to a String cannot fail.
+        for (Entry { picture_id, .. }, animation) in entries() {
+            if let Some(cell) = animation.cells.first() {
+                let _ = writeln!(
+                    text,
+                    "[ext_resource type=\"Texture2D\" path=\"{}\" id=\"{picture_id}\"]",
+                    cell.picture
+                );
+            }
+        }
+        let mut animations = Vec::new();
+        for (entry, animation) in entries() {
+            let Entry {
+                name,
+                picture_id,
+                cell_ids,
+            } = entry;
             let mut frames = Vec::with_capacity(cell_ids.len());
             let cells = cell_ids.iter().zip(&animation.cells);
             for (index, ((id, cell), duration)) in
@@ -129,11 +144,10 @@ impl SpriteFrames {
             {
                 // A frame repeated in Godot shares its cell.
                 if !cell_ids[..index].contains(id) {
-                    // Writing to a String cannot fail.
                     let _ = write!(
                         text,
                         "\n[sub_resource type=\"AtlasTexture\" id=\"{id}\"]\n\
-                         atlas = ExtResource(\"1\")\nregion = {}\n",
+                         atlas = ExtResource(\"{picture_id}\")\nregion = {}\n",
                         cell.region
                     );
                     if cell.margin != Rect::ZERO {
@@ -174,33 +188,35 @@ impl SpriteFrames {
         {
             return None;
         }
-        let mut picture = None;
+        let mut pictures = Vec::<(&str, Arc<str>)>::new();
         let mut atlases = Vec::new();
         for part in parts {
             let id = part.attribute("id")?.text()?;
             match (part.kind.as_str(), part.attribute("type")?.text()?) {
-                ("ext_resource", "Texture2D") if picture.is_none() => {
-                    picture = Some((id, part.attribute("path")?.text()?));
+                ("ext_resource", "Texture2D") => {
+                    pictures.push((id, part.attribute("path")?.text()?.into()));
                 }
                 ("sub_resource", "AtlasTexture") => atlases.push((id, part)),
                 _ => return None,
             }
         }
-        let (picture_id, picture) = picture?;
         let cell = |texture: &tres::Value| {
             let id = texture.reference("SubResource")?;
             let (_, atlas) = atlases.iter().find(|(name, _)| *name == id)?;
-            let (mut region, mut margin) = (None, Rect::ZERO);
-            let mut on_picture = false;
+            let (mut picture, mut region, mut margin) = (None, None, Rect::ZERO);
             for (key, value) in &atlas.properties {
                 match key.as_str() {
-                    "atlas" => on_picture = value.reference("ExtResource")? == picture_id,
+                    "atlas" => {
+                        let id = value.reference("ExtResource")?;
+                        picture = pictures.iter().find(|(name, _)| *name == id);
+                    }
                     "region" => region = Some(rect(value)?),
                     "margin" => margin = rect(value)?,
                     _ => return None,
                 }
             }
-            on_picture.then_some(Cell {
+            Some(Cell {
+                picture: Arc::clone(&picture?.1),
                 region: region?,
                 margin,
             })
@@ -224,7 +240,6 @@ impl SpriteFrames {
             }
         }
         Some(Self {
-            picture: picture.to_owned(),
             pivot: pivot?,
             animations,
         })

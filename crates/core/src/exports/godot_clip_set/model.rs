@@ -8,8 +8,8 @@ use crate::{
     characters::Facing,
     exports::{
         GodotCheck, GodotCheckResults, GodotClipError, GodotClipFrame, GodotClipTiming,
-        GodotDeliveryFile, GodotDeliveryStatus, GodotFileOnDisk, GodotFilesTarget, GodotOpenFile,
-        GodotPlannedFile, GodotScenes,
+        GodotDeliveryStatus, GodotFileBefore, GodotFileOnDisk, GodotFileState, GodotFilesTarget,
+        GodotOpenFile, GodotScenes,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -36,7 +36,7 @@ impl GodotClipSetFrame {
     }
 }
 
-/// One direction as the two files hold it.
+/// One direction as its picture and the `SpriteFrames` hold it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotDirectionClip {
@@ -48,13 +48,80 @@ pub struct GodotDirectionClip {
     pub plays: ClipPlays,
     /// Visible frames in play order.
     pub frames: Vec<GodotClipSetFrame>,
+    /// All of `frames` played once.
+    pub length_ms: u32,
     pub hidden: Vec<u32>,
-    /// The picture row where this direction's cells start.
-    pub top: u32,
     /// The set's cell, or a larger one around the same feet.
     pub cell: Canvas,
     pub pivot: Point,
     pub hard_edges: bool,
+}
+
+/// What the picture of one direction holds.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct GodotClipSetPicture {
+    pub width: u32,
+    pub height: u32,
+    /// Cells the animation plays.
+    pub cells: u32,
+    /// Cells of the picture. A repeated drawing is in it once.
+    pub poses: u32,
+}
+
+/// What a delivery does with a file.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum GodotFileChange {
+    New,
+    Changes,
+    /// Never opened for writing.
+    LeftAlone,
+}
+
+/// One file of the set, and what a delivery would do with it.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GodotClipSetFile {
+    pub name: String,
+    pub res_path: String,
+    /// The direction of a picture. None for the `SpriteFrames`.
+    pub facing: Option<Facing>,
+    /// As it is after this delivery. None for the `SpriteFrames`.
+    pub picture: Option<GodotClipSetPicture>,
+    pub before: GodotFileBefore,
+    pub change: GodotFileChange,
+}
+
+/// One file that a delivery writes.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GodotClipSetDeliveryFile {
+    pub name: String,
+    pub res_path: String,
+    /// The direction of a picture. None for the `SpriteFrames`.
+    pub facing: Option<Facing>,
+    pub picture: Option<GodotClipSetPicture>,
+    pub before: GodotFileBefore,
+    pub state: GodotFileState,
+}
+
+/// One file of an open delivery, read just now.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct GodotClipSetOpenFile {
+    pub name: String,
+    pub now: GodotOpenFile,
+}
+
+/// The character's own folder inside the delivery folder.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GodotClipSetFolder {
+    pub name: String,
+    pub res_path: String,
+    /// A delivery makes it when it is missing.
+    pub exists: bool,
 }
 
 /// The approved Revision of a direction, compared with the delivered one.
@@ -88,7 +155,8 @@ pub struct GodotDirectionPlan {
     pub animation: String,
     pub change: GodotDirectionChange,
     pub selected: bool,
-    /// The direction in the Godot project. `Edited` is more than its timing.
+    /// The direction in the Godot project, its picture and its animation.
+    /// `Edited` is more than its timing.
     /// None before its first delivery.
     pub on_disk: Option<GodotFileOnDisk>,
     /// Whether Godot plays durations that its Revision does not have.
@@ -101,7 +169,7 @@ pub struct GodotDirectionPlan {
     pub after: Option<GodotDirectionClip>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -113,15 +181,15 @@ pub enum GodotClipSetDisk {
     Delivered {
         delivery_id: Uuid,
     },
+    /// A file of the set is edited or gone. `GodotClipSetFile::before` tells
+    /// which.
     Edited {
         delivery_id: Uuid,
-        picture: GodotFileOnDisk,
-        animation: GodotFileOnDisk,
     },
     Open {
         delivery_id: Uuid,
-        picture: GodotOpenFile,
-        animation: GodotOpenFile,
+        /// In the order they are written.
+        files: Vec<GodotClipSetOpenFile>,
     },
 }
 
@@ -143,12 +211,15 @@ pub struct GodotClipSetDelivery {
     /// The cell and foot point of the first delivery. They never change.
     pub cell: Canvas,
     pub pivot: Point,
-    /// Everything the files hold, clockwise from north.
+    /// Everything the `SpriteFrames` holds, clockwise from north.
     pub directions: Vec<GodotDirectionClip>,
     pub replaces: Option<Uuid>,
+    /// The character's folder.
     pub res_folder: String,
-    pub picture: GodotDeliveryFile,
-    pub animation: GodotDeliveryFile,
+    /// The files it writes, one picture for each of `facings` and the
+    /// `SpriteFrames`, which comes first when it is new. The pictures are
+    /// always written before it.
+    pub files: Vec<GodotClipSetDeliveryFile>,
     pub failure: Option<GodotClipError>,
     pub check: Option<GodotCheck<GodotCheckResults>>,
 }
@@ -160,10 +231,13 @@ pub struct GodotClipSetView {
     pub character_name: String,
     pub action: String,
     pub target: GodotFilesTarget,
-    pub picture: GodotPlannedFile,
-    pub animation: GodotPlannedFile,
-    /// Stands for what was at both paths and for the selected Revisions. A
-    /// start sends it back.
+    pub folder: GodotClipSetFolder,
+    /// First the files this delivery writes, then the ones it leaves alone.
+    /// The `SpriteFrames` leads when it is new, else it follows the pictures
+    /// that change.
+    pub files: Vec<GodotClipSetFile>,
+    /// Stands for the files to write as they were found and for the selected
+    /// Revisions. A start sends it back.
     pub seen: String,
     pub cell: Canvas,
     pub pivot: Point,
@@ -181,7 +255,8 @@ pub struct GodotClipSetInput {
     pub project_id: Uuid,
     pub character_asset_id: Uuid,
     pub action: String,
-    /// The directions to deliver. None for every new or changed one.
+    /// The directions to deliver. None for every new or changed one, and every
+    /// one whose picture is gone.
     pub facings: Option<Vec<Facing>>,
     pub timing: GodotClipTiming,
 }

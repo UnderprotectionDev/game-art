@@ -10,7 +10,7 @@ use super::{
     GodotDeliveryStatus, GodotExports, GodotFileOnDisk, GodotPlannedFile, GodotScenes,
     file_name::ascii_stem,
     godot::CheckedTarget,
-    godot_files::{OnDisk, OnDiskPair},
+    godot_files::{OnDisk, OnDiskPair, pair_names},
 };
 use crate::{
     animations::{
@@ -21,6 +21,7 @@ use crate::{
 };
 use GodotClipFailure::DeliveryChanged;
 use sprite_frames::{Animation, Cell, Entry, Rect, SpriteFrames, Timing};
+use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -30,7 +31,6 @@ type Place = super::godot_files::Place<GodotClipRecord>;
 struct Draft {
     /// The anchor every delivery to this path keeps.
     first: Point,
-    picture: String,
     name: String,
     plays: ClipPlays,
     pivot: Point,
@@ -50,14 +50,13 @@ impl Draft {
         let padding = Padding::keeping(first, own);
         Self {
             first,
-            picture: place.picture_res_path(),
             name: clip.animation.clone(),
             plays: clip.plays,
             pivot: Point {
                 x: clip.pivot.x + padding.left,
                 y: clip.pivot.y + padding.top,
             },
-            cells: cells(sheet, padding),
+            cells: cells(sheet, &place.picture_res_path(), padding),
             uid,
         }
     }
@@ -69,12 +68,12 @@ impl Draft {
             timing: Timing::of(frames),
         };
         let resource = SpriteFrames {
-            picture: self.picture.clone(),
             pivot: self.pivot,
             animations: [(self.name.clone(), animation)].into(),
         };
         let entry = Entry {
             name: self.name.clone(),
+            picture_id: "1".into(),
             cell_ids: frames
                 .iter()
                 .map(|frame| format!("frame_{}", frame.id))
@@ -128,11 +127,13 @@ impl Padding {
     }
 }
 
-fn cells(sheet: &ApprovedSheet, padding: Padding) -> Vec<Cell> {
+fn cells(sheet: &ApprovedSheet, picture: &str, padding: Padding) -> Vec<Cell> {
+    let picture = Arc::<str>::from(picture);
     let Canvas { width, height } = sheet.track.canvas;
     (0..)
         .zip(drawn_areas(sheet))
         .map(|(column, drawn)| Cell {
+            picture: Arc::clone(&picture),
             region: Rect {
                 x: (column * width).cast_signed() + drawn.x,
                 ..drawn
@@ -217,7 +218,7 @@ impl GodotExports {
             let sheet = ApprovedSheet::pack(&self.project, asset_id, Some(revision_id))?;
             let place = self.clip_place(target, asset_id, &sheet)?;
             let clip = content(&sheet);
-            let found = place.read();
+            let found = place.read_pair();
             let uid = self.uid(&place, &found.resource);
             let draft = Draft::new(&sheet, &place, &clip, uid);
             let after = [
@@ -229,7 +230,7 @@ impl GodotExports {
             let scenes = if disk == GodotClipDisk::New {
                 GodotScenes::none()
             } else {
-                self.naming_scenes(&place, &animation, draft.uid)
+                self.naming_scenes(&place, draft.uid)
             };
             Ok(GodotClipView {
                 asset_id,
@@ -237,7 +238,7 @@ impl GodotExports {
                 target: place.describe_target(),
                 picture,
                 animation,
-                seen: place.seen(&found),
+                seen: place.pair_seen(&found),
                 clip,
                 disk,
                 scenes,
@@ -256,9 +257,12 @@ impl GodotExports {
             .file_name
             .strip_suffix(".png")
             .unwrap_or(&sheet.file_name);
-        self.place(target, asset_id, plain, |record, disk| {
-            self.animation_state(record, disk) == AnimationState::Same
-        })
+        self.place(
+            target,
+            asset_id,
+            pair_names(plain, asset_id),
+            |record, disk| self.animation_state(record, disk) == AnimationState::Same,
+        )
     }
 
     fn clip_files(
@@ -267,7 +271,7 @@ impl GodotExports {
         found: &OnDiskPair,
         after: &[String; 2],
     ) -> [GodotPlannedFile; 2] {
-        place.files(found, after, |last| {
+        place.pair(found, after, |last| {
             self.animation_state(last, &found.resource) == AnimationState::Same
         })
     }
@@ -302,7 +306,7 @@ impl GodotExports {
         asked: &[GodotClipFrame],
     ) -> Result<GodotClipDisk, GodotClipError> {
         if let Some(open) = &place.open {
-            let [picture, animation] = self.open_files(open)?;
+            let [picture, animation] = self.open_pair(open)?;
             return Ok(GodotClipDisk::Open {
                 delivery_id: open.delivery.delivery_id,
                 picture,
@@ -365,7 +369,7 @@ impl GodotExports {
             let place = self.clip_place(target, input.asset_id, &sheet)?;
             let mut clip = content(&sheet);
             let approved = clip.frames.clone();
-            let found = place.read();
+            let found = place.read_pair();
             let uid = self.uid(&place, &found.resource);
             let draft = Draft::new(&sheet, &place, &clip, uid);
             let (last, timing) = match self.look(&place, &found, &draft, &approved)? {
@@ -381,7 +385,7 @@ impl GodotExports {
                     ..
                 } => (Some(delivery_id), timing),
             };
-            if last != input.replaces || place.seen(&found) != input.seen {
+            if last != input.replaces || place.pair_seen(&found) != input.seen {
                 return Err(DeliveryChanged.into());
             }
             if input.timing == GodotClipTiming::Godot {
@@ -391,7 +395,7 @@ impl GodotExports {
             let after = [png_hash(&sheet.png), png_hash(text.as_bytes())];
             let files = self.clip_files(&place, &found, &after);
             let [picture_bytes, animation_bytes] =
-                self.keep_files::<GodotClipRecord>(&found, [&sheet.png, text.as_bytes()])?;
+                self.keep_pair::<GodotClipRecord>(&found, [&sheet.png, text.as_bytes()])?;
             let now = OffsetDateTime::now_utc();
             let [picture, animation] = files.map(GodotPlannedFile::waiting);
             Ok(self.save_started(GodotClipRecord {

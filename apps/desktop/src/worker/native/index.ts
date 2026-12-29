@@ -84,6 +84,8 @@ import {
   nativeGodotTilesetPictureResultSchema,
   sentTilesetsResultSchema,
   godotClipDeliveryResultSchema,
+  godotClipSetDeliveryResultSchema,
+  godotClipSetResultSchema,
   godotDeliveryPathResultSchema,
   godotDeliveryPlanResultSchema,
   godotDeliveryResultSchema,
@@ -167,6 +169,7 @@ import type {
   ReopenWrittenPngResult,
   DeliverToGodotInput,
   GodotClipInput,
+  GodotClipSetInput,
   GodotDeliveryInput,
   GodotTilesetInput,
   InspectGodotTargetInput,
@@ -174,6 +177,7 @@ import type {
   RecordGodotTilesetCheckInput,
   SaveGodotTargetInput,
   StartGodotClipInput,
+  StartGodotClipSetInput,
   StartGodotTilesetInput,
   WritePngInput,
   ImportInspectionResult,
@@ -512,6 +516,11 @@ export const loadCore = (directory: string, appData: string) => {
       "advanceGodotClip",
       "returnGodotClip",
       "recordGodotCheck",
+      "godotClipSet",
+      "startGodotClipSet",
+      "advanceGodotClipSet",
+      "returnGodotClipSet",
+      "recordGodotClipSetCheck",
       "godotTileset",
       "godotTilesetPicture",
       "startGodotTileset",
@@ -648,6 +657,11 @@ export const loadCore = (directory: string, appData: string) => {
     advanceGodotClip,
     returnGodotClip,
     recordGodotCheck,
+    godotClipSet,
+    startGodotClipSet,
+    advanceGodotClipSet,
+    returnGodotClipSet,
+    recordGodotClipSetCheck,
     godotTileset,
     godotTilesetPicture,
     startGodotTileset,
@@ -1178,6 +1192,31 @@ export const loadCore = (directory: string, appData: string) => {
     async recordGodotCheck(input: RecordGodotCheckInput) {
       return godotClipDeliveryResultSchema.parse(
         decode(await recordGodotCheck(JSON.stringify(input)))
+      );
+    },
+    async godotClipSet(input: GodotClipSetInput) {
+      return godotClipSetResultSchema.parse(
+        decode(await godotClipSet(JSON.stringify(input)))
+      );
+    },
+    async startGodotClipSet(input: StartGodotClipSetInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await startGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotClipSet(input: GodotDeliveryInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await advanceGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async returnGodotClipSet(input: GodotDeliveryInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await returnGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async recordGodotClipSetCheck(input: RecordGodotCheckInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await recordGodotClipSetCheck(JSON.stringify(input)))
       );
     },
     async godotTileset(input: GodotTilesetInput) {

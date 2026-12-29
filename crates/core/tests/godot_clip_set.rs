@@ -16,7 +16,14 @@ use gameartcraft_core::{
     },
 };
 use image::RgbaImage;
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 use uuid::{Uuid, uuid};
 
 mod support;
@@ -24,6 +31,8 @@ use support::*;
 
 const GODOT_PROJECT: &str =
     include_str!("../../../apps/desktop/tests/fixtures/godot-delivery/project.godot");
+const GODOT_CHECK: &str =
+    include_str!("../../../apps/desktop/tests/fixtures/godot-clip-set/check.gd");
 const KNIGHT_ASSET: Uuid = uuid!("81ca6336-3809-4716-a15d-1eaa75f5fe6b");
 const ALL: [Facing; 8] = [
     Facing::N,
@@ -636,8 +645,9 @@ fn timing_edited_in_godot_stays_on_the_directions_not_renewed() {
     assert_eq!(played_ms(&blocks(&game.tres())["walk_s"]), rounded);
 }
 
-#[test]
-fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
+/// Neutral, rise, peak and fall, then the neutral once more. Each direction
+/// jumps to another height.
+fn jumps() -> Game {
     let mut game = Game::new("Jump");
     for facing in ALL {
         let height = 6 + facing as i32;
@@ -653,6 +663,12 @@ fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
             ],
         );
     }
+    game
+}
+
+#[test]
+fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
+    let game = jumps();
     let view = game.view(None);
     game.deliver(&ALL);
     let blocks = blocks(&game.tres());
@@ -842,4 +858,134 @@ fn each_action_and_each_single_clip_keep_their_own_files() {
     // The same clip on its own never plans the set's names.
     let single = game.godot().clip(asset_id, revision_id).unwrap();
     assert_ne!(single.picture.name, "knight_walk.png");
+}
+
+#[test]
+fn clip_set_contract_matches_the_shared_examples() {
+    fn round_trip<T: Serialize + DeserializeOwned>(examples: &Value) {
+        for example in examples.as_array().unwrap() {
+            let parsed: T = serde_json::from_value(example.clone()).unwrap();
+            assert_eq!(&serde_json::to_value(parsed).unwrap(), example);
+        }
+    }
+    let examples: Value = serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/godot-clip-set.json"
+    ))
+    .unwrap();
+    round_trip::<GodotClipSetInput>(&examples["inputs"]);
+    round_trip::<StartGodotClipSetInput>(&examples["startInputs"]);
+    round_trip::<GodotClipSetView>(&examples["views"]);
+    round_trip::<GodotClipSetDelivery>(&examples["deliveries"]);
+}
+
+/// Godot imports the delivered files, plays every direction and tells what it
+/// loaded.
+fn play_in_godot(game: &Game, godot: &Path, evidence: &Path, step: &str, resave: bool) -> Value {
+    let animations: serde_json::Map<_, _> = blocks(&game.tres())
+        .into_iter()
+        .map(|(name, block)| {
+            let looping = block.contains("\"loop\": true") || block.contains("\"loop\": 1");
+            (name, json!({ "ms": played_ms(&block), "loop": looping }))
+        })
+        .collect();
+    let resource = format!(
+        "res://gameartcraft/{}",
+        game.path("tres").file_name().unwrap().display()
+    );
+    let expected = json!({ "resource": resource, "animations": animations, "resave": resave });
+    fs::write(game.root.join("expected.json"), expected.to_string()).unwrap();
+    fs::write(game.root.join("check.gd"), GODOT_CHECK).unwrap();
+    let scene = format!(
+        "[gd_scene format=3]\n\n\
+         [ext_resource type=\"SpriteFrames\" path=\"{resource}\" id=\"1\"]\n\n\
+         [node name=\"Hero\" type=\"AnimatedSprite2D\"]\nsprite_frames = ExtResource(\"1\")\n"
+    );
+    fs::write(game.root.join("proof.tscn"), scene).unwrap();
+    let run = |arguments: &[&str]| {
+        let output = Command::new(godot)
+            .args(["--headless", "--path"])
+            .arg(&game.root)
+            .args(arguments)
+            .output()
+            .unwrap();
+        let text = [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap());
+        let [stdout, stderr] = text;
+        assert!(!stderr.contains("ERROR:"), "{step}: {stderr}");
+        (output.status.success(), stdout)
+    };
+    let (imported, _) = run(&["--import"]);
+    assert!(imported, "{step}");
+    let picture = evidence.join(format!("{step}.png"));
+    let (passed, stdout) = run(&[
+        "--fixed-fps",
+        "240",
+        "--script",
+        "res://check.gd",
+        "--",
+        "res://expected.json",
+        picture.to_str().unwrap(),
+    ]);
+    let line = stdout.lines().find(|line| line.starts_with('{')).unwrap();
+    let report: Value = serde_json::from_str(line).unwrap();
+    let text = serde_json::to_string_pretty(&report).unwrap();
+    fs::write(evidence.join(format!("{step}.json")), text).unwrap();
+    fs::copy(game.path("tres"), evidence.join(format!("{step}.tres"))).unwrap();
+    fs::copy(game.path("png"), evidence.join(format!("{step}-atlas.png"))).unwrap();
+    assert_eq!(report["errors"], json!([]));
+    assert!(passed, "{step}");
+    assert!(report["engine"].as_str().unwrap().starts_with("4.8"));
+    report
+}
+
+/// `GODOT=<Godot 4.8> EVIDENCE=<folder> cargo test --test godot_clip_set -- --ignored`
+#[test]
+#[ignore = "needs a Godot 4.8 executable"]
+fn godot_plays_every_direction_and_a_redelivery_changes_only_north_west() {
+    let godot = PathBuf::from(std::env::var_os("GODOT").expect("GODOT names the executable"));
+    let evidence = PathBuf::from(std::env::var_os("EVIDENCE").expect("EVIDENCE names a folder"));
+    fs::create_dir_all(&evidence).unwrap();
+
+    let mut game = Game::walks(&ALL);
+    game.deliver(&ALL);
+    let first = play_in_godot(&game, &godot, &evidence, "walk-1-delivered", true);
+    assert_eq!(first["sameAfterSave"], true);
+    let saved = game.tres();
+    let header = saved.lines().next().unwrap();
+    assert!(header.contains("uid=\"uid://"), "Godot gave it an identity");
+    let view = game.view(None);
+    assert!(matches!(view.disk, GodotClipSetDisk::Delivered { .. }));
+
+    game.correct(Facing::Nw, &LARGER);
+    game.deliver(&[Facing::Nw]);
+    let uid = |text: &str| text.split_once("uid=\"").unwrap().1[..20].to_owned();
+    assert_eq!(uid(&game.tres()), uid(&saved));
+    let second = play_in_godot(&game, &godot, &evidence, "walk-2-north-west-renewed", false);
+    assert_eq!(first["pivot"], second["pivot"]);
+    for facing in ALL {
+        let name = game.name(facing);
+        let (before, after) = (&first["animations"][&name], &second["animations"][&name]);
+        assert!(second["played"][&name].is_array());
+        for frame in after["frames"].as_array().unwrap() {
+            assert_eq!(frame["visible"], true);
+        }
+        if facing == Facing::Nw {
+            assert_ne!(before, after);
+            assert_eq!(after["frames"].as_array().unwrap().len(), 5);
+        } else {
+            assert_eq!(before, after, "{name}");
+            assert_eq!(first["played"][&name], second["played"][&name]);
+        }
+    }
+
+    game = jumps();
+    game.deliver(&ALL);
+    let jump = play_in_godot(&game, &godot, &evidence, "jump", true);
+    for facing in ALL {
+        let animation = &jump["animations"][&game.name(facing)];
+        assert_eq!(animation["loop"], false);
+        let frames = animation["frames"].as_array().unwrap();
+        assert_eq!(frames.len(), 5);
+        assert_eq!(frames[0]["pixels"], frames[4]["pixels"]);
+        assert_ne!(frames[0]["pixels"], frames[2]["pixels"]);
+    }
 }

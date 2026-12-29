@@ -2340,6 +2340,11 @@ pub enum GodotTask {
     ReturnClip(exports::GodotDeliveryInput),
     CheckClip(exports::RecordGodotCheckInput),
     DeliveryPath(exports::GodotDeliveryInput),
+    ClipSet(exports::GodotClipSetInput),
+    StartClipSet(exports::StartGodotClipSetInput),
+    AdvanceClipSet(exports::GodotDeliveryInput),
+    ReturnClipSet(exports::GodotDeliveryInput),
+    CheckClipSet(exports::RecordGodotCheckInput),
     Tileset(exports::GodotTilesetInput),
     StartTileset(exports::StartGodotTilesetInput),
     AdvanceTileset(exports::GodotDeliveryInput),
@@ -2361,10 +2366,14 @@ impl Task for GodotTask {
             Self::Deliver(input) => input.project_id,
             Self::Clip(input) => input.project_id,
             Self::StartClip(input) => input.project_id,
-            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::DeliveryPath(input) => {
-                input.project_id
-            }
-            Self::CheckClip(input) => input.project_id,
+            Self::AdvanceClip(input)
+            | Self::ReturnClip(input)
+            | Self::AdvanceClipSet(input)
+            | Self::ReturnClipSet(input)
+            | Self::DeliveryPath(input) => input.project_id,
+            Self::CheckClip(input) | Self::CheckClipSet(input) => input.project_id,
+            Self::ClipSet(input) => input.project_id,
+            Self::StartClipSet(input) => input.project_id,
             Self::Tileset(input) => input.project_id,
             Self::StartTileset(input) => input.project_id,
             Self::AdvanceTileset(input) | Self::ReturnTileset(input) => input.project_id,
@@ -2412,6 +2421,23 @@ impl Task for GodotTask {
             Self::DeliveryPath(input) => serde_json::to_string(
                 &clips.and_then(|godot| godot.delivery_path(input.delivery_id)),
             ),
+            Self::ClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.clip_set(input)))
+            }
+            Self::StartClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.start_clip_set(input)))
+            }
+            Self::AdvanceClipSet(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.advance_clip_set(input.delivery_id)),
+            ),
+            Self::ReturnClipSet(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.return_clip_set(input.delivery_id)),
+            ),
+            Self::CheckClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| {
+                    godot.record_clip_set_check(input.delivery_id, input.results)
+                }))
+            }
             Self::Tileset(input) => serde_json::to_string(
                 &tilesets.and_then(|godot| godot.tileset(input.asset_id, input.revision_id)),
             ),
@@ -2519,6 +2545,41 @@ pub fn record_godot_check(input: String) -> Result<AsyncTask<GodotTask>> {
 #[napi]
 pub fn godot_delivery_path(input: String) -> Result<AsyncTask<GodotTask>> {
     Ok(AsyncTask::new(GodotTask::DeliveryPath(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn start_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::StartClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn advance_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::AdvanceClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn return_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ReturnClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn record_godot_clip_set_check(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::CheckClipSet(
         serde_json::from_str(&input).map_err(godot_input_error)?,
     )))
 }

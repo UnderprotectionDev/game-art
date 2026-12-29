@@ -1,0 +1,129 @@
+/* Paper: Game Art Craft · 15 References & Character, one direction of a clip.
+ * The stages and strips reach 20px further right than the header. */
+.jobs-focus.direction-review {
+  padding-right: 4px;
+}
+.direction-review > :not(ol, .direction-frames) {
+  margin-right: 20px;
+}
+
+.direction-picture {
+  display: grid;
+  place-items: center;
+  width: var(--picture, 100%);
+  aspect-ratio: 1;
+}
+.direction-review .clip-canvas {
+  width: calc(var(--across) * 100%);
+  background: none;
+}
+.view-review-card > .direction-picture {
+  --picture: min(192px, 89%);
+}
+.view-review-card[data-new] > .direction-picture {
+  /* The card is as tall as the window allows. */
+  --picture: min(332.8px, 94%, calc(48vh * 0.774));
+}
+
+.direction-review .character-player {
+  min-height: 36px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.direction-frames {
+  display: grid;
+  flex: none;
+  gap: 8px;
+}
+.direction-frames-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+}
+.direction-frames-row > header {
+  display: grid;
+  gap: 2px;
+}
+.direction-frames-row strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+.direction-frames-row strong i {
+  width: 9px;
+  height: 9px;
+  background: var(--color-workbench-success);
+  border-radius: 2px;
+}
+.direction-frames-row[data-new] strong i {
+  background: var(--color-label-orange);
+}
+.direction-frames-row > header > span {
+  color: var(--color-workbench-label-text);
+  font: 12px/17px var(--font-mono);
+}
+.direction-frames-row > ol,
+.direction-frames-time {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 111px));
+  gap: 8px;
+}
+.direction-frames-time {
+  margin-left: 88px;
+}
+.direction-frames-time > i {
+  height: 4px;
+  background: var(--color-workbench-border-strong);
+  border-radius: 2px;
+}
+.direction-frames-time > i[data-current] {
+  background: var(--color-workbench-action);
+}
+.direction-frames-row li {
+  display: grid;
+  place-items: center;
+  height: 112px;
+  overflow: clip;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 8px;
+}
+.direction-frames-row li[aria-current] {
+  border: 2px solid var(--color-workbench-selection-light);
+}
+.direction-frames-row .direction-picture {
+  --picture: min(102.4px, 100%);
+}
+
+.view-review-crops canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 132px;
+  height: 84px;
+  image-rendering: pixelated;
+  translate: -50% -50%;
+}
+
+.direction-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.direction-tools [data-slot="button"],
+.direction-warning [data-slot="button"] {
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+}
+.direction-warning {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}

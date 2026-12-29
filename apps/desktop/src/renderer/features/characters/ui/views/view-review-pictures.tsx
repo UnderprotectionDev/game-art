@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
-import type { Neighbour } from "./view-review-model";
+import type { Compared, Neighbour } from "./view-review-model";
 import { facingsOf, facingWords } from "./view-words";
 import type { DirectionCount } from "./view-words";
 
@@ -90,36 +90,34 @@ function ReviewMark({ children }: { children: ReactNode }) {
   );
 }
 
-function NeighbourCard({
-  source,
-  place: { facing, item: view },
+/** What stands beside the new picture. An empty place says so. */
+export function NeighbourCard<T extends Compared>({
+  place: { facing, item },
+  label,
+  children,
 }: {
-  source: PictureSource;
-  place: Neighbour;
+  place: Neighbour<T>;
+  label: (item: T) => string;
+  children: (item: T) => ReactNode;
 }) {
-  const shown =
-    view?.state === "approved" || view?.state === "inReview" ? view : undefined;
+  const shown = item === undefined || item.state === "rejected" ? null : item;
   return (
-    <li className="view-review-card" data-empty={shown === undefined}>
+    <li className="view-review-card" data-empty={shown === null}>
       <header>
         <b>{facingWords[facing].short}</b>
         {shown?.state === "approved" && <ApprovedMark />}
         {shown?.state === "inReview" && <ReviewMark>To review</ReviewMark>}
       </header>
-      {shown === undefined ? (
+      {shown === null ? (
         <p>
           {facingWords[facing].name}{" "}
-          {view === undefined ? "is not made yet." : "was rejected."}
+          {item === undefined ? "is not made yet." : "was rejected."}
         </p>
       ) : (
-        <ViewPicture source={source} view={shown} />
-      )}
-      {shown !== undefined && (
-        <footer>
-          {shown.state === "approved"
-            ? `${shortId("A", shown.revision.assetId)}/R${shown.revisionNumber}`
-            : shortCandidateId(shown)}
-        </footer>
+        <>
+          {children(shown)}
+          <footer>{label(shown)}</footer>
+        </>
       )}
     </li>
   );
@@ -135,7 +133,7 @@ export interface NewView {
   picture: ReactNode;
 }
 
-function NewCard({ fresh }: { fresh: NewView }) {
+export function NewCard({ fresh }: { fresh: NewView }) {
   return (
     <li className="view-review-card" data-new>
       <header>
@@ -154,6 +152,11 @@ function NewCard({ fresh }: { fresh: NewView }) {
   );
 }
 
+const viewLabel = (view: CharacterView) =>
+  view.state === "approved"
+    ? `${shortId("A", view.revision.assetId)}/R${view.revisionNumber}`
+    : shortCandidateId(view);
+
 /** The new view between its neighbours. */
 export function ReviewStrip({
   source,
@@ -166,11 +169,18 @@ export function ReviewStrip({
   before: Neighbour;
   after: Neighbour;
 }) {
+  const picture = (view: CharacterView) => (
+    <ViewPicture source={source} view={view} />
+  );
   return (
     <ol className="view-review-strip" aria-label="New view and its neighbours">
-      <NeighbourCard source={source} place={before} />
+      <NeighbourCard place={before} label={viewLabel}>
+        {picture}
+      </NeighbourCard>
       <NewCard fresh={fresh} />
-      <NeighbourCard source={source} place={after} />
+      <NeighbourCard place={after} label={viewLabel}>
+        {picture}
+      </NeighbourCard>
     </ol>
   );
 }

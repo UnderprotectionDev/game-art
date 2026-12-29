@@ -139,9 +139,10 @@ export const allYes = (
     .map(() => true as const),
 });
 
-export interface Neighbour<
-  T extends Pick<CharacterView, "facing" | "state"> = CharacterView,
-> {
+/** A picture or a clip of one direction. */
+export type Compared = Pick<CharacterView, "facing" | "state">;
+
+export interface Neighbour<T extends Compared = CharacterView> {
   facing: Facing;
   item?: T;
   /** Steps on the compass. */
@@ -150,7 +151,7 @@ export interface Neighbour<
 
 /** What to compare with on one side: the nearest approved item, then the
  * nearest one in review, then the empty place itself. */
-export function neighbour<T extends Pick<CharacterView, "facing" | "state">>(
+export function neighbour<T extends Compared>(
   items: readonly T[],
   facing: Facing,
   side: -1 | 1,

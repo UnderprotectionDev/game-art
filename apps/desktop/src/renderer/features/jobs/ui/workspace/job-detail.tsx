@@ -78,7 +78,11 @@ export function FocusHeader({
   back,
   children,
 }: {
-  job: GenerationJob;
+  job: {
+    id: string;
+    /** Missing once the job left the journal. */
+    request?: Pick<GenerationJob["request"], "prompt">;
+  };
   meta: ReactNode;
   title: ReactNode;
   back: () => void;
@@ -103,7 +107,7 @@ export function FocusHeader({
             {shortJobId(job)} · {meta}
           </span>
         </p>
-        <h2 title={job.request.prompt}>{title}</h2>
+        <h2 title={job.request?.prompt}>{title}</h2>
       </div>
       {children}
     </header>

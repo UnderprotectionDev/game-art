@@ -64,6 +64,9 @@ export interface ClipEditorProps {
   onBack: () => void;
   /** Opens another clip here, such as an Asset approved apart. */
   onOpenTarget: (target: ClipTarget) => void;
+  /** Opens the direction review, the only place that approves a direction's
+   * first clip or its redraw. */
+  onReview?: (jobId: string, resultId: string) => void;
   /** Shows the sprite sheet of an approved clip in place of the editor. */
   sheet?: SheetPage;
   onSheet: (page: SheetPage) => void;
@@ -121,9 +124,11 @@ function clipChips(
 function PrimaryAction({
   duration,
   onMakeSheet,
+  onReview,
 }: {
   duration: DurationForm;
   onMakeSheet: () => void;
+  onReview?: () => void;
 }) {
   const { document, names, store } = useClipEditor();
   const invalid = useInvalidDuration(duration);
@@ -144,7 +149,7 @@ function PrimaryAction({
       </Button>
     );
   }
-  const label = `Approve as ${names.next}…`;
+  const label = onReview ? "Review to approve" : `Approve as ${names.next}…`;
   if (invalid || approving) {
     return (
       <BlockedApprove
@@ -160,9 +165,12 @@ function PrimaryAction({
   return (
     <Button
       size="compact"
-      onClick={() => {
-        store.setState((state) => ({ ...state, approving: true }));
-      }}
+      onClick={
+        onReview ??
+        (() => {
+          store.setState((state) => ({ ...state, approving: true }));
+        })
+      }
     >
       {label}
     </Button>
@@ -233,10 +241,18 @@ function EditorSurface({
   onBack,
   onShowInLibrary,
   onSheet,
-}: Pick<ClipEditorProps, "from" | "onBack" | "onShowInLibrary" | "onSheet">) {
+  onReview,
+}: Pick<
+  ClipEditorProps,
+  "from" | "onBack" | "onShowInLibrary" | "onSheet" | "onReview"
+>) {
   const { document, names, store, clock } = useClipEditor();
   const zoom = useClipState((state) => state.zoom);
   const leave = useLeave(onBack);
+  const { jobId, resultId } = document.origin;
+  const review = useLeave(() => {
+    onReview?.(jobId, resultId);
+  });
   const mode = useClipState((state) => state.mode);
   const approving = useClipState((state) => state.approving);
   const { timeline } = useClipPlayback();
@@ -273,6 +289,11 @@ function EditorSurface({
         primary={
           <PrimaryAction
             duration={duration}
+            onReview={
+              onReview && document.direction && document.base.revision === null
+                ? review
+                : undefined
+            }
             onMakeSheet={() => {
               clock.setState((state) => ({ ...state, playing: false }));
               onSheet(true);

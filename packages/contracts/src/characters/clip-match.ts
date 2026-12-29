@@ -124,4 +124,3 @@ export const savedClipMatchSchema = z.strictObject({
   jobId: z.uuid(),
   resultId: z.uuid(),
 });
-export type SavedClipMatch = z.infer<typeof savedClipMatchSchema>;

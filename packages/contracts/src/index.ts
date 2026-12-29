@@ -202,6 +202,7 @@ export type {
 export {
   approveDirectionClipInputSchema,
   characterClipsResultSchema,
+  clipDirectionErrors,
   clipDirectionErrorSchema,
   directionClipApprovalResultSchema,
   directionClipRejectionResultSchema,

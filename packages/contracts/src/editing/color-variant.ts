@@ -13,7 +13,7 @@ export const localSeedSchema = z
   .string()
   .regex(/^(?:0|[1-9][0-9]{0,19})$/u)
   .refine((value) => value.length < 20 || value <= "18446744073709551615");
-export const colorVariantMaskSchema = z
+const colorVariantMaskSchema = z
   .strictObject({
     x: coordinate,
     y: coordinate,
@@ -21,7 +21,7 @@ export const colorVariantMaskSchema = z
     height: positive,
   })
   .nullable();
-export const materialVariationSchema = z.strictObject({
+const materialVariationSchema = z.strictObject({
   materialId: z
     .string()
     .regex(/^[A-Za-z0-9._-]{1,128}$/u)

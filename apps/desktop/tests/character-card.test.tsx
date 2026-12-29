@@ -297,6 +297,9 @@ function fakeCore({
             )
           )
       ),
+      clips: vi.fn<Client["characters"]["clips"]>(),
+      previewMatch: vi.fn<Client["characters"]["previewMatch"]>(),
+      saveMatch: vi.fn<Client["characters"]["saveMatch"]>(),
       ...characters,
     },
     clips: {

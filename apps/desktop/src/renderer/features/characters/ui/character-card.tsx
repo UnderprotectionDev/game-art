@@ -1,4 +1,8 @@
-import type { ClipTarget, Project } from "@gameartcraft/contracts";
+import type {
+  ClipTarget,
+  GenerationJob,
+  Project,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -317,6 +321,7 @@ export function CharacterCardSurface({
   project,
   assetId,
   hidden,
+  jobs,
   setAside,
   ...actions
 }: CharacterCardActions & {
@@ -325,6 +330,7 @@ export function CharacterCardSurface({
   assetId: string;
   /** Another page covers the card. */
   hidden: boolean;
+  jobs?: readonly GenerationJob[];
   /** Results taken out of review. */
   setAside?: ReadonlySet<string>;
 }) {
@@ -338,9 +344,10 @@ export function CharacterCardSurface({
         assetId,
         cards: cards.data,
         clips: clips.data,
+        jobs,
         setAside,
       }),
-    [records, assetId, cards.data, clips.data, setAside]
+    [records, assetId, cards.data, clips.data, jobs, setAside]
   );
   const env = useMemo(
     () => model && { orpc, projectId, model },

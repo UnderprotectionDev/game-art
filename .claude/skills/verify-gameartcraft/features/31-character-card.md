@@ -24,7 +24,6 @@ Open it with **Character card** in the Library, on the details of a selected app
 
 ## Gotchas
 
-- A clip that finishes while the project is open joins **Needs you** only after the project is opened again.
 - The shelf shows only the Assets that fit in one row. Open **All** before you look for an older one.
 - Escape on the card always returns to the gallery, also while a linked Asset is inspected.
 - The clip list carries no frames, so an animation's thumbnail is the image the clip was drawn from.

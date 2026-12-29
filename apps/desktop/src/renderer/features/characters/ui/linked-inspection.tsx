@@ -88,6 +88,20 @@ function Unlink({
 }) {
   const { projectId, model } = useCharacter();
   const { unlink } = useCharacterLinks();
+  const handleUnlink = async () => {
+    try {
+      // This button leaves with its link, and mutate() drops the callbacks of
+      // a component that is gone.
+      await unlink.mutateAsync({
+        projectId,
+        assetId: model.subject.assetId,
+        linkedAssetId: assetId,
+      });
+      onUnlinked();
+    } catch {
+      // The message below comes from unlink.error.
+    }
+  };
   return (
     <>
       <Button
@@ -97,14 +111,7 @@ function Unlink({
         disabled={unlink.isPending}
         focusableWhenDisabled
         onClick={() => {
-          unlink.mutate(
-            {
-              projectId,
-              assetId: model.subject.assetId,
-              linkedAssetId: assetId,
-            },
-            { onSuccess: onUnlinked }
-          );
+          void handleUnlink();
         }}
       >
         {unlink.isPending ? "Unlinking…" : "Unlink"}

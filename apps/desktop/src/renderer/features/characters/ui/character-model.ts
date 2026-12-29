@@ -1,9 +1,11 @@
+import { motionReplacement } from "@gameartcraft/contracts";
 import type {
   CharacterCards,
   CharacterLink,
   CharacterLinkKind,
   ClipAsset,
   ClipList,
+  GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
 
@@ -12,6 +14,7 @@ import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { assetRevisions, revisionLabel } from "../../exports/ui/export-data";
+import { jobTitle, slotCandidate } from "../../jobs/ui/job-view-model";
 import { assetDisplayName } from "../../library/ui/asset-name";
 
 type Records = Project["generationRecords"];
@@ -80,17 +83,55 @@ function findAsset(records: Records, assetId: string) {
   return entry && nameAsset(records, entry);
 }
 
+/** Every generated clip. The Project lists what it held when it opened, and the
+ * Jobs also know what finished since. */
+function generatedClips(records: Records, jobs: readonly GenerationJob[]) {
+  const clips = new Map<
+    string,
+    Omit<WaitingClip, "reference"> & { referenceRevisionId?: string }
+  >();
+  for (const { resultId, clip } of records) {
+    if (clip) {
+      clips.set(resultId, {
+        resultId,
+        jobId: clip.jobId,
+        name: clipDisplayName(clip.title),
+        referenceRevisionId: clip.referenceRevisionId,
+      });
+    }
+  }
+  for (const job of jobs) {
+    const { motion, referenceRevisionId } = job.request;
+    if (motion !== undefined && motionReplacement(motion) === undefined) {
+      for (const slot of job.slots) {
+        const resultId = slotCandidate(slot)?.resultId;
+        if (resultId !== undefined) {
+          clips.set(resultId, {
+            resultId,
+            jobId: job.id,
+            name: jobTitle(job),
+            referenceRevisionId,
+          });
+        }
+      }
+    }
+  }
+  return [...clips.values()];
+}
+
 export function characterModel({
   records,
   assetId,
   cards,
   clips,
+  jobs = [],
   setAside,
 }: {
   records: Records;
   assetId: string;
   cards?: CharacterCards;
   clips?: ClipList;
+  jobs?: readonly GenerationJob[];
   setAside?: ReadonlySet<string>;
 }): CharacterModel | undefined {
   const subject = findAsset(records, assetId);
@@ -141,20 +182,13 @@ export function characterModel({
     waiting:
       clips === undefined
         ? []
-        : records.flatMap(({ resultId, clip }) =>
-            clip?.referenceRevisionId !== undefined &&
-            references.has(clip.referenceRevisionId) &&
-            !approved.has(resultId) &&
-            setAside?.has(resultId) !== true
-              ? [
-                  {
-                    resultId,
-                    jobId: clip.jobId,
-                    name: clipDisplayName(clip.title),
-                    reference: references.get(clip.referenceRevisionId),
-                  },
-                ]
-              : []
+        : generatedClips(records, jobs).flatMap(
+            ({ referenceRevisionId = "", ...clip }) =>
+              references.has(referenceRevisionId) &&
+              !approved.has(clip.resultId) &&
+              setAside?.has(clip.resultId) !== true
+                ? [{ ...clip, reference: references.get(referenceRevisionId) }]
+                : []
           ),
   };
 }

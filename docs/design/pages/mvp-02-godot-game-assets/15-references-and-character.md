@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-p
 
 **Yüzey sınırı:** 15.1 Library’deki referans setleri ve Composer’daki gönderim girdileridir. 15.2 ve 15.3 Subject workspace içinde aynı Character Card’ın bölümleridir (kart, Views ve Animations). 15.4 Composer ve Review’da ayrı bir hedef karakter klibidir. Oynatma ve düzenleme için 12 kullanılır; ayrı karakter editörü çizilmez.
 
-**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; 15.2’nin üç ekranı çizildi.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -36,8 +36,9 @@ Seçilen görselleri stil, konu veya poz rolüyle set olarak sakla. Composer’d
 
 **Artboard’lar**
 
-- [ ] `15.2 · Character · Knight overview with linked assets · 1440`
-- [ ] `15.2 · Character · Portrait, pose and equipment inspection · 1440`
+- [x] `15.2 · Character · Knight overview with linked assets · 1440`
+- [x] `15.2 · Character · Portrait, pose and equipment inspection · 1440`
+- [x] `15.2 · Character · New subject with empty sections · 1440`
 
 ### İçerik ve eylemler
 

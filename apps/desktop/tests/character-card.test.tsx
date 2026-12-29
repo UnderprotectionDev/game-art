@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type {
+  GenerationJob,
   CharacterCards,
   CharacterLink,
   ClipAsset,
@@ -146,6 +147,51 @@ function generated({ origin, name }: ClipAsset): Records[number] {
   };
 }
 
+/** A Job whose clip finished after the project was opened. */
+function finishedJob(
+  { origin, name }: ClipAsset,
+  motion: GenerationJob["request"]["motion"]
+): GenerationJob {
+  return {
+    id: origin.jobId,
+    request: {
+      projectId,
+      requestId: origin.jobId,
+      prompt: name,
+      candidateCount: 1,
+      settings: null,
+      referenceRevisionId: origin.referenceRevisionId,
+      motion,
+    },
+    slots: [
+      {
+        id: origin.jobId,
+        ordinal: 1,
+        status: "succeeded",
+        retryEligible: false,
+        attempts: [
+          {
+            id: origin.jobId,
+            threadId: null,
+            turnId: null,
+            toolId: null,
+            candidate: { ...knight.revisionResult, resultId: origin.resultId },
+            terminal: "completed",
+            artifactInvalid: false,
+            cleanupReason: null,
+          },
+        ],
+      },
+    ],
+    verifiedCount: 1,
+    succeededCount: 1,
+    canCancel: false,
+    cancelRequested: false,
+    paused: false,
+    persistenceFailure: null,
+  };
+}
+
 function recordOf(entry: typeof knight): LibraryRecord {
   const step = {
     schemaVersion: 1 as const,
@@ -184,6 +230,7 @@ interface Setup {
   damaged?: boolean;
   characters?: Partial<Client["characters"]>;
   listClips?: Client["clips"]["list"];
+  jobs?: readonly GenerationJob[];
   setAside?: ReadonlySet<string>;
 }
 
@@ -298,6 +345,7 @@ function setup(options: Setup = {}) {
         project={project}
         assetId={assetOf(knight)}
         hidden={false}
+        jobs={options.jobs}
         setAside={options.setAside}
         {...actions}
       />
@@ -384,6 +432,41 @@ describe("Character Card overview", () => {
       screen.findByText("No approved clips yet.")
     ).resolves.toBeTruthy();
     expect(button("Export to Godot")).toHaveProperty("disabled", true);
+  });
+
+  it("asks for a look at a clip that finished while the project is open", async () => {
+    const repaired = {
+      replacement: {
+        clipJobId: stab.origin.jobId,
+        clipResultId: projectId,
+        pose: 0,
+      },
+    };
+    const { user, onReview } = setup({
+      clips: [walk],
+      jobs: [
+        finishedJob(walk, "walk"),
+        finishedJob(stab, repaired),
+        finishedJob(
+          {
+            ...slimeHop,
+            name: "Hop",
+            origin: {
+              ...slimeHop.origin,
+              referenceRevisionId: walk.origin.referenceRevisionId,
+            },
+          },
+          "custom"
+        ),
+      ],
+    });
+    await expect(findButton("Review Hop")).resolves.toBeTruthy();
+    expect(screen.getByText("Hop waits for approval")).toBeTruthy();
+    expect(
+      screen.getByText("It joins the card once you approve it.")
+    ).toBeTruthy();
+    await user.click(button("Review Hop"));
+    expect(onReview).toHaveBeenCalledWith(slimeHop.origin.jobId);
   });
 
   it("asks for a look at a clip that waits, unless it was set aside", async () => {
@@ -591,6 +674,10 @@ describe("Linked Assets up close", () => {
     expect(
       within(selected()).getByRole("heading", { name: "Portrait" })
     ).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    });
+    expect(document.activeElement?.textContent).toMatch(/^Portrait/u);
   });
 
   it("keeps a link whose Asset can't be read and can remove it", async () => {

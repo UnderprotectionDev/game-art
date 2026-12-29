@@ -438,9 +438,7 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await expect(card.surface).toBeVisible();
 
     await generateClip(s, { request: 2, reference: knight.revisionId });
-    // The project lists clips without approval as they were when it opened.
-    s = await restart(s);
-    card = await openCard(s, "Knight");
+    await activate(library(s.page));
     const needsYou = card.surface.getByRole("region", { name: "Needs you" });
     await expect(needsYou).toContainText("waits for approval");
     await settled(s);

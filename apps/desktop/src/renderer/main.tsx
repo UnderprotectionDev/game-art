@@ -690,6 +690,7 @@ function OpenWorkspace({
           project={openProject}
           assetId={character.place.assetId}
           hidden={!showsPage("card")}
+          jobs={jobList}
           setAside={setAside}
           openClip={(target) => {
             openClipView({ target });

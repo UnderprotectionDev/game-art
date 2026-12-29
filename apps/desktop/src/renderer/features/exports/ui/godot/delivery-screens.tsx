@@ -8,7 +8,7 @@ import type { ReactElement } from "react";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { deliveryOf, DeliveryProvider, useDelivery } from "./delivery-env";
 import type { DeliveryPlace } from "./delivery-env";
-import type { DeliveryKind, DeliveryView } from "./delivery-kind";
+import type { Delivery, DeliveryKind, DeliveryView } from "./delivery-kind";
 import { DeliveryScreen, RailActions } from "./delivery-parts";
 import { GodotTargetScreen } from "./godot-target-screen";
 import { Unfinished, Writing } from "./open-screens";
@@ -37,13 +37,16 @@ export interface DeliveryState {
   blocked?: ReactElement;
   /** The screen before a first or a next delivery. */
   prepare: ReactElement;
+  /** Whether a delivery is of what the user asked for. */
+  holds: (delivery: Delivery) => boolean;
 }
 
 /** The screen for what is at the paths right now. */
 function CurrentScreen({
   blocked,
   prepare,
-}: Pick<DeliveryState, "blocked" | "prepare">) {
+  holds,
+}: Pick<DeliveryState, "blocked" | "prepare" | "holds">) {
   const { view, godot } = useDelivery();
   /** The delivery whose check form is open. */
   const checking = useCreateStore<string | null>(null);
@@ -51,8 +54,7 @@ function CurrentScreen({
   /** The stopped delivery the user has read about. */
   const reading = useCreateStore<string | null>(null);
   const read = useSelector(reading);
-  const { disk, deliveries, content } = view;
-  const { revisionId } = content.revision;
+  const { disk, deliveries } = view;
   if (godot.writing) {
     return <Writing delivery={godot.running} />;
   }
@@ -62,7 +64,7 @@ function CurrentScreen({
   const newest = deliveries.at(0);
   if (
     newest?.status === "returned" &&
-    newest.content.revision.revisionId === revisionId &&
+    holds(newest) &&
     newest.deliveryId !== read &&
     stillStopped(newest, view)
   ) {
@@ -82,7 +84,7 @@ function CurrentScreen({
     return prepare;
   }
   const delivery = deliveryOf(view, disk.deliveryId);
-  if (delivery.content.revision.revisionId !== revisionId) {
+  if (!holds(delivery)) {
     return prepare;
   }
   const openCheck = (deliveryId: string | null) => () => {
@@ -175,7 +177,7 @@ export function DeliveryScreens({
   place,
   name,
   asset,
-  revision,
+  source,
   state,
   retrying,
   lookKey,
@@ -187,8 +189,8 @@ export function DeliveryScreens({
   place: DeliveryPlace;
   name: string;
   asset: string;
-  /** The number of the asked Revision. */
-  revision: number;
+  /** "A-08/R2" */
+  source: string;
   /** Undefined until the core has looked. */
   state: DeliveryState | undefined;
   retrying: boolean;
@@ -197,12 +199,7 @@ export function DeliveryScreens({
   deliver: () => void;
 }) {
   const queries = useQueryClient();
-  const trail = [
-    place.from,
-    name,
-    `${asset}/R${revision}`,
-    "Deliver to Godot",
-  ] as const;
+  const trail = [place.from, name, source, "Deliver to Godot"] as const;
   const targetOptions = godotTargetQuery(exports, project.id);
   const target = useQuery(targetOptions);
   const checkTarget = () => {
@@ -231,7 +228,7 @@ export function DeliveryScreens({
       />
     );
   }
-  const { view, nextFiles, undecided, blocked, prepare } = state;
+  const { view, nextFiles, undecided, blocked, prepare, holds } = state;
   return (
     <DeliveryProvider
       value={{
@@ -247,7 +244,7 @@ export function DeliveryScreens({
         undecided,
       }}
     >
-      <CurrentScreen {...{ blocked, prepare }} />
+      <CurrentScreen {...{ blocked, prepare, holds }} />
     </DeliveryProvider>
   );
 }

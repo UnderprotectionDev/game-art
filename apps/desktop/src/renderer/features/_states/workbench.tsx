@@ -23,6 +23,7 @@ import { clipEditorLoopScene } from "./scenes/clip-editor-loop";
 import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
 import { godotClipScene } from "./scenes/godot-clip";
+import { godotClipSetScene } from "./scenes/godot-clip-set";
 import { godotTargetScene } from "./scenes/godot-target";
 import { godotTilesetScene } from "./scenes/godot-tileset";
 import { jobDetailScene } from "./scenes/job-detail";
@@ -66,6 +67,7 @@ const scenes: Scene[] = [
   clipEditorLoopScene,
   spriteSheetScene,
   godotClipScene,
+  godotClipSetScene,
   godotTilesetScene,
   godotTargetScene,
   tilesetsScene,

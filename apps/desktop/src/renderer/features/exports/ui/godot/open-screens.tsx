@@ -1,3 +1,4 @@
+import type { GodotClipOpenFile } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { deliveryOf, replacedBy, useDelivery } from "./delivery-env";
@@ -7,11 +8,15 @@ import {
   DeliveryFrame,
   DeliveryHistory,
   FromFact,
+  moreRows,
+  otherRows,
+  otherState,
   PairWell,
   ShowFilesButton,
+  useContentName,
   useSceneRows,
 } from "./delivery-frame";
-import type { Delivery, Disk } from "./delivery-kind";
+import type { Delivery, DeliveryFile, Disk } from "./delivery-kind";
 import {
   DeliveryLedger,
   EvidenceTile,
@@ -24,47 +29,50 @@ import {
   atText,
   count,
   deliveryName,
+  everyFile,
   fileNames,
+  filesOf,
   folderPath,
   ledgerPath,
 } from "./delivery-words";
 
 /** This screen is moving the delivery on. */
 export function Writing({ delivery }: { delivery?: Delivery }) {
-  const { view, name, godot, kind } = useDelivery();
+  const { view, godot, kind } = useDelivery();
   const { ContentViewer, FirstEvidence } = kind;
   const { stopping, stop } = godot;
+  const nameOf = useContentName();
   const content = delivery?.content ?? view.content;
   const words = kind.words(content);
+  const { pictures, resource, others } = delivery ?? view;
+  const states = new Map(
+    delivery && filesOf(delivery).map(({ name, state }) => [name, state])
+  );
   const files = [
-    {
-      ...view.picture,
-      state: delivery?.picture.state,
-      expected: words.picture,
-    },
-    {
-      ...view.resource,
-      state: delivery?.resource.state,
-      expected: words.resourceNew,
-    },
+    ...pictures.map((file) => ({ ...file, expected: words.picture(file) })),
+    { ...resource, expected: words.resourceNew },
   ];
-  const done = files.filter(({ state }) => state === "written").length;
-  const current = files.findIndex(({ state }) => state !== "written");
+  const isDone = ({ name }: { name: string }) => states.get(name) === "written";
+  const done = files.filter(isDone).length;
+  const progress = `${done} of ${count(files.length, "file")} done`;
+  const current = files.findIndex((file) => !isDone(file));
   const replaces =
     delivery === undefined
       ? view.disk.kind !== "new"
       : delivery.replaces !== null;
   return (
     <DeliveryFrame
+      of={delivery}
       title="Delivering to Godot"
-      summary={`Writing and checking · ${done} of 2 files done`}
+      summary={`Writing and checking · ${progress}`}
       viewer={<ContentViewer content={content} />}
       evidence={<FirstEvidence content={content} />}
       ledger={
         <DeliveryLedger
           title="Writing now"
           description="A file is done only after we read it back"
-          count={`${done} of 2 files done`}
+          count={progress}
+          follow={current === -1 ? undefined : ledgerPath(files[current])}
           columns={["File", "Should be", "Read back from disk", "State"]}
           nameWidth={250}
           secondWidth={340}
@@ -73,7 +81,7 @@ export function Writing({ delivery }: { delivery?: Delivery }) {
             ...files.map((file, index): LedgerRow => {
               const path = ledgerPath(file);
               const { expected } = file;
-              if (file.state === "written") {
+              if (isDone(file)) {
                 return {
                   name: path,
                   cells: [expected, expected],
@@ -95,6 +103,7 @@ export function Writing({ delivery }: { delivery?: Delivery }) {
                     label: "Waiting",
                   };
             }),
+            ...otherRows(others, ["Not written", "Not read"]),
             {
               name: kind.scene,
               cells: [
@@ -107,10 +116,14 @@ export function Writing({ delivery }: { delivery?: Delivery }) {
           ]}
         />
       }
-      heading={`Delivering ${name}`}
+      heading={`Delivering ${nameOf(content)}`}
       state={
         <>
-          <PairWell status="Wait before you switch to Godot" tone="warning" />
+          <PairWell
+            delivery={delivery}
+            status="Wait before you switch to Godot"
+            tone="warning"
+          />
           <FromFact content={content} />
         </>
       }
@@ -139,16 +152,21 @@ export function Writing({ delivery }: { delivery?: Delivery }) {
 type OpenDisk = Extract<Disk, { kind: "open" }>;
 
 /** One file of an unfinished delivery, as the core just read it. */
-type OpenFile = Delivery["picture"] & { now: OpenDisk["picture"] };
+type OpenFile = DeliveryFile & { now: GodotClipOpenFile };
 
 /** Sorts the files by what is really at their paths. */
 function openFiles(delivery: Delivery, disk: OpenDisk) {
-  const picture: OpenFile = { ...delivery.picture, now: disk.picture };
-  const resource: OpenFile = { ...delivery.resource, now: disk.resource };
-  const files = [picture, resource];
+  const read = (file: DeliveryFile): OpenFile => ({
+    ...file,
+    now: disk.files.get(file.name) ?? "missing",
+  });
+  const pictures = delivery.pictures.map(read);
+  const resource = read(delivery.resource);
+  const files = [...pictures, resource];
   const changing = files.filter(({ before }) => before !== "same");
   return {
-    picture,
+    files,
+    pictures,
     resource,
     /** How many files the delivery changes. */
     total: changing.length,
@@ -175,10 +193,12 @@ function foreignText(files: readonly OpenFile[]) {
     .join(" ");
 }
 
-/** What the files on the disk are together. Null when the picture is new and
- * the resource isn't: that depends on what the resource reads. */
-function pairText(files: OpenFiles, before: Delivery | undefined) {
-  const { picture, resource, total, done, old, misread, foreign } = files;
+/** What the files on the disk are together. Null when the only picture is new
+ * and the resource isn't: that depends on what the resource reads. */
+function pairText(open: OpenFiles, before: Delivery | undefined) {
+  const { files, pictures, resource, total, done, old, misread, foreign } =
+    open;
+  const every = everyFile(files.length);
   if (foreign.length > 0) {
     return `${foreignText(foreign)} We don’t write over what someone else changed.`;
   }
@@ -186,12 +206,18 @@ function pairText(files: OpenFiles, before: Delivery | undefined) {
     return `${fileNames(misread)} did not read back as we wrote ${its(misread, "it", "them")}. Finishing writes ${its(misread, "it", "them")} again.`;
   }
   if (done.length === total) {
-    return total === 2
-      ? "Both files are new. Finish the delivery to get its receipt."
-      : "Both files are as they should be. Finish the delivery to get its receipt.";
+    return `${every} are ${total === files.length ? "new" : "as they should be"}. Finish the delivery to get its receipt.`;
   }
   if (old.length === total) {
-    return `Nothing was written.${before ? " Both files are as they were." : ""}`;
+    return `Nothing was written.${before ? ` ${every} are as they were.` : ""}`;
+  }
+  const [picture] = pictures;
+  if (pictures.length > 1) {
+    const rest =
+      resource.before === "nothing"
+        ? `${resource.name} is not there yet, so Godot has no animation to play.`
+        : `${resource.name} is still old, so the new pictures would play with the old frames and timing.`;
+    return `${done.length} of ${count(total, "file")} ${done.length === 1 ? "is" : "are"} new. ${rest}`;
   }
   return picture.now === "after" &&
     (resource.before === "nothing" || resource.before === "delivered")
@@ -202,7 +228,7 @@ function pairText(files: OpenFiles, before: Delivery | undefined) {
 /** The delivery whose picture an unfinished one left on the disk. */
 function shownPicture(
   delivery: Delivery,
-  { picture }: OpenFiles,
+  { pictures: [picture] }: OpenFiles,
   before: Delivery | undefined
 ) {
   if (picture.now === "after") {
@@ -222,16 +248,12 @@ function shownPicture(
     : undefined;
 }
 
+const someFiles = (files: readonly OpenFile[]) =>
+  files.length === 1 ? files[0].name : "files";
+
 /** What going back does to the files. */
-function goingBackText({
-  picture,
-  resource,
-  total,
-  done,
-  misread,
-  foreign,
-}: OpenFiles) {
-  const ours = [picture, resource].filter(
+function goingBackText({ files, total, done, misread, foreign }: OpenFiles) {
+  const ours = files.filter(
     (file) => done.includes(file) || misread.includes(file)
   );
   const removed = ours.filter(({ before }) => before === "nothing");
@@ -240,14 +262,10 @@ function goingBackText({
     ...(ours.length === 0 ? ["Ends this delivery."] : []),
     ...(removed.length === 0
       ? []
-      : [
-          `Removes the new ${removed.length === 2 ? "files" : fileNames(removed)} again.`,
-        ]),
+      : [`Removes the new ${someFiles(removed)} again.`]),
     ...(replaced.length === 0
       ? []
-      : [
-          `Puts the old ${replaced.length === 2 ? "files" : fileNames(replaced)} back.`,
-        ]),
+      : [`Puts the old ${someFiles(replaced)} back.`]),
     ...(misread.length === 0 ? [] : ["We keep a copy of what is there now."]),
   ];
   if (foreign.length > 0) {
@@ -257,8 +275,8 @@ function goingBackText({
   } else if (ours.length === 0) {
     text.push("The files stay as they are.");
   } else {
-    if (total === 2 && removed.length === 0) {
-      text.push("Both files will be old.");
+    if (total === files.length && removed.length === 0) {
+      text.push(`${everyFile(total)} will be old.`);
     }
     text.push("Changes you made in Godot stay as they are.");
   }
@@ -266,7 +284,7 @@ function goingBackText({
 }
 
 function UntilThen({
-  files: { resource, total, done, old, misread, foreign },
+  files: { files, resource, total, done, old, misread, foreign },
   mismatch,
 }: {
   files: OpenFiles;
@@ -284,7 +302,7 @@ function UntilThen({
   }
   let fine = "The files are as they were before this delivery.";
   if (total === 0 || done.length > 0) {
-    fine = "The two files match, so nothing looks wrong in Godot.";
+    fine = `The ${files.length === 2 ? "two " : ""}files match, so nothing looks wrong in Godot.`;
   }
   return (
     <EvidenceTile title="Until then">
@@ -342,7 +360,7 @@ function openRow(
 
 /** The file that needs attention first, and what is wrong with it. */
 function openProblem(
-  { resource, old, misread, foreign }: OpenFiles,
+  { files, resource, old, misread, foreign }: OpenFiles,
   { failure, updatedAt }: Delivery
 ): { file: OpenFile; status: string; tone: RailTone } {
   const [strange] = foreign;
@@ -368,7 +386,7 @@ function openProblem(
   if (waiting === undefined) {
     return {
       file: resource,
-      status: "Both files are as they should be",
+      status: `${everyFile(files.length)} are as they should be`,
       tone: "success",
     };
   }
@@ -397,7 +415,7 @@ function OpenNotes({
   if (foreign.length > 0) {
     return (
       <RailNote tone="warning" title="This delivery can’t be finished">
-        {`${foreignText(foreign)} Go back ends the delivery and leaves ${its(foreign, "that file", "both files")} alone.`}
+        {`${foreignText(foreign)} Go back ends the delivery and leaves ${its(foreign, "that file", foreign.length === 2 ? "both files" : "those files")} alone.`}
       </RailNote>
     );
   }
@@ -412,15 +430,11 @@ function OpenNotes({
   ) : null;
 }
 
-function openCount({
-  picture,
-  done,
-  resource,
-  old,
-  misread,
-  foreign,
-}: OpenFiles) {
-  const same = [picture, resource].filter(
+function openCount(
+  { files, done, old, misread, foreign }: OpenFiles,
+  others: Delivery["others"]
+) {
+  const same = files.filter(
     ({ before, now }) => before === "same" && now === "after"
   );
   const fresh = old.filter(({ before }) => before === "nothing");
@@ -431,6 +445,7 @@ function openCount({
     "read back wrong": misread.length,
     changed: foreign.length,
     same: same.length,
+    "left alone": others?.count ?? 0,
   })
     .filter(([word, many]) => many > 0 || word === "new")
     .map(([word, many]) => `${many} ${word}`)
@@ -440,22 +455,27 @@ function openCount({
 const settled = ({ kind }: LedgerRow) => kind === "pass" || kind === "same";
 
 function finishText(
-  { total }: OpenFiles,
+  { files, total }: OpenFiles,
   todo: readonly OpenFile[],
   target: string
 ) {
   if (todo.length === 0) {
     return "Writes nothing more. The delivery gets its receipt.";
   }
-  return total === 1
-    ? `Writes ${target}. The other file stays as it is.`
-    : `Writes ${target}. Both files will be new.`;
+  if (total === files.length) {
+    return `Writes ${target}. ${everyFile(total)} will be new.`;
+  }
+  const rest = files.length - total;
+  return `Writes ${target}. The other ${rest === 1 ? "file stays as it is" : "files stay as they are"}.`;
 }
 
-function openSummary({ total, done, foreign }: OpenFiles, updatedAt: string) {
+function openSummary(
+  { files, total, done, foreign }: OpenFiles,
+  updatedAt: string
+) {
   const progress =
     total === 0
-      ? "Both files were already right"
+      ? `${everyFile(files.length)} were already right`
       : `${done.length} of ${count(total, "file")} ${done.length === 1 || total === 1 ? "is" : "are"} new`;
   return [
     progress,
@@ -474,28 +494,31 @@ export function Unfinished({ disk }: { disk: OpenDisk }) {
   const { content, updatedAt, deliveryId } = delivery;
   const words = kind.words(content);
   const files = openFiles(delivery, disk);
-  const { picture, resource, done, old, misread, foreign } = files;
+  const { pictures, resource, done, old, misread, foreign } = files;
+  const { others } = delivery;
   const before = replacedBy(view, delivery);
   const name = deliveryName(delivery);
   /** The files before this delivery were the last one's. */
   const known =
     before !== undefined &&
-    [picture, resource].every(
+    files.files.every(
       (file) => file.before === "delivered" || file.before === "same"
     );
   const mixed = done.length > 0 && old.length > 0;
   const busy = godot.deliver.isPending;
   const rows = [
-    openRow(
-      picture,
-      `${name} · ${words.picture}`,
-      before &&
-        `${deliveryName(before)} · ${kind.words(before.content).picture}`
+    ...pictures.map((picture) =>
+      openRow(
+        picture,
+        `${name} · ${words.picture(picture)}`,
+        before &&
+          `${deliveryName(before)} · ${kind.words(before.content).picture(picture)}`
+      )
     ),
     openRow(
       resource,
       deliveredResource(kind, delivery),
-      before && deliveredResource(kind, before)
+      before && deliveredResource(kind, before, content)
     ),
   ];
   const sceneRows = useSceneRows((names) => ["Not written", names]);
@@ -506,14 +529,21 @@ export function Unfinished({ disk }: { disk: OpenDisk }) {
       ? `Go back to ${deliveryName(before)}`
       : "Go back";
   const problem = openProblem(files, delivery);
+  const together = `These ${rows.length === 2 ? "two " : ""}files belong together`;
   return (
     <DeliveryFrame
+      of={delivery}
       title="Delivery not finished"
       summary={openSummary(files, updatedAt)}
       viewer={
         <LeftViewer
           {...{ delivery, before }}
           shown={shownPicture(delivery, files, before)}
+          states={pictures.map(({ facing }, index) => ({
+            facing,
+            kind: rows[index].kind,
+            label: rows[index].label,
+          }))}
           text={pairText(files, before)}
           compare={known ? { now: `Before ${name}`, name } : undefined}
         />
@@ -540,18 +570,19 @@ export function Unfinished({ disk }: { disk: OpenDisk }) {
       ledger={
         <DeliveryLedger
           title={`Stopped ${atText(updatedAt)}`}
-          description={
-            mixed
-              ? "These two files belong together and do not match"
-              : "These two files belong together"
-          }
-          count={openCount(files)}
+          description={mixed ? `${together} and do not match` : together}
+          count={openCount(files, others)}
           stopped
+          more={moreRows}
           columns={["File", "Should be", "On disk now", "State"]}
           nameWidth={270}
           rows={[
             ...rows.filter((row) => !settled(row)),
             ...rows.filter(settled),
+            ...otherRows(others, [
+              "Not written",
+              otherState(others, before && deliveryName(before)),
+            ]),
             ...sceneRows,
           ]}
         />

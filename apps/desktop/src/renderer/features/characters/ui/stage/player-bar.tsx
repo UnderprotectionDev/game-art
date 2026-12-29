@@ -6,6 +6,7 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import { previewSpeeds } from "../../store/preview-speed";
 import type { PreviewSpeed } from "../../store/preview-speed";
@@ -20,6 +21,7 @@ export function PlayerBar({
   onSpeed,
   loop,
   onLoop,
+  hint,
 }: {
   playing: boolean;
   onToggle: () => void;
@@ -32,6 +34,8 @@ export function PlayerBar({
   onSpeed: (speed: PreviewSpeed | undefined) => void;
   loop: boolean;
   onLoop: (loop: boolean) => void;
+  /** What else the keyboard does here. */
+  hint?: ReactNode;
 }) {
   const loopId = useId();
   return (
@@ -74,6 +78,7 @@ export function PlayerBar({
         {place} / {count}
       </span>
       <div className="character-player-options">
+        {hint}
         <ToggleGroup
           className="character-stage-choice"
           aria-label="Frames per second"

@@ -1,20 +1,17 @@
 import type { CharacterViews, Facing, ViewPlan } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@gameartcraft/ui/components/toggle-group";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useOnline } from "../../../ai-connection/ui/use-online";
 import type { ViewLaunch } from "./view-launch";
-import type { ViewTile } from "./view-tiles";
+import type { DecisionTile, ViewTile } from "./view-tiles";
 import { cameraWords, facingRing, facingsOf, facingWords } from "./view-words";
 import type { DirectionCount } from "./view-words";
-import { viewsAction } from "./views-action";
-import type { ViewsAction } from "./views-action";
+import { viewNoun, viewsAction } from "./views-action";
+import type { ActionNoun, ViewsAction } from "./views-action";
+import { DirectionCountChoice } from "./views-count";
 import { useCharacterViews } from "./views-data";
 import type { ViewsCore, ViewsPlace, ViewsState } from "./views-data";
 import { tileId, ViewsGrid } from "./views-grid";
@@ -45,23 +42,23 @@ interface ViewsOpeners {
 const newPlan: ViewPlan = { camera: "lowTopDown", equipment: [] };
 type Ready = Extract<ViewsState, { state: "ready" }>;
 
-const counts = [4, 8] as const satisfies readonly DirectionCount[];
-
-function colorWords({ palette, colors }: CharacterViews) {
+export function colorWords({ palette, colors }: CharacterViews) {
   return (
     palette?.name ?? `its own ${colors} ${colors === 1 ? "color" : "colors"}`
   );
 }
 
 /** What still happens in Jobs, under the directions. */
-function Waiting({
+export function Waiting({
   tiles,
   jobIds,
   jobsProblem,
+  noun = viewNoun,
   onOpenReview,
 }: {
-  tiles: readonly ViewTile[];
-  onOpenReview: (jobId: string) => void;
+  tiles: readonly DecisionTile[];
+  noun?: ActionNoun;
+  onOpenReview: (jobId: string, resultId: string) => void;
 } & Pick<Ready, "jobIds" | "jobsProblem">) {
   const online = useOnline();
   const waiting = tiles.flatMap((tile) =>
@@ -74,11 +71,11 @@ function Waiting({
         <p>
           {waiting.length === 1
             ? `${facingWords[first.facing].name} is waiting in Jobs.`
-            : `${waiting.length} views are waiting in Jobs.`}
+            : `${waiting.length} ${noun.many} are waiting in Jobs.`}
           <button
             type="button"
             onClick={() => {
-              onOpenReview(first.jobId);
+              onOpenReview(first.jobId, first.resultId);
             }}
           >
             Open Review
@@ -88,7 +85,7 @@ function Waiting({
       )}
       {jobsProblem && (
         <p role="alert">
-          {jobsProblem.message} Views on their way are not shown.
+          {jobsProblem.message} The {noun.many} on their way are not shown.
           <button
             type="button"
             disabled={jobsProblem.retrying}
@@ -102,8 +99,8 @@ function Waiting({
       )}
       {!online && (
         <output>
-          You’re offline. You can look and review, but Codex can’t draw new
-          views.
+          You’re offline. You can look and review, but Codex can’t draw new{" "}
+          {noun.many}.
         </output>
       )}
     </div>
@@ -275,22 +272,7 @@ function ReadyViews({
               {colorWords(character)}
             </p>
           </div>
-          <ToggleGroup
-            aria-label="Number of directions"
-            value={[`${count}`]}
-            onValueChange={(next: unknown[]) => {
-              const wanted = counts.find((option) => `${option}` === next[0]);
-              if (wanted !== undefined) {
-                setPickedCount(wanted);
-              }
-            }}
-          >
-            {counts.map((option) => (
-              <ToggleGroupItem key={option} value={`${option}`}>
-                {option} directions
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <DirectionCountChoice count={count} onCount={setPickedCount} />
         </header>
         <ViewsGrid
           place={place}
@@ -304,7 +286,9 @@ function ReadyViews({
           tiles={all}
           jobIds={jobIds}
           jobsProblem={jobsProblem}
-          onOpenReview={onOpenReview}
+          onOpenReview={(jobId) => {
+            onOpenReview(jobId);
+          }}
         />
       </section>
       <Inspector

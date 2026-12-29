@@ -269,6 +269,25 @@
   font: 12px/16px var(--font-mono);
   color: var(--color-workbench-muted-text);
 }
+.godot-ledger-rows[tabindex] {
+  height: 255px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.godot-ledger-rows[tabindex]:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -2px;
+}
+.godot-ledger-rows[tabindex] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.godot-ledger-rows[tabindex] tfoot {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-workbench-background);
+}
 .godot-ledger table {
   width: 100%;
   table-layout: fixed;
@@ -299,14 +318,18 @@
   background: var(--color-workbench-surface-quiet);
   border-top: 1px solid var(--color-workbench-divider);
 }
-.godot-ledger tbody th {
+.godot-ledger :is(tbody, tfoot) th {
   font: 600 14px/20px var(--font-sans);
   color: var(--color-workbench-text);
 }
-.godot-ledger tbody th[data-path] {
+.godot-ledger :is(tbody, tfoot) th[data-path] {
   font-family: var(--font-mono);
+
+  /* A long path loses its start, never the name of the file. */
+  direction: rtl;
+  text-align: left;
 }
-.godot-ledger tr[data-quiet] th {
+.godot-ledger tr:is([data-quiet], [aria-hidden]) th {
   font-weight: 400;
   color: var(--color-workbench-muted-text);
 }
@@ -337,6 +360,7 @@
 .godot-ledger tr[data-kind="unseen"] td:nth-last-child(2) {
   color: var(--color-workbench-label-text);
 }
+.godot-ledger tfoot tr:last-child > *,
 .godot-ledger tbody tr:nth-child(5):last-child > * {
   border-bottom: 0;
 }

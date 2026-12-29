@@ -82,7 +82,12 @@ export function FirstTilesetEvidence({ content }: { content: Content }) {
 }
 
 export function CheckTilesetTile({
-  delivery: { content, picture, resource, replaces },
+  delivery: {
+    content,
+    pictures: [picture],
+    resource,
+    replaces,
+  },
 }: {
   delivery: Delivery;
 }) {

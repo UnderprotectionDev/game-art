@@ -5,7 +5,7 @@ import type {
 import { godotTilesetErrors } from "@gameartcraft/contracts";
 
 import type { Delivery, DeliveryKind, DeliveryView } from "./delivery-kind";
-import { count } from "./delivery-words";
+import { byName, count } from "./delivery-words";
 import {
   CheckTilesetTile,
   FirstTilesetEvidence,
@@ -42,26 +42,41 @@ export const tilesetKind: DeliveryKind = {
 
 export const tilesetDelivery = ({
   tileset,
+  picture,
   tileSet,
   ...delivery
 }: GodotTilesetDelivery): Delivery => ({
   ...delivery,
   content: tileset,
+  pictures: [picture],
   resource: tileSet,
   facts: [],
 });
 
-function tilesetDisk(disk: GodotTilesetView["disk"]): DeliveryView["disk"] {
+function tilesetDisk({
+  disk,
+  picture,
+  tileSet,
+}: GodotTilesetView): DeliveryView["disk"] {
   if (disk.kind === "edited") {
-    return { ...disk, resource: disk.tileSet };
+    return {
+      ...disk,
+      files: byName([picture, disk.picture], [tileSet, disk.tileSet]),
+    };
   }
-  return disk.kind === "open" ? { ...disk, resource: disk.tileSet } : disk;
+  return disk.kind === "open"
+    ? {
+        ...disk,
+        files: byName([picture, disk.picture], [tileSet, disk.tileSet]),
+      }
+    : disk;
 }
 
 export const tilesetDeliveryView = (view: GodotTilesetView): DeliveryView => ({
   ...view,
   content: view.tileset,
+  pictures: [view.picture],
   resource: view.tileSet,
-  disk: tilesetDisk(view.disk),
+  disk: tilesetDisk(view),
   deliveries: view.deliveries.map(tilesetDelivery),
 });

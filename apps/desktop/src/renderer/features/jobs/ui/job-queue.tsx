@@ -6,9 +6,11 @@ import type {
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
+import type { ComponentProps } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
+import { ClipRequest } from "../../characters/ui/clips/clip-request";
 import type { ViewLaunch } from "../../characters/ui/views/view-launch";
 import { ViewRequest } from "../../characters/ui/views/view-request";
 import { isViewJob } from "../../characters/ui/views/view-review-model";
@@ -56,17 +58,29 @@ function listingStateOf({
   return unavailable ? "off" : "loading";
 }
 
+interface DirectionLaunches {
+  /** Makes Generate ask for views of this character. */
+  viewLaunch?: ViewLaunch;
+  closeViewLaunch?: () => void;
+  /** Makes Generate ask for clips by direction, while no view is asked for. */
+  clipRequest?: Pick<
+    ComponentProps<typeof ClipRequest>,
+    "launch" | "core" | "openAnimations" | "close"
+  >;
+}
+
 /** Each launch opens its own form, also when it asks for the same directions. */
-function useLaunchId(launch: ViewLaunch | undefined) {
+function useLaunchId({ viewLaunch, clipRequest }: DirectionLaunches) {
+  const launch = viewLaunch ?? clipRequest?.launch;
   const [opened, setOpened] = useState({ launch, id: 0 });
   if (opened.launch !== launch) {
     setOpened({ launch, id: opened.id + 1 });
   }
-  return opened.id;
+  return launch && opened.id;
 }
 
-/** A new result, or one that was put away or brought back, changes the views
- * and the clips. */
+/** A new picture, or one that was put away or brought back, changes the views
+ * and the clips by direction. */
 function useViewsRefresh(
   characters: JobsContext["characters"],
   published: string | undefined,
@@ -81,12 +95,59 @@ function useViewsRefresh(
     ) {
       // Their set also follows the character's own Revision and palette.
       void queries.invalidateQueries({ queryKey: characters.views.key() });
-      void queries.invalidateQueries({ queryKey: characters.clips.key() });
       void queries.invalidateQueries({
         queryKey: characters.viewPreview.key(),
       });
+      void queries.invalidateQueries({ queryKey: characters.clips.key() });
     }
   }, [characters, published, queries, records, setAside]);
+}
+
+const useApprovedClips = (clips: JobsContext["clips"], projectId: string) =>
+  useQuery(
+    clips
+      ? clipListQuery(clips, projectId)
+      : { queryKey: ["job-queue", "no-clips"], queryFn: skipToken }
+  ).data?.clips;
+
+/** Takes the place of the form while directions are asked for. */
+function DirectionRequest({
+  hidden,
+  viewLaunch,
+  closeViewLaunch,
+  clipRequest,
+  referenceLimit,
+  characters,
+  jobs,
+  styles,
+  ...request
+}: DirectionLaunches &
+  Omit<ComponentProps<typeof ViewRequest>, "launch" | "close"> &
+  Pick<ComponentProps<typeof ClipRequest>, "referenceLimit"> & {
+    hidden: boolean;
+  }) {
+  return (
+    <div className="composer-surface" hidden={hidden}>
+      {viewLaunch ? (
+        <ViewRequest
+          {...request}
+          characters={characters}
+          jobs={jobs}
+          styles={styles}
+          launch={viewLaunch}
+          close={closeViewLaunch}
+        />
+      ) : (
+        clipRequest && (
+          <ClipRequest
+            {...request}
+            {...clipRequest}
+            referenceLimit={referenceLimit}
+          />
+        )
+      )}
+    </div>
+  );
 }
 
 export function JobQueue({
@@ -123,6 +184,7 @@ export function JobQueue({
   characters,
   viewLaunch,
   closeViewLaunch,
+  clipRequest,
   openViews,
   openCharacter,
 }: Pick<
@@ -136,42 +198,40 @@ export function JobQueue({
   | "openClip"
   | "openClipSheet"
   | "compareClips"
-> & {
-  jobs: JobsQueryUtils;
-  catalog?: Pick<CoreQueryUtils["library"], "list"> &
-    Partial<Pick<CoreQueryUtils["library"], "record" | "preview">>;
-  styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
-  /** Makes Generate ask for directions of this character. */
-  viewLaunch?: ViewLaunch;
-  closeViewLaunch?: () => void;
-  projectName?: string;
-  projectId: string;
-  diagnosis: CodexDiagnosis | undefined;
-  codexEnabled?: boolean;
-  codexChecking?: boolean;
-  view: "generate" | "jobs";
-  openJob?: (
-    jobId: string,
-    mode?: JobOpenRequest["mode"],
-    slotId?: string
-  ) => void;
-  openConnection?: () => void;
-  openComposer?: () => void;
-  openMotionComposer?: (revisionId: string) => void;
-  openReference?: (revisionId: string) => void;
-  reviewRequest?: JobOpenRequest;
-  editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
-  references?: Pick<CoreQueryUtils["references"], "listSets">;
-  referenceLaunch?: { referenceSetId: string };
-  generationRecords?: Project["generationRecords"];
-  editing: ReviewEditing;
-  setAside?: ReadonlySet<string>;
-  changeSetAside?: ChangeSetAside;
-  renderCandidateTools?: RenderCandidateTools;
-  renderCandidateApproval?: RenderCandidateApproval;
-}) {
+> &
+  DirectionLaunches & {
+    jobs: JobsQueryUtils;
+    catalog?: Pick<CoreQueryUtils["library"], "list"> &
+      Partial<Pick<CoreQueryUtils["library"], "record" | "preview">>;
+    styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
+    projectName?: string;
+    projectId: string;
+    diagnosis: CodexDiagnosis | undefined;
+    codexEnabled?: boolean;
+    codexChecking?: boolean;
+    view: "generate" | "jobs";
+    openJob?: (
+      jobId: string,
+      mode?: JobOpenRequest["mode"],
+      slotId?: string
+    ) => void;
+    openConnection?: () => void;
+    openComposer?: () => void;
+    openMotionComposer?: (revisionId: string) => void;
+    openReference?: (revisionId: string) => void;
+    reviewRequest?: JobOpenRequest;
+    editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
+    references?: Pick<CoreQueryUtils["references"], "listSets">;
+    referenceLaunch?: { referenceSetId: string };
+    generationRecords?: Project["generationRecords"];
+    editing: ReviewEditing;
+    setAside?: ReadonlySet<string>;
+    changeSetAside?: ChangeSetAside;
+    renderCandidateTools?: RenderCandidateTools;
+    renderCandidateApproval?: RenderCandidateApproval;
+  }) {
   const [reuse, setReuse] = useState<{ job: GenerationJob }>();
-  const launchId = useLaunchId(viewLaunch);
+  const launchId = useLaunchId({ viewLaunch, clipRequest });
   const gate = useGenerationGate({
     jobs,
     projectId,
@@ -194,16 +254,11 @@ export function JobQueue({
         : []
     )
   );
-  const approvedClips = useQuery(
-    clips
-      ? clipListQuery(clips, projectId)
-      : { queryKey: ["job-queue", "no-clips"], queryFn: skipToken }
-  );
   const decisions = reviewDecisions(
     jobList,
     generationRecords,
     setAside,
-    approvedClips.data?.clips
+    useApprovedClips(clips, projectId)
   );
   const queries = useQueryClient();
   // The journal signals a refresh when a result is published. Gallery content
@@ -226,7 +281,7 @@ export function JobQueue({
     }
   }, [catalog, projectId, published, queries]);
   useViewsRefresh(characters, published, setAside, generationRecords);
-  const requestsViews = viewLaunch !== undefined && characters !== undefined;
+  const requestsDirections = characters !== undefined && launchId !== undefined;
   return (
     <div className="composer-workspace" data-view={view}>
       <JournalNotice
@@ -242,27 +297,28 @@ export function JobQueue({
           canGenerate={canGenerate}
         />
       )}
-      {requestsViews && (
-        <div className="composer-surface" hidden={view === "jobs"}>
-          <ViewRequest
-            key={launchId}
-            launch={viewLaunch}
-            characters={characters}
-            jobs={jobs}
-            styles={styles}
-            projectId={projectId}
-            gate={gate}
-            listing={jobList}
-            openJob={reviewJob}
-            openConnection={openConnection}
-            openViews={openViews}
-            close={closeViewLaunch}
-          />
-        </div>
+      {requestsDirections && (
+        <DirectionRequest
+          key={launchId}
+          hidden={view === "jobs"}
+          viewLaunch={viewLaunch}
+          closeViewLaunch={closeViewLaunch}
+          clipRequest={clipRequest}
+          referenceLimit={diagnosis?.referenceLimit}
+          characters={characters}
+          jobs={jobs}
+          styles={styles}
+          projectId={projectId}
+          gate={gate}
+          listing={jobList}
+          openJob={reviewJob}
+          openConnection={openConnection}
+          openViews={openViews}
+        />
       )}
       <div
         className="composer-surface"
-        hidden={view === "jobs" || requestsViews}
+        hidden={view === "jobs" || requestsDirections}
       >
         <GenerateForm
           shown={view !== "jobs"}

@@ -13,14 +13,17 @@ use crate::{
             ClipError, ClipTarget,
         },
     },
-    generation::TargetSize,
+    generation::{ResolvedReference, RevisionReference, TargetSize},
     jobs::{DrawnDirection, GenerationJob, JobError, Jobs},
     projects::OwnedProject,
     storage::project_files::{self, ClipCandidate, RecordLookup, ViewSet},
     styles::Palette,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::Path,
+};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -325,6 +328,66 @@ pub(crate) fn check_clip_request(
         return Err(JobError::InvalidRequest);
     }
     Ok(())
+}
+
+/// The frame a request takes its step from. Read again before each Attempt.
+pub(crate) fn resolve_step(
+    folder: &Path,
+    motion: Option<&Motion>,
+) -> Result<Option<ResolvedReference>, ClipDirectionError> {
+    let Some((step, direction)) =
+        motion.and_then(|motion| motion.step().zip(motion.clip_direction()))
+    else {
+        return Ok(None);
+    };
+    let catalog = Catalog::read(folder)?;
+    let revision = catalog
+        .clips
+        .iter()
+        .filter(|clip| clip.asset_id == step.asset_id)
+        .flat_map(|clip| clip.revisions())
+        .find(|revision| revision.revision_id == step.revision_id)
+        .filter(|revision| {
+            revision.direction.as_ref().is_some_and(|other| {
+                other.action == direction.action
+                    && other.view.character_asset_id == direction.view.character_asset_id
+                    && other.view.facing != direction.view.facing
+            })
+        })
+        .ok_or(ClipDirectionError::ClipChanged)?;
+    let pose = revision
+        .state
+        .visible()
+        .nth(usize::from(step.frame) - 1)
+        .ok_or(ClipDirectionError::ClipChanged)?
+        .pose;
+    let bytes = project_files::read_revision_pictures(folder, revision)
+        .map_err(|_| ClipDirectionError::ClipUnavailable)?[pose]
+        .take()
+        .ok_or(ClipDirectionError::ClipUnavailable)?;
+    // A color match keeps its pictures apart from the clip it was made from.
+    let mut drawn = revision.origin;
+    let mut read = HashSet::new();
+    while let Some(matched) = project_files::read_clip_match(folder, drawn.job_id, drawn.result_id)
+        .map_err(|_| ClipDirectionError::ClipUnavailable)?
+    {
+        if !read.insert(drawn.result_id) {
+            return Err(ClipDirectionError::ClipUnavailable);
+        }
+        drawn.result_id = matched.recipe.source_result_id;
+    }
+    let source = RecordLookup::disk(folder)
+        .picture_identity(drawn.result_id)
+        .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+    Ok(Some(ResolvedReference {
+        identity: RevisionReference {
+            asset_id: revision.asset_id,
+            revision_id: revision.revision_id,
+            source_id: source.source_id,
+            sha256: project_files::png_hash(&bytes),
+        },
+        bytes,
+    }))
 }
 
 pub(super) struct StoredClip {

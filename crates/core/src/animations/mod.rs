@@ -47,6 +47,16 @@ pub enum ClipPlays {
     Once,
 }
 
+/// One frame of an approved clip Revision.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StepFrame {
+    pub asset_id: Uuid,
+    pub revision_id: Uuid,
+    /// Its place among the frames that play, from 1.
+    pub frame: u8,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClipOptions {
@@ -57,6 +67,9 @@ pub struct ClipOptions {
     /// One direction of a character. The clips of one action share `name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewIntent>,
+    /// A frame of the same action in another direction. It gives the step only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<StepFrame>,
 }
 
 impl ClipOptions {
@@ -68,6 +81,10 @@ impl ClipOptions {
                 .view
                 .as_ref()
                 .is_none_or(|view| view.admits(Some(Motion::SETTINGS)))
+            && self
+                .step
+                .as_ref()
+                .is_none_or(|step| step.frame > 0 && self.view.is_some())
     }
 }
 
@@ -106,6 +123,10 @@ impl Motion {
             Self::Clip(options) => Some(options),
             _ => None,
         }
+    }
+
+    pub(crate) fn step(&self) -> Option<&StepFrame> {
+        self.clip_options()?.step.as_ref()
     }
 
     pub(crate) fn clip_direction(&self) -> Option<ClipDirection> {

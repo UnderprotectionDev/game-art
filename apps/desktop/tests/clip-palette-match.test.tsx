@@ -73,9 +73,18 @@ function mount({
   const server: {
     clips: Client["clips"];
     library: Client["library"];
+    assets: Pick<Client["assets"], "approvedRevisionPreview">;
+    jobs: Pick<Client["jobs"], "list" | "preview">;
     characters: Pick<
       Characters,
-      "list" | "link" | "unlink" | "clips" | "previewMatch" | "saveMatch"
+      | "list"
+      | "link"
+      | "unlink"
+      | "views"
+      | "viewPreview"
+      | "clips"
+      | "previewMatch"
+      | "saveMatch"
     >;
   } = {
     clips: {
@@ -92,10 +101,14 @@ function mount({
       preview: unexpected,
       record: unexpected,
     },
+    assets: { approvedRevisionPreview: unexpected },
+    jobs: { list: unexpected, preview: unexpected },
     characters: {
       list: unexpected,
       link: unexpected,
       unlink: unexpected,
+      views: unexpected,
+      viewPreview: unexpected,
       clips: unexpected,
       previewMatch,
       saveMatch,

@@ -24,3 +24,22 @@ Set `GAC_VERIFY_GODOT` to the Godot 4.8 console binary and run the [26 journey](
 | Checked in Godot screenshot | The user records the check on the completed delivery. |
 
 The Godot import uses a separate headless process. The rendering check uses its own off-screen, non-focusing window and reads a transparent Godot viewport. Screenshots come from the launched Electron instance.
+
+## The directions of a character
+
+On **Character card → Animations**, stop on a direction and choose **Export to Godot**. The approved directions of that action go to one SpriteFrames, with one PNG each, in a folder of the character: `res://gameartcraft/knight/`.
+
+- The first delivery offers **Deliver 9 files** for eight directions. A direction that isn't approved is named and stays out. An action that leaves the ground opens on **Frames** with its root offset, others on **Directions**.
+- Later only the directions that changed are picked, for example **Redeliver walk_nw**. The table says **Left alone** for the files of the others. The cards on **Directions** add or drop a direction.
+- Timing that was edited in Godot asks for the same two choices as a single clip. Stopping, **Finish**, **Go back**, the receipt and **Record my check** also work the same way.
+- **Back to Knight Walks**, **Cancel** and the second part of the trail go back to the card.
+
+The [direction delivery journey](../journeys/direction-delivery.verify.ts) needs `GAC_VERIFY_GODOT` too. It does everything through the UI of hidden compiled Electron with fake Codex.
+
+| Evidence | What it checks |
+| --- | --- |
+| `first-delivery`, `first-receipt`, `walk-1-godot.*` | Eight views and eight walks are approved and delivered. Godot draws and plays every walk. |
+| `redelivery`, `redelivery-receipt`, `walk-2-godot.*` | North-west is redone and approved. Only `knight_walk.tres` and `walk_nw.png` get new bytes or a new time. The other seven walks have the same records, times and drawn pixels. |
+| `jump-delivery`, `jump-receipt`, `jump-godot.*` | Every direction jumps to its own height, set in the clip editor. Five cells play four drawings, and Godot saves and loads them unchanged. |
+
+Godot draws the scene's sprite in a viewport and compares it with the delivered cell. On macOS it runs with `--embedded`, so it has a renderer but no window and never takes the focus. Elsewhere its window is off screen.

@@ -8,12 +8,20 @@ import type {
 import { straightFacings } from "./view-words";
 import type { DirectionCount } from "./view-words";
 
-/** What the grid shows for one facing: the saved view, or a job on its way. */
-export type ViewTile =
+/** A facing without a saved picture: nothing yet, or a job on its way. */
+export type JobTile =
   | { state: "missing"; facing: Facing }
   | { state: "making"; facing: Facing; jobId: string }
-  | { state: "failed"; facing: Facing; jobId: string; slotId: string }
-  | CharacterView;
+  | { state: "failed"; facing: Facing; jobId: string; slotId: string };
+
+/** What the grid shows for one facing: the saved view, or a job on its way. */
+export type ViewTile = JobTile | CharacterView;
+
+/** What the next step for a direction follows from. */
+export type DecisionTile =
+  | JobTile
+  | Exclude<CharacterView, { state: "approved" }>
+  | { state: "approved"; facing: Facing };
 
 export type ViewJobs = readonly Pick<
   GenerationJob,
@@ -23,30 +31,17 @@ export type ViewJobs = readonly Pick<
 const lastCandidate = (job: ViewJobs[number]) =>
   job.slots.at(0)?.attempts.at(-1)?.candidate;
 
-/**
- * An approved view always wins, then a job on its way, then the picture that
- * waits for a decision. A newer job that ended without a picture shows as
- * failed over an older rejected view.
- */
-export function viewTile(
-  views: Pick<CharacterViews, "characterAssetId" | "views">,
-  allJobs: ViewJobs,
+/** A facing that is not approved, with its own jobs, newest first. */
+export function undecidedTile<
+  Saved extends { state: "inReview" | "rejected"; jobId: string },
+>(
+  saved: Saved | undefined,
+  jobs: ViewJobs,
   facing: Facing,
-  /** The saved records are being read again. */
-  reading = false
-): ViewTile {
-  const saved = views.views.find((view) => view.facing === facing);
-  if (saved?.state === "approved") {
-    return saved;
-  }
-  // Jobs are listed newest first.
-  const jobs = allJobs.filter(
-    ({ request: { view } }) =>
-      view?.characterAssetId === views.characterAssetId &&
-      view.facing === facing
-  );
+  reading: boolean
+): JobTile | Saved {
   const waiting = saved?.state === "inReview" ? saved : undefined;
-  const failed = (job: ViewJobs[number]): ViewTile => {
+  const failed = (job: ViewJobs[number]): JobTile | Saved => {
     const [slot] = job.slots;
     return slot === undefined
       ? (saved ?? { state: "missing", facing })
@@ -64,7 +59,7 @@ export function viewTile(
       : failed(source);
   }
   const [latest] = jobs;
-  if (latest !== undefined && lastCandidate(latest) === undefined) {
+  if (latest !== undefined && !lastCandidate(latest)) {
     return failed(latest);
   }
   // The record of a drawn picture is on its way while the records are read.
@@ -72,6 +67,34 @@ export function viewTile(
     return { state: "making", facing, jobId: latest.id };
   }
   return saved ?? { state: "missing", facing };
+}
+
+/**
+ * An approved view always wins, then a job on its way, then the picture that
+ * waits for a decision. A newer job that ended without a picture shows as
+ * failed over an older rejected view.
+ */
+export function viewTile(
+  views: Pick<CharacterViews, "characterAssetId" | "views">,
+  allJobs: ViewJobs,
+  facing: Facing,
+  /** The saved records are being read again. */
+  reading = false
+): ViewTile {
+  const saved = views.views.find((view) => view.facing === facing);
+  if (saved?.state === "approved") {
+    return saved;
+  }
+  return undecidedTile(
+    saved,
+    allJobs.filter(
+      ({ request: { view } }) =>
+        view?.characterAssetId === views.characterAssetId &&
+        view.facing === facing
+    ),
+    facing,
+    reading
+  );
 }
 
 const diagonal = (facing: Facing) => !straightFacings.includes(facing);

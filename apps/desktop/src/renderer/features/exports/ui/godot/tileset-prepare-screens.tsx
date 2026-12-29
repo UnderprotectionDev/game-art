@@ -46,7 +46,8 @@ import { addedTiles, casesText, tilesetOf } from "./tileset-words";
 export function FirstTilesetDelivery() {
   const { view, name, deliver, kind } = useDelivery();
   const { place, view: tileset } = useTileset();
-  const { content, picture, resource, scenes } = view;
+  const { content, pictures, resource, scenes } = view;
+  const [picture] = pictures;
   const words = kind.words(content);
   const sceneRows = useSceneRows((names) => ["Not written", names]);
   return (
@@ -67,7 +68,7 @@ export function FirstTilesetDelivery() {
           rows={[
             {
               name: ledgerPath(picture),
-              cells: ["Nothing", words.picture],
+              cells: ["Nothing", words.picture(picture)],
               kind: "new",
             },
             {
@@ -176,13 +177,14 @@ function redeliveryNames(files: readonly { name: string }[], name: string) {
 export function TilesetRedelivery({ before }: { before: Delivery }) {
   const { view, name, deliver, nextFiles } = useDelivery();
   const { disk } = useTileset().view;
-  const { content, picture, resource, target } = view;
+  const { content, pictures, resource, target } = view;
+  const [picture] = pictures;
   const revision = useRevisionLabel();
   const compareTab = useCompareTab();
   const tileset = tilesetOf(content);
   const was = tilesetOf(before.content);
   const last = deliveryName(before);
-  const next = revisionName(content);
+  const next = revisionName(tilesetOf(content));
   const { tiles } = tileset;
   const added = addedTiles(was, tileset).length;
   const files = changedFiles(view);
@@ -318,28 +320,29 @@ export function TilesetEditedOutside({
   disk: Extract<Disk, { kind: "edited" }>;
 }) {
   const { view, name, deliver, kind } = useDelivery();
-  const { content, picture, resource, target } = view;
+  const { content, pictures, resource, target } = view;
+  const [picture] = pictures;
   const compareTab = useCompareTab();
   const last = deliveryName(before);
   const words = kind.words(before.content);
   const { changed, missing, file, heading, summary, note } = editedWords(
-    disk,
+    disk.files,
     view
   );
   const sceneRows = useSceneRows((names) => ["Never written by us", names]);
   const rows = [
-    checkedRow(resource, disk.resource, {
+    checkedRow(resource, disk.files, {
       last,
       wrote: `${last} · ${words.resource}`,
     }),
-    checkedRow(picture, disk.picture, {
+    checkedRow(picture, disk.files, {
       last,
-      wrote: `${last} · ${words.picture}`,
+      wrote: `${last} · ${words.picture(picture)}`,
     }),
   ];
   const files = changedFiles(view);
   const written = files.length === 1 ? files[0].name : "Both files";
-  const losesAdditions = disk.resource === "edited";
+  const losesAdditions = disk.files.get(resource.name) === "edited";
   return (
     <DeliveryFrame
       title="Deliver to Godot"
@@ -359,7 +362,7 @@ export function TilesetEditedOutside({
             title="What this delivery writes"
             rows={[
               [
-                `${written} from ${revisionName(content)}`,
+                `${written} from ${revisionName(tilesetOf(content))}`,
                 missing
                   ? `${files.length === 1 ? "It comes" : "They come"} back under the same ${files.length === 1 ? "name" : "names"}.`
                   : "We keep a copy of an edited file in the GameArtCraft project first.",

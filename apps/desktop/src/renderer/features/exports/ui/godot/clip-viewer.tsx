@@ -22,6 +22,7 @@ import { PlayingCell } from "../../../animations/ui/sprite-sheet/sheet-stage";
 import type { StageZoom } from "../../../editor/store/editor-store";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import { useSheetPicture } from "./clip-env";
+import type { ShownClip } from "./clip-env";
 import { ViewerTabs } from "./delivery-viewer";
 import { FrameStrip } from "./frame-strip";
 import type { Strip } from "./frame-strip";
@@ -40,9 +41,25 @@ export interface StripsTab {
   strips: readonly Strip[];
   /** Largest edge of a fitted cell, in CSS px. */
   largest?: number;
+  /** Changes what the strips show, below them. */
+  choice?: ReactNode;
   /** What the strips mean, below them. */
   children?: (cellWidth: number) => ReactNode;
 }
+
+/** A view that isn't made of strips. */
+export interface PanelTab {
+  name: string;
+  /** CSS px for one picture pixel at which its pictures fit. */
+  fit: number;
+  panel: (view: {
+    css: number;
+    ground: string;
+    /** Changes to another tab. */
+    open: (name: string) => void;
+  }) => ReactNode;
+}
+export type ViewerTab = StripsTab | PanelTab;
 
 /** CSS px for one picture pixel at which every strip fits. One scale for
  * all of them, so a changed cell size shows. */
@@ -86,10 +103,13 @@ export function ClipViewer({
   clip,
   playable = true,
   playsHint,
+  choice,
 }: {
-  tabs: readonly StripsTab[];
+  tabs: readonly ViewerTab[];
   /** What Playback plays. */
-  clip: GodotClipContent;
+  clip: ShownClip;
+  /** Changes what Playback plays. */
+  choice?: ReactNode;
   playable?: boolean;
   playsHint?: string;
 }) {
@@ -115,7 +135,7 @@ export function ClipViewer({
   const clock = useCreateStore<ClipClock>(initialClock);
   const { zoom, stage, ground } = useSelector(store);
   const dpr = usePixelRatio();
-  const picture = useSheetPicture(clip.revision.revisionId);
+  const picture = useSheetPicture(clip);
   const content = useMemo(() => {
     if (picture.data === undefined) {
       return null;
@@ -131,15 +151,17 @@ export function ClipViewer({
   }, [picture.data, clip]);
   const playing = tab === playback;
   const shown = tabs.find(({ name }) => name === tab);
-  const empty = !playing && (shown?.strips.length ?? 0) === 0;
-  const stripsScale = (strips: StripsTab) =>
+  const empty =
+    !playing &&
+    (shown === undefined || ("strips" in shown && shown.strips.length === 0));
+  const tabScale = (view: ViewerTab) =>
     zoom === "fit"
-      ? fitStrips(strips) * dpr
+      ? ("strips" in view ? fitStrips(view) : view.fit) * dpr
       : stageScale({ zoom, stage }, clip.cell, dpr);
   const scale =
     shown === undefined
       ? stageScale({ zoom, stage }, clip.cell, dpr, { width: 0, height: 0 })
-      : stripsScale(shown);
+      : tabScale(shown);
   const setZoom = (next: StageZoom) => {
     store.setState((state) => ({ ...state, zoom: next }));
   };
@@ -149,15 +171,16 @@ export function ClipViewer({
     onZoom: setZoom,
     timeline: playing ? content?.timeline : undefined,
   });
+  const open = (name: string) => {
+    picked.setState(() => name);
+    clock.setState((state) => ({ ...state, playing: false }));
+  };
   return (
     <ViewerTabs
       ref={attach}
       label="Clip"
       {...{ names, tab }}
-      onTab={(name) => {
-        picked.setState(() => name);
-        clock.setState((state) => ({ ...state, playing: false }));
-      }}
+      onTab={open}
       hint={playing ? playsHint : undefined}
       controls={
         !empty && (
@@ -168,29 +191,41 @@ export function ClipViewer({
         )
       }
     >
-      {tabs.map((panel) => (
-        <TabsContent
-          key={panel.name}
-          value={panel.name}
-          className="godot-strips"
-          data-layout={panel.layout}
-        >
-          {panel.strips.map((strip) => (
-            <FrameStrip
-              key={strip.label}
-              {...{ strip, ground }}
-              scale={stripsScale(panel)}
-            />
-          ))}
-          {panel.children?.(
-            panel.strips.length === 0
-              ? 0
-              : (stripsScale(panel) / dpr) * panel.strips[0].clip.cell.width
-          )}
-        </TabsContent>
-      ))}
+      {tabs.map((view) =>
+        "strips" in view ? (
+          <TabsContent
+            key={view.name}
+            value={view.name}
+            className="godot-strips"
+            data-layout={view.layout}
+          >
+            {view.strips.map((strip) => (
+              <FrameStrip
+                key={strip.label}
+                {...{ strip, ground }}
+                scale={tabScale(view)}
+              />
+            ))}
+            {view.children?.(
+              view.strips.length === 0
+                ? 0
+                : (tabScale(view) / dpr) * view.strips[0].clip.cell.width
+            )}
+            {view.choice}
+          </TabsContent>
+        ) : (
+          <TabsContent
+            key={view.name}
+            value={view.name}
+            className="godot-panel"
+          >
+            {view.panel({ css: tabScale(view) / dpr, ground, open })}
+          </TabsContent>
+        )
+      )}
       {playable && (
         <TabsContent value={playback} className="sheet-stage godot-playback">
+          {choice}
           {content === null ? (
             <p role={picture.isError ? "alert" : "status"}>
               {picture.isError

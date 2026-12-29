@@ -61,11 +61,20 @@ async function openAnimations(s: Session) {
   );
 }
 
-/** TEMP: the Animations place has no entry for the match yet. */
-async function openMatch(s: Session, clip: string) {
-  await activate(button(s.page, `Match colours of ${clip}`));
+/** Picks the clip on the Animations page, then its colour match. */
+async function openMatch({ page }: Session, facing: string, action: string) {
+  await activate(
+    page
+      .getByRole("list", { name: "Views and actions" })
+      .getByRole("button", { name: new RegExp(`^${action}`, "u") })
+  );
+  await page
+    .getByRole("group", { name: "Directions", exact: true })
+    .getByRole("button", { name: new RegExp(`^${facing}, `, "u") })
+    .click();
+  await activate(button(page, "Match colours"));
   await expect(
-    s.page.getByRole("region", { name: "Match colours" })
+    page.getByRole("region", { name: "Match colours" })
   ).toBeVisible();
 }
 
@@ -135,7 +144,7 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     await s.capture("animations");
     const before = files(project);
 
-    await openMatch(s, "North-west Walk");
+    await openMatch(s, "North-west", "Walk");
     await expect(
       page.getByRole("heading", { name: "Match the teal colour" })
     ).toBeFocused();
@@ -164,7 +173,7 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     await s.capture("playing");
 
     await page.keyboard.press("Escape");
-    await openMatch(s, "North-west Run");
+    await openMatch(s, "North-west", "Run");
     await expect(
       page.getByRole("checkbox", { name: "Match the purple colours" })
     ).toBeChecked();
@@ -187,11 +196,11 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     await s.capture("nothing-picked");
     await page.keyboard.press("Escape");
 
-    await openMatch(s, "East Walk");
+    await openMatch(s, "East", "Walk");
     await expect(page.getByText(/^Nothing to change/u)).toBeVisible();
     await s.capture("nothing-differs");
     await page.keyboard.press("Escape");
-    await openMatch(s, "North-west Idle");
+    await openMatch(s, "North-west", "Idle");
     await expect(
       page.getByRole("heading", { name: "No other approved idle yet" })
     ).toBeVisible();
@@ -199,7 +208,7 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     await page.keyboard.press("Escape");
     expect(files(project)).toStrictEqual(before);
 
-    await openMatch(s, "North-west Walk");
+    await openMatch(s, "North-west", "Walk");
     const matches = resolve(project, "clip-matches");
     mkdirSync(matches);
     const allow = denyFolder(matches, { mode: 0o500, denied: "(WD,AD)" });
@@ -215,6 +224,13 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     allow();
     await activate(save(page));
     await expect(side(page)).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: "Knight walk, north-west only" })
+    ).toBeVisible();
+    await expect(button(page, "Open the newer clip")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Approve north-west walk" })
+    ).toBeVisible();
     await s.capture("in-review");
 
     const after = files(project);

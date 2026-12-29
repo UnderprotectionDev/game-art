@@ -10,13 +10,23 @@ import { CopyButton, LinkedWords } from "./delivery-evidence";
 import {
   DeliveryFrame,
   DeliveryHistory,
+  fileRows,
+  moreRows,
   FromFact,
+  otherRows,
+  otherState,
   PairWell,
   ShowFilesButton,
+  useContentName,
   useRevisionLabel,
   useSceneRows,
 } from "./delivery-frame";
-import type { CheckResults, Delivery, DeliveryKind } from "./delivery-kind";
+import type {
+  CheckResults,
+  Delivery,
+  DeliveryFile,
+  DeliveryKind,
+} from "./delivery-kind";
 import {
   DeliveryLedger,
   EvidenceTile,
@@ -32,6 +42,7 @@ import {
   dateText,
   dayText,
   deliveryName,
+  everyFile,
   folderPath,
   ledgerPath,
   stampText,
@@ -47,7 +58,7 @@ function FinishedAnywayNote() {
 }
 
 const writtenRow = (
-  file: Delivery["picture"],
+  file: DeliveryFile,
   written: string,
   readBack: string
 ): LedgerRow =>
@@ -71,12 +82,13 @@ export function Receipt({
   delivery: Delivery;
   onCheck: () => void;
 }) {
-  const { view, place, name: source, kind } = useDelivery();
-  const { ReceiptViewer, CheckTile } = kind;
+  const { view, place, kind } = useDelivery();
+  const { ReceiptViewer, CheckTile, ReceiptNote } = kind;
   const { onBack } = place;
   const revision = useRevisionLabel();
-  const { content, picture, resource, updatedAt, resFolder, deliveryId } =
-    delivery;
+  const nameOf = useContentName();
+  const { content, pictures, resource, others } = delivery;
+  const { updatedAt, resFolder, deliveryId } = delivery;
   const words = kind.words(content);
   const before = replacedBy(view, delivery);
   const name = deliveryName(delivery);
@@ -87,8 +99,9 @@ export function Receipt({
   const changed = changedFiles(delivery).length;
   return (
     <DeliveryFrame
+      of={delivery}
       title="Delivered to Godot"
-      summary={`${changed === 0 ? "Both files were already right" : `${count(changed, "file")} written and read back`} · ${stampText(updatedAt)}`}
+      summary={`${changed === 0 ? `${everyFile(pictures.length + 1)} were already right` : `${count(changed, "file")} written and read back`} · ${stampText(updatedAt)}`}
       last={`Delivery ${name}`}
       viewer={<ReceiptViewer {...{ delivery, before }} />}
       evidence={<CheckTile delivery={delivery} />}
@@ -98,10 +111,24 @@ export function Receipt({
           description={`Read back from disk ${atText(updatedAt)}`}
           count={changeText(delivery)}
           columns={["File", "Written", "Read back from disk", "Result"]}
+          more={moreRows}
           nameWidth={270}
           rows={[
-            writtenRow(picture, words.picture, words.pictureRead),
-            writtenRow(resource, words.resource, words.resourceRead),
+            ...fileRows(
+              delivery,
+              pictures.map((picture) =>
+                writtenRow(
+                  picture,
+                  words.picture(picture),
+                  words.pictureRead(picture)
+                )
+              ),
+              writtenRow(resource, words.resource, words.resourceRead)
+            ),
+            ...otherRows(others, [
+              "Not written",
+              otherState(others, before && deliveryName(before)),
+            ]),
             ...sceneRows,
           ]}
         />
@@ -118,6 +145,7 @@ export function Receipt({
             ]}
           />
           <FinishedAnywayNote />
+          {ReceiptNote && <ReceiptNote delivery={delivery} />}
         </>
       }
       list={
@@ -125,7 +153,7 @@ export function Receipt({
           {before && changed > 0 && (
             <p className="godot-history-note">
               {deliveryName(before)} stays as a record. Its{" "}
-              {kind.words(before.content).replaced} is no longer on disk.
+              {words.replaced(before.content)} no longer on disk.
             </p>
           )}
         </DeliveryHistory>
@@ -138,7 +166,7 @@ export function Receipt({
           </Button>
           <CopyButton text={resource.resPath} label="Copy res:// path" />
           <Button variant="secondary" onClick={onBack}>
-            Back to {source}
+            Back to {nameOf(content)}
           </Button>
         </>
       }
@@ -185,6 +213,7 @@ export function Checked({
   const problems = problemNames(checks, results);
   return (
     <DeliveryFrame
+      of={delivery}
       title="Checked in Godot"
       summary={`You recorded this check on ${dayText(recordedAt)} · files have not changed since`}
       viewer={<ContentViewer content={content} />}
@@ -226,7 +255,11 @@ export function Checked({
       heading={`${name} delivered`}
       state={
         <>
-          <PairWell status="Written and verified on disk" tone="success" />
+          <PairWell
+            delivery={delivery}
+            status="Written and verified on disk"
+            tone="success"
+          />
           <FromFact content={content} />
         </>
       }
@@ -274,6 +307,7 @@ export function CheckForm({
   );
   return (
     <DeliveryFrame
+      of={delivery}
       title="Record my check"
       summary={`Say what you saw in Godot · for ${name} only`}
       viewer={<ContentViewer content={content} />}
@@ -325,7 +359,11 @@ export function CheckForm({
       heading={`${name} delivered`}
       state={
         <>
-          <PairWell status="Written and verified on disk" tone="success" />
+          <PairWell
+            delivery={delivery}
+            status="Written and verified on disk"
+            tone="success"
+          />
           <FromFact content={content} />
         </>
       }

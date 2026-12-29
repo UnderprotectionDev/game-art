@@ -13,14 +13,14 @@ import { ownSpeed, previewTimeline, retimed } from "../../store/preview-speed";
 import type { PreviewSpeed } from "../../store/preview-speed";
 import { PlayerBar } from "./player-bar";
 
-function openingClock(): ClipClock {
+export function openingClock(): ClipClock {
   const still =
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   return { playing: !still, ms: 0 };
 }
 
 /** A focused control keeps its own Space. */
-const ownsSpace = (event: KeyboardEvent) =>
+export const ownsSpace = (event: KeyboardEvent) =>
   keepsSpace(event) ||
   (event.target instanceof Element &&
     event.target.closest('[role="switch"], [role="checkbox"]') !== null);

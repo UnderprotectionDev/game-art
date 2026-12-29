@@ -1,26 +1,52 @@
 import type {
+  Facing,
   GodotClipCheckResult,
   GodotClipContent,
   GodotClipDelivery,
   GodotClipDeliveryFile,
+  GodotClipFileOnDisk,
+  GodotClipOpenFile,
+  GodotClipSetDelivery,
   GodotClipView,
   GodotTilesetContent,
   GodotTilesetDelivery,
 } from "@gameartcraft/contracts";
 import type { ComponentType } from "react";
 
-import type { Fact, LedgerRow } from "./delivery-parts";
+import type { Fact, LedgerRow, ResultKind } from "./delivery-parts";
 
-/** Every Godot delivery is a picture and the resource that reads it: a
- * SpriteFrames for a clip, a TileSet for a tileset. The screens in this folder
+/** Every Godot delivery is its pictures and the resource that reads them: a
+ * SpriteFrames for clips, a TileSet for a tileset. The screens in this folder
  * work on this one shape. A `DeliveryKind` adds what only its files have. */
-export type Content = GodotClipContent | GodotTilesetContent;
+export type Content =
+  // A direction names its own Asset.
+  | (GodotClipContent & { assetId?: string })
+  | GodotTilesetContent
+  | ClipSetContent;
 
-type FileOnDisk = Extract<GodotClipView["disk"], { kind: "edited" }>["picture"];
-type OpenFileOnDisk = Extract<
-  GodotClipView["disk"],
-  { kind: "open" }
->["picture"];
+/** One action of a character, and the directions that a delivery renews. */
+export interface ClipSetContent extends Pick<
+  GodotClipSetDelivery,
+  "action" | "facings" | "cell" | "pivot" | "directions"
+> {
+  character: string;
+}
+
+/** `facing` is the direction that a picture of a clip set shows. */
+export type NextFile = GodotClipView["picture"] & { facing?: Facing | null };
+export type DeliveryFile = GodotClipDeliveryFile & Pick<NextFile, "facing">;
+
+/** Pictures that belong to the resource and that a delivery never opens. */
+export interface OtherPictures {
+  /** "7 other walk PNGs" */
+  name: string;
+  count: number;
+  /** Whether all of them are still as they were last delivered. Unknown while
+   * this screen writes. */
+  unchanged?: boolean;
+}
+
+export type FileOnDisk = GodotClipFileOnDisk;
 export type CheckResults = Readonly<Record<string, GodotClipCheckResult>>;
 
 export interface Delivery extends Pick<
@@ -28,8 +54,9 @@ export interface Delivery extends Pick<
   "deliveryId" | "status" | "updatedAt" | "replaces" | "resFolder"
 > {
   content: Content;
-  picture: GodotClipDeliveryFile;
-  resource: GodotClipDeliveryFile;
+  pictures: readonly [DeliveryFile, ...DeliveryFile[]];
+  resource: DeliveryFile;
+  others?: OtherPictures;
   failure: GodotClipDelivery["failure"] | GodotTilesetDelivery["failure"];
   check: {
     recordedAt: string;
@@ -46,21 +73,20 @@ export type Disk =
   | {
       kind: "edited";
       deliveryId: string;
-      picture: FileOnDisk;
-      resource: FileOnDisk;
+      /** By file name. */
+      files: ReadonlyMap<string, FileOnDisk>;
     }
   | {
       kind: "open";
       deliveryId: string;
-      picture: OpenFileOnDisk;
-      resource: OpenFileOnDisk;
+      /** By file name. */
+      files: ReadonlyMap<string, GodotClipOpenFile>;
     };
 
-export interface DeliveryView extends Pick<
-  GodotClipView,
-  "target" | "picture" | "scenes"
-> {
-  resource: GodotClipView["animation"];
+export interface DeliveryView extends Pick<GodotClipView, "target" | "scenes"> {
+  pictures: readonly NextFile[];
+  resource: NextFile;
+  others?: OtherPictures;
   /** What a delivery of the asked Revision writes. */
   content: Content;
   disk: Disk;
@@ -69,9 +95,10 @@ export interface DeliveryView extends Pick<
 
 /** One content in the words of its ledger rows. */
 export interface ContentWords {
-  picture: string;
+  /** One picture. */
+  picture: (file: NextFile) => string;
   /** The picture, after it was read back. */
-  pictureRead: string;
+  pictureRead: (file: NextFile) => string;
   resource: string;
   /** The resource, before there is one. */
   resourceNew: string;
@@ -79,12 +106,17 @@ export interface ContentWords {
   /** Names a delivery of it in the list of deliveries, instead of its
    * Revision. */
   history?: string;
-  /** What a delivery over it takes off the disk. */
-  replaced: string;
+  /** What a delivery of it takes off the disk, such as "walk is". */
+  replaced: (before: Content) => string;
   /** Ends "It reads changed files when you switch to its window, and …". */
   mismatch: string;
   /** What each point of the check should look like. */
   checks: readonly { point: string; name: string; expected: string }[];
+}
+
+interface PictureState extends Pick<NextFile, "facing"> {
+  kind: ResultKind;
+  label?: string;
 }
 
 /** What a stopped or unfinished delivery left on the disk. */
@@ -93,6 +125,8 @@ export interface LeftOnDisk {
   before?: Delivery;
   /** The delivery whose picture is on the disk. */
   shown?: { delivery: Delivery; label: string };
+  /** Where each picture of a set stands. */
+  states: readonly PictureState[];
   /** What the files are together. Null while the picture is new and the
    * resource is not: then the kind says what Godot would make of them. */
   text: string | null;
@@ -107,7 +141,8 @@ export interface DeliveryKind {
   /** What the user links the resource to. */
   scene: string;
   errors: Readonly<Record<string, { message: string }>>;
-  words: (content: Content) => ContentWords;
+  /** `asked` limits a set to the directions that it renews. */
+  words: (content: Content, asked?: Content) => ContentWords;
   /** The row for scenes that name the resource. */
   sceneName: (many: number) => string;
   /** The row for what we never read. */
@@ -121,4 +156,6 @@ export interface DeliveryKind {
   CheckTile: ComponentType<{ delivery: Delivery }>;
   /** Goes before the check the user recorded. */
   CheckedTile: ComponentType<{ content: Content }>;
+  /** What the receipt says beside its facts. */
+  ReceiptNote?: ComponentType<{ delivery: Delivery }>;
 }

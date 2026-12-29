@@ -43,6 +43,7 @@ import {
   RailNote,
 } from "./delivery-parts";
 import {
+  byName,
   changedFiles,
   changeText,
   deliveryName,
@@ -57,7 +58,8 @@ type Timing = NonNullable<Edited["timing"]>;
 
 export function FirstDelivery() {
   const { view, name, deliver, kind } = useDelivery();
-  const { content, picture, resource, scenes } = view;
+  const { content, pictures, resource, scenes } = view;
+  const [picture] = pictures;
   const clip = clipOf(content);
   const words = kind.words(content);
   const sceneRows = useSceneRows((names) => ["Not written", names]);
@@ -81,7 +83,7 @@ export function FirstDelivery() {
           rows={[
             {
               name: ledgerPath(picture),
-              cells: ["Nothing", `${words.picture}${left}`],
+              cells: ["Nothing", `${words.picture(picture)}${left}`],
               kind: "new",
             },
             {
@@ -182,7 +184,8 @@ export function Redelivery({
   timing: Timing | null;
 }) {
   const { view, deliver, nextFiles: files, kind } = useDelivery();
-  const { content, picture, resource } = view;
+  const { content, pictures, resource } = view;
+  const [picture] = pictures;
   const clip = clipOf(content);
   const was = clipOf(before.content);
   const last = deliveryName(before);
@@ -377,25 +380,27 @@ export function EditedOutside({
   disk: Edited;
 }) {
   const { view, deliver } = useDelivery();
-  const { content, picture, resource, target } = view;
+  const { content, pictures, resource, target } = view;
+  const [picture] = pictures;
   const clip = clipOf(content);
   const { timing } = disk;
+  const files = byName([picture, disk.picture], [resource, disk.animation]);
   const kept = timing !== null && disk.animation === "same";
   const last = deliveryName(before);
   const was = clipOf(before.content);
   const { animation: name, frames } = was;
   const { changed, missing, file, heading, summary, note } = editedWords(
-    { picture: disk.picture, resource: disk.animation },
+    files,
     view
   );
   const sceneRows = useSceneRows((names) => ["Never written by us", names]);
   const rows = [
-    checkedRow(resource, disk.animation, {
+    checkedRow(resource, files, {
       last,
       wrote: `${last} · ${name} ${lengthMs(frames)} ms`,
       now: timing ? `${name} ${lengthMs(timing.onDisk)} ms` : undefined,
     }),
-    checkedRow(picture, disk.picture, {
+    checkedRow(picture, files, {
       last,
       wrote: `${last} · ${cellCount(was)}`,
     }),

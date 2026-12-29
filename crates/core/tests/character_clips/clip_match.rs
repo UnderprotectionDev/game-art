@@ -297,6 +297,24 @@ fn an_approved_match_is_the_next_revision_of_the_same_asset() {
 }
 
 #[test]
+fn an_approved_match_gives_its_step_to_another_direction() {
+    let (set, teal) = Set::with_teal_north_west();
+    set.approve(teal);
+    // The second match is made from the first.
+    set.approve(set.save_match());
+    let first = set.at(Facing::Nw).approved.unwrap();
+    let mut input = set.walk(Facing::N);
+    let project_id = set.studio.project_id;
+    let list = styles::list_palettes(&set.studio.projects, ListPalettesInput { project_id });
+    input.palette_id = Some(list.unwrap().palettes[0].id);
+    set.draw_sheet(with_step(input, &first, 3), cloaked([BLUE, DARK_BLUE]));
+
+    let sent = set.seen.lock().unwrap().clone();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(colors(&sent[1]), [DARK_BLUE, BLUE, RED]);
+}
+
+#[test]
 fn a_rejected_match_gives_the_direction_back_to_its_source() {
     let (set, teal) = Set::with_teal_north_west();
     let saved = set.save_match();

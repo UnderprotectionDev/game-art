@@ -32,7 +32,7 @@ func run() -> void:
 		errors.append("The animations are %s." % [names])
 	var foot: Vector2 = frames.get_meta("gameartcraft_pivot")
 	report["pivot"] = [foot.x, foot.y]
-	draw_frames(frames, args[1])
+	await draw_frames(hero, args[1])
 	await play_all(frames, expected.animations)
 
 	# Godot writes the delivered file itself and gives it an identity, as a
@@ -94,8 +94,11 @@ func stage_image(texture: AtlasTexture) -> Image:
 	return stage
 
 
-## One row for each animation, in the order of the directions.
-func draw_frames(frames: SpriteFrames, path: String) -> void:
+## One row for each animation, in the order of the directions. The scene's own
+## sprite is drawn in a viewport. A headless Godot draws nothing, so there a
+## frame is put together from its cell.
+func draw_frames(hero: AnimatedSprite2D, path: String) -> void:
+	var frames := hero.sprite_frames
 	var order := ["_n", "_ne", "_e", "_se", "_s", "_sw", "_w", "_nw"]
 	var names := Array(frames.get_animation_names()).map(func(name: StringName) -> String: return str(name))
 	names.sort_custom(func(a: String, b: String) -> bool:
@@ -103,12 +106,39 @@ func draw_frames(frames: SpriteFrames, path: String) -> void:
 	var columns := 0
 	for name in names:
 		columns = maxi(columns, frames.get_frame_count(name))
+	var viewport := SubViewport.new()
+	viewport.size = STAGE
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	root.add_child(viewport)
+	hero.reparent(viewport)
+	hero.position = STAGE / 2
+	var draws := DisplayServer.get_name() != "headless"
+	var drawn := {}
 	var picture := Image.create_empty(columns * STAGE.x, names.size() * STAGE.y, false, Image.FORMAT_RGBA8)
 	picture.fill(Color(0.85, 0.88, 0.92))
 	for row in names.size():
+		var hashes := []
+		hero.animation = names[row]
 		for index in frames.get_frame_count(names[row]):
 			var stage := stage_image(frames.get_frame_texture(names[row], index))
+			if draws:
+				hero.frame = index
+				await RenderingServer.frame_post_draw
+				var seen := viewport.get_texture().get_image()
+				seen.convert(Image.FORMAT_RGBA8)
+				# The import gives transparent pixels the colour of their neighbours.
+				seen.premultiply_alpha()
+				stage.premultiply_alpha()
+				if seen.get_data() != stage.get_data():
+					errors.append("%s frame %d is drawn differently." % [names[row], index])
+				stage = seen
+				hashes.append(hash_of(seen))
 			picture.blend_rect(stage, Rect2i(Vector2i.ZERO, STAGE), Vector2i(index, row) * STAGE)
+		drawn[names[row]] = hashes
+	if draws:
+		report["drawn"] = drawn
 	if picture.save_png(path) != OK:
 		errors.append("Could not save the drawn frames.")
 

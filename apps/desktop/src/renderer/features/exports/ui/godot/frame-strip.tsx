@@ -1,12 +1,13 @@
-import type { GodotClipContent, GodotClipFrame } from "@gameartcraft/contracts";
+import type { GodotClipFrame } from "@gameartcraft/contracts";
 
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import { useSheetPicture } from "./clip-env";
+import type { ShownClip } from "./clip-env";
 
 export interface Strip {
   label: string;
   note: string;
-  clip: GodotClipContent;
+  clip: ShownClip;
   /** Durations other than the clip's own, such as the ones on disk. */
   frames?: readonly GodotClipFrame[];
   tone?: "info" | "muted" | "warning";
@@ -32,7 +33,7 @@ export function FrameStrip({
 }) {
   const { label, note, clip, tone = "info", times = true, dim } = strip;
   const frames = strip.frames ?? clip.frames;
-  const sheet = useSheetPicture(clip.revision.revisionId);
+  const sheet = useSheetPicture(clip);
   const css = scale / usePixelRatio();
   const width = clip.cell.width * css;
   const mark = (id: number) => {

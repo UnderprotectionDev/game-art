@@ -1,6 +1,6 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { cn } from "@gameartcraft/ui/lib/utils";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
 import "./delivery-parts.css";
@@ -195,6 +195,78 @@ export interface LedgerRow {
   quiet?: boolean;
 }
 
+const isPath = (name: string) => /[._/]/u.test(name.replace(/^…/u, ""));
+
+/** As many rows as fit in the ledger. */
+const roomForRows = 5;
+const rowHeight = 44;
+const headHeight = 35;
+
+/** Scrolls the ledger alone, never the page around it. */
+function keepInView(row: HTMLTableRowElement | null) {
+  const rows = row?.closest(".godot-ledger-rows");
+  if (row && rows) {
+    rows.scrollTop = row.offsetTop - headHeight - rowHeight;
+  }
+}
+
+function LedgerRowCells({
+  row: { name, cells, kind, label, choice, quiet = false },
+  columns,
+  decorative,
+  follow = false,
+}: {
+  row: LedgerRow;
+  columns: readonly string[];
+  /** Stands for rows that a screen reader finds in the table. */
+  decorative?: boolean;
+  /** Keeps this row in view. */
+  follow?: boolean;
+}) {
+  return (
+    <tr
+      data-kind={kind}
+      data-quiet={quiet || undefined}
+      aria-hidden={decorative}
+      ref={follow ? keepInView : undefined}
+    >
+      <th scope="row" title={name} data-path={isPath(name) || undefined}>
+        <bdi>{name}</bdi>
+      </th>
+      {cells.map((cell, index) => (
+        <td key={columns[index + 1]} title={cell}>
+          {cell}
+        </td>
+      ))}
+      <td>{choice ?? <ResultBadge kind={kind} label={label} />}</td>
+    </tr>
+  );
+}
+
+/** More files than fit. The ones that don't are summed up until the user
+ * scrolls, and what isn't a file of the delivery stays at the foot. */
+function split(
+  rows: readonly LedgerRow[],
+  scrolls: boolean,
+  more: ((hidden: readonly LedgerRow[]) => LedgerRow) | undefined
+): {
+  files: readonly LedgerRow[];
+  foot: readonly LedgerRow[];
+  more?: LedgerRow;
+} {
+  if (!scrolls) {
+    return { files: rows, foot: [] };
+  }
+  const last =
+    rows.findLastIndex(({ quiet, name }) => quiet !== true || isPath(name)) + 1;
+  // At least three files show, so only what is left of the room stays.
+  const stays = Math.max(1, roomForRows - Math.min(last, 3) - 1);
+  const foot = rows.slice(last, last + stays);
+  const files = [...rows.slice(0, last), ...rows.slice(last + stays)];
+  const hidden = files.slice(roomForRows - foot.length - 1);
+  return { files, foot, more: hidden.length > 0 ? more?.(hidden) : undefined };
+}
+
 export function DeliveryLedger({
   title,
   description,
@@ -205,6 +277,8 @@ export function DeliveryLedger({
   secondWidth,
   resultWidth = 160,
   rows,
+  more,
+  follow,
 }: {
   title: string;
   description: string;
@@ -217,7 +291,14 @@ export function DeliveryLedger({
   secondWidth?: number;
   resultWidth?: number;
   rows: readonly LedgerRow[];
+  /** Sums up the files that don't fit. */
+  more?: (hidden: readonly LedgerRow[]) => LedgerRow;
+  /** The name of the row to keep in view. */
+  follow?: string;
 }) {
+  const [atTop, setAtTop] = useState(true);
+  const scrolls = rows.length > roomForRows;
+  const parts = split(rows, scrolls, more);
   return (
     <section
       className="godot-ledger"
@@ -229,50 +310,63 @@ export function DeliveryLedger({
         <p>{description}</p>
         <span>{count}</span>
       </header>
-      <table>
-        <colgroup>
-          <col style={{ width: 16 + nameWidth + 12 }} />
-          {columns.slice(1, -1).map((column, index) => (
-            <col
-              key={column}
-              style={
-                index === 0 && secondWidth !== undefined
-                  ? { width: secondWidth + 12 }
-                  : undefined
-              }
-            />
-          ))}
-          <col style={{ width: resultWidth + 16 }} />
-        </colgroup>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col">
-                {column}
-              </th>
+      <div
+        className="godot-ledger-rows"
+        {...(scrolls && {
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Arrow keys scroll the rows.
+          tabIndex: 0,
+          role: "group",
+          "aria-label": `${title}, all rows`,
+          onScroll: ({ currentTarget }) => {
+            setAtTop(currentTarget.scrollTop === 0);
+          },
+        })}
+      >
+        <table>
+          <colgroup>
+            <col style={{ width: 16 + nameWidth + 12 }} />
+            {columns.slice(1, -1).map((column, index) => (
+              <col
+                key={column}
+                style={
+                  index === 0 && secondWidth !== undefined
+                    ? { width: secondWidth + 12 }
+                    : undefined
+                }
+              />
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ name, cells, kind, label, choice, quiet = false }) => (
-            <tr key={name} data-kind={kind} data-quiet={quiet || undefined}>
-              <th
-                scope="row"
-                title={name}
-                data-path={/[._/]/u.test(name) || undefined}
-              >
-                {name}
-              </th>
-              {cells.map((cell, index) => (
-                <td key={columns[index + 1]} title={cell}>
-                  {cell}
-                </td>
+            <col style={{ width: resultWidth + 16 }} />
+          </colgroup>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} scope="col">
+                  {column}
+                </th>
               ))}
-              <td>{choice ?? <ResultBadge kind={kind} label={label} />}</td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {parts.files.map((row) => (
+              <LedgerRowCells
+                key={row.name}
+                {...{ row, columns }}
+                follow={row.name === follow}
+              />
+            ))}
+          </tbody>
+          {scrolls && (
+            <tfoot>
+              {parts.more && atTop && (
+                <LedgerRowCells decorative row={parts.more} columns={columns} />
+              )}
+              {parts.foot.map((row) => (
+                <LedgerRowCells key={row.name} {...{ row, columns }} />
+              ))}
+            </tfoot>
+          )}
+        </table>
+      </div>
     </section>
   );
 }
@@ -409,7 +503,15 @@ export function FactRows({ rows }: { rows: readonly Fact[] }) {
       {rows.map(({ label, value, tone }) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd data-tone={tone}>{value}</dd>
+          <dd data-tone={tone}>
+            {value.split(/(?<=\/)/u).map((part, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- The parts of one path never move.
+              <Fragment key={index}>
+                {part}
+                <wbr />
+              </Fragment>
+            ))}
+          </dd>
         </div>
       ))}
     </dl>

@@ -21,6 +21,7 @@ import {
   characterAssetId,
   directionSheet,
   fakeGodotSet,
+  heldWalks,
   jumps,
   straightWalks,
   walkOf,
@@ -195,6 +196,14 @@ describe("Godot direction set delivery", () => {
       expect(new Set(godot.calls)).toStrictEqual(new Set(["godotClipSet"]));
     });
 
+    it("shows a walk that holds each drawing by its directions", async () => {
+      mount(fakeGodotSet({ clips: heldWalks }));
+      await title("Deliver to Godot");
+      expect(
+        screen.getAllByRole("tab").map((tab) => tab.textContent)
+      ).toStrictEqual(["Directions", "Playback"]);
+    });
+
     it("copies the line that plays a direction", async () => {
       const user = userEvent.setup();
       mount(fakeGodotSet());
@@ -328,6 +337,11 @@ describe("Godot direction set delivery", () => {
       expect(summary()).toBe(
         "Only walk_nw changes · 7 other walks stay as they are · nothing written yet"
       );
+      expect(
+        within(
+          screen.getByRole("complementary", { name: "Delivery" })
+        ).getByText("res://art/warden/")
+      ).toBeTruthy();
       expect(ledger()).toStrictEqual([
         `art/warden/walk_nw.png | ${e1} · 7 cells | R2 · 8 cells | Changes`,
         `art/warden/warden_walk.tres | ${e1} · walk_nw 7 frames | R2 · walk_nw 8 frames | Changes`,

@@ -17,7 +17,6 @@ import {
   firstShown,
   liftOf,
   newerRevision,
-  posesOf,
   renewed,
 } from "./clip-set-words";
 import { ClipViewer } from "./clip-viewer";
@@ -41,10 +40,18 @@ export function fitCard({ cell }: Pick<ClipSetContent, "cell">) {
   return fit < 1 ? fit : Math.floor(fit);
 }
 
-/** Whether a clip leaves the ground or plays a drawing again, so its cells
- * alone don't tell what happens. */
-export const hasPath = (clip: GodotDirectionClip) =>
-  liftOf(clip) > 0 || posesOf(clip) !== clip.frames.length;
+/** Whether a clip leaves the ground or comes back to a drawing, so its cells
+ * alone don't tell what happens. A walk only holds each drawing. */
+export function hasPath(clip: GodotDirectionClip) {
+  const drawings = clip.frames.map(({ id, repeats }) => repeats ?? id);
+  return (
+    liftOf(clip) > 0 ||
+    drawings.some(
+      (drawing, index) =>
+        drawing !== drawings[index - 1] && drawings.indexOf(drawing) < index
+    )
+  );
+}
 
 /** The direction on screen, and the control that changes it. */
 export function useShownDirection(clips: readonly GodotDirectionClip[]) {

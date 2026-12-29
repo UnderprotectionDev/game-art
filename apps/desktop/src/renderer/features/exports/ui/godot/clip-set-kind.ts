@@ -144,7 +144,8 @@ export function clipSetView(view: GodotClipSetView): DeliveryView {
       (plan) => !facings.includes(plan.facing) || plan.onDisk === "same"
     );
   return {
-    target: view.target,
+    // The directions of a character have a folder of their own.
+    target: { ...view.target, resFolder: view.folder.resPath },
     scenes: view.scenes,
     pictures: written,
     resource: nextFile(resourceOf(files)),

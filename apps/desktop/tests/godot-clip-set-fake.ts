@@ -80,6 +80,15 @@ export const walkOf = (facing: Facing, number = 1, frames = 7) =>
   );
 export const walks = ring.map((facing) => walkOf(facing));
 
+/** The app's usual walk: eight frames that hold four drawings. */
+export const heldWalks = ring.map((facing) => ({
+  ...walkOf(facing, 1, 8),
+  frames: Array.from({ length: 8 }, (_, index) =>
+    setFrame(index + 1, 80, index % 2 === 0 ? {} : { repeats: index })
+  ),
+  lengthMs: 640,
+}));
+
 /** Paper's jump: F1 opens and closes it, and F3 is 18 px up. */
 export const jumps = ring.map((facing) =>
   clipOfFrames(
@@ -399,7 +408,10 @@ export function fakeGodotSet({
       characterAssetId,
       characterName: character,
       action,
-      target: { resFolder: folder, nearestFilter: true },
+      target: {
+        resFolder: target.status === "ready" ? target.resFolder : "res://",
+        nearestFilter: true,
+      },
       folder: {
         name: character.toLowerCase(),
         resPath: folder,

@@ -231,7 +231,7 @@ function LedgerRowCells({
       ref={follow ? keepInView : undefined}
     >
       <th scope="row" title={name} data-path={isPath(name) || undefined}>
-        {name}
+        <bdi>{name}</bdi>
       </th>
       {cells.map((cell, index) => (
         <td key={columns[index + 1]} title={cell}>
@@ -503,7 +503,15 @@ export function FactRows({ rows }: { rows: readonly Fact[] }) {
       {rows.map(({ label, value, tone }) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd data-tone={tone}>{value}</dd>
+          <dd data-tone={tone}>
+            {value.split(/(?<=\/)/u).map((part, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- The parts of one path never move.
+              <Fragment key={index}>
+                {part}
+                <wbr />
+              </Fragment>
+            ))}
+          </dd>
         </div>
       ))}
     </dl>

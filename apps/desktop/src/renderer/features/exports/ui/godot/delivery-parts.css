@@ -324,6 +324,10 @@
 }
 .godot-ledger :is(tbody, tfoot) th[data-path] {
   font-family: var(--font-mono);
+
+  /* A long path loses its start, never the name of the file. */
+  direction: rtl;
+  text-align: left;
 }
 .godot-ledger tr:is([data-quiet], [aria-hidden]) th {
   font-weight: 400;

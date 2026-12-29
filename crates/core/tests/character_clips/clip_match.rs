@@ -2,6 +2,7 @@
 
 use super::*;
 use gameartcraft_core::{
+    assets::ProjectAssetsInput,
     characters::{ClipMatchPreview, ClipMaterialName},
     editing::ColorFamily,
     styles::ListPalettesInput,
@@ -399,4 +400,128 @@ fn the_jobs_review_opens_a_match_by_its_result() {
     poses.sort_by_key(|png| tileset_support::sha(png));
     assert_eq!(poses, set.pictures(saved.target()));
     assert_eq!(colors(&clip.sheet), [DARK_BLUE, BLUE, RED]);
+}
+
+const GREEN: [u8; 3] = [118, 150, 53];
+const PAPER_BLUE: [u8; 3] = [39, 71, 200];
+const PLUME: [u8; 3] = [214, 68, 47];
+
+fn paper_knight(name: &str) -> RgbaImage {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/direction-views");
+    decode(&fs::read(folder.join(format!("{name}.png"))).unwrap())
+}
+
+fn painted(picture: &RgbaImage, changes: &[([u8; 3], [u8; 3])]) -> RgbaImage {
+    let mut picture = picture.clone();
+    for pixel in picture.pixels_mut().filter(|pixel| pixel[3] != 0) {
+        if let Some((_, to)) = changes.iter().find(|(from, _)| pixel.0[..3] == *from) {
+            pixel.0[..3].copy_from_slice(to);
+        }
+    }
+    picture
+}
+
+/// A teal and a green stone on the coat, which puts both in the character's colors.
+fn with_stones(picture: &RgbaImage) -> RgbaImage {
+    let mut picture = picture.clone();
+    let coat: Vec<_> = picture
+        .enumerate_pixels()
+        .filter(|(.., pixel)| pixel.0[..3] == PAPER_BLUE)
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    for (at, [r, g, b]) in [(coat[4], TEAL), (coat[9], GREEN)] {
+        picture.put_pixel(at.0, at.1, Rgba([r, g, b, 255]));
+    }
+    picture
+}
+
+/// Four poses: the legs change sides and the body bobs by one pixel.
+fn walking(picture: &RgbaImage) -> Vec<u8> {
+    let mut sheet = RgbaImage::new(128, 128);
+    let hip = 52;
+    let legs = imageops::crop_imm(picture, 0, hip, 64, 64 - hip).to_image();
+    let left = legs
+        .enumerate_pixels()
+        .filter(|(.., p)| p[3] != 0)
+        .map(|(x, ..)| x);
+    let middle = left.clone().min().unwrap() + left.max().unwrap();
+    let swapped = RgbaImage::from_fn(64, 64 - hip, |x, y| {
+        middle
+            .checked_sub(x)
+            .filter(|x| *x < 64)
+            .map_or(Rgba([0; 4]), |x| *legs.get_pixel(x, y))
+    });
+    let body = imageops::crop_imm(picture, 0, 0, 64, hip).to_image();
+    for pose in 0..4_u32 {
+        let (x, y) = (i64::from(pose % 2 * 64), i64::from(pose / 2 * 64));
+        let legs = if pose < 2 { &legs } else { &swapped };
+        imageops::overlay(&mut sheet, legs, x, y + i64::from(hip));
+        imageops::overlay(&mut sheet, &body, x, y + i64::from(pose % 2));
+    }
+    encode(&sheet)
+}
+
+/// Writes the Project of the desktop journey: seven approved walks in blue and
+/// a north-west walk in teal, a run with two wrong colors and a lonely idle.
+#[test]
+#[ignore = "Writes GAC_MATCH_PROJECT for the color match journey"]
+fn write_the_teal_walk_project() {
+    let target = PathBuf::from(std::env::var_os("GAC_MATCH_PROJECT").unwrap());
+    let mut set = Set::new(&[]);
+    let project_id = set.studio.project_id;
+    let file = set.studio.root.path().join("knight.png");
+    fs::write(&file, encode(&with_stones(&paper_knight("character")))).unwrap();
+    let projects = &set.studio.projects;
+    let picture = assets::import_png(projects, ProjectAssetsInput { project_id }, &file).unwrap();
+    let approval = assets::approve(
+        projects,
+        ApprovalInput {
+            project_id,
+            result_id: picture.result_id,
+            expected_sha256: picture.sha256,
+            prepared: None,
+            correction_parent: None,
+            name: Some("Knight".into()),
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    set.character = approval.asset_id;
+    let names = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+    for (facing, name) in RING.into_iter().zip(names) {
+        let picture = with_stones(&paper_knight(name));
+        set.approve_picture(facing, approval.revision_id, None, &picture);
+    }
+    let draw = |facing, action, preset, picture: &RgbaImage| {
+        let mut input = set.action(facing, action, preset, ClipPlays::Loop);
+        if let Some(Motion::Clip(options)) = &mut input.motion {
+            options.frames = 6;
+        }
+        set.draw_sheet(input, walking(picture))
+    };
+    for (facing, name) in RING.into_iter().zip(names) {
+        let picture = paper_knight(name);
+        let teal = painted(&picture, &[(PAPER_BLUE, TEAL)]);
+        if facing == Facing::Nw {
+            draw(facing, "Walk", ClipPreset::Walk, &teal);
+            let wrong = painted(&teal, &[(PLUME, GREEN)]);
+            draw(facing, "Run", ClipPreset::Custom, &wrong);
+            draw(facing, "Idle", ClipPreset::Custom, &picture);
+            continue;
+        }
+        set.approve(draw(facing, "Walk", ClipPreset::Walk, &picture));
+        if matches!(facing, Facing::N | Facing::E) {
+            let run = draw(facing, "Run", ClipPreset::Custom, &with_stones(&picture));
+            set.approve(run);
+        }
+    }
+    set.studio.reopen();
+    let from = set.studio.folder();
+    fs::remove_dir_all(from.join("assets/knight")).unwrap();
+    for (path, bytes) in files(&from) {
+        let path = target.join(path.strip_prefix(&from).unwrap());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
 }

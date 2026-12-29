@@ -31,7 +31,7 @@ use gameartcraft_core::{
     },
     styles::{self, SavePaletteInput},
 };
-use image::imageops;
+use image::{RgbaImage, imageops};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -140,6 +140,7 @@ impl GenerationProvider for Artist {
 /// A Project with the knight's approved views.
 struct Set {
     studio: tileset_support::Studio,
+    character: Uuid,
     views: HashMap<u8, Uuid>,
     asked: Arc<Mutex<Vec<String>>>,
 }
@@ -163,6 +164,7 @@ impl Set {
     fn new(facings: &[Facing]) -> Self {
         let mut set = Self {
             studio: tileset_support::Studio::new(),
+            character: KNIGHT_ASSET,
             views: HashMap::new(),
             asked: Arc::default(),
         };
@@ -173,18 +175,25 @@ impl Set {
     }
 
     fn approve_view(&mut self, facing: Facing, character: Uuid, palette_id: Option<Uuid>) {
-        let knight = imageops::resize(&decode(KNIGHT), 256, 256, imageops::FilterType::Nearest);
-        let knight = encode(&knight);
+        self.approve_picture(facing, character, palette_id, &decode(KNIGHT));
+    }
+
+    fn approve_picture(
+        &mut self,
+        facing: Facing,
+        character: Uuid,
+        palette_id: Option<Uuid>,
+        picture: &RgbaImage,
+    ) {
+        let (width, height) = picture.dimensions();
+        let picture = imageops::resize(picture, 256, 256, imageops::FilterType::Nearest);
         let mut input = self.walk(facing);
         input.motion = None;
-        input.view = Some(view(facing));
+        input.view = Some(self.view(facing));
         input.reference_revision_id = Some(character);
         input.palette_id = palette_id;
-        input.settings.as_mut().unwrap().target_size = Some(TargetSize {
-            width: 32,
-            height: 32,
-        });
-        let result_id = result_id(&self.studio.generate(input, vec![knight.clone()]), 0);
+        input.settings.as_mut().unwrap().target_size = Some(TargetSize { width, height });
+        let result_id = result_id(&self.studio.generate(input, vec![encode(&picture)]), 0);
         let characters =
             || prepare_characters(&self.studio.projects, self.studio.project_id).unwrap();
         let expected_sha256 = characters().preview(result_id).unwrap().metadata.sha256;
@@ -220,9 +229,16 @@ impl Set {
             name: name.into(),
             frames: 4,
             plays,
-            view: Some(view(facing)),
+            view: Some(self.view(facing)),
         }));
         input
+    }
+
+    fn view(&self, facing: Facing) -> ViewIntent {
+        ViewIntent {
+            character_asset_id: self.character,
+            ..view(facing)
+        }
     }
 
     fn artist(&self, answer: Option<Vec<u8>>, terminal: TerminalOutcome) -> Artist {

@@ -32,6 +32,27 @@ export function RenameButton({
   );
 }
 
+/** A tileset isn't a character; every other approved image can be one. */
+export function CharacterCardButton({
+  entry,
+  onOpen,
+}: {
+  entry: Extract<LibraryItem, { kind: "revision" }>["entry"];
+  onOpen: LibraryDetailActions["onCharacterCard"];
+}) {
+  return entry.tileset === true || !onOpen ? null : (
+    <Button
+      variant="secondary"
+      size="compact"
+      onClick={() => {
+        onOpen(entry);
+      }}
+    >
+      Character card
+    </Button>
+  );
+}
+
 /** Takes a Candidate out of review, or brings it back. */
 export function SetAsideButton({
   item,

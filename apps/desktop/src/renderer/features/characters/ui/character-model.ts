@@ -1,0 +1,251 @@
+import type {
+  CharacterCards,
+  CharacterLink,
+  CharacterLinkKind,
+  ClipAsset,
+  ClipList,
+  Project,
+} from "@gameartcraft/contracts";
+
+import { clipDisplayName } from "../../animations/ui/motion-presets";
+import { isRevisionEntry } from "../../candidates/ui/import-session";
+import type { RevisionEntry } from "../../candidates/ui/import-session";
+import { shortId } from "../../editor/ui/workspace/editor-env";
+import { assetRevisions, revisionLabel } from "../../exports/ui/export-data";
+import { assetDisplayName } from "../../library/ui/asset-name";
+
+type Records = Project["generationRecords"];
+
+/** An approved Asset, shown by its active Revision. */
+export interface CharacterAsset {
+  assetId: string;
+  entry: RevisionEntry;
+  name: string;
+  /** "R2" */
+  revision: string;
+  /** "A-7C1D/R2" */
+  label: string;
+}
+
+export interface CharacterLinked {
+  link: CharacterLink;
+  /** Missing while the Asset's record can't be read. */
+  asset?: CharacterAsset;
+}
+
+export interface CharacterAnimation {
+  clip: ClipAsset;
+  name: string;
+  /** The approved Revision the clip was drawn from. */
+  reference?: RevisionEntry;
+}
+
+interface WaitingClip {
+  resultId: string;
+  jobId: string;
+  name: string;
+  reference?: RevisionEntry;
+}
+
+export interface CharacterModel {
+  subject: CharacterAsset;
+  /** Links are only known once the card was read. */
+  card: "unread" | "damaged" | "read";
+  links: readonly CharacterLinked[];
+  clipsRead: boolean;
+  animations: readonly CharacterAnimation[];
+  /** Generated clips that nobody approved or set aside yet. */
+  waiting: readonly WaitingClip[];
+}
+
+function nameAsset(records: Records, entry: RevisionEntry): CharacterAsset {
+  const { assetId, revisionId } = entry.approvedRevision;
+  const revision = revisionLabel(assetRevisions(records, assetId), revisionId);
+  return {
+    assetId,
+    entry,
+    name: assetDisplayName(entry),
+    revision,
+    label: `${shortId("A", assetId)}/${revision}`,
+  };
+}
+
+function findAsset(records: Records, assetId: string) {
+  const entry = records
+    .filter(isRevisionEntry)
+    .find(
+      ({ activeRevision, approvedRevision }) =>
+        activeRevision === true && approvedRevision.assetId === assetId
+    );
+  return entry && nameAsset(records, entry);
+}
+
+export function characterModel({
+  records,
+  assetId,
+  cards,
+  clips,
+  setAside,
+}: {
+  records: Records;
+  assetId: string;
+  cards?: CharacterCards;
+  clips?: ClipList;
+  setAside?: ReadonlySet<string>;
+}): CharacterModel | undefined {
+  const subject = findAsset(records, assetId);
+  if (subject === undefined) {
+    return undefined;
+  }
+  const damaged = cards?.damaged.includes(assetId) === true;
+  const saved = damaged
+    ? undefined
+    : cards?.cards.find((card) => card.assetId === assetId);
+  const links = (saved?.links ?? []).map((link) => ({
+    link,
+    asset: findAsset(records, link.assetId),
+  }));
+  const drawnFrom = new Set([
+    assetId,
+    ...links
+      .filter(({ link }) => link.kind === "view" || link.kind === "pose")
+      .map(({ link }) => link.assetId),
+  ]);
+  const references = new Map(
+    records
+      .filter(isRevisionEntry)
+      .filter(({ approvedRevision }) => drawnFrom.has(approvedRevision.assetId))
+      .map((entry) => [entry.approvedRevision.revisionId, entry])
+  );
+  const all = clips?.clips ?? [];
+  const approved = new Set(all.map(({ origin }) => origin.resultId));
+  let card: CharacterModel["card"] = "read";
+  if (damaged) {
+    card = "damaged";
+  } else if (cards === undefined) {
+    card = "unread";
+  }
+  return {
+    subject,
+    card,
+    links,
+    clipsRead: clips !== undefined,
+    animations: all
+      .filter(({ origin }) => references.has(origin.referenceRevisionId))
+      .map((clip) => ({
+        clip,
+        name: clipDisplayName(clip.name),
+        reference: references.get(clip.origin.referenceRevisionId),
+      })),
+    // Until the list is read, nothing tells an approved clip from a new one.
+    waiting:
+      clips === undefined
+        ? []
+        : records.flatMap(({ resultId, clip }) =>
+            clip?.referenceRevisionId !== undefined &&
+            references.has(clip.referenceRevisionId) &&
+            !approved.has(resultId) &&
+            setAside?.has(resultId) !== true
+              ? [
+                  {
+                    resultId,
+                    jobId: clip.jobId,
+                    name: clipDisplayName(clip.title),
+                    reference: references.get(clip.referenceRevisionId),
+                  },
+                ]
+              : []
+          ),
+  };
+}
+
+export function linksOf(model: CharacterModel, kind: CharacterLinkKind) {
+  return model.links.filter(({ link }) => link.kind === kind);
+}
+
+/** Approved images that can join this character. */
+export function linkableAssets(
+  records: Records,
+  subjectId: string,
+  search: string
+) {
+  const wanted = search.trim().toLocaleLowerCase();
+  const matches = records
+    .filter(isRevisionEntry)
+    .filter(
+      (entry) =>
+        entry.activeRevision === true &&
+        entry.tileset !== true &&
+        entry.clip === undefined &&
+        entry.approvedRevision.assetId !== subjectId &&
+        `${assetDisplayName(entry)} ${shortId("A", entry.approvedRevision.assetId)}`
+          .toLocaleLowerCase()
+          .includes(wanted)
+    )
+    .toSorted((a, b) => assetDisplayName(a).localeCompare(assetDisplayName(b)));
+  return {
+    total: matches.length,
+    shown: matches.slice(0, 60).map((entry) => nameAsset(records, entry)),
+  };
+}
+
+export const linkKinds: Record<
+  CharacterLinkKind,
+  { label: string; note: string; example: string }
+> = {
+  view: { label: "View", note: "Note", example: "From behind" },
+  pose: { label: "Pose", note: "Note", example: "Sword raised" },
+  portrait: { label: "Portrait", note: "Used for", example: "Dialogue box" },
+  equipment: { label: "Equipment", note: "Held in", example: "Right hand" },
+};
+
+interface CharacterSection {
+  id: "overview" | "views" | "animations" | "portraits" | "equipment";
+  label: string;
+  /** The links this section lists. */
+  kind?: CharacterLinkKind;
+  empty?: string;
+}
+export type SectionId = CharacterSection["id"];
+
+export const characterSections: readonly CharacterSection[] = [
+  { id: "overview", label: "Overview" },
+  {
+    id: "views",
+    label: "Views",
+    kind: "view",
+    empty: "Link an approved image that shows another side.",
+  },
+  { id: "animations", label: "Animations" },
+  {
+    id: "portraits",
+    label: "Portraits",
+    kind: "portrait",
+    empty: "Link an approved image for dialogue boxes.",
+  },
+  {
+    id: "equipment",
+    label: "Equipment",
+    kind: "equipment",
+    empty: "Link a sword or a shield you already have.",
+  },
+];
+
+/** Undefined while the number isn't known. */
+export function sectionCount(
+  model: CharacterModel,
+  { id, kind }: CharacterSection
+) {
+  const animations = model.clipsRead ? model.animations.length : undefined;
+  if (id === "animations") {
+    return animations;
+  }
+  const links =
+    kind === undefined ? model.links.length : linksOf(model, kind).length;
+  if (kind !== undefined) {
+    return model.card === "read" ? links : undefined;
+  }
+  return model.card === "read" && animations !== undefined
+    ? 1 + links + animations
+    : undefined;
+}

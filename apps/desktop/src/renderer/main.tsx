@@ -66,6 +66,8 @@ import {
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import { CharacterCardSurface } from "./features/characters/ui/character-card";
+import { useCharacterPlace } from "./features/characters/ui/character-place";
 import type { EditorTool } from "./features/editor/store/editor-store";
 import {
   createDraftBoundary,
@@ -349,6 +351,21 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
+/** The Library tab shows one page at a time, the newest detour on top. */
+function libraryPage(open: {
+  exporting: boolean;
+  clip: boolean;
+  card: boolean;
+}) {
+  if (open.exporting) {
+    return "export";
+  }
+  if (open.clip) {
+    return "clip";
+  }
+  return open.card ? "card" : "gallery";
+}
+
 function OpenWorkspace({
   orpc,
   openProject,
@@ -395,6 +412,7 @@ function OpenWorkspace({
     browseVersion: number;
   }>();
   const [clipView, setClipView] = useState<ClipView>();
+  const character = useCharacterPlace(library);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -518,11 +536,13 @@ function OpenWorkspace({
   };
   const openedClip =
     clipView?.browseVersion === browseVersion ? clipView : undefined;
-  const showClip =
-    view === "library" &&
-    openedClip !== undefined &&
-    exportSelection === undefined;
-  const showExport = view === "library" && exportSelection !== undefined;
+  const page = libraryPage({
+    exporting: exportSelection !== undefined,
+    clip: openedClip !== undefined,
+    card: character.place?.away === false,
+  });
+  const showsPage = (shown: typeof page) =>
+    view === "library" && page === shown;
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
@@ -644,7 +664,7 @@ function OpenWorkspace({
           clips={orpc.clips}
           project={openProject}
           view={openedClip}
-          hidden={!showClip}
+          hidden={!showsPage("clip")}
           onView={setClipView}
           onShowInLibrary={(entry) => {
             openApproved(
@@ -663,8 +683,40 @@ function OpenWorkspace({
           onBack={closeClipView}
         />
       )}
+      {character.place && (
+        <CharacterCardSurface
+          key={character.place.assetId}
+          orpc={orpc}
+          project={openProject}
+          assetId={character.place.assetId}
+          hidden={!showsPage("card")}
+          setAside={setAside}
+          openClip={(target) => {
+            openClipView({ target });
+          }}
+          openSheet={(target) => {
+            openClipView({ target, sheet: true });
+          }}
+          openGodot={(target) => {
+            openClipView({ target, sheet: "godot" });
+          }}
+          onNewAnimation={(revisionId) => {
+            setEditLaunch({ revisionId, mode: "motion" });
+            onNavigate("generate");
+          }}
+          onReview={(jobId) => {
+            onNavigate("jobs", { jobId, mode: "review" });
+          }}
+          onOpenAsset={(entry) => {
+            character.openAsset(entry);
+          }}
+          onBack={() => {
+            character.leave();
+          }}
+        />
+      )}
       {exportSelection && (
-        <div className="library-surface" hidden={!showExport}>
+        <div className="library-surface" hidden={!showsPage("export")}>
           <ExportWorkspace
             key={exportSelection.request.id}
             orpc={orpc}
@@ -685,10 +737,7 @@ function OpenWorkspace({
           />
         </div>
       )}
-      <div
-        hidden={view !== "library" || showExport || showClip}
-        className="library-surface"
-      >
+      <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
@@ -824,6 +873,7 @@ function OpenWorkspace({
             },
             onExport: quickExport.exportPng,
             onRename: setRenaming,
+            onCharacterCard: character.open,
             onPalette: (seed) => {
               setPaletteRequest((previous) => ({
                 id: (previous?.id ?? 0) + 1,

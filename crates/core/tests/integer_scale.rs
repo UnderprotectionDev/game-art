@@ -595,6 +595,8 @@ proptest! {
     fn local_grid_and_scale_preserve_decoded_rgba_blocks(
         (width, height, pixels) in (1_u32..9, 1_u32..9).prop_flat_map(|(w, h)| {
             (Just(w), Just(h), prop::collection::vec(any::<[u8; 4]>(), (w * h) as usize))
+        }).prop_filter("import refuses an image with no visible pixel", |(_, _, pixels)| {
+            pixels.iter().any(|pixel| pixel[3] > 0)
         }),
         factor in 2_u32..6,
     ) {

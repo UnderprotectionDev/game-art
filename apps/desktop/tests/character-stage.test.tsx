@@ -67,8 +67,6 @@ function mount({
   });
   const server: { clips: Clips } = {
     clips: {
-      previewPalette: unexpected,
-      applyPalette: unexpected,
       open,
       list: unexpected,
       edit: unexpected,

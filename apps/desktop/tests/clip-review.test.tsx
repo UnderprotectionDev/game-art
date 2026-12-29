@@ -158,8 +158,6 @@ function renderReview({
     editing: Pick<Client["editing"], "previewPixelGrid" | "inspectPixelGrid">;
   } = {
     clips: {
-      previewPalette: vi.fn<Client["clips"]["previewPalette"]>(),
-      applyPalette: vi.fn<Client["clips"]["applyPalette"]>(),
       list:
         clips ?? (async () => await Promise.resolve({ clips: [], damaged: 0 })),
       open: vi.fn<Client["clips"]["open"]>(),

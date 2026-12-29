@@ -9,7 +9,10 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import type { CharacterModel } from "./character-model";
 
 export type CharacterQueries = Pick<CoreQueryUtils, "clips" | "library"> & {
-  characters: Pick<CoreQueryUtils["characters"], "list" | "link" | "unlink">;
+  characters: Pick<
+    CoreQueryUtils["characters"],
+    "list" | "link" | "unlink" | "clips" | "previewMatch" | "saveMatch"
+  >;
 };
 
 interface CharacterEnv {

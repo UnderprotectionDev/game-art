@@ -9,10 +9,6 @@ use super::{
         ClipTarget, OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved,
         WriteFailure,
     },
-    palette::{
-        ApplyClipPaletteInput, ClipPaletteDirection, ClipPaletteInput, ClipPalettePreview,
-        ClipPaletteRecipe, ClipPaletteTarget, recolor_pictures,
-    },
     picture::{Picture, Pictures},
     sprite_sheet::ApprovedSheet,
     state::{ClipState, Replacements},
@@ -20,12 +16,11 @@ use super::{
 };
 use crate::{
     assets::valid_asset_name,
-    editing::MaterialPalette,
     jobs::{CandidatePreview, JobError},
     projects::OwnedProject,
     storage::{
         job_journal::JobJournal,
-        project_files::{self, ClipRevision, ClipWriteError, SavedPicture},
+        project_files::{self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -368,7 +363,7 @@ impl From<ClipWriteError> for ClipError {
     }
 }
 
-pub(super) fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
+pub(crate) fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
     let mut read = [const { None }; 4];
     for (slot, png) in read.iter_mut().zip(poses) {
         *slot = png.map(Picture::read).transpose()?;
@@ -571,11 +566,17 @@ impl ClipEditor {
         let (mut session, note) = match (saved, target) {
             (Some(clip), _) => (self.approved_clip(clip)?, clip.active.loop_note),
             (None, ClipTarget::Candidate { job_id, result_id }) => {
-                (self.generated_clip(job_id, result_id)?, None)
+                let matched =
+                    project_files::read_clip_match(&self.project.project.folder, job_id, result_id)
+                        .map_err(|_| ClipError::ClipUnavailable)?;
+                match matched {
+                    Some(matched) => (self.matched_clip(&matched)?, matched.loop_note),
+                    None => (self.generated_clip(job_id, result_id)?, None),
+                }
             }
             (None, ClipTarget::Asset { .. }) => return Err(ClipError::ClipUnavailable),
         };
-        // The approved judgement belongs to the approved pictures.
+        // A saved judgement belongs to the pictures it was saved with.
         session.edit.loop_note = note
             .and_then(|note| LoopJudgement::new(note, &session.base.state, &session.base.pictures));
         session.saved = session.edit.clone();
@@ -706,22 +707,7 @@ impl ClipEditor {
                     && approved.has(pose)
                     && let Some(frame) = frame
                 {
-                    let mut picture = Picture::read(frame.png)?;
-                    for recipe in clip
-                        .revisions()
-                        // A redraw starts again from its own generated colors.
-                        .filter(|revision| revision.origin == active.origin)
-                        .filter_map(|revision| revision.palette_recipe.as_ref())
-                    {
-                        if recipe.algorithm_version != MaterialPalette::ALGORITHM_VERSION {
-                            return Err(JobError::ArtifactUnavailable);
-                        }
-                        let mut result = recolor_pictures(&recipe.palette, &[(pose, &picture)])
-                            .map_err(|_| JobError::ArtifactUnavailable)?;
-                        let (_, png) = result.pop().expect("one replacement picture");
-                        picture = Picture::read(png)?;
-                    }
-                    pictures.poses[pose] = Some(picture);
+                    pictures.poses[pose] = Some(Picture::read(frame.png)?);
                 }
             }
             Ok(Reviewed {
@@ -756,30 +742,63 @@ impl ClipEditor {
             return Err(ClipError::ClipUnfinished);
         }
         let pictures = read_poses(clip.poses.map(|pose| pose.map(|pose| pose.png)))?;
-        let state = ClipState::generated(&clip.playback_cells, clip.plays, &pictures);
-        let edit = WorkingEdit::new(0, EditBase::Generated(state.clone()), state.clone());
-        Ok(Session {
-            target: ClipTarget::Candidate { job_id, result_id },
-            name: generated.title,
-            origin: ClipOrigin {
-                job_id,
-                result_id,
-                reference_revision_id: generated.reference_revision_id,
-            },
-            direction: generated.direction,
-            separate: false,
-            base: Base {
+        let origin = ClipOrigin {
+            job_id,
+            result_id,
+            reference_revision_id: generated.reference_revision_id,
+        };
+        Ok(Session::candidate(
+            generated.title,
+            origin,
+            generated.direction,
+            Base {
                 revision: None,
-                state,
+                state: ClipState::generated(&clip.playback_cells, clip.plays, &pictures),
                 pictures,
                 replacements: generated.replacements,
             },
-            previous: None,
-            reviewed: None,
-            saved: edit.clone(),
-            edit,
-            failure: None,
-            edit_unreadable: false,
+        ))
+    }
+
+    fn matched_clip(&self, matched: &ClipMatchRecord) -> Result<Session, ClipError> {
+        let poses = project_files::read_match_pictures(&self.project.project.folder, matched)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        Ok(Session::candidate(
+            matched.name().to_owned(),
+            matched.origin(),
+            matched.motion.clip_direction(),
+            Base {
+                revision: None,
+                state: matched.state.clone(),
+                pictures: read_poses(poses)?,
+                // The recolored pictures already include the reviewed ones.
+                replacements: Replacements::default(),
+            },
+        ))
+    }
+
+    /// The clip as the user sees it now, with the edits not approved yet.
+    pub(crate) fn seen(&self, target: ClipTarget) -> Result<SeenClip, ClipError> {
+        self.run("seen", Some(target), |sessions| {
+            let session = self.reload(target, sessions)?;
+            if session.edit_unreadable {
+                return Err(ClipError::EditUnreadable);
+            }
+            let state = session.edit.state.settled();
+            let pictures = session.pictures(&state);
+            Ok(SeenClip {
+                origin: session.origin,
+                revision: session.base.revision,
+                pictures: Pictures {
+                    size: pictures.size,
+                    poses: std::array::from_fn(|pose| {
+                        let shown = state.frames.iter().any(|frame| frame.pose == pose);
+                        pictures.poses[pose].clone().filter(|_| shown)
+                    }),
+                },
+                loop_note: session.edit.loop_note.as_ref().map(|judged| judged.note),
+                state,
+            })
         })
     }
 
@@ -925,196 +944,6 @@ impl ClipEditor {
         )
     }
 
-    pub fn preview_palette(
-        &self,
-        input: ClipPaletteInput,
-    ) -> Result<ClipPalettePreview, ClipError> {
-        self.run("preview_palette", None, |_| {
-            let catalog = Catalog::read(&self.project.project.folder)?;
-            let selected = self.palette_selection(&input, &catalog, None)?;
-            let mut preview = ClipPalettePreview {
-                directions: Vec::new(),
-                pngs: Vec::new(),
-            };
-            for (clip, _) in selected {
-                let (direction, pngs) = self.palette_preview(&clip.active, &input.palette)?;
-                preview.directions.push(direction);
-                preview.pngs.extend(pngs);
-            }
-            Ok(preview)
-        })
-    }
-
-    pub fn apply_palette(
-        &self,
-        request: ApplyClipPaletteInput,
-    ) -> Result<Vec<ClipPaletteTarget>, ClipError> {
-        self.run("apply_palette", None, |sessions| {
-            let ApplyClipPaletteInput { operation_id, mut input } = request;
-            if operation_id.is_nil() {
-                return Err(ClipError::EditInvalid);
-            }
-            input.clips.sort_unstable_by_key(|target| target.asset_id);
-            let folder = &self.project.project.folder;
-            let catalog = Catalog::read(folder)?;
-            let selected = self.palette_selection(&input, &catalog, Some(operation_id))?;
-            let mut writes = Vec::new();
-            let mut applied = Vec::new();
-            for (clip, completed) in selected {
-                let asset_id = clip.asset_id;
-                if let Some(revision) = completed {
-                    applied.push(ClipPaletteTarget { asset_id, revision_id: revision.revision_id });
-                    continue;
-                }
-                let active = &clip.active;
-                let working_edit = self.saved_edit(asset_id, Some(active.revision_id), &catalog)?;
-                if working_edit.is_some() || sessions.get(&asset_id).is_some_and(|session| {
-                    session.failure.is_some() || session.edit != session.saved || session.edit_unreadable
-                }) {
-                    return Err(ClipError::EditInvalid);
-                }
-                let (preview, pngs) = self.palette_preview(active, &input.palette)?;
-                if preview.changed_pixels == 0 {
-                    continue;
-                }
-                let mut revision = active.clone();
-                revision.revision_id = Uuid::new_v4();
-                revision.number = active.number.checked_add(1).ok_or(ClipError::EditInvalid)?;
-                revision.parent_revision_id = Some(active.revision_id);
-                revision.operation_id = operation_id;
-                revision.edit_id = Uuid::new_v4();
-                revision.palette_recipe = Some(ClipPaletteRecipe {
-                    source_revision_id: active.revision_id,
-                    algorithm_version: MaterialPalette::ALGORITHM_VERSION,
-                    palette: input.palette.clone(),
-                    clips: input.clips.clone(),
-                });
-                revision.created_at = OffsetDateTime::now_utc();
-
-                let mut files = project_files::read_revision_pictures(folder, active)
-                    .map_err(|_| ClipError::ClipUnavailable)?;
-                for (picture, png) in preview.pictures.into_iter().zip(pngs) {
-                    files[picture.pose] = Some(png);
-                }
-                for picture in &mut revision.pictures {
-                    let png = files[picture.pose].as_ref().ok_or(ClipError::ClipUnavailable)?;
-                    picture.sha256 = project_files::png_hash(png);
-                }
-                applied.push(ClipPaletteTarget { asset_id, revision_id: revision.revision_id });
-                writes.push((revision, files));
-            }
-            for (revision, files) in writes {
-                let files: Vec<_> = files.iter().enumerate().filter_map(|(pose, png)| {
-                    Some((pose, png.as_deref()?))
-                }).collect();
-                project_files::publish_clip_revision(&self.project, &revision, &files)?;
-                sessions.remove(&revision.asset_id);
-                tracing::info!(project_id = %input.project_id, asset_id = %revision.asset_id,
-                    revision_id = %revision.revision_id, %operation_id, "Clip palette Revision published");
-            }
-            Ok(applied)
-        })
-    }
-
-    fn palette_selection<'a>(
-        &self,
-        input: &ClipPaletteInput,
-        catalog: &'a Catalog,
-        operation_id: Option<Uuid>,
-    ) -> Result<Vec<(&'a SavedClip, Option<&'a ClipRevision>)>, ClipError> {
-        if input.project_id != self.project.project.id {
-            return Err(ClipError::ProjectRequired);
-        }
-        if !(1..=8).contains(&input.clips.len()) {
-            return Err(ClipError::EditInvalid);
-        }
-        if let Some(id) = operation_id
-            && (catalog.saved_by(id).is_some()
-                || catalog
-                    .clips
-                    .iter()
-                    .flat_map(SavedClip::revisions)
-                    .filter(|revision| revision.operation_id == id)
-                    .any(|revision| {
-                        revision.palette_recipe.as_ref().is_none_or(|recipe| {
-                            recipe.palette != input.palette || recipe.clips != input.clips
-                        })
-                    }))
-        {
-            return Err(ClipError::EditInvalid);
-        }
-        let mut group = None;
-        let mut facings = Vec::new();
-        input
-            .clips
-            .iter()
-            .map(|target| {
-                let clip = catalog
-                    .find(ClipTarget::Asset {
-                        asset_id: target.asset_id,
-                    })?
-                    .ok_or(ClipError::ClipUnavailable)?;
-                let completed = operation_id.and_then(|id| {
-                    clip.revisions().find(|revision| {
-                        revision.operation_id == id
-                            && revision.palette_recipe.as_ref().is_some_and(|recipe| {
-                                recipe.source_revision_id == target.revision_id
-                            })
-                    })
-                });
-                let revision = completed.unwrap_or(&clip.active);
-                if completed.is_none() && revision.revision_id != target.revision_id {
-                    return Err(ClipError::EditStale);
-                }
-                let direction = revision.direction.as_ref().ok_or(ClipError::EditInvalid)?;
-                let identity = (
-                    direction.view.character_asset_id,
-                    &direction.action,
-                    &direction.view.plan.camera,
-                );
-                if group.get_or_insert(identity) != &identity
-                    || facings.contains(&direction.view.facing)
-                {
-                    return Err(ClipError::EditInvalid);
-                }
-                facings.push(direction.view.facing);
-                Ok((clip, completed))
-            })
-            .collect()
-    }
-
-    fn palette_preview(
-        &self,
-        revision: &ClipRevision,
-        palette: &MaterialPalette,
-    ) -> Result<(ClipPaletteDirection, Vec<Vec<u8>>), ClipError> {
-        let base = self.revision_base(revision)?;
-        // A hidden Frame can be shown again, so its picture changes as well.
-        let used: std::collections::BTreeSet<_> =
-            base.state.frames.iter().map(|frame| frame.pose).collect();
-        let pictures: Vec<_> = used
-            .into_iter()
-            .map(|pose| {
-                base.pictures.poses[pose]
-                    .as_deref()
-                    .map(|picture| (pose, picture))
-                    .ok_or(ClipError::ClipUnavailable)
-            })
-            .collect::<Result<_, _>>()?;
-        let (pictures, pngs): (Vec<_>, Vec<_>) =
-            recolor_pictures(palette, &pictures)?.into_iter().unzip();
-        Ok((
-            ClipPaletteDirection {
-                asset_id: revision.asset_id,
-                revision: revision_id(revision),
-                direction: revision.direction.clone().ok_or(ClipError::EditInvalid)?,
-                changed_pixels: pictures.iter().map(|picture| picture.changed_pixels).sum(),
-                pictures,
-            },
-            pngs,
-        ))
-    }
-
     fn publish(&self, session: &Session, revision: &ClipRevision) -> Result<(), ClipError> {
         let pictures = session.pictures(&session.edit.state);
         let files: Vec<_> = revision
@@ -1133,7 +962,45 @@ impl ClipEditor {
     }
 }
 
+/// A clip with its unapproved edits, and the pictures its Frames show, hidden
+/// ones included.
+pub(crate) struct SeenClip {
+    pub origin: ClipOrigin,
+    pub revision: Option<ClipRevisionId>,
+    pub state: ClipState,
+    pub pictures: Pictures,
+    pub loop_note: Option<ClipLoopNote>,
+}
+
 impl Session {
+    /// A clip nobody has approved yet.
+    fn candidate(
+        name: String,
+        origin: ClipOrigin,
+        direction: Option<ClipDirection>,
+        base: Base,
+    ) -> Self {
+        let state = base.state.clone();
+        let edit = WorkingEdit::new(0, EditBase::Generated(state.clone()), state);
+        Self {
+            target: ClipTarget::Candidate {
+                job_id: origin.job_id,
+                result_id: origin.result_id,
+            },
+            name,
+            origin,
+            direction,
+            separate: false,
+            base,
+            previous: None,
+            reviewed: None,
+            saved: edit.clone(),
+            edit,
+            failure: None,
+            edit_unreadable: false,
+        }
+    }
+
     /// Takes over a working edit, checked against this clip's pictures.
     fn adopt(&mut self, edit: WorkingEdit, saved: WorkingEdit) -> Result<(), ClipError> {
         if !edit.valid(&self.base.pictures) || !saved.valid(&self.base.pictures) {
@@ -1178,19 +1045,7 @@ impl Session {
             separate,
             origin: self.origin,
             direction: self.direction.clone().filter(|_| !separate),
-            palette_recipe: None,
-            state: ClipState {
-                frames: state
-                    .frames
-                    .iter()
-                    .cloned()
-                    .map(|mut frame| {
-                        frame.repeats = None;
-                        frame
-                    })
-                    .collect(),
-                ..state.clone()
-            },
+            state: state.settled(),
             pictures: (0..4)
                 .filter(|pose| shown(*pose))
                 .filter_map(|pose| {

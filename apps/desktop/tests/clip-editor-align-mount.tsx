@@ -4,7 +4,6 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { vi } from "vitest";
 
 import { ClipEditor } from "../src/renderer/features/animations/ui/clip-editor/clip-editor";
 import { useClipWriteFailed } from "../src/renderer/features/animations/ui/clip-editor/use-clip-document";
@@ -29,8 +28,6 @@ export async function openClip(
 ) {
   const server: { clips: Clips } = {
     clips: {
-      previewPalette: vi.fn<Clips["previewPalette"]>(),
-      applyPalette: vi.fn<Clips["applyPalette"]>(),
       open: async () => await Promise.resolve(clip.open()),
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       edit: async (input) => await Promise.resolve(clip.edit(input)),

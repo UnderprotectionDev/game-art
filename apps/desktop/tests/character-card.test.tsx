@@ -297,11 +297,12 @@ function fakeCore({
             )
           )
       ),
+      clips: vi.fn<Client["characters"]["clips"]>(),
+      previewMatch: vi.fn<Client["characters"]["previewMatch"]>(),
+      saveMatch: vi.fn<Client["characters"]["saveMatch"]>(),
       ...characters,
     },
     clips: {
-      previewPalette: vi.fn<Client["clips"]["previewPalette"]>(),
-      applyPalette: vi.fn<Client["clips"]["applyPalette"]>(),
       list:
         listClips ??
         vi

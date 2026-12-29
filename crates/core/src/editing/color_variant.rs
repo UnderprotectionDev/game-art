@@ -46,11 +46,11 @@ impl ColorMask {
     }
 }
 
-fn parse_seed(seed: &str) -> Option<u64> {
+pub(crate) fn parse_seed(seed: &str) -> Option<u64> {
     seed.parse::<u64>().ok().filter(|n| n.to_string() == seed)
 }
 
-fn deserialize_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+pub(crate) fn deserialize_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let seed = String::deserialize(d)?;
     parse_seed(&seed)
         .map(|_| seed)
@@ -226,19 +226,21 @@ fn valid_material_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
+/// One of `options` places, the same one for the same Local Seed and ID.
+pub(super) fn seeded_offset(id: &str, seed: u64, options: usize) -> usize {
+    let mut hash = Sha256::new();
+    hash.update(b"color-variant-v1\0");
+    hash.update(seed.to_be_bytes());
+    hash.update(id.as_bytes());
+    let digest = hash.finalize();
+    (u64::from_be_bytes(digest[..8].try_into().expect("eight bytes")) % options as u64) as usize
+}
+
 fn color_map(
     mappings: &[ColorMapping],
     material: Option<(&str, u64)>,
 ) -> BTreeMap<[u8; 3], [u8; 3]> {
-    let offset = material.map_or(0, |(id, seed)| {
-        let mut hash = Sha256::new();
-        hash.update(b"color-variant-v1\0");
-        hash.update(seed.to_be_bytes());
-        hash.update(id.as_bytes());
-        let digest = hash.finalize();
-        (u64::from_be_bytes(digest[..8].try_into().expect("eight bytes")) % mappings.len() as u64)
-            as usize
-    });
+    let offset = material.map_or(0, |(id, seed)| seeded_offset(id, seed, mappings.len()));
     mappings
         .iter()
         .enumerate()
@@ -251,66 +253,16 @@ fn color_map(
         .collect()
 }
 
-/// Targets are assigned in material order to the source colors sorted by RGB,
-/// then rotated by the same versioned Local Seed as a single-image variant.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MaterialPalette {
-    pub source_colors: Vec<[u8; 3]>,
-    pub material_colors: Vec<[u8; 3]>,
-    pub material: MaterialVariation,
-    #[serde(deserialize_with = "Deserialize::deserialize")]
-    pub mask: Option<ColorMask>,
-}
-
-impl MaterialPalette {
-    pub const ALGORITHM_VERSION: u32 = 1;
-
-    /// Returns recolored pictures and their individual changed-pixel counts.
-    pub fn recolor(
-        &self,
-        pictures: impl IntoIterator<Item = RgbaImage>,
-    ) -> Result<Vec<(RgbaImage, u32)>, ColorVariantError> {
-        let seed = parse_seed(&self.material.seed).ok_or(ColorVariantError::InvalidSelection)?;
-        let mut sources = self.source_colors.clone();
-        sources.sort_unstable();
-        if !(1..=256).contains(&sources.len())
-            || sources.len() != self.material_colors.len()
-            || sources.windows(2).any(|pair| pair[0] == pair[1])
-            || !valid_material_id(&self.material.material_id)
+/// Recolors the visible pixels of the mapped colors and nothing else.
+pub(crate) fn recolor(mappings: &[ColorMapping], picture: &mut RgbaImage) {
+    let map = color_map(mappings, None);
+    for pixel in picture.pixels_mut() {
+        let rgb = [pixel[0], pixel[1], pixel[2]];
+        if pixel[3] != 0
+            && let Some(target) = map.get(&rgb)
         {
-            return Err(ColorVariantError::InvalidSelection);
+            pixel.0[..3].copy_from_slice(target);
         }
-        let mappings: Vec<_> = sources
-            .into_iter()
-            .zip(self.material_colors.iter().copied())
-            .map(|(source, target)| ColorMapping { source, target })
-            .collect();
-        let map = color_map(&mappings, Some((&self.material.material_id, seed)));
-        pictures
-            .into_iter()
-            .map(|mut picture| {
-                if self
-                    .mask
-                    .is_some_and(|mask| !mask.valid(picture.width(), picture.height()))
-                {
-                    return Err(ColorVariantError::InvalidSelection);
-                }
-                let mut changed = 0;
-                for (x, y, pixel) in picture.enumerate_pixels_mut() {
-                    let rgb = [pixel[0], pixel[1], pixel[2]];
-                    if pixel[3] != 0
-                        && self.mask.is_none_or(|mask| mask.contains(x, y))
-                        && let Some(&target) = map.get(&rgb)
-                        && target != rgb
-                    {
-                        pixel.0[..3].copy_from_slice(&target);
-                        changed += 1;
-                    }
-                }
-                Ok((picture, changed))
-            })
-            .collect()
     }
 }
 

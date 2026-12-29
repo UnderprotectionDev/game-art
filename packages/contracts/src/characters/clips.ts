@@ -8,6 +8,13 @@ import {
   clipDocumentSchema,
   clipPixelLimit,
 } from "../animations/clip-editor";
+import {
+  clipMatchInputSchema,
+  clipMatchSchema,
+  nativeClipMatchSchema,
+  saveClipMatchInputSchema,
+  savedClipMatchSchema,
+} from "./clip-match";
 import { facingSchema, viewPlanSchema } from "./view-intent";
 import {
   characterPaletteSchema,
@@ -124,6 +131,7 @@ export const clipDirectionErrors = {
       "Clips need an approved square pixel art character from 16 × 16 to 128 × 128 with at most 256 colors.",
   },
   CLIP_UNAVAILABLE: { message: "Could not read this clip or its record." },
+  CLIP_MISSING: { message: "This direction has no clip to match." },
   CLIP_UNFINISHED: { message: "A frame of this clip has no picture yet." },
   EDIT_UNREADABLE: {
     message: "The saved edit of this clip can't be read. Its file is kept.",
@@ -151,6 +159,7 @@ export const clipDirectionErrorSchema = z.enum([
   "CHARACTER_NOT_FOUND",
   "CHARACTER_UNSUPPORTED",
   "CLIP_UNAVAILABLE",
+  "CLIP_MISSING",
   "CLIP_UNFINISHED",
   "EDIT_UNREADABLE",
   "CLIP_CHANGED",
@@ -180,6 +189,14 @@ export type DirectionClipRejectionResult = z.infer<
   typeof directionClipRejectionResultSchema
 >;
 
+/** The native binding returns the PNGs beside the JSON. */
+export const nativeClipMatchResultSchema = resultOf(nativeClipMatchSchema);
+export type ClipMatchResult = z.infer<
+  ReturnType<typeof resultOf<typeof clipMatchSchema>>
+>;
+export const savedClipMatchResultSchema = resultOf(savedClipMatchSchema);
+export type SavedClipMatchResult = z.infer<typeof savedClipMatchResultSchema>;
+
 export const directionClipsContract = {
   clips: oc
     .errors(clipDirectionErrors)
@@ -195,4 +212,15 @@ export const directionClipsContract = {
     .errors(clipDirectionErrors)
     .input(rejectDirectionClipInputSchema)
     .output(viewRejectionSchema),
+  /** Shows the direction's clip in the colors of the approved directions of
+   * its action. Saves nothing. */
+  previewMatch: oc
+    .errors(clipDirectionErrors)
+    .input(clipMatchInputSchema)
+    .output(clipMatchSchema),
+  /** Saves the previewed clip as a new one to review. */
+  saveMatch: oc
+    .errors(clipDirectionErrors)
+    .input(saveClipMatchInputSchema)
+    .output(savedClipMatchSchema),
 };

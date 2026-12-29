@@ -607,8 +607,7 @@ pub fn edit_clip_review(input: String) -> Result<AsyncTask<ClipPreview>> {
 }
 
 use gameartcraft_core::animations::clip_editor::{
-    ApplyClipPaletteInput, ApproveClipInput, ClipDocument, ClipEditor, ClipError, ClipList,
-    ClipPaletteInput, ClipPalettePreview, ClipPaletteTarget, EditClipInput, OpenClipInput,
+    ApproveClipInput, ClipDocument, ClipEditor, ClipError, ClipList, EditClipInput, OpenClipInput,
     OpenedClip, SpriteSheet, SpriteSheetInput,
 };
 
@@ -690,62 +689,6 @@ pub fn approve_clip(input: String) -> Result<AsyncTask<ApproveClip>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid clip approval input"))?;
     Ok(AsyncTask::new(ApproveClip(input)))
-}
-
-pub struct PreviewClipPalette(ClipPaletteInput);
-
-impl Task for PreviewClipPalette {
-    type Output = std::result::Result<ClipPalettePreview, ClipError>;
-    type JsValue = NativeClipPreview;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        let project = ProjectAssetsInput {
-            project_id: self.0.project_id,
-        };
-        Ok(clip_editor(project)?.and_then(|clips| clips.preview_palette(self.0.clone())))
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let metadata = serde_json::to_string(&output.as_ref().map(|preview| &preview.directions))
-            .map_err(|_| Error::from_reason("Clip palette preview encoding failed"))?;
-        let pngs = output
-            .map(|preview| preview.pngs.into_iter().map(display_png).collect())
-            .unwrap_or_default();
-        Ok(NativeClipPreview { metadata, pngs })
-    }
-}
-
-#[napi]
-pub fn preview_clip_palette(input: String) -> Result<AsyncTask<PreviewClipPalette>> {
-    let input = serde_json::from_str(&input)
-        .map_err(|_| Error::from_reason("Invalid clip palette input"))?;
-    Ok(AsyncTask::new(PreviewClipPalette(input)))
-}
-
-pub struct ApplyClipPalette(ApplyClipPaletteInput);
-
-impl Task for ApplyClipPalette {
-    type Output = std::result::Result<Vec<ClipPaletteTarget>, ClipError>;
-    type JsValue = String;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        let project = ProjectAssetsInput {
-            project_id: self.0.input.project_id,
-        };
-        Ok(clip_editor(project)?.and_then(|clips| clips.apply_palette(self.0.clone())))
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
-        serde_json::to_string(&output)
-            .map_err(|_| Error::from_reason("Clip palette apply result encoding failed"))
-    }
-}
-
-#[napi]
-pub fn apply_clip_palette(input: String) -> Result<AsyncTask<ApplyClipPalette>> {
-    let input = serde_json::from_str(&input)
-        .map_err(|_| Error::from_reason("Invalid clip palette apply input"))?;
-    Ok(AsyncTask::new(ApplyClipPalette(input)))
 }
 
 pub struct OpenClip(OpenClipInput);
@@ -3627,7 +3570,8 @@ pub fn reject_view(input: String) -> Result<AsyncTask<RejectView>> {
 }
 
 use gameartcraft_core::characters::{
-    ApproveDirectionClipInput, CharacterClips, ClipDirectionError, RejectDirectionClipInput,
+    ApproveDirectionClipInput, CharacterClips, ClipDirectionError, ClipMatchInput,
+    ClipMatchPreview, RejectDirectionClipInput, SaveClipMatchInput, SavedClipMatch,
 };
 
 pub struct ListCharacterClips(CharacterViewsInput);
@@ -3698,6 +3642,58 @@ pub fn reject_direction_clip(input: String) -> Result<AsyncTask<RejectDirectionC
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid clip rejection input"))?;
     Ok(AsyncTask::new(RejectDirectionClip(input)))
+}
+
+pub struct PreviewClipMatch(ClipMatchInput);
+impl Task for PreviewClipMatch {
+    type Output = std::result::Result<ClipMatchPreview, ClipDirectionError>;
+    type JsValue = NativeClipPreview;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip match unavailable"))?;
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.preview_clip_match(&self.0, jobs)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = serde_json::to_string(&output.as_ref().map(|preview| &preview.clip_match))
+            .map_err(|_| Error::from_reason("Clip match encoding failed"))?;
+        let pngs = output
+            .map(|preview| preview.pngs.into_iter().map(display_png).collect())
+            .unwrap_or_default();
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+#[napi]
+pub fn preview_clip_match(input: String) -> Result<AsyncTask<PreviewClipMatch>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip match input"))?;
+    Ok(AsyncTask::new(PreviewClipMatch(input)))
+}
+
+pub struct SaveClipMatch(SaveClipMatchInput);
+impl Task for SaveClipMatch {
+    type Output = std::result::Result<SavedClipMatch, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip match unavailable"))?;
+        Ok(with_projects(|projects| {
+            characters::prepare_characters(projects, self.0.input.project_id)
+        })?
+        .map_err(ClipDirectionError::from)
+        .and_then(|project| project.save_clip_match(&self.0, jobs)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Saved clip match encoding failed"))
+    }
+}
+#[napi]
+pub fn save_clip_match(input: String) -> Result<AsyncTask<SaveClipMatch>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip match save input"))?;
+    Ok(AsyncTask::new(SaveClipMatch(input)))
 }
 
 #[cfg(test)]

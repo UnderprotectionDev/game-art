@@ -127,6 +127,7 @@ function PictureCard({
   item,
   picture,
   mode,
+  small,
   goes,
   excess,
   disabled,
@@ -138,6 +139,7 @@ function PictureCard({
   item: PickedReference;
   picture: ReferencePicture;
   mode: StageMode;
+  small: boolean;
   /** It is part of what Generate sends now. */
   goes: boolean;
   /** One image more than Codex takes. */
@@ -149,7 +151,6 @@ function PictureCard({
   onRemove: () => void;
 }) {
   const choice = mode === "choice";
-  const small = mode === "over";
   const frame = excess
     ? "border-2 border-workbench-danger-soft"
     : cn(
@@ -214,7 +215,8 @@ function PictureCard({
         {choice ? (
           <p
             className={cn(
-              "text-data pointer-events-none absolute bottom-[21px] left-3.5 flex items-center gap-1.5 leading-[19px]",
+              "text-data pointer-events-none absolute left-3.5 flex items-center gap-1.5 leading-[19px]",
+              small ? "bottom-1.5" : "bottom-[21px] @max-[1060px]:bottom-1.5",
               goes
                 ? "text-workbench-text font-semibold"
                 : "text-workbench-muted-text font-medium"
@@ -287,12 +289,28 @@ function Joint({
 const slotClass =
   "bg-workbench-surface-quiet border-workbench-border-strong text-data text-workbench-label-text rounded-card flex items-center justify-center border border-dashed font-mono leading-[19px]";
 
-function ResultSlots({ count, note }: { count: number; note: string }) {
+function ResultSlots({
+  small,
+  count,
+  note,
+}: {
+  small: boolean;
+  count: number;
+  note: string;
+}) {
   return (
-    <li className="flex w-[300px] shrink-0 flex-col gap-1.5 @max-[1060px]:w-[146px]">
+    <li
+      className={cn(
+        "flex shrink-0 flex-col gap-1.5",
+        small ? "w-[146px]" : "w-[300px] @max-[1060px]:w-[146px]"
+      )}
+    >
       <div
         aria-hidden="true"
-        className="grid h-[324px] shrink-0 auto-rows-fr grid-cols-2 gap-3 @max-[1060px]:h-[260px]"
+        className={cn(
+          "grid shrink-0 auto-rows-fr grid-cols-2 gap-3",
+          small ? "h-[260px]" : "h-[324px] @max-[1060px]:h-[260px]"
+        )}
       >
         {Array.from({ length: count }, (_, index) => (
           <div
@@ -412,6 +430,8 @@ export function ReferenceStage({
             ? byPurpose([...picks.sent, ...picks.kept])
             : picks.sent
         );
+  // Three pictures fit beside the result only at the smaller size.
+  const small = over || cards.length > 2;
   const names = cards.map(({ picture }) => picture.name);
   const caption = (item: PickedReference, name: string, index: number) => {
     if (over) {
@@ -458,7 +478,7 @@ export function ReferenceStage({
               {cards.map(({ item, picture }, index) => (
                 <Fragment key={item.resultId}>
                   {index > 0 && (
-                    <Joint small={over}>
+                    <Joint small={small}>
                       {mode === "choice" ? (
                         <span className="text-subhead leading-doc-body font-medium">
                           or
@@ -472,6 +492,7 @@ export function ReferenceStage({
                     item={item}
                     picture={picture}
                     mode={mode}
+                    small={small}
                     goes={picks.sent.includes(item)}
                     excess={over && index >= limit}
                     disabled={disabled}
@@ -488,7 +509,7 @@ export function ReferenceStage({
                   />
                 </Fragment>
               ))}
-              <Joint small={over} className={over ? waitingClass : undefined}>
+              <Joint small={small} className={over ? waitingClass : undefined}>
                 <ArrowRight size={28} strokeWidth={2.2} />
               </Joint>
               {over ? (
@@ -503,6 +524,7 @@ export function ReferenceStage({
                 </li>
               ) : (
                 <ResultSlots
+                  small={small}
                   count={count}
                   note={
                     left === undefined

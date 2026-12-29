@@ -99,6 +99,8 @@ const modes = [
 ] as const satisfies readonly { value: Mode; label: string }[];
 interface ComposerProps extends DraftProps {
   catalog?: ReferenceCatalog;
+  /** False while another tab covers the form. */
+  shown?: boolean;
   canGenerate: boolean;
   availability: ReturnType<typeof generationAvailability>;
   listing: readonly GenerationJob[];
@@ -1458,7 +1460,8 @@ const submitShortcut = "Mod+Enter";
 
 function useReferenceSubmit(
   panel: RefObject<HTMLFormElement | null>,
-  references: ReferenceComposer | undefined
+  references: ReferenceComposer | undefined,
+  shown: boolean
 ) {
   useHotkey(
     submitShortcut,
@@ -1473,13 +1476,17 @@ function useReferenceSubmit(
   );
   // What the picture left behind showed has to be put into words.
   const choosing = references?.mode === "choice";
+  const asked = useRef(false);
   useEffect(() => {
-    if (choosing) {
+    if (!choosing) {
+      asked.current = false;
+    } else if (shown && !asked.current) {
+      asked.current = true;
       panel.current
         ?.querySelector<HTMLTextAreaElement>("#generation-prompt")
         ?.focus();
     }
-  }, [choosing, panel]);
+  }, [choosing, panel, shown]);
 }
 
 function GenerateButton({
@@ -1735,7 +1742,7 @@ export function GenerateForm(props: ComposerProps) {
     start.isPending
   );
   const panel = useRef<HTMLFormElement>(null);
-  useReferenceSubmit(panel, references);
+  useReferenceSubmit(panel, references, props.shown ?? true);
   const stage =
     references?.renderStage({
       count: count === 0 ? 1 : count,

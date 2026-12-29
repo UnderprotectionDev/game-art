@@ -176,6 +176,7 @@ export function JobQueue({
       )}
       <div className="composer-surface" hidden={view === "jobs"}>
         <GenerateForm
+          shown={view !== "jobs"}
           editLaunch={editLaunch}
           references={references}
           referenceLimit={diagnosis?.referenceLimit}

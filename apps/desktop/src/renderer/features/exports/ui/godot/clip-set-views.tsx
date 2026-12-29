@@ -15,6 +15,7 @@ import {
   clipSetOf,
   expectedDirections,
   firstShown,
+  isDeleted,
   liftOf,
   newerRevision,
   renewed,
@@ -187,12 +188,13 @@ export function FirstSetViewer({ content }: { content: Content }) {
 }
 
 /** What happens to one direction in the next delivery. */
-function planState({
-  selected,
-  change,
-  onDisk,
-  timingEdited,
-}: GodotDirectionPlan): Pick<CompassCard, "kind" | "word"> {
+function planState(
+  plan: GodotDirectionPlan
+): Pick<CompassCard, "kind" | "word"> {
+  const { selected, change, onDisk, timingEdited } = plan;
+  if (isDeleted(plan)) {
+    return { kind: "old", word: "Deleted" };
+  }
   if (change.kind === "new") {
     return selected
       ? { kind: "new", word: "New" }

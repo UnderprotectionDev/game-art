@@ -240,14 +240,25 @@ export function clipSetWords(content: Content, asked?: Content): ContentWords {
   };
 }
 
-/** The approved Revision of a direction that isn't in the Godot project. */
-export const newerRevision = ({ change }: GodotDirectionPlan) =>
-  change.kind === "new" || change.kind === "changed" ? change.to : null;
+/** Deleted from the SpriteFrames in Godot. It stays deleted until the user
+ * picks it. */
+export const isDeleted = ({ onDisk, after }: GodotDirectionPlan) =>
+  onDisk === "missing" && after === null;
+
+/** The approved Revision of a direction that isn't in the Godot project. One
+ * that was deleted there isn't meant to be. */
+export function newerRevision(plan: GodotDirectionPlan) {
+  const { change } = plan;
+  return !isDeleted(plan) &&
+    (change.kind === "new" || change.kind === "changed")
+    ? change.to
+    : null;
+}
 
 /** The directions this game has. A set without any diagonal has four. */
 export function expectedDirections({ directions }: GodotClipSetView) {
   const known = directions.filter(
-    ({ change, before }) => change.kind !== "missing" || before !== null
+    ({ change, onDisk }) => change.kind !== "missing" || onDisk !== null
   );
   const diagonal = known.some(({ facing }) => !isStraight(facing));
   return diagonal || known.length < straightFacings.length

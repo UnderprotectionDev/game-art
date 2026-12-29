@@ -29,6 +29,7 @@ import {
   cellsText,
   clipSetOf,
   framesText,
+  isDeleted,
   othersName,
   renewed,
 } from "./clip-set-words";
@@ -292,6 +293,9 @@ function PickNotes() {
     pick([...picked, ...more.map(({ facing }) => facing)]);
   };
   const lost = directions.filter((plan) => plan.losesEdit && !plan.selected);
+  const deleted = directions.filter(isDeleted);
+  const approved = deleted.filter(({ change }) => change.kind !== "missing");
+  const one = deleted.length === 1;
   const newer = leftBehind(directions).filter(
     (plan) => !lost.some(({ facing }) => facing === plan.facing)
   );
@@ -301,6 +305,21 @@ function PickNotes() {
         <RailNote title="No direction is picked" tone="info">
           Pick at least one under Directions.
         </RailNote>
+      )}
+      {deleted.length > 0 && (
+        <>
+          <RailNote
+            title={`${animationNames(deleted)} ${one ? "is" : "are"} gone from the file`}
+            tone="info"
+          >
+            {`Deleted in Godot, so ${one ? "it stays" : "they stay"} deleted unless you pick ${one ? "it" : "them"}.`}
+          </RailNote>
+          {approved.length > 0 && (
+            <Button variant="secondary" size="compact" onClick={also(approved)}>
+              Bring {animationNames(approved)} back
+            </Button>
+          )}
+        </>
       )}
       {lost.length > 0 && (
         <>
@@ -340,6 +359,21 @@ const keptTitle = (plans: readonly GodotDirectionPlan[]) =>
     ? `${plans[0].animation} was retimed in Godot`
     : `${count(plans.length, "direction")} were retimed in Godot`;
 
+/** What an edit that can't be drawn here means for a direction. */
+function editText({ onDisk, losesEdit, selected }: GodotDirectionPlan) {
+  if (onDisk === "missing") {
+    return "It is not there any more, so there is nothing to compare.";
+  }
+  const cannotShow =
+    "More than the timing changed, so we can’t show the edit here";
+  if (!losesEdit) {
+    return `${cannotShow}. It stays as it is.`;
+  }
+  return selected
+    ? `${cannotShow}. This delivery replaces it.`
+    : `${cannotShow} or carry it over.`;
+}
+
 /** The clips before and after, for one picked direction at a time. */
 function useCompare(
   before: Delivery,
@@ -353,12 +387,11 @@ function useCompare(
     ({ timingEdited, onDisk }) =>
       timingEdited || (onDisk !== null && onDisk !== "same")
   );
-  let choices = clips;
-  if (editedTab && edits.length > 0) {
-    choices = edits.flatMap(({ after }) => after ?? []);
-  } else if (clips.length === 0) {
-    choices = [...content.directions];
-  }
+  const edited = editedTab
+    ? edits.flatMap(({ before: was, after }) => after ?? was ?? [])
+    : [];
+  const choices =
+    [edited, clips].find(({ length }) => length > 0) ?? content.directions;
   const { clip, choice } = useShownDirection(choices);
   const directions = useDirectionsTab(content);
   const plan = set.directions.find(({ facing }) => facing === clip.facing);
@@ -436,12 +469,8 @@ function useCompare(
               : []),
           ],
           children: () =>
-            plan?.onDisk === "same" ? null : (
-              <p className="godot-strip-text">
-                {plan?.onDisk === "missing"
-                  ? "It is not there any more, so there is nothing to compare."
-                  : "More than the timing changed, so we can’t show the edit here or carry it over."}
-              </p>
+            plan === undefined || plan.onDisk === "same" ? null : (
+              <p className="godot-strip-text">{editText(plan)}</p>
             ),
         }
       : undefined;
@@ -670,6 +699,9 @@ function editedRows(
     return clip === undefined ? "Nothing" : cellsText(clip);
   };
   const names = `${written.directions.length} names`;
+  const deleted = directions.filter(
+    (plan) => plan.before !== null && isDeleted(plan)
+  );
   const [one, ...more] = directions.filter(({ timingEdited }) => timingEdited);
   const wrote = written.directions.find(({ facing }) => facing === one?.facing);
   const there = more.length === 0 ? one?.before : undefined;
@@ -693,7 +725,13 @@ function editedRows(
                 wrote: `${last} · ${wrote.animation} ${wrote.lengthMs} ms`,
                 now: `${there.animation} ${there.lengthMs} ms · ${names}`,
               }
-            : { wrote: `${last} · ${names}` }),
+            : {
+                wrote: `${last} · ${names}`,
+                now:
+                  deleted.length === 0
+                    ? undefined
+                    : `${count(written.directions.length - deleted.length, "name")} · ${animationNames(deleted)} ${deleted.length === 1 ? "is" : "are"} gone`,
+              }),
         })
       ),
     ...named.map((file) =>
@@ -730,6 +768,13 @@ function EditedMeaning() {
   const stay = directions.filter(
     ({ timingEdited, selected }) => timingEdited && !selected
   );
+  const kept = directions.filter(
+    ({ facing, onDisk, losesEdit, selected }) =>
+      onDisk === "edited" &&
+      !losesEdit &&
+      !selected &&
+      !stay.some((plan) => plan.facing === facing)
+  );
   return (
     <MeaningTile
       title="What this delivery writes"
@@ -746,6 +791,14 @@ function EditedMeaning() {
               [
                 "Timing you changed in Godot",
                 `${animationNames(stay)} ${stay.length === 1 ? "keeps its" : "keep their"} edited timing.`,
+              ] as const,
+            ]),
+        ...(kept.length === 0
+          ? []
+          : [
+              [
+                "What you changed in Godot",
+                `${animationNames(kept)} ${kept.length === 1 ? "keeps its edit" : "keep their edits"}.`,
               ] as const,
             ]),
       ]}
@@ -816,7 +869,7 @@ export function SetEditedOutside({
             <RailNote title="The edit is still there" tone="warning">
               {plans.length > 0
                 ? "Choose which timing stays. We keep a copy of the edited file either way."
-                : "We keep a copy of the edited file, then write ours."}
+                : "We keep a copy of the edited file. A direction you don’t pick stays as it is."}
             </RailNote>
           )}
           <PickNotes />

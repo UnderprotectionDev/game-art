@@ -20,7 +20,7 @@ Choose **Platform** or **Texture**, describe the materials and pick the output r
 
 ## Approved
 
-The next approval of a tileset becomes its next Revision. **Add thin pieces** (23 to 47 tiles) and **Add extra tiles** work offline. **Edit locally** on an approved set in the Library ends at **Check in Tilesets**, not at a plain approval. **AI edit** is off there and says to use the Tilesets tab; **Use as reference** stays. An approved set that was accepted with faults reads **N tiles break** in the list. **Send to Godot** is off and says why. Jobs, the title bar and the list show a corner of the ground, never the AI sheet.
+The next approval of a tileset becomes its next Revision. **Add thin pieces** (23 to 47 tiles) and **Add extra tiles** work offline. **Edit locally** on an approved set in the Library ends at **Check in Tilesets**, not at a plain approval. **AI edit** is off there and says to use the Tilesets tab; **Use as reference** stays. An approved set that was accepted with faults reads **N tiles break** in the list. **Send to Godot** opens [Godot TileSet delivery](29-godot-tileset.md) for an approved platform set that passes its checks. Jobs, the title bar and the list show a corner of the ground, never the AI sheet.
 
 ## Journey
 

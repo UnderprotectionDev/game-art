@@ -101,6 +101,7 @@ function open(
         setAside={new Set()}
         changeSetAside={vi.fn<TilesetsWorkspaceProps["changeSetAside"]>()}
         openConnection={vi.fn<() => void>()}
+        renderGodot={() => null}
         renderEditor={({ input, origin: { onBack: handleBack } }) => (
           <section aria-label="Image editor">
             {input.imagePath}

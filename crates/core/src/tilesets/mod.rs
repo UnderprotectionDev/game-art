@@ -1,6 +1,7 @@
 //! Tilesets: what a tileset request asks for, the local, deterministic work on
 //! the one PNG it returns, and the project operations on the saved results.
 
+mod approved;
 mod atlas;
 mod guide;
 mod layout;
@@ -16,6 +17,7 @@ mod terrain_project;
 mod terrain_sources;
 mod texture;
 
+pub(crate) use approved::{ApprovedKind, ApprovedTileset};
 pub use atlas::{ATLAS_COLUMNS, MissingTile, PlatformCheck};
 pub use guide::*;
 pub use layout::{Extras, FilledTile, TilesetStep};
@@ -25,7 +27,7 @@ pub use listing::{
     ListedContent, MadeBy, TerrainContent, Tileset, TilesetCandidate, TilesetRevision,
 };
 pub use model::*;
-pub(crate) use request::{MadeFrom, TilesetOrigin};
+pub(crate) use request::{MadeFrom, TilesetOrigin, set_size};
 pub use request::{TilesetContent, TilesetIntent, TilesetSlot};
 pub use results::*;
 pub use set::*;

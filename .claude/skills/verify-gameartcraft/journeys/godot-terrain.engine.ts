@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { expect } from "@playwright/test";
 import { z } from "zod";
 
+import { runIsolatedGodot } from "./godot-tileset.engine";
+
 const report = z.object({
   ok: z.boolean(),
   engine: z.string().regex(/^4\.8-stable\b/u),
@@ -39,28 +41,36 @@ export function checkGodotTerrain(
   evidence: string
 ) {
   const picture = `${evidence}.png`;
-  const run = spawnSync(
-    godot,
-    [
-      "--path",
-      project,
-      "--position",
-      "-10000,-10000",
-      "--script",
-      "res://check.gd",
-      "--",
-      atlas,
-      String(tileSize),
-      picture,
-    ],
-    { encoding: "utf-8", timeout: 90_000, windowsHide: true }
-  );
-  const line = run.stdout.split(/\r?\n/u).find((text) => text.startsWith("{"));
+  const args = [
+    "--path",
+    project,
+    "--position",
+    "-10000,-10000",
+    "--script",
+    "res://check.gd",
+    "--",
+    atlas,
+    String(tileSize),
+    picture,
+  ];
+  const run =
+    process.platform === "win32"
+      ? undefined
+      : spawnSync(godot, args, {
+          encoding: "utf-8",
+          timeout: 90_000,
+        });
+  const output = run
+    ? run.stdout
+    : runIsolatedGodot(godot, `${evidence}.log`, args);
+  const line = output.split(/\r?\n/u).find((text) => text.startsWith("{"));
   const payload: unknown = JSON.parse(line ?? "null");
   writeFileSync(`${evidence}.json`, JSON.stringify(payload, null, 2));
   const checked = report.parse(payload);
   expect(checked.errors).toStrictEqual([]);
-  expect(run.status).toBe(0);
+  if (run) {
+    expect(run.status).toBe(0);
+  }
   const whole = { empty: 0, joins: 432, mismatched: 0, broken: 0 };
   // The outermost ring of 18 by 12 cells stays empty.
   const open = { empty: 56, joins: 294, mismatched: 0, broken: 0 };

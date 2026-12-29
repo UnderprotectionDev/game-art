@@ -6,8 +6,12 @@ mod tileset_support;
 
 use gameartcraft_core::{
     ActionId,
-    assets::{self, Approval, DiscardCandidatesInput, RestoreDiscardedInput},
-    generation::ArtType,
+    assets::{
+        self, Approval, ApprovalError, ApprovalInput, Candidate, DiscardCandidatesInput,
+        ProjectAssetsInput, RestoreDiscardedInput,
+    },
+    editing::{self, ApplyPixelGridInput, GridFit},
+    generation::{ArtType, TargetSize},
     tilesets::{
         BuildTerrainInput, ListedContent, MadeBy, MatchedEdge, SourceNow, SourceProblem,
         SourceSide, SourceVersion, TerrainContent, TerrainOrigin, TerrainSide, TerrainSource,
@@ -18,7 +22,7 @@ use gameartcraft_core::{
 use image::RgbaImage;
 use std::{collections::HashSet, fs};
 use terrain_support::{art, cut, faults, joins, numbers, sources, terrain_tile};
-use tileset_support::{Studio, decode, sha};
+use tileset_support::{Studio, decode, encode, sha};
 use uuid::Uuid;
 
 fn grass_dirt(studio: &Studio) -> TerrainSources {
@@ -616,6 +620,210 @@ fn a_source_that_a_rebuild_cannot_use_says_why() {
         studio.derive(built.result_id, step),
         Err(TilesetWorkError::SourceUnavailable)
     );
+}
+
+/// A Project that stays open while another program replaces the picture of its
+/// approved grass, with the rebuilt terrain waiting for approval.
+struct ReplacedGrass {
+    studio: Studio,
+    grass: Approval,
+    dirt: Approval,
+    meadow: Approval,
+    rebuilt: Uuid,
+}
+
+impl ReplacedGrass {
+    fn new() -> Self {
+        let studio = Studio::new();
+        let [grass, dirt] =
+            ["grass", "dirt"].map(|name| studio.approved_texture(name, 64, ArtType::PixelArt));
+        let built = studio.build("Meadow", sources(&grass, &dirt)).unwrap();
+        let meadow = studio.approve_as(built.result_id, "Meadow");
+        studio.replace(&grass.revision, &art("grass-new"));
+        let sources = changed_sources(origin(&studio.listed("Meadow")));
+        let step = TilesetStep::Rebuild { sources };
+        let rebuilt = studio.derive(meadow.revision.result_id, step).unwrap();
+        Self {
+            studio,
+            grass,
+            dirt,
+            meadow,
+            rebuilt: rebuilt.result_id,
+        }
+    }
+
+    fn approve(&self) -> Result<Approval, TilesetWorkError> {
+        self.studio.approve(self.studio.approve_input(self.rebuilt))
+    }
+}
+
+/// Approve an ordinary Candidate as a new Asset.
+fn approve_new(studio: &Studio, candidate: &Candidate) -> Result<Approval, ApprovalError> {
+    let input = ApprovalInput {
+        project_id: studio.project_id,
+        result_id: candidate.result_id,
+        expected_sha256: candidate.sha256.clone(),
+        prepared: None,
+        correction_parent: None,
+        name: Some("Stone".into()),
+        tags: vec![],
+        operation_id: None,
+    };
+    assets::approve(&studio.projects, input)
+}
+
+fn approve_import(studio: &Studio) -> Result<Approval, ApprovalError> {
+    let external = studio.root.path().join("stone.png");
+    fs::write(&external, encode(&art("stone"))).unwrap();
+    let input = ProjectAssetsInput {
+        project_id: studio.project_id,
+    };
+    let imported = assets::import_png(&studio.projects, input, &external).unwrap();
+    approve_new(studio, &imported)
+}
+
+#[test]
+fn a_replaced_picture_stops_no_approval_of_another_asset_in_the_same_session() {
+    let mut replaced = ReplacedGrass::new();
+    let grass = replaced.grass.revision.clone();
+    let on_disk =
+        |studio: &Studio| [&grass.image_path, &grass.record_path].map(|path| studio.read(path));
+    let before = on_disk(&replaced.studio);
+
+    let next = replaced.approve().unwrap();
+    assert_eq!(next.asset_id, replaced.meadow.asset_id);
+    let stone = approve_import(&replaced.studio).unwrap();
+
+    let listed = replaced.studio.listed("Meadow");
+    assert_eq!(listed.active_revision_id, Some(next.revision_id));
+    let project = replaced.studio.projects.current_snapshot();
+    let project = project.unwrap().unwrap();
+    replaced.studio.reopen();
+    assert_eq!(replaced.studio.listed("Meadow"), listed);
+    assert_eq!(on_disk(&replaced.studio), before);
+    let reopened = replaced.studio.projects.current().unwrap();
+    assert_eq!(project.damaged_records, reopened.damaged_records);
+    let damaged: HashSet<_> = project
+        .damaged_records
+        .iter()
+        .map(|record| record.result_id.unwrap())
+        .collect();
+    assert_eq!(damaged, HashSet::from([grass.result_id]));
+    let active: HashSet<_> = project
+        .generation_records
+        .iter()
+        .filter(|entry| entry.active_revision == Some(true))
+        .filter_map(|entry| Some(entry.approved_revision.as_ref()?.revision_id))
+        .collect();
+    let knight = tileset_support::KNIGHT_REVISION.parse().unwrap();
+    let [next, stone, dirt] = [next, stone, replaced.dirt].map(|approval| approval.revision_id);
+    assert_eq!(active, HashSet::from([knight, next, stone, dirt]));
+}
+
+#[test]
+fn the_asset_of_a_replaced_or_missing_picture_takes_no_revision() {
+    let studio = Studio::new();
+    let grass = studio.approved_texture("grass", 64, ArtType::PixelArt);
+    let step = TilesetStep::Resize { tile_size: 48 };
+    let smaller = studio.derive(grass.revision.result_id, step).unwrap();
+    let input = studio.approve_input(smaller.result_id);
+    let saved = studio.read(&grass.revision.image_path);
+    let path = studio.folder().join(&grass.revision.image_path);
+
+    studio.replace(&grass.revision, &art("grass-new"));
+    assert!(studio.approve(input.clone()).is_err());
+    fs::remove_file(&path).unwrap();
+    assert!(studio.approve(input.clone()).is_err());
+    approve_import(&studio).unwrap();
+    fs::write(&path, saved).unwrap();
+    assert_eq!(studio.approve(input).unwrap().asset_id, grass.asset_id);
+}
+
+#[test]
+fn a_candidate_approved_before_its_picture_was_replaced_becomes_no_second_asset() {
+    let studio = Studio::new();
+    let grass = studio.approved_texture("grass", 64, ArtType::PixelArt);
+    let stone = approve_import(&studio).unwrap();
+    let texture = studio.approve_input(grass.candidate_result_id);
+    let import = Candidate {
+        result_id: stone.candidate_result_id,
+        ..stone.revision.clone()
+    };
+    let saved = [&grass, &stone].map(|approval| studio.read(&approval.revision.image_path));
+    studio.replace(&grass.revision, &art("grass-new"));
+    studio.replace(&stone.revision, &art("snow"));
+    assert!(studio.approve(texture).is_err());
+    let refused = Err(ApprovalError::ArtifactUnavailable);
+    assert_eq!(approve_new(&studio, &import), refused);
+    for (approval, bytes) in [&grass, &stone].into_iter().zip(saved) {
+        fs::write(studio.folder().join(&approval.revision.image_path), bytes).unwrap();
+    }
+    assert_eq!(approve_new(&studio, &import).unwrap(), stone);
+}
+
+#[test]
+fn work_on_a_replaced_picture_becomes_no_new_asset() {
+    let studio = Studio::new();
+    let stone = approve_import(&studio).unwrap();
+    let request = ApplyPixelGridInput {
+        project_id: studio.project_id,
+        result_id: stone.revision.result_id,
+        target_size: TargetSize {
+            width: 32,
+            height: 32,
+        },
+        manual_grid: None,
+        fit: GridFit::Pad,
+        sampling: None,
+        guide_revision_id: None,
+        colors: None,
+        trim: false,
+        palette_id: None,
+        alpha_threshold: None,
+    };
+    let smaller = editing::apply_pixel_grid(&studio.projects, request)
+        .unwrap()
+        .candidate;
+    let saved = studio.read(&stone.revision.image_path);
+    studio.replace(&stone.revision, &art("snow"));
+    let refused = Err(ApprovalError::ArtifactUnavailable);
+    assert_eq!(approve_new(&studio, &smaller), refused);
+    fs::write(studio.folder().join(&stone.revision.image_path), saved).unwrap();
+    approve_new(&studio, &smaller).unwrap();
+}
+
+#[test]
+fn a_lost_or_changed_revision_record_still_stops_every_approval() {
+    let replaced = ReplacedGrass::new();
+    let folder = replaced.studio.folder();
+    let refused = |what: &str| {
+        assert!(replaced.approve().is_err(), "{what}");
+        let refusal = Err(ApprovalError::ArtifactUnavailable);
+        assert_eq!(approve_import(&replaced.studio), refusal, "{what}");
+    };
+    for approval in [&replaced.dirt, &replaced.grass] {
+        let record = folder.join(&approval.revision.record_path);
+        let saved = fs::read(&record).unwrap();
+        fs::write(&record, b"broken record").unwrap();
+        refused("unreadable");
+        let mut changed: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        changed["assetId"] = serde_json::json!(Uuid::new_v4());
+        fs::write(&record, serde_json::to_vec(&changed).unwrap()).unwrap();
+        refused("another Asset");
+        fs::write(&record, &saved).unwrap();
+
+        let revision = record.parent().unwrap();
+        let away = replaced.studio.root.path().join("away");
+        fs::rename(revision, &away).unwrap();
+        refused("gone");
+        fs::rename(&away, revision).unwrap();
+    }
+    let nameless = folder.join("assets/revision-unreadable");
+    fs::create_dir(&nameless).unwrap();
+    fs::write(nameless.join("result.generation.json"), b"{").unwrap();
+    refused("names no Asset");
+    fs::remove_dir_all(nameless).unwrap();
+    replaced.approve().unwrap();
 }
 
 /// What another program can do to the record of a texture.

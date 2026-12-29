@@ -29,10 +29,10 @@ pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_result
 mod godot_target;
 pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot_root};
 
-mod godot_clips;
-pub(crate) use godot_clips::{
-    GodotClipBytes, GodotClipRecord, RecordOf, keep_godot_file, kept_godot_file, read_godot_clips,
-    save_godot_clip,
+mod godot_deliveries;
+pub(crate) use godot_deliveries::{
+    GODOT_RECORD_VERSION, GodotFileBytes, GodotRecord, GodotRecordChange, GodotRecordView,
+    RecordOf, keep_godot_file, kept_godot_file, read_godot_records, save_godot_record,
 };
 
 mod style_profile;
@@ -184,7 +184,11 @@ pub(crate) fn create(folder: &Path, manifest: &Manifest) -> Result<Recovery, Pro
         Err(_) => return Err(ProjectError::WriteFailed),
     }
     // Create and Open must agree on the same existing Generation Records.
-    let recovery = recover(folder, &std::collections::HashSet::new())?;
+    let recovery = recover(
+        folder,
+        &std::collections::HashSet::new(),
+        &tokio_util::sync::CancellationToken::new(),
+    )?;
     publish_manifest(folder, manifest).map_err(|error| {
         if error.kind() == io::ErrorKind::AlreadyExists {
             ProjectError::ProjectExists

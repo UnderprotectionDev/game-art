@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { SentTileset } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import {
   QueryClient,
@@ -99,6 +100,7 @@ function open(
     changeSetAside: vi.fn<OpenedTerrainProps["changeSetAside"]>(),
     onClose: vi.fn<() => void>(),
     onEdit: vi.fn<OpenedTerrainProps["onEdit"]>(),
+    onSend: vi.fn<() => void>(),
   };
   const view = (entry: TerrainEntry) => (
     <QueryClientProvider client={queries}>
@@ -121,6 +123,14 @@ function open(
     },
   };
 }
+
+const sentAtlas: SentTileset = {
+  assetId: plan.lower.revision.assetId,
+  deliveryId: uuid("de1"),
+  revision: { revisionId: plan.lower.revision.revisionId, number: 1 },
+  resPath: "res://gameartcraft/grass_dirt.tres",
+  deliveredAt: "2026-12-28T10:00:00Z",
+};
 
 describe("building a terrain", () => {
   afterEach(cleanup);
@@ -491,6 +501,16 @@ describe("an opened terrain", () => {
     await expect(button("Open in Editor")).resolves.toBeTruthy();
   });
 
+  it("sends an approved atlas and says which one the game has", async () => {
+    const user = userEvent.setup();
+    const core = terrainCore();
+    core.calls.sentTilesets.mockResolvedValue([sentAtlas]);
+    const { onSend } = open(core, approvedAtlas());
+    await user.click(await button("Send to Godot"));
+    expect(onSend).toHaveBeenCalledOnce();
+    await seen("You sent this atlas to res://gameartcraft/grass_dirt.tres.");
+  });
+
   it("reads an unreadable atlas again", async () => {
     const user = userEvent.setup();
     const core = terrainCore();
@@ -775,6 +795,28 @@ describe("a terrain whose texture changed", () => {
     await userEvent.click(approve);
     expect(core.calls.approve).not.toHaveBeenCalled();
     await expect(button("Rebuild again")).resolves.toBeTruthy();
+  });
+
+  it("says that the game keeps the atlas that was sent before", async () => {
+    const core = terrainCore();
+    core.calls.sentTilesets.mockResolvedValue([sentAtlas]);
+    open(core, rebuilt);
+    const godot = await screen.findByRole("region", { name: "Godot" });
+    expect(godot.textContent).toContain("Older atlas");
+    expect(godot.textContent).toContain(
+      "Approving here does not send the new one."
+    );
+  });
+
+  it.each([
+    ["is gone", torn("f")],
+    ["can be read again", stale],
+  ])("asks for the delivery of an atlas whose texture %s", async (_, entry) => {
+    const user = userEvent.setup();
+    const { onSend } = open(terrainCore(), entry);
+    await seen("Approved atlas, out of date");
+    await user.click(await button("Send to Godot"));
+    expect(onSend).toHaveBeenCalledOnce();
   });
 
   it("sets the new atlas aside", async () => {

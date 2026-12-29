@@ -1,7 +1,10 @@
 //! The small `SpriteFrames` text resource a clip is delivered as. The reader
 //! accepts what Godot makes of it on a re-save, and nothing beyond our subset.
-use super::{model::GodotClipFrame, tres};
-use crate::animations::{ClipPlays, clip_editor::Point};
+use super::model::GodotClipFrame;
+use crate::{
+    animations::{ClipPlays, clip_editor::Point},
+    exports::godot_files::tres,
+};
 use std::fmt::Write;
 
 const LONGEST_MS: f64 = 60_000.0;
@@ -219,16 +222,4 @@ fn milliseconds(duration: f64, speed: f64) -> Option<u32> {
         reason = "The range was checked and the value is whole"
     )]
     (1.0..=LONGEST_MS).contains(&ms).then_some(ms as u32)
-}
-
-/// The identity Godot gave the file, which scenes may use instead of its path.
-pub(super) fn header_uid(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let header = text.trim_start().strip_prefix("[gd_resource ")?;
-    let header = header.lines().next()?;
-    let (_, rest) = header.split_once("uid=\"")?;
-    let (uid, _) = rest.split_once('"')?;
-    uid.strip_prefix("uid://")
-        .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
-        .then(|| uid.to_owned())
 }

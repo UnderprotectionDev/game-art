@@ -86,6 +86,7 @@ import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
 import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
+import { GodotTilesetDelivery } from "./features/exports/ui/godot/godot-tileset-delivery";
 import {
   ExportAgainButton,
   QuickExportButton,
@@ -925,6 +926,14 @@ function OpenWorkspace({
                   }}
                 />
               )}
+            />
+          )}
+          renderGodot={(place) => (
+            <GodotTilesetDelivery
+              key={place.revision.revisionId}
+              {...{ orpc, place, chooseGodotRoot }}
+              project={openProject}
+              showDelivery={showGodotDelivery}
             />
           )}
         />

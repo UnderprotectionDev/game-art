@@ -329,5 +329,6 @@ pub(crate) use approval::{
     RevisionContent, commit_approval,
 };
 pub(crate) use lifecycle::{
-    KnownApprovals, ResultLineage, consumed_candidates, mark_active_revisions, untrusted_assets,
+    KnownApprovals, ResultLineage, UsableApprovals, consumed_candidates, mark_active_revisions,
+    untrusted_assets, usable_approvals,
 };

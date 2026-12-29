@@ -284,7 +284,7 @@ struct OpenedTileset {
 /// An open Project leased for tileset work, so that image work never holds the
 /// caller's Projects state.
 pub struct ProjectTilesets {
-    pub(super) project: Arc<OwnedProject>,
+    pub(crate) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_tilesets(
@@ -638,6 +638,7 @@ impl ProjectTilesets {
         let mut decided = false;
         let approval = commit_approval(
             &self.project,
+            input.result_id,
             action_id,
             input.name.as_deref(),
             |records, cancellation| {

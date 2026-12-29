@@ -2,10 +2,22 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { clipFrameLongestMs } from "../animations/clip-editor";
-import { godotTargetErrors, godotTargetErrorSchema } from "./godot";
+import { godotTargetErrorSchema } from "./godot";
+import {
+  checkResult,
+  deliveryFile,
+  deliveryTarget,
+  fileBefore,
+  fileOnDisk,
+  godotCheck,
+  godotFileErrors,
+  namingScenes,
+  openFile,
+  resPath,
+  revisionNumberSchema,
+} from "./godot-files";
 
 const frameId = z.number().int().min(1);
-const resPath = z.string().startsWith("res://");
 const pixels = z.number().int().min(1);
 
 const timedFrame = z.strictObject({
@@ -16,10 +28,7 @@ export type GodotClipFrame = z.infer<typeof timedFrame>;
 
 /** What one delivery puts into its picture and its SpriteFrames. */
 const godotClipContent = z.strictObject({
-  revision: z.strictObject({
-    revisionId: z.uuid(),
-    number: z.number().int().min(1),
-  }),
+  revision: revisionNumberSchema,
   /** The name to play in Godot. */
   animation: z.string().min(1),
   plays: z.enum(["loop", "once"]),
@@ -45,7 +54,6 @@ export const godotClipCheckPoints = [
 ] as const;
 export type GodotClipCheckPoint = (typeof godotClipCheckPoints)[number];
 
-const checkResult = z.enum(["ok", "problem", "unchecked"]);
 export type GodotClipCheckResult = z.infer<typeof checkResult>;
 const checkResults = z.strictObject({
   import: checkResult,
@@ -71,46 +79,15 @@ const godotClipErrorSchema = z.enum([
 ]);
 export type GodotClipError = z.infer<typeof godotClipErrorSchema>;
 export const godotClipErrors = {
-  ...godotTargetErrors,
+  ...godotFileErrors,
   CLIP_UNAVAILABLE: { message: "This clip can't be read." },
   SHEET_TOO_LARGE: { message: "This sprite sheet is too large to prepare." },
   FILE_OCCUPIED: {
     message:
       "Other files already use this clip's names in the delivery folder. Move them or rename the clip.",
   },
-  FILES_CHANGED: {
-    message:
-      "The files in the Godot project changed, so they were left as they are. Check them, then try again.",
-  },
-  DELIVERY_UNAVAILABLE: { message: "This delivery can't be read." },
-  DELIVERY_CHANGED: {
-    message:
-      "Something changed in the meantime, so nothing was written. Look at it again.",
-  },
-  HISTORY_UNREADABLE: {
-    message: "The delivery record can't be read or written.",
-  },
-  DISK_FULL: { message: "The disk is full." },
-  WRITE_FAILED: { message: "The Godot project folder can't be written." },
-  READ_BACK_FAILED: {
-    message: "The file read back from the disk isn't the one we wrote.",
-  },
 } satisfies Record<GodotClipError, { message: string }>;
 
-/** What is at a file's path before a delivery. `same`: the very bytes the
- * delivery wants there, so it doesn't write the file. `delivered`: what the
- * last delivery put there. */
-const fileBefore = z.enum(["nothing", "same", "delivered", "edited"]);
-
-const deliveryFile = z.strictObject({
-  name: z.string().min(1),
-  resPath,
-  before: fileBefore,
-  /** `waiting`: not written yet. `written`: read back and as it should be.
-   * `restored`: written, then put back. `untouched`: never written.
-   * `left`: someone else changed it, so going back left it alone. */
-  state: z.enum(["waiting", "written", "restored", "untouched", "left"]),
-});
 export type GodotClipDeliveryFile = z.infer<typeof deliveryFile>;
 
 export const godotClipDeliverySchema = z.strictObject({
@@ -133,25 +110,12 @@ export const godotClipDeliverySchema = z.strictObject({
   animation: deliveryFile,
   /** Why the last step didn't write its file. */
   failure: godotClipErrorSchema.nullable(),
-  /** What the user saw in Godot. We never see it ourselves. */
-  check: z
-    .strictObject({
-      recordedAt: z.iso.datetime(),
-      /** The version `project.godot` named then. */
-      godotVersion: z.string().min(1).nullable(),
-      results: checkResults,
-    })
-    .nullable(),
+  check: godotCheck(checkResults).nullable(),
 });
 export type GodotClipDelivery = z.infer<typeof godotClipDeliverySchema>;
 
-const fileOnDisk = z.enum(["same", "edited", "missing"]);
 export type GodotClipFileOnDisk = z.infer<typeof fileOnDisk>;
 
-/** One file of an `open` delivery, read just now. `before`: as the delivery
- * found it. `after`: as it should be. `misread`: we wrote it, but it didn't
- * read back right. `other` and `missing`: someone else changed it. */
-const openFile = z.enum(["before", "after", "misread", "other", "missing"]);
 export type GodotClipOpenFile = z.infer<typeof openFile>;
 
 /** Durations that were edited in Godot and can be kept. */
@@ -167,11 +131,7 @@ const godotTiming = z.strictObject({
 export const godotClipViewSchema = z.strictObject({
   assetId: z.uuid(),
   name: z.string().min(1),
-  target: z.strictObject({
-    resFolder: resPath,
-    /** Whether the project shows pixels with the nearest filter by default. */
-    nearestFilter: z.boolean(),
-  }),
+  target: deliveryTarget,
   /** `before` compares the disk with the clip's own durations. */
   picture: z.strictObject({
     name: z.string().endsWith(".png"),
@@ -216,12 +176,8 @@ export const godotClipViewSchema = z.strictObject({
   /** Every delivery to this path, newest first. While nothing is delivered,
    * the ones that were put back. */
   deliveries: z.array(godotClipDeliverySchema),
-  /** Text scenes of the Godot project that name the SpriteFrames. */
-  scenes: z.strictObject({
-    names: z.array(z.string().regex(/\.tscn$/iu)),
-    /** False when the search stopped at a limit, so there may be more. */
-    complete: z.boolean(),
-  }),
+  /** Text scenes that name the SpriteFrames. */
+  scenes: namingScenes,
 });
 export type GodotClipView = z.infer<typeof godotClipViewSchema>;
 

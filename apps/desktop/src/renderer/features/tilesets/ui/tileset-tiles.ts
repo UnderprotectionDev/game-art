@@ -234,6 +234,16 @@ const facts: TileFact[] = masks.map((mask, index) => ({
   description: describeTile(mask),
 }));
 
+/** Where a tile joins ground: its sides, and the corners between two of them.
+ * The names are the ones on screen. */
+export function groundJoins(tile: number): readonly string[] {
+  const mask = masks[tile - 1] ?? 0;
+  return [
+    ...sides.flatMap(([bit, name]) => ((mask & bit) === 0 ? [] : [name])),
+    ...corners.flatMap(({ bit, name }) => ((mask & bit) === 0 ? [] : [name])),
+  ];
+}
+
 /** The side a wall tile is open on; other tiles are not walls. */
 export function openWall(tile: number) {
   const open = sides.filter(([bit]) => ((masks[tile - 1] ?? 0) & bit) === 0);

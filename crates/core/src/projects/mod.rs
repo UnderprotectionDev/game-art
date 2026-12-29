@@ -1,3 +1,4 @@
+use crate::assets::{UsableApprovals, usable_approvals};
 use crate::storage::project_files::{self, Manifest};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,7 +20,7 @@ pub struct Project {
     pub name: String,
     pub folder: PathBuf,
     pub generation_records: Vec<GenerationRecordEntry>,
-    /// Records found damaged at open. They and everything that depends on
+    /// Records found damaged at open or since. They and everything that depends on
     /// them stay out of the usable set; their files are never changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_records: Vec<DamagedRecord>,
@@ -186,7 +187,7 @@ pub(crate) struct OwnedProject {
     pub(crate) clip_edits: std::sync::Mutex<crate::animations::clip_editor::ClipSessions>,
     pub(crate) style_writes: std::sync::Mutex<()>,
     pub(crate) export_receipts: std::sync::Mutex<()>,
-    pub(crate) godot_clips: std::sync::Mutex<()>,
+    pub(crate) godot_deliveries: std::sync::Mutex<()>,
     pub(crate) known_approvals: crate::assets::KnownApprovals,
     pub(crate) recovered_jobs: std::sync::Mutex<bool>,
     /// Results reserved by the project's trash journal.
@@ -256,6 +257,13 @@ impl OwnedProject {
                 set.remove(id);
             }
         }
+    }
+
+    pub(crate) fn discarded(&self) -> HashSet<Uuid> {
+        self.discarded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn any_discarded(&self, ids: &[Uuid]) -> bool {
@@ -434,23 +442,30 @@ pub struct ProjectSnapshot(Option<Arc<OwnedProject>>);
 
 impl ProjectSnapshot {
     /// Approved entries are committed asynchronously; read their portable
-    /// records rather than treating the open-time snapshot as current.
+    /// records rather than treating the open-time snapshot as current. What was
+    /// damaged since joins what the opening found.
     pub fn read(self) -> Result<Option<Project>, ProjectError> {
         let Some(owned) = self.0 else {
             return Ok(None);
         };
-        let entries = owned
-            .known_approvals
-            .read(&owned.project.folder, &owned.cancellation);
+        let usable = usable_approvals(&owned);
         // The Project may have been closed while its records were read.
         if owned.cancellation.is_cancelled() {
             return Ok(None);
         }
+        let UsableApprovals {
+            entries, damaged, ..
+        } = usable?;
         let mut project = owned.project.clone();
         project.generation_records.retain(|entry| {
-            entry.approved_revision.is_none() && !owned.any_discarded(&[entry.result_id])
+            entry.approved_revision.is_none()
+                && !owned.any_discarded(&[entry.result_id])
+                && !damaged
+                    .iter()
+                    .any(|record| record.result_id == Some(entry.result_id))
         });
-        project.generation_records.extend(entries?);
+        project.generation_records.extend(entries);
+        project.damaged_records.extend(damaged);
         Ok(Some(project))
     }
 }
@@ -535,7 +550,7 @@ impl Projects {
         let (folder, ownership) = self.acquire_folder(folder)?;
         let manifest = project_files::read_manifest(&folder)?;
         let discarded = project_files::recover_trash(&folder, manifest.id);
-        let recovery = project_files::recover(&folder, &discarded)?;
+        let recovery = project_files::recover(&folder, &discarded, &CancellationToken::new())?;
         project_files::clean_leftovers(&folder, &recovery);
         let project = self.own(manifest, folder, recovery, ownership, discarded);
         tracing::info!(project_id = %project.id, damaged_records = project.damaged_records.len(), "Project opened");
@@ -571,7 +586,7 @@ impl Projects {
             approval: std::sync::Mutex::new(()),
             style_writes: std::sync::Mutex::new(()),
             export_receipts: std::sync::Mutex::new(()),
-            godot_clips: std::sync::Mutex::new(()),
+            godot_deliveries: std::sync::Mutex::new(()),
             known_approvals: crate::assets::KnownApprovals::new(&project.generation_records),
             recovered_jobs: std::sync::Mutex::new(false),
             discarded: Mutex::new(discarded),

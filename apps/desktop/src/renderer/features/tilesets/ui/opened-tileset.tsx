@@ -15,6 +15,7 @@ import type { SetAction } from "./components/set-inspector";
 import { TextureReview } from "./components/texture-review";
 import { UnreadApproved } from "./components/unread-candidate";
 import { ApproveTileset } from "./forms/approve-tileset";
+import { SentLine } from "./sent-tilesets";
 import { brokenPlace } from "./tile-layout";
 import { tilesetErrorMessage } from "./tileset-data";
 import type { SeenResult } from "./tileset-data";
@@ -134,6 +135,8 @@ type OpenedProps = Pick<
   savedStyleId?: string | null;
   onOpen: (next: { slotId?: string; screen?: TilesetScreen }) => void;
   onEdit: (editing: TilesetEditing) => void;
+  /** Opens the Godot delivery of the approved set. */
+  onSend: () => void;
 };
 
 /** New requests for a tileset that already exists. */
@@ -267,7 +270,9 @@ function OpenedApproved({
         label: `R${revision.number}`,
         ai: false,
       });
-    } else if (action !== "send") {
+    } else if (action === "send") {
+      props.onSend();
+    } else {
       steps.derive(action, target, {
         type: action === "thin" ? "thinPieces" : "extraTiles",
       });
@@ -277,6 +282,13 @@ function OpenedApproved({
   return approved.kind === "platform" ? (
     <ApprovedTileset
       model={approved.model}
+      godot={
+        <SentLine
+          orpc={props.orpc}
+          projectId={props.project.id}
+          revision={revision}
+        />
+      }
       status={status}
       onAction={handleAction}
     />

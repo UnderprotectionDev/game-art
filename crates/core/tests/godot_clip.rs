@@ -1575,7 +1575,7 @@ fn a_check_in_godot_is_kept_on_its_own_delivery() {
 fn the_delivered_file_to_show_is_the_animation_or_else_the_picture() {
     let game = Game::new();
     let open = game.start(game.walk(), None);
-    let shown = || game.godot().clip_delivery_path(open.delivery_id).unwrap();
+    let shown = || game.godot().delivery_path(open.delivery_id).unwrap();
     assert_eq!(shown(), None);
     game.advance(&open);
     assert_eq!(shown(), Some(game.folder().join("walk.png")));

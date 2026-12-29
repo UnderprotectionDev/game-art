@@ -1,6 +1,10 @@
 use crate::{
     generation::RevisionReference,
-    projects::{GenerationRecordEntry, ProjectError},
+    projects::{
+        DamageReason, DamagedRecord, DamagedRecordKind, GenerationRecordEntry, OwnedProject,
+        ProjectError,
+    },
+    storage::project_files,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -109,6 +113,50 @@ pub(crate) fn approved_entries(
     let mut entries = crate::storage::project_files::approved_entries(folder, cancellation)?;
     mark_active_revisions(&mut entries)?;
     Ok(entries)
+}
+
+/// The approvals of an open Project that can be used now, and the damage since
+/// it was opened. A picture replaced meanwhile leaves out its Asset and what
+/// was made from it, as the next opening would. A Revision record that is gone,
+/// unreadable or names another identity makes all of them unusable.
+pub(crate) struct UsableApprovals {
+    pub(crate) entries: Vec<GenerationRecordEntry>,
+    /// The approvals that the damage makes unusable.
+    pub(crate) left_out: Vec<GenerationRecordEntry>,
+    pub(crate) damaged: Vec<DamagedRecord>,
+}
+
+pub(crate) fn usable_approvals(project: &OwnedProject) -> Result<UsableApprovals, ProjectError> {
+    let folder = &project.project.folder;
+    let known = &project.known_approvals;
+    if let Ok(entries) = known.read(folder, &project.cancellation) {
+        return Ok(UsableApprovals {
+            entries,
+            left_out: vec![],
+            damaged: vec![],
+        });
+    }
+    // An approval meanwhile must not become known after the scan missed it.
+    let known = known.lock()?;
+    let recovery = project_files::recover(folder, &project.discarded(), &project.cancellation)?;
+    if recovery.damaged.iter().any(|record| {
+        record.kind == DamagedRecordKind::Revision && record.reason == DamageReason::InvalidRecord
+    }) {
+        return Err(ProjectError::RecordInvalid);
+    }
+    let mut entries = recovery.entries;
+    entries.retain(|entry| entry.approved_revision.is_some());
+    known.validate(entries.iter().chain(&recovery.damaged_revisions))?;
+    tracing::warn!(
+        project_id = %project.project.id,
+        damaged_revisions = recovery.damaged_revisions.len(),
+        "Assets damaged since the Project was opened are left out"
+    );
+    Ok(UsableApprovals {
+        entries,
+        left_out: recovery.damaged_revisions,
+        damaged: recovery.damaged,
+    })
 }
 
 /// Session evidence detects disappearance of a whole previously observed

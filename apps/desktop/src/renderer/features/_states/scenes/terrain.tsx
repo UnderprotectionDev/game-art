@@ -3,6 +3,7 @@
 // parity audit (.claude/skills/verify-gameartcraft/audits/tilesets-parity)
 // compares them.
 import type {
+  SentTileset,
   TerrainOrigin,
   TerrainPicture,
   TilesetInspection,
@@ -76,7 +77,10 @@ const inspection = (resultId: string, art: Art): TilesetInspection => ({
 });
 
 /** One tile cut out of an atlas, as the core draws it. */
-async function drawnTile(src: string, tile: number): Promise<TerrainPicture> {
+export async function drawnTile(
+  src: string,
+  tile: number
+): Promise<TerrainPicture> {
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -167,6 +171,33 @@ function approvedTerrain(name: string, terrain: TerrainOrigin): TerrainEntry {
   };
 }
 
+/** The Tilesets tab with a surface in it. */
+export function TilesetsShell({
+  core,
+  children,
+}: {
+  core: CoreQueryUtils;
+  children: ReactNode;
+}) {
+  return (
+    <main className="app-root">
+      <ProjectCreation
+        projects={core.projects}
+        jobs={core.jobs}
+        chooseFolder={async () => await pending()}
+        codexStatus={{ label: "Connected", tone: "success" }}
+        version={{ appVersion: "0.2.0", coreVersion: "0.2.0" }}
+        renderConnection={() => null}
+        renderWorkspace={(_project, view) => (
+          <div hidden={view !== "tilesets"} className="tilesets-surface">
+            {children}
+          </div>
+        )}
+      />
+    </main>
+  );
+}
+
 function Shell({
   stateId,
   handlers,
@@ -183,6 +214,7 @@ function Shell({
           "projects.current": () => project,
           "jobs.list": () => [],
           "library.list": () => [],
+          "exports.sentTilesets": () => [],
           ...handlers,
         },
         stateId
@@ -190,23 +222,11 @@ function Shell({
     [stateId, handlers]
   );
   return (
-    <main className="app-root">
-      <ProjectCreation
-        projects={core.projects}
-        jobs={core.jobs}
-        chooseFolder={async () => await pending()}
-        codexStatus={{ label: "Connected", tone: "success" }}
-        version={{ appVersion: "0.2.0", coreVersion: "0.2.0" }}
-        renderConnection={() => null}
-        renderWorkspace={(_project, view) => (
-          <div hidden={view !== "tilesets"} className="tilesets-surface">
-            <div className="tilesets-workspace">
-              <div className="tilesets-area">{children(core)}</div>
-            </div>
-          </div>
-        )}
-      />
-    </main>
+    <TilesetsShell core={core}>
+      <div className="tilesets-workspace">
+        <div className="tilesets-area">{children(core)}</div>
+      </div>
+    </TilesetsShell>
   );
 }
 
@@ -305,6 +325,7 @@ function Opened({
           }}
           onClose={staticAction}
           onEdit={staticAction}
+          onSend={staticAction}
         />
       )}
     </Shell>
@@ -342,6 +363,15 @@ const approvedSnow = approvedTerrain(
   originOf(texture("Stone"), texture("Snow"))
 );
 
+/** The game got the approved atlas before Grass changed. */
+const sentGrass: SentTileset = {
+  assetId: grass.revision.assetId,
+  deliveryId: id("d"),
+  revision: { revisionId: grass.revision.revisionId, number: 1 },
+  resPath: "res://gameartcraft/grass_dirt.tres",
+  deliveredAt: "2026-12-28T11:00:00Z",
+};
+
 const diskFull = () => {
   throw new ORPCError("STORAGE_FULL", {
     data: { neededBytes: 1_900_000, freeBytes: 400_000 },
@@ -365,6 +395,7 @@ function Stale({
   const handlers = useMemo(() => {
     const rebuiltId = id("c");
     return {
+      "exports.sentTilesets": () => [sentGrass],
       "tilesets.inspect": ({ resultId }: { resultId: string }) => {
         if (resultId === rebuiltId) {
           return inspection(resultId, { image: rebuiltAtlas });
@@ -433,6 +464,7 @@ function Stale({
           }}
           onClose={staticAction}
           onEdit={staticAction}
+          onSend={staticAction}
         />
       )}
     </Shell>

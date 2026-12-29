@@ -299,6 +299,9 @@ export function fakeCore({
     async () => await Promise.resolve(state.tilesets)
   );
   const calls = {
+    sentTilesets: vi.fn<Client["exports"]["sentTilesets"]>(
+      async () => await Promise.resolve([])
+    ),
     drawTerrain: vi.fn<Client["tilesets"]["drawTerrain"]>(
       async () =>
         await Promise.resolve({
@@ -365,6 +368,7 @@ export function fakeCore({
       derive: calls.derive,
       approve: calls.approve,
     },
+    exports: { sentTilesets: calls.sentTilesets },
     styles: {
       getStyleProfile: calls.style,
       listPalettes: async () =>

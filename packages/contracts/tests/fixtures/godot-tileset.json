@@ -1,0 +1,1178 @@
+{
+  "views": [
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "nothing"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "nothing"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000101",
+          "number": 1
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "same"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "same"
+          }
+        }
+      },
+      "problems": [],
+      "disk": {
+        "kind": "new"
+      },
+      "deliveries": [],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Forest hills",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": false
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "nothing"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "nothing"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000201",
+          "number": 1
+        },
+        "tileSize": 32,
+        "atlas": {
+          "columns": 12,
+          "rows": 5
+        },
+        "tiles": 29,
+        "rules": {
+          "kind": "sides",
+          "ground": {
+            "name": "Forest hills",
+            "color": "#5c7f3a"
+          },
+          "set": 23,
+          "extras": {
+            "flatTop": 3,
+            "solid": 3
+          }
+        }
+      },
+      "origin": null,
+      "problems": [],
+      "disk": {
+        "kind": "new"
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000014",
+          "status": "returned",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000201",
+              "number": 1
+            },
+            "tileSize": 32,
+            "atlas": {
+              "columns": 12,
+              "rows": 5
+            },
+            "tiles": 29,
+            "rules": {
+              "kind": "sides",
+              "ground": {
+                "name": "Forest hills",
+                "color": "#5c7f3a"
+              },
+              "set": 23,
+              "extras": {
+                "flatTop": 3,
+                "solid": 3
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "restored"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "untouched"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "delivered"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "same"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "same"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "same"
+          }
+        }
+      },
+      "problems": [],
+      "disk": {
+        "kind": "delivered",
+        "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+        "extended": true
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": ["forest_level.tscn"],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "same"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "same"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000101",
+          "number": 1
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "changed",
+            "revision": {
+              "assetId": "00000000-0000-4000-8000-000000000120",
+              "revisionId": "00000000-0000-4000-8000-000000000121",
+              "sourceId": "00000000-0000-4000-8000-000000000122",
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "savedAt": "2026-12-28T14:02:00Z"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "unusable",
+            "reason": "missing"
+          }
+        }
+      },
+      "problems": [],
+      "disk": {
+        "kind": "delivered",
+        "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+        "extended": false
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": ["forest_level.tscn"],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "edited"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "nothing"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "same"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "same"
+          }
+        }
+      },
+      "problems": [],
+      "disk": {
+        "kind": "edited",
+        "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+        "picture": "edited",
+        "tileSet": "missing"
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": false
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "delivered"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "edited"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "same"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "same"
+          }
+        }
+      },
+      "problems": [],
+      "disk": {
+        "kind": "open",
+        "deliveryId": "019c56f0-0000-4000-8000-000000000013",
+        "picture": "after",
+        "tileSet": "other"
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000013",
+          "status": "open",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000102",
+              "number": 2
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": "019c56f0-0000-4000-8000-000000000011",
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "delivered",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "edited",
+            "state": "waiting"
+          },
+          "failure": "WRITE_FAILED",
+          "check": null
+        },
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    },
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "name": "Grass Path",
+      "target": {
+        "resFolder": "res://gameartcraft",
+        "nearestFilter": true
+      },
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "delivered"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "delivered"
+      },
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "origin": {
+        "upper": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000120",
+            "revisionId": "00000000-0000-4000-8000-000000000121",
+            "sourceId": "00000000-0000-4000-8000-000000000122",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "name": "Grass",
+          "path": "assets/00000000-0000-4000-8000-000000000121/result.png",
+          "now": {
+            "state": "same"
+          }
+        },
+        "lower": {
+          "revision": {
+            "assetId": "00000000-0000-4000-8000-000000000130",
+            "revisionId": "00000000-0000-4000-8000-000000000131",
+            "sourceId": "00000000-0000-4000-8000-000000000132",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "Dirt",
+          "path": "assets/00000000-0000-4000-8000-000000000131/result.png",
+          "now": {
+            "state": "same"
+          }
+        }
+      },
+      "problems": [
+        {
+          "kind": "empty",
+          "places": [
+            {
+              "x": 2,
+              "y": 1
+            }
+          ]
+        },
+        {
+          "kind": "gone",
+          "places": [
+            {
+              "x": 0,
+              "y": 3
+            },
+            {
+              "x": 1,
+              "y": 3
+            }
+          ]
+        },
+        {
+          "kind": "tileSize",
+          "delivered": 32
+        }
+      ],
+      "disk": {
+        "kind": "delivered",
+        "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+        "extended": false
+      },
+      "deliveries": [
+        {
+          "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+          "status": "delivered",
+          "startedAt": "2026-12-28T14:20:00Z",
+          "updatedAt": "2026-12-28T14:20:01Z",
+          "tileset": {
+            "revision": {
+              "revisionId": "019c56f0-0000-4000-8000-000000000101",
+              "number": 1
+            },
+            "tileSize": 64,
+            "atlas": {
+              "columns": 8,
+              "rows": 4
+            },
+            "tiles": 32,
+            "rules": {
+              "kind": "corners",
+              "upper": {
+                "name": "Grass",
+                "color": "#5a9e4b"
+              },
+              "lower": {
+                "name": "Dirt",
+                "color": "#8a5a3a"
+              }
+            }
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft",
+          "picture": {
+            "name": "grass_path.png",
+            "resPath": "res://gameartcraft/grass_path.png",
+            "before": "nothing",
+            "state": "written"
+          },
+          "tileSet": {
+            "name": "grass_path.tres",
+            "resPath": "res://gameartcraft/grass_path.tres",
+            "before": "nothing",
+            "state": "written"
+          },
+          "failure": null,
+          "check": null
+        }
+      ],
+      "scenes": {
+        "names": [],
+        "complete": true
+      }
+    }
+  ],
+  "deliveries": [
+    {
+      "deliveryId": "019c56f0-0000-4000-8000-000000000011",
+      "status": "delivered",
+      "startedAt": "2026-12-28T14:20:00Z",
+      "updatedAt": "2026-12-28T14:20:01Z",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000101",
+          "number": 1
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "replaces": null,
+      "resFolder": "res://gameartcraft",
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "nothing",
+        "state": "written"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "nothing",
+        "state": "written"
+      },
+      "failure": null,
+      "check": null
+    },
+    {
+      "deliveryId": "019c56f0-0000-4000-8000-000000000012",
+      "status": "delivered",
+      "startedAt": "2026-12-28T14:20:00Z",
+      "updatedAt": "2026-12-28T14:20:01Z",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "replaces": "019c56f0-0000-4000-8000-000000000011",
+      "resFolder": "res://gameartcraft",
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "delivered",
+        "state": "written"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "same",
+        "state": "written"
+      },
+      "failure": null,
+      "check": {
+        "recordedAt": "2026-12-28T15:00:00Z",
+        "godotVersion": "4.8",
+        "results": {
+          "import": "ok",
+          "brush": "ok",
+          "joins": "problem",
+          "map": "unchecked"
+        }
+      }
+    },
+    {
+      "deliveryId": "019c56f0-0000-4000-8000-000000000013",
+      "status": "open",
+      "startedAt": "2026-12-28T14:20:00Z",
+      "updatedAt": "2026-12-28T14:20:01Z",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000102",
+          "number": 2
+        },
+        "tileSize": 64,
+        "atlas": {
+          "columns": 8,
+          "rows": 4
+        },
+        "tiles": 32,
+        "rules": {
+          "kind": "corners",
+          "upper": {
+            "name": "Grass",
+            "color": "#5a9e4b"
+          },
+          "lower": {
+            "name": "Dirt",
+            "color": "#8a5a3a"
+          }
+        }
+      },
+      "replaces": "019c56f0-0000-4000-8000-000000000011",
+      "resFolder": "res://gameartcraft",
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "delivered",
+        "state": "written"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "edited",
+        "state": "waiting"
+      },
+      "failure": "WRITE_FAILED",
+      "check": null
+    },
+    {
+      "deliveryId": "019c56f0-0000-4000-8000-000000000014",
+      "status": "returned",
+      "startedAt": "2026-12-28T14:20:00Z",
+      "updatedAt": "2026-12-28T14:20:01Z",
+      "tileset": {
+        "revision": {
+          "revisionId": "019c56f0-0000-4000-8000-000000000201",
+          "number": 1
+        },
+        "tileSize": 32,
+        "atlas": {
+          "columns": 12,
+          "rows": 5
+        },
+        "tiles": 29,
+        "rules": {
+          "kind": "sides",
+          "ground": {
+            "name": "Forest hills",
+            "color": "#5c7f3a"
+          },
+          "set": 23,
+          "extras": {
+            "flatTop": 3,
+            "solid": 3
+          }
+        }
+      },
+      "replaces": null,
+      "resFolder": "res://gameartcraft",
+      "picture": {
+        "name": "grass_path.png",
+        "resPath": "res://gameartcraft/grass_path.png",
+        "before": "nothing",
+        "state": "restored"
+      },
+      "tileSet": {
+        "name": "grass_path.tres",
+        "resPath": "res://gameartcraft/grass_path.tres",
+        "before": "nothing",
+        "state": "untouched"
+      },
+      "failure": null,
+      "check": null
+    }
+  ],
+  "input": {
+    "projectId": "019c56f0-0000-4000-8000-000000000002",
+    "assetId": "019c56f0-0000-4000-8000-000000000001",
+    "revisionId": "019c56f0-0000-4000-8000-000000000101"
+  },
+  "startInputs": [
+    {
+      "projectId": "019c56f0-0000-4000-8000-000000000002",
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "revisionId": "019c56f0-0000-4000-8000-000000000101",
+      "replaces": null,
+      "seen": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "projectId": "019c56f0-0000-4000-8000-000000000002",
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "revisionId": "019c56f0-0000-4000-8000-000000000102",
+      "replaces": "019c56f0-0000-4000-8000-000000000011",
+      "seen": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "checkInput": {
+    "projectId": "019c56f0-0000-4000-8000-000000000002",
+    "deliveryId": "019c56f0-0000-4000-8000-000000000012",
+    "results": {
+      "import": "ok",
+      "brush": "ok",
+      "joins": "problem",
+      "map": "unchecked"
+    }
+  },
+  "sent": [
+    {
+      "assetId": "019c56f0-0000-4000-8000-000000000001",
+      "deliveryId": "019c56f0-0000-4000-8000-000000000012",
+      "revision": {
+        "revisionId": "019c56f0-0000-4000-8000-000000000102",
+        "number": 2
+      },
+      "resPath": "res://gameartcraft/grass_path.tres",
+      "deliveredAt": "2026-12-28T14:20:01Z"
+    }
+  ],
+  "picture": {
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "width": 512,
+    "height": 256
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "GODOT_ROOT_REQUIRED",
+    "GODOT_ROOT_MISSING",
+    "GODOT_ROOT_NOT_WRITABLE",
+    "NOT_GODOT_PROJECT",
+    "UNSUPPORTED_GODOT_VERSION",
+    "GODOT_ROOT_INSIDE_PROJECT",
+    "DELIVERY_FOLDER_CONFLICT",
+    "DELIVERY_FOLDER_IGNORED",
+    "WORKING_FILES_EXPOSED",
+    "TARGET_UNREADABLE",
+    "TARGET_NOT_SAVED",
+    "FILES_CHANGED",
+    "DELIVERY_UNAVAILABLE",
+    "DELIVERY_CHANGED",
+    "HISTORY_UNREADABLE",
+    "DISK_FULL",
+    "WRITE_FAILED",
+    "READ_BACK_FAILED",
+    "TILESET_UNAVAILABLE",
+    "TILESET_OUT_OF_DATE",
+    "TILESET_BREAKS_MAPS",
+    "FILE_OCCUPIED"
+  ]
+}

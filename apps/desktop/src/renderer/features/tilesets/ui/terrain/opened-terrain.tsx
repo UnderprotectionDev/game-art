@@ -16,6 +16,7 @@ import { TilesetsButton } from "../components/controls";
 import { CheckList } from "../components/inspector-parts";
 import { PictureView } from "../components/tile-art";
 import { ApproveTileset } from "../forms/approve-tileset";
+import { SentTerrain } from "../sent-tilesets";
 import { inspectTerrainOptions, tilesetErrorMessage } from "../tileset-data";
 import type { SeenTerrain } from "../tileset-data";
 import { breaksText, counted, sizeText } from "../tileset-text";
@@ -68,6 +69,8 @@ export interface OpenedTerrainProps {
   /** Back to the list and the form. */
   onClose: () => void;
   onEdit: (editing: TilesetEditing) => void;
+  /** Opens the Godot delivery of the approved atlas. */
+  onSend: () => void;
   /** Starts a platform in the form. Without it the button goes to the form. */
   onMakePlatform?: () => void;
 }
@@ -560,6 +563,7 @@ function HeaderAction({
   waiting,
   actions,
   onApprove,
+  onSend,
 }: {
   shown: Shown | Approved;
   breaks: number;
@@ -567,6 +571,7 @@ function HeaderAction({
   waiting: boolean;
   actions: Actions;
   onApprove: () => void;
+  onSend: () => void;
 }) {
   let reason =
     !approving && waiting ? "Wait for the current step to finish." : undefined;
@@ -574,9 +579,14 @@ function HeaderAction({
     reason = "Prepare the atlas again before approving.";
   }
   return shown.approved ? (
-    <TilesetsButton size="small" {...actions.edit}>
-      Open in Editor
-    </TilesetsButton>
+    <>
+      <TilesetsButton size="small" {...actions.edit}>
+        Open in Editor
+      </TilesetsButton>
+      <TilesetsButton size="small" tone="action" onClick={onSend}>
+        Send to Godot
+      </TilesetsButton>
+    </>
   ) : (
     <TilesetsButton
       size="small"
@@ -745,6 +755,7 @@ function ReadTerrain({
             waiting={steps.pending !== undefined || busy}
             actions={actions}
             onApprove={askApproval}
+            onSend={props.onSend}
           />
         }
         views={{
@@ -793,6 +804,13 @@ function ReadTerrain({
                   />
                 }
                 state={state}
+              />
+            )}
+            {!showsJoins && entry.revision && (
+              <SentTerrain
+                {...props}
+                revision={entry.revision}
+                approving={!shown.approved}
               />
             )}
           </>

@@ -511,27 +511,18 @@ fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     fs::write(&unrelated_png, original).unwrap();
     let latest_png = folder.join(&second.revision.image_path);
     fs::remove_file(&latest_png).unwrap();
-    assert_eq!(
-        projects.current_snapshot(),
-        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
-    );
+    assert!(active(&projects).is_empty(), "the picture is gone");
     assert!(assets::approve(&projects, stale.clone()).is_err());
     fs::write(&latest_png, &bytes).unwrap();
     let mut changed = rgba.clone();
     changed.get_pixel_mut(0, 0).0[0] ^= 1;
     changed.save(&latest_png).unwrap();
-    assert_eq!(
-        projects.current_snapshot(),
-        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
-    );
+    assert!(active(&projects).is_empty(), "the picture was replaced");
     fs::write(&latest_png, &bytes).unwrap();
     let parent_record = folder.join(&correction.record_path);
     let parent_bytes = fs::read(&parent_record).unwrap();
     fs::write(&parent_record, b"broken candidate record").unwrap();
-    assert_eq!(
-        projects.current_snapshot(),
-        Err(gameartcraft_core::projects::ProjectError::RecordInvalid)
-    );
+    assert!(active(&projects).is_empty(), "its Candidate cannot be read");
     fs::write(&parent_record, parent_bytes).unwrap();
     let latest_directory = latest_png.parent().unwrap();
     let moved = root.path().join("removed-revision");

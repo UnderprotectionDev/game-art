@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { CodexDiagnosis } from "@gameartcraft/contracts";
+import type { CodexDiagnosis, SentTileset } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -22,7 +22,9 @@ import {
   result,
   savedCandidate,
   savedRevision,
+  savedTexture,
   savedTileset,
+  seamless,
   slots,
   tilesetJob,
   uuid,
@@ -69,6 +71,33 @@ function open(
             </button>
           </section>
         )}
+        renderGodot={({
+          name,
+          revision,
+          pixelArt,
+          onBack: handleBack,
+          onLeave: handleLeave,
+        }) => (
+          <section aria-label="Godot delivery">
+            {name} R{revision.number} {pixelArt ? "pixel art" : "HD"}
+            <button
+              type="button"
+              onClick={() => {
+                handleBack();
+              }}
+            >
+              Back to the tileset
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleLeave();
+              }}
+            >
+              All tilesets
+            </button>
+          </section>
+        )}
         {...props}
         {...next}
       />
@@ -100,6 +129,18 @@ const oneSet = (head = "c401", fields = {}) => ({
   tilesets: [
     savedTileset("10b1", { candidates: [savedCandidate(1, head, fields)] }),
   ],
+});
+
+/** Moss as an earlier delivery left it in the Godot project. */
+const sentMoss = (number: number): SentTileset => ({
+  assetId: savedRevision(number, "4e01").revision.assetId,
+  deliveryId: uuid("de1"),
+  revision: {
+    revisionId: savedRevision(number, "4e01").revision.revisionId,
+    number,
+  },
+  resPath: "res://gameartcraft/moss.tres",
+  deliveredAt: "2026-12-28T10:00:00Z",
 });
 
 describe("tilesets tab", () => {
@@ -333,15 +374,71 @@ describe("tilesets tab", () => {
     });
   });
 
-  it("keeps Send to Godot off on an approved set", async () => {
+  it("sends an approved set and comes back to it", async () => {
     const user = userEvent.setup();
     const saved = savedTileset("10b1", {
       revisions: [savedRevision(1, "4e01")],
     });
-    open(fakeCore({ tilesets: [saved] }));
+    const core = fakeCore({ tilesets: [saved] });
+    open(core);
+    await openMoss(user);
+    await expect(screen.findByText("Not sent yet")).resolves.toBeTruthy();
+    await user.click(await button("Send to Godot"));
+    expect(
+      screen.getByRole("region", { name: "Godot delivery" }).textContent
+    ).toContain("Moss R1 pixel art");
+    core.calls.sentTilesets.mockResolvedValue([sentMoss(1)]);
+    await user.click(await button("Back to the tileset"));
+    await expect(
+      screen.findByText("res://gameartcraft/moss.tres · R1")
+    ).resolves.toBeTruthy();
+    await user.click(await button("Send to Godot"));
+    await user.click(await button("All tilesets"));
+    await expect(
+      screen.findByRole("heading", { name: "What will you build?" })
+    ).resolves.toBeTruthy();
+  });
+
+  it.each([
+    [
+      "an older set",
+      [sentMoss(1)],
+      "res://gameartcraft/moss.tres · older set, R1",
+    ],
+    ["nothing when the core can't tell", undefined, "Can’t be read now"],
+  ])("says that Godot has %s", async (_what, sent, line) => {
+    const user = userEvent.setup();
+    const core = fakeCore({
+      tilesets: [
+        savedTileset("10b1", { revisions: [savedRevision(2, "4e01")] }),
+      ],
+    });
+    if (sent === undefined) {
+      core.calls.sentTilesets.mockRejectedValue(
+        new ORPCError("GODOT_TARGET_UNREADABLE")
+      );
+    } else {
+      core.calls.sentTilesets.mockResolvedValue(sent);
+    }
+    open(core);
+    await openMoss(user);
+    await expect(screen.findByText(line)).resolves.toBeTruthy();
+  });
+
+  it("says why a single texture can't go to Godot", async () => {
+    const user = userEvent.setup();
+    open(
+      fakeCore({
+        tilesets: [savedTexture("10b1", "4e01", "Moss")],
+        looks: { "4e01": seamless },
+      })
+    );
     await openMoss(user);
     const send = await button("Send to Godot");
     expect(send.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      screen.getAllByText(/Build a terrain with this texture to send it\./u)
+    ).not.toHaveLength(0);
   });
 
   it("keeps the name dialog open and says why approving failed", async () => {

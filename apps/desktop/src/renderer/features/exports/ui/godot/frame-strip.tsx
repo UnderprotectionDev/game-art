@@ -1,7 +1,7 @@
 import type { GodotClipContent, GodotClipFrame } from "@gameartcraft/contracts";
 
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
-import { useSheetPicture } from "./delivery-env";
+import { useSheetPicture } from "./clip-env";
 
 export interface Strip {
   label: string;

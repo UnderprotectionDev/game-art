@@ -294,6 +294,11 @@ function routerWith(
       terrainSource:
         vi.fn<Parameters<typeof createRouter>[12]["terrainSource"]>(),
       ...tilesets,
+    },
+    {
+      listSets: vi.fn<Parameters<typeof createRouter>[13]["listSets"]>(),
+      saveSet: vi.fn<Parameters<typeof createRouter>[13]["saveSet"]>(),
+      deleteSet: vi.fn<Parameters<typeof createRouter>[13]["deleteSet"]>(),
     }
   );
 }

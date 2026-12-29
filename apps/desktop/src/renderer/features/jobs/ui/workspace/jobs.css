@@ -879,6 +879,41 @@
   min-height: 0;
   overflow: auto;
 }
+/* Paper aPR2: judging a Candidate against its Reference images. */
+.jobs-inspector[data-comparing] {
+  background: var(--color-workbench-sidebar);
+  border-right: 1px solid var(--color-pixel-edge);
+  border-left: 0;
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-header {
+  height: auto;
+  padding: 18px 20px 14px;
+  border-bottom: 0;
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-header h3 {
+  font-size: 18px;
+  line-height: 25px;
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-header span {
+  font-size: 12px;
+  line-height: 17px;
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 20px 18px;
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-actions {
+  gap: 10px;
+  padding-top: 16px;
+  border-top-color: var(--color-pixel-edge);
+}
+.jobs-inspector[data-comparing] > .jobs-inspector-actions p {
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
 .jobs-inspector-section {
   display: grid;
   gap: 12px;

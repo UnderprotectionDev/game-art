@@ -56,6 +56,7 @@ import {
   slotName,
 } from "../job-view-model";
 import type { Candidate, JobCounts, Slot } from "../job-view-model";
+import { CandidateQuestions, JobImagesTabs } from "./candidate-questions";
 import {
   InspectorShell,
   OpenInEditor,
@@ -237,6 +238,7 @@ function ReviewFocus({
             openReview(mode);
           }}
         />
+        <JobImagesTabs ctx={props.ctx} job={job} images={props.images} />
       </FocusHeader>
       <PersistenceAlert job={job} />
       {children}
@@ -469,7 +471,7 @@ function MissingCard({
   );
 }
 
-function previewApproval(
+export function previewApproval(
   target: Target,
   query: { isError: boolean; refetch: () => Promise<{ isSuccess: boolean }> }
 ): ApprovalContext {
@@ -489,7 +491,7 @@ function previewApproval(
   };
 }
 
-function ApprovalButton({
+export function ApprovalButton({
   props,
   slot,
   candidate,
@@ -508,9 +510,15 @@ function ApprovalButton({
   variant?: "default" | "secondary";
   context?: ApprovalContext;
 }): ReactNode {
+  // The questions about the Reference images hold approval back before the
+  // preview does, so their reason shows while it loads.
+  const asksFirst =
+    props.job.request.references !== undefined &&
+    !awaitsHdResize(props.job, candidate);
   if (
     !canApprove(slot) ||
-    (selection === undefined &&
+    (!asksFirst &&
+      selection === undefined &&
       png === undefined &&
       context?.blocked === undefined)
   ) {
@@ -536,7 +544,7 @@ function ApprovalButton({
   );
 }
 
-function useRememberPreview(
+export function useRememberPreview(
   ctx: JobsContext,
   resultId: string,
   committed: ApplyPixelGridInput | undefined,
@@ -624,6 +632,12 @@ function CompareInspector({
       }
       footnote="Source stays unchanged."
     >
+      <CandidateQuestions
+        ctx={ctx}
+        job={job}
+        slot={slot}
+        candidateImage={{ src: preview?.targetPng }}
+      />
       <section className="jobs-inspector-section" aria-label="Selected slot">
         <SlotFacts ctx={ctx} slot={slot} />
       </section>
@@ -1235,6 +1249,12 @@ function GridEditor({
         }
         footnote={`Saves exactly the ${target.width} × ${target.height} prepared PNG above. The source PNG stays untouched.`}
       >
+        <CandidateQuestions
+          ctx={ctx}
+          job={job}
+          slot={slot}
+          candidateImage={{ src: verified?.targetPng }}
+        />
         <section className="jobs-inspector-section jobs-grid-detected">
           <p>
             <b>
@@ -1447,6 +1467,12 @@ function HdReviewContent({
             : "Approving saves the checked Source as it is."
         }
       >
+        <CandidateQuestions
+          ctx={ctx}
+          job={job}
+          slot={slot}
+          candidateImage={{ src: image.data }}
+        />
         <section className="jobs-inspector-section" aria-label="Selected slot">
           <SlotFacts ctx={ctx} slot={slot} />
         </section>

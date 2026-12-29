@@ -604,6 +604,7 @@ function OpenWorkspace({
       {...approvalActions}
       jobs={orpc.jobs}
       records={orpc.library}
+      references={orpc.references}
       assets={orpc.assets}
       projects={orpc.projects}
       catalog={catalog}
@@ -979,6 +980,7 @@ function OpenWorkspace({
             openClipView({ compare });
           }}
           jobs={orpc.jobs}
+          referenceReview={orpc}
           tilesets={orpc.tilesets}
           editing={orpc.editing}
           styles={orpc.styles}
@@ -997,6 +999,7 @@ function OpenWorkspace({
               {...trigger?.context}
               jobs={orpc.jobs}
               records={orpc.library}
+              references={orpc.references}
               assets={orpc.assets}
               projects={orpc.projects}
               catalog={catalog}
@@ -1062,6 +1065,7 @@ function OpenWorkspace({
                   {...options}
                   jobs={orpc.jobs}
                   records={orpc.library}
+                  references={orpc.references}
                   assets={orpc.assets}
                   projects={orpc.projects}
                   catalog={catalog}

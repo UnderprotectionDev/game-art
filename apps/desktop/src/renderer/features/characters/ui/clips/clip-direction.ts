@@ -5,7 +5,7 @@ import type {
   GenerationJob,
 } from "@gameartcraft/contracts";
 
-import { facingWords } from "../../characters/ui/views/view-words";
+import { facingWords } from "../views/view-words";
 
 /** The direction a clip job was asked to draw. */
 export function jobDirection({

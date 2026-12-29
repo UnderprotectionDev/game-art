@@ -1,8 +1,8 @@
 import type { Facing } from "@gameartcraft/contracts";
 import type { CSSProperties } from "react";
 
-import { previewTimeline } from "../../../characters/store/preview-speed";
-import { facingWords } from "../../../characters/ui/views/view-words";
+import { previewTimeline } from "../../store/preview-speed";
+import { facingWords } from "../views/view-words";
 import { ClipPicture, useStepFrame } from "./direction-playback";
 import type { PlacedClip, Playback } from "./direction-playback";
 

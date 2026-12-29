@@ -2,26 +2,23 @@ import type { DirectionClip, ViewRejection } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import type { ReactNode } from "react";
 
-import {
-  approvalHint,
-  Inspector,
-  QuestionInspector,
-} from "../../../characters/ui/views/view-review-inspector";
-import {
-  allYes,
-  viewQuestions,
-} from "../../../characters/ui/views/view-review-model";
-import { ApprovedMark } from "../../../characters/ui/views/view-review-pictures";
-import type { Crop } from "../../../characters/ui/views/view-review-questions";
-import { rejectionWords } from "../../../characters/ui/views/view-words";
+import { clipErrorMessage } from "../../../animations/ui/clip-editor/use-clip-document";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import {
   latestAttempt,
   shortCandidateId,
 } from "../../../jobs/ui/job-view-model";
 import type { Slot } from "../../../jobs/ui/job-view-model";
-import { clipTitle, clipWords } from "../clip-direction";
-import { clipErrorMessage } from "../clip-editor/use-clip-document";
+import { clipTitle, clipWords } from "../clips/clip-direction";
+import {
+  approvalHint,
+  Inspector,
+  QuestionInspector,
+} from "../views/view-review-inspector";
+import { allYes, viewQuestions } from "../views/view-review-model";
+import { ApprovedMark } from "../views/view-review-pictures";
+import type { Crop } from "../views/view-review-questions";
+import { rejectionWords } from "../views/view-words";
 import {
   clipReviewErrorCode,
   clipReviewErrorMessage,

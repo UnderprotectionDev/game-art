@@ -4,8 +4,11 @@ import {
 } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
-import { clipTitle, jobDirection } from "../../animations/ui/clip-direction";
 import { clipDisplayName } from "../../animations/ui/motion-presets";
+import {
+  clipTitle,
+  jobDirection,
+} from "../../characters/ui/clips/clip-direction";
 import { viewTitle } from "../../characters/ui/views/view-words";
 import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";

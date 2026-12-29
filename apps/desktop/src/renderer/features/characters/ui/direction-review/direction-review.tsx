@@ -7,24 +7,18 @@ import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
-import {
-  bestComparison,
-  neighbour,
-} from "../../../characters/ui/views/view-review-model";
-import type { Neighbour } from "../../../characters/ui/views/view-review-model";
-import {
-  NeighbourCard,
-  NewCard,
-} from "../../../characters/ui/views/view-review-pictures";
-import { startingCount } from "../../../characters/ui/views/view-tiles";
-import { facingWords } from "../../../characters/ui/views/view-words";
+import { keepsSpace } from "../../../animations/ui/clip-editor/clip-keys";
+import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import { FocusHeader } from "../../../jobs/ui/workspace/job-detail";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
-import { actionTitle, clipWords } from "../clip-direction";
-import { keepsSpace } from "../clip-editor/clip-keys";
-import { clipQuery } from "../clip-editor/use-clip-document";
+import { actionTitle, clipWords } from "../clips/clip-direction";
+import { bestComparison, neighbour } from "../views/view-review-model";
+import type { Neighbour } from "../views/view-review-model";
+import { NeighbourCard, NewCard } from "../views/view-review-pictures";
+import { startingCount } from "../views/view-tiles";
+import { facingWords } from "../views/view-words";
 import { ClosedDecision, OpenDecision } from "./direction-decision";
 import { DirectionFrames } from "./direction-frames";
 import type { FrameRow } from "./direction-frames";
@@ -49,8 +43,8 @@ import type {
   ReviewedClip,
 } from "./use-direction-review";
 
-import "../../../characters/ui/stage/character-stage.css";
-import "../../../characters/ui/views/view-review.css";
+import "../stage/character-stage.css";
+import "../views/view-review.css";
 import "./direction-review.css";
 
 export interface DirectionReviewProps {

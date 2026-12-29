@@ -5,21 +5,23 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 import {
-  ownSpeed,
-  previewTimeline,
-  retimed,
-} from "../../../characters/store/preview-speed";
-import type { PreviewSpeed } from "../../../characters/store/preview-speed";
-import { PlayerBar } from "../../../characters/ui/stage/player-bar";
-import { paintClip, pictureImage } from "../../canvas/clip-painter";
-import type { ClipPictures } from "../../canvas/clip-painter";
-import { drawnBox } from "../../canvas/drawn-rows";
-import type { ClipClock } from "../../store/clip-clock-store";
-import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
-import type { SharedCanvas } from "../../store/loop-tracks";
-import { ClipCanvas } from "../clip-editor/clip-stage";
-import { useClipClock } from "../clip-editor/use-clip-clock";
-import { sheetTransport } from "../sprite-sheet/sheet-env";
+  paintClip,
+  pictureImage,
+} from "../../../animations/canvas/clip-painter";
+import type { ClipPictures } from "../../../animations/canvas/clip-painter";
+import { drawnBox } from "../../../animations/canvas/drawn-rows";
+import type { ClipClock } from "../../../animations/store/clip-clock-store";
+import {
+  placedFrame,
+  sharedCanvas,
+} from "../../../animations/store/loop-tracks";
+import type { SharedCanvas } from "../../../animations/store/loop-tracks";
+import { ClipCanvas } from "../../../animations/ui/clip-editor/clip-stage";
+import { useClipClock } from "../../../animations/ui/clip-editor/use-clip-clock";
+import { sheetTransport } from "../../../animations/ui/sprite-sheet/sheet-env";
+import { ownSpeed, previewTimeline, retimed } from "../../store/preview-speed";
+import type { PreviewSpeed } from "../../store/preview-speed";
+import { PlayerBar } from "../stage/player-bar";
 import { reviewedTrack } from "./direction-model";
 
 /** One clock for every clip on the screen. */

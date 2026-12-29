@@ -10,15 +10,15 @@ import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
 import type { ReactNode } from "react";
 
-import { jobDirection } from "../../../animations/ui/clip-direction";
 import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
 import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
-import { DirectionReview } from "../../../animations/ui/direction-review/direction-review";
 import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
+import { jobDirection } from "../../../characters/ui/clips/clip-direction";
+import { DirectionReview } from "../../../characters/ui/direction-review/direction-review";
 import { ViewReview } from "../../../characters/ui/views/view-review";
 import { isViewJob } from "../../../characters/ui/views/view-review-model";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";

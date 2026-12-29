@@ -8,16 +8,19 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { useAnswers } from "../../../characters/ui/views/view-review-inspector";
+import {
+  clipListQuery,
+  useOpenedClip,
+} from "../../../animations/ui/clip-editor/use-clip-document";
+import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
+import { jobListOptions } from "../../../jobs/ui/job-queries";
+import type { JobsContext } from "../../../jobs/ui/workspace/types";
+import { useAnswers } from "../views/view-review-inspector";
 import {
   refreshAfterDecision,
   viewQuestions,
-} from "../../../characters/ui/views/view-review-model";
-import type { ReviewState } from "../../../characters/ui/views/view-review-pictures";
-import { jobListOptions } from "../../../jobs/ui/job-queries";
-import type { JobsContext } from "../../../jobs/ui/workspace/types";
-import { clipListQuery, useOpenedClip } from "../clip-editor/use-clip-document";
-import type { ClipsQueryUtils } from "../clip-editor/use-clip-document";
+} from "../views/view-review-model";
+import type { ReviewState } from "../views/view-review-pictures";
 import {
   clipItems,
   clipReviewErrorCode,

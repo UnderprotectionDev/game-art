@@ -1,6 +1,8 @@
 #![cfg(any(unix, windows))]
 //! One character's clips by direction, from the request to the review.
 
+#[path = "character_clips/clip_match.rs"]
+mod clip_match;
 mod support;
 mod tileset_support;
 
@@ -16,9 +18,10 @@ use gameartcraft_core::{
     assets::{self, ApprovalInput},
     characters::{
         ActionClips, ApproveDirectionClipInput, ApproveViewInput, ApprovedClip, CameraAngle,
-        CarriedItem, CharacterClips, CharacterViewsInput, ClipDirectionError, DirectionClip,
-        Facing, Held, PendingClip, RejectDirectionClipInput, Side, ViewAnswers, ViewIntent,
-        ViewPlan, ViewProblem, ViewRejection, prepare_characters,
+        CarriedItem, CharacterClips, CharacterViewsInput, ClipDirectionError, ClipMatch,
+        ClipMatchInput, DirectionClip, Facing, Held, PendingClip, RejectDirectionClipInput,
+        SaveClipMatchInput, SavedClipMatch, Side, ViewAnswers, ViewIntent, ViewPlan, ViewProblem,
+        ViewRejection, prepare_characters,
     },
     editing::{self, ApplyPaletteRemapInput, PaletteRemapInput},
     generation::TargetSize,
@@ -28,7 +31,7 @@ use gameartcraft_core::{
     },
     styles::{self, SavePaletteInput},
 };
-use image::imageops;
+use image::{RgbaImage, imageops};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -149,6 +152,7 @@ impl GenerationProvider for Artist {
 /// A Project with the knight's approved views.
 struct Set {
     studio: tileset_support::Studio,
+    character: Uuid,
     views: HashMap<u8, Uuid>,
     asked: Arc<Mutex<Vec<String>>>,
     seen: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -173,6 +177,7 @@ impl Set {
     fn new(facings: &[Facing]) -> Self {
         let mut set = Self {
             studio: tileset_support::Studio::new(),
+            character: KNIGHT_ASSET,
             views: HashMap::new(),
             asked: Arc::default(),
             seen: Arc::default(),
@@ -184,18 +189,25 @@ impl Set {
     }
 
     fn approve_view(&mut self, facing: Facing, character: Uuid, palette_id: Option<Uuid>) {
-        let knight = imageops::resize(&decode(KNIGHT), 256, 256, imageops::FilterType::Nearest);
-        let knight = encode(&knight);
+        self.approve_picture(facing, character, palette_id, &decode(KNIGHT));
+    }
+
+    fn approve_picture(
+        &mut self,
+        facing: Facing,
+        character: Uuid,
+        palette_id: Option<Uuid>,
+        picture: &RgbaImage,
+    ) {
+        let (width, height) = picture.dimensions();
+        let picture = imageops::resize(picture, 256, 256, imageops::FilterType::Nearest);
         let mut input = self.walk(facing);
         input.motion = None;
-        input.view = Some(view(facing));
+        input.view = Some(self.view(facing));
         input.reference_revision_id = Some(character);
         input.palette_id = palette_id;
-        input.settings.as_mut().unwrap().target_size = Some(TargetSize {
-            width: 32,
-            height: 32,
-        });
-        let result_id = result_id(&self.studio.generate(input, vec![knight.clone()]), 0);
+        input.settings.as_mut().unwrap().target_size = Some(TargetSize { width, height });
+        let result_id = result_id(&self.studio.generate(input, vec![encode(&picture)]), 0);
         let characters =
             || prepare_characters(&self.studio.projects, self.studio.project_id).unwrap();
         let expected_sha256 = characters().preview(result_id).unwrap().metadata.sha256;
@@ -231,10 +243,17 @@ impl Set {
             name: name.into(),
             frames: 4,
             plays,
-            view: Some(view(facing)),
+            view: Some(self.view(facing)),
             step: None,
         }));
         input
+    }
+
+    fn view(&self, facing: Facing) -> ViewIntent {
+        ViewIntent {
+            character_asset_id: self.character,
+            ..view(facing)
+        }
     }
 
     fn artist(&self, answer: Option<Vec<u8>>, terminal: TerminalOutcome) -> Artist {
@@ -268,7 +287,10 @@ impl Set {
     }
 
     fn draw(&self, input: StartJob, poses: [Body; 4]) -> Drawn {
-        let answer = sheet(&poses.map(Some));
+        self.draw_sheet(input, sheet(&poses.map(Some)))
+    }
+
+    fn draw_sheet(&self, input: StartJob, answer: Vec<u8>) -> Drawn {
         let artist = self.artist(Some(answer), TerminalOutcome::Completed);
         let job_id = self.start(input, artist).unwrap().id;
         let job = self.wait(job_id, SlotStatus::Succeeded);
@@ -901,7 +923,7 @@ fn an_approval_needs_the_seen_clip_and_every_answer() {
 }
 
 /// The knight's next Revision in the colors of a new palette.
-fn recolored(set: &Set) -> (Uuid, Uuid) {
+fn recolored(set: &Set, colors: &[[u8; 3]]) -> (Uuid, Uuid) {
     let studio = &set.studio;
     let project_id = studio.project_id;
     let knight = studio.projects.current().unwrap().generation_records[0].clone();
@@ -911,7 +933,10 @@ fn recolored(set: &Set) -> (Uuid, Uuid) {
             editing_id: None,
             project_id,
             name: "Ember".into(),
-            colors: vec!["#000000".into(), "#FF0000".into(), "#FFFFFF".into()],
+            colors: colors
+                .iter()
+                .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+                .collect(),
         },
     )
     .unwrap();
@@ -950,7 +975,7 @@ fn a_recolored_character_needs_clips_from_its_new_views() {
     let mut set = Set::new(&[Facing::N, Facing::E]);
     let north = asset_id(&set.approve(set.draw(set.walk(Facing::N), STILL)));
     let old = set.draw(set.walk(Facing::E), STILL);
-    let (character, palette_id) = recolored(&set);
+    let (character, palette_id) = recolored(&set, &[[0; 3], [255, 0, 0], [255; 3]]);
     assert_eq!(
         set.try_approve(set.approval(old)),
         Err(ClipDirectionError::ClipOutdated)
@@ -1024,5 +1049,9 @@ fn the_shared_contract_examples_are_the_core_types() {
     same::<CharacterClips>(&fixture["clips"]);
     same::<ApproveDirectionClipInput>(&fixture["approveInputs"]);
     same::<RejectDirectionClipInput>(&fixture["rejectInputs"]);
+    same::<ClipMatchInput>(&fixture["matchInputs"]);
+    same::<ClipMatch>(&fixture["matches"]);
+    same::<SaveClipMatchInput>(&fixture["saveMatchInputs"]);
+    same::<SavedClipMatch>(&fixture["savedMatches"]);
     same::<ClipDirectionError>(&fixture["errors"]);
 }

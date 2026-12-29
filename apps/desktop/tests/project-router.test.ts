@@ -3,8 +3,6 @@ import {
   listReferenceChecksInputSchema,
   referenceChecksResultSchema,
   approveClipInputSchema,
-  clipPaletteInputSchema,
-  applyClipPaletteInputSchema,
   clipDocumentResultSchema,
   clipListResultSchema,
   editClipInputSchema,
@@ -55,6 +53,10 @@ import {
   approveDirectionClipInputSchema,
   approveViewInputSchema,
   characterClipsResultSchema,
+  clipMatchInputSchema,
+  clipMatchSchema,
+  saveClipMatchInputSchema,
+  savedClipMatchResultSchema,
   clipDirectionErrorSchema,
   directionClipApprovalResultSchema,
   rejectDirectionClipInputSchema,
@@ -84,7 +86,6 @@ import approvalExamples from "../../../packages/contracts/tests/fixtures/candida
 import directionExamples from "../../../packages/contracts/tests/fixtures/character-clips.json";
 import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
-import clipPaletteExamples from "../../../packages/contracts/tests/fixtures/clip-palette.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import godotClipSetExamples from "../../../packages/contracts/tests/fixtures/godot-clip-set.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
@@ -317,10 +318,6 @@ function routerWith(
       open: vi.fn<Parameters<typeof createRouter>[11]["open"]>(),
       edit: vi.fn<Parameters<typeof createRouter>[11]["edit"]>(),
       approve: vi.fn<Parameters<typeof createRouter>[11]["approve"]>(),
-      previewPalette:
-        vi.fn<Parameters<typeof createRouter>[11]["previewPalette"]>(),
-      applyPalette:
-        vi.fn<Parameters<typeof createRouter>[11]["applyPalette"]>(),
       spriteSheet: vi.fn<Parameters<typeof createRouter>[11]["spriteSheet"]>(),
       ...clips,
     },
@@ -348,6 +345,9 @@ function routerWith(
       clips: vi.fn<Parameters<typeof createRouter>[13]["clips"]>(),
       approveClip: vi.fn<Parameters<typeof createRouter>[13]["approveClip"]>(),
       rejectClip: vi.fn<Parameters<typeof createRouter>[13]["rejectClip"]>(),
+      previewMatch:
+        vi.fn<Parameters<typeof createRouter>[13]["previewMatch"]>(),
+      saveMatch: vi.fn<Parameters<typeof createRouter>[13]["saveMatch"]>(),
       ...characters,
     },
     {
@@ -590,45 +590,6 @@ describe("Clip oRPC commands", () => {
     expect(approve).toHaveBeenCalledWith(approveInput);
   });
 
-  it("routes clip palette preview and apply with the expected Revisions", async () => {
-    const preview = clipPaletteExamples.preview.Ok.map((direction) => ({
-      ...direction,
-      direction: {
-        ...direction.direction,
-        view: {
-          ...direction.direction.view,
-          facing: "nw" as const,
-          plan: { camera: "side" as const, equipment: [] },
-        },
-      },
-      pictures: direction.pictures.map((picture) => ({
-        ...picture,
-        png: "data:image/png;base64,AA==",
-      })),
-    }));
-    const previewPalette = vi
-      .fn<Parameters<typeof createRouter>[11]["previewPalette"]>()
-      .mockResolvedValue({ Ok: preview });
-    const applyPalette = vi
-      .fn<Parameters<typeof createRouter>[11]["applyPalette"]>()
-      .mockResolvedValueOnce(clipPaletteExamples.applied)
-      .mockResolvedValueOnce({ Err: "EDIT_STALE" });
-    const router = withClips({ previewPalette, applyPalette });
-    const input = clipPaletteInputSchema.parse(clipPaletteExamples.input);
-    const apply = applyClipPaletteInputSchema.parse(clipPaletteExamples.apply);
-    await expect(
-      call(router.clips.previewPalette, input)
-    ).resolves.toStrictEqual(preview);
-    expect(previewPalette).toHaveBeenCalledWith(clipPaletteExamples.input);
-    await expect(call(router.clips.applyPalette, apply)).resolves.toStrictEqual(
-      clipPaletteExamples.applied.Ok
-    );
-    expect(applyPalette).toHaveBeenCalledWith(clipPaletteExamples.apply);
-    await expect(call(router.clips.applyPalette, apply)).rejects.toMatchObject({
-      code: "EDIT_STALE",
-    });
-  });
-
   it("keeps clip failures distinct", async () => {
     const router = withClips({
       open: async () => await Promise.resolve({ Err: "CLIP_UNFINISHED" }),
@@ -701,8 +662,31 @@ describe("Direction clip oRPC commands", () => {
     directionExamples.rejectInputs[0]
   );
 
+  const match = clipMatchInputSchema.parse(directionExamples.matchInputs[0]);
+  const save = saveClipMatchInputSchema.parse(
+    directionExamples.saveMatchInputs[0]
+  );
+
   it("passes every command on and returns what the core saved", async () => {
+    const png = "data:image/png;base64,AA==";
+    const [example] = directionExamples.matches;
+    const matched = clipMatchSchema.parse({
+      ...example,
+      pictures: example?.pictures.map((name) => ({
+        name,
+        now: png,
+        after: png,
+      })),
+    });
     const core = {
+      previewMatch: vi
+        .fn<CharacterCommands["previewMatch"]>()
+        .mockResolvedValue({ Ok: matched }),
+      saveMatch: vi.fn<CharacterCommands["saveMatch"]>().mockResolvedValue(
+        savedClipMatchResultSchema.parse({
+          Ok: directionExamples.savedMatches[0],
+        })
+      ),
       clips: vi
         .fn<CharacterCommands["clips"]>()
         .mockResolvedValue(
@@ -723,12 +707,20 @@ describe("Direction clip oRPC commands", () => {
         call(router.clips, clips),
         call(router.approveClip, approval),
         call(router.rejectClip, rejection),
+        call(router.previewMatch, match),
+        call(router.saveMatch, save),
       ])
     ).resolves.toStrictEqual([
       directionExamples.clips[0],
       clipExamples.document,
       rejection.rejection,
+      matched,
+      directionExamples.savedMatches[0],
     ]);
+    expect([
+      core.previewMatch.mock.calls,
+      core.saveMatch.mock.calls,
+    ]).toStrictEqual([[[match]], [[save]]]);
     expect(core.clips).toHaveBeenCalledWith(clips);
     expect(core.approveClip).toHaveBeenCalledWith(approval);
     expect(core.rejectClip).toHaveBeenCalledWith(rejection);
@@ -740,15 +732,24 @@ describe("Direction clip oRPC commands", () => {
       clips: fail,
       approveClip: fail,
       rejectClip: fail,
+      previewMatch: fail,
+      saveMatch: fail,
     });
+    const calls = [
+      call(router.clips, clips),
+      call(router.approveClip, approval),
+      call(router.rejectClip, rejection),
+      call(router.previewMatch, match),
+      call(router.saveMatch, save),
+    ];
     const error = { code, defined: true };
-    await expect(call(router.clips, clips)).rejects.toMatchObject(error);
-    await expect(call(router.approveClip, approval)).rejects.toMatchObject(
-      error
-    );
-    await expect(call(router.rejectClip, rejection)).rejects.toMatchObject(
-      error
-    );
+    await expect(
+      Promise.all(
+        calls.map(async (asked) => {
+          await expect(asked).rejects.toMatchObject(error);
+        })
+      )
+    ).resolves.toHaveLength(calls.length);
   });
 });
 

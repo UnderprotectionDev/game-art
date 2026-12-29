@@ -13,7 +13,7 @@ Select the character in the Library, then **Character card → Animations**.
 
 ## Ask
 
-**Make 8 clips in Generate**, **Redo …** and **New action** open Generate with the action, the frames and the directions to make. Nothing is sent before the last button.
+**Make 8 clips in Generate**, **Redo …** and **New action** (the plus on top) open Generate with the action, the frames and the directions to make. Nothing is sent before the last button.
 
 - Each request sends the approved view of its direction. When another direction of that action is approved, one frame of the nearest one goes along for the step only. **Will go to Codex** lists what is sent. If Codex takes one image, only the view goes.
 - A rejection fills **Note** with its reason and its text.
@@ -21,6 +21,8 @@ Select the character in the Library, then **Character card → Animations**.
 ## Review
 
 **Review … in Jobs** opens the [review of one direction](22-animation-generation.md#one-direction-of-a-characters-walk). **Open Knight** comes back to the page.
+
+**Match colours** opens the [colour match](33-direction-colors.md) of a direction that has a clip. **Animations** in the rail or Escape comes back to the same direction.
 
 ## Journey
 

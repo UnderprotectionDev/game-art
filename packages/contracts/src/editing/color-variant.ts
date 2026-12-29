@@ -9,11 +9,11 @@ const byte = z.number().int().min(0).max(255);
 export const colorVariantRgbSchema = z.tuple([byte, byte, byte]);
 const coordinate = z.number().int().min(0).max(16_384);
 const positive = coordinate.min(1);
-const localSeed = z
+export const localSeedSchema = z
   .string()
   .regex(/^(?:0|[1-9][0-9]{0,19})$/u)
   .refine((value) => value.length < 20 || value <= "18446744073709551615");
-export const colorVariantMaskSchema = z
+const colorVariantMaskSchema = z
   .strictObject({
     x: coordinate,
     y: coordinate,
@@ -21,12 +21,12 @@ export const colorVariantMaskSchema = z
     height: positive,
   })
   .nullable();
-export const materialVariationSchema = z.strictObject({
+const materialVariationSchema = z.strictObject({
   materialId: z
     .string()
     .regex(/^[A-Za-z0-9._-]{1,128}$/u)
     .refine((value) => value.trim() === value),
-  seed: localSeed,
+  seed: localSeedSchema,
 });
 export const colorVariantInputSchema = importedSourceInputSchema.extend({
   mappings: z

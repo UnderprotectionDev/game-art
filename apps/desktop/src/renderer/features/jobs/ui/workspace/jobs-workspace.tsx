@@ -54,6 +54,9 @@ import type { EditorRequest, JobsContext } from "./types";
 interface WorkspaceState {
   jobId: string | null;
   savedClipResultId?: string;
+  /** The job of a saved clip that has no record of its own, such as a colour
+   * match. */
+  savedClipJobId?: string;
   slotId: string | null;
   /** `poses`: the drawn poses of a clip whose review shows one direction. */
   mode: "detail" | "review" | "poses";
@@ -563,19 +566,19 @@ function JobSurface({
 function SavedClipReview({
   ctx,
   resultId,
+  jobId,
   listing,
   back,
   backLabel,
 }: {
   ctx: JobsContext;
   resultId: string;
+  jobId: string | undefined;
   listing: GenerationJob[] | undefined;
   back: () => void;
   backLabel?: string;
 }) {
-  const clip = ctx.generationRecords?.find(
-    (record) => record.resultId === resultId
-  )?.clip;
+  const clip = savedClip(ctx, resultId, jobId);
   return (
     <section
       className="jobs-focus clip-review-focus clip-workspace"
@@ -657,17 +660,30 @@ function JobWorkArea({
   );
 }
 
-function savedClipRevision(ctx: JobsContext, id: string) {
-  return ctx.generationRecords?.find(({ resultId }) => resultId === id)?.clip
-    ?.referenceRevisionId;
-}
+/** The record of a saved clip, or of the clip its job drew. */
+const savedClip = (
+  { generationRecords }: JobsContext,
+  id: string | undefined,
+  jobId: string | undefined
+) =>
+  (
+    generationRecords?.find(({ resultId }) => resultId === id) ??
+    generationRecords?.find(
+      ({ clip }) => clip !== undefined && clip.jobId === jobId
+    )
+  )?.clip;
+
+const savedClipRevision = (...clip: Parameters<typeof savedClip>) =>
+  savedClip(...clip)?.referenceRevisionId;
 
 /** The direction of a clip that is only in the project's records. */
-function useSavedDirection(ctx: JobsContext, resultId: string | undefined) {
+function useSavedDirection(
+  ctx: JobsContext,
+  resultId: string | undefined,
+  jobId: string | undefined
+) {
   const { clips, characters, projectId } = ctx;
-  const saved = ctx.generationRecords?.find(
-    (record) => resultId !== undefined && record.resultId === resultId
-  )?.clip;
+  const saved = savedClip(ctx, resultId, jobId);
   const opened = useQuery(
     clips && characters && saved && resultId !== undefined
       ? clipQuery(clips, projectId, {
@@ -781,7 +797,8 @@ export function JobsWorkspace({
         setWorkspace(() => ({
           consumedRequest: request,
           jobId: null,
-          savedClipResultId: saved.resultId,
+          savedClipResultId: request.resultId ?? saved.resultId,
+          savedClipJobId: request.jobId,
           mode: "review",
           slotId: null,
           attemptId: undefined,
@@ -874,9 +891,10 @@ export function JobsWorkspace({
       editor: undefined,
     }));
   };
-  const openSaved = (resultId: string) => {
+  const openSaved = (resultId: string, savedClipJobId?: string) => {
     navigate(() => ({
       savedClipResultId: resultId,
+      savedClipJobId,
       jobId: null,
       mode: "review",
       editor: undefined,
@@ -888,10 +906,14 @@ export function JobsWorkspace({
     if (resultId === undefined || listed) {
       openClipJob(jobId, resultId);
     } else {
-      openSaved(resultId);
+      openSaved(resultId, jobId);
     }
   };
-  const savedDirection = useSavedDirection(ctx, state.savedClipResultId);
+  const savedDirection = useSavedDirection(
+    ctx,
+    state.savedClipResultId,
+    state.savedClipJobId
+  );
   const rail = (
     <JobsRail
       ctx={ctx}
@@ -931,16 +953,19 @@ export function JobsWorkspace({
         rail={rail}
         ctx={ctx}
         listing={listing}
-        revisionId={savedClipRevision(ctx, savedResult)}
+        revisionId={savedClipRevision(ctx, savedResult, state.savedClipJobId)}
         selectedResultId={savedResult}
         openJob={openClipJob}
-        openSaved={openSaved}
+        openSaved={(resultId) => {
+          openSaved(resultId);
+        }}
         openMotionComposer={openMotionComposer}
         openReference={openReference}
       >
         <SavedClipReview
           ctx={ctx}
           resultId={savedResult}
+          jobId={state.savedClipJobId}
           listing={listing}
           {...(savedDirection
             ? {
@@ -970,7 +995,9 @@ export function JobsWorkspace({
             clips={ctx.clips}
             projectId={ctx.projectId}
             records={ctx.generationRecords}
-            review={openSaved}
+            review={(resultId) => {
+              openSaved(resultId);
+            }}
             openClip={ctx.openClip}
             openSheet={ctx.openClipSheet}
           />

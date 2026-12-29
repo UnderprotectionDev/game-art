@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +25,7 @@ import {
   listedClip,
   rejectedClip,
   ring,
+  savedMatch,
   walkOf,
 } from "./character-clips-fake";
 import { characterAssetId } from "./character-view-jobs-fake";
@@ -173,29 +180,59 @@ describe("character animations by direction", () => {
     });
   });
 
-  it("matches colors only where that screen is given", async () => {
-    const onMatchColours = vi.fn<NonNullable<SurfaceProps["onMatchColours"]>>();
-    const { user } = open({ actions: [sevenOfEight] }, { onMatchColours });
-    await findButton("Redo north-west in Generate");
-    expect(screen.queryByRole("button", { name: "Match colors" })).toBeNull();
-    await user.click(button("East, approved"));
-    await user.click(button("Match colors"));
-    expect(onMatchColours).toHaveBeenCalledWith({
+  it("matches the colours of a direction, and comes back to it", async () => {
+    const { user, calls, onReview, onBack } = open({
+      actions: [walkOf([approvedClip("n"), approvedClip("e")])],
+    });
+    await user.click(await findButton("East, approved"));
+    await user.click(button("Match colours"));
+    await screen.findByRole("heading", { name: "Match the teal colour" });
+    expect(calls.previewMatch.mock.lastCall?.[0]).toMatchObject({
+      characterAssetId,
       action: "Walk",
       facing: "e",
     });
+    expect(screen.queryByRole("group", { name: "Directions" })).toBeNull();
+
+    await user.keyboard("{Escape}");
+    screen.getByRole("heading", { name: "East walk" });
+    expect(document.activeElement).toBe(button("Match colours"));
+    expect(onBack).not.toHaveBeenCalled();
+
+    await user.click(button("Match colours"));
+    await screen.findByRole("region", { name: "Match colours" });
+    await user.click(button(/^Animations/u));
+    screen.getByRole("heading", { name: "East walk" });
+
+    await user.click(button("Match colours"));
+    await user.click(await findButton("Save as new candidate"));
+    await waitFor(() => {
+      expect(onReview).toHaveBeenCalledExactlyOnceWith(
+        savedMatch.jobId,
+        savedMatch.resultId
+      );
+    });
   });
 
-  it("opens a waiting clip in Review, and puts one away without its job", async () => {
-    const { user, onReview, onSetAside } = open({
+  it("matches no colours without a clip", async () => {
+    open({ actions: [sevenOfEight] });
+    await findButton("Redo north-west in Generate");
+    expect(screen.queryByRole("button", { name: "Match colours" })).toBeNull();
+  });
+
+  it("opens a waiting clip in Review, also after its job is gone", async () => {
+    const { user, onReview } = open({
       actions: [walkOf([clipInReview("s"), clipInReview("w")])],
       jobs: [doneJob("s")],
     });
     await user.click(await findButton("Review south in Jobs"));
-    expect(onReview).toHaveBeenCalledWith(clipJobId("s"));
+    expect(onReview).toHaveBeenCalledWith(clipJobId("s"), clipResultId("s"));
     await user.click(button("West, in review"));
-    await user.click(button("Set west aside"));
-    expect(onSetAside).toHaveBeenCalledWith(clipResultId("w"));
+    await user.click(button("Review west in Jobs"));
+    expect(onReview).toHaveBeenLastCalledWith(
+      clipJobId("w"),
+      clipResultId("w")
+    );
   });
 
   it("shows a clip on its way and offers a failed one again", async () => {

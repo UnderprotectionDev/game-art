@@ -181,7 +181,15 @@ export function useCharacterClips(
     actions,
     damaged: clips.data.damaged,
     startingCount: diagonal ? 8 : views.startingCount,
-    jobIds: list.isError ? undefined : new Set(jobs.map(({ id }) => id)),
+    jobIds: list.isError
+      ? undefined
+      : new Set([
+          ...jobs.map(({ id }) => id),
+          // Jobs also reviews a saved clip whose job is not there any more.
+          ...clips.data.actions.flatMap((action) =>
+            action.clips.flatMap(({ pending }) => pending?.jobId ?? [])
+          ),
+        ]),
     jobsProblem,
   };
 }

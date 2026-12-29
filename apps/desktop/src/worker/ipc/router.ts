@@ -152,10 +152,10 @@ import type {
   GalleryPreviewResult,
   LibraryRecordResult,
   ApproveClipInput,
-  ApplyClipPaletteInput,
-  ClipPaletteInput,
-  ClipPalettePreview,
-  ClipPaletteTarget,
+  ClipMatchInput,
+  ClipMatchResult,
+  SaveClipMatchInput,
+  SavedClipMatchResult,
   ClipDocument,
   ClipError,
   ClipList,
@@ -427,12 +427,6 @@ export function createRouter(
     open: (input: OpenClipInput) => Promise<ClipResult<OpenedClip>>;
     edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
     approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
-    previewPalette: (
-      input: ClipPaletteInput
-    ) => Promise<ClipResult<ClipPalettePreview>>;
-    applyPalette: (
-      input: ApplyClipPaletteInput
-    ) => Promise<ClipResult<ClipPaletteTarget[]>>;
     spriteSheet: (input: SpriteSheetInput) => Promise<ClipResult<SpriteSheet>>;
   },
   tilesets: {
@@ -460,6 +454,8 @@ export function createRouter(
     rejectClip: (
       input: RejectDirectionClipInput
     ) => Promise<DirectionClipRejectionResult>;
+    previewMatch: (input: ClipMatchInput) => Promise<ClipMatchResult>;
+    saveMatch: (input: SaveClipMatchInput) => Promise<SavedClipMatchResult>;
   },
   references: {
     listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
@@ -515,6 +511,22 @@ export function createRouter(
           return result.Ok;
         }
       ),
+      previewMatch: os.characters.previewMatch.handler(
+        async ({ input, errors }) => {
+          const result = await characters.previewMatch(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      saveMatch: os.characters.saveMatch.handler(async ({ input, errors }) => {
+        const result = await characters.saveMatch(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
       link: os.characters.link.handler(async ({ input, errors }) => {
         const result = await characters.link(input);
         if ("Err" in result) {
@@ -690,22 +702,6 @@ export function createRouter(
       }),
       approve: os.clips.approve.handler(async ({ input, errors }) => {
         const result = await clips.approve(input);
-        if ("Err" in result) {
-          throw errors[result.Err]();
-        }
-        return result.Ok;
-      }),
-      previewPalette: os.clips.previewPalette.handler(
-        async ({ input, errors }) => {
-          const result = await clips.previewPalette(input);
-          if ("Err" in result) {
-            throw errors[result.Err]();
-          }
-          return result.Ok;
-        }
-      ),
-      applyPalette: os.clips.applyPalette.handler(async ({ input, errors }) => {
-        const result = await clips.applyPalette(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

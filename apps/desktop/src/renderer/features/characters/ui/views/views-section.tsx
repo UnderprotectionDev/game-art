@@ -58,7 +58,7 @@ export function Waiting({
 }: {
   tiles: readonly DecisionTile[];
   noun?: ActionNoun;
-  onOpenReview: (jobId: string) => void;
+  onOpenReview: (jobId: string, resultId: string) => void;
 } & Pick<Ready, "jobIds" | "jobsProblem">) {
   const online = useOnline();
   const waiting = tiles.flatMap((tile) =>
@@ -75,7 +75,7 @@ export function Waiting({
           <button
             type="button"
             onClick={() => {
-              onOpenReview(first.jobId);
+              onOpenReview(first.jobId, first.resultId);
             }}
           >
             Open Review
@@ -286,7 +286,9 @@ function ReadyViews({
           tiles={all}
           jobIds={jobIds}
           jobsProblem={jobsProblem}
-          onOpenReview={onOpenReview}
+          onOpenReview={(jobId) => {
+            onOpenReview(jobId);
+          }}
         />
       </section>
       <Inspector

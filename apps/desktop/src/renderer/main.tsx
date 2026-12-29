@@ -795,8 +795,8 @@ function OpenWorkspace({
           onNewAnimation={(revisionId) => {
             launchEdit({ revisionId, mode: "motion" });
           }}
-          onReview={(jobId) => {
-            onNavigate("jobs", { jobId, mode: "review" });
+          onReview={(jobId, resultId) => {
+            onNavigate("jobs", { jobId, mode: "review", resultId });
           }}
           onOpenAsset={(entry) => {
             character.openAsset(entry);

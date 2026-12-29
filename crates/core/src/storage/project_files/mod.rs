@@ -21,6 +21,12 @@ pub(crate) use clip_revisions::{
     read_clip_revisions, read_revision_pictures,
 };
 
+mod clip_matches;
+pub(crate) use clip_matches::{
+    ClipMatchRecipe, ClipMatchRecord, ClipMaterialRecipe, publish_clip_match, read_clip_match,
+    read_clip_matches, read_match_pictures,
+};
+
 mod clip_review;
 pub(crate) use clip_review::{read_clip_review, save_clip_review};
 

@@ -2,6 +2,7 @@ import type { ClipTarget, Facing } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Kbd } from "@gameartcraft/ui/components/kbd";
 import { useHotkeys } from "@tanstack/react-hotkeys";
+import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -46,12 +47,10 @@ interface ClipsOpeners {
   /** Opens Generate for these directions. Nothing is sent yet. */
   onMakeClips: (launch: ClipLaunch) => void;
   /** Opens the review of one clip in Jobs. */
-  onReview: (jobId: string) => void;
+  onReview: (jobId: string, resultId: string) => void;
   onOpenViews: () => void;
-  /** Puts a clip away that can't be reviewed on this computer. */
-  onSetAside?: (resultId: string) => void;
-  /** Opens the color match of one approved direction. */
-  onMatchColours?: (clip: { action: string; facing: Facing }) => void;
+  /** Opens the color match of one direction. */
+  onMatchColours: (clip: { action: string; facing: Facing }) => void;
 }
 
 /** Clips of the character that belong to no direction. */
@@ -202,7 +201,6 @@ function DirectedMatrix({
   const {
     onReview: handleReview,
     onOpenViews: handleOpenViews,
-    onSetAside: handleSetAside,
     onMatchColours,
   } = openers;
   const tile = tiles.get(selected) ?? { state: "missing", facing: selected };
@@ -303,13 +301,9 @@ function DirectedMatrix({
         }}
         onOpenReview={handleReview}
         onOpenViews={handleOpenViews}
-        onSetAside={handleSetAside}
-        onMatchColours={
-          onMatchColours &&
-          (() => {
-            onMatchColours({ action: name, facing: selected });
-          })
-        }
+        onMatchColours={() => {
+          onMatchColours({ action: name, facing: selected });
+        }}
       />
     </div>
   );
@@ -400,7 +394,9 @@ function ReadyClips({
   const newAction = (
     <Button
       variant="ghost"
-      size="compact"
+      size="icon"
+      aria-label="New action"
+      title="New action"
       onClick={() => {
         openers.onMakeClips({
           characterAssetId: character.characterAssetId,
@@ -410,7 +406,7 @@ function ReadyClips({
         });
       }}
     >
-      New action
+      <PlusIcon aria-hidden="true" />
     </Button>
   );
   const row = (
@@ -471,7 +467,7 @@ function ReadyClips({
           <header>
             <div>
               <h2>{action.name}</h2>
-              <p>
+              <p title={colorWords(character)}>
                 {cameraWords[character.plan?.camera ?? "lowTopDown"]} camera,{" "}
                 {width} × {height}, {colorWords(character)}
               </p>
@@ -540,7 +536,7 @@ export function ClipsSection({
     return <>{renderFallback(clips)}</>;
   }
   return (
-    <div className="views-section clips-section">
+    <div className="views-section clips-section" hidden={!active}>
       {clips.state === "loading" ? (
         <output className="views-message">Loading clips…</output>
       ) : (

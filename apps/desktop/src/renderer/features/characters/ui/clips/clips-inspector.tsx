@@ -104,6 +104,10 @@ function Opens({
   );
 }
 
+/** A rejected clip is drawn again instead. */
+const hasColours = ({ state, approved }: ClipTile) =>
+  state === "inReview" || approved !== undefined;
+
 /** The shown direction: its clip beside its view, and the next step. */
 export function ClipsInspector({
   place,
@@ -121,7 +125,6 @@ export function ClipsInspector({
   onMake,
   onOpenReview,
   onOpenViews,
-  onSetAside,
   onMatchColours,
 }: {
   place: ClipsPlace;
@@ -139,10 +142,9 @@ export function ClipsInspector({
   jobsUnread: boolean;
   steps: boolean;
   onMake: (launch: Pick<ClipLaunch, "facings" | "note">) => void;
-  onOpenReview: (jobId: string) => void;
+  onOpenReview: (jobId: string, resultId: string) => void;
   onOpenViews: () => void;
-  onSetAside?: (resultId: string) => void;
-  onMatchColours?: () => void;
+  onMatchColours: () => void;
 }) {
   const { facing, state } = tile;
   const { short, name } = facingWords[facing];
@@ -223,9 +225,7 @@ export function ClipsInspector({
             disabled={jobsUnread && next.kind === "make"}
             onClick={() => {
               if (next.kind === "review") {
-                onOpenReview(next.jobId);
-              } else if (next.kind === "setAside") {
-                onSetAside?.(next.resultId);
+                onOpenReview(next.jobId, next.resultId);
               } else if (next.kind === "make") {
                 onMake(next.launch);
               } else if (next.kind === "views") {
@@ -247,9 +247,9 @@ export function ClipsInspector({
             {alone.label}
           </Button>
         )}
-        {tile.approved && onMatchColours && (
+        {hasColours(tile) && (
           <Button variant="secondary" onClick={onMatchColours}>
-            Match colors
+            Match colours
           </Button>
         )}
         <p>{next.caption}</p>

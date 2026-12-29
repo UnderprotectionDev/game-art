@@ -5,8 +5,12 @@ import {
   characterClipsResultSchema,
   characterViewsInputSchema,
   clipDirectionErrorSchema,
+  clipMatchInputSchema,
   directionClipRejectionResultSchema,
+  nativeClipMatchResultSchema,
   rejectDirectionClipInputSchema,
+  saveClipMatchInputSchema,
+  savedClipMatchResultSchema,
   startJobInputSchema,
 } from "../src";
 import examples from "./fixtures/character-clips.json";
@@ -31,6 +35,18 @@ describe("Character clips contract", () => {
     }
     for (const Ok of examples.clips) {
       expect(characterClipsResultSchema.parse({ Ok })).toStrictEqual({ Ok });
+    }
+    for (const input of examples.matchInputs) {
+      expect(clipMatchInputSchema.parse(input)).toStrictEqual(input);
+    }
+    for (const Ok of examples.matches) {
+      expect(nativeClipMatchResultSchema.parse({ Ok })).toStrictEqual({ Ok });
+    }
+    for (const input of examples.saveMatchInputs) {
+      expect(saveClipMatchInputSchema.parse(input)).toStrictEqual(input);
+    }
+    for (const Ok of examples.savedMatches) {
+      expect(savedClipMatchResultSchema.parse({ Ok })).toStrictEqual({ Ok });
     }
     expect(clipDirectionErrorSchema.options).toStrictEqual(examples.errors);
   });

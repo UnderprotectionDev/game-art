@@ -33,7 +33,7 @@ export const viewNoun: ActionNoun = { one: "view", many: "views" };
 
 export type ViewsAction = { label?: string; caption: string } & (
   | { kind: "make"; launch: Pick<ViewLaunch, "facings" | "note"> }
-  | { kind: "review"; jobId: string }
+  | { kind: "review"; jobId: string; resultId: string }
   | { kind: "setAside"; resultId: string }
   | { kind: "none" }
 );
@@ -90,6 +90,7 @@ function review(
     label: `Review ${lower(tile.facing)} in Jobs`,
     caption: "Check the direction and equipment there.",
     jobId: tile.jobId,
+    resultId: tile.resultId,
   };
 }
 

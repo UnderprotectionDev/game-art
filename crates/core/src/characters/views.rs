@@ -10,7 +10,7 @@ use crate::{
     ActionId,
     assets::{Approval, ApprovalCommitError, ApprovalError, commit_approval},
     generation::{RevisionReference, TargetSize},
-    jobs::{GenerationJob, JobError, Jobs, StartJob},
+    jobs::{DrawnDirection, GenerationJob, JobError, Jobs, StartJob},
     projects::{OwnedProject, ProjectError, Projects},
     storage::project_files::{
         self, RecordLookup, StoredCharacter, StoredView, ViewCandidate, ViewSet,
@@ -84,7 +84,7 @@ fn equipment_questions(plan: &ViewPlan) -> usize {
 }
 
 impl ViewAnswers {
-    fn complete(&self, plan: &ViewPlan) -> bool {
+    pub(super) fn complete(&self, plan: &ViewPlan) -> bool {
         self.facing
             && self.camera
             && self.equipment.len() == equipment_questions(plan)
@@ -128,7 +128,7 @@ pub struct ViewRejection {
 }
 
 impl ViewRejection {
-    fn fits(&self, plan: &ViewPlan) -> bool {
+    pub(super) fn fits(&self, plan: &ViewPlan) -> bool {
         self.note.encode_utf16().count() <= NOTE_MAX_LENGTH
             && match self.reason {
                 ViewProblem::Equipment { index } => index < equipment_questions(plan),
@@ -174,6 +174,15 @@ pub struct CharacterPalette {
     pub name: String,
 }
 
+impl From<Palette> for CharacterPalette {
+    fn from(palette: Palette) -> Self {
+        Self {
+            id: palette.id,
+            name: palette.name,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CharacterViews {
@@ -210,13 +219,13 @@ pub struct ViewPreview {
 }
 
 /// A character that can have views, with what every view shares.
-struct Character {
-    stored: StoredCharacter,
-    look: Look,
-    palette: Option<Palette>,
+pub(super) struct Character {
+    pub(super) stored: StoredCharacter,
+    pub(super) look: Look,
+    pub(super) palette: Option<Palette>,
 }
 
-fn character(project: &OwnedProject, asset_id: Uuid) -> Result<Character, ViewError> {
+pub(super) fn character(project: &OwnedProject, asset_id: Uuid) -> Result<Character, ViewError> {
     let stored = project_files::load_character(project, asset_id)
         .map_err(|_| ViewError::ArtifactUnavailable)?
         .ok_or(ViewError::CharacterNotFound)?;
@@ -248,7 +257,7 @@ impl Character {
     /// Whether a picture of this size and these colors can stand next to the
     /// views made from the character as it is now. A palette keeps its ID when
     /// it is edited, so its colors are compared too.
-    fn matches(
+    pub(super) fn matches(
         &self,
         project: &OwnedProject,
         size: TargetSize,
@@ -282,7 +291,7 @@ impl Character {
 
     /// The views that share the character's size and palette. Approved views
     /// from before such a change stay in the Library as ordinary Assets.
-    fn view_set(
+    pub(super) fn view_set(
         &self,
         records: &RecordLookup<'_>,
         project: &OwnedProject,
@@ -407,7 +416,7 @@ fn requested_size(input: &StartJob) -> Option<TargetSize> {
 /// An open Project leased for view work, so that image work never holds the
 /// caller's Projects state.
 pub struct ProjectCharacters {
-    project: Arc<OwnedProject>,
+    pub(super) project: Arc<OwnedProject>,
 }
 
 pub fn prepare_characters(
@@ -507,10 +516,7 @@ impl ProjectCharacters {
                 .unwrap_or_else(|| format!("Asset {}", &asset_id.to_string()[..8])),
             target_size: look.size,
             colors: palette.as_ref().unwrap_or(&look.colors).colors.len(),
-            palette: palette.map(|palette| CharacterPalette {
-                id: palette.id,
-                name: palette.name,
-            }),
+            palette: palette.map(CharacterPalette::from),
             ground_row,
             plan,
             views,
@@ -625,7 +631,12 @@ impl ProjectCharacters {
             |records, cancellation| {
                 // A redraw can finish and publish while we read the records.
                 let redrawn = jobs.map_or(Ok(false), |jobs| {
-                    jobs.draws_view(&self.project, &recipe.view, job_id)
+                    let direction = DrawnDirection {
+                        character_asset_id: recipe.view.character_asset_id,
+                        action: None,
+                        facing: recipe.view.facing,
+                    };
+                    jobs.draws_direction(&self.project, &direction, job_id)
                 });
                 self.check_approval(records, &recipe, palette.as_ref(), action_id)
                     .and_then(|new| {

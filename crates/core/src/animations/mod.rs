@@ -72,12 +72,13 @@ impl ClipOptions {
 }
 
 impl Motion {
+    pub(crate) const TARGET_SIZE: TargetSize = TargetSize {
+        width: POSE_SIZE,
+        height: POSE_SIZE,
+    };
     pub(crate) const SETTINGS: GenerationSettings = GenerationSettings {
         art_type: ArtType::PixelArt,
-        target_size: Some(TargetSize {
-            width: POSE_SIZE,
-            height: POSE_SIZE,
-        }),
+        target_size: Some(Self::TARGET_SIZE),
         grid: Grid::None,
         transparent_background: true,
     };

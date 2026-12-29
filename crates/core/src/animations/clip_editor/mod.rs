@@ -9,6 +9,7 @@ mod sprite_sheet;
 mod state;
 mod track;
 
+pub(crate) use catalog::Catalog;
 pub use model::*;
 pub use session::ClipEditor;
 pub(crate) use session::{ClipSessions, WorkingEdit};

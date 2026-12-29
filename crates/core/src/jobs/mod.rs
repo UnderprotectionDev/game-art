@@ -137,6 +137,23 @@ impl StartJob {
         })
     }
 
+    /// What one request at a time can draw.
+    fn drawn_direction(&self) -> Option<DrawnDirection> {
+        let (view, action) = match (&self.view, &self.motion) {
+            (Some(view), _) => (view.clone(), None),
+            (None, Some(motion)) => {
+                let clip = motion.clip_direction()?;
+                (clip.view, Some(clip.action))
+            }
+            (None, None) => return None,
+        };
+        Some(DrawnDirection {
+            character_asset_id: view.character_asset_id,
+            action,
+            facing: view.facing,
+        })
+    }
+
     /// The layout guide takes the one picture a request can send, so a Style
     /// Profile's own Reference stays behind.
     fn sends_guide(&self) -> bool {
@@ -714,6 +731,9 @@ impl AttemptRequest {
                 prompt.push(' ');
             }
             prompt.push_str(motion.direction());
+            if let Some(clip) = motion.clip_direction() {
+                prompt.push_str(&format!("\n\n{}", clip.view.clip_direction()));
+            }
         } else if let (Some(tileset), Some(settings)) = (&self.tileset, self.settings) {
             let tile_size = settings.target_size.map_or(0, |size| size.width);
             let direction = tileset.intent.direction(settings.art_type, tile_size);
@@ -889,7 +909,7 @@ struct ActiveEntry {
     cancellation: CancellationToken,
     queued: usize,
     finish_close: bool,
-    view: Option<(Uuid, Facing)>,
+    direction: Option<DrawnDirection>,
     request_id: Uuid,
     retrying: bool,
 }
@@ -915,8 +935,12 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
-fn view_direction(view: &ViewIntent) -> (Uuid, Facing) {
-    (view.character_asset_id, view.facing)
+/// One facing of a character: its still view, or its clip of one action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DrawnDirection {
+    pub(crate) character_asset_id: Uuid,
+    pub(crate) action: Option<String>,
+    pub(crate) facing: Facing,
 }
 
 pub struct ProjectJobs<'a> {
@@ -1072,11 +1096,12 @@ impl ProjectJobs<'_> {
         if sent_pictures > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_view_approval(&job.request)?;
+        let _approval = self.lock_direction_approval(&job.request)?;
+        self.check_direction_queue(&job.request)?;
         if let Some(view) = &job.request.view {
-            self.check_view_queue(view, job.request.request_id)?;
             characters::check_request(project, view, &job.request)?;
         }
+        characters::check_clip_request(project, &job)?;
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
@@ -1125,15 +1150,14 @@ impl ProjectJobs<'_> {
         Ok(pictures)
     }
 
-    /// A view request and an approval of the same direction wait for each other.
+    /// A request and an approval of the same direction wait for each other.
     /// Both take this lock before the queue.
-    fn lock_view_approval(
+    fn lock_direction_approval(
         &self,
         request: &StartJob,
     ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
         request
-            .view
-            .as_ref()
+            .drawn_direction()
             .map(|_| self.project.approval.lock())
             .transpose()
             .map_err(|_| JobError::ArtifactUnavailable)
@@ -1141,15 +1165,16 @@ impl ProjectJobs<'_> {
 
     /// Called under the approval lock before reading candidate records. A
     /// matching active job might publish a picture while those reads run.
-    fn check_view_queue(&self, view: &ViewIntent, request_id: Uuid) -> Result<(), JobError> {
+    fn check_direction_queue(&self, request: &StartJob) -> Result<(), JobError> {
+        let Some(direction) = request.drawn_direction() else {
+            return Ok(());
+        };
         let project = &self.project.project;
-        if self
-            .jobs
-            .active_view(project, view, |_, entry| entry.request_id != request_id)
-            || self
-                .jobs
-                .waiting_view(project, view, |job| job.request.request_id != request_id)?
-        {
+        if self.jobs.active_direction(project, &direction, |_, entry| {
+            entry.request_id != request.request_id
+        }) || self.jobs.waiting_direction(project, &direction, |job| {
+            job.request.request_id != request.request_id
+        })? {
             return Err(JobError::InvalidRequest);
         }
         Ok(())
@@ -1375,13 +1400,12 @@ impl CandidatePreview {
 }
 
 impl Jobs {
-    fn active_view(
+    fn active_direction(
         &self,
         project: &Project,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         matches_job: impl Fn(Uuid, &ActiveEntry) -> bool,
     ) -> bool {
-        let direction = Some(view_direction(view));
         self.active
             .entries
             .lock()
@@ -1390,39 +1414,38 @@ impl Jobs {
             .any(|(&id, entry)| {
                 entry.scope.0 == project.id
                     && entry.scope.1 == project.folder
-                    && entry.view == direction
+                    && entry.direction.as_ref() == Some(direction)
                     && matches_job(id, entry)
             })
     }
 
-    fn waiting_view(
+    fn waiting_direction(
         &self,
         project: &Project,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         matches_job: impl Fn(&GenerationJob) -> bool,
     ) -> Result<bool, JobError> {
-        let direction = Some(view_direction(view));
         Ok(self.journal.list(project)?.jobs.iter().any(|job| {
             matches_job(job)
-                && job.request.view.as_ref().map(view_direction) == direction
+                && job.request.drawn_direction().as_ref() == Some(direction)
                 && job.view().can_cancel
         }))
     }
 
     /// The FIFO's active entries still identify redraws if journal rows are
-    /// unreadable. The approval lock excludes new view enqueues.
-    pub(crate) fn draws_view(
+    /// unreadable. The approval lock excludes new enqueues of a direction.
+    pub(crate) fn draws_direction(
         &self,
         project: &OwnedProject,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         own_job_id: Uuid,
     ) -> Result<bool, JobError> {
-        if self.active_view(&project.project, view, |id, entry| {
+        if self.active_direction(&project.project, direction, |id, entry| {
             id != own_job_id || entry.retrying
         }) {
             return Ok(true);
         }
-        self.waiting_view(&project.project, view, |job| job.id != own_job_id)
+        self.waiting_direction(&project.project, direction, |job| job.id != own_job_id)
     }
 
     /// Fails only when the worker cannot start. The journal reports its own
@@ -1866,7 +1889,7 @@ impl Jobs {
             cancellation: project.cancellation.child_token(),
             queued: 0,
             finish_close: false,
-            view: job.request.view.as_ref().map(view_direction),
+            direction: job.request.drawn_direction(),
             request_id: job.request.request_id,
             retrying: false,
         });

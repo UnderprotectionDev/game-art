@@ -1,0 +1,246 @@
+{
+  "startInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000002",
+      "prompt": "Knight, north-west walk. Seen from the side",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000031",
+      "motion": {
+        "clip": {
+          "preset": "walk",
+          "name": "Walk",
+          "frames": 8,
+          "plays": "loop",
+          "view": {
+            "characterAssetId": "00000000-0000-4000-8000-000000000020",
+            "characterName": "Knight",
+            "facing": "nw",
+            "plan": {
+              "camera": "lowTopDown",
+              "equipment": [
+                {
+                  "item": "Sword",
+                  "held": "hand",
+                  "side": "right"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "paletteId": "00000000-0000-4000-8000-000000000009"
+    }
+  ],
+  "clipsInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "assetId": "00000000-0000-4000-8000-000000000020"
+    }
+  ],
+  "clips": [
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "actions": [
+        {
+          "action": "Jump",
+          "request": null,
+          "plan": {
+            "camera": "side",
+            "equipment": []
+          },
+          "targetSize": {
+            "width": 64,
+            "height": 64
+          },
+          "palette": null,
+          "groundY": null,
+          "clips": [
+            {
+              "facing": "e",
+              "approved": null,
+              "pending": {
+                "state": "inReview",
+                "jobId": "00000000-0000-4000-8000-000000000046",
+                "resultId": "00000000-0000-4000-8000-000000000047",
+                "plan": {
+                  "camera": "side",
+                  "equipment": []
+                }
+              }
+            }
+          ]
+        },
+        {
+          "action": "Walk",
+          "request": {
+            "preset": "walk",
+            "frames": 8,
+            "plays": "loop"
+          },
+          "plan": {
+            "camera": "lowTopDown",
+            "equipment": [
+              {
+                "item": "Sword",
+                "held": "hand",
+                "side": "right"
+              }
+            ]
+          },
+          "targetSize": {
+            "width": 64,
+            "height": 64
+          },
+          "palette": {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "name": "Ember 16"
+          },
+          "groundY": 54,
+          "clips": [
+            {
+              "facing": "n",
+              "approved": {
+                "assetId": "00000000-0000-4000-8000-000000000050",
+                "revision": {
+                  "revisionId": "00000000-0000-4000-8000-000000000051",
+                  "number": 1,
+                  "frames": 8,
+                  "lengthMs": 640
+                },
+                "groundY": 54
+              },
+              "pending": null
+            },
+            {
+              "facing": "s",
+              "approved": null,
+              "pending": {
+                "state": "rejected",
+                "jobId": "00000000-0000-4000-8000-000000000042",
+                "resultId": "00000000-0000-4000-8000-000000000043",
+                "plan": {
+                  "camera": "lowTopDown",
+                  "equipment": [
+                    {
+                      "item": "Sword",
+                      "held": "hand",
+                      "side": "right"
+                    }
+                  ]
+                },
+                "rejection": null
+              }
+            },
+            {
+              "facing": "nw",
+              "approved": {
+                "assetId": "00000000-0000-4000-8000-000000000052",
+                "revision": {
+                  "revisionId": "00000000-0000-4000-8000-000000000053",
+                  "number": 2,
+                  "frames": 5,
+                  "lengthMs": 400
+                },
+                "groundY": 54
+              },
+              "pending": {
+                "state": "rejected",
+                "jobId": "00000000-0000-4000-8000-000000000044",
+                "resultId": "00000000-0000-4000-8000-000000000045",
+                "plan": {
+                  "camera": "lowTopDown",
+                  "equipment": [
+                    {
+                      "item": "Sword",
+                      "held": "hand",
+                      "side": "right"
+                    }
+                  ]
+                },
+                "rejection": {
+                  "reason": {
+                    "kind": "camera"
+                  },
+                  "note": "Seen from the side"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "damaged": 0
+    },
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "actions": [],
+      "damaged": 1
+    }
+  ],
+  "approveInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "version": 3,
+      "answers": {
+        "facing": true,
+        "camera": true,
+        "equipment": [
+          true
+        ]
+      },
+      "operationId": "00000000-0000-4000-8000-000000000060"
+    }
+  ],
+  "rejectInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "camera"
+        },
+        "note": "Seen from the side"
+      }
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "equipment",
+          "index": 0
+        },
+        "note": ""
+      }
+    }
+  ],
+  "errors": [
+    "PROJECT_REQUIRED",
+    "CHARACTER_NOT_FOUND",
+    "CHARACTER_UNSUPPORTED",
+    "CLIP_UNAVAILABLE",
+    "CLIP_UNFINISHED",
+    "EDIT_UNREADABLE",
+    "CLIP_CHANGED",
+    "CLIP_OUTDATED",
+    "CLIP_BEING_MADE",
+    "REVIEW_INCOMPLETE",
+    "ALREADY_APPROVED",
+    "ACTION_CONFLICT",
+    "DISK_FULL",
+    "WRITE_FAILED"
+  ]
+}

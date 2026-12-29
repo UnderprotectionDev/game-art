@@ -330,6 +330,17 @@ fn clip_id(target: ClipTarget) -> Uuid {
     }
 }
 
+impl From<&ClipRevision> for ActiveClipRevision {
+    fn from(revision: &ClipRevision) -> Self {
+        Self {
+            revision_id: revision.revision_id,
+            number: revision.number,
+            frames: u32::try_from(revision.state.visible().count()).unwrap_or(u32::MAX),
+            length_ms: revision.state.length_ms(),
+        }
+    }
+}
+
 impl From<JobError> for ClipError {
     fn from(error: JobError) -> Self {
         match error {
@@ -442,12 +453,7 @@ impl ClipEditor {
             origin: active.origin,
             direction: active.direction.clone(),
             separate: active.separate,
-            active: ActiveClipRevision {
-                revision_id: active.revision_id,
-                number: active.number,
-                frames: u32::try_from(active.state.visible().count()).unwrap_or(u32::MAX),
-                length_ms: active.state.length_ms(),
-            },
+            active: active.into(),
             edit_unreadable: state.is_err(),
             edited: self.differs(
                 active,
@@ -792,13 +798,27 @@ impl ClipEditor {
     pub fn approve(&self, input: ApproveClipInput) -> Result<ClipDocument, ClipError> {
         let target = input.target;
         self.run("approve", Some(target), |sessions| {
-            self.approve_clip(input, sessions)
+            self.approve_clip(input, false, sessions)
+        })
+    }
+
+    /// Approves a generated clip whose direction the user has checked. The name
+    /// is for a first approval; a redraw becomes the next Revision of the
+    /// direction's own Asset, and ends that Asset's working edit.
+    pub(crate) fn approve_direction(
+        &self,
+        input: ApproveClipInput,
+    ) -> Result<ClipDocument, ClipError> {
+        let target = input.target;
+        self.run("approve_direction", Some(target), |sessions| {
+            self.approve_clip(input, true, sessions)
         })
     }
 
     fn approve_clip(
         &self,
         input: ApproveClipInput,
+        direction_reviewed: bool,
         sessions: &mut ClipSessions,
     ) -> Result<ClipDocument, ClipError> {
         let new_name = match &input.approve_as {
@@ -810,7 +830,7 @@ impl ClipEditor {
         // Clip review may have replaced a picture since the clip was opened.
         let session = self.reload(input.target, sessions)?;
         let catalog = Catalog::read(&self.project.project.folder)?;
-        if let Some(saved) = catalog.saved_by(input.operation_id) {
+        if let Some((saved, _)) = catalog.saved_by(input.operation_id) {
             if saved.active.origin != session.origin {
                 return Err(ClipError::EditInvalid);
             }
@@ -822,6 +842,17 @@ impl ClipEditor {
         if session.edit_unreadable {
             return Err(ClipError::EditUnreadable);
         }
+        let first_direction = session
+            .direction
+            .as_ref()
+            .filter(|_| session.base.revision.is_none());
+        if first_direction.is_some() && !direction_reviewed {
+            return Err(ClipError::DirectionReviewRequired);
+        }
+        let redrawn = match first_direction {
+            Some(direction) => catalog.direction(direction)?,
+            None => None,
+        };
         if session.edit.version != input.version {
             return Err(ClipError::EditStale);
         }
@@ -833,7 +864,7 @@ impl ClipEditor {
             return Err(ClipError::NothingToApprove);
         }
         let separate = new_name.is_some() && approved.is_some();
-        let revision = session.revision(input.operation_id, new_name);
+        let revision = session.revision(input.operation_id, new_name, redrawn);
         self.publish(session, &revision)?;
         tracing::info!(
             project_id = %self.project.project.id,
@@ -846,12 +877,15 @@ impl ClipEditor {
         );
 
         let (edited, edited_target) = (session.clip_id(), session.target);
-        let version = session.edit.version + 1;
+        let mut version = session.edit.version + 1;
         // The Revision names this edit, so a file that stays is never adopted.
         if let Err(error) = project_files::clear_clip_edit(&self.project, edited) {
             tracing::warn!(clip_id = %edited, ?error, "Approved clip edit could not be cleared");
         }
         sessions.remove(&edited);
+        if let Some(open) = redrawn.and_then(|clip| sessions.get(&clip.asset_id)) {
+            version = version.max(open.edit.version + 1);
+        }
         let catalog = Catalog::read(&self.project.project.folder)?;
         let mut reopen = |target, version| -> Result<ClipDocument, ClipError> {
             let session = self.load(target, &catalog, EditSource::Approved { version })?;
@@ -901,25 +935,34 @@ impl Session {
     }
 
     /// The Revision an approval of this edit publishes. A new name makes it
-    /// the first Revision of a new Asset.
-    fn revision(&self, operation_id: Uuid, new_name: Option<String>) -> ClipRevision {
+    /// the first Revision of a new Asset, unless it is `redrawn`.
+    fn revision(
+        &self,
+        operation_id: Uuid,
+        new_name: Option<String>,
+        redrawn: Option<&SavedClip>,
+    ) -> ClipRevision {
         let state = &self.edit.state;
         let pictures = self.pictures(state);
         let separate = self.separate || (new_name.is_some() && self.base.revision.is_some());
-        let parent = self.base.revision.filter(|_| new_name.is_none());
+        let parent = match (self.target, redrawn) {
+            (_, Some(clip)) => Some((clip.asset_id, revision_id(&clip.active))),
+            (ClipTarget::Asset { asset_id }, None) if new_name.is_none() => {
+                self.base.revision.map(|active| (asset_id, active))
+            }
+            _ => None,
+        };
+        let name = redrawn.map(|clip| clip.active.name.clone()).or(new_name);
         let shown = |pose| state.frames.iter().any(|frame| frame.pose == pose);
         ClipRevision {
             schema_version: ClipRevision::SCHEMA_VERSION,
             revision_id: Uuid::new_v4(),
-            asset_id: match (self.target, parent) {
-                (ClipTarget::Asset { asset_id }, Some(_)) => asset_id,
-                _ => Uuid::new_v4(),
-            },
-            number: parent.map_or(1, |parent| parent.number + 1),
-            parent_revision_id: parent.map(|parent| parent.revision_id),
+            asset_id: parent.map_or_else(Uuid::new_v4, |(asset_id, _)| asset_id),
+            number: parent.map_or(1, |(_, parent)| parent.number + 1),
+            parent_revision_id: parent.map(|(_, parent)| parent.revision_id),
             operation_id,
             edit_id: self.edit.id,
-            name: new_name.unwrap_or_else(|| self.name.clone()),
+            name: name.unwrap_or_else(|| self.name.clone()),
             separate,
             origin: self.origin,
             direction: self.direction.clone().filter(|_| !separate),

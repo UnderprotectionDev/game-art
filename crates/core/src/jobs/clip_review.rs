@@ -105,7 +105,11 @@ impl Jobs {
             .lease()
             .filter(|owned| owned.project.id == project_id)
             .ok_or(ClipError::ProjectRequired)?;
-        Ok(ClipEditor::new(project, self.journal.clone()))
+        Ok(self.project_clip_editor(project))
+    }
+
+    pub(crate) fn project_clip_editor(&self, project: Arc<OwnedProject>) -> ClipEditor {
+        ClipEditor::new(project, self.journal.clone())
     }
 }
 

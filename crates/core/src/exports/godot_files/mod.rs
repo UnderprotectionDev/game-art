@@ -11,6 +11,7 @@ use super::{
     GodotClipError, GodotExports, GodotTargetError,
     godot::{CheckedTarget, TouchedFolders, hide_working_files},
     godot_clip::GodotClipRecord,
+    godot_clip_set::GodotClipSetRecord,
     godot_tileset::GodotTilesetRecord,
     staging::{StagedFile, open_locked_temp, read_prefix, remove_opened, temp_metadata, temp_path},
     write_png::{advance_modified, check_destination, publish_new, read_unchanged},
@@ -404,6 +405,7 @@ impl GodotExports {
         }
         Ok(of::<GodotClipRecord>(self, root, asset_id)?
             .into_iter()
+            .chain(of::<GodotClipSetRecord>(self, root, asset_id)?)
             .chain(of::<GodotTilesetRecord>(self, root, asset_id)?)
             .collect())
     }
@@ -909,11 +911,14 @@ impl GodotExports {
             .find(|path| fs::symlink_metadata(path).is_ok_and(|found| found.is_file())))
     }
 
-    /// Of a clip or a tileset delivery.
+    /// Of a clip, a clip set or a tileset delivery.
     pub fn delivery_path(&self, delivery_id: Uuid) -> Result<Option<PathBuf>, GodotClipError> {
         self.step::<GodotClipRecord, _>("path", delivery_id, || {
             if let Some(clip) = self.find_record::<GodotClipRecord>(delivery_id)? {
                 return Ok(self.path_to_show(&clip)?);
+            }
+            if let Some(set) = self.find_record::<GodotClipSetRecord>(delivery_id)? {
+                return Ok(self.path_to_show(&set)?);
             }
             let tileset: GodotTilesetRecord = self.record(delivery_id)?;
             Ok(self.path_to_show(&tileset)?)
@@ -924,6 +929,7 @@ impl GodotExports {
     /// in `folder`.
     pub(super) fn delivered_pairs_in(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
         let mut found = self.pairs_in::<GodotClipRecord>(root, folder);
+        found.extend(self.pairs_in::<GodotClipSetRecord>(root, folder));
         found.extend(self.pairs_in::<GodotTilesetRecord>(root, folder));
         found
     }

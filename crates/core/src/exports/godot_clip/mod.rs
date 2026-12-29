@@ -460,8 +460,7 @@ fn retimed(mut found: SpriteFrames, ours: SpriteFrames) -> Option<Vec<u32>> {
 }
 
 /// The delivered frames with the durations on disk, and the asked ones with
-/// what was edited in Godot. An edit is judged against the durations of the
-/// delivered Revision, so one that an earlier delivery kept counts as well.
+/// what was edited in Godot.
 fn godot_timing(
     last: &GodotClipRecord,
     durations_ms: Option<&[u32]>,
@@ -471,14 +470,25 @@ fn godot_timing(
     for (frame, duration_ms) in on_disk.iter_mut().zip(durations_ms.unwrap_or_default()) {
         frame.duration_ms = *duration_ms;
     }
-    let kept = asked
+    let kept = keep_edited_timing(&on_disk, &last.approved, asked);
+    (on_disk, kept)
+}
+
+/// The asked frames with the durations edited in Godot. An edit is judged
+/// against the durations of the delivered Revision, so one that an earlier
+/// delivery kept counts as well.
+pub(super) fn keep_edited_timing(
+    on_disk: &[GodotClipFrame],
+    approved: &[GodotClipFrame],
+    asked: &[GodotClipFrame],
+) -> Vec<GodotClipFrame> {
+    asked
         .iter()
         .map(|frame| {
             on_disk
                 .iter()
-                .find(|now| now.id == frame.id && !last.approved.contains(now))
+                .find(|now| now.id == frame.id && !approved.contains(now))
                 .map_or(*frame, |edited| *edited)
         })
-        .collect();
-    (on_disk, kept)
+        .collect()
 }

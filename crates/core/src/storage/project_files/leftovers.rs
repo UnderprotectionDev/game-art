@@ -116,6 +116,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        "godot-clip-sets",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[GODOT_DELIVERY]),
+        },
+    ),
+    (
         "godot-tilesets",
         TempName {
             prefix: ".",

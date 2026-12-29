@@ -154,6 +154,12 @@ pub use godot_files::{
     GodotOpenFile as GodotClipOpenFile, GodotScenes as GodotClipScenes,
 };
 
+mod godot_clip_set;
+pub use godot_clip_set::{
+    GodotClipSetDelivery, GodotClipSetDisk, GodotClipSetFrame, GodotClipSetInput, GodotClipSetView,
+    GodotDirectionChange, GodotDirectionClip, GodotDirectionPlan, StartGodotClipSetInput,
+};
+
 mod godot_tileset;
 pub use godot_tileset::{
     GodotAtlasPlace, GodotTerrain, GodotTilesetCheckResults, GodotTilesetContent,

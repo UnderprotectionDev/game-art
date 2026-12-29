@@ -698,6 +698,7 @@ function OpenWorkspace({
           assets={orpc.assets}
           catalog={catalog}
           jobs={orpc.jobs}
+          references={orpc.references}
           active={view === "library"}
           project={openProject}
           projectId={openProject.id}

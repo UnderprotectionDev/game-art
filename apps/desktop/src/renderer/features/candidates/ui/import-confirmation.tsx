@@ -242,12 +242,16 @@ function settingsOf(
 
 function settingsNote(
   settings: ImportEditorSettings,
-  source: ImportInspection
+  source: ImportInspection,
+  setName: string | undefined
 ) {
   if (!isValidSize(settings, source)) {
     return "Enter a sprite size from 1 to 128 px on each side.";
   }
   const kept = "The original PNG stays untouched in the project.";
+  if (setName !== undefined) {
+    return `${setName} uses the PNG as it is. ${kept}`;
+  }
   if (!source.pixelArtEligible) {
     return `Sprites are made from up to 4096×4096 px, and this PNG is ${sizeText(source)}. Choose a smaller copy to make a sprite, or keep it as HD.`;
   }
@@ -371,13 +375,19 @@ function SpriteSize({
   );
 }
 
+function importLabel(setName: string | undefined) {
+  return setName === undefined ? "Import and edit" : "Import and add";
+}
+
 function ImportSettingsForm({
   source,
+  setName,
   pending,
   onConfirm,
   onCancel,
 }: {
   source: ImportInspection;
+  setName?: string;
   pending: boolean;
   onConfirm: (settings: ImportEditorSettings) => void;
   onCancel: () => void;
@@ -472,7 +482,7 @@ function ImportSettingsForm({
                   Cancel
                 </Button>
                 <Button ref={submit} type="submit" disabled={pending || !valid}>
-                  {pending ? "Importing PNG…" : "Import and edit"}
+                  {pending ? "Importing PNG…" : importLabel(setName)}
                 </Button>
               </div>
               <p
@@ -483,7 +493,7 @@ function ImportSettingsForm({
                 {valid &&
                   values.artType === "pixelArt" &&
                   enlargement !== null && <strong>{enlargement} </strong>}
-                {settingsNote(settings, source)}
+                {settingsNote(settings, source, setName)}
               </p>
             </>
           );
@@ -508,6 +518,7 @@ function existingWorkText(work: ImportWork | undefined) {
 function ExistingImport({
   existing,
   work,
+  setName,
   pending,
   onOpen,
   onImportAgain,
@@ -516,12 +527,15 @@ function ExistingImport({
   existing: NonNullable<ImportInspection["existing"]>;
   /** Missing while the Library is still being read. */
   work?: ImportWork;
+  setName?: string;
   pending: boolean;
   onOpen: (work: ImportWork) => void;
   onImportAgain: () => void;
   onCancel: () => void;
 }) {
   const open = useFirstFocus(!pending && work !== undefined);
+  const openLabel =
+    setName === undefined ? work && openWorkLabel(work) : `Add to ${setName}`;
   return (
     <section
       className="import-control-plate import-existing"
@@ -546,7 +560,7 @@ function ExistingImport({
         <Button
           ref={open}
           className="import-open-existing"
-          title={work && openWorkLabel(work)}
+          title={openLabel}
           onClick={() => {
             if (work) {
               onOpen(work);
@@ -554,7 +568,7 @@ function ExistingImport({
           }}
           disabled={pending || work === undefined}
         >
-          <span>{work ? openWorkLabel(work) : "Open existing"}</span>
+          <span>{openLabel ?? "Open existing"}</span>
         </Button>
       </div>
     </section>
@@ -567,6 +581,8 @@ interface ConfirmationProps {
   error?: unknown;
   saved?: Candidate;
   settings?: ImportEditorSettings;
+  /** The Reference Set this import goes into, instead of the editor. */
+  setName?: string;
   onChange: () => void;
   onCancel: () => void;
   onConfirm: (settings: ImportEditorSettings) => void;
@@ -579,9 +595,11 @@ interface ConfirmationProps {
 
 function ImportComplete({
   name,
+  setName,
   onContinue,
 }: {
   name: string;
+  setName?: string;
   onContinue: () => void;
 }) {
   const next = useFirstFocus();
@@ -600,7 +618,7 @@ function ImportComplete({
         <p>Saved locally</p>
       </div>
       <Button ref={next} variant="ghost" onClick={onContinue}>
-        Opening in Editor…
+        {setName === undefined ? "Opening in Editor…" : `Opening ${setName}…`}
       </Button>
     </output>
   );
@@ -641,6 +659,7 @@ function ImportFailure({
 
 function ImportOutcome({
   existingWork,
+  setName,
   draft,
   pending,
   error,
@@ -658,6 +677,7 @@ function ImportOutcome({
       <ImportComplete
         key={saved.resultId}
         name={fileName(draft.file)}
+        setName={setName}
         onContinue={onContinue}
       />
     );
@@ -692,6 +712,7 @@ function ImportOutcome({
       <ExistingImport
         existing={existing}
         work={existingWork}
+        setName={setName}
         pending={pending}
         onOpen={onOpenExisting}
         onImportAgain={onImportAgain}
@@ -704,6 +725,7 @@ function ImportOutcome({
       <ImportSettingsForm
         key={source.selectionId}
         source={source}
+        setName={setName}
         pending={pending}
         onCancel={onCancel}
         onConfirm={onConfirm}
@@ -714,6 +736,7 @@ function ImportOutcome({
 }
 export function ImportConfirmation({
   existingWork,
+  setName,
   draft,
   pending,
   error,
@@ -779,6 +802,7 @@ export function ImportConfirmation({
       <SourcePrint draft={draft} saved={saved} settings={settings} />
       <ImportOutcome
         existingWork={existingWork}
+        setName={setName}
         draft={draft}
         pending={pending}
         error={error}

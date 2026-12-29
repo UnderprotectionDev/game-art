@@ -40,7 +40,7 @@ export type LibraryItem =
     };
 
 /** Which Import PNG button opened the import screen. */
-export type ImportTrigger = "toolbar" | "empty";
+export type ImportTrigger = "toolbar" | "empty" | "reference-set";
 
 /** The control that takes focus when the Library is shown again. */
 export type ReturnFocus = ImportTrigger | "selection";
@@ -107,6 +107,19 @@ export function createLibraryStore() {
       }));
     },
   }));
+}
+
+const setFilter = "reference-set:";
+
+/** The Library filter that shows one Reference Set. */
+export function referenceSetFilter(setId: string) {
+  return `${setFilter}${setId}`;
+}
+
+export function openReferenceSetId(filter: string | undefined) {
+  return filter?.startsWith(setFilter) === true
+    ? filter.slice(setFilter.length)
+    : undefined;
 }
 
 export type LibraryStore = ReturnType<typeof createLibraryStore>;

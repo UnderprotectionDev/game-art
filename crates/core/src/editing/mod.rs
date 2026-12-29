@@ -520,8 +520,13 @@ fn nearest<T: Copy + Into<i64>>(rgb: [T; 3], colors: &[[T; 3]]) -> Option<[T; 3]
     })
 }
 
+mod color_match;
+pub use color_match::ColorFamily;
+pub(crate) use color_match::{ColorMatch, count_colors, match_colors};
+
 mod color_variant;
 pub use color_variant::*;
+pub(crate) use color_variant::{deserialize_seed, parse_seed, recolor};
 
 mod manual_cleanup;
 pub use manual_cleanup::*;

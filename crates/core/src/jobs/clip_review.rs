@@ -4,17 +4,20 @@ use super::{
 };
 use crate::{
     animations::{
-        self, ApprovedReplacement, ClipPreview, ClipRendering, ClipReviewAction, ClipReviewState,
-        Motion, Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
+        self, ApprovedReplacement, ClipPose, ClipPreview, ClipRendering, ClipReviewAction,
+        ClipReviewState, Motion, Placement, ReplacementPreview, ReplacementResult,
+        ReplacementTarget,
         clip_editor::{ClipDirection, ClipEditor, ClipError},
     },
+    editing::encode_verified_png,
     generation::ResolvedReference,
     projects::{OwnedProject, Projects},
     storage::{
         job_journal::JobJournal,
-        project_files::{self, MotionArtifact},
+        project_files::{self, ClipMatchRecord, MotionArtifact},
     },
 };
+use image::{DynamicImage, RgbaImage, imageops};
 use std::{collections::HashMap, sync::Arc};
 use uuid::Uuid;
 
@@ -163,6 +166,12 @@ impl CandidatePreview {
         replacement: Option<ReplacementResult>,
     ) -> Result<ClipPreview, JobError> {
         self.while_open(|| {
+            let folder = &self.project.project.folder;
+            let matched = project_files::read_clip_match(folder, self.job_id, self.result_id)
+                .map_err(|_| JobError::ArtifactUnavailable)?;
+            if let Some(matched) = matched {
+                return self.matched_clip(&matched);
+            }
             let (state, rendering) = self.clip_review_state()?;
             let mut source = self.extract_clip(rendering)?;
             let state = state.unwrap_or_else(|| ClipReviewState::new(&source.clip));
@@ -171,6 +180,37 @@ impl CandidatePreview {
                 source.clip.replacement = Some(self.replacement(&source, result)?);
             }
             Ok(source.clip)
+        })
+    }
+
+    /// A recolored clip has its finished poses and no answer of its own, so its
+    /// sheet is put together from them.
+    fn matched_clip(&self, matched: &ClipMatchRecord) -> Result<ClipPreview, JobError> {
+        let poses = project_files::read_match_pictures(&self.project.project.folder, matched)
+            .map_err(|_| JobError::ArtifactUnavailable)?;
+        let size = Motion::TARGET_SIZE.width;
+        let mut sheet = RgbaImage::new(size * 2, size * 2);
+        for (cell, png) in (0..).zip(&poses) {
+            if let Some(png) = png {
+                let (x, y) = (cell % 2 * size, cell / 2 * size);
+                imageops::replace(&mut sheet, &animations::decode(png)?, x.into(), y.into());
+            }
+        }
+        let sheet = encode_verified_png(&DynamicImage::ImageRgba8(sheet))
+            .map_err(|_| JobError::ArtifactUnavailable)?;
+        let ground_row = u32::try_from(matched.state.ground_y).unwrap_or_default();
+        Ok(ClipPreview {
+            poses: poses.map(|png| png.map(|png| ClipPose { png, ground_row })),
+            sheet,
+            reference_revision_id: matched.reference_revision_id,
+            palette_id: matched.palette.as_ref().map(|palette| palette.id),
+            playback_cells: matched.state.visible().map(|frame| frame.pose).collect(),
+            plays: matched.state.plays,
+            keyframes: [false; 4],
+            problems: [false; 4],
+            applied_results: [None; 4],
+            rejected_results: [None; 4],
+            replacement: None,
         })
     }
 

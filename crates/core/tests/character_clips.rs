@@ -1,6 +1,8 @@
 #![cfg(any(unix, windows))]
 //! One character's clips by direction, from the request to the review.
 
+#[path = "character_clips/clip_match.rs"]
+mod clip_match;
 mod support;
 mod tileset_support;
 
@@ -251,7 +253,10 @@ impl Set {
     }
 
     fn draw(&self, input: StartJob, poses: [Body; 4]) -> Drawn {
-        let answer = sheet(&poses.map(Some));
+        self.draw_sheet(input, sheet(&poses.map(Some)))
+    }
+
+    fn draw_sheet(&self, input: StartJob, answer: Vec<u8>) -> Drawn {
         let artist = self.artist(Some(answer), TerminalOutcome::Completed);
         let job_id = self.start(input, artist).unwrap().id;
         let job = self.wait(job_id, SlotStatus::Succeeded);
@@ -771,7 +776,7 @@ fn an_approval_needs_the_seen_clip_and_every_answer() {
 }
 
 /// The knight's next Revision in the colors of a new palette.
-fn recolored(set: &Set) -> (Uuid, Uuid) {
+fn recolored(set: &Set, colors: &[[u8; 3]]) -> (Uuid, Uuid) {
     let studio = &set.studio;
     let project_id = studio.project_id;
     let knight = studio.projects.current().unwrap().generation_records[0].clone();
@@ -781,7 +786,10 @@ fn recolored(set: &Set) -> (Uuid, Uuid) {
             editing_id: None,
             project_id,
             name: "Ember".into(),
-            colors: vec!["#000000".into(), "#FF0000".into(), "#FFFFFF".into()],
+            colors: colors
+                .iter()
+                .map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+                .collect(),
         },
     )
     .unwrap();
@@ -820,7 +828,7 @@ fn a_recolored_character_needs_clips_from_its_new_views() {
     let mut set = Set::new(&[Facing::N, Facing::E]);
     let north = asset_id(&set.approve(set.draw(set.walk(Facing::N), STILL)));
     let old = set.draw(set.walk(Facing::E), STILL);
-    let (character, palette_id) = recolored(&set);
+    let (character, palette_id) = recolored(&set, &[[0; 3], [255, 0, 0], [255; 3]]);
     assert_eq!(
         set.try_approve(set.approval(old)),
         Err(ClipDirectionError::ClipOutdated)

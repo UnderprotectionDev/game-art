@@ -48,6 +48,9 @@ pub enum ClipDirectionError {
     ClipOutdated,
     #[error("The direction is being made again")]
     ClipBeingMade,
+    /// Only the colors of a clip that waits for review or is approved match.
+    #[error("The direction has no clip to match")]
+    ClipMissing,
     #[error("Every review question needs an answer")]
     ReviewIncomplete,
     #[error("The clip is already approved")]
@@ -183,25 +186,30 @@ pub struct CharacterClips {
 }
 
 /// Every clip of one character, oldest first, with the approved ones.
-struct ClipSet {
-    candidates: Vec<ClipCandidate>,
-    catalog: Catalog,
+pub(super) struct ClipSet {
+    pub(super) candidates: Vec<ClipCandidate>,
+    pub(super) catalog: Catalog,
+    pub(super) set_aside: HashMap<Uuid, Option<ViewRejection>>,
 }
 
 impl ClipSet {
-    fn read(
+    pub(super) fn read(
         records: &RecordLookup<'_>,
         project: &OwnedProject,
         character_asset_id: Uuid,
     ) -> Result<Self, ClipDirectionError> {
+        let folder = &project.project.folder;
+        let set_aside = project_files::set_aside_notes(folder)
+            .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+        let mut candidates =
+            project_files::clip_candidates(records, character_asset_id, &project.cancellation)
+                .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+        // Rejecting a color match brings back the clip it was made from.
+        candidates.retain(|clip| !clip.matched || !set_aside.contains_key(&clip.result_id));
         Ok(Self {
-            candidates: project_files::clip_candidates(
-                records,
-                character_asset_id,
-                &project.cancellation,
-            )
-            .map_err(|_| ClipDirectionError::ClipUnavailable)?,
-            catalog: Catalog::read(&project.project.folder)?,
+            candidates,
+            catalog: Catalog::read(folder)?,
+            set_aside,
         })
     }
 
@@ -212,7 +220,7 @@ impl ClipSet {
     }
 
     /// The newest clip unless it is decided by an approval.
-    fn pending(&self, direction: &ClipDirection) -> Option<&ClipCandidate> {
+    pub(super) fn pending(&self, direction: &ClipDirection) -> Option<&ClipCandidate> {
         self.newest(direction).filter(|candidate| {
             let target = ClipTarget::Candidate {
                 job_id: candidate.job_id,
@@ -235,7 +243,7 @@ fn view_set(
 
 /// A clip is drawn from the approved view of its own facing, with the camera,
 /// equipment and palette the character has now.
-fn check_source(
+pub(super) fn check_source(
     project: &OwnedProject,
     records: &RecordLookup<'_>,
     direction: &ClipDirection,
@@ -278,8 +286,7 @@ pub(crate) fn check_clip_request(
         ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
         _ => JobError::InvalidRequest,
     };
-    let folder = &project.project.folder;
-    let records = RecordLookup::disk(folder);
+    let records = RecordLookup::disk(&project.project.folder);
     let palette = job
         .art_direction
         .as_ref()
@@ -298,21 +305,20 @@ pub(crate) fn check_clip_request(
     set.catalog
         .direction(&direction)
         .map_err(|_| JobError::ArtifactUnavailable)?;
-    let set_aside =
-        project_files::set_aside_notes(folder).map_err(|_| JobError::ArtifactUnavailable)?;
     if set
         .pending(&direction)
-        .is_some_and(|clip| clip.completed && !set_aside.contains_key(&clip.result_id))
+        .is_some_and(|clip| clip.completed && !set.set_aside.contains_key(&clip.result_id))
     {
         return Err(JobError::InvalidRequest);
     }
     Ok(())
 }
 
-struct StoredClip {
-    direction: ClipDirection,
-    reference_revision_id: Uuid,
-    palette: Option<Palette>,
+pub(super) struct StoredClip {
+    pub(super) motion: Motion,
+    pub(super) direction: ClipDirection,
+    pub(super) reference_revision_id: Uuid,
+    pub(super) palette: Option<Palette>,
 }
 
 impl ProjectCharacters {
@@ -325,7 +331,7 @@ impl ProjectCharacters {
         )
     }
 
-    fn clip_work<T>(
+    pub(super) fn clip_work<T>(
         &self,
         work: impl FnOnce() -> Result<T, ClipDirectionError>,
     ) -> Result<T, ClipDirectionError> {
@@ -344,16 +350,13 @@ impl ProjectCharacters {
 
     fn read_clips(&self, asset_id: Uuid) -> Result<CharacterClips, ClipDirectionError> {
         let project = &self.project;
-        let folder = &project.project.folder;
-        let records = RecordLookup::disk(folder);
+        let records = RecordLookup::disk(&project.project.folder);
         let character = character(project, asset_id)?;
         let view_plan = view_set(&character, &records, project)?
             .approved
             .first()
             .map(|approved| approved.view.plan.clone());
         let set = ClipSet::read(&records, project, asset_id)?;
-        let mut set_aside = project_files::set_aside_notes(folder)
-            .map_err(|_| ClipDirectionError::ClipUnavailable)?;
 
         // The newest clip of an action comes last and gives its plan.
         let approved = set
@@ -375,7 +378,7 @@ impl ProjectCharacters {
                 };
                 let clips = Facing::RING
                     .into_iter()
-                    .filter_map(|facing| direction_clip(&set, facing, of_action, &mut set_aside))
+                    .filter_map(|facing| direction_clip(&set, facing, of_action))
                     .collect();
                 ActionClips {
                     action: action.to_owned(),
@@ -412,16 +415,37 @@ impl ProjectCharacters {
         })
     }
 
-    fn stored_clip(&self, job_id: Uuid, result_id: Uuid) -> Result<StoredClip, ClipDirectionError> {
-        let artifact = project_files::motion_artifact(&self.project, job_id, result_id)
-            .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+    pub(super) fn stored_clip(
+        &self,
+        job_id: Uuid,
+        result_id: Uuid,
+    ) -> Result<StoredClip, ClipDirectionError> {
+        let unavailable = |_| ClipDirectionError::ClipUnavailable;
+        let matched =
+            project_files::read_clip_match(&self.project.project.folder, job_id, result_id)
+                .map_err(unavailable)?;
+        let (motion, reference_revision_id, palette) = if let Some(matched) = matched {
+            (
+                matched.motion,
+                matched.reference_revision_id,
+                matched.palette,
+            )
+        } else {
+            let artifact = project_files::motion_artifact(&self.project, job_id, result_id)
+                .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+            (
+                artifact.motion,
+                artifact.reference.revision_id,
+                artifact.direction.and_then(|direction| direction.palette),
+            )
+        };
         Ok(StoredClip {
-            direction: artifact
-                .motion
+            direction: motion
                 .clip_direction()
                 .ok_or(ClipDirectionError::ClipUnavailable)?,
-            reference_revision_id: artifact.reference.revision_id,
-            palette: artifact.direction.and_then(|direction| direction.palette),
+            motion,
+            reference_revision_id,
+            palette,
         })
     }
 
@@ -503,14 +527,12 @@ impl ProjectCharacters {
         if set.catalog.find(target)?.is_some() {
             return Err(ClipDirectionError::AlreadyApproved);
         }
-        let set_aside = project_files::set_aside_notes(&self.project.project.folder)
-            .map_err(|_| ClipDirectionError::ClipUnavailable)?;
         let newest = set
             .newest(&stored.direction)
             .filter(|clip| clip.result_id == input.result_id)
             .ok_or(ClipDirectionError::ClipChanged)?;
         // A rejected clip has to be restored first.
-        if set_aside.contains_key(&input.result_id) {
+        if set.set_aside.contains_key(&input.result_id) {
             return Err(ClipDirectionError::ClipChanged);
         }
         if !newest.completed {
@@ -567,7 +589,6 @@ fn direction_clip(
     set: &ClipSet,
     facing: Facing,
     of_action: impl Fn(&ClipDirection) -> bool,
-    set_aside: &mut HashMap<Uuid, Option<ViewRejection>>,
 ) -> Option<DirectionClip> {
     let here = |direction: &ClipDirection| direction.view.facing == facing && of_action(direction);
     let approved = set
@@ -588,12 +609,12 @@ fn direction_clip(
         .map(|clip| {
             let (job_id, result_id) = (clip.job_id, clip.result_id);
             let plan = clip.direction.view.plan.clone();
-            match set_aside.remove(&result_id) {
+            match set.set_aside.get(&result_id) {
                 Some(rejection) => PendingClip::Rejected {
                     job_id,
                     result_id,
                     plan,
-                    rejection,
+                    rejection: rejection.clone(),
                 },
                 None => PendingClip::InReview {
                     job_id,

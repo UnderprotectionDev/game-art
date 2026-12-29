@@ -116,6 +116,12 @@ describe("Generation Job contract", () => {
     ).toBeFalsy();
   });
 
+  it("keeps the order and purpose of sent and kept pictures", () => {
+    expect(startJobInputSchema.parse(examples.picturesInput)).toStrictEqual(
+      examples.picturesInput
+    );
+  });
+
   it("carries one pinned AI edit source and rejects conflicting reference inputs", () => {
     expect(startJobInputSchema.parse(examples.editInput)).toStrictEqual(
       examples.editInput

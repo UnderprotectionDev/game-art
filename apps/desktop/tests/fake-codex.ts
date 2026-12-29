@@ -1,10 +1,13 @@
 /*
  * A fake Codex app-server for visual Electron tests. Each request reads its behaviour from
  * `plan-<n>` and its PNG from `png-<n>` in the provider home, so the test
- * steers slot outcomes without touching product code.
+ * steers slot outcomes without touching product code. `images-<n>` is what it
+ * reports about the images it was sent: `all`, `some` (only the first), `none`
+ * (the default), `unknown` (one it was never sent) or `absent` (no report).
  */
 export function fakeCodexProvider(home: string, png: string) {
   return `#!/usr/bin/env node
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -73,11 +76,21 @@ lines.on("line", line => {
       const thread = threadId;
       const turn = turnId;
       const terminal = (status, error) => notify("turn/completed", {threadId: thread, turn: {id: turn, status, error}});
+      const sent = request.params.input
+        .filter(item => item.type === "localImage")
+        .map(item => ({path: item.path, sha256: crypto.createHash("sha256").update(fs.readFileSync(item.path)).digest("hex")}));
+      const inputImages = {
+        all: sent,
+        some: sent.slice(0, 1),
+        none: [],
+        unknown: [{path: "/elsewhere.png", sha256: "0".repeat(64)}],
+        absent: undefined,
+      }[read("images-" + n) ?? "none"];
       const image = () => {
         const artifact = path.join(home, "generated_images", thread, "image.png");
         fs.mkdirSync(path.dirname(artifact), {recursive: true});
         fs.copyFileSync(read("png-" + n) ?? fallback, artifact);
-        const item = {type: "imageGeneration", id: "image", status: "completed", savedPath: artifact, inputImages: []};
+        const item = {type: "imageGeneration", id: "image", status: "completed", savedPath: artifact, inputImages};
         notify("item/started", {threadId: thread, turnId: turn, item: {type: "imageGeneration", id: "image", status: "in_progress"}});
         notify("item/completed", {threadId: thread, turnId: turn, item});
       };

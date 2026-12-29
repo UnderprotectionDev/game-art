@@ -50,6 +50,7 @@ import {
   saveStyleProfileResultSchema,
   getStyleProfileResultSchema,
   listPalettesResultSchema,
+  referenceChecksResultSchema,
   jobResultSchema,
   jobErrorSchema,
   nativeClipPreviewSchema,
@@ -129,6 +130,8 @@ import type {
   SaveStyleProfileInput,
   GetStyleProfileInput,
   ListPalettesInput,
+  AnswerReferenceCheckInput,
+  ListReferenceChecksInput,
   ProjectAssetsInput,
   ConfirmImportInput,
   DiscardCandidatesInput,
@@ -533,6 +536,8 @@ export const loadCore = (directory: string, appData: string) => {
       "saveStyleProfile",
       "getStyleProfile",
       "listPalettes",
+      "listReferenceChecks",
+      "answerReferenceCheck",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -660,6 +665,8 @@ export const loadCore = (directory: string, appData: string) => {
     saveStyleProfile,
     getStyleProfile,
     listPalettes,
+    listReferenceChecks,
+    answerReferenceCheck,
     listImports,
     catalogNeedsRebuild,
     listGallery,
@@ -1006,6 +1013,16 @@ export const loadCore = (directory: string, appData: string) => {
     async listPalettes(input: ListPalettesInput) {
       return listPalettesResultSchema.parse(
         decode(await listPalettes(JSON.stringify(input)))
+      );
+    },
+    async listReferenceChecks(input: ListReferenceChecksInput) {
+      return referenceChecksResultSchema.parse(
+        decode(await listReferenceChecks(JSON.stringify(input)))
+      );
+    },
+    async answerReferenceCheck(input: AnswerReferenceCheckInput) {
+      return referenceChecksResultSchema.parse(
+        decode(await answerReferenceCheck(JSON.stringify(input)))
       );
     },
     async inspectExportPng(

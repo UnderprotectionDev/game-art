@@ -1396,6 +1396,52 @@ pub fn list_palettes(input: String) -> Result<AsyncTask<ListPalettes>> {
     Ok(AsyncTask::new(ListPalettes(input)))
 }
 
+use gameartcraft_core::references::{
+    self, AnswerCheckInput, CheckError, ListChecksInput, ReferenceCheck,
+};
+
+pub struct ListReferenceChecks(ListChecksInput);
+impl Task for ListReferenceChecks {
+    type Output = std::result::Result<Vec<ReferenceCheck>, CheckError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let checks =
+            with_projects(|projects| references::prepare_checks(projects, self.0.project_id))?;
+        Ok(checks.and_then(|checks| checks.list(self.0.result_id)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Reference checks encoding failed"))
+    }
+}
+#[napi]
+pub fn list_reference_checks(input: String) -> Result<AsyncTask<ListReferenceChecks>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Reference checks input"))?;
+    Ok(AsyncTask::new(ListReferenceChecks(input)))
+}
+
+pub struct AnswerReferenceCheck(AnswerCheckInput);
+impl Task for AnswerReferenceCheck {
+    type Output = std::result::Result<Vec<ReferenceCheck>, CheckError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let checks =
+            with_projects(|projects| references::prepare_checks(projects, self.0.project_id))?;
+        Ok(checks.and_then(|checks| checks.answer(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Reference answer encoding failed"))
+    }
+}
+#[napi]
+pub fn answer_reference_check(input: String) -> Result<AsyncTask<AnswerReferenceCheck>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid Reference answer input"))?;
+    Ok(AsyncTask::new(AnswerReferenceCheck(input)))
+}
+
 use gameartcraft_core::styles::{
     GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
 };

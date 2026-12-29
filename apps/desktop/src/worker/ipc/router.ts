@@ -52,6 +52,9 @@ import type {
   SavePaletteResult,
   ListPalettesInput,
   ListPalettesResult,
+  AnswerReferenceCheckInput,
+  ListReferenceChecksInput,
+  ReferenceChecksResult,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -392,6 +395,12 @@ export function createRouter(
     drawTerrain: (input: DrawTerrainInput) => Promise<TerrainPictureResult>;
     buildTerrain: (input: BuildTerrainInput) => Promise<TilesetStepResult>;
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
+  },
+  references: {
+    checks: (input: ListReferenceChecksInput) => Promise<ReferenceChecksResult>;
+    answerCheck: (
+      input: AnswerReferenceCheckInput
+    ) => Promise<ReferenceChecksResult>;
   }
 ) {
   const os = implement(contract);
@@ -1035,6 +1044,24 @@ export function createRouter(
       listPalettes: os.styles.listPalettes.handler(
         async ({ input, errors }) => {
           const result = await styles.listPalettes(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    references: {
+      checks: os.references.checks.handler(async ({ input, errors }) => {
+        const result = await references.checks(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      answerCheck: os.references.answerCheck.handler(
+        async ({ input, errors }) => {
+          const result = await references.answerCheck(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

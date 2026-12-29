@@ -29,7 +29,7 @@ export const cameraAngleSchema = z.enum(["side", "lowTopDown", "highTopDown"]);
 export type CameraAngle = z.infer<typeof cameraAngleSchema>;
 
 /** One item that breaks the symmetry, on the character's own left or right. */
-export const carriedItemSchema = z.strictObject({
+const carriedItemSchema = z.strictObject({
   item: words.max(24),
   held: z.enum(["hand", "arm"]),
   side: z.enum(["left", "right"]),

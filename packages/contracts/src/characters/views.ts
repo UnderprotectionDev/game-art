@@ -26,7 +26,7 @@ const row = z
   .max(VIEW_SIZE_MAX - 1);
 const { sha256 } = approvedRevisionSchema.shape;
 
-export const viewRejectionSchema = z.strictObject({
+const viewRejectionSchema = z.strictObject({
   reason: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("facing") }),
     z.strictObject({ kind: z.literal("camera") }),
@@ -40,7 +40,7 @@ export const viewRejectionSchema = z.strictObject({
 });
 export type ViewRejection = z.infer<typeof viewRejectionSchema>;
 
-export const characterViewSchema = z.discriminatedUnion("state", [
+const characterViewSchema = z.discriminatedUnion("state", [
   z.strictObject({
     state: z.literal("inReview"),
     facing: facingSchema,
@@ -67,7 +67,7 @@ export const characterViewSchema = z.discriminatedUnion("state", [
 ]);
 export type CharacterView = z.infer<typeof characterViewSchema>;
 
-export const characterViewsSchema = z.strictObject({
+const characterViewsSchema = z.strictObject({
   characterAssetId: z.uuid(),
   /** The active Revision that gives the look. */
   revision: approvedRevisionSchema,
@@ -87,7 +87,7 @@ export const characterViewsSchema = z.strictObject({
 export type CharacterViews = z.infer<typeof characterViewsSchema>;
 
 /** Local measurements of the prepared picture. */
-export const viewChecksSchema = z.strictObject({
+const viewChecksSchema = z.strictObject({
   size,
   /** Colours the prepared picture uses. */
   colors: z.number().int().min(1).max(256),
@@ -99,7 +99,7 @@ export const viewChecksSchema = z.strictObject({
 });
 export type ViewChecks = z.infer<typeof viewChecksSchema>;
 
-export const viewPreviewMetadataSchema = z.strictObject({
+const viewPreviewMetadataSchema = z.strictObject({
   resultId: z.uuid(),
   jobId: z.uuid(),
   view: viewIntentSchema,
@@ -109,7 +109,7 @@ export const viewPreviewMetadataSchema = z.strictObject({
   sha256,
   checks: viewChecksSchema,
 });
-export const viewPreviewSchema = viewPreviewMetadataSchema.extend({
+const viewPreviewSchema = viewPreviewMetadataSchema.extend({
   png: z.string().startsWith("data:image/png;base64,"),
 });
 export type ViewPreview = z.infer<typeof viewPreviewSchema>;

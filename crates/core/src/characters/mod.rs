@@ -1,7 +1,7 @@
 use crate::{
     assets::ProjectAssetsInput,
     library::{GalleryError, OpenGallery},
-    projects::{GenerationRecordEntry, ProjectError, Projects},
+    projects::{GenerationRecordEntry, Projects},
     storage::project_files::characters as files,
 };
 use serde::{Deserialize, Serialize};
@@ -141,7 +141,7 @@ pub fn prepare(projects: &Projects, project_id: Uuid) -> Result<OpenCharacters, 
 impl OpenCharacters {
     pub fn list(self) -> Result<CharacterCards, CharacterError> {
         self.gallery.ensure_open()?;
-        let result = files::list(&self.gallery.0.project);
+        let result = files::list(self.gallery.project());
         self.gallery.ensure_open()?;
         result
     }
@@ -203,10 +203,10 @@ impl OpenCharacters {
             if approved_asset(revisions, asset_id)?.tileset {
                 return Err(CharacterError::LinkInvalid);
             }
-            let mut card = files::read(&owned.project.folder, asset_id)?;
+            let mut card = files::read(&owned.project, asset_id)?;
             if change(revisions, &mut card)? {
                 files::save(owned, &card).map_err(|error| {
-                    if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
+                    if owned.refused_by_close(error) {
                         CharacterError::ProjectRequired
                     } else {
                         CharacterError::WriteFailed
@@ -218,7 +218,7 @@ impl OpenCharacters {
             Ok(card)
         });
         result.inspect_err(|error| {
-            tracing::warn!(project_id = %self.gallery.0.project.id, %asset_id, ?error, "Character Card edit failed");
+            tracing::warn!(project_id = %self.gallery.project().id, %asset_id, ?error, "Character Card edit failed");
         })
     }
 }

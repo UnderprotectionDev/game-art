@@ -1,4 +1,4 @@
-use super::{library_notes, read_bounded, sync_directory};
+use super::{library_notes, sync_directory};
 use crate::{
     characters::{
         CharacterCard, CharacterCards, CharacterError, CharacterLink, MAX_LINKS, normalize_note,
@@ -37,18 +37,12 @@ fn valid_id(id: Uuid) -> bool {
 
 fn read_record(directory: &Path, asset_id: Uuid) -> io::Result<CharacterCard> {
     let path = directory.join(format!("{asset_id}.json"));
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() => {}
-        Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(CharacterCard {
-                asset_id,
-                links: vec![],
-            });
-        }
-        Err(error) => return Err(error),
-    }
-    let record: CardRecord = serde_json::from_slice(&read_bounded(&path, MAX_BYTES)?)?;
+    let Some(record) = library_notes::read_note::<CardRecord>(&path, MAX_BYTES)? else {
+        return Ok(CharacterCard {
+            asset_id,
+            links: vec![],
+        });
+    };
     let mut seen = HashSet::new();
     if record.schema_version != SCHEMA_VERSION
         || record.asset_id != asset_id
@@ -71,17 +65,32 @@ fn read_record(directory: &Path, asset_id: Uuid) -> io::Result<CharacterCard> {
     })
 }
 
+fn directory_unavailable(project: &Project, error: &io::Error) {
+    tracing::warn!(project_id = %project.id, kind = ?error.kind(), "Character Card directory unavailable");
+}
+
+fn card_unavailable(project: &Project, asset_id: Uuid, error: &io::Error) {
+    tracing::warn!(project_id = %project.id, %asset_id, kind = ?error.kind(), "Character Card unavailable");
+}
+
 pub(crate) fn list(project: &Project) -> Result<CharacterCards, CharacterError> {
     let mut result = CharacterCards::default();
-    let directory = library_notes::directory(&project.folder, DIRECTORY, false)
-        .map_err(|_| CharacterError::RecordInvalid)?;
+    let unreadable = |error| {
+        directory_unavailable(project, &error);
+        CharacterError::RecordInvalid
+    };
+    let directory =
+        library_notes::directory(&project.folder, DIRECTORY, false).map_err(unreadable)?;
     let Some(directory) = directory else {
         return Ok(result);
     };
-    for entry in fs::read_dir(&directory).map_err(|_| CharacterError::RecordInvalid)? {
-        let Ok(entry) = entry else {
-            tracing::warn!(project_id = %project.id, "Character Card directory entry unavailable");
-            continue;
+    for entry in fs::read_dir(&directory).map_err(unreadable)? {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::warn!(project_id = %project.id, kind = ?error.kind(), "Character Card directory entry unavailable");
+                continue;
+            }
         };
         let Some(asset_id) = entry.file_name().to_str().and_then(|name| {
             let stem = name.strip_suffix(".json")?;
@@ -93,8 +102,8 @@ pub(crate) fn list(project: &Project) -> Result<CharacterCards, CharacterError> 
         match read_record(&directory, asset_id) {
             Ok(card) if !card.links.is_empty() => result.cards.push(card),
             Ok(_) => {}
-            Err(_) => {
-                tracing::warn!(project_id = %project.id, %asset_id, "Character Card unavailable");
+            Err(error) => {
+                card_unavailable(project, asset_id, &error);
                 result.damaged.push(asset_id);
             }
         }
@@ -104,13 +113,17 @@ pub(crate) fn list(project: &Project) -> Result<CharacterCards, CharacterError> 
     Ok(result)
 }
 
-pub(crate) fn read(folder: &Path, asset_id: Uuid) -> Result<CharacterCard, CharacterError> {
-    match library_notes::directory(folder, DIRECTORY, false)
-        .map_err(|_| CharacterError::WriteFailed)?
-    {
-        Some(directory) => {
-            read_record(&directory, asset_id).map_err(|_| CharacterError::CardUnreadable)
-        }
+pub(crate) fn read(project: &Project, asset_id: Uuid) -> Result<CharacterCard, CharacterError> {
+    let directory =
+        library_notes::directory(&project.folder, DIRECTORY, false).map_err(|error| {
+            directory_unavailable(project, &error);
+            CharacterError::WriteFailed
+        })?;
+    match directory {
+        Some(directory) => read_record(&directory, asset_id).map_err(|error| {
+            card_unavailable(project, asset_id, &error);
+            CharacterError::CardUnreadable
+        }),
         None => Ok(CharacterCard {
             asset_id,
             links: vec![],
@@ -120,7 +133,10 @@ pub(crate) fn read(folder: &Path, asset_id: Uuid) -> Result<CharacterCard, Chara
 
 pub(crate) fn save(project: &OwnedProject, card: &CharacterCard) -> Result<(), ProjectError> {
     let directory = library_notes::directory(&project.project.folder, DIRECTORY, true)
-        .map_err(|_| ProjectError::WriteFailed)?
+        .map_err(|error| {
+            directory_unavailable(&project.project, &error);
+            ProjectError::WriteFailed
+        })?
         .ok_or(ProjectError::WriteFailed)?;
     library_notes::write_note(
         project,
@@ -132,8 +148,8 @@ pub(crate) fn save(project: &OwnedProject, card: &CharacterCard) -> Result<(), P
             links: &card.links,
         },
     )?;
-    if sync_directory(&directory).is_err() {
-        tracing::warn!(project_id = %project.project.id, asset_id = %card.asset_id, "Character Card directory sync failed");
+    if let Err(error) = sync_directory(&directory) {
+        tracing::warn!(project_id = %project.project.id, asset_id = %card.asset_id, kind = ?error.kind(), "Character Card directory sync failed");
     }
     Ok(())
 }

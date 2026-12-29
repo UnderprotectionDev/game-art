@@ -207,6 +207,11 @@ impl OwnedProject {
             .ok_or(ProjectError::WriteFailed)
     }
 
+    /// Whether a publication failed because the Project closed first.
+    pub(crate) fn refused_by_close(&self, error: ProjectError) -> bool {
+        error == ProjectError::RecordInvalid && self.cancellation.is_cancelled()
+    }
+
     pub(crate) fn publication_version(&self) -> Result<u64, ProjectError> {
         self.publication
             .lock()

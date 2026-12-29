@@ -173,7 +173,7 @@ impl OpenGallery {
                 return Err(GalleryError::AssetRequired);
             }
             save(owned).map_err(|error| {
-                if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
+                if owned.refused_by_close(error) {
                     GalleryError::ProjectRequired
                 } else {
                     failed

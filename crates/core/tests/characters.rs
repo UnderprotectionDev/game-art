@@ -205,6 +205,36 @@ fn racing_links_both_survive_and_unlink_is_idempotent() {
 }
 
 #[test]
+fn unlinks_an_asset_whose_record_was_damaged_before_opening() {
+    let mut project = Project::new();
+    let character = project.approve().asset_id;
+    let damaged = project.approve();
+    let kept = project.approve().asset_id;
+    for linked in [damaged.asset_id, kept] {
+        project.link(character, pose(linked)).unwrap();
+    }
+    project.projects.close();
+    let record = project.folder.join(&damaged.revision.record_path);
+    // It still names its Asset, so the other approvals stay trusted.
+    let mut broken: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    broken["width"] = json!("broken");
+    let broken = serde_json::to_vec(&broken).unwrap();
+    fs::write(&record, &broken).unwrap();
+    let opened = project.projects.open(&project.folder).unwrap();
+    assert_eq!(opened.damaged_records.len(), 1);
+    assert_eq!(
+        project.link(character, pose(damaged.asset_id)),
+        Err(CharacterError::AssetRequired)
+    );
+
+    let card = project.unlink(character, damaged.asset_id).unwrap();
+
+    assert_eq!(card.links, [pose(kept)]);
+    assert_eq!(project.list().cards, [card]);
+    assert_eq!(fs::read(record).unwrap(), broken);
+}
+
+#[test]
 fn damaged_and_newer_cards_keep_their_bytes_and_do_not_hide_other_cards() {
     let project = Project::new();
     let character = project.approve().asset_id;

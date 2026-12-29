@@ -25,7 +25,10 @@ pub(crate) fn read_clip_review(
     let Some(directory) = library_notes::directory(folder, DIRECTORY, false)? else {
         return Ok((None, ClipRendering::FixedRoot));
     };
-    match library_notes::read_note::<Record>(&directory.join(format!("{result_id}.json")))? {
+    match library_notes::read_note::<Record>(
+        &directory.join(format!("{result_id}.json")),
+        library_notes::MAX_BYTES,
+    )? {
         Some(record) if record.result_id == result_id => {
             // Saved reviews pin the rendering used for both the sheet and approvals.
             let rendering = match record.schema_version {

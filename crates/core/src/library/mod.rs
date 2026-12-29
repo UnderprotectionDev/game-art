@@ -11,7 +11,7 @@ use crate::{
     animations::clip_display_name,
     assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
     generation::{ArtType, TargetSize},
-    projects::{GenerationRecordEntry, OwnedProject, Projects},
+    projects::{GenerationRecordEntry, OwnedProject, Project, Projects},
     storage::{
         catalog,
         project_files::{self, GalleryRecordFiles, GalleryRecords},
@@ -362,7 +362,7 @@ impl Library {
     }
 }
 
-pub struct OpenGallery(pub(crate) Arc<OwnedProject>);
+pub struct OpenGallery(Arc<OwnedProject>);
 
 impl OpenGallery {
     pub(crate) fn prepare(projects: &Projects, project_id: Uuid) -> Result<Self, GalleryError> {
@@ -371,6 +371,10 @@ impl OpenGallery {
             .filter(|owned| owned.project.id == project_id)
             .map(OpenGallery)
             .ok_or(GalleryError::ProjectRequired)
+    }
+
+    pub(crate) fn project(&self) -> &Project {
+        &self.0.project
     }
 
     pub fn catalog_needs_rebuild(self, library: &Library) -> Result<bool, GalleryError> {

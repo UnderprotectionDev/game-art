@@ -475,6 +475,31 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.recordGodotCheck(input);
       },
+      async godotClipSet(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotClipSet(input);
+      },
+      async startGodotClipSet(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.startGodotClipSet(input);
+      },
+      async advanceGodotClipSet(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.advanceGodotClipSet(input);
+      },
+      async returnGodotClipSet(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.returnGodotClipSet(input);
+      },
+      async recordGodotClipSetCheck(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.recordGodotClipSetCheck(input);
+      },
       async godotTileset(input) {
         return shuttingDown
           ? { Err: "PROJECT_REQUIRED" }

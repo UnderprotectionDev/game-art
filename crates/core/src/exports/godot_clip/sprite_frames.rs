@@ -1,24 +1,24 @@
-//! The small `SpriteFrames` text resource a clip is delivered as. The reader
+//! The small `SpriteFrames` text resource that clips are delivered as. The reader
 //! accepts what Godot makes of it on a re-save, and nothing beyond our subset.
 use super::model::GodotClipFrame;
 use crate::{
     animations::{ClipPlays, clip_editor::Point},
     exports::godot_files::tres,
 };
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 const LONGEST_MS: f64 = 60_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Rect {
-    pub(super) x: i32,
-    pub(super) y: i32,
-    pub(super) width: i32,
-    pub(super) height: i32,
+pub(in crate::exports) struct Rect {
+    pub(in crate::exports) x: i32,
+    pub(in crate::exports) y: i32,
+    pub(in crate::exports) width: i32,
+    pub(in crate::exports) height: i32,
 }
 
 impl Rect {
-    pub(super) const ZERO: Self = Self {
+    pub(in crate::exports) const ZERO: Self = Self {
         x: 0,
         y: 0,
         width: 0,
@@ -40,66 +40,130 @@ impl std::fmt::Display for Rect {
 
 /// One cell of the picture. The margin adds the clear edges its region lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Cell {
-    pub(super) region: Rect,
-    pub(super) margin: Rect,
+pub(in crate::exports) struct Cell {
+    pub(in crate::exports) region: Rect,
+    pub(in crate::exports) margin: Rect,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct SpriteFrames {
+/// How long each frame of an animation shows, in Godot's own numbers. Two are
+/// equal when every frame shows for the same milliseconds.
+#[derive(Clone, Debug)]
+pub(in crate::exports) struct Timing {
+    speed: f64,
+    durations: Vec<f64>,
+}
+
+impl Timing {
+    /// The shortest frame sets the speed, so every duration reads back exactly.
+    pub(in crate::exports) fn of(frames: &[GodotClipFrame]) -> Self {
+        let ms = || frames.iter().map(|frame| f64::from(frame.duration_ms));
+        let shortest = ms().reduce(f64::min).unwrap_or(1.0);
+        Self {
+            speed: 1000.0 / shortest,
+            durations: ms().map(|ms| ms / shortest).collect(),
+        }
+    }
+
+    /// Godot shows a frame for `duration / speed` seconds.
+    pub(in crate::exports) fn milliseconds(&self) -> Option<Vec<u32>> {
+        self.durations
+            .iter()
+            .map(|duration| {
+                let ms = (duration / self.speed * 1000.0).round();
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "The range was checked and the value is whole"
+                )]
+                (1.0..=LONGEST_MS).contains(&ms).then_some(ms as u32)
+            })
+            .collect()
+    }
+}
+
+impl PartialEq for Timing {
+    fn eq(&self, other: &Self) -> bool {
+        self.milliseconds() == other.milliseconds()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::exports) struct Animation {
+    pub(in crate::exports) plays: ClipPlays,
+    pub(in crate::exports) cells: Vec<Cell>,
+    pub(in crate::exports) timing: Timing,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::exports) struct SpriteFrames {
     /// The picture's `res://` path.
-    pub(super) picture: String,
-    pub(super) animation: String,
-    pub(super) plays: ClipPlays,
-    pub(super) pivot: Point,
-    pub(super) cells: Vec<Cell>,
-    pub(super) durations_ms: Vec<u32>,
+    pub(in crate::exports) picture: String,
+    pub(in crate::exports) pivot: Point,
+    /// By name; their order in the file means nothing to Godot.
+    pub(in crate::exports) animations: BTreeMap<String, Animation>,
+}
+
+/// An animation's place in the text, and the id of each frame's cell.
+pub(in crate::exports) struct Entry {
+    pub(in crate::exports) name: String,
+    pub(in crate::exports) cell_ids: Vec<String>,
 }
 
 impl SpriteFrames {
-    pub(super) fn write(&self, frames: &[GodotClipFrame], uid: Option<&str>) -> String {
+    pub(in crate::exports) fn write(&self, entries: &[Entry], uid: Option<&str>) -> String {
         let uid = uid.map_or_else(String::new, |uid| format!(" uid=\"{uid}\""));
         let mut text = format!(
             "[gd_resource type=\"SpriteFrames\" format=3{uid}]\n\n\
              [ext_resource type=\"Texture2D\" path=\"{}\" id=\"1\"]\n",
             self.picture
         );
-        let shortest = self.durations_ms.iter().copied().min().unwrap_or(1);
-        let mut entries = Vec::with_capacity(frames.len());
-        for ((frame, cell), duration_ms) in frames.iter().zip(&self.cells).zip(&self.durations_ms) {
-            let id = frame.id;
-            // Writing to a String cannot fail.
-            let _ = write!(
-                text,
-                "\n[sub_resource type=\"AtlasTexture\" id=\"frame_{id}\"]\n\
-                 atlas = ExtResource(\"1\")\nregion = {}\n",
-                cell.region
-            );
-            if cell.margin != Rect::ZERO {
-                let _ = writeln!(text, "margin = {}", cell.margin);
+        let mut animations = Vec::with_capacity(entries.len());
+        for Entry { name, cell_ids } in entries {
+            let Some(animation) = self.animations.get(name) else {
+                continue;
+            };
+            let mut frames = Vec::with_capacity(cell_ids.len());
+            let cells = cell_ids.iter().zip(&animation.cells);
+            for (index, ((id, cell), duration)) in
+                cells.zip(&animation.timing.durations).enumerate()
+            {
+                // A frame repeated in Godot shares its cell.
+                if !cell_ids[..index].contains(id) {
+                    // Writing to a String cannot fail.
+                    let _ = write!(
+                        text,
+                        "\n[sub_resource type=\"AtlasTexture\" id=\"{id}\"]\n\
+                         atlas = ExtResource(\"1\")\nregion = {}\n",
+                        cell.region
+                    );
+                    if cell.margin != Rect::ZERO {
+                        let _ = writeln!(text, "margin = {}", cell.margin);
+                    }
+                }
+                frames.push(format!(
+                    "{{\n\"duration\": {duration:?},\n\"texture\": SubResource(\"{id}\")\n}}"
+                ));
             }
-            entries.push(format!(
-                "{{\n\"duration\": {:?},\n\"texture\": SubResource(\"frame_{id}\")\n}}",
-                f64::from(*duration_ms) / f64::from(shortest)
+            animations.push(format!(
+                "{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{name}\",\n\"speed\": {:?}\n}}",
+                frames.join(", "),
+                animation.plays == ClipPlays::Loop,
+                animation.timing.speed,
             ));
         }
         let _ = write!(
             text,
-            "\n[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\
-             \"name\": &\"{}\",\n\"speed\": {:?}\n}}]\n\
+            "\n[resource]\nanimations = [{}]\n\
              metadata/gameartcraft_pivot = Vector2({}, {})\n",
-            entries.join(", "),
-            self.plays == ClipPlays::Loop,
-            self.animation,
-            1000.0 / f64::from(shortest),
+            animations.join(", "),
             self.pivot.x,
             self.pivot.y
         );
         text
     }
 
-    /// None for anything but one clip in our own form.
-    pub(super) fn read(bytes: &[u8]) -> Option<Self> {
+    /// None for anything but animations in our own form.
+    pub(in crate::exports) fn read(bytes: &[u8]) -> Option<Self> {
         let sections = tres::parse(std::str::from_utf8(bytes).ok()?)?;
         let [header, parts @ .., resource] = sections.as_slice() else {
             return None;
@@ -141,13 +205,10 @@ impl SpriteFrames {
                 margin,
             })
         };
-        let (mut pivot, mut animation) = (None, None);
+        let (mut pivot, mut entries) = (None, None);
         for (key, value) in &resource.properties {
             match key.as_str() {
-                "animations" => match value.list()? {
-                    [only] => animation = Some(only.map()?),
-                    _ => return None,
-                },
+                "animations" => entries = Some(value.list()?),
                 "metadata/gameartcraft_pivot" => {
                     let [x, y] = value.numbers("Vector2")?;
                     pivot = Some(Point { x, y });
@@ -155,52 +216,64 @@ impl SpriteFrames {
                 _ => return None,
             }
         }
-        let (mut frames, mut plays, mut name, mut speed) = (None, None, None, None);
-        for (key, value) in animation? {
-            match key.text()? {
-                "frames" => frames = Some(value.list()?),
-                "loop" => plays = Some(value.truth()?),
-                "name" => name = Some(value.text()?),
-                "speed" => speed = Some(value.number()?),
-                _ => return None,
+        let mut animations = BTreeMap::new();
+        for entry in entries? {
+            let (name, animation) = animation(entry, cell)?;
+            if animations.insert(name, animation).is_some() {
+                return None;
             }
-        }
-        let speed = speed?;
-        let (mut cells, mut durations_ms) = (Vec::new(), Vec::new());
-        for frame in frames? {
-            let (mut duration, mut texture) = (None, None);
-            for (key, value) in frame.map()? {
-                match key.text()? {
-                    "duration" => duration = Some(value.number()?),
-                    "texture" => texture = Some(value),
-                    _ => return None,
-                }
-            }
-            cells.push(cell(texture?)?);
-            durations_ms.push(milliseconds(duration?, speed)?);
         }
         Some(Self {
             picture: picture.to_owned(),
-            animation: name?.to_owned(),
-            plays: if plays? {
-                ClipPlays::Loop
-            } else {
-                ClipPlays::Once
-            },
             pivot: pivot?,
-            cells,
-            durations_ms,
+            animations,
         })
     }
+}
 
-    pub(super) fn differs_only_in_timing(&self, other: &Self) -> bool {
-        self.durations_ms.len() == other.durations_ms.len()
-            && self.durations_ms != other.durations_ms
-            && Self {
-                durations_ms: other.durations_ms.clone(),
-                ..self.clone()
-            } == *other
+fn animation(
+    entry: &tres::Value,
+    cell: impl Fn(&tres::Value) -> Option<Cell>,
+) -> Option<(String, Animation)> {
+    let (mut frames, mut plays, mut name, mut speed) = (None, None, None, None);
+    for (key, value) in entry.map()? {
+        match key.text()? {
+            "frames" => frames = Some(value.list()?),
+            "loop" => plays = Some(value.truth()?),
+            "name" => name = Some(value.text()?),
+            "speed" => speed = Some(value.number()?),
+            _ => return None,
+        }
     }
+    let (mut cells, mut durations) = (Vec::new(), Vec::new());
+    for frame in frames? {
+        let (mut duration, mut texture) = (None, None);
+        for (key, value) in frame.map()? {
+            match key.text()? {
+                "duration" => duration = Some(value.number()?),
+                "texture" => texture = Some(value),
+                _ => return None,
+            }
+        }
+        cells.push(cell(texture?)?);
+        durations.push(duration?);
+    }
+    let timing = Timing {
+        speed: speed?,
+        durations,
+    };
+    timing.milliseconds()?;
+    let plays = if plays? {
+        ClipPlays::Loop
+    } else {
+        ClipPlays::Once
+    };
+    let animation = Animation {
+        plays,
+        cells,
+        timing,
+    };
+    Some((name?.to_owned(), animation))
 }
 
 fn rect(value: &tres::Value) -> Option<Rect> {
@@ -211,15 +284,4 @@ fn rect(value: &tres::Value) -> Option<Rect> {
         width,
         height,
     })
-}
-
-/// Godot shows a frame for `duration / speed` seconds.
-fn milliseconds(duration: f64, speed: f64) -> Option<u32> {
-    let ms = (duration / speed * 1000.0).round();
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "The range was checked and the value is whole"
-    )]
-    (1.0..=LONGEST_MS).contains(&ms).then_some(ms as u32)
 }

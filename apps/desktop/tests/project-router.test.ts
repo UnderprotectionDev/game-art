@@ -35,6 +35,9 @@ import {
   godotClipDeliveryResultSchema,
   godotClipInputSchema,
   godotClipResultSchema,
+  godotClipSetDeliveryResultSchema,
+  godotClipSetInputSchema,
+  godotClipSetResultSchema,
   godotTilesetDeliveryResultSchema,
   godotTilesetInputSchema,
   godotTilesetResultSchema,
@@ -46,6 +49,7 @@ import {
   recordGodotTilesetCheckInputSchema,
   sentTilesetsResultSchema,
   startGodotClipInputSchema,
+  startGodotClipSetInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
   approveViewInputSchema,
@@ -76,6 +80,7 @@ import viewExamples from "../../../packages/contracts/tests/fixtures/character-v
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import clipPaletteExamples from "../../../packages/contracts/tests/fixtures/clip-palette.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
+import godotClipSetExamples from "../../../packages/contracts/tests/fixtures/godot-clip-set.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import godotTilesetExamples from "../../../packages/contracts/tests/fixtures/godot-tileset.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
@@ -262,6 +267,15 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["returnGodotClip"]>(),
       recordGodotCheck:
         vi.fn<Parameters<typeof createRouter>[8]["recordGodotCheck"]>(),
+      godotClipSet: vi.fn<Parameters<typeof createRouter>[8]["godotClipSet"]>(),
+      startGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotClipSet"]>(),
+      advanceGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotClipSet"]>(),
+      returnGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotClipSet"]>(),
+      recordGodotClipSetCheck:
+        vi.fn<Parameters<typeof createRouter>[8]["recordGodotClipSetCheck"]>(),
       godotTileset: vi.fn<Parameters<typeof createRouter>[8]["godotTileset"]>(),
       godotTilesetPicture:
         vi.fn<Parameters<typeof createRouter>[8]["godotTilesetPicture"]>(),
@@ -1040,6 +1054,88 @@ describe("Godot clip oRPC commands", () => {
     await expect(call(exports.recordGodotCheck, check)).rejects.toMatchObject(
       expected
     );
+  });
+});
+
+describe("Godot clip set oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotClipSetInputSchema.parse(godotClipSetExamples.inputs[0]);
+  const start = startGodotClipSetInputSchema.parse(
+    godotClipSetExamples.startInputs[0]
+  );
+  const delivery = godotDeliveryInputSchema.parse(
+    godotClipExamples.deliveryInput
+  );
+  const check = recordGodotCheckInputSchema.parse(godotClipExamples.checkInput);
+  const commands = (
+    view: Awaited<ReturnType<Exports["godotClipSet"]>>,
+    step: Awaited<ReturnType<Exports["startGodotClipSet"]>>
+  ) => ({
+    godotClipSet: vi.fn<Exports["godotClipSet"]>().mockResolvedValue(view),
+    startGodotClipSet: vi
+      .fn<Exports["startGodotClipSet"]>()
+      .mockResolvedValue(step),
+    advanceGodotClipSet: vi
+      .fn<Exports["advanceGodotClipSet"]>()
+      .mockResolvedValue(step),
+    returnGodotClipSet: vi
+      .fn<Exports["returnGodotClipSet"]>()
+      .mockResolvedValue(step),
+    recordGodotClipSetCheck: vi
+      .fn<Exports["recordGodotClipSetCheck"]>()
+      .mockResolvedValue(step),
+  });
+  const callAll = (router: ReturnType<typeof exportsRouter>) => [
+    call(router.exports.godotClipSet, input),
+    call(router.exports.startGodotClipSet, start),
+    call(router.exports.advanceGodotClipSet, delivery),
+    call(router.exports.returnGodotClipSet, delivery),
+    call(router.exports.recordGodotClipSetCheck, check),
+  ];
+
+  it("sends the view and each step to its own command", async () => {
+    const [view] = godotClipSetExamples.views;
+    const [answer] = godotClipSetExamples.deliveries;
+    const sent = commands(
+      godotClipSetResultSchema.parse({ Ok: view }),
+      godotClipSetDeliveryResultSchema.parse({ Ok: answer })
+    );
+    const answers = await Promise.all(callAll(exportsRouter(sent)));
+    expect(answers).toStrictEqual([view, answer, answer, answer, answer]);
+    expect(
+      Object.values(sent).map((command) => command.mock.calls)
+    ).toStrictEqual([
+      [[input]],
+      [[start]],
+      [[delivery]],
+      [[delivery]],
+      [[check]],
+    ]);
+  });
+
+  it("preserves an error of every command", async () => {
+    const failure = { Err: "FILES_CHANGED" } as const;
+    const answers = await Promise.allSettled(
+      callAll(exportsRouter(commands(failure, failure)))
+    );
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: "rejected",
+        reason: { code: "FILES_CHANGED", defined: true },
+      });
+    }
   });
 });
 

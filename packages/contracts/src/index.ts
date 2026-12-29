@@ -18,6 +18,7 @@ import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { godotContract } from "./exports/godot";
 import { godotClipContract } from "./exports/godot-clip";
+import { godotClipSetContract } from "./exports/godot-clip-set";
 import { godotTilesetContract } from "./exports/godot-tileset";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
@@ -538,6 +539,7 @@ export const contract = {
     ...writePngContract,
     ...godotContract,
     ...godotClipContract,
+    ...godotClipSetContract,
     ...godotTilesetContract,
   },
   library: {
@@ -627,6 +629,25 @@ export type {
   RecordGodotCheckInput,
   StartGodotClipInput,
 } from "./exports/godot-clip";
+export {
+  godotClipSetDeliveryResultSchema,
+  godotClipSetDeliverySchema,
+  godotClipSetInputSchema,
+  godotClipSetResultSchema,
+  godotClipSetViewSchema,
+  startGodotClipSetInputSchema,
+} from "./exports/godot-clip-set";
+export type {
+  GodotClipSetDelivery,
+  GodotClipSetDeliveryResult,
+  GodotClipSetFrame,
+  GodotClipSetInput,
+  GodotClipSetResult,
+  GodotClipSetView,
+  GodotDirectionClip,
+  GodotDirectionPlan,
+  StartGodotClipSetInput,
+} from "./exports/godot-clip-set";
 export {
   godotTilesetCheckPoints,
   godotTilesetDeliveryResultSchema,

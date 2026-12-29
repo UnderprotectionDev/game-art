@@ -1,7 +1,7 @@
 //! Delivers an approved clip as one PNG and one `SpriteFrames`.
 mod model;
 mod record;
-mod sprite_frames;
+pub(super) mod sprite_frames;
 
 pub use model::*;
 pub(super) use record::GodotClipRecord;
@@ -13,11 +13,14 @@ use super::{
     godot_files::{OnDisk, OnDiskPair},
 };
 use crate::{
-    animations::clip_editor::{ApprovedSheet, Canvas, Point},
+    animations::{
+        ClipPlays,
+        clip_editor::{ApprovedSheet, Canvas, Point},
+    },
     storage::project_files::{GODOT_RECORD_VERSION, kept_godot_file, png_hash},
 };
 use GodotClipFailure::DeliveryChanged;
-use sprite_frames::{Cell, Rect, SpriteFrames};
+use sprite_frames::{Animation, Cell, Entry, Rect, SpriteFrames, Timing};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -27,7 +30,11 @@ type Place = super::godot_files::Place<GodotClipRecord>;
 struct Draft {
     /// The anchor every delivery to this path keeps.
     first: Point,
-    resource: SpriteFrames,
+    picture: String,
+    name: String,
+    plays: ClipPlays,
+    pivot: Point,
+    cells: Vec<Cell>,
     uid: Option<String>,
 }
 
@@ -43,32 +50,51 @@ impl Draft {
         let padding = Padding::keeping(first, own);
         Self {
             first,
-            resource: SpriteFrames {
-                picture: place.picture_res_path(),
-                animation: clip.animation.clone(),
-                plays: clip.plays,
-                pivot: Point {
-                    x: clip.pivot.x + padding.left,
-                    y: clip.pivot.y + padding.top,
-                },
-                cells: cells(sheet, padding),
-                durations_ms: Vec::new(),
+            picture: place.picture_res_path(),
+            name: clip.animation.clone(),
+            plays: clip.plays,
+            pivot: Point {
+                x: clip.pivot.x + padding.left,
+                y: clip.pivot.y + padding.top,
             },
+            cells: cells(sheet, padding),
             uid,
         }
     }
 
     fn text(&self, frames: &[GodotClipFrame]) -> Result<String, GodotClipError> {
-        let resource = SpriteFrames {
-            durations_ms: frames.iter().map(|frame| frame.duration_ms).collect(),
-            ..self.resource.clone()
+        let animation = Animation {
+            plays: self.plays,
+            cells: self.cells.clone(),
+            timing: Timing::of(frames),
         };
-        let text = resource.write(frames, self.uid.as_deref());
-        if SpriteFrames::read(text.as_bytes()).as_ref() == Some(&resource) {
-            Ok(text)
-        } else {
-            Err(GodotClipFailure::ClipUnavailable.into())
-        }
+        let resource = SpriteFrames {
+            picture: self.picture.clone(),
+            pivot: self.pivot,
+            animations: [(self.name.clone(), animation)].into(),
+        };
+        let entry = Entry {
+            name: self.name.clone(),
+            cell_ids: frames
+                .iter()
+                .map(|frame| format!("frame_{}", frame.id))
+                .collect(),
+        };
+        written(&resource, &[entry], self.uid.as_deref())
+    }
+}
+
+/// The resource's text, read back before anyone uses it.
+pub(super) fn written(
+    resource: &SpriteFrames,
+    entries: &[Entry],
+    uid: Option<&str>,
+) -> Result<String, GodotClipError> {
+    let text = resource.write(entries, uid);
+    if SpriteFrames::read(text.as_bytes()).as_ref() == Some(resource) {
+        Ok(text)
+    } else {
+        Err(GodotClipFailure::ClipUnavailable.into())
     }
 }
 
@@ -104,6 +130,27 @@ impl Padding {
 
 fn cells(sheet: &ApprovedSheet, padding: Padding) -> Vec<Cell> {
     let Canvas { width, height } = sheet.track.canvas;
+    (0..)
+        .zip(drawn_areas(sheet))
+        .map(|(column, drawn)| Cell {
+            region: Rect {
+                x: (column * width).cast_signed() + drawn.x,
+                ..drawn
+            },
+            margin: Rect {
+                x: drawn.x + padding.left,
+                y: drawn.y + padding.top,
+                width: width.cast_signed() - drawn.width + padding.left + padding.right,
+                height: height.cast_signed() - drawn.height + padding.top + padding.bottom,
+            },
+        })
+        .collect()
+}
+
+/// The part of each cell that holds pixels, in cell px. An empty cell counts
+/// in full.
+pub(super) fn drawn_areas(sheet: &ApprovedSheet) -> Vec<Rect> {
+    let Canvas { width, height } = sheet.track.canvas;
     let count = sheet.raster.pixels.width() / width;
     (0..count)
         .map(|column| {
@@ -120,19 +167,11 @@ fn cells(sheet: &ApprovedSheet, padding: Padding) -> Vec<Cell> {
             if right == 0 {
                 (left, top, right, bottom) = (0, 0, width, height);
             }
-            Cell {
-                region: Rect {
-                    x: (origin + left).cast_signed(),
-                    y: top.cast_signed(),
-                    width: (right - left).cast_signed(),
-                    height: (bottom - top).cast_signed(),
-                },
-                margin: Rect {
-                    x: left.cast_signed() + padding.left,
-                    y: top.cast_signed() + padding.top,
-                    width: (width - (right - left)).cast_signed() + padding.left + padding.right,
-                    height: (height - (bottom - top)).cast_signed() + padding.top + padding.bottom,
-                },
+            Rect {
+                x: left.cast_signed(),
+                y: top.cast_signed(),
+                width: (right - left).cast_signed(),
+                height: (bottom - top).cast_signed(),
             }
         })
         .collect()
@@ -248,10 +287,10 @@ impl GodotExports {
                 .and_then(|bytes| SpriteFrames::read(&bytes));
         match SpriteFrames::read(&file.bytes).zip(ours) {
             Some((found, ours)) if found == ours => AnimationState::Same,
-            Some((found, ours)) if found.differs_only_in_timing(&ours) => {
-                AnimationState::Retimed(found.durations_ms)
+            Some((found, ours)) => {
+                retimed(found, ours).map_or(AnimationState::Edited, AnimationState::Retimed)
             }
-            _ => AnimationState::Edited,
+            None => AnimationState::Edited,
         }
     }
 
@@ -410,6 +449,14 @@ enum AnimationState {
     Retimed(Vec<u32>),
     Edited,
     Missing,
+}
+
+/// The durations on disk, when nothing else differs.
+fn retimed(mut found: SpriteFrames, ours: SpriteFrames) -> Option<Vec<u32>> {
+    let (_, ours_only) = ours.animations.first_key_value()?;
+    let mut only = found.animations.first_entry()?;
+    let on_disk = std::mem::replace(&mut only.get_mut().timing, ours_only.timing.clone());
+    (found == ours).then(|| on_disk.milliseconds())?
 }
 
 /// The delivered frames with the durations on disk, and the asked ones with

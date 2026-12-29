@@ -377,7 +377,7 @@ function RequestForm({
   character,
   ...props
 }: ViewRequestProps & { character: CharacterViews }) {
-  const { launch, projectId, jobs, listing, gate, openJob } = props;
+  const { launch, projectId, jobs, characters, listing, gate, openJob } = props;
   const { openViews, openConnection, styles } = props;
   const { plan } = launch;
   const noteId = useId();
@@ -400,7 +400,7 @@ function RequestForm({
     },
   });
   const { outcomes, pending, send } = useSendViews(
-    jobs,
+    { jobs, characters },
     projectId,
     (facing) => {
       form.setFieldValue("facings", (facings) =>

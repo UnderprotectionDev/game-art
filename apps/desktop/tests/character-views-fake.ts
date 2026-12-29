@@ -73,6 +73,7 @@ export function rejected(
     facing,
     jobId: jobIdOf(facing),
     resultId: resultIdOf(facing),
+    plan,
     rejection,
   };
 }
@@ -94,7 +95,7 @@ export function character(
     targetSize: { width: 64, height: 64 },
     palette: { id: "d0100000-1111-4111-8111-111111111111", name: "Ember 16" },
     colors: 16,
-    baselineRow: 60,
+    groundRow: 60,
     plan: views.length > 0 ? plan : null,
     views,
     ...change,
@@ -193,8 +194,8 @@ export function viewsCore(answer: CharacterViews, jobs: GenerationJob[] = []) {
             size: { width: 64, height: 64 },
             colors: 16,
             recoloredPixels: 0,
-            baselineRow: 60,
-            baselineShift: 0,
+            groundRow: 60,
+            groundShift: 0,
           },
           png,
         })

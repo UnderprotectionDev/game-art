@@ -18,6 +18,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ViewApprovalGate } from "../src/renderer/features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "../src/renderer/features/characters/ui/views/view-launch";
 import { ViewsEntry } from "../src/renderer/features/characters/ui/views/views-entry";
 import { ViewsHost } from "../src/renderer/features/characters/ui/views/views-host";
@@ -31,6 +32,7 @@ import {
   plan,
   projectId,
   rejected,
+  resultIdOf,
   viewJob,
   viewsCore,
 } from "./character-views-fake";
@@ -41,6 +43,7 @@ const all: readonly Facing[] = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 function mount(fake: ReturnType<typeof viewsCore>) {
   const onMake = vi.fn<(launch: ViewLaunch) => void>();
   const onOpenReview = vi.fn<(jobId: string) => void>();
+  const onSetAside = vi.fn<(resultId: string) => void>();
   const queries = new QueryClient();
   render(
     <QueryClientProvider client={queries}>
@@ -50,10 +53,11 @@ function mount(fake: ReturnType<typeof viewsCore>) {
         assetId={knightId}
         onMake={onMake}
         onOpenReview={onOpenReview}
+        onSetAside={onSetAside}
       />
     </QueryClientProvider>
   );
-  return { onMake, onOpenReview, queries, user: userEvent.setup() };
+  return { onMake, onOpenReview, onSetAside, queries, user: userEvent.setup() };
 }
 
 async function open(...answer: Parameters<typeof viewsCore>) {
@@ -117,7 +121,7 @@ describe("character views", () => {
       await user.click(button("Make 4 views in Generate"));
       expect(onMake).toHaveBeenCalledExactlyOnceWith({
         characterAssetId: knightId,
-        facings: ["n", "w", "e", "s"],
+        facings: ["n", "e", "s", "w"],
         plan: {
           camera: "side",
           equipment: [{ item: "shield", held: "arm", side: "left" }],
@@ -177,7 +181,8 @@ describe("character views", () => {
 
     it("opens the review of the view that waits in Jobs", async () => {
       const { user, onOpenReview } = await open(
-        character([...three, inReview("w")])
+        character([...three, inReview("w")]),
+        [viewJob("w", "drawn", jobIdOf("w"))]
       );
       expect(screen.getByText("West is waiting in Jobs.")).toBeTruthy();
       await user.click(button("Open Review"));
@@ -215,7 +220,7 @@ describe("character views", () => {
         character([approved("n"), approved("s")])
       );
       await user.click(button("Make 2 missing views in Generate"));
-      expect(onMake.mock.lastCall?.[0].facings).toStrictEqual(["w", "e"]);
+      expect(onMake.mock.lastCall?.[0].facings).toStrictEqual(["e", "w"]);
     });
   });
 
@@ -320,6 +325,35 @@ describe("character views", () => {
       });
     });
 
+    it.each([
+      ["a retry of a rejected view", [rejected("n")], "making", "making"],
+      [
+        "a failed retry of a waiting view",
+        [inReview("n")],
+        "failed",
+        "not made",
+      ],
+      ["a waiting view", [inReview("n")], "drawn", "in review"],
+    ] as const)("shows %s", async (_, views, state, words) => {
+      await open(character([...views]), [viewJob("n", state, jobIdOf("n"))]);
+      expect(tile(`North, ${words}`)).toBeTruthy();
+    });
+
+    it("keeps the waiting picture over an older failed job", async () => {
+      await open(character([inReview("n")]), [
+        viewJob("n", "drawn", jobIdOf("n")),
+        viewJob("n", "failed"),
+      ]);
+      expect(tile("North, in review")).toBeTruthy();
+    });
+
+    it("sets a picture aside whose job is not on this computer", async () => {
+      const { user, onSetAside } = await open(character([inReview("n")]));
+      await user.click(tile("North, in review"));
+      await user.click(button("Set north aside"));
+      expect(onSetAside).toHaveBeenCalledExactlyOnceWith(resultIdOf("n"));
+    });
+
     it("stays usable offline", async () => {
       onlineManager.setOnline(false);
       const { user } = await open(character(straight.map(approved)));
@@ -328,6 +362,29 @@ describe("character views", () => {
       expect(
         inspector().getByRole("heading", { name: "North view" })
       ).toBeTruthy();
+    });
+  });
+
+  describe("approval outside the review", () => {
+    it.each([
+      [resultIdOf("n"), "Review direction view"],
+      [resultIdOf("e"), "Approve image"],
+    ])("offers for %s: %s", async (resultId, name) => {
+      const { core } = viewsCore(character([]), [viewJob("n", "drawn")]);
+      const onReview = vi.fn<(jobId: string) => void>();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <ViewApprovalGate
+            jobs={core.jobs}
+            projectId={projectId}
+            resultId={resultId}
+            onReview={onReview}
+          >
+            <button type="button">Approve image</button>
+          </ViewApprovalGate>
+        </QueryClientProvider>
+      );
+      await expect(screen.findByRole("button", { name })).resolves.toBeTruthy();
     });
   });
 
@@ -347,12 +404,17 @@ describe("character views", () => {
       await expect(screen.findByText("4 of 4 approved")).resolves.toBeTruthy();
     });
 
-    it("does not offer views it can’t tell from ones being made", async () => {
-      const fake = viewsCore(character([]));
+    it("shows the saved views but makes none while the jobs can’t be read", async () => {
+      const fake = viewsCore(character([approved("s")]));
       fake.calls.list.mockRejectedValue(new ORPCError("JOURNAL_UNAVAILABLE"));
       mount(fake);
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toContain("the job journal can't be read");
+      expect(tile("South, approved")).toBeTruthy();
+      expect(button("Make 3 missing views in Generate")).toHaveProperty(
+        "disabled",
+        true
+      );
     });
 
     it("explains an image that can’t have views", async () => {

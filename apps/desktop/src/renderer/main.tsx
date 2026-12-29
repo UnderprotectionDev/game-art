@@ -66,6 +66,7 @@ import {
 import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
+import { ViewApprovalGate } from "./features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
 import { viewsCharacter } from "./features/characters/ui/views/views-character";
 import type {
@@ -533,6 +534,12 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
+  /** Opens the ordinary form with an image; a view request closes. */
+  const launchEdit = (launch: NonNullable<typeof editLaunch>) => {
+    setEditLaunch(launch);
+    setViewLaunch(undefined);
+    onNavigate("generate");
+  };
   const openViews = (assetId: string) => {
     drafts.request(() => {
       setViewsPage({ assetId, browseVersion: library.state.browseVersion });
@@ -638,25 +645,34 @@ function OpenWorkspace({
     onPrepare?: () => Promise<PrepareResult>,
     request?: EditorApprovalOptions
   ) => (
-    <RecordedCandidateApproval
-      {...approvalActions}
+    <ViewApprovalGate
       jobs={orpc.jobs}
-      records={orpc.library}
-      assets={orpc.assets}
-      projects={orpc.projects}
-      catalog={catalog}
       projectId={openProject.id}
-      candidate={candidate}
-      png={png}
-      {...request}
-      onPrepare={onPrepare}
-      triggerLabel={triggerLabel}
-      triggerVariant={triggerLabel === undefined ? undefined : "default"}
-      triggerClassName={
-        triggerLabel === undefined ? undefined : "editor-approve"
-      }
-      approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
-    />
+      resultId={candidate.resultId}
+      onReview={(jobId) => {
+        onNavigate("jobs", { jobId, mode: "review" });
+      }}
+    >
+      <RecordedCandidateApproval
+        {...approvalActions}
+        jobs={orpc.jobs}
+        records={orpc.library}
+        assets={orpc.assets}
+        projects={orpc.projects}
+        catalog={catalog}
+        projectId={openProject.id}
+        candidate={candidate}
+        png={png}
+        {...request}
+        onPrepare={onPrepare}
+        triggerLabel={triggerLabel}
+        triggerVariant={triggerLabel === undefined ? undefined : "default"}
+        triggerClassName={
+          triggerLabel === undefined ? undefined : "editor-approve"
+        }
+        approvedRevision={findApprovedRevision(openProject, candidate.resultId)}
+      />
+    </ViewApprovalGate>
   );
   const editorProps = {
     editing: orpc.editing,
@@ -714,6 +730,9 @@ function OpenWorkspace({
           }}
           onOpenReview={(jobId) => {
             onNavigate("jobs", { jobId, mode: "review" });
+          }}
+          onSetAside={(resultId) => {
+            changeSetAside([resultId], true);
           }}
           onBack={() => {
             setViewsPage(undefined);
@@ -782,10 +801,9 @@ function OpenWorkspace({
                 onNavigate("tilesets", request);
               }}
               onAiEdit={() => {
-                setEditLaunch({
+                launchEdit({
                   revisionId: entry.approvedRevision.revisionId,
                 });
-                onNavigate("generate");
               }}
             />
           )}
@@ -798,10 +816,9 @@ function OpenWorkspace({
               onViewActive={onViewActive}
               aiEditUnavailableReason={aiEditUnavailableReason}
               onAiEdit={() => {
-                setEditLaunch({
+                launchEdit({
                   revisionId: entry.approvedRevision.revisionId,
                 });
-                onNavigate("generate");
               }}
               renderExport={() => (
                 <QuickExportButton
@@ -827,12 +844,10 @@ function OpenWorkspace({
             aiUnavailableReason: aiEditUnavailableReason,
             onConnection: openConnection,
             onAiEdit: (revisionId) => {
-              setEditLaunch({ revisionId });
-              onNavigate("generate");
+              launchEdit({ revisionId });
             },
             onReference: (revisionId) => {
-              setEditLaunch({ revisionId, mode: "reference" });
-              onNavigate("generate");
+              launchEdit({ revisionId, mode: "reference" });
             },
             onJob: (jobId) => {
               onNavigate("jobs", { jobId, mode: "detail" });
@@ -1016,8 +1031,7 @@ function OpenWorkspace({
             onNavigate("generate");
           }}
           openMotionComposer={(revisionId) => {
-            setEditLaunch({ revisionId, mode: "motion" });
-            onNavigate("generate");
+            launchEdit({ revisionId, mode: "motion" });
           }}
           openReference={(revisionId) => {
             const entry = openProject.generationRecords

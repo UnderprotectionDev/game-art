@@ -51,7 +51,7 @@ export function viewRequest(
 
 function startError(error: unknown) {
   return error instanceof ORPCError && error.code === "INVALID_REQUEST"
-    ? "This direction can't be made now. It is already approved or on its way, or its camera or equipment differs from the approved views."
+    ? "This direction can't be made now. It may be approved, on its way or waiting for your decision, or the character changed. Check its views, then try again."
     : jobErrorMessage(
         error,
         "The request could not be confirmed. Send it again to check; it is not sent twice."
@@ -63,7 +63,13 @@ export type Outcome = { jobId: string } | { error: string };
 /** Sends one job per direction. Each keeps its request ID until the core
  * accepts it, so sending again only fills in what is missing. */
 export function useSendViews(
-  jobs: Pick<CoreQueryUtils["jobs"], "start" | "list">,
+  {
+    jobs,
+    characters,
+  }: {
+    jobs: Pick<CoreQueryUtils["jobs"], "start" | "list">;
+    characters: Pick<CoreQueryUtils["characters"], "views">;
+  },
   projectId: string,
   onAccepted: (facing: Facing) => void
 ) {
@@ -108,7 +114,10 @@ export function useSendViews(
       await startInOrder(requests);
     },
     onSettled: async () => {
-      await queries.invalidateQueries({ queryKey });
+      await Promise.all([
+        queries.invalidateQueries({ queryKey }),
+        queries.invalidateQueries({ queryKey: characters.views.key() }),
+      ]);
     },
   });
   return { outcomes, pending: send.isPending, send: send.mutate };

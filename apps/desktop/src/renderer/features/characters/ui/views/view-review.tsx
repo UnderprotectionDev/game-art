@@ -14,7 +14,6 @@ import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
-import { submitAction } from "../../../../ipc/action-id";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { acceptsShortcuts } from "../../../../shortcuts";
 import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
@@ -44,7 +43,7 @@ import {
 import type { OpenJob, ViewJob } from "./view-review-model";
 import {
   ApprovedMark,
-  BaselineRow,
+  GroundRow,
   LocalChecks,
   ReviewStrip,
   useApprovedPicture,
@@ -101,16 +100,7 @@ function useDecision(
     ...settled,
     mutationFn: async (
       seen: Pick<ApproveViewInput, "expectedSha256" | "answers">
-    ) => {
-      const input = { ...target, ...seen };
-      // A repeated try after a lost answer stays the same approval.
-      return await submitAction(
-        ["characters", "approveView"],
-        input,
-        async (actionId) =>
-          await characters.approveView.call({ ...input, actionId })
-      );
-    },
+    ) => await characters.approveView.call({ ...target, ...seen }),
   });
   const reject = useMutation({
     ...settled,
@@ -372,7 +362,7 @@ function PreviewNotice({
           Try again
         </Button>
       )}
-      {unusable && onSetAside && (
+      {onSetAside && (
         <Button type="button" variant="secondary" onClick={onSetAside}>
           Set aside
         </Button>
@@ -392,6 +382,7 @@ function OpenReview({
   compared: Facing | undefined;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  const approveButton = useRef<HTMLButtonElement>(null);
   const { view } = job.request;
   const { changeSetAside } = ctx;
   const { draft } = answers;
@@ -416,11 +407,27 @@ function OpenReview({
     {
       enabled: () => canAnswer && acceptsShortcuts(surface.current),
       ignoreInputs: true,
+      // A held key answers one question, not the next ones too.
+      requireReset: true,
       conflictBehavior: "allow",
     }
   );
   const replaced = replacedCandidate(listing, job, ctx.setAside);
   const failure = approve.error ?? reject.error;
+  const setAside =
+    changeSetAside &&
+    (() => {
+      changeSetAside([candidate.resultId], true);
+    });
+  // The pressed button goes away with its question, so the focus moves on.
+  const moveFocus = () => {
+    requestAnimationFrame(() => {
+      const next = surface.current?.querySelector<HTMLButtonElement>(
+        "[aria-current=step] .view-review-answers button"
+      );
+      (next ?? approveButton.current)?.focus();
+    });
+  };
   return (
     <Inspector
       candidate={candidate}
@@ -435,7 +442,13 @@ function OpenReview({
               )}
             </p>
           )}
+          {viewErrorCode(failure) === "VIEW_OUTDATED" && setAside && (
+            <Button type="button" variant="secondary" onClick={setAside}>
+              Set aside
+            </Button>
+          )}
           <Button
+            ref={approveButton}
             type="button"
             disabled={!canApprove}
             onClick={() => {
@@ -446,7 +459,9 @@ function OpenReview({
                   answers: {
                     facing: true,
                     camera: true,
-                    equipment: view.plan.equipment.map(() => true as const),
+                    equipment: questions
+                      .filter(({ reason }) => reason.kind === "equipment")
+                      .map(() => true as const),
                   },
                 });
               }
@@ -462,15 +477,7 @@ function OpenReview({
     >
       <div ref={surface} className="view-review-body">
         {!completed && <TurnNotice ctx={ctx} job={job} slot={slot} />}
-        <PreviewNotice
-          preview={preview}
-          onSetAside={
-            changeSetAside &&
-            (() => {
-              changeSetAside([candidate.resultId], true);
-            })
-          }
-        />
+        <PreviewNotice preview={preview} onSetAside={setAside} />
         {sha256 !== undefined && (
           <QuestionList
             view={view}
@@ -484,13 +491,20 @@ function OpenReview({
                 rejecting: false,
                 yes: draft.yes.map((yes, place) => yes && place !== index),
               });
+              moveFocus();
             }}
-            onAnswer={answers.handleAnswer}
+            onAnswer={(yes) => {
+              answers.handleAnswer(yes);
+              if (yes) {
+                moveFocus();
+              }
+            }}
             onNote={(note) => {
               answers.change({ note });
             }}
             onCancel={() => {
               answers.change({ rejecting: false });
+              moveFocus();
             }}
             onReject={() => {
               const reason = questions[draft.open ?? -1]?.reason;
@@ -728,12 +742,12 @@ function Review({
         {preview.data && (
           <LocalChecks
             checks={preview.data.checks}
-            palette={views.data?.palette}
+            palette={job.artDirection?.palette}
           />
         )}
         <OtherViews views={views}>
           {(data) => (
-            <BaselineRow
+            <GroundRow
               source={source}
               views={data}
               count={count}

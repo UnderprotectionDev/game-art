@@ -188,9 +188,9 @@ export function LocalChecks({
   palette,
 }: {
   checks: ViewChecks;
-  palette: CharacterViews["palette"] | undefined;
+  palette: { name: string } | null | undefined;
 }) {
-  const { size, colors, recoloredPixels, baselineRow, baselineShift } = checks;
+  const { size, colors, recoloredPixels, groundRow, groundShift } = checks;
   const colorCount = `${colors} ${colors === 1 ? "color" : "colors"}`;
   const facts = [
     { label: "Size", value: `${size.width} × ${size.height} px` },
@@ -204,8 +204,8 @@ export function LocalChecks({
     },
     {
       label: "Feet",
-      value: `Row ${baselineRow}`,
-      note: shiftWords(baselineShift),
+      value: `Row ${groundRow}`,
+      note: shiftWords(groundShift),
     },
   ];
   return (
@@ -225,7 +225,7 @@ export function LocalChecks({
 }
 
 /** Every direction at one size, standing on the same row. */
-export function BaselineRow({
+export function GroundRow({
   source,
   views,
   count,
@@ -236,7 +236,7 @@ export function BaselineRow({
   count: DirectionCount;
   fresh: NewView;
 }) {
-  const ground = ((views.baselineRow + 1) / views.targetSize.height) * 100;
+  const ground = ((views.groundRow + 1) / views.targetSize.height) * 100;
   return (
     <section className="view-review-row" aria-label="All directions">
       <header>
@@ -245,7 +245,7 @@ export function BaselineRow({
           {fresh.state === "new" && ", new"}
         </strong>
         <span>{fresh.label}</span>
-        <p>All on row {views.baselineRow}</p>
+        <p>All on row {views.groundRow}</p>
       </header>
       <ol>
         {facingsOf(count).map((facing) => {

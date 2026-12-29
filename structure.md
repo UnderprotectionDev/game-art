@@ -46,7 +46,8 @@
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   ├── characters/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── components/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── views/
 │   │   │   │   │   ├── design-documents/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

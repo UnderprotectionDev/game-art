@@ -1,4 +1,4 @@
-import type { Facing, ViewPlan } from "@gameartcraft/contracts";
+import type { Facing } from "@gameartcraft/contracts";
 
 import type { ViewLaunch } from "./view-launch";
 import type { ViewTile } from "./view-tiles";
@@ -27,6 +27,7 @@ export const countWord = (count: number) => countWords[count] ?? `${count}`;
 export type ViewsAction = { label?: string; caption: string } & (
   | { kind: "make"; launch: Pick<ViewLaunch, "facings" | "note"> }
   | { kind: "review"; jobId: string }
+  | { kind: "setAside"; resultId: string }
   | { kind: "none" }
 );
 
@@ -34,10 +35,9 @@ const lower = (facing: Facing) => facingWords[facing].name.toLowerCase();
 
 function redo(
   tile: Extract<ViewTile, { state: "rejected" }>,
-  plan: ViewPlan,
   approved: number
 ): ViewsAction {
-  const { facing, rejection } = tile;
+  const { facing, rejection, plan } = tile;
   let caption = "Nothing is sent yet.";
   if (approved === 1) {
     caption += " The other one stays.";
@@ -59,7 +59,19 @@ function redo(
   };
 }
 
-function review(tile: Extract<ViewTile, { state: "inReview" }>): ViewsAction {
+function review(
+  tile: Extract<ViewTile, { state: "inReview" }>,
+  jobIds: ReadonlySet<string>
+): ViewsAction {
+  if (!jobIds.has(tile.jobId)) {
+    return {
+      kind: "setAside",
+      label: `Set ${lower(tile.facing)} aside`,
+      caption:
+        "Its job is not on this computer, so it can’t be reviewed here. Set it aside to make it again.",
+      resultId: tile.resultId,
+    };
+  }
   return {
     kind: "review",
     label: `Review ${lower(tile.facing)} in Jobs`,
@@ -89,16 +101,17 @@ export function viewsAction(
   tiles: ReadonlyMap<Facing, ViewTile>,
   selected: Facing,
   count: DirectionCount,
-  plan: ViewPlan
+  /** The jobs of this computer, or none of them when they can't be read. */
+  jobIds: ReadonlySet<string>
 ): ViewsAction {
   const all = [...tiles.values()];
   const approved = all.filter(({ state }) => state === "approved").length;
   const tile = tiles.get(selected);
   if (tile?.state === "rejected") {
-    return redo(tile, plan, approved);
+    return redo(tile, approved);
   }
   if (tile?.state === "inReview") {
-    return review(tile);
+    return review(tile, jobIds);
   }
   const stays =
     approved > 0
@@ -133,7 +146,7 @@ export function viewsAction(
     return state === "rejected" || state === "failed";
   });
   if (again !== undefined) {
-    return viewsAction(tiles, again, count, plan);
+    return viewsAction(tiles, again, count, jobIds);
   }
   const diagonals = missing(diagonalFacings);
   if (diagonals.length > 0) {
@@ -141,7 +154,7 @@ export function viewsAction(
   }
   const waiting = all.find((other) => other.state === "inReview");
   if (waiting !== undefined) {
-    return review(waiting);
+    return review(waiting, jobIds);
   }
   return {
     kind: "none",

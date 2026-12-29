@@ -21,6 +21,7 @@ import {
   fail,
   fakeViews,
   inReview,
+  plan,
   unfinished,
   viewJob,
 } from "./character-view-jobs-fake";
@@ -182,7 +183,6 @@ describe("reviewing a direction view", () => {
       resultId: uuid("c322"),
       expectedSha256: "b".repeat(64),
       answers: { facing: true, camera: true, equipment: [true, true] },
-      actionId: expect.any(String) as unknown,
     });
   });
 
@@ -251,7 +251,7 @@ describe("reviewing a direction view", () => {
     expect(approveButton().disabled).toBeTruthy();
   });
 
-  it("keeps the answers and the action when saving failed", async () => {
+  it("keeps the answers when saving failed", async () => {
     const { calls, user } = open();
     calls.approveView.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
     calls.approveView.mockResolvedValueOnce(approval);
@@ -308,6 +308,7 @@ describe("reviewing a direction view", () => {
             facing: "nw",
             jobId: uuid("10b1"),
             resultId: uuid("c322"),
+            plan,
             rejection: {
               reason: { kind: "equipment", index: 0 },
               note: "Look at the north view",
@@ -326,6 +327,63 @@ describe("reviewing a direction view", () => {
     expect(changeSetAside).toHaveBeenCalledWith([uuid("c322")], false);
     show(new Set());
     await question("Seen from behind, turned left?");
+  });
+
+  it("moves the focus to the next question, then to the approval", async () => {
+    const { user } = open();
+    for (const text of [
+      "Seen from behind, turned left?",
+      "Same camera as the rest?",
+      "Sword in the right hand?",
+      "Shield on the left arm?",
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- One question opens the next.
+      await question(text);
+      // oxlint-disable-next-line no-await-in-loop -- As above.
+      await user.click(screen.getByRole("button", { name: "Yes" }));
+    }
+    await waitFor(() => {
+      expect(document.activeElement).toBe(approveButton());
+    });
+  });
+
+  it("asks about the equipment even when no item is named", async () => {
+    const bare = viewJob("10b1", "nw", slots.done(1, "c322"));
+    const { view } = bare.request;
+    if (view) {
+      bare.request.view = { ...view, plan: { ...plan, equipment: [] } };
+    }
+    const { calls, user } = open({ jobs: [bare] });
+    calls.approveView.mockResolvedValue(approval);
+    await question("Seen from behind, turned left?");
+    await user.keyboard("yy");
+    await question("Clothes and equipment as approved?");
+    expect(approveButton().disabled).toBeTruthy();
+    await user.keyboard("y");
+    await user.click(approveButton());
+    expect(calls.approveView.mock.calls[0]?.[0].answers).toStrictEqual({
+      facing: true,
+      camera: true,
+      equipment: [true],
+    });
+  });
+
+  it("offers to put an outdated picture away", async () => {
+    const { calls, changeSetAside, user } = open();
+    calls.approveView.mockRejectedValue(new ORPCError("VIEW_OUTDATED"));
+    await answerAll(user);
+    await user.click(approveButton());
+    await expect(alertText()).resolves.toContain("Set it aside");
+    await user.click(screen.getByRole("button", { name: "Set aside" }));
+    expect(changeSetAside).toHaveBeenCalledWith([uuid("c322")], true);
+  });
+
+  it("names the newer picture of the same job", async () => {
+    open({ character: { views: [inReview("nw", "10b1", "c333")] } });
+    await screen.findByText(/newer picture of this direction/u);
+    expect(
+      screen.queryByRole("button", { name: "Approve north-west view" })
+    ).toBeNull();
   });
 
   it("does not ask about a picture whose direction is approved", async () => {

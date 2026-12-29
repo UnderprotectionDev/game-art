@@ -239,7 +239,9 @@
 
   position: relative;
   display: grid;
-  place-content: center;
+  /* A percentage width needs a column that does not follow the picture. */
+  grid-template-columns: 100%;
+  align-content: center;
   place-items: center;
   height: 324px;
   gap: 12px;

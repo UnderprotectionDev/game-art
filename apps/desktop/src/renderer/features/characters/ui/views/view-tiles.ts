@@ -20,23 +20,17 @@ export type ViewJobs = readonly Pick<
   "id" | "request" | "slots" | "canCancel"
 >[];
 
-function latestJob(jobs: ViewJobs, characterAssetId: string, facing: Facing) {
-  // Jobs are listed newest first.
-  return jobs.find(
-    ({ request }) =>
-      request.view?.characterAssetId === characterAssetId &&
-      request.view.facing === facing
-  );
-}
+const lastCandidate = (job: ViewJobs[number]) =>
+  job.slots.at(0)?.attempts.at(-1)?.candidate;
 
 /**
- * An approved view always wins. A newer job replaces an older rejected one,
- * and a finished job is only known through its saved record. A finished job
- * without a readable record failed.
+ * An approved view always wins, then a job on its way, then the picture that
+ * waits for a decision. A newer job that ended without a picture shows as
+ * failed over an older rejected view.
  */
 export function viewTile(
   views: Pick<CharacterViews, "characterAssetId" | "views">,
-  jobs: ViewJobs,
+  allJobs: ViewJobs,
   facing: Facing,
   /** The saved records are being read again. */
   reading = false
@@ -45,16 +39,41 @@ export function viewTile(
   if (saved?.state === "approved") {
     return saved;
   }
-  const job = latestJob(jobs, views.characterAssetId, facing);
-  const [slot] = job?.slots ?? [];
-  if (job === undefined || slot === undefined || saved?.jobId === job.id) {
+  // Jobs are listed newest first.
+  const jobs = allJobs.filter(
+    ({ request: { view } }) =>
+      view?.characterAssetId === views.characterAssetId &&
+      view.facing === facing
+  );
+  const waiting = saved?.state === "inReview" ? saved : undefined;
+  const failed = (job: ViewJobs[number]): ViewTile => {
+    const [slot] = job.slots;
+    return slot === undefined
+      ? (saved ?? { state: "missing", facing })
+      : { state: "failed", facing, jobId: job.id, slotId: slot.id };
+  };
+  const active = jobs.find(({ canCancel }) => canCancel);
+  if (active !== undefined && active.id !== waiting?.jobId) {
+    return { state: "making", facing, jobId: active.id };
+  }
+  if (waiting !== undefined) {
+    const source = jobs.find(({ id }) => id === waiting.jobId);
+    // Its newest attempt ended without a picture.
+    return source === undefined || source === active || lastCandidate(source)
+      ? waiting
+      : failed(source);
+  }
+  const [latest] = jobs;
+  if (latest === undefined || latest.id === saved?.jobId) {
     return saved ?? { state: "missing", facing };
   }
-  const drawn = slot.attempts.some((attempt) => attempt.candidate);
+  if (lastCandidate(latest) === undefined) {
+    return failed(latest);
+  }
   // The record of a drawn picture is on its way while the records are read.
-  return job.canCancel || (drawn && reading)
-    ? { state: "making", facing, jobId: job.id }
-    : { state: "failed", facing, jobId: job.id, slotId: slot.id };
+  return reading
+    ? { state: "making", facing, jobId: latest.id }
+    : (saved ?? { state: "missing", facing });
 }
 
 const diagonal = (facing: Facing) => !straightFacings.includes(facing);

@@ -152,6 +152,7 @@ describe("making direction views", () => {
               facing: "nw",
               jobId: uuid("10b1"),
               resultId: uuid("c319"),
+              plan,
               rejection: null,
             },
           ],

@@ -1,7 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-import { actionConflict } from "../action-id";
+import { actionConflict, optionalActionId } from "../action-id";
 import { approvalSchema } from "../assets/approval";
 import { approvedRevisionSchema } from "../projects/project";
 import { trimUnicodeWhitespace } from "../text";
@@ -25,9 +25,6 @@ const row = z
   .nonnegative()
   .max(VIEW_SIZE_MAX - 1);
 const { sha256 } = approvedRevisionSchema.shape;
-const actionId = z
-  .uuid()
-  .refine((id) => id !== "00000000-0000-0000-0000-000000000000");
 
 export const viewRejectionSchema = z.strictObject({
   reason: z.discriminatedUnion("kind", [
@@ -55,6 +52,8 @@ export const characterViewSchema = z.discriminatedUnion("state", [
     facing: facingSchema,
     jobId: z.uuid(),
     resultId: z.uuid(),
+    /** What the reason speaks of. */
+    plan: viewPlanSchema,
     /** Null when the picture was set aside outside the view review. */
     rejection: viewRejectionSchema.nullable(),
   }),
@@ -79,7 +78,7 @@ export const characterViewsSchema = z.strictObject({
   palette: z.strictObject({ id: z.uuid(), name: z.string().min(1) }).nullable(),
   /** How many colours a view may use. */
   colors: z.number().int().min(1).max(256),
-  baselineRow: row,
+  groundRow: row,
   /** The camera and equipment of the newest view; null before the first. */
   plan: viewPlanSchema.nullable(),
   /** At most one entry per facing. A facing without a picture is left out. */
@@ -94,9 +93,9 @@ export const viewChecksSchema = z.strictObject({
   colors: z.number().int().min(1).max(256),
   /** Pixels whose colour moved to the nearest shared one. */
   recoloredPixels: z.number().int().nonnegative(),
-  baselineRow: row,
-  /** Rows the feet moved to stand on the shared baseline; positive is down. */
-  baselineShift: z.number().int().min(-VIEW_SIZE_MAX).max(VIEW_SIZE_MAX),
+  groundRow: row,
+  /** Rows the feet moved to stand on the shared ground row; positive is down. */
+  groundShift: z.number().int().min(-VIEW_SIZE_MAX).max(VIEW_SIZE_MAX),
 });
 export type ViewChecks = z.infer<typeof viewChecksSchema>;
 
@@ -128,9 +127,10 @@ export const viewPreviewInputSchema = z.strictObject({
 export type ViewPreviewInput = z.infer<typeof viewPreviewInputSchema>;
 
 export const approveViewInputSchema = viewPreviewInputSchema.extend({
-  actionId,
+  actionId: optionalActionId,
   expectedSha256: sha256,
-  /** The user's own answers; one per item of the plan's equipment. */
+  /** The user's own answers; one per item of the plan's equipment, or one for
+   * everything the character carries when the plan names no item. */
   answers: z.strictObject({
     facing: z.literal(true),
     camera: z.literal(true),
@@ -161,6 +161,10 @@ export const viewErrors = {
       "The picture needs one whole character with transparent space on all sides.",
   },
   VIEW_CHANGED: { message: "The view changed. Review it again." },
+  VIEW_OUTDATED: {
+    message:
+      "This view was made for another camera, equipment, size or palette. Set it aside and make it again.",
+  },
   REVIEW_INCOMPLETE: { message: "Answer every question first." },
   ALREADY_APPROVED: { message: "This direction is already approved." },
   ACTION_CONFLICT: actionConflict,
@@ -176,6 +180,7 @@ export const viewErrorSchema = z.enum([
   "ARTIFACT_UNAVAILABLE",
   "VIEW_FRAME_INVALID",
   "VIEW_CHANGED",
+  "VIEW_OUTDATED",
   "REVIEW_INCOMPLETE",
   "ALREADY_APPROVED",
   "ACTION_CONFLICT",

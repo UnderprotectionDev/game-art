@@ -59,19 +59,16 @@ export function RejectedView({
   character,
   tiles,
   tile,
-  plan,
   camera,
 }: {
   place: ViewsPlace;
   character: CharacterViews;
   tiles: ReadonlyMap<Facing, ViewTile>;
   tile: Extract<ViewTile, { state: "rejected" }>;
-  /** The plan the reason was given for. */
-  plan: ViewPlan;
   /** The camera of the new request. */
   camera: ViewPlan["camera"];
 }) {
-  const { facing, rejection } = tile;
+  const { facing, rejection, plan } = tile;
   const { short, name } = facingWords[facing];
   const pixels = character.targetSize.width;
   const look = { revisionId: character.revision.revisionId };

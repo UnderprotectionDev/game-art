@@ -110,8 +110,8 @@ pub(crate) use records::{
     library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
-    StoredCharacter, StoredView, ViewSet, load_character, load_view, view_approval_content,
-    view_set,
+    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
+    view_approval_content, view_set,
 };
 pub(crate) use records::{
     color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,

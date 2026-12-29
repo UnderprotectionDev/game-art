@@ -4,6 +4,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
+import { useForm, useSelector } from "@tanstack/react-form";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -37,9 +38,13 @@ interface ViewsOpeners {
   onMake: (launch: ViewLaunch) => void;
   /** Opens the review of one view in Jobs. */
   onOpenReview: (jobId: string) => void;
+  /** Puts a picture away that can't be reviewed on this computer. */
+  onSetAside?: (resultId: string) => void;
 }
 
 const newPlan: ViewPlan = { camera: "lowTopDown", equipment: [] };
+type Ready = Extract<ViewsState, { state: "ready" }>;
+
 const counts = [4, 8] as const satisfies readonly DirectionCount[];
 
 function colorWords({ palette, colors }: CharacterViews) {
@@ -51,13 +56,17 @@ function colorWords({ palette, colors }: CharacterViews) {
 /** What still happens in Jobs, under the directions. */
 function Waiting({
   tiles,
+  jobIds,
+  jobsProblem,
   onOpenReview,
 }: {
   tiles: readonly ViewTile[];
   onOpenReview: (jobId: string) => void;
-}) {
+} & Pick<Ready, "jobIds" | "jobsProblem">) {
   const online = useOnline();
-  const waiting = tiles.filter((tile) => tile.state === "inReview");
+  const waiting = tiles.flatMap((tile) =>
+    tile.state === "inReview" && jobIds.has(tile.jobId) ? [tile] : []
+  );
   const [first] = waiting;
   return (
     <div className="views-waiting">
@@ -77,6 +86,20 @@ function Waiting({
           </button>
         </p>
       )}
+      {jobsProblem && (
+        <p role="alert">
+          {jobsProblem.message} Views on their way are not shown.
+          <button
+            type="button"
+            disabled={jobsProblem.retrying}
+            onClick={() => {
+              jobsProblem.retry();
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      )}
       {!online && (
         <output>
           You’re offline. You can look and review, but Codex can’t draw new
@@ -93,19 +116,21 @@ function Inspector({
   character,
   tiles,
   tile,
-  saved,
+  jobsUnread,
   draft,
   onDraft,
   action,
   onFacing,
   onMake,
   onOpenReview,
+  onSetAside,
 }: {
   place: ViewsPlace;
   character: CharacterViews;
   tiles: ReadonlyMap<Facing, ViewTile>;
   tile: ViewTile;
-  saved: ViewPlan;
+  /** Nothing new can be made while the jobs can't be read. */
+  jobsUnread: boolean;
   draft: PlanDraft;
   /** Left out while the camera and equipment are settled. */
   onDraft?: (draft: PlanDraft) => void;
@@ -140,7 +165,6 @@ function Inspector({
             character={character}
             tiles={tiles}
             tile={tile}
-            plan={saved}
             camera={plan.camera}
           />
         ) : (
@@ -176,10 +200,12 @@ function Inspector({
       <footer>
         {action.label !== undefined && (
           <Button
-            disabled={unnamed}
+            disabled={unnamed || (jobsUnread && action.kind === "make")}
             onClick={() => {
               if (action.kind === "review") {
                 onOpenReview(action.jobId);
+              } else if (action.kind === "setAside") {
+                onSetAside?.(action.resultId);
               } else if (action.kind === "make") {
                 onMake({
                   characterAssetId: character.characterAssetId,
@@ -203,14 +229,14 @@ function ReadyViews({
   views,
   onMake,
   onOpenReview,
+  onSetAside,
 }: {
   place: ViewsPlace;
-  views: Extract<ViewsState, { state: "ready" }>;
+  views: Ready;
 } & ViewsOpeners) {
-  const { character, tiles } = views;
+  const { character, tiles, jobIds, jobsProblem } = views;
   const [pickedCount, setPickedCount] = useState<DirectionCount>();
   const [picked, setPicked] = useState<Facing>();
-  const [edited, setEdited] = useState<PlanDraft>();
   const count = pickedCount ?? views.startingCount;
   const facings = facingsOf(count);
   const all = facingRing.flatMap((facing) => tiles.get(facing) ?? []);
@@ -227,7 +253,9 @@ function ReadyViews({
       state === "approved" || state === "inReview" || state === "making"
   );
   const saved = views.plan ?? newPlan;
-  const draft = settled || !edited ? planDraft(saved) : edited;
+  const form = useForm({ defaultValues: planDraft(saved) });
+  const edited = useSelector(form.store, ({ values }) => values);
+  const draft = settled ? planDraft(saved) : edited;
   const select = (facing: Facing) => {
     setPicked(facing);
     if (!facings.includes(facing)) {
@@ -272,20 +300,33 @@ function ReadyViews({
           pixels={width}
           onSelect={select}
         />
-        <Waiting tiles={all} onOpenReview={onOpenReview} />
+        <Waiting
+          tiles={all}
+          jobIds={jobIds}
+          jobsProblem={jobsProblem}
+          onOpenReview={onOpenReview}
+        />
       </section>
       <Inspector
         place={place}
         character={character}
         tiles={tiles}
         tile={tile}
-        saved={saved}
+        jobsUnread={jobsProblem !== undefined}
         draft={draft}
-        onDraft={settled ? undefined : setEdited}
-        action={viewsAction(tiles, selected, count, saved)}
+        onDraft={
+          settled
+            ? undefined
+            : ({ camera, equipment }) => {
+                form.setFieldValue("camera", camera);
+                form.setFieldValue("equipment", equipment);
+              }
+        }
+        action={viewsAction(tiles, selected, count, jobIds)}
         onFacing={select}
         onMake={onMake}
         onOpenReview={onOpenReview}
+        onSetAside={onSetAside}
       />
     </div>
   );

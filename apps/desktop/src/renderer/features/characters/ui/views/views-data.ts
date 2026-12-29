@@ -39,8 +39,13 @@ export type ViewsState =
       character: CharacterViews;
       tiles: ReadonlyMap<Facing, ViewTile>;
       startingCount: DirectionCount;
-      /** The camera and equipment of the newest request. */
+      /** The camera and equipment of the approved views, or of the newest
+       * request before the first approval. */
       plan: ViewPlan | null;
+      /** Jobs known on this computer; only their pictures can be reviewed. */
+      jobIds: ReadonlySet<string>;
+      /** Why views on their way can't be shown. */
+      jobsProblem?: { message: string; retrying: boolean; retry: () => void };
     };
 
 /** One character's views with the jobs that are drawing more of them. An
@@ -82,7 +87,8 @@ export function useCharacterViews(
   }, [active, progress, refetch]);
 
   const { data: character } = views;
-  if (character !== undefined && list.data !== undefined) {
+  if (character !== undefined && (list.data !== undefined || list.isError)) {
+    const approved = character.views.some(({ state }) => state === "approved");
     return {
       state: "ready",
       character,
@@ -93,30 +99,36 @@ export function useCharacterViews(
         ])
       ),
       startingCount: startingCount(character, jobs),
-      plan: jobs[0]?.request.view?.plan ?? character.plan,
+      plan: approved
+        ? character.plan
+        : (jobs[0]?.request.view?.plan ?? character.plan),
+      jobIds: new Set(jobs.map(({ id }) => id)),
+      ...(list.data === undefined && {
+        jobsProblem: {
+          message: jobErrorMessage(list.error, "Could not read the jobs."),
+          retrying: list.isFetching,
+          retry: () => {
+            void list.refetch();
+          },
+        },
+      }),
     };
   }
-  if (views.isError || list.isError) {
+  if (views.isError) {
     const code = viewErrorSchema.safeParse(
       views.error instanceof ORPCError ? views.error.code : undefined
     );
     if (code.data === "CHARACTER_UNSUPPORTED") {
       return { state: "unsupported", message: viewErrors[code.data].message };
     }
-    const fallback = "Could not read the views of this character.";
     return {
       state: "error",
       message: code.success
         ? viewErrors[code.data].message
-        : jobErrorMessage(list.error, fallback),
-      retrying: views.isFetching || list.isFetching,
+        : "Could not read the views of this character.",
+      retrying: views.isFetching,
       retry: () => {
-        if (views.isError) {
-          void refetch();
-        }
-        if (list.isError) {
-          void list.refetch();
-        }
+        void refetch();
       },
     };
   }

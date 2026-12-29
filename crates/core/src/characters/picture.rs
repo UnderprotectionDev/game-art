@@ -23,14 +23,14 @@ pub struct ViewChecks {
     pub size: TargetSize,
     pub colors: usize,
     pub recolored_pixels: usize,
-    pub baseline_row: u32,
-    pub baseline_shift: i64,
+    pub ground_row: u32,
+    pub ground_shift: i64,
 }
 
 /// What a character gives to its views.
 pub(super) struct Look {
     pub(super) size: TargetSize,
-    pub(super) baseline_row: u32,
+    pub(super) ground_row: u32,
     /// The character's own colors.
     pub(super) colors: Palette,
 }
@@ -54,13 +54,13 @@ pub(super) fn look(reference: &ResolvedReference) -> Result<Look, ViewError> {
             width: image.width(),
             height: image.height(),
         },
-        baseline_row: lowest_row(&image).ok_or(ViewError::CharacterUnsupported)?,
+        ground_row: lowest_row(&image).ok_or(ViewError::CharacterUnsupported)?,
         colors,
     })
 }
 
 /// The answer at the character's size, in the shared colors, with its feet on
-/// the character's baseline.
+/// the character's ground row.
 pub(super) fn prepare(
     answer: &[u8],
     look: &Look,
@@ -81,9 +81,9 @@ pub(super) fn prepare(
     if has_separate_silhouettes(&pixels) {
         return Err(ViewError::ViewFrameInvalid);
     }
-    let baseline_shift = i64::from(look.baseline_row) - i64::from(ground);
+    let ground_shift = i64::from(look.ground_row) - i64::from(ground);
     // The character itself may stand on the last row.
-    let pixels = shift(pixels, 0, baseline_shift, 0).ok_or(ViewError::ViewFrameInvalid)?;
+    let pixels = shift(pixels, 0, ground_shift, 0).ok_or(ViewError::ViewFrameInvalid)?;
     let prepared = constrain_colors(
         DynamicImage::ImageRgba8(pixels.clone()),
         palette.unwrap_or(&look.colors),
@@ -103,8 +103,8 @@ pub(super) fn prepare(
             .zip(prepared.pixels())
             .filter(|(before, after)| before != after)
             .count(),
-        baseline_row: lowest_row(&prepared).ok_or(ViewError::ViewFrameInvalid)?,
-        baseline_shift,
+        ground_row: lowest_row(&prepared).ok_or(ViewError::ViewFrameInvalid)?,
+        ground_shift,
     };
     let png = encode_editor_image(DynamicImage::ImageRgba8(prepared))
         .map_err(|_| ViewError::ArtifactUnavailable)?;

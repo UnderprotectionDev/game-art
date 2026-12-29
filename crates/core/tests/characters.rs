@@ -167,6 +167,7 @@ trait Views {
         picture: &ResultMetadata,
         parent: Option<RevisionReference>,
     ) -> ApprovalInput;
+    fn on_grid(&self, result_id: Uuid) -> ResultMetadata;
     fn import(&self, art_type: ArtType, image: &RgbaImage) -> ResultMetadata;
     fn character(&self, art_type: ArtType, image: &RgbaImage) -> Uuid;
 }
@@ -271,6 +272,30 @@ impl Views for Studio {
         }
     }
 
+    fn on_grid(&self, result_id: Uuid) -> ResultMetadata {
+        editing::apply_pixel_grid(
+            &self.projects,
+            ApplyPixelGridInput {
+                sampling: None,
+                project_id: self.project_id,
+                result_id,
+                target_size: TargetSize {
+                    width: 32,
+                    height: 32,
+                },
+                manual_grid: None,
+                fit: GridFit::Pad,
+                palette_id: None,
+                alpha_threshold: None,
+                guide_revision_id: None,
+                colors: None,
+                trim: false,
+            },
+        )
+        .unwrap()
+        .candidate
+    }
+
     fn import(&self, art_type: ArtType, image: &RgbaImage) -> ResultMetadata {
         let path = self.root.path().join("import.png");
         let bytes = encode(image);
@@ -307,7 +332,7 @@ fn a_direction_is_one_request_that_tells_camera_facing_and_equipment_apart() {
         (before.revision_number, before.name.as_str()),
         (1, "Asset 81ca6336")
     );
-    assert_eq!((before.colors, before.baseline_row), (8, GROUND));
+    assert_eq!((before.colors, before.ground_row), (8, GROUND));
     assert_eq!((before.palette, before.plan), (None, None));
     assert!(before.views.is_empty());
 
@@ -361,8 +386,8 @@ fn an_approved_view_is_the_prepared_picture_that_was_reviewed() {
             },
             colors: 1,
             recolored_pixels: visible,
-            baseline_row: GROUND,
-            baseline_shift: 4,
+            ground_row: GROUND,
+            ground_shift: 4,
         }
     );
     let picture = decode(&png);
@@ -413,27 +438,7 @@ fn an_approved_view_is_the_prepared_picture_that_was_reviewed() {
 fn an_edited_copy_of_a_view_is_approved_as_an_ordinary_picture() {
     let studio = Studio::new();
     let result_id = studio.draw(Facing::S, encode(&knight()));
-    let edited = editing::apply_pixel_grid(
-        &studio.projects,
-        ApplyPixelGridInput {
-            sampling: None,
-            project_id: studio.project_id,
-            result_id,
-            target_size: TargetSize {
-                width: 32,
-                height: 32,
-            },
-            manual_grid: None,
-            fit: GridFit::Pad,
-            palette_id: None,
-            alpha_threshold: None,
-            guide_revision_id: None,
-            colors: None,
-            trim: false,
-        },
-    )
-    .unwrap()
-    .candidate;
+    let edited = studio.on_grid(result_id);
     let input = studio.approve_picture(&edited, None);
     assert!(assets::approve(&studio.projects, input).is_ok());
     assert!(matches!(
@@ -777,7 +782,7 @@ fn views_need_a_small_square_pixel_art_character() {
     let largest = studio.character(ArtType::PixelArt, &square(128));
     let views = read(largest).unwrap();
     assert_eq!(views.target_size.width, 128);
-    assert_eq!((views.baseline_row, views.name.as_str()), (127, "Archer"));
+    assert_eq!((views.ground_row, views.name.as_str()), (127, "Archer"));
     let mut request = studio.view_request(Facing::S);
     request.settings.as_mut().unwrap().target_size = Some(views.target_size);
     request.reference_revision_id = Some(views.revision.revision_id);
@@ -785,7 +790,7 @@ fn views_need_a_small_square_pixel_art_character() {
     // Its feet touch the last row, so the view may put them there as well.
     let drawn = result_id(&studio.generate(request, vec![encode(&knight())]), 0);
     let checks = studio.preview(drawn).unwrap().metadata.checks;
-    assert_eq!((checks.size, checks.baseline_row), (views.target_size, 127));
+    assert_eq!((checks.size, checks.ground_row), (views.target_size, 127));
 
     let mut gradient = square(32);
     for (x, y, pixel) in gradient.enumerate_pixels_mut() {
@@ -926,4 +931,162 @@ fn a_result_set_aside_in_the_library_keeps_the_note_without_a_reason() {
     )
     .unwrap();
     assert_eq!(note.as_object().unwrap().len(), 2);
+}
+
+fn parent(approval: &Approval) -> RevisionReference {
+    RevisionReference {
+        asset_id: approval.asset_id,
+        revision_id: approval.revision_id,
+        source_id: approval.revision.source_id,
+        sha256: approval.revision.sha256.clone(),
+    }
+}
+
+#[test]
+fn a_picture_redrawn_by_ai_does_not_replace_the_reviewed_direction() {
+    let studio = Studio::new();
+    let view = studio.approve_view(studio.draw(Facing::S, encode(&knight())));
+    let mut edit = studio.view_request(Facing::S);
+    edit.view = None;
+    edit.reference_revision_id = None;
+    edit.edit_revision_id = Some(view.revision_id);
+    let redrawn = studio.generate(edit, vec![encode(&knight())]);
+    let redrawn = studio.on_grid(result_id(&redrawn, 0));
+    let input = studio.approve_picture(&redrawn, Some(parent(&view)));
+    let corrected = assets::approve(&studio.projects, input).unwrap();
+    assert_eq!(corrected.asset_id, view.asset_id);
+    assert!(matches!(
+        state(&studio.views(), Facing::S),
+        Some(CharacterView::Approved { revision, revision_number: 1, .. })
+            if revision.revision_id == view.revision_id
+    ));
+}
+
+#[test]
+fn a_finished_picture_is_decided_before_its_direction_is_drawn_again() {
+    let studio = Studio::new();
+    let first = studio.draw(Facing::W, encode(&knight()));
+    let again = |studio: &Studio| {
+        studio
+            .start(studio.view_request(Facing::W), vec![standing_on(GROUND)])
+            .map(|job| job.id)
+    };
+    assert_eq!(again(&studio), Err(JobError::InvalidRequest));
+
+    studio
+        .reject(first, rejection(ViewProblem::Facing {}))
+        .unwrap();
+    let second = studio.draw(Facing::W, standing_on(GROUND));
+    studio.set_aside(first, false);
+    let older = Views::approve_input(&studio, first);
+    assert_eq!(
+        studio.characters().approve(older, ActionId::new()),
+        Err(ViewError::ViewChanged)
+    );
+    studio.approve_view(second);
+}
+
+#[test]
+fn a_plan_without_items_still_asks_about_the_equipment() {
+    let studio = Studio::new();
+    let mut request = studio.view_request(Facing::S);
+    request.view.as_mut().unwrap().plan.equipment.clear();
+    let drawn = result_id(&studio.generate(request, vec![encode(&knight())]), 0);
+    let mut input = Views::approve_input(&studio, drawn);
+    input.answers.equipment.clear();
+    let approve = |input: &ApproveViewInput| {
+        studio
+            .characters()
+            .approve(input.clone(), ActionId::new())
+            .map(|_| ())
+    };
+    assert_eq!(approve(&input), Err(ViewError::ReviewIncomplete));
+    let unlisted = rejection(ViewProblem::Equipment { index: 0 });
+    assert_eq!(studio.reject(drawn, unlisted.clone()), Ok(unlisted));
+    studio.set_aside(drawn, false);
+    input.answers.equipment.push(true);
+    assert_eq!(approve(&input), Ok(()));
+}
+
+#[test]
+fn views_follow_the_size_palette_and_ground_of_one_character() {
+    let studio = Studio::new();
+    let imported = studio.import(ArtType::PixelArt, &decode(KNIGHT));
+    let input = studio.approve_picture(&imported, None);
+    let archer = assets::approve(&studio.projects, input).unwrap();
+    let views = || studio.characters().views(archer.asset_id).unwrap();
+    let request = |facing| {
+        let mut request = studio.view_request(facing);
+        let views = views();
+        request.reference_revision_id = Some(views.revision.revision_id);
+        request.palette_id = views.palette.map(|palette| palette.id);
+        request.view.as_mut().unwrap().character_asset_id = archer.asset_id;
+        request
+    };
+    let draw = |facing| {
+        result_id(
+            &studio.generate(request(facing), vec![encode(&knight())]),
+            0,
+        )
+    };
+    let south = studio.approve_view(draw(Facing::S));
+    let north = draw(Facing::N);
+
+    // The feet of the corrected character end higher; approved views do not move.
+    let lifted = studio.erase(archer.revision.result_id, 0, GROUND - 1, 32);
+    let input = studio.approve_picture(&lifted, Some(parent(&archer)));
+    let lifted = assets::approve(&studio.projects, input).unwrap();
+    assert_eq!(views().revision.revision_id, lifted.revision_id);
+    assert_eq!(views().ground_row, GROUND);
+    let east = draw(Facing::E);
+    assert_eq!(
+        studio.preview(east).unwrap().metadata.checks.ground_row,
+        GROUND
+    );
+    studio.approve_view(east);
+    assert_eq!(views().views.len(), 3);
+
+    // Another palette starts another set. Nothing already approved is lost.
+    let palette = styles::save_palette(
+        &studio.projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: studio.project_id,
+            name: "Ember".into(),
+            colors: vec!["#000000".into(), "#FF0000".into(), "#FFFFFF".into()],
+        },
+    )
+    .unwrap();
+    let remap = PaletteRemapInput {
+        project_id: studio.project_id,
+        result_id: lifted.revision.result_id,
+        palette_id: palette.id,
+    };
+    let preview = editing::preview_palette_remap(&studio.projects, remap).unwrap();
+    let locked = editing::apply_palette_remap(
+        &studio.projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: preview.sha256,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let input = studio.approve_picture(&locked, Some(parent(&lifted)));
+    assets::approve(&studio.projects, input).unwrap();
+    let after = views();
+    assert_eq!(after.palette.as_ref().unwrap().id, palette.id);
+    assert_eq!(state(&after, Facing::S), None);
+    assert!(studio.folder().join(&south.revision.image_path).is_file());
+    let outdated = Views::approve_input(&studio, north);
+    assert_eq!(
+        studio.characters().approve(outdated, ActionId::new()),
+        Err(ViewError::ViewOutdated)
+    );
+    studio
+        .reject(north, rejection(ViewProblem::Facing {}))
+        .unwrap();
+    studio.approve_view(draw(Facing::N));
+    studio.approve_view(draw(Facing::S));
+    assert_eq!(views().views.len(), 2);
 }

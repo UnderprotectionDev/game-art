@@ -12,7 +12,9 @@ use crate::{
     generation::{RevisionReference, TargetSize},
     jobs::{JobError, StartJob},
     projects::{OwnedProject, ProjectError, Projects},
-    storage::project_files::{self, RecordLookup, StoredCharacter, StoredView, ViewSet},
+    storage::project_files::{
+        self, RecordLookup, StoredCharacter, StoredView, ViewCandidate, ViewSet,
+    },
     styles::Palette,
 };
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,10 @@ pub enum ViewError {
     ViewFrameInvalid,
     #[error("The view changed; review it again")]
     ViewChanged,
+    /// The character's size or palette, or the plan of its approved views, is
+    /// no longer the one this picture was made for.
+    #[error("The view was made for another camera, equipment, size or palette")]
+    ViewOutdated,
     #[error("Every review question needs an answer")]
     ReviewIncomplete,
     #[error("The direction is already approved")]
@@ -60,7 +66,8 @@ pub struct ViewPreviewInput {
     pub result_id: Uuid,
 }
 
-/// The user's own answers, one per item of the plan's equipment.
+/// The user's own answers, one per item of the plan's equipment. A plan without
+/// items has one answer for everything the character carries.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ViewAnswers {
@@ -69,11 +76,15 @@ pub struct ViewAnswers {
     pub equipment: Vec<bool>,
 }
 
+fn equipment_questions(plan: &ViewPlan) -> usize {
+    plan.equipment.len().max(1)
+}
+
 impl ViewAnswers {
     fn complete(&self, plan: &ViewPlan) -> bool {
         self.facing
             && self.camera
-            && self.equipment.len() == plan.equipment.len()
+            && self.equipment.len() == equipment_questions(plan)
             && self.equipment.iter().all(|answer| *answer)
     }
 }
@@ -117,7 +128,7 @@ impl ViewRejection {
     fn fits(&self, plan: &ViewPlan) -> bool {
         self.note.encode_utf16().count() <= NOTE_MAX_LENGTH
             && match self.reason {
-                ViewProblem::Equipment { index } => index < plan.equipment.len(),
+                ViewProblem::Equipment { index } => index < equipment_questions(plan),
                 ViewProblem::Facing {} | ViewProblem::Camera {} => true,
             }
     }
@@ -140,6 +151,8 @@ pub enum CharacterView {
         facing: Facing,
         job_id: Uuid,
         result_id: Uuid,
+        /// What the reason speaks of.
+        plan: ViewPlan,
         /// `None` when the picture was set aside outside the view review.
         rejection: Option<ViewRejection>,
     },
@@ -169,7 +182,7 @@ pub struct CharacterViews {
     pub palette: Option<CharacterPalette>,
     /// How many colors a view may use.
     pub colors: usize,
-    pub baseline_row: u32,
+    pub ground_row: u32,
     /// What the next view must keep, or repeats from the newest one.
     pub plan: Option<ViewPlan>,
     pub views: Vec<CharacterView>,
@@ -228,28 +241,76 @@ fn character(project: &OwnedProject, asset_id: Uuid) -> Result<Character, ViewEr
     })
 }
 
-fn view_set(
-    records: &RecordLookup<'_>,
-    project: &OwnedProject,
-    character_asset_id: Uuid,
-) -> Result<ViewSet, ProjectError> {
-    project_files::view_set(records, character_asset_id, &project.cancellation)
+impl Character {
+    /// Whether a picture of this size and palette can stand next to the views
+    /// made from the character as it is now.
+    fn matches(&self, size: TargetSize, palette_id: Option<Uuid>) -> bool {
+        size == self.look.size
+            && (palette_id == self.stored.palette_id
+                || (self.palette.is_none() && palette_id.is_none()))
+    }
+
+    /// The views that share the character's size and palette. Approved views
+    /// from before such a change stay in the Library as ordinary Assets.
+    fn view_set(
+        &self,
+        records: &RecordLookup<'_>,
+        project: &OwnedProject,
+    ) -> Result<ViewSet, ProjectError> {
+        let asset_id = self.stored.reference.identity.asset_id;
+        let mut set = project_files::view_set(records, asset_id, &project.cancellation)?;
+        set.approved
+            .retain(|view| self.matches(view.size, view.palette_id));
+        Ok(set)
+    }
 }
 
-/// An approved facing is never drawn again, and every view of a character
-/// follows the camera and equipment of the approved ones.
-pub(crate) fn check_facing(project: &OwnedProject, view: &ViewIntent) -> Result<(), JobError> {
-    let records = RecordLookup::disk(&project.project.folder);
-    let set = view_set(&records, project, view.character_asset_id)
-        .map_err(|_| JobError::ArtifactUnavailable)?;
-    if set
-        .approved
+fn newest(set: &ViewSet, facing: Facing) -> Option<&ViewCandidate> {
+    set.candidates
         .iter()
-        .any(|approved| approved.view.facing == view.facing || approved.view.plan != view.plan)
+        .rfind(|candidate| candidate.view.facing == facing)
+}
+
+/// Approved views keep the row they stand on when the character is edited.
+fn ground_row(set: &ViewSet, look: &Look) -> u32 {
+    set.approved
+        .first()
+        .map_or(look.ground_row, |view| view.ground_row)
+}
+
+/// An approved facing is never drawn again, a finished picture is decided
+/// before another is drawn, and every view follows the camera and equipment of
+/// the approved ones.
+fn check_facing(
+    project: &OwnedProject,
+    character: &Character,
+    view: &ViewIntent,
+) -> Result<(), JobError> {
+    let folder = &project.project.folder;
+    let set = character
+        .view_set(&RecordLookup::disk(folder), project)
+        .map_err(|_| JobError::ArtifactUnavailable)?;
+    let set_aside =
+        project_files::set_aside_notes(folder).map_err(|_| JobError::ArtifactUnavailable)?;
+    let waits = newest(&set, view.facing).is_some_and(|candidate| {
+        candidate.completed && !set_aside.contains_key(&candidate.result_id)
+    });
+    if waits
+        || set
+            .approved
+            .iter()
+            .any(|approved| approved.view.facing == view.facing || approved.view.plan != view.plan)
     {
         return Err(JobError::InvalidRequest);
     }
     Ok(())
+}
+
+fn requested_character(project: &OwnedProject, view: &ViewIntent) -> Result<Character, JobError> {
+    character(project, view.character_asset_id).map_err(|error| match error {
+        ViewError::ArtifactUnavailable => JobError::ArtifactUnavailable,
+        _ => JobError::InvalidRequest,
+    })
 }
 
 pub(crate) fn check_request(
@@ -257,18 +318,33 @@ pub(crate) fn check_request(
     view: &ViewIntent,
     input: &StartJob,
 ) -> Result<(), JobError> {
-    let character = character(project, view.character_asset_id).map_err(|error| match error {
-        ViewError::ArtifactUnavailable => JobError::ArtifactUnavailable,
-        _ => JobError::InvalidRequest,
-    })?;
-    let palette_id = character.palette.map(|palette| palette.id);
+    let character = requested_character(project, view)?;
+    let palette_id = character.palette.as_ref().map(|palette| palette.id);
     if input.reference_revision_id != Some(character.stored.reference.identity.revision_id)
-        || input.settings.and_then(|settings| settings.target_size) != Some(character.look.size)
-        || (input.palette_id.is_some() && input.palette_id != palette_id)
+        || requested_size(input) != Some(character.look.size)
+        || input.palette_id != palette_id
     {
         return Err(JobError::InvalidRequest);
     }
-    check_facing(project, view)
+    check_facing(project, &character, view)
+}
+
+/// A retry sends the saved request again, so an edited character is fine while
+/// its size and palette are the same.
+pub(crate) fn check_retry(
+    project: &OwnedProject,
+    view: &ViewIntent,
+    input: &StartJob,
+) -> Result<(), JobError> {
+    let character = requested_character(project, view)?;
+    if !requested_size(input).is_some_and(|size| character.matches(size, input.palette_id)) {
+        return Err(JobError::InvalidRequest);
+    }
+    check_facing(project, &character, view)
+}
+
+fn requested_size(input: &StartJob) -> Option<TargetSize> {
+    input.settings?.target_size
 }
 
 /// An open Project leased for view work, so that image work never holds the
@@ -313,13 +389,16 @@ impl ProjectCharacters {
 
     fn read_views(&self, asset_id: Uuid) -> Result<CharacterViews, ViewError> {
         let folder = &self.project.project.folder;
+        let character = character(&self.project, asset_id)?;
+        let set = character
+            .view_set(&RecordLookup::disk(folder), &self.project)
+            .map_err(|_| ViewError::ArtifactUnavailable)?;
+        let ground_row = ground_row(&set, &character.look);
         let Character {
             stored,
             look,
             palette,
-        } = character(&self.project, asset_id)?;
-        let set = view_set(&RecordLookup::disk(folder), &self.project, asset_id)
-            .map_err(|_| ViewError::ArtifactUnavailable)?;
+        } = character;
         let mut set_aside =
             project_files::set_aside_notes(folder).map_err(|_| ViewError::ArtifactUnavailable)?;
         let plan = set
@@ -342,16 +421,14 @@ impl ProjectCharacters {
                         revision_number: approved.revision_number,
                     });
                 }
-                let newest = set
-                    .candidates
-                    .iter()
-                    .rfind(|candidate| candidate.view.facing == facing)?;
+                let newest = newest(&set, facing)?;
                 let (job_id, result_id) = (newest.job_id, newest.result_id);
                 Some(match set_aside.remove(&result_id) {
                     Some(rejection) => CharacterView::Rejected {
                         facing,
                         job_id,
                         result_id,
+                        plan: newest.view.plan.clone(),
                         rejection,
                     },
                     None => CharacterView::InReview {
@@ -377,7 +454,7 @@ impl ProjectCharacters {
                 id: palette.id,
                 name: palette.name,
             }),
-            baseline_row: look.baseline_row,
+            ground_row,
             plan,
             views,
         })
@@ -407,9 +484,19 @@ impl ProjectCharacters {
         let reference =
             project_files::resolve_reference(&self.project.project, stored.reference_revision_id)
                 .map_err(|_| ViewError::ArtifactUnavailable)?;
+        let mut look = look(&reference)?;
+        // An unreadable character leaves the picture's own row; approval
+        // refuses it.
+        if let Ok(character) = character(&self.project, stored.view.character_asset_id) {
+            let records = RecordLookup::disk(&self.project.project.folder);
+            let set = character
+                .view_set(&records, &self.project)
+                .map_err(|_| ViewError::ArtifactUnavailable)?;
+            look.ground_row = ground_row(&set, &look);
+        }
         let (png, checks) = prepare(
             &stored.png,
-            &look(&reference)?,
+            &look,
             stored.palette.as_ref(),
             &self.project.cancellation,
         )?;
@@ -452,6 +539,7 @@ impl ProjectCharacters {
         let stored = self.stored(input.result_id)?;
         let result = stored.result.clone();
         let reference_revision_id = stored.reference_revision_id;
+        let palette_id = stored.palette.as_ref().map(|palette| palette.id);
         let ViewPreview { metadata, png } = self.prepared(stored)?;
         if metadata.sha256 != input.expected_sha256 {
             return Err(ViewError::ViewChanged);
@@ -475,7 +563,7 @@ impl ProjectCharacters {
             action_id,
             Some(&name),
             |records, cancellation| {
-                self.check_approval(records, &recipe, action_id)
+                self.check_approval(records, &recipe, palette_id, action_id)
                     .map_err(|error| {
                         refused = Some(error);
                         ProjectError::RecordInvalid
@@ -502,10 +590,13 @@ impl ProjectCharacters {
         &self,
         records: &RecordLookup<'_>,
         recipe: &ViewRecipe,
+        palette_id: Option<Uuid>,
         action_id: ActionId,
     ) -> Result<(), ViewError> {
         let view = &recipe.view;
-        let set = view_set(records, &self.project, view.character_asset_id)
+        let character = character(&self.project, view.character_asset_id)?;
+        let set = character
+            .view_set(records, &self.project)
             .map_err(|_| ViewError::ArtifactUnavailable)?;
         if let Some(approved) = set
             .approved
@@ -520,16 +611,27 @@ impl ProjectCharacters {
                 Err(ViewError::AlreadyApproved)
             };
         }
-        // A rejected picture has to be restored first.
+        // A rejected picture has to be restored first, and a newer picture of
+        // the direction takes its place.
         let set_aside = project_files::set_aside_notes(&self.project.project.folder)
             .map_err(|_| ViewError::ArtifactUnavailable)?;
         if set_aside.contains_key(&recipe.input_result_id)
+            || newest(&set, view.facing)
+                .is_none_or(|candidate| candidate.result_id != recipe.input_result_id)
+            || set
+                .approved
+                .first()
+                .is_some_and(|approved| approved.ground_row != recipe.checks.ground_row)
+        {
+            return Err(ViewError::ViewChanged);
+        }
+        if !character.matches(recipe.checks.size, palette_id)
             || set
                 .approved
                 .iter()
                 .any(|approved| approved.view.plan != view.plan)
         {
-            return Err(ViewError::ViewChanged);
+            return Err(ViewError::ViewOutdated);
         }
         Ok(())
     }
@@ -554,13 +656,12 @@ impl ProjectCharacters {
         if !input.rejection.fits(&view.plan) {
             return Err(ViewError::ViewChanged);
         }
-        let folder = &self.project.project.folder;
-        let set = view_set(
-            &RecordLookup::disk(folder),
-            &self.project,
-            view.character_asset_id,
-        )
-        .map_err(|_| ViewError::ArtifactUnavailable)?;
+        let set = character(&self.project, view.character_asset_id)?
+            .view_set(
+                &RecordLookup::disk(&self.project.project.folder),
+                &self.project,
+            )
+            .map_err(|_| ViewError::ArtifactUnavailable)?;
         if set
             .approved
             .iter()

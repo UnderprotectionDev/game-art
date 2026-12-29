@@ -89,7 +89,7 @@
         "name": "Ember 16"
       },
       "colors": 16,
-      "baselineRow": 44,
+      "groundRow": 44,
       "plan": {
         "camera": "lowTopDown",
         "equipment": [
@@ -122,6 +122,21 @@
           "facing": "e",
           "jobId": "00000000-0000-4000-8000-000000000040",
           "resultId": "00000000-0000-4000-8000-000000000041",
+          "plan": {
+            "camera": "lowTopDown",
+            "equipment": [
+              {
+                "item": "Sword",
+                "held": "hand",
+                "side": "right"
+              },
+              {
+                "item": "Shield",
+                "held": "arm",
+                "side": "left"
+              }
+            ]
+          },
           "rejection": {
             "reason": {
               "kind": "equipment",
@@ -135,6 +150,21 @@
           "facing": "s",
           "jobId": "00000000-0000-4000-8000-000000000042",
           "resultId": "00000000-0000-4000-8000-000000000043",
+          "plan": {
+            "camera": "lowTopDown",
+            "equipment": [
+              {
+                "item": "Sword",
+                "held": "hand",
+                "side": "right"
+              },
+              {
+                "item": "Shield",
+                "held": "arm",
+                "side": "left"
+              }
+            ]
+          },
           "rejection": null
         },
         {
@@ -161,7 +191,7 @@
       },
       "palette": null,
       "colors": 256,
-      "baselineRow": 127,
+      "groundRow": 127,
       "plan": null,
       "views": []
     }
@@ -205,8 +235,8 @@
         },
         "colors": 14,
         "recoloredPixels": 212,
-        "baselineRow": 44,
-        "baselineShift": -2
+        "groundRow": 44,
+        "groundShift": -2
       }
     }
   ],
@@ -280,6 +310,7 @@
     "ARTIFACT_UNAVAILABLE",
     "VIEW_FRAME_INVALID",
     "VIEW_CHANGED",
+    "VIEW_OUTDATED",
     "REVIEW_INCOMPLETE",
     "ALREADY_APPROVED",
     "ACTION_CONFLICT",

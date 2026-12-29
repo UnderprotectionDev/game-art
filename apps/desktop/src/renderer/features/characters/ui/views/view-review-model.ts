@@ -86,6 +86,16 @@ export function viewQuestions(
   { facing, plan, characterName }: ViewIntent,
   compared?: Facing
 ): ViewQuestion[] {
+  const carries = plan.equipment.map((carried, index): ViewQuestion => {
+    const place = sideOnScreen(facing, carried.side);
+    const alike =
+      compared !== undefined && sideOnScreen(compared, carried.side) === place;
+    return {
+      text: carriedQuestion(carried),
+      reason: { kind: "equipment", index },
+      hint: `It should sit ${placeWords[place]}${alike ? ", as in the approved view" : ""}.`,
+    };
+  });
   return [
     { text: facingQuestions[facing], reason: { kind: "facing" } },
     {
@@ -93,17 +103,15 @@ export function viewQuestions(
       reason: { kind: "camera" },
       hint: `Every view of ${characterName} uses the ${cameraWords[plan.camera].toLowerCase()} camera.`,
     },
-    ...plan.equipment.map((carried, index): ViewQuestion => {
-      const place = sideOnScreen(facing, carried.side);
-      const alike =
-        compared !== undefined &&
-        sideOnScreen(compared, carried.side) === place;
-      return {
-        text: carriedQuestion(carried),
-        reason: { kind: "equipment", index },
-        hint: `It should sit ${placeWords[place]}${alike ? ", as in the approved view" : ""}.`,
-      };
-    }),
+    ...(carries.length > 0
+      ? carries
+      : [
+          {
+            text: "Clothes and equipment as approved?",
+            reason: { kind: "equipment", index: 0 },
+            hint: `Nothing ${characterName} wears or carries is missing, added or on the other side.`,
+          } satisfies ViewQuestion,
+        ]),
   ];
 }
 
@@ -181,9 +189,10 @@ export function replacement(
     return saved;
   }
   const place = (id: string) => jobs.findIndex((item) => item.id === id);
-  return saved.resultId !== resultId && place(saved.jobId) < place(job.id)
-    ? saved
-    : undefined;
+  // The core lists the newest picture; only an older rejection is not one.
+  const older =
+    saved.state === "rejected" && place(saved.jobId) > place(job.id);
+  return saved.resultId === resultId || older ? undefined : saved;
 }
 
 /** The next picture of the same character that still needs a decision. */

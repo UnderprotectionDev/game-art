@@ -68,14 +68,22 @@ function useLaunchId(launch: ViewLaunch | undefined) {
 function useViewsRefresh(
   characters: JobsContext["characters"],
   published: string | undefined,
-  setAside: ReadonlySet<string>
+  setAside: ReadonlySet<string>,
+  records: Project["generationRecords"]
 ) {
   const queries = useQueryClient();
   useEffect(() => {
-    if (characters && (published !== undefined || setAside.size > 0)) {
+    if (
+      characters &&
+      (published !== undefined || setAside.size > 0 || records.length > 0)
+    ) {
+      // Their set also follows the character's own Revision and palette.
       void queries.invalidateQueries({ queryKey: characters.views.key() });
+      void queries.invalidateQueries({
+        queryKey: characters.viewPreview.key(),
+      });
     }
-  }, [characters, published, queries, setAside]);
+  }, [characters, published, queries, records, setAside]);
 }
 
 export function JobQueue({
@@ -196,7 +204,7 @@ export function JobQueue({
       });
     }
   }, [catalog, projectId, published, queries]);
-  useViewsRefresh(characters, published, setAside);
+  useViewsRefresh(characters, published, setAside, generationRecords);
   const requestsViews = viewLaunch !== undefined && characters !== undefined;
   return (
     <div className="composer-workspace" data-view={view}>

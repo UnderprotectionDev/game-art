@@ -899,9 +899,6 @@ impl ProjectJobs<'_> {
         {
             return Err(JobError::InvalidRequest);
         }
-        if let Some(view) = &input.view {
-            characters::check_request(project, view, &input)?;
-        }
         // A replacement keeps the place of the candidate it stands in for.
         let first_ordinal = self.replaced_ordinal(&input)?.unwrap_or(1);
         let (art_direction, reference) = match input.motion {
@@ -946,6 +943,9 @@ impl ProjectJobs<'_> {
         }
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id, &entries)?;
+            // Read under the lock: a picture can be approved while the provider
+            // is resolved, and its direction is never paid for again.
+            characters::check_request(project, view, &job.request)?;
         }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
         if inserted {

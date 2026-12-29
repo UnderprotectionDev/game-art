@@ -15,4 +15,4 @@ pub use views::{
     ProjectCharacters, RejectViewInput, ViewAnswers, ViewError, ViewPreview, ViewPreviewInput,
     ViewPreviewMetadata, ViewProblem, ViewRejection, prepare_characters,
 };
-pub(crate) use views::{check_facing, check_request};
+pub(crate) use views::{check_request, check_retry};

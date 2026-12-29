@@ -15,8 +15,8 @@ pub(crate) use tilesets::{
 };
 mod views;
 pub(crate) use views::{
-    StoredCharacter, StoredView, ViewSet, load_character, load_view, view_approval_content,
-    view_set,
+    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
+    view_approval_content, view_set,
 };
 
 use super::{

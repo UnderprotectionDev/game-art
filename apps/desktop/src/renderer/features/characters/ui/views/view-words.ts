@@ -8,7 +8,7 @@ import type {
 
 export type DirectionCount = 4 | 8;
 
-export const straightFacings: readonly Facing[] = ["n", "w", "e", "s"];
+export const straightFacings: readonly Facing[] = ["n", "e", "s", "w"];
 export const diagonalFacings: readonly Facing[] = ["nw", "ne", "sw", "se"];
 
 /** The compass as it is drawn: three rows, with an empty middle. */

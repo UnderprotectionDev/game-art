@@ -163,9 +163,6 @@ impl ProjectJobs<'_> {
                 return Err(JobError::RetryNotEligible);
             }
         }
-        if let Some(view) = &job.request.view {
-            characters::check_facing(project, view).map_err(retry_error)?;
-        }
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
@@ -176,6 +173,7 @@ impl ProjectJobs<'_> {
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id, &entries)
                 .map_err(retry_error)?;
+            characters::check_retry(project, view, &job.request).map_err(retry_error)?;
         }
         self.jobs.enqueue(
             &mut entries,

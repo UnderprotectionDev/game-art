@@ -11,8 +11,8 @@ use super::{
 use crate::{
     assets::ResultMetadata,
     characters::{ViewIntent, ViewRecipe},
-    generation::ResolvedReference,
-    projects::OwnedProject,
+    generation::{ResolvedReference, TargetSize},
+    projects::{GenerationRecordEntry, OwnedProject},
     styles::Palette,
 };
 use serde::Deserialize;
@@ -140,18 +140,51 @@ pub(crate) struct ViewCandidate {
     pub(crate) view: ViewIntent,
     pub(crate) job_id: Uuid,
     pub(crate) result_id: Uuid,
+    /// The turn that drew it ended well, so it can be approved.
+    pub(crate) completed: bool,
     created_at: Option<OffsetDateTime>,
 }
 
 pub(crate) struct ApprovedView {
     pub(crate) view: ViewIntent,
+    /// Of the active Revision, which an edit can change.
+    pub(crate) size: TargetSize,
+    /// The palette its request was sent with.
+    pub(crate) palette_id: Option<Uuid>,
+    pub(crate) ground_row: u32,
     /// The result and the Candidate of the approval that made it a view.
     pub(crate) result_id: Uuid,
     pub(crate) candidate_result_id: Uuid,
-    /// The active Revision of the view's own Asset.
+    /// The newest Revision that shows the reviewed picture: local edits count,
+    /// a picture redrawn by AI does not.
     pub(crate) revision: RevisionReference,
     pub(crate) revision_number: u32,
     created_at: Option<OffsetDateTime>,
+}
+
+fn reviewed_revision<'a>(
+    records: &RecordLookup<'_>,
+    assets: &'a ApprovedAssets,
+    view: &GenerationRecord,
+    job_id: Uuid,
+    cancellation: &CancellationToken,
+) -> Option<&'a GenerationRecordEntry> {
+    let reviewed = approved_revision(view)?;
+    let mut entry = assets.active(reviewed.asset_id)?;
+    let mut shown = None;
+    loop {
+        let redrawn = records
+            .walk(entry.result_id, cancellation)
+            .ok()?
+            .iter()
+            .filter_map(|record| record.generation.as_ref())
+            .any(|answer| answer.job_id != job_id);
+        shown = if redrawn { None } else { shown.or(Some(entry)) };
+        if entry.approved_revision.as_ref()?.revision_id == reviewed.revision_id {
+            return shown;
+        }
+        entry = assets.get(entry.correction_parent.as_ref()?.revision_id)?;
+    }
 }
 
 /// Every readable view of one character, oldest first.
@@ -176,6 +209,10 @@ pub(crate) fn view_set(
                 view: answer.view().filter(of_character)?,
                 job_id: answer.job_id,
                 result_id: record.result_id,
+                completed: matches!(
+                    answer.terminal_outcome(),
+                    Ok(Some(TerminalOutcome::Completed))
+                ),
                 created_at: record.created_at,
             })
         })
@@ -184,23 +221,39 @@ pub(crate) fn view_set(
     let mut approved: Vec<_> = all
         .iter()
         .filter_map(|record| {
-            let view = view_recipe(record)?.view;
+            let ViewRecipe { view, checks, .. } = view_recipe(record)?;
             if !of_character(&view) {
                 return None;
             }
             validate_view_lineage(records, record).ok()?;
-            let active = assets.active(approved_revision(record)?.asset_id)?;
+            let candidate_result_id = approved_candidate_result_id(record)?;
+            let answer = records.get(candidate_result_id).ok()?;
+            let answer = answer.generation.as_ref()?;
+            let shown = reviewed_revision(records, &assets, record, answer.job_id, cancellation)?;
+            let picture = shown.revision_result.as_ref()?;
             Some(ApprovedView {
                 view,
+                size: TargetSize {
+                    width: picture.width,
+                    height: picture.height,
+                },
+                palette_id: answer.requested_palette().map(|palette| palette.id),
+                ground_row: checks.ground_row,
                 result_id: record.result_id,
-                candidate_result_id: approved_candidate_result_id(record)?,
-                revision: active.approved_revision.clone()?,
-                revision_number: assets.number(active),
+                candidate_result_id,
+                revision: shown.approved_revision.clone()?,
+                revision_number: assets.number(shown),
                 created_at: record.created_at,
             })
         })
         .collect();
     approved.sort_by_key(|view| (view.created_at, view.result_id));
+    // An approved answer is decided, even when its view left the set.
+    candidates.retain(|candidate| {
+        approved
+            .iter()
+            .all(|view| view.candidate_result_id != candidate.result_id)
+    });
     Ok(ViewSet {
         candidates,
         approved,

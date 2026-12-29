@@ -94,8 +94,8 @@ impl Game {
         self.approve(facing, ClipPlays::Loop, poses, &[slow]);
     }
 
-    /// Generates and approves the first clip of one direction. How a clip gets
-    /// its direction is known here only.
+    /// Generates and approves the clip of one direction. Once it has one, this
+    /// draws the direction again.
     fn approve(
         &mut self,
         facing: Facing,
@@ -131,6 +131,13 @@ impl Game {
             .studio
             .approve_direction(&self.studio.open(clip), &view);
         self.clips.insert(facing, approved.target);
+    }
+
+    fn redraw_north_west(&mut self) {
+        let first = self.clips[&Facing::Nw];
+        let poses = [30, 34, 38, 34].map(|x| body(x, 50));
+        self.approve(Facing::Nw, ClipPlays::Loop, poses, &LARGER);
+        assert_eq!(self.clips[&Facing::Nw], first, "the same clip Asset");
     }
 
     /// Approves the next Revision of one direction.
@@ -520,6 +527,25 @@ fn only_the_renewed_north_west_changes() {
         selected.map(|plan| plan.facing).collect::<Vec<_>>(),
         [Facing::E]
     );
+}
+
+#[test]
+fn a_redrawn_north_west_replaces_only_its_own_clip() {
+    let mut game = Game::walks(&ALL);
+    let first = game.deliver(&ALL);
+    let (tres, picture) = (game.tres(), game.picture());
+    game.redraw_north_west();
+
+    let view = game.view(None);
+    let selected = view.directions.iter().filter(|plan| plan.selected);
+    assert_eq!(
+        selected.map(|plan| plan.facing).collect::<Vec<_>>(),
+        [Facing::Nw]
+    );
+    let second = game.deliver(&[Facing::Nw]);
+    assert_others_unchanged(&game, (&tres, &picture, &first), &second, Facing::Nw);
+    assert_eq!(second.directions[Facing::Nw as usize].revision.number, 2);
+    assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
 }
 
 /// The longer clip needs a wider picture and stands outside the first cell.
@@ -954,7 +980,7 @@ fn godot_plays_every_direction_and_a_redelivery_changes_only_north_west() {
     let view = game.view(None);
     assert!(matches!(view.disk, GodotClipSetDisk::Delivered { .. }));
 
-    game.correct(Facing::Nw, &LARGER);
+    game.redraw_north_west();
     game.deliver(&[Facing::Nw]);
     let uid = |text: &str| text.split_once("uid=\"").unwrap().1[..20].to_owned();
     assert_eq!(uid(&game.tres()), uid(&saved));

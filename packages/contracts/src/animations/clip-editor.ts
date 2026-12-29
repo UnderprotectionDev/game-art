@@ -285,7 +285,6 @@ const clipDirectionSchema = z.strictObject({
   action: z.string().min(1).max(80),
   view: viewIntentSchema,
 });
-export type ClipDirection = z.infer<typeof clipDirectionSchema>;
 
 export const clipAssetSchema = z.strictObject({
   assetId: z.uuid(),

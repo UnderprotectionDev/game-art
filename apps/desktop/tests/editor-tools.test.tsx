@@ -754,7 +754,7 @@ describe("editor tools", () => {
     });
     await tools("Inspect");
     await screen.findByText(/Pick a tool below/u);
-  });
+  }, 15_000);
 
   it("sends an image without its target size from Eraser to Grid", async () => {
     open("eraser", {

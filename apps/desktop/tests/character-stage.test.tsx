@@ -82,7 +82,6 @@ function mount({
         projectId={projectId}
         label={label}
         subject={subject}
-        aside={<p>Compass</p>}
       />
     </QueryClientProvider>
   );
@@ -302,7 +301,6 @@ describe("Character stage", () => {
       within(stage).getByRole("img", { name: "Goblin, one approved image" })
     ).toBeTruthy();
     expect(within(stage).getByText("1:1")).toBeTruthy();
-    expect(within(stage).getByText("Compass")).toBeTruthy();
     expect(within(stage).queryAllByRole("button")).toStrictEqual([]);
   });
 

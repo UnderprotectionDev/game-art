@@ -1,9 +1,6 @@
-/** Fainter pixels are a soft edge or a shadow, not a foot. */
-const solidAlpha = 128;
-
-/** Rows from the top of a loaded image down to its lowest solid pixel, or its
- * whole height when nothing in it is solid. */
-export function standingRow(image: HTMLImageElement) {
+/** Rows from the top of a loaded image down to its lowest pixel with at least
+ * `minimumAlpha`, or its whole height when it has no such pixel. */
+export function drawnRows(image: HTMLImageElement, minimumAlpha = 1) {
   const { naturalWidth: width, naturalHeight: height } = image;
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -15,7 +12,7 @@ export function standingRow(image: HTMLImageElement) {
   context.drawImage(image, 0, 0);
   const { data } = context.getImageData(0, 0, width, height);
   const lowest = data.findLastIndex(
-    (value, index) => index % 4 === 3 && value >= solidAlpha
+    (value, index) => index % 4 === 3 && value >= minimumAlpha
   );
   return lowest === -1 ? height : Math.floor(lowest / 4 / width) + 1;
 }

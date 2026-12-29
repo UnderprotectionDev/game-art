@@ -1,12 +1,15 @@
 import { useState } from "react";
 
+import { drawnRows } from "../../../animations/canvas/drawn-rows";
 import {
   ScaledImage,
   scaledSize,
 } from "../../../image-viewer/ui/preview-scale";
 import { StageScene } from "./stage-scene";
 import type { StageSurroundings } from "./stage-scene";
-import { standingRow } from "./standing-row";
+
+/** Fainter pixels are a soft edge or a shadow, not a foot. */
+const solidAlpha = 128;
 
 export interface ImageSubject {
   kind: "image";
@@ -56,7 +59,7 @@ export function ImageStage({
               visibility: feet === undefined ? "hidden" : undefined,
             }}
             onLoad={({ currentTarget }) => {
-              setFeet(standingRow(currentTarget) || height);
+              setFeet(drawnRows(currentTarget, solidAlpha) || height);
             }}
             onError={() => {
               setBroken(true);

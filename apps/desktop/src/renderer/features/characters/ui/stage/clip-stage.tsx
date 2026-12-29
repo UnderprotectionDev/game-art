@@ -153,12 +153,11 @@ export function ClipStage({
       />
     );
   }
-  const { label, aside, tools } = clip;
+  const { label, tools } = clip;
   return (
     <>
       <StageScene
         label={label}
-        aside={aside}
         tools={tools}
         tone={error === null ? "waiting" : "failed"}
       >

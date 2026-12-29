@@ -13,8 +13,6 @@ const trueSizeLimit = 128;
 /** What every kind of subject passes on to the scene around it. */
 export interface StageSurroundings {
   label: string;
-  /** Bottom left. */
-  aside?: ReactNode;
 }
 
 export interface StageSprite {
@@ -43,7 +41,6 @@ function TrueSize({ sprite, dpr }: { sprite: StageSprite; dpr: number }) {
 
 export function StageScene({
   label,
-  aside,
   tone = "ready",
   tools,
   sprite,
@@ -100,9 +97,6 @@ export function StageScene({
         </p>
         {tools}
       </div>
-      {aside !== undefined && (
-        <div className="character-stage-aside">{aside}</div>
-      )}
       {sprite !== undefined && <TrueSize sprite={sprite} dpr={dpr} />}
     </div>
   );

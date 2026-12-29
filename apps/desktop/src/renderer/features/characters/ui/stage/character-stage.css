@@ -104,11 +104,6 @@
   white-space: nowrap;
 }
 
-.character-stage-aside {
-  position: absolute;
-  bottom: 8px;
-  left: 20px;
-}
 .character-stage-true-size {
   position: absolute;
   right: 38px;

@@ -4,7 +4,6 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { useRef, useState } from "react";
-import type { ReactNode } from "react";
 
 import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import { ClipStage } from "./clip-stage";
@@ -55,15 +54,12 @@ export function CharacterStage({
   projectId,
   label,
   subject,
-  aside,
 }: {
   clips: ClipsQueryUtils;
   projectId: string;
   /** "Walk" or "Goblin, one approved image" */
   label: string;
   subject: StageSubject;
-  /** Spec 32/33: the compass pad, bottom left. */
-  aside?: ReactNode;
 }) {
   const surface = useRef<HTMLElement>(null);
   const [backdrop, setBackdrop] = useState<Backdrop>("scene");
@@ -82,17 +78,11 @@ export function CharacterStage({
           projectId={projectId}
           asset={subject.asset}
           label={label}
-          aside={aside}
           surface={surface}
           tools={<BackdropChoice value={backdrop} onChange={setBackdrop} />}
         />
       ) : (
-        <ImageStage
-          key={subject.png}
-          subject={subject}
-          label={label}
-          aside={aside}
-        />
+        <ImageStage key={subject.png} subject={subject} label={label} />
       )}
     </section>
   );

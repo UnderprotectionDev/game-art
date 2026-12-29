@@ -69,6 +69,10 @@ export interface JobsContext {
   /** Cuts a tileset answer, so its mark shows the ground and not the sheet. */
   tilesets?: CoreQueryUtils["tilesets"];
   editing: ReviewEditing;
+  /** Prepares, approves and rejects direction views. */
+  characters?: CoreQueryUtils["characters"];
+  /** Opens a character's direction views. */
+  openViews?: (characterAssetId: string) => void;
   projectId: string;
   /** New AI requests are allowed: connection ready, job journal readable and
    * no usage limit. */

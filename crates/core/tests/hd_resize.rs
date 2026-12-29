@@ -144,6 +144,7 @@ fn generated_hd_cleanup_exports_source_size_2k_contain_and_4k_cover() {
             references: None,
             edit_revision_id: None,
             tileset: None,
+            view: None,
             motion: None,
             style_profile_id: None,
             palette_id: None,

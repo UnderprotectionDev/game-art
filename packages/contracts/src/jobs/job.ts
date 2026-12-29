@@ -9,6 +9,11 @@ import {
   motionSettings,
 } from "../animations/clip";
 import { resultMetadataSchema } from "../assets/candidate";
+import {
+  VIEW_SIZE_MAX,
+  VIEW_SIZE_MIN,
+  viewIntentSchema,
+} from "../characters/view-intent";
 import { hdTargetSizeSchema } from "../editing/hd-resize";
 import { targetSizeSchema } from "../editing/pixel-grid";
 import { jobReferencesSchema } from "../references/picked";
@@ -73,6 +78,7 @@ const startJobFields = z.strictObject({
   references: jobReferencesSchema.optional(),
   motion: motionSchema.optional(),
   tileset: tilesetIntentSchema.optional(),
+  view: viewIntentSchema.optional(),
   editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
   paletteId: z.uuid().optional(),
@@ -184,17 +190,53 @@ const tilesetIntentError = {
   message:
     "A tileset needs its own description, one square tile size and no other source image.",
 };
+
+function validViewIntent({
+  view,
+  candidateCount,
+  referenceRevisionId,
+  paletteLock,
+  settings,
+  ...request
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  if (view === undefined) {
+    return true;
+  }
+  const { editRevisionId, motion, tileset, styleProfileId } = request;
+  const { width = 0, height } = settings?.targetSize ?? {};
+  return (
+    [editRevisionId, motion, tileset, styleProfileId].every(
+      (other) => other === undefined
+    ) &&
+    candidateCount === 1 &&
+    referenceRevisionId !== undefined &&
+    paletteLock !== true &&
+    settings?.artType === "pixelArt" &&
+    settings.grid === "none" &&
+    settings.transparentBackground &&
+    width === height &&
+    width >= VIEW_SIZE_MIN &&
+    width <= VIEW_SIZE_MAX
+  );
+}
+
+const viewIntentError = {
+  message:
+    "A direction view requires one approved character and one square pixel art picture.",
+};
 export const startJobDraftSchema = startJobFields
   .omit({ projectId: true, requestId: true })
   .refine(validEditIntent, editIntentError)
   .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
-  .refine(validTilesetIntent, tilesetIntentError);
+  .refine(validTilesetIntent, tilesetIntentError)
+  .refine(validViewIntent, viewIntentError);
 export const startJobInputSchema = startJobFields
   .refine(validEditIntent, editIntentError)
   .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
-  .refine(validTilesetIntent, tilesetIntentError);
+  .refine(validTilesetIntent, tilesetIntentError)
+  .refine(validViewIntent, viewIntentError);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -259,7 +301,8 @@ export const jobSchema = z.strictObject({
     .refine(validEditIntent, editIntentError)
     .refine(validReferences, referencesError)
     .refine(validMotionIntent, motionIntentError)
-    .refine(validTilesetIntent, tilesetIntentError),
+    .refine(validTilesetIntent, tilesetIntentError)
+    .refine(validViewIntent, viewIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),

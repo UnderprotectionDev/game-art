@@ -108,6 +108,7 @@ fn capture_animation_strategy() {
                 &projects,
                 StartJob {
                     tileset: None,
+                    view: None,
                     project_id: project.id,
                     request_id: Uuid::new_v4(),
                     prompt: format!("{BASE} {single} {direction}"),

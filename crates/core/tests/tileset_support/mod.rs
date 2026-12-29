@@ -262,6 +262,7 @@ impl Studio {
                 content,
                 replaces: None,
             }),
+            view: None,
             edit_revision_id: None,
             style_profile_id: None,
             palette_id: None,

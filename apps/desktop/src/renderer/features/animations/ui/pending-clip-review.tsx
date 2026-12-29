@@ -12,6 +12,7 @@ import { CancelJob } from "../../jobs/ui/cancel-job";
 import { latestAttempt, shortJobId } from "../../jobs/ui/job-view-model";
 import type { Slot } from "../../jobs/ui/job-view-model";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
+import { drawnRows } from "../canvas/drawn-rows";
 import { clockTime, jobStartedAt, useElapsed } from "./clip-clock";
 import { playbackPlans } from "./clip-frame-state";
 import { ClipTransport } from "./clip-player";
@@ -95,23 +96,8 @@ function pendingPhase(job: GenerationJob, slot: Slot): Phase {
 /** The share of transparent rows under the drawing, so the guide's feet can
  * stand on the ground instead of its image frame. */
 function emptyShareBelow(image: HTMLImageElement) {
-  const { naturalWidth: width, naturalHeight: height } = image;
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (context === null || width === 0 || height === 0) {
-    return 0;
-  }
-  context.drawImage(image, 0, 0);
-  const { data } = context.getImageData(0, 0, width, height);
-  for (let index = data.length - 1; index > 0; index -= 4) {
-    if ((data[index] ?? 0) > 0) {
-      const row = Math.floor(index / 4 / width);
-      return (height - 1 - row) / height;
-    }
-  }
-  return 0;
+  const { naturalHeight: height } = image;
+  return height === 0 ? 0 : (height - drawnRows(image)) / height;
 }
 
 /** The preset the job was started from, when its words were not changed. */

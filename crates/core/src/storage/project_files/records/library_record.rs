@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     assets::LocalInput,
+    characters::ViewRecipe,
     library::record::{
         LibraryRecord, RecordGeneration, RecordLocal, RecordOriginStep, RecordReference,
         RecordScaleInput, RecordSource, RecordStep, record_origin,
@@ -114,6 +115,7 @@ fn preparation_only(record: &GenerationRecord, inputs: &[Rc<GenerationRecord>]) 
     local.operation == "approveCandidate"
         || HdResizeRecipe::is_operation(local)
         || TilesetRecipe::is_operation(local)
+        || ViewRecipe::is_operation(local)
         || PixelGridRecipe::from_record(local).is_some_and(|grid| {
             grid.manual_grid.is_none()
                 && grid.guide.is_none()

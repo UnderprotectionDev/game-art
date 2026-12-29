@@ -693,6 +693,7 @@ test("the street of the valley answers a click", async ({ page }) => {
 });
 
 test("a treasure can be picked up from the hoard", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
   await page.evaluate(() => {
     scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
@@ -701,7 +702,7 @@ test("a treasure can be picked up from the hoard", async ({ page }) => {
   const box = await lair.boundingBox();
   const bottom = (box?.y ?? 0) + (box?.height ?? 0);
   let turn = 0;
-  // The treasure springs up first, so the hand tries along the hill.
+  // Reduced motion keeps the treasure in place between hover and press.
   await expect(async () => {
     turn += 1;
     await page.mouse.up();
@@ -711,10 +712,8 @@ test("a treasure can be picked up from the hoard", async ({ page }) => {
     );
     expect(await lair.getAttribute("data-grab")).toBe("true");
     await page.mouse.down();
-    // Held, it follows the hand and stays there; a passing piece would not.
-    await page.mouse.move(420, bottom - 330);
-    await page.waitForTimeout(500);
-    await page.mouse.move(430, bottom - 340);
+    // The hand stays closed over empty space only while it holds a piece.
+    await page.mouse.move(700, bottom - 350);
     expect(await lair.getAttribute("data-grab")).toBe("true");
   }).toPass({ intervals: [50], timeout: 20_000 });
   await page.mouse.up();

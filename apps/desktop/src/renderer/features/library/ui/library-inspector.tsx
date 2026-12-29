@@ -29,7 +29,11 @@ import type { CandidateRemoval } from "./candidate-removal";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { RenameButton, SetAsideButton } from "./item-actions";
+import {
+  CharacterCardButton,
+  RenameButton,
+  SetAsideButton,
+} from "./item-actions";
 import { openWorkLabel, stepLabel, usedInText } from "./library-candidates";
 import type { LibraryDetailActions } from "./library-detail";
 import { candidateOriginLabel, originText } from "./library-provenance";
@@ -55,6 +59,7 @@ function InspectorHead({
   id,
   status,
   rename,
+  character,
   onOpen,
 }: {
   kind: "Asset" | "Candidate";
@@ -64,6 +69,7 @@ function InspectorHead({
   id?: string;
   status?: string;
   rename?: ReactNode;
+  character?: ReactNode;
   /** Candidates leave it out; their footer holds the next step. */
   onOpen?: () => void;
 }) {
@@ -90,10 +96,13 @@ function InspectorHead({
       </h2>
       {status !== undefined && <span className="sr-only">{status}</span>}
       {onOpen && (
-        <Button size="compact" variant="secondary" onClick={onOpen}>
-          Open Asset
-          <ArrowUpRightIcon aria-hidden="true" />
-        </Button>
+        <span className="library-inspector-open">
+          <Button size="compact" variant="secondary" onClick={onOpen}>
+            Open Asset
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+          {character}
+        </span>
       )}
     </header>
   );
@@ -646,6 +655,12 @@ function AssetInspector({
       id={shortId("A", assetId)}
       status={active ? "Active Revision" : "Previous Revision"}
       rename={<RenameButton item={item} onRename={actions?.onRename} />}
+      character={
+        <CharacterCardButton
+          entry={item.entry}
+          onOpen={actions?.onCharacterCard}
+        />
+      }
       onOpen={handleOpen}
     />
   );

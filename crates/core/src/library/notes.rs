@@ -1,11 +1,7 @@
 //! User notes on saved results: the current Asset name and the Candidates
 //! set aside after review. Neither changes a saved PNG or its record.
 use super::{GalleryError, Library, OpenGallery};
-use crate::{
-    assets::valid_asset_name,
-    projects::{ProjectError, Projects},
-    storage::project_files,
-};
+use crate::{assets::valid_asset_name, projects::Projects, storage::project_files};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -127,7 +123,7 @@ impl OpenGallery {
         }
         self.ensure_open()?;
         project_files::save_set_aside(owned, results, set_aside).map_err(|error| {
-            if error == ProjectError::RecordInvalid && owned.cancellation.is_cancelled() {
+            if owned.refused_by_close(error) {
                 GalleryError::ProjectRequired
             } else {
                 GalleryError::NoteWriteFailed

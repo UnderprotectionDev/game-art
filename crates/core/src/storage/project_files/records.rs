@@ -1,3 +1,4 @@
+mod approved_assets;
 mod library_record;
 pub(crate) use library_record::{library_record, library_source_preview};
 mod recovery;
@@ -11,6 +12,11 @@ mod tilesets;
 pub(crate) use tilesets::{
     StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
     tileset_approval_content, tileset_facts,
+};
+mod views;
+pub(crate) use views::{
+    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
+    view_approval_content, view_set,
 };
 
 use super::{
@@ -27,6 +33,7 @@ use crate::{
         Approval, Candidate, ExistingImport, ImportError, LocalInput, LocalInputStep,
         LocalOperation, ResultLineage, ResultMetadata, RevisionContent,
     },
+    characters::ViewRecipe,
     editing::{
         AlphaInspection, AlphaThresholdInput, ApplyBackgroundInput, BackgroundRecipe,
         CleanupInputFacts, CleanupRecipe, ColorVariantInputFacts, ColorVariantRecipe, GridPreview,
@@ -652,6 +659,7 @@ fn parse_record_metadata(
                 && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
                 && ai.tileset_evidence_valid(&record)
+                && ai.view_evidence_valid(&record)
         }
         (RecordKind::Local, None, Some(local)) => local.local_seed.as_ref().is_none_or(|seed| {
             seed.parse::<u64>()
@@ -769,6 +777,7 @@ fn parse_record_metadata(
         })
     });
     let tileset_valid = tilesets::tileset_metadata_valid(&record);
+    let view_valid = views::view_metadata_valid(&record);
     let cleanup_valid = record.local.as_ref().is_none_or(|local| {
         !CleanupRecipe::is_operation(local)
             || CleanupRecipe::from_record(local).is_some_and(|recipe| {
@@ -808,6 +817,7 @@ fn parse_record_metadata(
         || !palette_lock_valid
         || !cleanup_valid
         || !tileset_valid
+        || !view_valid
         || !color_variant_valid
         || !palette_remap_valid
         || record.result_id.is_nil()
@@ -1021,6 +1031,7 @@ fn validate_record_lineage(
     validate_color_variant_lineage(records, record, cancellation, media)?;
     validate_cleanup_lineage(records, record, cancellation, media)?;
     tilesets::validate_tileset_lineage(records, record, cancellation, media)?;
+    views::validate_view_lineage(records, record)?;
     validate_approval_lineage(records, record)?;
     let parent = record.correction_parent.as_ref();
     let approval_input = if let Some(parent) = parent {
@@ -2874,6 +2885,14 @@ impl<'a> RecordLookup<'a> {
         Ok(self.index.get_or_init(|| index))
     }
 
+    fn all(
+        &self,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<Rc<GenerationRecord>>, ProjectError> {
+        let index = self.index(Some(cancellation))?;
+        Ok(index.by_id.values().flatten().cloned().collect())
+    }
+
     fn get(&self, id: Uuid) -> Result<Rc<GenerationRecord>, ProjectError> {
         self.index(None)?.get(id)
     }
@@ -3578,6 +3597,7 @@ fn approved_candidate_result_id(record: &GenerationRecord) -> Option<Uuid> {
         && record.local.as_ref().is_some_and(|local| {
             PixelGridRecipe::is_operation(local)
                 || TilesetRecipe::is_operation(local)
+                || ViewRecipe::is_operation(local)
                 || local.operation == "approveCandidate"
         })
     {
@@ -3897,6 +3917,9 @@ pub(crate) fn publish_candidate(
             if let Some(references) = &request.references {
                 requested_settings
                     .insert(JOB_REFERENCES.into(), serde_json::json!(references.request));
+            }
+            if let Some(view) = &request.view {
+                requested_settings.insert(views::INTENT.into(), serde_json::json!(view));
             }
             let mut sent_settings = BTreeMap::from([(
                 "prompt".into(),
@@ -4705,6 +4728,13 @@ pub(crate) fn recover_candidate(
                 .as_ref()
         || ai.requested_settings.get(tilesets::INTENT)
             != tileset.map(|tileset| serde_json::json!(tileset)).as_ref()
+        || ai.requested_settings.get(views::INTENT)
+            != job
+                .request
+                .view
+                .as_ref()
+                .map(|view| serde_json::json!(view))
+                .as_ref()
         || (attempt.thread_id.is_some() && ai.thread_id != attempt.thread_id)
         || (attempt.turn_id.is_some() && ai.turn_id != attempt.turn_id)
         || (attempt.tool_id.is_some() && ai.tool_id != attempt.tool_id)
@@ -5089,6 +5119,13 @@ impl ApprovalCandidate {
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<bool, ProjectError> {
         tilesets::is_unapproved_tileset(records, &self.record, cancellation)
+    }
+    /// Only the answer itself. An edited copy is an ordinary picture.
+    pub(crate) fn is_view_answer(&self) -> bool {
+        self.record
+            .generation
+            .as_ref()
+            .is_some_and(AiGeneration::is_view)
     }
     pub(crate) fn preparation(&self) -> Option<Preparation> {
         self.record
@@ -5986,36 +6023,45 @@ fn approved_at_current_size(lineage: &[Rc<GenerationRecord>]) -> bool {
     })
 }
 
+fn retains_colors(step: &GenerationRecord) -> bool {
+    step.local.as_ref().is_some_and(|local| {
+        IntegerScaleRecipe::is_operation(local)
+            || ScaleRemovalRecipe::is_operation(local)
+            || HdResizeRecipe::is_operation(local)
+            || CleanupRecipe::is_operation(local)
+            || BackgroundRecipe::is_operation(local)
+            || local.operation == "approveCandidate"
+    })
+}
+
+/// The palette behind the colors of a result: its lock, or the remap that gave
+/// it its colors.
+fn character_palette(lineage: &[Rc<GenerationRecord>]) -> Option<Palette> {
+    effective_palette_lock(lineage.iter().map(Rc::as_ref)).or_else(|| {
+        let step = lineage.iter().find(|step| !retains_colors(step))?;
+        PaletteRemapRecipe::from_record(step.local.as_ref()?).map(|remap| remap.palette)
+    })
+}
+
 /// Walk through operations that retain a lock. The first other operation
 /// determines the constraint, including an explicitly unlocked recipe.
 fn effective_palette_lock<'a>(
     mut steps: impl Iterator<Item = &'a GenerationRecord>,
 ) -> Option<Palette> {
-    steps
-        .find(|step| {
-            !step.local.as_ref().is_some_and(|local| {
-                IntegerScaleRecipe::is_operation(local)
-                    || ScaleRemovalRecipe::is_operation(local)
-                    || HdResizeRecipe::is_operation(local)
-                    || CleanupRecipe::is_operation(local)
-                    || BackgroundRecipe::is_operation(local)
-                    || local.operation == "approveCandidate"
-            })
-        })
-        .and_then(|step| {
-            if let Some(local) = &step.local {
-                if let Some(grid) = PixelGridRecipe::from_record(local) {
-                    return grid.palette;
-                }
-                if let Some(tileset) = TilesetRecipe::from_record(local) {
-                    return tileset.palette;
-                }
-                return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
+    steps.find(|step| !retains_colors(step)).and_then(|step| {
+        if let Some(local) = &step.local {
+            if let Some(grid) = PixelGridRecipe::from_record(local) {
+                return grid.palette;
             }
-            step.generation
-                .as_ref()
-                .and_then(AiGeneration::locked_palette)
-        })
+            if let Some(tileset) = TilesetRecipe::from_record(local) {
+                return tileset.palette;
+            }
+            return PaletteLockRecipe::from_record(local).and_then(|lock| lock.palette);
+        }
+        step.generation
+            .as_ref()
+            .and_then(AiGeneration::locked_palette)
+    })
 }
 
 #[cfg(test)]

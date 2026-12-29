@@ -1,4 +1,16 @@
 import type {
+  CharacterCardResult,
+  CharacterCardsResult,
+  LinkCharacterAssetInput,
+  UnlinkCharacterAssetInput,
+  ApproveViewInput,
+  CharacterViewsInput,
+  CharacterViewsResult,
+  RejectViewInput,
+  ViewApprovalResult,
+  ViewPreviewInput,
+  ViewPreviewResult,
+  ViewRejectionResult,
   CleanupInput,
   ListReferenceSetsResult,
   SaveReferenceSetInput,
@@ -401,6 +413,15 @@ export function createRouter(
     buildTerrain: (input: BuildTerrainInput) => Promise<TilesetStepResult>;
     terrainSource: (input: TerrainSourceInput) => Promise<TerrainPictureResult>;
   },
+  characters: {
+    list: (input: ProjectAssetsInput) => Promise<CharacterCardsResult>;
+    link: (input: LinkCharacterAssetInput) => Promise<CharacterCardResult>;
+    unlink: (input: UnlinkCharacterAssetInput) => Promise<CharacterCardResult>;
+    views: (input: CharacterViewsInput) => Promise<CharacterViewsResult>;
+    viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
+    approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
+    rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
+  },
   references: {
     listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
     saveSet: (input: SaveReferenceSetInput) => Promise<SaveReferenceSetResult>;
@@ -415,6 +436,63 @@ export function createRouter(
 ) {
   const os = implement(contract);
   return os.router({
+    characters: {
+      list: os.characters.list.handler(async ({ input, errors }) => {
+        const result = await characters.list(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      views: os.characters.views.handler(async ({ input, errors }) => {
+        const result = await characters.views(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      link: os.characters.link.handler(async ({ input, errors }) => {
+        const result = await characters.link(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      unlink: os.characters.unlink.handler(async ({ input, errors }) => {
+        const result = await characters.unlink(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      viewPreview: os.characters.viewPreview.handler(
+        async ({ input, errors }) => {
+          const result = await characters.viewPreview(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      approveView: os.characters.approveView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.approveView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      rejectView: os.characters.rejectView.handler(
+        async ({ input, errors }) => {
+          const result = await characters.rejectView(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
     references: {
       listSets: os.references.listSets.handler(async ({ input, errors }) => {
         const result = await references.listSets(input);

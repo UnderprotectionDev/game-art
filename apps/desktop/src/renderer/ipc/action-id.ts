@@ -4,6 +4,7 @@ import { hashKey } from "@tanstack/react-query";
 
 const localWriteProcedures = new Set([
   "assets.importPng",
+  "characters.approveView",
   "editing.applyAlphaThreshold",
   "editing.applyBackground",
   "editing.applyCleanup",

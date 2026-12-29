@@ -7,6 +7,7 @@ mod leftovers;
 pub(crate) use leftovers::clean as clean_leftovers;
 
 mod asset_tags;
+pub(crate) mod characters;
 pub(crate) use asset_tags::{FirstApprovalTags, read_asset_tags, save_asset_tags};
 
 mod clip_edits;
@@ -24,7 +25,9 @@ mod clip_review;
 pub(crate) use clip_review::{read_clip_review, save_clip_review};
 
 mod library_notes;
-pub(crate) use library_notes::{save_asset_name, save_set_aside, set_aside_results};
+pub(crate) use library_notes::{
+    save_asset_name, save_set_aside, save_view_rejection, set_aside_notes, set_aside_results,
+};
 
 mod godot_target;
 pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot_root};
@@ -115,6 +118,10 @@ pub(crate) use records::{
 pub(crate) use records::{
     ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
     library_source_preview, publish_hd_resize,
+};
+pub(crate) use records::{
+    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
+    view_approval_content, view_set,
 };
 pub(crate) use records::{
     color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,

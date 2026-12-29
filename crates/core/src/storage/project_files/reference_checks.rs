@@ -27,7 +27,10 @@ pub(crate) fn read_reference_checks(
     let Some(directory) = library_notes::directory(folder, DIRECTORY, false)? else {
         return Ok(vec![]);
     };
-    match library_notes::read_note::<Record>(&directory.join(format!("{source_id}.json")))? {
+    match library_notes::read_note::<Record>(
+        &directory.join(format!("{source_id}.json")),
+        library_notes::MAX_BYTES,
+    )? {
         Some(record) if record.schema_version == 1 && record.source_id == source_id => {
             Ok(record.checks)
         }

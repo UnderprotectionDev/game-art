@@ -11,7 +11,7 @@ use crate::{
     animations::clip_display_name,
     assets::{ProjectAssetsInput, ResultLineage, ResultMetadata},
     generation::{ArtType, TargetSize},
-    projects::{GenerationRecordEntry, OwnedProject, Projects},
+    projects::{GenerationRecordEntry, OwnedProject, Project, Projects},
     storage::{
         catalog,
         project_files::{self, GalleryRecordFiles, GalleryRecords},
@@ -358,17 +358,25 @@ impl Library {
         projects: &Projects,
         project_id: Uuid,
     ) -> Result<OpenGallery, GalleryError> {
-        projects
-            .lease()
-            .filter(|owned| owned.project.id == project_id)
-            .map(OpenGallery)
-            .ok_or(GalleryError::ProjectRequired)
+        OpenGallery::prepare(projects, project_id)
     }
 }
 
 pub struct OpenGallery(Arc<OwnedProject>);
 
 impl OpenGallery {
+    pub(crate) fn prepare(projects: &Projects, project_id: Uuid) -> Result<Self, GalleryError> {
+        projects
+            .lease()
+            .filter(|owned| owned.project.id == project_id)
+            .map(OpenGallery)
+            .ok_or(GalleryError::ProjectRequired)
+    }
+
+    pub(crate) fn project(&self) -> &Project {
+        &self.0.project
+    }
+
     pub fn catalog_needs_rebuild(self, library: &Library) -> Result<bool, GalleryError> {
         self.ensure_open()?;
         let status = library
@@ -638,7 +646,7 @@ impl OpenGallery {
         })
     }
 
-    fn ensure_open(&self) -> Result<(), GalleryError> {
+    pub(crate) fn ensure_open(&self) -> Result<(), GalleryError> {
         if self.0.cancellation.is_cancelled() {
             return Err(GalleryError::ProjectRequired);
         }

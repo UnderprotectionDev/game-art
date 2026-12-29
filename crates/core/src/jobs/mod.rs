@@ -10,6 +10,7 @@ pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     animations::{self, Motion},
+    characters::{self, Facing, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
     references::{JobReferences, PictureIdentity, REFERENCE_LIMIT, ResolvedReferences},
@@ -56,6 +57,9 @@ pub struct StartJob {
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tileset: Option<TilesetIntent>,
+    /// One direction of an approved character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<ViewIntent>,
     /// An explicit full-image correction of an approved Revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_revision_id: Option<Uuid>,
@@ -115,7 +119,21 @@ impl StartJob {
                 && self.edit_revision_id.is_none()
                 && self.motion.is_none()
                 && self.tileset.is_none()
+                && self.view.is_none()
                 && self.settings.is_some()
+        })
+    }
+
+    fn valid_view_intent(&self) -> bool {
+        self.view.as_ref().is_none_or(|view| {
+            view.admits(self.settings)
+                && self.reference_revision_id.is_some()
+                && self.candidate_count == 1
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.edit_revision_id.is_none()
+                && self.style_profile_id.is_none()
+                && !self.palette_lock
         })
     }
 
@@ -389,6 +407,7 @@ impl GenerationJob {
                     .iter()
                     .flat_map(|references| &references.sent)
                     .map(|item| item.result_id))
+            && self.request.valid_view_intent()
             && ArtDirection::matches_request(
                 &self.request,
                 self.art_direction.as_ref(),
@@ -558,6 +577,7 @@ pub struct AttemptRequest {
     pub prompt: String,
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
+    pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
@@ -698,6 +718,12 @@ impl AttemptRequest {
             let tile_size = settings.target_size.map_or(0, |size| size.width);
             let direction = tileset.intent.direction(settings.art_type, tile_size);
             prompt.push_str(&format!("\n\n{direction}"));
+        } else if let Some(view) = &self.view {
+            let size = self
+                .settings
+                .and_then(|settings| settings.target_size)
+                .map_or(0, |size| size.width);
+            prompt.push_str(&format!("\n\n{}", view.direction(size)));
         } else if let Some(settings) = self.settings {
             prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
         }
@@ -863,6 +889,9 @@ struct ActiveEntry {
     cancellation: CancellationToken,
     queued: usize,
     finish_close: bool,
+    view: Option<(Uuid, Facing)>,
+    request_id: Uuid,
+    retrying: bool,
 }
 
 impl ActiveJobs {
@@ -884,6 +913,10 @@ struct QueuedJob {
     provider: Arc<dyn GenerationProvider>,
     cancellation: CancellationToken,
     retry: Option<RetrySlot>,
+}
+
+fn view_direction(view: &ViewIntent) -> (Uuid, Facing) {
+    (view.character_asset_id, view.facing)
 }
 
 pub struct ProjectJobs<'a> {
@@ -988,6 +1021,7 @@ impl ProjectJobs<'_> {
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
             || !input.valid_references()
+            || !input.valid_view_intent()
         {
             return Err(JobError::InvalidRequest);
         }
@@ -1038,6 +1072,11 @@ impl ProjectJobs<'_> {
         if sent_pictures > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
+        let _approval = self.lock_view_approval(&job.request)?;
+        if let Some(view) = &job.request.view {
+            self.check_view_queue(view, job.request.request_id)?;
+            characters::check_request(project, view, &job.request)?;
+        }
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
@@ -1084,6 +1123,36 @@ impl ProjectJobs<'_> {
             pictures.push(picture.identity);
         }
         Ok(pictures)
+    }
+
+    /// A view request and an approval of the same direction wait for each other.
+    /// Both take this lock before the queue.
+    fn lock_view_approval(
+        &self,
+        request: &StartJob,
+    ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
+        request
+            .view
+            .as_ref()
+            .map(|_| self.project.approval.lock())
+            .transpose()
+            .map_err(|_| JobError::ArtifactUnavailable)
+    }
+
+    /// Called under the approval lock before reading candidate records. A
+    /// matching active job might publish a picture while those reads run.
+    fn check_view_queue(&self, view: &ViewIntent, request_id: Uuid) -> Result<(), JobError> {
+        let project = &self.project.project;
+        if self
+            .jobs
+            .active_view(project, view, |_, entry| entry.request_id != request_id)
+            || self
+                .jobs
+                .waiting_view(project, view, |job| job.request.request_id != request_id)?
+        {
+            return Err(JobError::InvalidRequest);
+        }
+        Ok(())
     }
 
     /// The place of the tileset candidate this request stands in for. A slot
@@ -1162,6 +1231,10 @@ impl ProjectJobs<'_> {
     ) -> Result<UsageLimitStatus, JobError> {
         let project = &self.project;
         self.reconcile()?;
+        let _approval = project
+            .approval
+            .lock()
+            .map_err(|_| JobError::ArtifactUnavailable)?;
         let mut waiting = self.jobs.journal.list(&project.project)?.jobs;
         waiting.retain(|job| {
             job.slots
@@ -1302,6 +1375,56 @@ impl CandidatePreview {
 }
 
 impl Jobs {
+    fn active_view(
+        &self,
+        project: &Project,
+        view: &ViewIntent,
+        matches_job: impl Fn(Uuid, &ActiveEntry) -> bool,
+    ) -> bool {
+        let direction = Some(view_direction(view));
+        self.active
+            .entries
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(&id, entry)| {
+                entry.scope.0 == project.id
+                    && entry.scope.1 == project.folder
+                    && entry.view == direction
+                    && matches_job(id, entry)
+            })
+    }
+
+    fn waiting_view(
+        &self,
+        project: &Project,
+        view: &ViewIntent,
+        matches_job: impl Fn(&GenerationJob) -> bool,
+    ) -> Result<bool, JobError> {
+        let direction = Some(view_direction(view));
+        Ok(self.journal.list(project)?.jobs.iter().any(|job| {
+            matches_job(job)
+                && job.request.view.as_ref().map(view_direction) == direction
+                && job.view().can_cancel
+        }))
+    }
+
+    /// The FIFO's active entries still identify redraws if journal rows are
+    /// unreadable. The approval lock excludes new view enqueues.
+    pub(crate) fn draws_view(
+        &self,
+        project: &OwnedProject,
+        view: &ViewIntent,
+        own_job_id: Uuid,
+    ) -> Result<bool, JobError> {
+        if self.active_view(&project.project, view, |id, entry| {
+            id != own_job_id || entry.retrying
+        }) {
+            return Ok(true);
+        }
+        self.waiting_view(&project.project, view, |job| job.id != own_job_id)
+    }
+
     /// Fails only when the worker cannot start. The journal reports its own
     /// faults on use.
     pub fn new(path: &Path) -> Result<Self, JobError> {
@@ -1743,8 +1866,13 @@ impl Jobs {
             cancellation: project.cancellation.child_token(),
             queued: 0,
             finish_close: false,
+            view: job.request.view.as_ref().map(view_direction),
+            request_id: job.request.request_id,
+            retrying: false,
         });
         let cancellation = entry.cancellation.clone();
+        let was_retrying = entry.retrying;
+        entry.retrying |= retry.is_some();
         entry.queued += 1;
         if self
             .dispatch
@@ -1757,6 +1885,7 @@ impl Jobs {
             })
             .is_err()
         {
+            entry.retrying = was_retrying;
             entry.queued -= 1;
             if entry.queued == 0 {
                 entries.remove(&job_id);
@@ -1905,6 +2034,7 @@ impl Jobs {
                     ordinal: job.slots[index].ordinal,
                     guide: intent.guide(),
                 }),
+                view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,
                 reference,

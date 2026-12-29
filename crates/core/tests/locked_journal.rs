@@ -141,6 +141,7 @@ impl Desk {
                     references: None,
                     edit_revision_id: None,
                     tileset: None,
+                    view: None,
                     motion: None,
                     style_profile_id: None,
                     palette_id: None,

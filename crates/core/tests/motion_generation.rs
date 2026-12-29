@@ -243,6 +243,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         let input = StartJob {
             references: None,
             tileset: None,
+            view: None,
             project_id: project.id,
             request_id: Uuid::new_v4(),
             prompt: prompt.into(),
@@ -256,6 +257,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
                 ..GenerationSettings::default()
             }),
             reference_revision_id: Some(revision.revision_id),
+            references: None,
             motion: Some(motion),
             edit_revision_id: None,
             style_profile_id: None,

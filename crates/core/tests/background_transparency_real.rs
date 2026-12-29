@@ -298,6 +298,7 @@ fn real_background_pairs() {
             references: None,
             edit_revision_id: None,
             tileset: None,
+            view: None,
             motion: None,
             style_profile_id: None, palette_id: None, palette_lock: false,
         }, connection.provider().unwrap()).unwrap();

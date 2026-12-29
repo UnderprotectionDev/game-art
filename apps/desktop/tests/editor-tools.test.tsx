@@ -27,6 +27,13 @@ import type { EditorTool } from "../src/renderer/features/editor/store/editor-st
 import type { EditorApprovalOptions } from "../src/renderer/features/editor/ui/workspace/editor-env";
 import { EditorWorkspace } from "../src/renderer/features/editor/ui/workspace/editor-workspace";
 
+async function editorToolButton(name: string) {
+  const [toolbar] = await screen.findAllByRole("toolbar", {
+    name: "Editor tools",
+  });
+  return within(toolbar ?? document.body).getByRole("button", { name });
+}
+
 /** jsdom has no canvas: a fake PNG names the alpha of its pixels. */
 const png = (...alpha: number[]) => `alpha:${alpha.join(",")}`;
 
@@ -703,6 +710,7 @@ describe("editor tools", () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
+  // Leave time for six tool transitions and the repair with coverage instrumentation.
   it("shows a repaired image in every tool once Eraser could read it", async () => {
     let broken = true;
     const read = () => {
@@ -718,12 +726,11 @@ describe("editor tools", () => {
     });
     const user = userEvent.setup();
     const tools = async (name: string) => {
-      const [toolbar] = await screen.findAllByRole("toolbar", {
-        name: "Editor tools",
+      await user.click(await editorToolButton(name));
+      await waitFor(async () => {
+        const button = await editorToolButton(name);
+        expect(button.getAttribute("aria-pressed")).toBe("true");
       });
-      await user.click(
-        within(toolbar ?? document.body).getByRole("button", { name })
-      );
     };
     await screen.findAllByText("Can’t show this image");
     // No tool offers settings for an image it cannot read.
@@ -754,7 +761,7 @@ describe("editor tools", () => {
     });
     await tools("Inspect");
     await screen.findByText(/Pick a tool below/u);
-  }, 15_000);
+  }, 60_000);
 
   it("sends an image without its target size from Eraser to Grid", async () => {
     open("eraser", {

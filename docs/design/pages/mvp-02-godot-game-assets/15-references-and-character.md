@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Subject workspace](../mvp-01-single-image-p
 
 **Yüzey sınırı:** 15.1 Library’deki referans setleri ve Composer’daki gönderim girdileridir. 15.2 ve 15.3 Subject workspace içinde aynı Character Card’ın bölümleridir (kart, Views ve Animations). 15.4 Composer ve Review’da ayrı bir hedef karakter klibidir. Oynatma ve düzenleme için 12 kullanılır; ayrı karakter editörü çizilmez.
 
-**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır. 15.1’in beş ekranı çizildi ve 29 Aralık 2026’da uygulandı.
+**Paper çizim durumu (21 Aralık 2026):** [15 · References & Character](https://app.paper.design/file/01MABXDF45WP1ZH5EPV9B97E6V/Pa1) hazır; 15.2’nin üç ekranı çizildi. 15.3’ün Views ve Review ekranları 29 Aralık 2026’da Paper’da çizilmiş bulundu. 15.1’in beş ekranı çizildi ve 29 Aralık 2026’da uygulandı.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -39,8 +39,9 @@ Seçilen görselleri stil, konu veya poz rolüyle set olarak sakla. Composer’d
 
 **Artboard’lar**
 
-- [ ] `15.2 · Character · Knight overview with linked assets · 1440`
-- [ ] `15.2 · Character · Portrait, pose and equipment inspection · 1440`
+- [x] `15.2 · Character · Knight overview with linked assets · 1440`
+- [x] `15.2 · Character · Portrait, pose and equipment inspection · 1440`
+- [x] `15.2 · Character · New subject with empty sections · 1440`
 
 ### İçerik ve eylemler
 
@@ -56,10 +57,10 @@ Bağlı Asset’leri olan kart ve boş bölüm. Üretim gereken yerde mevcut Com
 
 **Artboard’lar**
 
-- [ ] `15.3 · Views · Four directions and distinct camera angle · 1440`
-- [ ] `15.3 · Views · Eight directions with rejected northwest · 1440`
+- [x] `15.3 · Views · Four directions and distinct camera angle · 1440`
+- [x] `15.3 · Views · Eight directions with rejected northwest · 1440`
 - [ ] `15.3 · Animations · Walk direction matrix and playback · 1440`
-- [ ] `15.3 · Review · Northwest only and equipment check · 1440`
+- [x] `15.3 · Review · Northwest only and equipment check · 1440`
 
 ### İçerik ve eylemler
 
@@ -67,7 +68,7 @@ Views yön ızgarası ve Animations klip × yön matrisi. Kamera açısı, bakı
 
 ### Durumlar
 
-Approved, In review, Rejected ve Missing. Onaylı diğer yönler korunur. Yerel araçlar ve AI gönderimi ortak uygunluk durumlarını kullanır.
+Approved, In review, Rejected ve Missing. Onaylı diğer yönler korunur. Paper’da hazırlanan, başarısız ve henüz yapılmamış yön, ilk kamera ve ekipman seçimi, Generate’teki yön isteği ve dar pencere çizilmemiştir; 32.01 bunları aynı bileşenlerle kurdu. Review ekranı yürüyüş klibini gösterir; statik görünümde oynatma ve kare şeridinin yerinde yerel denetimler ve bütün yönler durur. Yerel araçlar ve AI gönderimi ortak uygunluk durumlarını kullanır.
 
 **İlgili ticket’lar** [32.01](../../../specs/mvp-02-godot-game-assets/32-direction-views/tickets/01-four-and-eight-direction-character-views.md) · [33.01](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/01-approve-walk-clips-by-direction.md) · [33.02](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/02-deliver-direction-named-clips-in-spriteframes.md)
 

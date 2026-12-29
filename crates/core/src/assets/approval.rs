@@ -310,6 +310,10 @@ impl ApprovalOperation {
         {
             return Err(ApprovalError::ArtifactUnavailable);
         }
+        // A view is prepared and approved in the review of its character.
+        if selected.is_view_answer() {
+            return Err(ApprovalError::ArtifactUnavailable);
+        }
         // A prepared preview settles the target size of a grid result only.
         if project_files::pending_preparation(
             &records,

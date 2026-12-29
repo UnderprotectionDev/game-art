@@ -46,6 +46,14 @@ import {
   startGodotClipInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
+  approveViewInputSchema,
+  characterViewsInputSchema,
+  characterViewsResultSchema,
+  rejectViewInputSchema,
+  viewApprovalResultSchema,
+  viewErrorSchema,
+  viewPreviewInputSchema,
+  viewPreviewResultSchema,
   buildTerrainInputSchema,
   deriveTilesetInputSchema,
   drawTerrainInputSchema,
@@ -62,6 +70,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
@@ -91,7 +100,8 @@ function routerWith(
   clips?: Partial<Parameters<typeof createRouter>[11]>,
   exports?: Partial<Parameters<typeof createRouter>[8]>,
   tilesets?: Partial<Parameters<typeof createRouter>[12]>,
-  references?: Partial<Parameters<typeof createRouter>[13]>
+  characters?: Partial<Parameters<typeof createRouter>[13]>,
+  references?: Partial<Parameters<typeof createRouter>[14]>
 ) {
   return createRouter(
     "0.0.0",
@@ -301,15 +311,64 @@ function routerWith(
       ...tilesets,
     },
     {
-      listSets: vi.fn<Parameters<typeof createRouter>[13]["listSets"]>(),
-      saveSet: vi.fn<Parameters<typeof createRouter>[13]["saveSet"]>(),
-      deleteSet: vi.fn<Parameters<typeof createRouter>[13]["deleteSet"]>(),
-      checks: vi.fn<Parameters<typeof createRouter>[13]["checks"]>(),
-      answerCheck: vi.fn<Parameters<typeof createRouter>[13]["answerCheck"]>(),
+      list: vi.fn<Parameters<typeof createRouter>[13]["list"]>(),
+      link: vi.fn<Parameters<typeof createRouter>[13]["link"]>(),
+      unlink: vi.fn<Parameters<typeof createRouter>[13]["unlink"]>(),
+      views: vi.fn<Parameters<typeof createRouter>[13]["views"]>(),
+      viewPreview: vi.fn<Parameters<typeof createRouter>[13]["viewPreview"]>(),
+      approveView: vi.fn<Parameters<typeof createRouter>[13]["approveView"]>(),
+      rejectView: vi.fn<Parameters<typeof createRouter>[13]["rejectView"]>(),
+      ...characters,
+    },
+    {
+      listSets: vi.fn<Parameters<typeof createRouter>[14]["listSets"]>(),
+      saveSet: vi.fn<Parameters<typeof createRouter>[14]["saveSet"]>(),
+      deleteSet: vi.fn<Parameters<typeof createRouter>[14]["deleteSet"]>(),
+      checks: vi.fn<Parameters<typeof createRouter>[14]["checks"]>(),
+      answerCheck: vi.fn<Parameters<typeof createRouter>[14]["answerCheck"]>(),
       ...references,
     }
   );
 }
+
+describe("Character Card oRPC commands", () => {
+  it("serves cards and maps edit errors", async () => {
+    type Characters = Parameters<typeof createRouter>[13];
+    const list = vi.fn<Characters["list"]>().mockResolvedValue({
+      Ok: { cards: [], damaged: [examples.project.id] },
+    });
+    const link = vi.fn<Characters["link"]>().mockResolvedValue({
+      Err: "CARD_UNREADABLE",
+    });
+    const router = routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { list, link }
+    );
+    const input = { projectId: examples.project.id };
+    await expect(call(router.characters.list, input)).resolves.toStrictEqual({
+      cards: [],
+      damaged: [examples.project.id],
+    });
+    const edit = {
+      ...input,
+      assetId: examples.project.id,
+      link: { assetId: crypto.randomUUID(), kind: "pose" as const },
+    };
+    await expect(call(router.characters.link, edit)).rejects.toMatchObject({
+      code: "CARD_UNREADABLE",
+    });
+    expect(link).toHaveBeenCalledWith(edit);
+  });
+});
 
 const withNotes = (notes: Partial<Parameters<typeof createRouter>[10]>) =>
   routerWith(
@@ -382,12 +441,13 @@ describe("Library note oRPC commands", () => {
 });
 
 const withReferences = (
-  references: Partial<Parameters<typeof createRouter>[13]>
+  references: Partial<Parameters<typeof createRouter>[14]>
 ) =>
   routerWith(
     { Ok: examples.project },
     undefined,
     null,
+    undefined,
     undefined,
     undefined,
     undefined,
@@ -409,10 +469,10 @@ describe("Reference check oRPC commands", () => {
 
   it("passes both commands to the core and returns the answers", async () => {
     const checks = vi
-      .fn<Parameters<typeof createRouter>[13]["checks"]>()
+      .fn<Parameters<typeof createRouter>[14]["checks"]>()
       .mockResolvedValue(result);
     const answerCheck = vi
-      .fn<Parameters<typeof createRouter>[13]["answerCheck"]>()
+      .fn<Parameters<typeof createRouter>[14]["answerCheck"]>()
       .mockResolvedValue(result);
     const { references } = withReferences({ checks, answerCheck });
     await expect(call(references.checks, listInput)).resolves.toStrictEqual(
@@ -428,10 +488,10 @@ describe("Reference check oRPC commands", () => {
   it("keeps check failures distinct", async () => {
     const { references } = withReferences({
       checks: vi
-        .fn<Parameters<typeof createRouter>[13]["checks"]>()
+        .fn<Parameters<typeof createRouter>[14]["checks"]>()
         .mockResolvedValue({ Err: "READ_FAILED" }),
       answerCheck: vi
-        .fn<Parameters<typeof createRouter>[13]["answerCheck"]>()
+        .fn<Parameters<typeof createRouter>[14]["answerCheck"]>()
         .mockResolvedValue({ Err: "WRITE_FAILED" }),
     });
     await expect(call(references.checks, listInput)).rejects.toMatchObject({
@@ -542,6 +602,90 @@ describe("Clip oRPC commands", () => {
       code: "CLIP_UNAVAILABLE",
       defined: true,
     });
+  });
+});
+
+describe("Character view oRPC commands", () => {
+  type Characters = Parameters<typeof createRouter>[13];
+  const withCharacters = (characters: Partial<Characters>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      characters
+    ).characters;
+  const views = characterViewsInputSchema.parse(viewExamples.viewsInputs[0]);
+  const seen = viewPreviewInputSchema.parse(viewExamples.previewInputs[0]);
+  const approval = approveViewInputSchema.parse(viewExamples.approveInputs[0]);
+  const rejection = rejectViewInputSchema.parse(viewExamples.rejectInputs[2]);
+
+  it("passes every command on and returns what the core saved", async () => {
+    const preview = {
+      ...viewExamples.previews[0],
+      png: "data:image/png;base64,iVBORw0KGgo=",
+    };
+    const core = {
+      views: vi
+        .fn<Characters["views"]>()
+        .mockResolvedValue(
+          characterViewsResultSchema.parse({ Ok: viewExamples.views[0] })
+        ),
+      viewPreview: vi
+        .fn<Characters["viewPreview"]>()
+        .mockResolvedValue(viewPreviewResultSchema.parse({ Ok: preview })),
+      approveView: vi
+        .fn<Characters["approveView"]>()
+        .mockResolvedValue(
+          viewApprovalResultSchema.parse({ Ok: viewExamples.approvals[0] })
+        ),
+      rejectView: vi
+        .fn<Characters["rejectView"]>()
+        .mockResolvedValue({ Ok: rejection.rejection }),
+    };
+    const router = withCharacters(core);
+    await expect(
+      Promise.all([
+        call(router.views, views),
+        call(router.viewPreview, seen),
+        call(router.approveView, approval),
+        call(router.rejectView, rejection),
+      ])
+    ).resolves.toStrictEqual([
+      viewExamples.views[0],
+      preview,
+      viewExamples.approvals[0],
+      rejection.rejection,
+    ]);
+    expect(core.views).toHaveBeenCalledWith(views);
+    expect(core.viewPreview).toHaveBeenCalledWith(seen);
+    expect(core.approveView).toHaveBeenCalledWith(approval);
+    expect(core.rejectView).toHaveBeenCalledWith(rejection);
+  });
+
+  it.each(viewErrorSchema.options)("exposes %s", async (code) => {
+    const fail = async () => await Promise.resolve({ Err: code });
+    const router = withCharacters({
+      views: fail,
+      viewPreview: fail,
+      approveView: fail,
+      rejectView: fail,
+    });
+    const error = { code, defined: true };
+    await expect(call(router.views, views)).rejects.toMatchObject(error);
+    await expect(call(router.viewPreview, seen)).rejects.toMatchObject(error);
+    await expect(call(router.approveView, approval)).rejects.toMatchObject(
+      error
+    );
+    await expect(call(router.rejectView, rejection)).rejects.toMatchObject(
+      error
+    );
   });
 });
 
@@ -1346,7 +1490,9 @@ describe("Background oRPC commands", () => {
       call(router.editing.applyBackground, input)
     ).resolves.toStrictEqual(backgroundExamples.result);
     await expect(
-      call(router.editing.listBackgroundResults, { projectId: input.projectId })
+      call(router.editing.listBackgroundResults, {
+        projectId: input.projectId,
+      })
     ).resolves.toStrictEqual([backgroundExamples.result]);
     await expect(
       call(router.editing.backgroundPreview, {

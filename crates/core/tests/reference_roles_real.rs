@@ -110,6 +110,7 @@ fn capture_reference_roles() {
                         transparent_background: false,
                     }),
                     reference_revision_id: None,
+                    view: None,
                     references: Some(JobReferences {
                         sent: pictures
                             .iter()

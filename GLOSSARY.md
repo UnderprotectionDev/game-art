@@ -136,6 +136,18 @@ _Avoid_: Recipe, Generation Job
 Aynı karaktere ait bağımsız asset'leri, görünümleri, pozları, hareketleri ve ekipmanı bir araya getiren konu kaydı.
 _Avoid_: Asset (tek bir görsel anlamında)
 
+**Direction View** (Yön görünümü):
+Karakterin tek bir yöne bakan, kendi onayı olan statik görseli; animasyon içermez.
+_Avoid_: Camera Angle, Pose
+
+**Facing** (Bakış yönü):
+Karakterin ekranda baktığı yön. Güney oyuncuya bakar; sekiz yön vardır.
+_Avoid_: Camera Angle
+
+**Camera Angle** (Kamera açısı):
+Oyun kamerasının karaktere baktığı yükseklik. Karakterin bütün yönlerinde aynı kalır.
+_Avoid_: Facing, Direction
+
 **Animation Clip** (Animasyon klibi):
 Bir hareketi veya UI animasyonunu temsil eden sıralı kareler ve oynatma süreleri bütünü.
 _Avoid_: Sprite Sheet, Video

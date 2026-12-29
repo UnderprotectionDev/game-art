@@ -8,6 +8,9 @@ import { useCreateStore } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import type { ViewLaunch } from "../../characters/ui/views/view-launch";
+import { ViewRequest } from "../../characters/ui/views/view-request";
+import { isViewJob } from "../../characters/ui/views/view-review-model";
 import { sessionMessages } from "../../generation/ui/components/generation-capabilities";
 import { GenerationStage } from "../../generation/ui/components/generation-stage";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
@@ -17,6 +20,7 @@ import {
   reviewDecisions,
 } from "../../tilesets/ui/tileset-entries";
 import { useGenerationGate } from "./generation-gate";
+import type { GenerationGate } from "./generation-gate";
 import type { JobOpenRequest } from "./job-view-model";
 import { JournalNotice } from "./journal-notice";
 import { UsageLimitNotice } from "./usage-limit-notice";
@@ -36,6 +40,50 @@ const emptyGenerationRecords: Project["generationRecords"] = [];
 
 function ignoreOpenJob(_jobId: string): void {
   // Review is unavailable without a handler.
+}
+
+function listingStateOf({
+  listing,
+  unavailable,
+}: GenerationGate["journal"]): ListingState {
+  if (listing.isError && !unavailable) {
+    return "failed";
+  }
+  if (listing.data !== undefined) {
+    return "ready";
+  }
+  return unavailable ? "off" : "loading";
+}
+
+/** Each launch opens its own form, also when it asks for the same directions. */
+function useLaunchId(launch: ViewLaunch | undefined) {
+  const [opened, setOpened] = useState({ launch, id: 0 });
+  if (opened.launch !== launch) {
+    setOpened({ launch, id: opened.id + 1 });
+  }
+  return opened.id;
+}
+
+/** A new picture, or one that was put away or brought back, changes the views. */
+function useViewsRefresh(
+  characters: JobsContext["characters"],
+  published: string | undefined,
+  setAside: ReadonlySet<string>,
+  records: Project["generationRecords"]
+) {
+  const queries = useQueryClient();
+  useEffect(() => {
+    if (
+      characters &&
+      (published !== undefined || setAside.size > 0 || records.length > 0)
+    ) {
+      // Their set also follows the character's own Revision and palette.
+      void queries.invalidateQueries({ queryKey: characters.views.key() });
+      void queries.invalidateQueries({
+        queryKey: characters.viewPreview.key(),
+      });
+    }
+  }, [characters, published, queries, records, setAside]);
 }
 
 export function JobQueue({
@@ -69,8 +117,14 @@ export function JobQueue({
   compareClips,
   tilesets,
   referenceReview,
+  characters,
+  viewLaunch,
+  closeViewLaunch,
+  openViews,
 }: Pick<
   JobsContext,
+  | "characters"
+  | "openViews"
   | "referenceReview"
   | "tilesets"
   | "clips"
@@ -82,6 +136,9 @@ export function JobQueue({
   catalog?: Pick<CoreQueryUtils["library"], "list"> &
     Partial<Pick<CoreQueryUtils["library"], "record" | "preview">>;
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
+  /** Makes Generate ask for directions of this character. */
+  viewLaunch?: ViewLaunch;
+  closeViewLaunch?: () => void;
   projectName?: string;
   projectId: string;
   diagnosis: CodexDiagnosis | undefined;
@@ -109,26 +166,20 @@ export function JobQueue({
   renderCandidateApproval?: RenderCandidateApproval;
 }) {
   const [reuse, setReuse] = useState<{ job: GenerationJob }>();
-  const { journal, availability, canGenerate, generationAllowed } =
-    useGenerationGate({
-      jobs,
-      projectId,
-      diagnosis,
-      codexEnabled,
-      codexChecking,
-    });
+  const launchId = useLaunchId(viewLaunch);
+  const gate = useGenerationGate({
+    jobs,
+    projectId,
+    diagnosis,
+    codexEnabled,
+    codexChecking,
+  });
+  const { journal, availability, canGenerate, generationAllowed } = gate;
   const { listing, usage, usageError } = journal;
-  let listingState: ListingState = "loading";
-  if (listing.isError && !journal.unavailable) {
-    listingState = "failed";
-  } else if (listing.data !== undefined) {
-    listingState = "ready";
-  } else if (journal.unavailable) {
-    listingState = "off";
-  }
+  const listingState = listingStateOf(journal);
   const jobList = listing.data ?? [];
-  // Tilesets have their own tab, so Generate never shows them.
-  const images = jobList.filter((job) => !isTilesetJob(job));
+  // Tilesets and direction views have their own forms.
+  const images = jobList.filter((job) => !isTilesetJob(job) && !isViewJob(job));
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});
   const revisions = new Map(
@@ -159,6 +210,8 @@ export function JobQueue({
       });
     }
   }, [catalog, projectId, published, queries]);
+  useViewsRefresh(characters, published, setAside, generationRecords);
+  const requestsViews = viewLaunch !== undefined && characters !== undefined;
   return (
     <div className="composer-workspace" data-view={view}>
       <JournalNotice
@@ -174,7 +227,28 @@ export function JobQueue({
           canGenerate={canGenerate}
         />
       )}
-      <div className="composer-surface" hidden={view === "jobs"}>
+      {requestsViews && (
+        <div className="composer-surface" hidden={view === "jobs"}>
+          <ViewRequest
+            key={launchId}
+            launch={viewLaunch}
+            characters={characters}
+            jobs={jobs}
+            styles={styles}
+            projectId={projectId}
+            gate={gate}
+            listing={jobList}
+            openJob={reviewJob}
+            openConnection={openConnection}
+            openViews={openViews}
+            close={closeViewLaunch}
+          />
+        </div>
+      )}
+      <div
+        className="composer-surface"
+        hidden={view === "jobs" || requestsViews}
+      >
         <GenerateForm
           shown={view !== "jobs"}
           editLaunch={editLaunch}
@@ -236,6 +310,8 @@ export function JobQueue({
             jobs,
             referenceReview,
             tilesets,
+            characters,
+            openViews,
             editing,
             projectId,
             canGenerate: generationAllowed,

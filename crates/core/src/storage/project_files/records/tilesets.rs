@@ -4,16 +4,17 @@
 use super::{
     super::library_notes::set_aside_results,
     AiGeneration, ApprovalContent, GenerationRecord, LocalGeneration, MAX_PNG_BYTES, PublishError,
-    RecordKind, RecordLookup, RecordMedia, ResultSource, approved_revision, effective_palette_lock,
-    grid_source_for_record, load_approval_candidate, local_input, named_entry, png_hash,
-    project_file, publish_derived_from, read_bounded, record_error, result_lineage,
-    result_metadata,
+    RecordKind, RecordLookup, RecordMedia, ResultSource,
+    approved_assets::ApprovedAssets,
+    approved_revision, effective_palette_lock, grid_source_for_record, load_approval_candidate,
+    local_input, png_hash, project_file, publish_derived_from, read_bounded, record_error,
+    result_lineage, result_metadata,
     terrain::{self, StoredTerrain},
     validate_record_with_media,
 };
 use crate::{
     ActionId,
-    assets::{ResultMetadata, consumed_candidates, mark_active_revisions, untrusted_assets},
+    assets::{ResultMetadata, consumed_candidates},
     generation::GenerationSettings,
     projects::{OwnedProject, ProjectError},
     styles::Palette,
@@ -48,11 +49,7 @@ impl AiGeneration {
         let intent = self.requested_settings.get(INTENT)?;
         let intent = TilesetIntent::deserialize(intent).ok()?;
         let ordinal = u32::deserialize(self.requested_settings.get(ORDINAL)?).ok()?;
-        let settings = ["artType", "targetSize", "grid", "transparentBackground"]
-            .into_iter()
-            .map(|key| Some((key.to_owned(), self.requested_settings.get(key)?.clone())))
-            .collect::<Option<serde_json::Map<_, _>>>()?;
-        let settings = GenerationSettings::deserialize(serde_json::Value::Object(settings)).ok()?;
+        let settings = self.requested_generation_settings()?;
         (intent.admits(&self.prompt, Some(settings)) && (1..=LARGEST_ORDINAL).contains(&ordinal))
             .then_some(TilesetOrigin {
                 id: self.job_id,
@@ -63,6 +60,14 @@ impl AiGeneration {
                 tile_size: settings.target_size?.width,
                 palette: self.requested_tileset_palette(),
             })
+    }
+
+    pub(super) fn requested_generation_settings(&self) -> Option<GenerationSettings> {
+        let settings = ["artType", "targetSize", "grid", "transparentBackground"]
+            .into_iter()
+            .map(|key| Some((key.to_owned(), self.requested_settings.get(key)?.clone())))
+            .collect::<Option<serde_json::Map<_, _>>>()?;
+        GenerationSettings::deserialize(serde_json::Value::Object(settings)).ok()
     }
 
     fn requested_tileset_palette(&self) -> Option<crate::styles::Palette> {
@@ -434,30 +439,8 @@ pub(crate) fn tileset_facts(
     cancellation: &CancellationToken,
 ) -> Result<Vec<TilesetFact>, ProjectError> {
     let records = RecordLookup::disk(folder);
-    let index = records.index(Some(cancellation))?;
-    let all: Vec<_> = index.by_id.values().flatten().cloned().collect();
-    let mut entries: Vec<_> = all
-        .iter()
-        .filter(|record| approved_revision(record).is_some())
-        .map(|record| named_entry(folder, record))
-        .collect();
-    let untrusted = untrusted_assets(&entries);
-    entries.retain(|entry| {
-        entry
-            .approved_revision
-            .as_ref()
-            .is_some_and(|revision| !untrusted.contains(&revision.asset_id))
-    });
-    mark_active_revisions(&mut entries)?;
-    let revisions: HashMap<_, _> = entries
-        .iter()
-        .filter_map(|entry| Some((entry.approved_revision.as_ref()?.revision_id, entry)))
-        .collect();
-    let is_active = |id: &Uuid| {
-        revisions
-            .get(id)
-            .is_some_and(|entry| entry.active_revision == Some(true))
-    };
+    let all = records.all(cancellation)?;
+    let assets = ApprovedAssets::read(folder, &all)?;
     let consumed: HashSet<_> = {
         let lineage: HashMap<_, _> = all
             .iter()
@@ -465,8 +448,8 @@ pub(crate) fn tileset_facts(
             .collect();
         consumed_candidates(
             &lineage.iter().map(|(id, lineage)| (*id, lineage)).collect(),
-            entries
-                .iter()
+            assets
+                .entries()
                 .filter_map(|entry| Some((entry.result_id, entry.approved_candidate_result_id?))),
         )
     };
@@ -500,25 +483,19 @@ pub(crate) fn tileset_facts(
                 TerrainOrigin::new(sources, now)
             });
         let state = if let Some(revision) = approved_revision(record) {
-            let Some(entry) = revisions.get(&revision.revision_id) else {
+            let Some(entry) = assets.get(revision.revision_id) else {
                 continue;
             };
-            let mut number = 1;
-            let mut parent = entry.correction_parent.as_ref();
-            while let Some(entry) = parent.and_then(|parent| revisions.get(&parent.revision_id)) {
-                number += 1;
-                parent = entry.correction_parent.as_ref();
-            }
             let (Some(name), Some(candidate_result_id)) =
                 (entry.asset_name.clone(), entry.approved_candidate_result_id)
             else {
                 continue;
             };
             FactState::Revision {
-                active: is_active(&revision.revision_id),
+                active: assets.is_active(revision.revision_id),
                 revision: TilesetRevision {
                     revision,
-                    number,
+                    number: assets.number(entry),
                     name,
                     candidate_result_id,
                     candidate_prepared_from: prepared.get(&candidate_result_id).copied(),
@@ -542,7 +519,7 @@ pub(crate) fn tileset_facts(
                 || consumed.contains(&record.result_id)
                 || correction_parent
                     .as_ref()
-                    .is_some_and(|parent| !is_active(&parent.revision_id))
+                    .is_some_and(|parent| !assets.is_active(parent.revision_id))
             {
                 FactState::Settled
             } else {

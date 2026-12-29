@@ -577,6 +577,27 @@ const handler = new RPCHandler(
       terrainSource: async (input) => await core.terrainSource(input),
     },
     {
+      list: async (input) => await core.listCharacters(input),
+      link: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.linkCharacterAsset(input),
+      unlink: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.unlinkCharacterAsset(input),
+      views: async (input) => await core.characterViews(input),
+      viewPreview: async (input) => await core.viewPreview(input),
+      approveView: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.approveView(input),
+      rejectView: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.rejectView(input),
+    },
+    {
       listSets: async (input) => await core.listReferenceSets(input),
       saveSet: async (input) =>
         shuttingDown

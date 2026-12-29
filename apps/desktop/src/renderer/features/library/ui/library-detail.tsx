@@ -47,7 +47,11 @@ import { AssetTagEditor } from "./asset-tags";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
-import { RenameButton, SetAsideButton } from "./item-actions";
+import {
+  CharacterCardButton,
+  RenameButton,
+  SetAsideButton,
+} from "./item-actions";
 import { comparisonZoom, useLibraryCamera } from "./library-camera";
 import type { LibraryCamera } from "./library-camera";
 import { openWorkLabel, usedInText } from "./library-candidates";
@@ -76,6 +80,8 @@ export interface LibraryDetailActions {
   onExportReceipts: (revisionId: string) => void;
   onExport?: (entry: RevisionItem["entry"]) => void;
   onRename?: (target: RenameTarget) => void;
+  /** Opens the character this Asset is. */
+  onCharacterCard?: (entry: RevisionItem["entry"]) => void;
   onPalette?: (seed: PaletteSeed) => void;
   /** Results taken out of review. */
   setAside?: ReadonlySet<string>;
@@ -1758,6 +1764,10 @@ function DetailHeaderActions({
   }
   return (
     <>
+      <CharacterCardButton
+        entry={item.entry}
+        onOpen={actions?.onCharacterCard}
+      />
       {item.entry.activeRevision === true && (
         <Button
           variant="secondary"

@@ -18,7 +18,7 @@ mod motion_names;
 pub(crate) use motion_names::clip_display_name;
 
 const POSE_SIZE: u32 = 64;
-const FOREGROUND_ALPHA: u8 = 128;
+pub(crate) const FOREGROUND_ALPHA: u8 = 128;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -444,14 +444,15 @@ fn encode_pose(image: DynamicImage, ground_row: u32) -> Result<ClipPose, JobErro
         ground_row,
     })
 }
-fn decode(bytes: &[u8]) -> Result<RgbaImage, JobError> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<RgbaImage, JobError> {
     let decoder = bounded_png_decoder(bytes).map_err(|_| JobError::ArtifactUnavailable)?;
     DynamicImage::from_decoder(decoder)
         .map(|image| image.into_rgba8())
         .map_err(|_| JobError::ArtifactUnavailable)
 }
 
-fn bounds(image: &RgbaImage) -> Result<Option<(u32, u32)>, JobError> {
+/// The first and last visible row. Visible pixels must keep off the edges.
+pub(crate) fn bounds(image: &RgbaImage) -> Result<Option<(u32, u32)>, JobError> {
     let mut rows = None;
     for (x, y, pixel) in image.enumerate_pixels() {
         if pixel[3] < FOREGROUND_ALPHA {
@@ -499,8 +500,9 @@ fn check_pose(image: &RgbaImage, rendering: ClipRendering) -> Option<Placement> 
     })
 }
 
-fn has_separate_silhouettes(image: &RgbaImage) -> bool {
-    let side = POSE_SIZE as usize;
+/// Needs a picture that passed [`bounds`].
+pub(crate) fn has_separate_silhouettes(image: &RgbaImage) -> bool {
+    let side = image.width() as usize;
     let mut visible: Vec<_> = image
         .pixels()
         .map(|pixel| pixel[3] >= FOREGROUND_ALPHA)
@@ -542,18 +544,24 @@ fn has_separate_silhouettes(image: &RgbaImage) -> bool {
 fn align_pose(pixels: RgbaImage, from: Placement, to: Placement) -> Option<RgbaImage> {
     let dx = i64::from(to.root_column) - i64::from(from.root_column);
     let dy = i64::from(to.ground_row) - i64::from(from.ground_row);
+    shift(pixels, dx, dy, 1)
+}
+
+/// `None` when a visible pixel would leave the canvas or its empty margin.
+pub(crate) fn shift(pixels: RgbaImage, dx: i64, dy: i64, margin: u32) -> Option<RgbaImage> {
     if dx == 0 && dy == 0 {
         return Some(pixels);
     }
-    let interior = 1..i64::from(POSE_SIZE - 1);
+    let (width, height) = pixels.dimensions();
+    let interior = |edge: u32| i64::from(margin)..i64::from(edge - margin);
+    let (columns, rows) = (interior(width), interior(height));
     if pixels.enumerate_pixels().any(|(x, y, pixel)| {
         pixel[3] >= FOREGROUND_ALPHA
-            && (!interior.contains(&(i64::from(x) + dx))
-                || !interior.contains(&(i64::from(y) + dy)))
+            && (!columns.contains(&(i64::from(x) + dx)) || !rows.contains(&(i64::from(y) + dy)))
     }) {
         return None;
     }
-    let mut aligned = RgbaImage::new(POSE_SIZE, POSE_SIZE);
+    let mut aligned = RgbaImage::new(width, height);
     imageops::replace(&mut aligned, &pixels, dx, dy);
     Some(aligned)
 }

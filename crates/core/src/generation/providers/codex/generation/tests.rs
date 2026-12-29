@@ -266,6 +266,7 @@ fn check_turn_timeout(emit_image: bool) {
                 references: None,
                 edit_revision_id: None,
                 tileset: None,
+                view: None,
                 motion: None,
                 style_profile_id: None,
                 palette_id: None,

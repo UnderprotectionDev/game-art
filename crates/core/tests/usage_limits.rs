@@ -56,6 +56,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         references: None,
         edit_revision_id: None,
         tileset: None,
+        view: None,
         motion: None,
         style_profile_id: None,
         palette_id: None,
@@ -359,6 +360,7 @@ mod protocol {
             let connection = Connection::default();
             connection.diagnose(Some(&executable(home.path()))).unwrap();
             let request = AttemptRequest {
+                view: None,
                 tileset: guided.then(|| gameartcraft_core::jobs::TilesetAttempt {
                     intent: TilesetIntent {
                         name: "Cave".into(),

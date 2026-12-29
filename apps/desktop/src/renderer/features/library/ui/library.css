@@ -946,3 +946,31 @@
   overflow-wrap: normal;
   word-break: normal;
 }
+
+.library-views-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.library-views-entry > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.library-views-entry p {
+  flex: 1 1 140px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-workbench-muted-text);
+}
+/* On the Asset's page it is a card of its own, like its animations. */
+.library-detail-aside > .library-views-entry {
+  gap: 10px;
+  padding: 12px 14px 14px;
+  background: var(--color-workbench-background);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
+}

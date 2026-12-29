@@ -162,6 +162,7 @@ impl Studio {
                 transparent_background: false,
             }),
             reference_revision_id: None,
+            view: None,
             references: Some(JobReferences {
                 sent: sent.to_vec(),
                 kept: kept.to_vec(),

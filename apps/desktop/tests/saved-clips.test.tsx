@@ -71,6 +71,8 @@ function renderClips(
   const review = vi.fn<Parameters<typeof AssetClips>[0]["review"]>();
   const { clips } = createTanstackQueryUtils<{ clips: Clips }>({
     clips: {
+      previewPalette: vi.fn<Clips["previewPalette"]>(),
+      applyPalette: vi.fn<Clips["applyPalette"]>(),
       list,
       open: vi.fn<Clips["open"]>(),
       edit: vi.fn<Clips["edit"]>(),

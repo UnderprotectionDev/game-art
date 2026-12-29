@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "Each test file uses its own part")]
 
 use gameartcraft_core::{
+    ActionId,
     animations::{
         ClipOptions, ClipPlays, ClipPreset, ClipReviewAction, Motion, ReplacementChoice,
         ReplacementResult, ReplacementTarget,
@@ -10,6 +11,10 @@ use gameartcraft_core::{
             ApproveAs, ApproveClipInput, ClipAction, ClipDocument, ClipError, ClipList, ClipTarget,
             OpenedClip, SpriteSheet, SpriteSheetInput,
         },
+    },
+    characters::{
+        ApproveDirectionClipInput, ApproveViewInput, CharacterView, Facing, ProjectCharacters,
+        ViewAnswers, ViewIntent, prepare_characters,
     },
     generation::{GenerationSettings, Grid, TargetSize},
     jobs::{AttemptRequest, GenerationProvider, Jobs, ProviderEvent, StartJob, TerminalOutcome},
@@ -26,6 +31,9 @@ use std::{
 use uuid::Uuid;
 
 pub const KNIGHT: &[u8] = include_bytes!("../fixtures/approved-knight/assets/knight/revision.png");
+
+pub const KNIGHT_ASSET: Uuid = Uuid::from_u128(0x81ca6336_3809_4716_a15d_1eaa75f5fe6b);
+const KNIGHT_REVISION: Uuid = Uuid::from_u128(0xad5076db_896d_45ba_aa7d_8cf6c54c1f83);
 
 /// Where a pose's block body stands in its 64 px cell. The body is 12 px wide
 /// and 24 px high; `x` is its left column and `feet` its lowest row.
@@ -154,13 +162,29 @@ impl Studio {
     }
 
     pub fn generate(&self, motion: Motion, image: &[u8]) -> ReplacementResult {
-        let folder = self.root.path().join("provider");
-        fs::write(folder.join("image.png"), image).unwrap();
-        let reference = self.projects.current().unwrap().generation_records[0]
-            .approved_revision
-            .clone()
-            .unwrap();
-        let input = StartJob {
+        let reference_revision_id = match &motion {
+            Motion::Clip(ClipOptions {
+                view: Some(view), ..
+            }) => self.approved_view(view.facing),
+            Motion::Replacement(target) => {
+                let jobs = self.jobs.list(&self.projects).unwrap();
+                let clip = jobs.iter().find(|job| job.id == target.clip_job_id);
+                clip.unwrap().request.reference_revision_id
+            }
+            _ => Some(KNIGHT_REVISION),
+        };
+        self.run(
+            StartJob {
+                reference_revision_id,
+                motion: Some(motion),
+                ..self.request(64)
+            },
+            image,
+        )
+    }
+
+    fn request(&self, size: u32) -> StartJob {
+        StartJob {
             tileset: None,
             view: None,
             project_id: self.project_id,
@@ -169,20 +193,25 @@ impl Studio {
             candidate_count: 1,
             settings: Some(GenerationSettings {
                 target_size: Some(TargetSize {
-                    width: 64,
-                    height: 64,
+                    width: size,
+                    height: size,
                 }),
                 grid: Grid::None,
                 ..GenerationSettings::default()
             }),
-            reference_revision_id: Some(reference.revision_id),
+            reference_revision_id: Some(KNIGHT_REVISION),
             references: None,
-            motion: Some(motion),
+            motion: None,
             edit_revision_id: None,
             style_profile_id: None,
             palette_id: None,
             palette_lock: false,
-        };
+        }
+    }
+
+    fn run(&self, input: StartJob, image: &[u8]) -> ReplacementResult {
+        let folder = self.root.path().join("provider");
+        fs::write(folder.join("image.png"), image).unwrap();
         let job_id = self
             .jobs
             .start(&self.projects, input, Arc::new(Provider(folder)))
@@ -199,6 +228,61 @@ impl Studio {
             assert!(Instant::now() < deadline, "{slot:?}");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn characters(&self) -> ProjectCharacters {
+        prepare_characters(&self.projects, self.project_id).unwrap()
+    }
+
+    fn approved_view(&self, wanted: Facing) -> Option<Uuid> {
+        let views = self.characters().views(KNIGHT_ASSET).unwrap().views;
+        views.into_iter().find_map(|view| match view {
+            CharacterView::Approved {
+                facing, revision, ..
+            } if facing == wanted => Some(revision.revision_id),
+            _ => None,
+        })
+    }
+
+    /// The knight's approved still view, which its clips are drawn from.
+    pub fn approve_view(&self, view: &ViewIntent) {
+        let knight = image::load_from_memory(KNIGHT).unwrap().into_rgba8();
+        let request = StartJob {
+            view: Some(view.clone()),
+            ..self.request(32)
+        };
+        let result_id = self.run(request, &png(&knight)).result_id;
+        let expected_sha256 = self
+            .characters()
+            .preview(result_id)
+            .unwrap()
+            .metadata
+            .sha256;
+        let input = ApproveViewInput {
+            project_id: self.project_id,
+            result_id,
+            expected_sha256,
+            answers: yes(view),
+        };
+        self.characters()
+            .approve(input, ActionId::new(), Some(&self.jobs))
+            .unwrap();
+    }
+
+    /// Approves a generated clip with the answers for its direction.
+    pub fn approve_direction(&self, document: &ClipDocument, view: &ViewIntent) -> ClipDocument {
+        let ClipTarget::Candidate { job_id, result_id } = document.target else {
+            panic!("only a generated clip has a direction to check")
+        };
+        let input = ApproveDirectionClipInput {
+            project_id: self.project_id,
+            job_id,
+            result_id,
+            version: document.version,
+            answers: yes(view),
+            operation_id: Uuid::new_v4(),
+        };
+        self.characters().approve_clip(input, &self.jobs).unwrap()
     }
 
     pub fn clip(&self, preset: ClipPreset, frames: u8, poses: [Body; 4]) -> ClipTarget {
@@ -326,6 +410,14 @@ impl Studio {
         .unwrap();
         let folder = self.folder();
         self.jobs.open_project(&mut self.projects, &folder).unwrap();
+    }
+}
+
+fn yes(view: &ViewIntent) -> ViewAnswers {
+    ViewAnswers {
+        facing: true,
+        camera: true,
+        equipment: vec![true; view.plan.equipment.len().max(1)],
     }
 }
 

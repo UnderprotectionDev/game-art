@@ -178,11 +178,14 @@ impl Catalog {
         self.approved_edits.contains(&edit_id)
     }
 
-    /// What an earlier approval request saved.
+    /// What an earlier approval request saved. A palette operation saves
+    /// several clips under one ID, so it is not an approval request.
     pub(crate) fn saved_by(&self, operation_id: Uuid) -> Option<(&SavedClip, &ClipRevision)> {
         self.clips.iter().find_map(|clip| {
             clip.revisions()
-                .find(|revision| revision.operation_id == operation_id)
+                .find(|revision| {
+                    revision.operation_id == operation_id && revision.palette_recipe.is_none()
+                })
                 .map(|revision| (clip, revision))
         })
     }

@@ -38,11 +38,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use support::{Body, JUMP, KNIGHT, STILL, body, sheet};
+use support::{Body, JUMP, KNIGHT, KNIGHT_ASSET, STILL, body, sheet};
 use tileset_support::{KNIGHT_REVISION, decode, encode, result_id};
 use uuid::Uuid;
 
-const KNIGHT_ASSET: Uuid = Uuid::from_u128(0x81ca6336_3809_4716_a15d_1eaa75f5fe6b);
 const RING: [Facing; 8] = [
     Facing::N,
     Facing::Ne,

@@ -2,6 +2,11 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { viewIntentSchema } from "../characters/view-intent";
+import {
+  colorVariantMaskSchema,
+  colorVariantRgbSchema,
+  materialVariationSchema,
+} from "../editing/color-variant";
 
 /** A generated clip before its first approval, or an approved clip Asset. */
 const clipTargetSchema = z.discriminatedUnion("kind", [
@@ -402,7 +407,74 @@ export const nativeSpriteSheetResultSchema = z.union([
   clipErrorResult,
 ]);
 
+const clipPaletteTargetSchema = z.strictObject({
+  assetId: z.uuid(),
+  revisionId: z.uuid(),
+});
+const materialPaletteSchema = z.strictObject({
+  sourceColors: z.array(colorVariantRgbSchema).min(1).max(256),
+  materialColors: z.array(colorVariantRgbSchema).min(1).max(256),
+  material: materialVariationSchema,
+  mask: colorVariantMaskSchema,
+});
+export const clipPaletteRecipeSchema = z.strictObject({
+  sourceRevisionId: z.uuid(),
+  algorithmVersion: z.literal(1),
+  palette: materialPaletteSchema,
+  clips: z.array(clipPaletteTargetSchema).min(1).max(8),
+});
+export const clipPaletteInputSchema = z.strictObject({
+  projectId: z.uuid(),
+  clips: clipPaletteRecipeSchema.shape.clips,
+  palette: materialPaletteSchema,
+});
+export const applyClipPaletteInputSchema = z.strictObject({
+  operationId: z.uuid(),
+  input: clipPaletteInputSchema,
+});
+const palettePicture = z.strictObject({
+  pose: z.number().int().min(0).max(3),
+  changedPixels: z.number().int().nonnegative(),
+});
+const paletteDirection = z.strictObject({
+  assetId: z.uuid(),
+  revision,
+  direction: clipDirectionSchema,
+  changedPixels: z.number().int().nonnegative(),
+  pictures: z.array(palettePicture),
+});
+export const nativeClipPalettePreviewResultSchema = z.union([
+  z.strictObject({ Ok: z.array(paletteDirection) }),
+  clipErrorResult,
+]);
+const clipPalettePreviewSchema = z.array(
+  paletteDirection.extend({
+    pictures: z.array(
+      palettePicture.extend({
+        png: z.string().startsWith("data:image/png;base64,"),
+      })
+    ),
+  })
+);
+const clipPaletteApplied = z.array(clipPaletteTargetSchema);
+export const applyClipPaletteResultSchema = z.union([
+  z.strictObject({ Ok: clipPaletteApplied }),
+  clipErrorResult,
+]);
+export type ClipPaletteInput = z.infer<typeof clipPaletteInputSchema>;
+export type ApplyClipPaletteInput = z.infer<typeof applyClipPaletteInputSchema>;
+export type ClipPalettePreview = z.infer<typeof clipPalettePreviewSchema>;
+export type ClipPaletteTarget = z.infer<typeof clipPaletteTargetSchema>;
+
 export const clipsContract = {
+  previewPalette: oc
+    .errors(clipErrors)
+    .input(clipPaletteInputSchema)
+    .output(clipPalettePreviewSchema),
+  applyPalette: oc
+    .errors(clipErrors)
+    .input(applyClipPaletteInputSchema)
+    .output(clipPaletteApplied),
   list: oc
     .errors(clipErrors)
     .input(listClipsInputSchema)

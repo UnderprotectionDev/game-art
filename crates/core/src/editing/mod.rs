@@ -291,7 +291,7 @@ fn check_palette_budget(
     Ok(())
 }
 
-fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {
+pub(crate) fn encode_verified_png(image: &DynamicImage) -> Result<Vec<u8>, PaletteLockError> {
     let mut output = Cursor::new(Vec::new());
     image
         .write_to(&mut output, image::ImageFormat::Png)

@@ -35,6 +35,8 @@ function mount(
   const onBack = vi.fn<() => void>();
   const server: { clips: Clips } = {
     clips: {
+      previewPalette: vi.fn<Clips["previewPalette"]>(),
+      applyPalette: vi.fn<Clips["applyPalette"]>(),
       open: async (input) => await Promise.resolve(answers.open(input)),
       list: async () => await Promise.resolve({ clips: [], damaged: 0 }),
       edit: async (input) => await Promise.resolve(answers.edit(input)),

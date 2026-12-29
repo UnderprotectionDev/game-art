@@ -6,16 +6,36 @@ import { resultMetadataSchema } from "../assets/candidate";
 import { importedSourceInputSchema } from "../assets/import-png";
 
 const byte = z.number().int().min(0).max(255);
-const rgb = z.tuple([byte, byte, byte]);
+export const colorVariantRgbSchema = z.tuple([byte, byte, byte]);
 const coordinate = z.number().int().min(0).max(16_384);
 const positive = coordinate.min(1);
 const localSeed = z
   .string()
   .regex(/^(?:0|[1-9][0-9]{0,19})$/u)
   .refine((value) => value.length < 20 || value <= "18446744073709551615");
+export const colorVariantMaskSchema = z
+  .strictObject({
+    x: coordinate,
+    y: coordinate,
+    width: positive,
+    height: positive,
+  })
+  .nullable();
+export const materialVariationSchema = z.strictObject({
+  materialId: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]{1,128}$/u)
+    .refine((value) => value.trim() === value),
+  seed: localSeed,
+});
 export const colorVariantInputSchema = importedSourceInputSchema.extend({
   mappings: z
-    .array(z.strictObject({ source: rgb, target: rgb }))
+    .array(
+      z.strictObject({
+        source: colorVariantRgbSchema,
+        target: colorVariantRgbSchema,
+      })
+    )
     .min(1)
     .max(256)
     .refine(
@@ -23,23 +43,8 @@ export const colorVariantInputSchema = importedSourceInputSchema.extend({
         new Set(entries.map(({ source }) => source.join(","))).size ===
         entries.length
     ),
-  mask: z
-    .strictObject({
-      x: coordinate,
-      y: coordinate,
-      width: positive,
-      height: positive,
-    })
-    .nullable(),
-  material: z
-    .strictObject({
-      materialId: z
-        .string()
-        .regex(/^[A-Za-z0-9._-]{1,128}$/u)
-        .refine((value) => value.trim() === value),
-      seed: localSeed,
-    })
-    .nullable(),
+  mask: colorVariantMaskSchema,
+  material: materialVariationSchema.nullable(),
 });
 export const saveColorVariantInputSchema = z.strictObject({
   actionId: optionalActionId,

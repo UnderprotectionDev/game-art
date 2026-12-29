@@ -3,6 +3,7 @@
 mod catalog;
 mod changes;
 mod model;
+mod palette;
 mod picture;
 mod session;
 mod sprite_sheet;
@@ -11,6 +12,7 @@ mod track;
 
 pub(crate) use catalog::Catalog;
 pub use model::*;
+pub use palette::*;
 pub use session::ClipEditor;
 pub(crate) use session::{ClipSessions, WorkingEdit};
 pub(crate) use sprite_sheet::ApprovedSheet;

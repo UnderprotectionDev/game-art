@@ -148,6 +148,10 @@ import type {
   GalleryPreviewResult,
   LibraryRecordResult,
   ApproveClipInput,
+  ApplyClipPaletteInput,
+  ClipPaletteInput,
+  ClipPalettePreview,
+  ClipPaletteTarget,
   ClipDocument,
   ClipError,
   ClipList,
@@ -406,6 +410,12 @@ export function createRouter(
     open: (input: OpenClipInput) => Promise<ClipResult<OpenedClip>>;
     edit: (input: EditClipInput) => Promise<ClipResult<ClipDocument>>;
     approve: (input: ApproveClipInput) => Promise<ClipResult<ClipDocument>>;
+    previewPalette: (
+      input: ClipPaletteInput
+    ) => Promise<ClipResult<ClipPalettePreview>>;
+    applyPalette: (
+      input: ApplyClipPaletteInput
+    ) => Promise<ClipResult<ClipPaletteTarget[]>>;
     spriteSheet: (input: SpriteSheetInput) => Promise<ClipResult<SpriteSheet>>;
   },
   tilesets: {
@@ -663,6 +673,22 @@ export function createRouter(
       }),
       approve: os.clips.approve.handler(async ({ input, errors }) => {
         const result = await clips.approve(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      previewPalette: os.clips.previewPalette.handler(
+        async ({ input, errors }) => {
+          const result = await clips.previewPalette(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      applyPalette: os.clips.applyPalette.handler(async ({ input, errors }) => {
+        const result = await clips.applyPalette(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }

@@ -155,6 +155,7 @@ export function FirstSetEvidence({ content }: { content: Content }) {
           <EvidenceTile title="Root offset is kept">
             <p>
               The lift is stored in the cell, so the {set.character} rises{" "}
+              {clips.some((other) => liftOf(other) !== lift) && "up to "}
               {lift} px in cell{" "}
               {clip.frames.findIndex(
                 ({ rootOffset }) => rootOffset === liftOf(clip)

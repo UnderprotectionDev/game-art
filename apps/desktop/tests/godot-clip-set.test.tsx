@@ -320,6 +320,24 @@ describe("Godot direction set delivery", () => {
       ]);
     });
 
+    it("gives the highest lift when the directions differ", async () => {
+      const [north, ...others] = jumps;
+      const low = {
+        ...north,
+        frames: north.frames.map((frame) => ({
+          ...frame,
+          rootOffset: Math.min(frame.rootOffset, 10),
+        })),
+      };
+      mount(fakeGodotSet({ action: "Jump", clips: [low, ...others] }), {
+        action: "Jump",
+      });
+      await title("Deliver to Godot");
+      expect(
+        screen.getByRole("region", { name: "Root offset is kept" }).textContent
+      ).toContain("rises up to 18 px");
+    });
+
     it("shows another direction", async () => {
       mount(jump(), { action: "Jump" });
       await title("Deliver to Godot");

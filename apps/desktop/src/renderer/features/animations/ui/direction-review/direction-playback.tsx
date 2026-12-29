@@ -173,6 +173,8 @@ const cropScale = 3;
 const cropWidth = 132;
 /** The closer crop cuts at most two columns from each side of a drawing. */
 const closeColumns = 48;
+/** Rows of feet left out, so the hands get the room. */
+const footRows = 3;
 
 /** How many columns the drawing takes, once its pictures are read. */
 function useDrawnColumns({ track, pictures }: PlacedClip) {
@@ -223,7 +225,7 @@ export function PlayingCrop({
   const height = cropHeight / scale;
   const start = {
     left: Math.round(width / 2) - shared.root.x,
-    top: height - shared.root.y,
+    top: height + footRows - shared.root.y,
   };
   return (
     <canvas

@@ -257,7 +257,7 @@
 
   padding-top: 32px;
 }
-.view-request-flow img {
+.view-request-flow img:not(.views-picture) {
   width: min(256px, 86%);
   aspect-ratio: 1;
   object-fit: contain;

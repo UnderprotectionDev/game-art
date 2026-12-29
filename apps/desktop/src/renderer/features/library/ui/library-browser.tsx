@@ -16,13 +16,9 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import {
-  ArchiveIcon,
   ArrowLeftIcon,
   ArrowUpRightIcon,
   FolderIcon,
-  FileSearchIcon,
-  DownloadIcon,
-  HistoryIcon,
   ListIcon,
   UploadIcon,
   XIcon,
@@ -42,6 +38,10 @@ import type {
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { jobListOptions } from "../../jobs/ui/job-queries";
 import { candidateName } from "../../jobs/ui/job-view-model";
+import type { PictureGroup } from "../../references/ui/components/add-image-dialog";
+import { ReferenceSetSidebar } from "../../references/ui/components/reference-set-sidebar";
+import { ReferenceSetView } from "../../references/ui/components/reference-set-view";
+import type { ReferenceSetsModel } from "../../references/ui/reference-sets";
 import { assetDisplayName } from "./asset-name";
 import { useCandidateRemoval } from "./candidate-removal";
 import { DamagedRecordsNotice } from "./damaged-records-notice";
@@ -58,7 +58,12 @@ import type { LibraryDetailActions } from "./library-detail";
 import { LibraryInspector } from "./library-inspector";
 import { LibraryMenu } from "./library-menu";
 import { LibrarySortSelect, sortedItems } from "./library-sort";
-import { closeLibraryDetail, focusCard } from "./library-state";
+import {
+  closeLibraryDetail,
+  focusCard,
+  openReferenceSetId,
+  referenceSetFilter,
+} from "./library-state";
 import type {
   CandidateItem,
   ImportTrigger,
@@ -108,6 +113,7 @@ type LibraryBrowserProps = Pick<
   | "renderCandidateApproval"
   | "exportInspection"
   | "showFolder"
+  | "onUseReferenceSet"
 > & {
   library: LibraryStore;
   damagedRecords?: readonly DamagedRecord[];
@@ -126,6 +132,7 @@ type LibraryBrowserProps = Pick<
   onGenerate?: () => void;
   onJobs?: () => void;
   detailActions?: LibraryDetailActions;
+  referenceSets?: ReferenceSetsModel;
 };
 
 function editorSelection(selected: LibraryItem): EditorSelection {
@@ -138,57 +145,6 @@ function editorSelection(selected: LibraryItem): EditorSelection {
   }
   return savedSelection(selected.saved, selected.name);
 }
-
-function AllAssetsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
-    </svg>
-  );
-}
-
-function CandidatesIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3" y="3" width="8" height="8" rx="1.5" />
-      <rect
-        x="13"
-        y="3"
-        width="8"
-        height="8"
-        rx="1.5"
-        strokeDasharray="2.5 2"
-      />
-      <rect
-        x="3"
-        y="13"
-        width="8"
-        height="8"
-        rx="1.5"
-        strokeDasharray="2.5 2"
-      />
-      <rect
-        x="13"
-        y="13"
-        width="8"
-        height="8"
-        rx="1.5"
-        strokeDasharray="2.5 2"
-      />
-    </svg>
-  );
-}
-
-const filterIcons: Record<string, ReactNode> = {
-  all: <AllAssetsIcon />,
-  candidates: <CandidatesIcon />,
-  imported: <DownloadIcon />,
-  "set-aside": <ArchiveIcon />,
-  previous: <HistoryIcon />,
-};
 
 function usesAssetFilter(filter: string) {
   return filter === "all" || filter === "previous";
@@ -209,9 +165,11 @@ function LibrarySidebar({
   canInspect,
   loading,
   onSelect,
+  referenceSets,
   showFolder,
   reveal,
 }: Pick<LibraryBrowserProps, "showFolder" | "reveal"> & {
+  referenceSets: ReactNode;
   filters: { id: string; name: string; count: number }[];
   filter: string;
   tags: { name: string; count: number }[];
@@ -225,7 +183,7 @@ function LibrarySidebar({
   return (
     <aside className="library-sidebar">
       <nav className="library-sidebar-group" aria-label="Library views">
-        <p className="library-sidebar-label">Library</p>
+        <p className="library-sidebar-title">Library</p>
         {filters.map((option) => (
           <Button
             key={option.id}
@@ -239,7 +197,6 @@ function LibrarySidebar({
               onSelect(option.id);
             }}
           >
-            {filterIcons[option.id]}
             <span>{option.name}</span>{" "}
             <small>{loading ? "–" : option.count}</small>
           </Button>
@@ -254,14 +211,16 @@ function LibrarySidebar({
               onSelect("inspect");
             }}
           >
-            <FileSearchIcon />
             <span>Inspect PNG</span>
           </Button>
         )}
       </nav>
+      {referenceSets}
       {tags.length > 0 && (
         <nav className="library-sidebar-group" aria-label="Shelves">
-          <p className="library-sidebar-label">Shelves</p>
+          <div className="library-sidebar-heading">
+            <p>Shelves</p>
+          </div>
           {tags.map(({ name, count }, index) => (
             <Button
               key={name}
@@ -1660,6 +1619,118 @@ function withNextSelection(
   };
 }
 
+/** What a set can take from the Library. Nothing here is made or copied. */
+function pictureGroups(model: LibraryView): PictureGroup[] {
+  const candidates = model.heads.filter((item) => !item.aside);
+  const listed = new Set(candidates.map((item) => item.candidate.resultId));
+  return [
+    {
+      name: "Assets",
+      items: model.revisions.filter(
+        ({ entry }) => entry.activeRevision === true
+      ),
+    },
+    { name: "Candidates", items: candidates },
+    {
+      name: "Imported PNGs",
+      items: model.items.filter(
+        (item) => item.kind === "import" && !listed.has(item.candidate.resultId)
+      ),
+    },
+  ];
+}
+
+function OpenReferenceSet({
+  model,
+  props: { catalog, projectId, pending, chooser, onUseReferenceSet },
+  sets,
+  setId,
+}: {
+  model: LibraryView;
+  props: LibraryBrowserProps;
+  sets: ReferenceSetsModel;
+  setId: string;
+}) {
+  const { update, ready, gallery, state } = model;
+  return (
+    <ReferenceSetView
+      model={sets}
+      setId={setId}
+      catalog={catalog}
+      projectId={projectId}
+      ready={ready || gallery.isError}
+      library={model.items}
+      groups={pictureGroups(model)}
+      search={state.search}
+      selectedId={state.selectedId}
+      importing={pending}
+      importFailed={chooser.isError}
+      onSelect={(resultId) => {
+        update({ selectedId: resultId });
+      }}
+      onClearSearch={() => {
+        update({ search: "" });
+      }}
+      onImport={() => {
+        chooser.mutate("reference-set");
+      }}
+      onUse={onUseReferenceSet}
+      onLeave={() => {
+        update({ filter: "all", selectedId: undefined });
+      }}
+    />
+  );
+}
+
+function SetsSidebar({
+  props: { referenceSets, projectId },
+  openId,
+  onShow,
+}: {
+  props: LibraryBrowserProps;
+  openId: string | undefined;
+  onShow: (filter: string | undefined) => void;
+}) {
+  return (
+    referenceSets?.offered === true && (
+      <ReferenceSetSidebar
+        model={referenceSets}
+        projectId={projectId}
+        openId={openId}
+        onOpen={(setId) => {
+          onShow(referenceSetFilter(setId));
+        }}
+        onDeleted={(setId) => {
+          if (setId === openId) {
+            onShow(undefined);
+          }
+        }}
+      />
+    )
+  );
+}
+
+function LibraryMain({
+  model,
+  props,
+  openSetId,
+}: {
+  model: LibraryView;
+  props: LibraryBrowserProps;
+  openSetId: string | undefined;
+}) {
+  return props.referenceSets && openSetId !== undefined ? (
+    <OpenReferenceSet
+      model={model}
+      props={props}
+      sets={props.referenceSets}
+      setId={openSetId}
+    />
+  ) : (
+    <GalleryContents model={model} props={props} />
+  );
+}
+
 export function LibraryBrowser(browserProps: LibraryBrowserProps) {
   // __variant seam: without `#__variant=` this returns the model unchanged.
   const { model, variant } = useInspectorVariant(
@@ -1687,6 +1758,10 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
     state,
   } = model;
   const { layout, tag } = state;
+  const openSetId = openReferenceSetId(filter);
+  const show = (next: string | undefined) => {
+    update({ filter: next, selectedId: undefined, shelf: undefined });
+  };
   useReturnFocus(ready, selected?.candidate.resultId, props);
   const removal = useCandidateRemoval(
     props.assets,
@@ -1734,16 +1809,17 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
           inspecting={inspecting}
           canInspect={exportInspection !== undefined}
           loading={browsing && !ready}
-          onSelect={(next) => {
-            update({ filter: next, selectedId: undefined, shelf: undefined });
-          }}
+          onSelect={show}
+          referenceSets={
+            <SetsSidebar props={props} openId={openSetId} onShow={show} />
+          }
           showFolder={showFolder}
           reveal={reveal}
         />
-        <GalleryContents model={model} props={props} />
+        <LibraryMain model={model} props={props} openSetId={openSetId} />
         {variant?.empty}
         {(variant?.wrap ?? ((node: ReactNode): ReactNode => node))(
-          !inspecting && selected !== undefined && (
+          !inspecting && openSetId === undefined && selected !== undefined && (
             <LibraryInspector
               item={selected}
               tagOptions={saved?.tagOptions}

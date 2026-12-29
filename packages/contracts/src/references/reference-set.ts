@@ -43,20 +43,20 @@ const referenceSetItemSchema = pickedReferenceSchema.extend({
   /** False when the picture is missing or no longer matches this item. */
   available: z.boolean(),
 });
-export const referenceSetSchema = z.strictObject({
+const referenceSetSchema = z.strictObject({
   id: z.uuid(),
   name: nameSchema,
   items: z.array(referenceSetItemSchema),
 });
-export const referenceSetListSchema = z.strictObject({
+const referenceSetListSchema = z.strictObject({
   sets: z.array(referenceSetSchema),
   /** Set files that could not be read. They stay unchanged in the project. */
   damaged: z.array(z.uuid()),
 });
 
-export const checkedPurposeSchema = z.enum(["character", "pose"]);
+const checkedPurposeSchema = z.enum(["character", "pose"]);
 /** One question a Candidate's reviewer answers before it can be approved. */
-export const referenceCheckSchema = z.strictObject({
+const referenceCheckSchema = z.strictObject({
   purpose: checkedPurposeSchema,
   /** The Reference the answer compares with. */
   resultId: z.uuid(),

@@ -41,7 +41,7 @@ export interface StripsTab {
   strips: readonly Strip[];
   /** Largest edge of a fitted cell, in CSS px. */
   largest?: number;
-  /** Changes what the strips show, above them. */
+  /** Changes what the strips show, below them. */
   choice?: ReactNode;
   /** What the strips mean, below them. */
   children?: (cellWidth: number) => ReactNode;
@@ -199,7 +199,6 @@ export function ClipViewer({
             className="godot-strips"
             data-layout={view.layout}
           >
-            {view.choice}
             {view.strips.map((strip) => (
               <FrameStrip
                 key={strip.label}
@@ -212,6 +211,7 @@ export function ClipViewer({
                 ? 0
                 : (tabScale(view) / dpr) * view.strips[0].clip.cell.width
             )}
+            {view.choice}
           </TabsContent>
         ) : (
           <TabsContent

@@ -109,7 +109,11 @@ export function FirstClipEvidence({ content }: { content: Content }) {
       <FootLineTile content={content} />
       <EvidenceTile title="How the files depend">
         <LinkedWords
-          words={[view.resource.name, "reads", view.pictures[0].name]}
+          words={[
+            view.resource.name,
+            "reads",
+            view.pictures[0]?.name ?? "its picture",
+          ]}
         />
       </EvidenceTile>
       <InYourSceneTile clip={clipOf(content)} />

@@ -52,7 +52,7 @@
   align-items: center;
   padding: 0 0 0 2px;
   text-align: left;
-  background: var(--color-surface-quiet);
+  background: var(--color-workbench-surface-quiet);
   border: 1.5px solid var(--card-tone);
   border-radius: 8px;
 }
@@ -80,10 +80,10 @@ button.godot-card {
   cursor: pointer;
 }
 button.godot-card:hover {
-  background: var(--color-surface-quiet);
+  background: var(--color-workbench-surface-quiet);
 }
 button.godot-card:focus-visible {
-  outline: 2px solid var(--color-ring);
+  outline: 2px solid var(--color-workbench-focus);
   outline-offset: 2px;
 }
 .godot-card-picture {
@@ -92,6 +92,9 @@ button.godot-card:focus-visible {
   place-items: center;
   min-width: 96px;
   min-height: 96px;
+}
+.godot-card-picture:empty {
+  min-width: 88px;
 }
 .godot-card[data-kind="same"] .godot-card-picture,
 .godot-card[data-kind="missing"] .godot-card-picture {
@@ -132,22 +135,48 @@ button.godot-card:focus-visible {
 /* The direction on screen */
 .godot-direction-choice {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 2px;
+  align-self: flex-start;
   width: auto;
-  font: 12px/16px var(--font-sans);
+  font: 12px/16px var(--font-mono);
   color: var(--color-workbench-muted-text);
 }
 .godot-direction-choice label {
-  display: flex;
-  gap: 6px;
-  align-items: center;
+  position: relative;
+  min-width: 26px;
+  padding: 4px 5px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.godot-direction-choice label:has([data-checked]) {
+  font-weight: 700;
+  color: var(--color-workbench-text);
+  background: var(--color-workbench-surface-quiet);
+}
+.godot-direction-choice label:has(:focus-visible) {
+  outline: 2px solid var(--color-workbench-focus);
+}
+.godot-direction-choice [role="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
 }
 .godot-playback > .godot-direction-choice {
   position: absolute;
   z-index: 1;
   top: 12px;
-  left: 16px;
+  right: 16px;
+}
+
+.godot-strips:has(> .godot-direction-choice) {
+  position: relative;
+}
+.godot-strips > .godot-direction-choice {
+  position: absolute;
+  top: 24px;
+  right: 38px;
 }
 
 /* A jump over its ground line */
@@ -206,6 +235,7 @@ button.godot-card:focus-visible {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  gap: 2px;
   align-items: center;
   min-width: 0;
   white-space: nowrap;
@@ -242,7 +272,7 @@ button.godot-card:focus-visible {
   padding: 5px 9px;
   font: 12px/16px var(--font-mono);
   color: var(--color-workbench-muted-text);
-  background: var(--color-surface-quiet);
+  background: var(--color-workbench-surface-quiet);
   border-radius: 5px;
 }
 .godot-sources li b {
@@ -256,4 +286,7 @@ button.godot-card:focus-visible {
 }
 .godot-sources li[data-missing] b {
   color: var(--color-workbench-muted-text);
+}
+.godot-game-steps {
+  gap: 8px;
 }

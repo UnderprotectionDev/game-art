@@ -234,7 +234,7 @@ export function Stopped({
           `${deliveryName(of)} · ${kind.words(of.content).picture(picture)}`
       )
     ),
-    row(resource, (of) => deliveredResource(kind, of)),
+    row(resource, (of) => deliveredResource(kind, of, delivery.content)),
   ];
   const sceneRows = useSceneRows((names) => [names, "Not written"]);
   const looksFirst = undecided || left.length > 0 || disk.kind === "edited";

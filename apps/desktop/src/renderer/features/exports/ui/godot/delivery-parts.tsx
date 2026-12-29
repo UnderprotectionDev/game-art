@@ -195,15 +195,18 @@ export interface LedgerRow {
   quiet?: boolean;
 }
 
+const isPath = (name: string) => /[._/]/u.test(name.replace(/^…/u, ""));
+
 /** As many rows as fit in the ledger. */
 const roomForRows = 5;
 const rowHeight = 44;
+const headHeight = 35;
 
 /** Scrolls the ledger alone, never the page around it. */
 function keepInView(row: HTMLTableRowElement | null) {
   const rows = row?.closest(".godot-ledger-rows");
   if (row && rows) {
-    rows.scrollTop = row.offsetTop - rowHeight * 2;
+    rows.scrollTop = row.offsetTop - headHeight - rowHeight;
   }
 }
 
@@ -227,11 +230,7 @@ function LedgerRowCells({
       aria-hidden={decorative}
       ref={follow ? keepInView : undefined}
     >
-      <th
-        scope="row"
-        title={name}
-        data-path={/[._/]/u.test(name.replace(/^…/u, "")) || undefined}
-      >
+      <th scope="row" title={name} data-path={isPath(name) || undefined}>
         {name}
       </th>
       {cells.map((cell, index) => (
@@ -258,10 +257,13 @@ function split(
   if (!scrolls) {
     return { files: rows, foot: [] };
   }
-  const last = rows.findLastIndex(({ quiet = false }) => !quiet) + 1;
-  const foot = rows.slice(last);
-  const files = rows.slice(0, last);
-  const hidden = files.slice(Math.max(1, roomForRows - foot.length - 1));
+  const last =
+    rows.findLastIndex(({ quiet, name }) => quiet !== true || isPath(name)) + 1;
+  // At least three files show, so only what is left of the room stays.
+  const stays = Math.max(1, roomForRows - Math.min(last, 3) - 1);
+  const foot = rows.slice(last, last + stays);
+  const files = [...rows.slice(0, last), ...rows.slice(last + stays)];
+  const hidden = files.slice(roomForRows - foot.length - 1);
   return { files, foot, more: hidden.length > 0 ? more?.(hidden) : undefined };
 }
 

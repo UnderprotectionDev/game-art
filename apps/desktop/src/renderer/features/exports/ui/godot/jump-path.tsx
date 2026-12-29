@@ -54,7 +54,7 @@ export function JumpPath({
   const highest = frames.findIndex(({ rootOffset }) => rootOffset === lift);
   const { drawings, uses, once, often } = posesInPath(clip);
   const parts = [
-    ...(once.length === 0 ? [] : [count(once.length, "pose")]),
+    ...(once.length === 0 ? [] : [count(once.length, "key pose")]),
     ...often.map((drawing) => `F${drawing} ${timesWord(uses(drawing))}`),
   ];
   return (
@@ -116,7 +116,7 @@ export function JumpPath({
                 {index + 1} · F{drawing}
               </b>
               <span data-pose={pose > 0 || undefined}>
-                {pose > 0 ? `key pose ${pose}` : timesWord(uses(drawing))}
+                {pose > 0 ? `key pose ${pose}` : "reused"}
               </span>
               {rootOffset > 0 && (
                 <span className="sr-only">

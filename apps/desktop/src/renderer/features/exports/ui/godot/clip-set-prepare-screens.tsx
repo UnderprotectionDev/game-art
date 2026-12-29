@@ -28,7 +28,6 @@ import {
   animationNames,
   cellsText,
   clipSetOf,
-  clipSetWords,
   framesText,
   othersName,
   renewed,
@@ -43,7 +42,6 @@ import {
   DeliveryFrame,
   DeliveryHistory,
   fileRows,
-  FromFact,
   GodotOpenNote,
   moreRows,
   otherRows,
@@ -156,7 +154,6 @@ export function FirstSetDelivery() {
             }
             tone="success"
           />
-          <FromFact content={content} />
           <MissingNote />
         </>
       }
@@ -352,9 +349,17 @@ function useCompare(
   const { view: set } = useClipSet();
   const content = clipSetOf(view.content);
   const clips = renewed(content);
-  const { clip, choice } = useShownDirection(
-    clips.length === 0 ? content.directions : clips
+  const edits = set.directions.filter(
+    ({ timingEdited, onDisk }) =>
+      timingEdited || (onDisk !== null && onDisk !== "same")
   );
+  let choices = clips;
+  if (editedTab && edits.length > 0) {
+    choices = edits.flatMap(({ after }) => after ?? []);
+  } else if (clips.length === 0) {
+    choices = [...content.directions];
+  }
+  const { clip, choice } = useShownDirection(choices);
   const directions = useDirectionsTab(content);
   const plan = set.directions.find(({ facing }) => facing === clip.facing);
   const was = plan?.before ?? null;
@@ -445,10 +450,8 @@ function useCompare(
       {...{ clip, choice }}
       playsHint={retimedToo ? "With our timing" : undefined}
       tabs={[
-        ...(changed ? [changed] : []),
-        compare,
-        directions,
-        ...pathTabs(clip, choice),
+        ...(changed ? [changed, directions] : [compare, directions]),
+        ...(changed ? [] : pathTabs(clip, choice)),
       ]}
     />
   );
@@ -639,7 +642,7 @@ export function SetRedelivery({ before }: { before: Delivery }) {
           )}
         </>
       }
-      list={<DeliveryHistory next />}
+      list={<DeliveryHistory next={clips.length > 0} />}
       actions={
         <RedeliverButtons
           label={clips.length === 0 ? "Redeliver" : `Redeliver ${subject}`}
@@ -660,7 +663,12 @@ function editedRows(
 ): LedgerRow[] {
   const last = deliveryName(before);
   const written = clipSetOf(before.content);
-  const words = clipSetWords(before.content);
+  const cellsOf = (file: NextFile) => {
+    const clip = written.directions.find(
+      ({ facing }) => facing === file.facing
+    );
+    return clip === undefined ? "Nothing" : cellsText(clip);
+  };
   const names = `${written.directions.length} names`;
   const [one, ...more] = directions.filter(({ timingEdited }) => timingEdited);
   const wrote = written.directions.find(({ facing }) => facing === one?.facing);
@@ -668,8 +676,12 @@ function editedRows(
   const pictures = files.filter(
     ({ name, facing }) => facing !== null && states.has(name)
   );
-  const odd = pictures.filter(({ name }) => states.get(name) !== "same");
-  const fine = pictures.length - odd.length;
+  const named = pictures.filter(
+    ({ name, facing }) =>
+      states.get(name) !== "same" ||
+      directions.some((plan) => plan.facing === facing && plan.selected)
+  );
+  const fine = pictures.length - named.length;
   const rows = [
     ...files
       .filter(({ facing }) => facing === null)
@@ -684,10 +696,10 @@ function editedRows(
             : { wrote: `${last} · ${names}` }),
         })
       ),
-    ...odd.map((file) =>
+    ...named.map((file) =>
       checkedRow(file, states, {
         last,
-        wrote: `${last} · ${words.picture(file)}`,
+        wrote: `${last} · ${cellsOf(file)}`,
       })
     ),
   ];
@@ -699,11 +711,12 @@ function editedRows(
       : [
           {
             name:
-              odd.length === 0
+              named.length === 0
                 ? `${fine} ${actionWord(written.action, 1)} ${fine === 1 ? "PNG" : "PNGs"}`
                 : othersName(written.action, fine),
             cells: [last, `Same as ${last}`],
             kind: "same",
+            quiet: true,
           } as const,
         ]),
   ];
@@ -714,7 +727,6 @@ function EditedMeaning() {
   const { view } = useDelivery();
   const { directions } = useClipSet().view;
   const clips = renewed(clipSetOf(view.content));
-  const subject = useSubject();
   const stay = directions.filter(
     ({ timingEdited, selected }) => timingEdited && !selected
   );
@@ -725,7 +737,7 @@ function EditedMeaning() {
         clips.length === 0
           ? ["Nothing yet", "Pick a direction under Directions."]
           : [
-              subject,
+              count(view.pictures.length + 1, "file"),
               `${clips.map((clip) => `${clip.animation} from ${revisionName(clip)}`).join(", ")}. We keep a copy of an edited file in the GameArtCraft project first.`,
             ],
         ...(stay.length === 0
@@ -760,6 +772,7 @@ export function SetEditedOutside({
     ),
     resource,
   };
+  const picked = renewed(clipSetOf(content)).length > 0;
   const { changed, missing, file, heading, summary, note } = editedWords(
     disk.files,
     files
@@ -807,17 +820,13 @@ export function SetEditedOutside({
             </RailNote>
           )}
           <PickNotes />
-          {plans.length === 0 && <GodotOpenNote tone="info" />}
+          <GodotOpenNote tone="info" />
         </>
       }
-      list={<DeliveryHistory next />}
+      list={<DeliveryHistory next={picked} />}
       actions={
         <RedeliverButtons
-          label={
-            renewed(clipSetOf(content)).length === 0
-              ? "Redeliver"
-              : `Redeliver ${subject}`
-          }
+          label={picked ? `Redeliver ${subject}` : "Redeliver"}
         />
       }
     />

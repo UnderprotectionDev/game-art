@@ -145,6 +145,9 @@ function setChecks(
   set: ClipSetContent
 ): readonly { point: GodotClipCheckPoint; name: string; expected: string }[] {
   const clips = renewed(set);
+  if (clips.length === 0) {
+    return [];
+  }
   if (clips.length === 1) {
     return checkRows(clips[0]);
   }
@@ -177,8 +180,19 @@ function setChecks(
 export const othersName = (action: string, many: number) =>
   `${many} other ${actionWord(action, 1)} ${many === 1 ? "PNG" : "PNGs"}`;
 
-export function clipSetWords(content: Content): ContentWords {
-  const set = clipSetOf(content);
+/** The part of a set that has the directions `asked` renews. */
+function partOf(set: ClipSetContent, { facings }: ClipSetContent) {
+  const part = set.directions
+    .map(({ facing }) => facing)
+    .filter((facing) => facings.includes(facing));
+  return part.length === 0 ? set : { ...set, facings: part };
+}
+
+export function clipSetWords(content: Content, asked?: Content): ContentWords {
+  const set =
+    asked === undefined
+      ? clipSetOf(content)
+      : partOf(clipSetOf(content), clipSetOf(asked));
   const clips = renewed(set);
   const [only] = clips;
   const clipOf = ({ facing }: NextFile) =>
@@ -200,7 +214,8 @@ export function clipSetWords(content: Content): ContentWords {
         : `${pictureSize(clip)} · same pixels as ${revisionName(clip)}`;
     },
     resource,
-    resourceNew: newResourceText(set),
+    resourceNew:
+      clips.length < set.directions.length ? resource : newResourceText(set),
     resourceRead: `${count(set.directions.length, "name")} · all pictures found`,
     history:
       clips.length === 1

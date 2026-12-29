@@ -1,7 +1,7 @@
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { joinLabels } from "../../../animations/store/join-labels";
-import { FootLineTile } from "./clip-evidence";
+import { FirstClipEvidence, FootLineTile } from "./clip-evidence";
 import { useClipSet } from "./clip-set-env";
 import { hasPath } from "./clip-set-views";
 import {
@@ -21,7 +21,7 @@ import {
 import { useDelivery } from "./delivery-env";
 import { CopyButton, ToCheckTile } from "./delivery-evidence";
 import type { ClipSetContent, Content, Delivery } from "./delivery-kind";
-import { DashedBox, EvidenceTile, FactRows, RailNote } from "./delivery-parts";
+import { EvidenceTile, FactRows, RailNote } from "./delivery-parts";
 import { count } from "./delivery-words";
 import { posesText } from "./jump-path";
 
@@ -105,7 +105,7 @@ function InYourGameTile({ set }: { set: ClipSetContent }) {
     clips.some(({ hardEdges }) => hardEdges) && !view.target.nearestFilter;
   return (
     <EvidenceTile title="In your game" note="you do this in Godot">
-      <div className="godot-scene-steps">
+      <div className="godot-scene-steps godot-game-steps">
         <p>
           {`Your code picks a ${actionWord(set.action, 1)} by name. Keep these names when you copy the line.`}
         </p>
@@ -125,9 +125,13 @@ function InYourGameTile({ set }: { set: ClipSetContent }) {
 
 /** Beside clips that are about to be written, or on their way. */
 export function FirstSetEvidence({ content }: { content: Content }) {
+  const { view } = useClipSet();
   const set = clipSetOf(content);
   const clips = renewed(set);
   const clip = firstShown(clips);
+  if (clips.length === 1 && view.disk.kind !== "new") {
+    return <FirstClipEvidence content={clip} />;
+  }
   if (!clips.some(hasPath)) {
     return (
       <>
@@ -151,16 +155,18 @@ export function FirstSetEvidence({ content }: { content: Content }) {
           <EvidenceTile title="Root offset is kept">
             <p>
               The lift is stored in the cell, so the {set.character} rises{" "}
-              {lift} px even if the game does not move it.
+              {lift} px in cell{" "}
+              {clip.frames.findIndex(
+                ({ rootOffset }) => rootOffset === liftOf(clip)
+              ) + 1}{" "}
+              even if the game does not move it.
             </p>
           </EvidenceTile>
           <EvidenceTile title="Check in your game" note="we cannot see it">
-            <DashedBox>
-              <p data-tone="warning">
-                If your code also moves the player up during the{" "}
-                {actionWord(set.action, 1)}, the two lifts add up.
-              </p>
-            </DashedBox>
+            <p data-tone="warning">
+              If your code also moves the player up during the{" "}
+              {actionWord(set.action, 1)}, the two lifts add up.
+            </p>
           </EvidenceTile>
         </>
       )}

@@ -72,8 +72,8 @@ export function pathTabs(
           fit: fitPath(clip),
           panel: ({ css, ground }) => (
             <>
-              {choice}
               <JumpPath {...{ clip, css, ground }} />
+              {choice}
             </>
           ),
         },

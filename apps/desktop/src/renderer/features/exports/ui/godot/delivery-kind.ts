@@ -141,7 +141,8 @@ export interface DeliveryKind {
   /** What the user links the resource to. */
   scene: string;
   errors: Readonly<Record<string, { message: string }>>;
-  words: (content: Content) => ContentWords;
+  /** `asked` limits a set to the directions that it renews. */
+  words: (content: Content, asked?: Content) => ContentWords;
   /** The row for scenes that name the resource. */
   sceneName: (many: number) => string;
   /** The row for what we never read. */

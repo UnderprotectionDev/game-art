@@ -85,7 +85,7 @@ export function moreRows(hidden: readonly LedgerRow[]): LedgerRow {
   const [{ kind, label }] = hidden;
   const alike = hidden.every((row) => row.kind === kind && row.label === label);
   return {
-    name: `… ${count(hidden.length, "more file")}`,
+    name: `… ${count(hidden.length, hidden.every(({ name }) => name.includes("/")) ? "more file" : "more row")}`,
     cells: ["", "scroll to see all"],
     kind: alike ? kind : "pending",
     label: `${hidden.length} ${alike && label !== undefined ? label.toLowerCase() : "more"}`,
@@ -393,5 +393,7 @@ export function ShowFilesButton({
 /** "E-12 · walk 7 frames" */
 export const deliveredResource = (
   { words }: DeliveryKind,
-  delivery: Delivery
-) => `${deliveryName(delivery)} · ${words(delivery.content).resource}`;
+  delivery: Delivery,
+  /** Only what this one renews. */
+  asked?: Content
+) => `${deliveryName(delivery)} · ${words(delivery.content, asked).resource}`;

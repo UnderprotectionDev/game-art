@@ -518,7 +518,7 @@ export function Unfinished({ disk }: { disk: OpenDisk }) {
     openRow(
       resource,
       deliveredResource(kind, delivery),
-      before && deliveredResource(kind, before)
+      before && deliveredResource(kind, before, content)
     ),
   ];
   const sceneRows = useSceneRows((names) => ["Not written", names]);

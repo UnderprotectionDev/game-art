@@ -28,6 +28,7 @@ export function ClipSurface({
   onShowInLibrary,
   renderGodot,
   onBack,
+  onReview,
 }: {
   clips: ClipsQueryUtils;
   project: Pick<Project, "id" | "generationRecords">;
@@ -37,6 +38,7 @@ export function ClipSurface({
   renderGodot: RenderGodot;
   onView: (view: ClipView) => void;
   onBack: () => void;
+  onReview?: (jobId: string, resultId: string) => void;
 }) {
   const { from, browseVersion } = view;
   const openTarget = (target: ClipTarget) => {
@@ -58,6 +60,7 @@ export function ClipSurface({
           onShowInLibrary={onShowInLibrary}
           renderGodot={renderGodot}
           onOpenTarget={openTarget}
+          onReview={onReview}
           sheet={view.sheet}
           onSheet={(sheet) => {
             onView({ ...view, sheet });

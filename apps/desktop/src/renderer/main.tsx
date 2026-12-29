@@ -434,6 +434,9 @@ function OpenWorkspace({
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const { data: approvedClips } = useQuery(
+    clipListQuery(orpc.clips, openProject.id)
+  );
   const [renaming, setRenaming] = useState<RenameTarget>();
   const online = useOnline();
   // The palette an editor asked for, and the view that editor is in.
@@ -455,7 +458,8 @@ function OpenWorkspace({
   const decisions = reviewDecisions(
     jobList ?? [],
     openProject.generationRecords,
-    setAside
+    setAside,
+    approvedClips?.clips
   );
   useJobFinish(
     openProject.id,
@@ -569,6 +573,7 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
+  /** An open card stays where the user left it. */
   const openAnimations = (assetId: string) => {
     drafts.request(() => {
       const entry = openProject.generationRecords
@@ -756,6 +761,10 @@ function OpenWorkspace({
             />
           )}
           onBack={closeClipView}
+          onReview={(jobId, resultId) => {
+            closeClipView();
+            onNavigate("jobs", { jobId, mode: "review", resultId });
+          }}
         />
       )}
       {character.place && (
@@ -1148,6 +1157,7 @@ function OpenWorkspace({
             }
           }
           openViews={openViews}
+          openCharacter={openAnimations}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });
@@ -1362,6 +1372,7 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      clips={orpc.clips}
       tilesets={orpc.tilesets}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}

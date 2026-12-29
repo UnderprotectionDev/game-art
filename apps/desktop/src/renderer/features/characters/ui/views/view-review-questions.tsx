@@ -1,26 +1,25 @@
 import { VIEW_NOTE_MAX_LENGTH } from "@gameartcraft/contracts";
-import type { ViewIntent, ViewRejection } from "@gameartcraft/contracts";
+import type { ViewPlan, ViewRejection } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { CheckIcon } from "lucide-react";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import type { ViewQuestion } from "./view-review-model";
-import { facingWords, rejectionWords } from "./view-words";
+import { rejectionWords } from "./view-words";
 
 export interface Crop {
   label: string;
-  png: string;
+  picture: ReactNode;
 }
 
 function Crops({ crops }: { crops: readonly Crop[] }) {
   return (
     <ul className="view-review-crops">
-      {crops.map(({ label, png }) => (
+      {crops.map(({ label, picture }) => (
         <li key={label}>
-          <span>
-            <img src={png} alt="" />
-          </span>
+          <span>{picture}</span>
           {label}
         </li>
       ))}
@@ -29,7 +28,8 @@ function Crops({ crops }: { crops: readonly Crop[] }) {
 }
 
 function RejectForm({
-  view,
+  subject,
+  plan,
   reason,
   note,
   pending,
@@ -37,7 +37,8 @@ function RejectForm({
   onReject,
   onCancel,
 }: {
-  view: ViewIntent;
+  subject: string;
+  plan: ViewPlan;
   reason: ViewRejection["reason"];
   note: string;
   pending: boolean;
@@ -55,7 +56,7 @@ function RejectForm({
       }}
     >
       <p>
-        Reason: <b>{rejectionWords({ reason, note }, view.plan)}</b>
+        Reason: <b>{rejectionWords({ reason, note }, plan)}</b>
       </p>
       <label htmlFor={noteId}>What should change? (optional)</label>
       <Textarea
@@ -70,9 +71,7 @@ function RejectForm({
         }}
       />
       <Button type="submit" variant="destructive" disabled={pending}>
-        {pending
-          ? "Rejecting…"
-          : `Reject ${facingWords[view.facing].name.toLowerCase()} view`}
+        {pending ? "Rejecting…" : `Reject ${subject}`}
       </Button>
       <Button
         type="button"
@@ -96,7 +95,8 @@ export interface ReviewAnswers {
 }
 
 export function QuestionList({
-  view,
+  subject,
+  plan,
   questions,
   answers,
   crops,
@@ -107,7 +107,9 @@ export function QuestionList({
   onReject,
   onCancel,
 }: {
-  view: ViewIntent;
+  /** "north-west view" */
+  subject: string;
+  plan: ViewPlan;
   questions: readonly ViewQuestion[];
   answers: ReviewAnswers;
   crops: readonly Crop[];
@@ -155,7 +157,8 @@ export function QuestionList({
             {hint !== undefined && <p>{hint}</p>}
             {answers.rejecting ? (
               <RejectForm
-                view={view}
+                subject={subject}
+                plan={plan}
                 reason={reason}
                 note={answers.note}
                 pending={pending}

@@ -36,7 +36,7 @@ const setFrame = timedFrame.extend({
 });
 export type GodotClipSetFrame = z.infer<typeof setFrame>;
 
-/** One direction as the two files hold it. */
+/** One direction as its picture and the SpriteFrames hold it. */
 const directionClip = z.strictObject({
   facing: facingSchema,
   /** `walk_nw`, the name to play in Godot. */
@@ -46,9 +46,9 @@ const directionClip = z.strictObject({
   plays,
   /** Visible frames in play order. */
   frames: z.array(setFrame).min(1),
+  /** All of `frames` played once. */
+  lengthMs: z.number().int().positive(),
   hidden,
-  /** The picture row where this direction's cells start. */
-  top: z.number().int().min(0),
   /** The set's cell, or a larger one around the same feet. */
   cell,
   pivot,
@@ -75,8 +75,8 @@ const directionPlan = z.strictObject({
     z.strictObject({ kind: z.literal("missing") }),
   ]),
   selected: z.boolean(),
-  /** The direction in the Godot project. `edited` is more than its timing.
-   * Null before its first delivery. */
+  /** The direction in the Godot project, its picture and its animation.
+   * `edited` is more than its timing. Null before its first delivery. */
   onDisk: fileOnDisk.nullable(),
   /** Whether Godot plays durations that its Revision doesn't have. */
   timingEdited: z.boolean(),
@@ -92,6 +92,43 @@ export type GodotDirectionPlan = z.infer<typeof directionPlan>;
 
 const action = z.string().min(1).max(80);
 
+const fileFacts = {
+  name: deliveryFile.shape.name,
+  resPath,
+  /** The direction of a picture. Null for the SpriteFrames. */
+  facing: facingSchema.nullable(),
+  /** What the picture holds after this delivery. Null for the SpriteFrames. */
+  picture: z
+    .strictObject({
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+      /** Cells the animation plays. */
+      cells: z.number().int().positive(),
+      /** Cells of the picture. A repeated drawing is in it once. */
+      poses: z.number().int().positive(),
+    })
+    .nullable(),
+};
+
+/** One file of the set, and what a delivery would do with it. */
+const setFile = z.strictObject({
+  ...fileFacts,
+  /** On disk now. A file that is left alone is `delivered` when it is
+   * unchanged since its last delivery, and `nothing` when it is gone. */
+  before: fileBefore,
+  /** `leftAlone`: never opened for writing. */
+  change: z.enum(["new", "changes", "leftAlone"]),
+});
+export type GodotClipSetFile = z.infer<typeof setFile>;
+
+/** One file that a delivery writes. */
+const setDeliveryFile = z.strictObject({
+  ...fileFacts,
+  before: fileBefore,
+  state: deliveryFile.shape.state,
+});
+export type GodotClipSetDeliveryFile = z.infer<typeof setDeliveryFile>;
+
 export const godotClipSetDeliverySchema = z.strictObject({
   deliveryId: z.uuid(),
   status: z.enum(["open", "delivered", "returned"]),
@@ -106,14 +143,16 @@ export const godotClipSetDeliverySchema = z.strictObject({
   /** The cell and foot point of the first delivery. They never change. */
   cell,
   pivot,
-  /** Everything the files hold, clockwise from north. */
+  /** Everything the SpriteFrames holds, clockwise from north. */
   directions: z.array(directionClip).min(1).max(8),
   /** The delivery that was on disk before this one. */
   replaces: z.uuid().nullable(),
+  /** The character's folder. */
   resFolder: resPath,
-  /** Written in this order. */
-  picture: deliveryFile,
-  animation: deliveryFile,
+  /** The files it writes: a picture for each of `facings`, and the
+   * SpriteFrames, which comes first when it is new. The pictures are always
+   * written before it. */
+  files: z.array(setDeliveryFile).min(2).max(9),
   /** Why the last step didn't write its file. */
   failure: godotClipErrorSchema.nullable(),
   check: godotCheck(checkResults).nullable(),
@@ -125,18 +164,19 @@ export const godotClipSetViewSchema = z.strictObject({
   characterName: z.string().min(1),
   action,
   target: deliveryTarget,
-  picture: z.strictObject({
-    name: z.string().endsWith(".png"),
+  /** The character's own folder inside the target folder. A delivery makes it
+   * when it is missing. */
+  folder: z.strictObject({
+    name: z.string().min(1),
     resPath,
-    before: fileBefore,
+    exists: z.boolean(),
   }),
-  animation: z.strictObject({
-    name: z.string().endsWith(".tres"),
-    resPath,
-    before: fileBefore,
-  }),
-  /** Stands for what was at both paths and for the selected Revisions. A
-   * start sends it back. */
+  /** First the files this delivery writes, then the ones it leaves alone. The
+   * SpriteFrames leads when it is new, else it follows the pictures that
+   * change. While a delivery is open, `disk` tells where its files stand. */
+  files: z.array(setFile).min(2).max(9),
+  /** Stands for the files to write as they were found and for the selected
+   * Revisions. A start sends it back. */
   seen: z.string().min(1),
   cell,
   pivot,
@@ -146,19 +186,14 @@ export const godotClipSetViewSchema = z.strictObject({
     z.strictObject({ kind: z.literal("new") }),
     /** The files are the ones of the last delivery. */
     z.strictObject({ kind: z.literal("delivered"), deliveryId: z.uuid() }),
-    /** At least one file isn't the one the last delivery wrote. */
-    z.strictObject({
-      kind: z.literal("edited"),
-      deliveryId: z.uuid(),
-      picture: fileOnDisk,
-      animation: fileOnDisk,
-    }),
+    /** A file of the set is edited or gone. `files` tells which. */
+    z.strictObject({ kind: z.literal("edited"), deliveryId: z.uuid() }),
     /** An `open` delivery holds the path. */
     z.strictObject({
       kind: z.literal("open"),
       deliveryId: z.uuid(),
-      picture: openFile,
-      animation: openFile,
+      /** In the order they are written. */
+      files: z.array(z.strictObject({ name: z.string(), now: openFile })),
     }),
   ]),
   /** Newest first. */
@@ -173,7 +208,8 @@ export const godotClipSetInputSchema = z.strictObject({
   characterAssetId: z.uuid(),
   /** The name the clips of all directions share, such as "Walk". */
   action,
-  /** The directions to deliver. Null for every new or changed one. */
+  /** The directions to deliver. Null for every new or changed one, and every
+   * one whose picture is gone. */
   facings: z.array(facingSchema).max(8).nullable(),
   timing,
 });
@@ -204,8 +240,8 @@ export type GodotClipSetDeliveryResult = z.infer<
   typeof godotClipSetDeliveryResultSchema
 >;
 
-/** One action of a character in up to eight directions, as one picture and one
- * SpriteFrames. The steps are those of a single clip. */
+/** One action of a character in up to eight directions, as one picture for each
+ * and one SpriteFrames, in a folder of the character. The steps are those of a single clip. */
 export const godotClipSetContract = {
   godotClipSet: oc
     .errors(godotClipErrors)

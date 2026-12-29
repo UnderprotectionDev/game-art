@@ -118,6 +118,17 @@ pub struct ApprovedClip {
     pub ground_y: i32,
 }
 
+/// The clip a direction was drawn again after.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReplacedClip {
+    pub result_id: Uuid,
+    /// What the reason speaks of.
+    pub plan: ViewPlan,
+    /// `None` when the clip was set aside outside the direction review.
+    pub rejection: Option<ViewRejection>,
+}
+
 /// The newest generated clip of a direction while it is not approved.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
@@ -131,6 +142,8 @@ pub enum PendingClip {
         job_id: Uuid,
         result_id: Uuid,
         plan: ViewPlan,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<ReplacedClip>,
     },
     Rejected {
         job_id: Uuid,
@@ -632,10 +645,13 @@ fn direction_clip(
             revision: (&clip.active).into(),
             ground_y: clip.active.state.ground_y,
         });
-    let pending = set
+    let mut newest_first = set
         .candidates
         .iter()
-        .rfind(|clip| here(&clip.direction))
+        .rev()
+        .filter(|clip| here(&clip.direction));
+    let pending = newest_first
+        .next()
         .and_then(|clip| set.pending(&clip.direction))
         .map(|clip| {
             let (job_id, result_id) = (clip.job_id, clip.result_id);
@@ -651,6 +667,15 @@ fn direction_clip(
                     job_id,
                     result_id,
                     plan,
+                    replaces: newest_first.next().and_then(|before| {
+                        set_aside
+                            .remove(&before.result_id)
+                            .map(|rejection| ReplacedClip {
+                                result_id: before.result_id,
+                                plan: before.direction.view.plan.clone(),
+                                rejection,
+                            })
+                    }),
                 },
             }
         });

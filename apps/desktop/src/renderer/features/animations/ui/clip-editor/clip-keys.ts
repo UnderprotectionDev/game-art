@@ -22,7 +22,8 @@ export function zoomHotkeys(scale: number, onZoom: (zoom: StageZoom) => void) {
 export function keepsSpace({ target }: KeyboardEvent) {
   return (
     target instanceof Element &&
-    target.closest('button, a, input, textarea, select, [role="radio"]') !==
-      null
+    target.closest(
+      'button, a, input, textarea, select, [role="radio"], [role="switch"]'
+    ) !== null
   );
 }

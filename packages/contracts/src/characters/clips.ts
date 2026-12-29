@@ -36,6 +36,15 @@ const directionClipSchema = z.strictObject({
         jobId: z.uuid(),
         resultId: z.uuid(),
         plan: viewPlanSchema,
+        /** The clip rejected right before this one was drawn. */
+        replaces: z
+          .strictObject({
+            resultId: z.uuid(),
+            plan: viewPlanSchema,
+            /** Null when the clip was set aside outside the direction review. */
+            rejection: viewRejectionSchema.nullable(),
+          })
+          .optional(),
       }),
       z.strictObject({
         state: z.literal("rejected"),

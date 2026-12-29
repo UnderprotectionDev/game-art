@@ -12,7 +12,7 @@ import {
   test,
 } from "../harness";
 import type { Session } from "../harness";
-import { clipSheet, decideDirections } from "./direction-clips.steps";
+import { clipSheet } from "./direction-clips.steps";
 import {
   approve,
   editor,
@@ -27,6 +27,17 @@ const picture = (name: string) =>
     `../../../../crates/core/tests/fixtures/direction-views/${name}.png`
   );
 const ring = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
+const names = [
+  "North",
+  "North-east",
+  "East",
+  "South-east",
+  "South",
+  "South-west",
+  "West",
+  "North-west",
+];
+const note = "The sword jumps to the other hand on step 3.";
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true });
 const compass = (page: Page) =>
@@ -44,6 +55,20 @@ function approvedClips({ projectFolder }: Session) {
     .map((path) => [relative(clips, path), sha256(readFileSync(path))]);
 }
 
+const pick = async (page: Page, name: string) => {
+  await compass(page)
+    .getByRole("button", { name: `${name}, in review`, exact: true })
+    .click();
+};
+
+/** The shelf draws only the cards in sight, and the Knight comes first by name. */
+async function sortByName(page: Page) {
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: /^All assets \d+$/u }).click();
+  await page.getByRole("combobox", { name: "Sort Library" }).click();
+  await page.getByRole("option", { name: "Name" }).click();
+}
+
 async function openAnimations(s: Session) {
   const { page } = s;
   await selectAsset(page, "Knight");
@@ -55,27 +80,44 @@ async function openAnimations(s: Session) {
   );
 }
 
-async function reopen(s: Session, codex: "fake" | "offline") {
-  const again = await launchApp({ codex, root: s.root });
-  await resize(again.app, again.page, [1440, 900]);
-  await again.pickPath(s.projectFolder);
-  await activate(button(again.page, "Open project…"));
-  // The shelf draws only the cards in sight, and the Knight comes first by name.
-  await again.page.getByRole("combobox", { name: "Sort Library" }).click();
-  await again.page.getByRole("option", { name: "Name" }).click();
-  return again;
+/** Decides the open review; views and clips ask the same way. */
+async function decide(
+  page: Page,
+  { heading, subject }: { heading: string; subject: string },
+  rejection?: string
+) {
+  const inspector = page.getByRole("complementary", {
+    name: /^(?:View|Clip) review$/u,
+  });
+  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+  for (const asked of ["1/3", "2/3", "3/3"]) {
+    // oxlint-disable-next-line no-await-in-loop -- the questions open one after another
+    await expect(inspector.getByText(asked)).toBeVisible({ timeout: 15_000 });
+    if (asked !== "3/3" || rejection === undefined) {
+      // oxlint-disable-next-line no-await-in-loop -- the questions open one after another
+      await page.keyboard.press("y");
+    }
+  }
+  if (rejection === undefined) {
+    await activate(button(page, `Approve ${subject}`));
+    await expect(
+      inspector.getByText("Approved", { exact: true })
+    ).toBeVisible();
+    return;
+  }
+  await page.keyboard.press("n");
+  await page
+    .getByRole("textbox", { name: /What should change/u })
+    .fill(rejection);
+  await activate(button(page, `Reject ${subject}`));
+  await expect(inspector.getByText("Sword in wrong hand")).toBeVisible();
 }
 
 test("a walk plays in eight directions, and only the wrong one is asked for again", async () => {
   test.setTimeout(300_000);
-  let s = await launchApp({ codex: "fake" });
-  let open = true;
-  const closeForDecisions = async () => {
-    await s.close({ keepRoot: true });
-    open = false;
-  };
+  const s = await launchApp({ codex: "fake" });
   try {
-    let { page } = s;
+    const { page } = s;
     await resize(s.app, page, [1440, 900]);
     await s.pickPath(s.projectFolder);
     await activate(button(page, "Create project"));
@@ -87,7 +129,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await s.pickPath(picture("character"));
     await activate(button(page, "Import PNG").first());
     await importAtSourceSize(page);
-    const { assetId } = await approve(
+    await approve(
       s,
       editor(page)
         .getByRole("button", { name: /^Keep C-/u })
@@ -119,13 +161,22 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await expect(
       compass(page).getByRole("button", { name: /in review$/u })
     ).toHaveCount(8, { timeout: 60_000 });
-    await closeForDecisions();
-    decideDirections(s, assetId);
+    for (const name of names) {
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await pick(page, name);
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await activate(button(page, `Review ${name.toLowerCase()} in Jobs`));
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await decide(page, {
+        heading: `Knight, ${name.toLowerCase()} view`,
+        subject: `${name.toLowerCase()} view`,
+      });
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await activate(button(page, "Open all views"));
+    }
 
     // Eight walks go out, each from its own view.
-    s = await reopen(s, "fake");
-    open = true;
-    ({ page } = s);
+    await sortByName(page);
     await openAnimations(s);
     await expect(button(page, /^Views 8 of 8 approved$/u)).toBeVisible();
     await s.capture("animations-ready");
@@ -154,15 +205,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await activate(button(page, "New action"));
     await page.getByRole("combobox", { name: "Action" }).selectOption("Jump");
     const facings = page.getByRole("group", { name: "Directions to make" });
-    for (const name of [
-      "North",
-      "North-east",
-      "East",
-      "South-east",
-      "South-west",
-      "West",
-      "North-west",
-    ]) {
+    for (const name of names.filter((facing) => facing !== "South")) {
       // oxlint-disable-next-line no-await-in-loop -- one press after another
       await facings.getByRole("button", { name, exact: true }).click();
     }
@@ -174,22 +217,30 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await expect(
       compass(page).getByRole("button", { name: "South, in review" })
     ).toBeVisible({ timeout: 30_000 });
-    await closeForDecisions();
-    decideDirections(s, assetId, {
-      facing: "nw",
-      note: "The sword jumps to the other hand on step 3.",
-    });
+    await activate(button(page, /^Walk/u));
+    for (const name of names) {
+      const facing = name.toLowerCase();
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await pick(page, name);
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await activate(button(page, `Review ${name.toLowerCase()} in Jobs`));
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await decide(
+        page,
+        {
+          heading: `Knight walk, ${facing} only`,
+          subject: `${facing} walk`,
+        },
+        name === "North-west" ? note : undefined
+      );
+      // oxlint-disable-next-line no-await-in-loop -- one review at a time
+      await activate(button(page, "Open Knight"));
+    }
 
-    s = await reopen(s, "fake");
-    open = true;
-    ({ page } = s);
-    await openAnimations(s);
     await expect(
       compass(page).getByRole("button", { name: "North-west, rejected" })
     ).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      details(page).getByText("The sword jumps to the other hand on step 3.")
-    ).toBeVisible();
+    await expect(details(page).getByText(note)).toBeVisible();
     await expect(page.getByText("All eight step together")).toBeVisible();
     await button(page, "Pause").click();
     await s.capture("animations-rejected");
@@ -219,7 +270,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
         .getByText("N walk, frame 3")
     ).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue(
-      "Sword in wrong hand. The sword jumps to the other hand on step 3."
+      `Sword in wrong hand. ${note}`
     );
     await s.capture("generate-redo");
     expect(requests(s)).toBe("17");
@@ -245,8 +296,6 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await resize(s.app, page, [760, 550]);
     await s.capture("animations-narrow");
   } finally {
-    if (open) {
-      await s.close({ keepRoot: process.env.GAC_KEEP === "1" });
-    }
+    await s.close();
   }
 });

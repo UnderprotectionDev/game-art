@@ -3,12 +3,13 @@ import type {
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
 import type { ComponentProps } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
 import { ClipRequest } from "../../characters/ui/clips/clip-request";
 import type { ViewLaunch } from "../../characters/ui/views/view-launch";
 import { ViewRequest } from "../../characters/ui/views/view-request";
@@ -102,6 +103,13 @@ function useViewsRefresh(
   }, [characters, published, queries, records, setAside]);
 }
 
+const useApprovedClips = (clips: JobsContext["clips"], projectId: string) =>
+  useQuery(
+    clips
+      ? clipListQuery(clips, projectId)
+      : { queryKey: ["job-queue", "no-clips"], queryFn: skipToken }
+  ).data?.clips;
+
 /** Takes the place of the form while directions are asked for. */
 function DirectionRequest({
   hidden,
@@ -178,10 +186,12 @@ export function JobQueue({
   closeViewLaunch,
   clipRequest,
   openViews,
+  openCharacter,
 }: Pick<
   JobsContext,
   | "characters"
   | "openViews"
+  | "openCharacter"
   | "referenceReview"
   | "tilesets"
   | "clips"
@@ -244,7 +254,12 @@ export function JobQueue({
         : []
     )
   );
-  const decisions = reviewDecisions(jobList, generationRecords, setAside);
+  const decisions = reviewDecisions(
+    jobList,
+    generationRecords,
+    setAside,
+    useApprovedClips(clips, projectId)
+  );
   const queries = useQueryClient();
   // The journal signals a refresh when a result is published. Gallery content
   // still comes from portable records, even when this journal has no jobs.
@@ -368,6 +383,7 @@ export function JobQueue({
             tilesets,
             characters,
             openViews,
+            openCharacter,
             editing,
             projectId,
             canGenerate: generationAllowed,

@@ -10,6 +10,8 @@ export interface ClipHeading {
   /** The Job the clip came from, when it is still in the journal. */
   jobLabel?: string;
   back: () => void;
+  /** Where back leads, when it is not the job list. */
+  backLabel?: string;
   /** The approved clip this one became, and the way to it. */
   approved?: { label: string; edited: boolean; open: () => void };
   /** Compares this clip with others of the same motion, when there are any. */
@@ -83,7 +85,7 @@ export function ClipHeader({
             heading.back();
           }}
         >
-          ‹ Jobs
+          ‹ {heading.backLabel ?? "Jobs"}
         </Button>
         {progress !== undefined && <span>{progress}</span>}
         {heading.approved && (

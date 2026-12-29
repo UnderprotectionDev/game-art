@@ -1,10 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 
 import { PNG } from "pngjs";
-
-import type { Session } from "../harness";
 
 const cell = 64;
 const scale = 8;
@@ -25,7 +21,7 @@ const poses: readonly ((
 ];
 
 /** The four-pose sheet Codex would return for the character in one view, so
- * every direction and every pose has its own pixels.*/
+ * every direction and every pose has its own pixels. */
 export function clipSheet(view: string, path: string, dip = 1) {
   const { data, width } = PNG.sync.read(readFileSync(view));
   const side = cell * 2 * scale;
@@ -51,22 +47,4 @@ export function clipSheet(view: string, path: string, dip = 1) {
   }
   writeFileSync(path, PNG.sync.write(sheet));
   return path;
-}
-
-/** Decides what waits for review while the app is closed. */
-export function decideDirections(
-  { root }: Pick<Session, "root">,
-  assetId: string,
-  reject?: { facing: string; note: string }
-) {
-  execFileSync(
-    "bun",
-    [
-      resolve(import.meta.dirname, "direction-clips.decide.ts"),
-      root,
-      assetId,
-      ...(reject ? [reject.facing, reject.note] : []),
-    ],
-    { stdio: "inherit", timeout: 60_000 }
-  );
 }

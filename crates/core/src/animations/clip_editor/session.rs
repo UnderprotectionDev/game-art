@@ -202,6 +202,7 @@ impl Session {
             target: self.target,
             name: self.name.clone(),
             origin: self.origin,
+            direction: self.direction.clone(),
             picture_size: pictures.size,
             version: self.edit.version,
             base: base(&self.base),

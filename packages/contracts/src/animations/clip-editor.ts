@@ -145,6 +145,14 @@ export type ClipChange = z.infer<typeof change>;
 
 const writeFailure = z.enum(["DISK_FULL", "WRITE_FAILED"]);
 
+/** The place of a clip among the directions of one character's action. */
+const clipDirectionSchema = z.strictObject({
+  /** "Walk". Stays the same when the clip is renamed. */
+  action: z.string().min(1).max(80),
+  view: viewIntentSchema,
+});
+export type ClipDirection = z.infer<typeof clipDirectionSchema>;
+
 export const clipDocumentSchema = z.strictObject({
   target: clipTargetSchema,
   name: z.string().min(1),
@@ -154,6 +162,8 @@ export const clipDocumentSchema = z.strictObject({
     resultId: z.uuid(),
     referenceRevisionId: z.uuid(),
   }),
+  /** Only a clip drawn for one direction of a character. */
+  direction: clipDirectionSchema.optional(),
   /** Side of the square frame pictures. */
   pictureSize: z.number().int().min(1),
   /** Goes up with every edit; approval names the version the user reviewed. */
@@ -278,13 +288,6 @@ export const approveClipInputSchema = openClipInputSchema.extend({
   operationId: z.uuid(),
 });
 export type ApproveClipInput = z.infer<typeof approveClipInputSchema>;
-
-/** The place of a clip among the directions of one character's action. */
-const clipDirectionSchema = z.strictObject({
-  /** "Walk". Stays the same when the clip is renamed. */
-  action: z.string().min(1).max(80),
-  view: viewIntentSchema,
-});
 
 export const clipAssetSchema = z.strictObject({
   assetId: z.uuid(),

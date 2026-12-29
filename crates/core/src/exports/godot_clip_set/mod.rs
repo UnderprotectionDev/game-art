@@ -1,8 +1,9 @@
-//! Delivers one action of a character in up to eight directions as one PNG and
-//! one `SpriteFrames`. A delivery renews the selected directions only. The
-//! others stay as the Godot project holds them, edits included.
-mod atlas;
+//! Delivers one action of a character in up to eight directions as one PNG for
+//! each and one `SpriteFrames`, in a folder of the character. A delivery writes
+//! the pictures of the selected directions and the `SpriteFrames`. The others
+//! stay as the Godot project holds them, edits included.
 mod model;
+mod picture;
 mod record;
 
 pub use model::*;
@@ -10,28 +11,30 @@ pub(super) use record::GodotClipSetRecord;
 
 use super::{
     GodotCheckResults, GodotClipError, GodotClipFailure, GodotClipFrame, GodotClipTiming,
-    GodotDeliveryStatus, GodotExports, GodotFileFailure, GodotFileOnDisk, GodotPlannedFile,
-    GodotScenes,
-    file_name::ascii_stem,
+    GodotDeliveryStatus, GodotExports, GodotFileBefore, GodotFileFailure, GodotFileOnDisk,
+    GodotFileState, GodotScenes,
+    file_name::{ascii_stem, reserved_stem},
     godot_clip::{
         keep_edited_timing,
         sprite_frames::{Animation, Entry, SpriteFrames, Timing},
         written,
     },
-    godot_files::{OnDisk, OnDiskPair},
+    godot_files::{OnDisk, distinct},
 };
 use crate::{
-    animations::{
-        clip_editor::{ApprovedDirections, ApprovedSheet, sprite_sheet},
-        decode,
-    },
+    animations::clip_editor::{ApprovedDirections, ApprovedSheet, sprite_sheet},
     characters::Facing,
-    storage::project_files::{GODOT_RECORD_VERSION, kept_godot_file, png_hash},
+    storage::project_files::{
+        GODOT_RECORD_VERSION, GodotFileNames, kept_godot_file, png_hash, read_godot_records,
+    },
 };
 use GodotClipFailure::{ClipUnavailable, DeliveryChanged, FilesChanged};
-use atlas::{Atlas, Band, Frame};
-use image::RgbaImage;
-use std::collections::BTreeMap;
+use picture::{DirectionPicture, Frame};
+use record::DeliveredPicture;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -49,10 +52,9 @@ const DIRECTIONS: [(Facing, &str); 8] = [
     (Facing::Nw, "nw"),
 ];
 
-fn animation_name(action: &str, ending: &str) -> String {
-    let action = ascii_stem(action, '_', 40);
-    let action = if action.is_empty() { "clip" } else { &action };
-    format!("{action}_{ending}")
+fn action_stem(action: &str) -> String {
+    let stem = ascii_stem(action, '_', 40);
+    if stem.is_empty() { "clip".into() } else { stem }
 }
 
 /// Each action of a character has its own files.
@@ -88,6 +90,10 @@ fn approved_frames(sheet: &ApprovedSheet) -> Vec<GodotClipSetFrame> {
         .collect()
 }
 
+fn length_ms(frames: &[GodotClipSetFrame]) -> u32 {
+    frames.iter().map(|frame| frame.duration_ms).sum()
+}
+
 /// A delivered direction as the Godot project holds it now.
 struct Held {
     /// What stays when the direction is not renewed. The clip is as delivered
@@ -95,17 +101,26 @@ struct Held {
     clip: GodotDirectionClip,
     /// None when it was removed from the `SpriteFrames`. It stays removed.
     animation: Option<Animation>,
-    on_disk: GodotFileOnDisk,
+    /// The animation in the `SpriteFrames`.
+    state: GodotFileOnDisk,
+    picture_state: GodotFileOnDisk,
     /// An edit that cannot stay.
     unreadable: bool,
 }
 
 impl Held {
-    fn band(&self) -> Band {
-        Band {
-            top: self.clip.top,
-            height: self.clip.cell.height,
-        }
+    /// Both together. An edit outweighs a file that is gone.
+    fn on_disk(&self) -> GodotFileOnDisk {
+        let both = [self.state, self.picture_state];
+        [GodotFileOnDisk::Edited, GodotFileOnDisk::Missing]
+            .into_iter()
+            .find(|state| both.contains(state))
+            .unwrap_or(GodotFileOnDisk::Same)
+    }
+
+    fn mark_unreadable(&mut self) {
+        self.state = GodotFileOnDisk::Edited;
+        self.unreadable = true;
     }
 
     /// Takes over an edited animation, if all of its cells are still ours.
@@ -113,12 +128,20 @@ impl Held {
         let Some(ours) = &self.animation else {
             return false;
         };
+        // Repeated drawings have equal cells, so each stands for one frame of
+        // its own as long as there are any left.
+        let mut used = BTreeSet::new();
         let frames: Option<Vec<_>> = found
             .cells
             .iter()
             .zip(found.timing.milliseconds().unwrap_or_default())
             .map(|(cell, duration_ms)| {
-                let index = ours.cells.iter().position(|ours| ours == cell)?;
+                let mut same = (0..ours.cells.len()).filter(|index| ours.cells[*index] == *cell);
+                let index = same
+                    .clone()
+                    .find(|index| !used.contains(index))
+                    .or_else(|| same.next())?;
+                used.insert(index);
                 Some(GodotClipSetFrame {
                     duration_ms,
                     ..*self.clip.frames.get(index)?
@@ -128,6 +151,7 @@ impl Held {
         let Some(frames) = frames.filter(|frames| !frames.is_empty()) else {
             return false;
         };
+        self.clip.length_ms = length_ms(&frames);
         self.clip.frames = frames;
         self.clip.plays = found.plays;
         self.animation = Some(found.clone());
@@ -135,25 +159,60 @@ impl Held {
     }
 }
 
-struct HeldSet {
-    picture: RgbaImage,
-    directions: BTreeMap<Facing, Held>,
+type HeldSet = BTreeMap<Facing, Held>;
+
+/// Every file of the set, read once for one decision.
+struct Found {
+    /// All eight, clockwise from north.
+    pictures: Vec<OnDisk>,
+    resource: OnDisk,
+}
+
+impl Found {
+    /// The picture of a direction, compared with the last delivered one.
+    fn picture_since(&self, last: &GodotClipSetRecord, facing: Facing) -> GodotFileOnDisk {
+        let delivered = last.pictures.get(&facing).map(|picture| &picture.sha256);
+        self.pictures[facing as usize].compared(delivered)
+    }
 }
 
 /// What a delivery would do, for one state of the disk and the approvals.
 struct Plan {
     character_name: String,
     place: Place,
-    found: OnDiskPair,
-    files: [GodotPlannedFile; 2],
+    found: Found,
+    /// In the order the view lists them.
+    files: Vec<GodotClipSetFile>,
     uid: Option<String>,
     seen: String,
     first: Frame,
     directions: Vec<GodotDirectionPlan>,
     approved: BTreeMap<Facing, Vec<GodotClipFrame>>,
-    png: Vec<u8>,
+    /// Directions that stay with an edited animation.
+    edited: BTreeSet<Facing>,
+    /// Of the selected directions.
+    pictures: BTreeMap<Facing, DirectionPicture>,
     text: String,
     disk: GodotClipSetDisk,
+}
+
+/// Lists the files the way the screens show them.
+fn listed(pictures: Vec<GodotClipSetFile>, animation: GodotClipSetFile) -> Vec<GodotClipSetFile> {
+    let (left, mut files): (Vec<_>, Vec<_>) = pictures
+        .into_iter()
+        .partition(|file| file.change == GodotFileChange::LeftAlone);
+    let first = animation.change == GodotFileChange::New;
+    files.insert(if first { 0 } else { files.len() }, animation);
+    files.extend(left);
+    files
+}
+
+fn change_of(before: GodotFileBefore) -> GodotFileChange {
+    match before {
+        GodotFileBefore::Nothing => GodotFileChange::New,
+        GodotFileBefore::Same => GodotFileChange::LeftAlone,
+        GodotFileBefore::Delivered | GodotFileBefore::Edited => GodotFileChange::Changes,
+    }
 }
 
 impl GodotExports {
@@ -170,19 +229,22 @@ impl GodotExports {
         self.step::<GodotClipSetRecord, _>("view", id, || {
             let plan =
                 self.plan_clip_set(*character_asset_id, action, facings.as_deref(), *timing)?;
-            let [picture, animation] = plan.files;
             let scenes = if plan.disk == GodotClipSetDisk::New {
                 GodotScenes::none()
             } else {
-                self.naming_scenes(&plan.place, &animation, plan.uid)
+                self.naming_scenes(&plan.place, plan.uid)
             };
             Ok(GodotClipSetView {
                 character_asset_id: *character_asset_id,
                 character_name: plan.character_name,
                 action: action.clone(),
                 target: plan.place.describe_target(),
-                picture,
-                animation,
+                folder: GodotClipSetFolder {
+                    name: plan.place.names.folder.clone(),
+                    res_path: plan.place.target.res_path(Some(&plan.place.folder)),
+                    exists: plan.place.folder.is_dir(),
+                },
+                files: plan.files,
                 seen: plan.seen,
                 cell: plan.first.cell,
                 pivot: plan.first.pivot,
@@ -192,6 +254,56 @@ impl GodotExports {
                 scenes,
             })
         })
+    }
+
+    /// Names for the files of a character's action. Its actions share one
+    /// folder, which no other character gets.
+    fn set_names(
+        &self,
+        root: &Path,
+        character_asset_id: Uuid,
+        character_name: &str,
+        action: &str,
+    ) -> Result<Vec<GodotFileNames>, GodotClipError> {
+        let records = read_godot_records::<GodotClipSetRecord>(&self.project)?;
+        let (own, others): (Vec<_>, Vec<_>) = records
+            .iter()
+            .partition(|record| record.delivery.character_asset_id == character_asset_id);
+        let is_free = |folder: &String| {
+            !others.iter().any(|record| {
+                record.root == root
+                    && record.delivery.status != GodotDeliveryStatus::Returned
+                    && record.names.folder == *folder
+            })
+        };
+        let plain = Some(ascii_stem(character_name, '_', 40))
+            .filter(|stem| !stem.is_empty() && !reserved_stem(stem))
+            .unwrap_or_else(|| "character".into());
+        let here = own.iter().filter(|record| record.root == root);
+        let folders = here
+            .chain(&own)
+            .map(|record| record.names.folder.clone())
+            .chain([plain.clone(), distinct(&plain, character_asset_id)])
+            .filter(is_free);
+        let id = set_id(character_asset_id, action);
+        let resource = sprite_sheet::file_name(character_name, action);
+        let resource = resource.strip_suffix(".png").unwrap_or(&resource);
+        let picture = action_stem(action);
+        let stems = [
+            (resource.to_owned(), picture.clone()),
+            (distinct(resource, id), distinct(&picture, id)),
+        ];
+        Ok(folders
+            .flat_map(|folder| {
+                stems.each_ref().map(|(resource, picture)| GodotFileNames {
+                    folder: folder.clone(),
+                    pictures: DIRECTIONS
+                        .map(|(_, ending)| format!("{picture}_{ending}.png"))
+                        .into(),
+                    resource: format!("{resource}.tres"),
+                })
+            })
+            .collect())
     }
 
     fn plan_clip_set(
@@ -207,20 +319,26 @@ impl GodotExports {
             .character_name()
             .ok_or(ClipUnavailable)?
             .to_owned();
-        let plain = sprite_sheet::file_name(&character_name, action);
-        let plain = plain.strip_suffix(".png").unwrap_or(&plain);
+        let names = self.set_names(&target.root, character_asset_id, &character_name, action)?;
         let place = self.place(
             target,
             set_id(character_asset_id, action),
-            plain,
+            names,
             |record, disk| self.set_state(record, disk) == GodotFileOnDisk::Same,
         )?;
-        let found = place.read();
-        let held = match &place.last {
-            Some(last) => Some(self.held_set(last, &found, place.open.is_some())?),
-            None => None,
+        let found = Found {
+            pictures: place
+                .names
+                .pictures
+                .iter()
+                .map(|name| place.read(name))
+                .collect(),
+            resource: place.read(&place.names.resource),
         };
-        let held_directions = || held.iter().flat_map(|held| &held.directions);
+        let held = match &place.last {
+            Some(last) => self.held_set(last, &found, place.open.is_some())?,
+            None => HeldSet::new(),
+        };
 
         let selected: Vec<_> = DIRECTIONS
             .into_iter()
@@ -228,8 +346,9 @@ impl GodotExports {
             .filter(|facing| match facings {
                 Some(facings) => facings.contains(facing),
                 None => approvals.approved(*facing).is_some_and(|(_, revision)| {
-                    held_directions()
-                        .all(|(held, now)| held != facing || now.clip.revision != revision)
+                    held.get(facing)
+                        .is_none_or(|now| now.clip.revision != revision)
+                        || matches!(found.pictures[*facing as usize], OnDisk::Missing)
                 }),
             })
             .collect();
@@ -245,28 +364,33 @@ impl GodotExports {
             },
         );
 
-        let stays = held_directions()
-            .filter(|(facing, held)| !selected.contains(facing) && held.animation.is_some())
-            .map(|(_, held)| held.band())
-            .collect();
-        let mut atlas = Atlas::new(first, held.as_ref().map(|held| &held.picture), stays);
         let mut resource = SpriteFrames {
-            picture: place.picture_res_path(),
             pivot: first.pivot,
             animations: BTreeMap::new(),
         };
         let mut directions = Vec::with_capacity(DIRECTIONS.len());
         let mut approved = BTreeMap::new();
-        let (mut rows, mut entries) = (Vec::new(), Vec::new());
+        let mut pictures = BTreeMap::new();
+        let mut entries = Vec::new();
+        let mut files = Vec::new();
+        let action = action_stem(action);
         for (facing, ending) in DIRECTIONS {
-            let name = animation_name(action, ending);
-            let now = held.as_ref().and_then(|held| held.directions.get(&facing));
+            let name = format!("{action}_{ending}");
+            let picture_name = &place.names.pictures[facing as usize];
+            let on_disk = &found.pictures[facing as usize];
+            let was = place
+                .last
+                .as_ref()
+                .and_then(|last| last.pictures.get(&facing));
+            let picture_is_ours = on_disk.holds(was.map(|was| &was.sha256));
+            let now = held.get(&facing);
             let approval = approvals.approved(facing);
             let delivered = place
                 .last
                 .as_ref()
                 .and_then(|last| last.approved.get(&facing));
             let mut after = None;
+            let mut replaced_picture = false;
             if let Some((sheet, (asset_id, revision))) = sheets.get(&facing).zip(approval) {
                 let mut frames = approved_frames(sheet);
                 let asked = timed(&frames);
@@ -278,10 +402,21 @@ impl GodotExports {
                         frame.duration_ms = kept.duration_ms;
                     }
                 }
-                let row = atlas.row(sheet, now.map(|now| now.clip.top));
+                let picture =
+                    DirectionPicture::draw(first, sheet, &frames, &place.res_path(picture_name))?;
+                let before = on_disk.before(&png_hash(&picture.png), picture_is_ours);
+                replaced_picture = before == GodotFileBefore::Edited && place.open.is_none();
+                files.push(GodotClipSetFile {
+                    name: picture_name.clone(),
+                    res_path: place.res_path(picture_name),
+                    facing: Some(facing),
+                    picture: Some(picture.facts),
+                    before,
+                    change: change_of(before),
+                });
                 let animation = Animation {
                     plays: sheet.track.plays,
-                    cells: row.cells.clone(),
+                    cells: picture.cells.clone(),
                     timing: Timing::of(&timed(&frames)),
                 };
                 resource.animations.insert(name.clone(), animation);
@@ -292,6 +427,7 @@ impl GodotExports {
                     asset_id,
                     revision,
                     plays: sheet.track.plays,
+                    length_ms: length_ms(&frames),
                     frames,
                     hidden: sheet
                         .track
@@ -300,23 +436,35 @@ impl GodotExports {
                         .filter(|frame| frame.hidden)
                         .map(|frame| frame.id)
                         .collect(),
-                    top: row.top,
-                    cell: row.frame.cell,
-                    pivot: row.frame.pivot,
+                    cell: picture.frame.cell,
+                    pivot: picture.frame.pivot,
                     hard_edges: sheet.raster.hard_edges,
                 });
-                rows.push(row);
-            } else if let Some((now, animation)) =
-                now.and_then(|now| Some((now, now.animation.as_ref()?)))
-            {
-                resource.animations.insert(name.clone(), animation.clone());
-                approved.extend(delivered.map(|frames| (facing, frames.clone())));
-                after = Some(now.clip.clone());
+                pictures.insert(facing, picture);
+            } else if let Some(now) = now {
+                if let Some(animation) = &now.animation {
+                    resource.animations.insert(name.clone(), animation.clone());
+                    approved.extend(delivered.map(|frames| (facing, frames.clone())));
+                    after = Some(now.clip.clone());
+                }
+                files.push(GodotClipSetFile {
+                    name: picture_name.clone(),
+                    res_path: place.res_path(picture_name),
+                    facing: Some(facing),
+                    picture: was.map(|was| was.facts),
+                    before: match on_disk {
+                        OnDisk::Missing => GodotFileBefore::Nothing,
+                        _ if picture_is_ours => GodotFileBefore::Delivered,
+                        _ => GodotFileBefore::Edited,
+                    },
+                    change: GodotFileChange::LeftAlone,
+                });
             }
             if let Some(clip) = &after {
                 let ids = clip.frames.iter();
                 entries.push(Entry {
                     name: name.clone(),
+                    picture_id: name.clone(),
                     cell_ids: ids.map(|frame| format!("{name}_{}", frame.id)).collect(),
                 });
             }
@@ -336,14 +484,15 @@ impl GodotExports {
                     },
                 },
                 selected,
-                on_disk: now.map(|now| now.on_disk),
+                on_disk: now.map(Held::on_disk),
                 timing_edited: now.zip(delivered).is_some_and(|(now, delivered)| {
                     let frames = timed(&now.clip.frames);
                     !frames.iter().all(|frame| delivered.contains(frame))
                 }),
-                loses_edit: now.is_some_and(|now| {
-                    now.on_disk == GodotFileOnDisk::Edited && (selected || now.unreadable)
-                }),
+                loses_edit: replaced_picture
+                    || now.is_some_and(|now| {
+                        now.state == GodotFileOnDisk::Edited && (selected || now.unreadable)
+                    }),
                 before: now.map(|now| now.clip.clone()),
                 after,
             });
@@ -351,29 +500,51 @@ impl GodotExports {
         if entries.is_empty() {
             return Err(ClipUnavailable.into());
         }
-        let png = atlas.png(&rows)?;
         let uid = self.uid(&place, &found.resource);
         let text = written(&resource, &entries, uid.as_deref())?;
-        let after = [png_hash(&png), png_hash(text.as_bytes())];
-        let files = place.files(&found, &after, |last| {
-            self.set_state(last, &found.resource) == GodotFileOnDisk::Same
-        });
+        let is_ours = place
+            .last
+            .as_ref()
+            .is_some_and(|last| self.set_state(last, &found.resource) == GodotFileOnDisk::Same);
+        let before = found.resource.before(&png_hash(text.as_bytes()), is_ours);
+        let animation = GodotClipSetFile {
+            name: place.names.resource.clone(),
+            res_path: place.res_path(&place.names.resource),
+            facing: None,
+            picture: None,
+            before,
+            change: change_of(before),
+        };
+        // Files that this delivery leaves alone may change until it starts.
+        let written_files = pictures
+            .keys()
+            .map(|facing| *facing as usize)
+            .map(|index| (&place.names.pictures[index], &found.pictures[index]))
+            .chain([(&place.names.resource, &found.resource)]);
+        let seen = place.seen(written_files);
         let revisions: String = sheets
             .iter()
             .map(|(facing, sheet)| format!("{facing:?} {}\n", sheet.revision.revision_id))
             .collect();
         Ok(Plan {
             character_name,
-            seen: png_hash(format!("{}\n{revisions}", place.seen(&found)).as_bytes()),
+            seen: png_hash(format!("{seen}\n{revisions}").as_bytes()),
             disk: self.look_at_set(&place, &found)?,
+            files: listed(files, animation),
             place,
             found,
-            files,
             uid,
             first,
             directions,
             approved,
-            png,
+            edited: held
+                .iter()
+                .filter(|(facing, held)| {
+                    !selected.contains(facing) && held.state == GodotFileOnDisk::Edited
+                })
+                .map(|(facing, _)| *facing)
+                .collect(),
+            pictures,
             text,
         })
     }
@@ -383,9 +554,10 @@ impl GodotExports {
         &self,
         record: &GodotClipSetRecord,
     ) -> Result<SpriteFrames, GodotClipError> {
-        let bytes =
-            kept_godot_file::<GodotClipSetRecord>(&self.project, &record.animation.after, "tres")?;
-        SpriteFrames::read(&bytes).ok_or_else(|| GodotFileFailure::HistoryUnreadable.into())
+        let unreadable = GodotFileFailure::HistoryUnreadable;
+        let animation = &record.files.last().ok_or(unreadable)?.after;
+        let bytes = kept_godot_file::<GodotClipSetRecord>(&self.project, animation, "tres")?;
+        SpriteFrames::read(&bytes).ok_or_else(|| unreadable.into())
     }
 
     fn set_state(&self, record: &GodotClipSetRecord, disk: &OnDisk) -> GodotFileOnDisk {
@@ -394,7 +566,7 @@ impl GodotExports {
             OnDisk::Unusable => return GodotFileOnDisk::Edited,
             OnDisk::File(file) => file,
         };
-        let same = file.sha256 == record.animation.after
+        let same = disk.holds(record.files.last().map(|bytes| &bytes.after))
             || SpriteFrames::read(&file.bytes).is_some_and(|found| {
                 self.delivered_frames(record)
                     .is_ok_and(|ours| ours == found)
@@ -409,33 +581,33 @@ impl GodotExports {
     fn look_at_set(
         &self,
         place: &Place,
-        disk: &OnDiskPair,
+        found: &Found,
     ) -> Result<GodotClipSetDisk, GodotClipError> {
         if let Some(open) = &place.open {
-            let [picture, animation] = self.open_files(open)?;
+            let names = open.delivery.files.iter().map(|file| file.name.clone());
             return Ok(GodotClipSetDisk::Open {
                 delivery_id: open.delivery.delivery_id,
-                picture,
-                animation,
+                files: names
+                    .zip(self.open_files(open)?)
+                    .map(|(name, now)| GodotClipSetOpenFile { name, now })
+                    .collect(),
             });
         }
         let Some(last) = &place.last else {
             return Ok(GodotClipSetDisk::New);
         };
         let delivery_id = last.delivery.delivery_id;
-        let picture = disk.picture_since(last);
-        let animation = self.set_state(last, &disk.resource);
-        Ok(
-            if (picture, animation) == (GodotFileOnDisk::Same, GodotFileOnDisk::Same) {
-                GodotClipSetDisk::Delivered { delivery_id }
-            } else {
-                GodotClipSetDisk::Edited {
-                    delivery_id,
-                    picture,
-                    animation,
-                }
-            },
-        )
+        let unchanged = self.set_state(last, &found.resource) == GodotFileOnDisk::Same
+            && last
+                .delivery
+                .directions
+                .iter()
+                .all(|clip| found.picture_since(last, clip.facing) == GodotFileOnDisk::Same);
+        Ok(if unchanged {
+            GodotClipSetDisk::Delivered { delivery_id }
+        } else {
+            GodotClipSetDisk::Edited { delivery_id }
+        })
     }
 
     /// Every direction of the last delivery, compared with the disk. An open
@@ -443,14 +615,11 @@ impl GodotExports {
     fn held_set(
         &self,
         last: &GodotClipSetRecord,
-        disk: &OnDiskPair,
+        found: &Found,
         open: bool,
     ) -> Result<HeldSet, GodotClipError> {
         let mut ours = self.delivered_frames(last)?;
-        let bytes =
-            kept_godot_file::<GodotClipSetRecord>(&self.project, &last.picture.after, "png")?;
-        let ours_picture = decode(&bytes).map_err(|_| GodotFileFailure::HistoryUnreadable)?;
-        let mut directions = BTreeMap::new();
+        let mut set = HeldSet::new();
         for clip in &last.delivery.directions {
             let animation = ours
                 .animations
@@ -459,42 +628,39 @@ impl GodotExports {
             let held = Held {
                 clip: clip.clone(),
                 animation: Some(animation),
-                on_disk: if last.edited.contains(&clip.facing) {
+                state: if last.edited.contains(&clip.facing) {
                     GodotFileOnDisk::Edited
                 } else {
                     GodotFileOnDisk::Same
                 },
+                picture_state: if open {
+                    GodotFileOnDisk::Same
+                } else {
+                    found.picture_since(last, clip.facing)
+                },
                 unreadable: false,
             };
-            directions.insert(clip.facing, held);
+            set.insert(clip.facing, held);
         }
-        let mut set = HeldSet {
-            picture: ours_picture,
-            directions,
-        };
         if open {
             return Ok(set);
         }
-        match &disk.resource {
-            OnDisk::Missing => set.mark(GodotFileOnDisk::Missing),
-            OnDisk::Unusable => set.mark_unreadable(),
-            OnDisk::File(file) => match SpriteFrames::read(&file.bytes)
-                .filter(|found| found.picture == ours.picture && found.pivot == ours.pivot)
-            {
-                Some(found) => set.compare_animations(found),
-                None => set.mark_unreadable(),
-            },
-        }
-        match &disk.picture {
-            OnDisk::Missing => set.mark(GodotFileOnDisk::Missing),
-            OnDisk::File(file) if file.sha256 == last.picture.after => {}
-            OnDisk::File(file) => match decode(&file.bytes) {
-                Ok(found) if found.dimensions() == set.picture.dimensions() => {
-                    set.compare_pixels(found);
+        let compared = match &found.resource {
+            OnDisk::Missing => {
+                for held in set.values_mut() {
+                    if held.state != GodotFileOnDisk::Edited {
+                        held.state = GodotFileOnDisk::Missing;
+                    }
                 }
-                _ => set.mark_unreadable(),
-            },
-            OnDisk::Unusable => set.mark_unreadable(),
+                true
+            }
+            OnDisk::Unusable => false,
+            OnDisk::File(file) => SpriteFrames::read(&file.bytes)
+                .filter(|found| found.pivot == ours.pivot)
+                .is_some_and(|found| compare_animations(&mut set, found)),
+        };
+        if !compared {
+            set.values_mut().for_each(Held::mark_unreadable);
         }
         Ok(set)
     }
@@ -517,7 +683,7 @@ impl GodotExports {
                 GodotClipSetDisk::Open { .. } => return Err(DeliveryChanged.into()),
                 GodotClipSetDisk::New => None,
                 GodotClipSetDisk::Delivered { delivery_id }
-                | GodotClipSetDisk::Edited { delivery_id, .. } => Some(delivery_id),
+                | GodotClipSetDisk::Edited { delivery_id } => Some(delivery_id),
             };
             let facings: Vec<_> = plan
                 .directions
@@ -536,10 +702,46 @@ impl GodotExports {
             {
                 return Err(FilesChanged.into());
             }
-            let [picture_bytes, animation_bytes] = self
-                .keep_files::<GodotClipSetRecord>(&plan.found, [&plan.png, plan.text.as_bytes()])?;
+            let mut pictures = plan
+                .place
+                .last
+                .map_or_else(BTreeMap::new, |last| last.pictures);
+            let mut bytes = Vec::new();
+            for (facing, picture) in &plan.pictures {
+                let before = &plan.found.pictures[*facing as usize];
+                let kept = self.keep_file::<GodotClipSetRecord>(before, &picture.png, "png")?;
+                pictures.insert(
+                    *facing,
+                    DeliveredPicture {
+                        sha256: kept.after.clone(),
+                        facts: picture.facts,
+                    },
+                );
+                bytes.push(kept);
+            }
+            bytes.push(self.keep_file::<GodotClipSetRecord>(
+                &plan.found.resource,
+                plan.text.as_bytes(),
+                "tres",
+            )?);
+            let mut files: Vec<_> = plan
+                .files
+                .into_iter()
+                .filter(|file| file.facing.is_none_or(|facing| facings.contains(&facing)))
+                .map(|file| GodotClipSetDeliveryFile {
+                    name: file.name,
+                    res_path: file.res_path,
+                    facing: file.facing,
+                    picture: file.picture,
+                    before: file.before,
+                    state: GodotFileState::Waiting,
+                })
+                .collect();
+            files.sort_by_key(|file| {
+                file.facing
+                    .map_or(DIRECTIONS.len(), |facing| facing as usize)
+            });
             let now = OffsetDateTime::now_utc();
-            let [picture, animation] = plan.files.map(GodotPlannedFile::waiting);
             let target = &plan.place.target;
             Ok(self.save_started(GodotClipSetRecord {
                 schema_version: GODOT_RECORD_VERSION,
@@ -547,17 +749,12 @@ impl GodotExports {
                 sequence: 0,
                 set_id,
                 root: target.root.clone(),
-                picture: picture_bytes,
-                animation: animation_bytes,
+                names: plan.place.names,
+                made_folder: false,
+                files: bytes,
+                pictures,
                 approved: plan.approved,
-                edited: plan
-                    .directions
-                    .iter()
-                    .filter(|direction| {
-                        !direction.selected && direction.on_disk == Some(GodotFileOnDisk::Edited)
-                    })
-                    .map(|direction| direction.facing)
-                    .collect(),
+                edited: plan.edited,
                 delivery: GodotClipSetDelivery {
                     delivery_id: Uuid::new_v4(),
                     status: GodotDeliveryStatus::Open,
@@ -575,9 +772,8 @@ impl GodotExports {
                         .filter_map(|direction| direction.after)
                         .collect(),
                     replaces: input.replaces,
-                    res_folder: target.res_path(None),
-                    picture,
-                    animation,
+                    res_folder: target.res_path(Some(&plan.place.folder)),
+                    files,
                     failure: None,
                     check: None,
                 },
@@ -611,58 +807,27 @@ impl GodotExports {
     }
 }
 
-impl HeldSet {
-    /// An edit outweighs a file that is gone.
-    fn mark(&mut self, state: GodotFileOnDisk) {
-        for held in self.directions.values_mut() {
-            if held.on_disk != GodotFileOnDisk::Edited {
-                held.on_disk = state;
-            }
-        }
+/// False when the file holds an animation of the user's own, which every
+/// delivery would lose.
+fn compare_animations(set: &mut HeldSet, mut found: SpriteFrames) -> bool {
+    let known: Vec<_> = set.values().map(|held| &held.clip.animation).collect();
+    if found.animations.keys().any(|name| !known.contains(&name)) {
+        return false;
     }
-
-    fn mark_unreadable(&mut self) {
-        for held in self.directions.values_mut() {
-            held.on_disk = GodotFileOnDisk::Edited;
-            held.unreadable = true;
+    for held in set.values_mut() {
+        let Some(found) = found.animations.remove(&held.clip.animation) else {
+            held.animation = None;
+            held.state = GodotFileOnDisk::Missing;
+            continue;
+        };
+        let only_timing = held
+            .animation
+            .as_ref()
+            .is_some_and(|ours| ours.plays == found.plays && ours.cells == found.cells);
+        if !only_timing {
+            held.state = GodotFileOnDisk::Edited;
         }
+        held.unreadable = !held.adopt(&found);
     }
-
-    fn compare_animations(&mut self, mut found: SpriteFrames) {
-        let known: Vec<_> = self
-            .directions
-            .values()
-            .map(|held| held.clip.animation.clone())
-            .collect();
-        // One of the user's own would be lost with every delivery.
-        if found.animations.keys().any(|name| !known.contains(name)) {
-            self.mark_unreadable();
-            return;
-        }
-        for held in self.directions.values_mut() {
-            let Some(found) = found.animations.remove(&held.clip.animation) else {
-                held.animation = None;
-                held.on_disk = GodotFileOnDisk::Missing;
-                continue;
-            };
-            let only_timing = held
-                .animation
-                .as_ref()
-                .is_some_and(|ours| ours.plays == found.plays && ours.cells == found.cells);
-            if !only_timing {
-                held.on_disk = GodotFileOnDisk::Edited;
-            }
-            held.unreadable = !held.adopt(&found);
-        }
-    }
-
-    fn compare_pixels(&mut self, found: RgbaImage) {
-        for held in self.directions.values_mut() {
-            let band = held.band();
-            if band.of(&found) != band.of(&self.picture) {
-                held.on_disk = GodotFileOnDisk::Edited;
-            }
-        }
-        self.picture = found;
-    }
+    true
 }

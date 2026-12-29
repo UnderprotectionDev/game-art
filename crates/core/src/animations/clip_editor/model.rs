@@ -218,6 +218,8 @@ pub struct ClipDocument {
     pub target: ClipTarget,
     pub name: String,
     pub origin: ClipOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub picture_size: u32,
     pub version: u32,
     pub base: ClipTrack,

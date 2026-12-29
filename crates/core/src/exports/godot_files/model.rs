@@ -1,5 +1,5 @@
-//! What every two-file Godot delivery says the same way, shared with
-//! `packages/contracts`: a picture, and the resource that reads it.
+//! What every Godot delivery of pictures and the resource that reads them says
+//! the same way, shared with `packages/contracts`.
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;

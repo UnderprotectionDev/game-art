@@ -78,6 +78,7 @@ export type {
   ClipAction,
   ClipAsset,
   ClipChange,
+  ClipDirection,
   ClipDocument,
   ClipError,
   ClipFrame,
@@ -211,8 +212,8 @@ export type {
 export {
   approveDirectionClipInputSchema,
   characterClipsResultSchema,
-  clipDirectionErrorSchema,
   clipDirectionErrors,
+  clipDirectionErrorSchema,
   directionClipApprovalResultSchema,
   directionClipRejectionResultSchema,
   rejectDirectionClipInputSchema,
@@ -664,7 +665,9 @@ export {
 } from "./exports/godot-clip-set";
 export type {
   GodotClipSetDelivery,
+  GodotClipSetDeliveryFile,
   GodotClipSetDeliveryResult,
+  GodotClipSetFile,
   GodotClipSetFrame,
   GodotClipSetInput,
   GodotClipSetResult,

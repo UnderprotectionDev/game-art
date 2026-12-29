@@ -123,6 +123,18 @@
       "resultId": "33333333-3333-4333-8333-333333333333",
       "referenceRevisionId": "44444444-4444-4444-8444-444444444444"
     },
+    "direction": {
+      "action": "Walk",
+      "view": {
+        "characterAssetId": "77777777-7777-4777-8777-777777777777",
+        "characterName": "Knight",
+        "facing": "nw",
+        "plan": {
+          "camera": "lowTopDown",
+          "equipment": [{ "item": "Sword", "held": "hand", "side": "right" }]
+        }
+      }
+    },
     "pictureSize": 64,
     "version": 3,
     "base": {

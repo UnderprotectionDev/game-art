@@ -1,5 +1,5 @@
 //! One action of a character in several directions, delivered to a Godot
-//! project as one picture and one `SpriteFrames`, at the core seam.
+//! project as one picture for each and one `SpriteFrames`, at the core seam.
 #![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
@@ -11,18 +11,21 @@ use gameartcraft_core::{
     exports::{
         self, GodotCheckResult, GodotCheckResults, GodotClipError, GodotClipFailure,
         GodotClipFileOnDisk as OnDisk, GodotClipSetDelivery, GodotClipSetDisk, GodotClipSetInput,
-        GodotClipSetView, GodotClipStatus, GodotClipTiming, GodotDirectionChange as Change,
-        GodotDirectionPlan, GodotExports, StartGodotClipSetInput,
+        GodotClipSetPicture, GodotClipSetView, GodotClipStatus, GodotClipTiming,
+        GodotDirectionChange as Change, GodotDirectionPlan, GodotExports,
+        GodotFileBefore as Before, GodotFileChange as FileChange, GodotFileState as State,
+        GodotOpenFile as Now, GodotTargetError, StartGodotClipSetInput,
     },
 };
 use image::RgbaImage;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::Command,
+    time::SystemTime,
 };
 
 mod support;
@@ -44,8 +47,21 @@ const ALL: [Facing; 8] = [
 ];
 const NAMES: [&str; 8] = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 
+const RED: image::Rgba<u8> = image::Rgba([255, 0, 0, 255]);
+
 /// Opaque pixels around the foot point.
 type Drawing = BTreeMap<(i32, i32), [u8; 4]>;
+
+/// A file's bytes and what a write to it would change.
+#[derive(Clone, Debug, PartialEq)]
+struct Kept {
+    bytes: Vec<u8>,
+    modified: SystemTime,
+    #[cfg(unix)]
+    inode: u64,
+}
+
+type Files = BTreeMap<String, Kept>;
 
 struct Game {
     studio: Studio,
@@ -192,7 +208,7 @@ impl Game {
             replaces: match view.disk {
                 GodotClipSetDisk::New => None,
                 GodotClipSetDisk::Delivered { delivery_id }
-                | GodotClipSetDisk::Edited { delivery_id, .. }
+                | GodotClipSetDisk::Edited { delivery_id }
                 | GodotClipSetDisk::Open { delivery_id, .. } => Some(delivery_id),
             },
             seen: view.seen.clone(),
@@ -209,7 +225,9 @@ impl Game {
     }
 
     fn finish(&self, delivery: &GodotClipSetDelivery) -> GodotClipSetDelivery {
-        self.advance(delivery);
+        for _ in 1..delivery.files.len() {
+            assert_eq!(self.advance(delivery).status, GodotClipStatus::Open);
+        }
         let delivered = self.advance(delivery);
         assert_eq!(delivered.status, GodotClipStatus::Delivered);
         assert_eq!(delivered.failure, None);
@@ -220,27 +238,61 @@ impl Game {
         self.finish(&self.start(facings))
     }
 
-    fn path(&self, extension: &str) -> PathBuf {
-        let name = format!("knight_{}.{extension}", self.action.to_lowercase());
-        self.root.join("gameartcraft").join(name)
+    fn folder(&self) -> PathBuf {
+        self.root.join("gameartcraft/knight")
     }
 
-    fn files(&self) -> [Vec<u8>; 2] {
-        ["png", "tres"].map(|extension| fs::read(self.path(extension)).unwrap())
+    fn tres_path(&self) -> PathBuf {
+        self.folder()
+            .join(format!("knight_{}.tres", self.action.to_lowercase()))
+    }
+
+    fn picture_path(&self, facing: Facing) -> PathBuf {
+        self.folder().join(format!("{}.png", self.name(facing)))
+    }
+
+    /// Everything in the character's folder.
+    fn files(&self) -> Files {
+        let Ok(entries) = fs::read_dir(self.folder()) else {
+            return Files::new();
+        };
+        entries
+            .map(|entry| {
+                let entry = entry.unwrap();
+                let metadata = entry.metadata().unwrap();
+                let kept = Kept {
+                    bytes: fs::read(entry.path()).unwrap(),
+                    modified: metadata.modified().unwrap(),
+                    #[cfg(unix)]
+                    inode: std::os::unix::fs::MetadataExt::ino(&metadata),
+                };
+                (entry.file_name().into_string().unwrap(), kept)
+            })
+            .collect()
+    }
+
+    fn bytes(&self) -> BTreeMap<String, Vec<u8>> {
+        bytes(&self.files())
     }
 
     fn tres(&self) -> String {
-        fs::read_to_string(self.path("tres")).unwrap()
+        fs::read_to_string(self.tres_path()).unwrap()
     }
 
     fn edit_tres(&self, from: &str, to: &str) {
         let text = self.tres();
         assert!(text.contains(from), "{from}");
-        fs::write(self.path("tres"), text.replacen(from, to, 1)).unwrap();
+        fs::write(self.tres_path(), text.replacen(from, to, 1)).unwrap();
     }
 
-    fn picture(&self) -> RgbaImage {
-        image::open(self.path("png")).unwrap().into_rgba8()
+    fn picture(&self, facing: Facing) -> RgbaImage {
+        image::open(self.picture_path(facing)).unwrap().into_rgba8()
+    }
+
+    fn paint(&self, facing: Facing) {
+        let mut picture = self.picture(facing);
+        picture.put_pixel(30, 40, RED);
+        picture.save(self.picture_path(facing)).unwrap();
     }
 
     fn record(&self, delivery: &GodotClipSetDelivery) -> PathBuf {
@@ -256,7 +308,7 @@ impl Game {
     /// What Godot draws for each frame, measured from the foot point that the
     /// sprite keeps in every direction.
     fn drawn(&self, facing: Facing) -> Vec<Drawing> {
-        let (tres, picture) = (self.tres(), self.picture());
+        let (tres, picture) = (self.tres(), self.picture(facing));
         let pivot = numbers(&tres, "metadata/gameartcraft_pivot");
         let set = self.view(Some(&[])).cell;
         let anchor = [
@@ -379,43 +431,53 @@ fn plan(view: &GodotClipSetView, facing: Facing) -> &GodotDirectionPlan {
     &view.directions[facing as usize]
 }
 
-/// The rows of one delivered direction, over the whole picture width.
-fn band(picture: &RgbaImage, delivery: &GodotClipSetDelivery, facing: Facing) -> Vec<u8> {
-    let clip = delivery
-        .directions
+fn bytes(files: &Files) -> BTreeMap<String, Vec<u8>> {
+    let bytes = files
         .iter()
-        .find(|clip| clip.facing == facing)
-        .unwrap();
-    let width = clip.cell.width * u32::try_from(clip.frames.len()).unwrap();
-    image::imageops::crop_imm(picture, 0, clip.top, width, clip.cell.height)
-        .to_image()
-        .into_raw()
+        .map(|(name, kept)| (name.clone(), kept.bytes.clone()));
+    bytes.collect()
 }
 
-/// Everything but the renewed direction is as it was, in text and pixels.
-fn assert_others_unchanged(
+/// The names of the files whose bytes, time or identity are not the same.
+fn touched(before: &Files, after: &Files) -> Vec<String> {
+    let names: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+    names
+        .into_iter()
+        .filter(|name| before.get(*name) != after.get(*name))
+        .cloned()
+        .collect()
+}
+
+/// Only two files were written, and the other animations are as they were.
+fn assert_only_renewed(
     game: &Game,
-    before: (&str, &RgbaImage, &GodotClipSetDelivery),
+    before: (&Files, &GodotClipSetDelivery),
     after: &GodotClipSetDelivery,
     renewed: Facing,
 ) {
-    let (tres, picture, delivery) = before;
-    let (old, new) = (blocks(tres), blocks(&game.tres()));
+    let (files, delivery) = before;
+    let name = game.name(renewed);
+    let written = [String::from("knight_walk.tres"), format!("{name}.png")];
+    assert_eq!(touched(files, &game.files()), written);
+    let old = String::from_utf8(files["knight_walk.tres"].bytes.clone()).unwrap();
+    let (old, new) = (blocks(&old), blocks(&game.tres()));
     for facing in ALL.into_iter().filter(|facing| *facing != renewed) {
         let name = game.name(facing);
         assert_eq!(old[&name], new[&name], "{name}");
-        assert_eq!(
-            band(picture, delivery, facing),
-            band(&game.picture(), after, facing),
-            "{name}"
-        );
         assert_eq!(
             delivery.directions[facing as usize],
             after.directions[facing as usize]
         );
     }
-    let name = game.name(renewed);
     assert_ne!(old[&name], new[&name]);
+}
+
+/// The files of a view as the screens list them.
+fn listed(view: &GodotClipSetView) -> Vec<(&str, Before, FileChange)> {
+    let files = view.files.iter();
+    files
+        .map(|file| (file.name.as_str(), file.before, file.change))
+        .collect()
 }
 
 #[test]
@@ -423,19 +485,39 @@ fn eight_walks_arrive_clockwise_in_one_sprite_frames() {
     let mut game = Game::walks(&ALL);
     let view = game.view(None);
     assert_eq!(view.character_name, "Knight");
-    assert_eq!(view.picture.res_path, "res://gameartcraft/knight_walk.png");
-    assert_eq!(
-        view.animation.res_path,
-        "res://gameartcraft/knight_walk.tres"
-    );
     assert_eq!(view.disk, GodotClipSetDisk::New);
+    assert_eq!(view.target.res_folder, "res://gameartcraft");
+    assert_eq!(view.folder.name, "knight");
+    assert_eq!(view.folder.res_path, "res://gameartcraft/knight");
+    assert!(!view.folder.exists);
+    let res_paths: Vec<_> = view.files.iter().map(|file| &*file.res_path).collect();
+    let pictures = NAMES.map(|name| format!("res://gameartcraft/knight/walk_{name}.png"));
+    assert_eq!(res_paths[0], "res://gameartcraft/knight/knight_walk.tres");
+    assert_eq!(res_paths[1..], pictures);
+    assert_eq!((view.files[0].facing, view.files[0].picture), (None, None));
+    for (file, facing) in view.files[1..].iter().zip(ALL) {
+        assert_eq!(file.facing, Some(facing));
+        let picture = GodotClipSetPicture {
+            width: 256,
+            height: 64,
+            cells: 4,
+            poses: 4,
+        };
+        assert_eq!(file.picture, Some(picture));
+    }
+    for (_, before, change) in listed(&view) {
+        assert_eq!((before, change), (Before::Nothing, FileChange::New));
+    }
     for direction in &view.directions {
         assert!(matches!(direction.change, Change::New { to } if to.number == 1));
         assert!(direction.selected);
         assert_eq!((direction.on_disk, &direction.before), (None, &None));
     }
     let started = game.start(&ALL);
-    assert!(!game.path("png").exists(), "starting writes nothing");
+    assert!(
+        !game.root.join("gameartcraft").exists(),
+        "starting writes nothing"
+    );
     let delivered = game.finish(&started);
 
     let tres = game.tres();
@@ -458,12 +540,16 @@ fn eight_walks_arrive_clockwise_in_one_sprite_frames() {
         assert!(block.contains("\"loop\": true"));
         assert_eq!(game.drawn(facing), game.approved(facing), "{facing:?}");
         let clip = &delivered.directions[facing as usize];
-        assert_eq!((clip.top, clip.facing), (at * 64, facing));
+        assert_eq!(clip.facing, facing);
+        assert_eq!(f64::from(clip.length_ms), expected.iter().sum::<f64>());
+        assert_eq!(game.picture(facing).dimensions(), (4 * 64, 64));
     }
-    assert_eq!(game.picture().dimensions(), (4 * 64, 8 * 64));
+    assert_eq!(game.files().len(), 9);
+    assert_eq!(delivered.res_folder, "res://gameartcraft/knight");
 
     game.studio.reopen();
     let view = game.view(None);
+    assert!(view.folder.exists);
     let delivery_id = delivered.delivery_id;
     assert_eq!(view.disk, GodotClipSetDisk::Delivered { delivery_id });
     assert_eq!(view.deliveries, [delivered]);
@@ -473,6 +559,9 @@ fn eight_walks_arrive_clockwise_in_one_sprite_frames() {
         assert_eq!(direction.on_disk, Some(OnDisk::Same));
         assert_eq!(direction.before, direction.after);
     }
+    for (_, before, change) in listed(&view).into_iter().skip(1) {
+        assert_eq!((before, change), (Before::Delivered, FileChange::LeftAlone));
+    }
 }
 
 #[test]
@@ -481,7 +570,7 @@ fn only_the_renewed_north_west_changes() {
     let first = game.deliver(&ALL);
     // Godot adds an identity to the header.
     game.edit_tres("format=3]", "format=3 uid=\"uid://b3knightwalk\"]");
-    let (tres, picture) = (game.tres(), game.picture());
+    let files = game.files();
     game.correct(Facing::Nw, &[duration(2, 300), lift(3, 4)]);
     // Approved as well, but the user does not ask for it now.
     game.correct(Facing::E, &[duration(1, 500)]);
@@ -507,11 +596,22 @@ fn only_the_renewed_north_west_changes() {
     assert!(!east.selected);
     assert_eq!(east.before, east.after);
 
+    let written = [
+        ("walk_nw.png", Before::Delivered, FileChange::Changes),
+        ("knight_walk.tres", Before::Delivered, FileChange::Changes),
+    ];
+    let left = ["n", "ne", "e", "se", "s", "sw", "w"].map(|name| format!("walk_{name}.png"));
+    assert_eq!(listed(&view)[..2], written);
+    let unchanged = left
+        .each_ref()
+        .map(|name| (&**name, Before::Delivered, FileChange::LeftAlone));
+    assert_eq!(listed(&view)[2..], unchanged);
+
     let second = game.deliver(&[Facing::Nw]);
-    assert_others_unchanged(&game, (&tres, &picture, &first), &second, Facing::Nw);
+    assert_only_renewed(&game, (&files, &first), &second, Facing::Nw);
     assert_eq!(second.facings, [Facing::Nw]);
-    assert_eq!(second.picture.res_path, first.picture.res_path);
-    assert_eq!(second.animation.res_path, first.animation.res_path);
+    let names: Vec<_> = second.files.iter().map(|file| &*file.name).collect();
+    assert_eq!(names, ["walk_nw.png", "knight_walk.tres"]);
     assert!(
         game.tres()
             .starts_with("[gd_resource type=\"SpriteFrames\" format=3 uid=\"uid://b3knightwalk\"]")
@@ -534,7 +634,7 @@ fn only_the_renewed_north_west_changes() {
 fn a_redrawn_north_west_replaces_only_its_own_clip() {
     let mut game = Game::walks(&ALL);
     let first = game.deliver(&ALL);
-    let (tres, picture) = (game.tres(), game.picture());
+    let files = game.files();
     game.redraw_north_west();
 
     let view = game.view(None);
@@ -544,12 +644,12 @@ fn a_redrawn_north_west_replaces_only_its_own_clip() {
         [Facing::Nw]
     );
     let second = game.deliver(&[Facing::Nw]);
-    assert_others_unchanged(&game, (&tres, &picture, &first), &second, Facing::Nw);
+    assert_only_renewed(&game, (&files, &first), &second, Facing::Nw);
     assert_eq!(second.directions[Facing::Nw as usize].revision.number, 2);
     assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
 }
 
-/// The longer clip needs a wider picture and stands outside the first cell.
+/// The longer clip repeats a drawing and stands outside the first cell.
 const LARGER: [ClipAction; 3] = [
     ClipAction::Repeat { frame: 2 },
     lift(3, 45),
@@ -564,18 +664,23 @@ fn a_longer_and_larger_clip_leaves_the_others_in_place() {
     for renewed in [Facing::Nw, Facing::Ne] {
         let game = Game::walks(&ALL);
         let first = game.deliver(&ALL);
-        let (tres, picture) = (game.tres(), game.picture());
+        let files = game.files();
         game.correct(renewed, &LARGER);
         let second = game.deliver(&[renewed]);
-        assert_others_unchanged(&game, (&tres, &picture, &first), &second, renewed);
+        assert_only_renewed(&game, (&files, &first), &second, renewed);
         let clip = &second.directions[renewed as usize];
         assert_eq!(clip.frames.len(), 5);
         assert!(clip.cell.height > 64 && clip.cell.width > 64);
-        assert_eq!(clip.top, if renewed == Facing::Nw { 7 * 64 } else { 512 });
+        let picture = second.files[0].picture.unwrap();
+        assert_eq!((picture.cells, picture.poses), (5, 4));
+        assert_eq!(
+            game.picture(renewed).dimensions(),
+            (4 * clip.cell.width, clip.cell.height)
+        );
         for facing in ALL {
             assert_eq!(game.drawn(facing), game.approved(facing), "{facing:?}");
         }
-        // Back in its first form it takes the lowest free row again.
+        // Back in its first form it has the first cell again.
         game.correct(
             renewed,
             &[
@@ -614,11 +719,11 @@ fn resaved(text: &str) -> String {
 
 #[test]
 fn timing_edited_in_godot_stays_on_the_directions_not_renewed() {
-    let game = Game::walks(&ALL);
+    let mut game = Game::walks(&ALL);
     let first = game.deliver(&ALL);
     let delivery_id = first.delivery_id;
     let original = game.tres();
-    fs::write(game.path("tres"), resaved(&original)).unwrap();
+    fs::write(game.tres_path(), resaved(&original)).unwrap();
     assert_ne!(game.tres(), original);
     let view = game.view(None);
     assert_eq!(view.disk, GodotClipSetDisk::Delivered { delivery_id });
@@ -638,24 +743,15 @@ fn timing_edited_in_godot_stays_on_the_directions_not_renewed() {
     assert!(!plan(&view, Facing::Sw).timing_edited);
 
     game.correct(Facing::Nw, &LARGER);
-    let before = game.files();
+    let before = game.bytes();
     let started = game.start(&[Facing::Nw]);
     // Going back after the first file.
     game.advance(&started);
-    assert_ne!(game.files()[0], before[0]);
+    assert_ne!(game.bytes(), before);
     game.godot().return_clip_set(started.delivery_id).unwrap();
-    assert_eq!(game.files(), before);
-
-    // A crash between each file and its record.
+    assert_eq!(game.bytes(), before);
     let started = game.start(&[Facing::Nw]);
-    for _ in 0..2 {
-        let record = fs::read(game.record(&started)).unwrap();
-        game.advance(&started);
-        fs::write(game.record(&started), record).unwrap();
-        game.advance(&started);
-    }
-    let finished = game.advance(&started);
-    assert_eq!(finished.status, GodotClipStatus::Delivered);
+    finish_through_crashes(&mut game, &started);
     assert_eq!(played_ms(&blocks(&game.tres())["walk_s"]), edited);
     assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
 
@@ -708,7 +804,21 @@ fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
         assert_eq!(repeats, [None, None, None, None, Some(1)]);
         let block = &blocks[&game.name(facing)];
         assert!(block.contains("\"loop\": false"));
-        assert_eq!(numbers(block, "region").len(), 5);
+        let regions = numbers(block, "region");
+        assert_eq!(regions.len(), 5);
+        assert_eq!(regions[0], regions[4], "the neutral is in the picture once");
+        assert_eq!(game.picture(facing).dimensions(), (256, 64));
+        let file = &view.files[1 + facing as usize];
+        let picture = GodotClipSetPicture {
+            width: 256,
+            height: 64,
+            cells: 5,
+            poses: 4,
+        };
+        assert_eq!(
+            (&*file.name, file.picture),
+            (&*format!("{}.png", game.name(facing)), Some(picture))
+        );
         assert_eq!((view.cell.width, view.cell.height), (64, 64));
         let drawn = game.drawn(facing);
         assert_eq!(drawn, game.approved(facing));
@@ -716,6 +826,50 @@ fn a_jump_plays_five_cells_from_three_new_keyposes_and_the_neutral() {
         let feet: Vec<_> = drawn.iter().map(|frame| -1 - lowest(frame)).collect();
         assert_eq!(feet, offsets, "the root offset is inside the cell");
     }
+}
+
+#[test]
+fn a_repeated_drawing_edited_in_godot_keeps_its_own_timing() {
+    let game = jumps();
+    game.deliver(&ALL);
+    let last = "\"duration\": 1.0,\n\"texture\": SubResource(\"jump_n_5\")";
+    game.edit_tres(last, &last.replace("1.0", "3.0"));
+    let view = game.view(Some(&[Facing::Nw]));
+    let north = plan(&view, Facing::N);
+    assert!(north.timing_edited);
+    let clip = north.after.as_ref().unwrap();
+    let frames: Vec<_> = clip
+        .frames
+        .iter()
+        .map(|frame| (frame.id, frame.duration_ms, frame.repeats))
+        .collect();
+    assert_eq!(frames[0], (1, 80, None));
+    assert_eq!(frames[4], (5, 240, Some(1)));
+    assert_eq!(clip.length_ms, 4 * 80 + 240);
+}
+
+#[test]
+fn two_characters_of_one_name_get_a_folder_each() {
+    let mut game = Game::walks(&[Facing::N]);
+    let first = game.deliver(&[Facing::N]);
+    assert_eq!(first.res_folder, "res://gameartcraft/knight");
+    // This walk was another character's, who is called Knight as well.
+    let record = game.record(&first);
+    let mut saved: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let other = "0a3aa6cb-9b4a-4f9c-9a16-81cde468df0f";
+    saved["setId"] = json!(other);
+    saved["delivery"]["characterAssetId"] = json!(other);
+    fs::write(&record, saved.to_string()).unwrap();
+    let files = game.files();
+
+    game.action = "Jump";
+    game.approve(Facing::N, ClipPlays::Once, STILL, &[]);
+    let jump = game.deliver(&[Facing::N]);
+    assert_eq!(jump.res_folder, "res://gameartcraft/knight_81ca6336");
+    assert_eq!(jump.files[0].name, "knight_jump.tres");
+    assert_eq!(game.files(), files);
+    game.action = "Walk";
+    assert_eq!(game.view(None).folder.name, "knight_81ca6336");
 }
 
 #[test]
@@ -740,7 +894,7 @@ fn fewer_directions_can_be_delivered_and_others_added_later() {
     let new = blocks(&game.tres());
     assert_eq!(new.len(), 5);
     assert!(old.iter().all(|(name, block)| new[name] == *block));
-    assert_eq!(delivered.directions[4].top, 4 * 64);
+    assert_eq!(delivered.directions[4].facing, Facing::Nw);
     assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
 }
 
@@ -777,7 +931,7 @@ fn an_edit_beyond_timing_is_reported_and_never_replaced_silently() {
     let to =
         text.find("}, {\n\"frames\": [{\n\"duration\": 1.0,\n\"texture\": SubResource(\"walk_nw_1");
     let (from, to) = (from.unwrap(), to.unwrap());
-    fs::write(game.path("tres"), [&text[..from], &text[to..]].concat()).unwrap();
+    fs::write(game.tres_path(), [&text[..from], &text[to..]].concat()).unwrap();
     game.correct(Facing::Nw, &[duration(2, 200)]);
     let view = game.view(Some(&[Facing::Nw]));
     assert_eq!(plan(&view, Facing::W).on_disk, Some(OnDisk::Missing));
@@ -800,37 +954,284 @@ fn an_edit_beyond_timing_is_reported_and_never_replaced_silently() {
 }
 
 #[test]
-fn pixels_painted_in_godot_stay_on_the_directions_not_renewed() {
+fn edits_to_a_picture_only_concern_its_own_direction() {
     let game = Game::walks(&ALL);
-    game.deliver(&ALL);
-    let mut picture = game.picture();
-    // A red pixel in the north-east row and one in the north-west row.
-    for facing in [Facing::Ne, Facing::Nw] {
-        picture.put_pixel(30, facing as u32 * 64 + 40, image::Rgba([255, 0, 0, 255]));
-    }
-    picture.save(game.path("png")).unwrap();
+    let first = game.deliver(&ALL);
+    let north_east = fs::read(game.picture_path(Facing::Ne)).unwrap();
+    game.paint(Facing::Ne);
+    game.paint(Facing::Nw);
+    fs::remove_file(game.picture_path(Facing::S)).unwrap();
+    let delivery_id = first.delivery_id;
+    game.correct(Facing::Nw, &[duration(2, 300), lift(3, 4)]);
     let view = game.view(Some(&[Facing::Nw]));
+    assert_eq!(view.disk, GodotClipSetDisk::Edited { delivery_id });
     for facing in ALL {
-        let painted = [Facing::Ne, Facing::Nw].contains(&facing);
-        let expected = if painted {
-            OnDisk::Edited
-        } else {
-            OnDisk::Same
+        let (on_disk, before) = match facing {
+            Facing::Ne | Facing::Nw => (OnDisk::Edited, Before::Edited),
+            Facing::S => (OnDisk::Missing, Before::Nothing),
+            _ => (OnDisk::Same, Before::Delivered),
         };
-        assert_eq!(plan(&view, facing).on_disk, Some(expected));
+        assert_eq!(plan(&view, facing).on_disk, Some(on_disk));
         assert_eq!(plan(&view, facing).loses_edit, facing == Facing::Nw);
+        let mut files = view.files.iter();
+        let file = files.find(|file| file.facing == Some(facing)).unwrap();
+        let change = if facing == Facing::Nw {
+            FileChange::Changes
+        } else {
+            FileChange::LeftAlone
+        };
+        assert_eq!((file.before, file.change), (before, change));
     }
-    game.deliver(&[Facing::Nw]);
-    assert_eq!(game.picture().get_pixel(30, 64 + 40).0, [255, 0, 0, 255]);
-    assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
 
-    // A deleted picture comes back from what the Project keeps.
+    // An edit that comes after the user looked does not stop the delivery.
+    game.paint(Facing::W);
     let files = game.files();
-    fs::remove_file(game.path("png")).unwrap();
-    let view = game.view(Some(&[Facing::N]));
-    assert_eq!(plan(&view, Facing::N).on_disk, Some(OnDisk::Missing));
-    game.deliver(&[Facing::N]);
-    assert_eq!(game.files(), files);
+    let started = game
+        .start_seen(&view, &[Facing::Nw], GodotClipTiming::Clip)
+        .unwrap();
+    game.paint(Facing::E);
+    let east = game.picture(Facing::E);
+    let second = game.finish(&started);
+    assert_eq!(
+        touched(&files, &game.files()),
+        ["knight_walk.tres", "walk_e.png", "walk_nw.png"]
+    );
+    assert_eq!(game.picture(Facing::E), east);
+    assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
+    let delivery_id = second.delivery_id;
+    let view = game.view(None);
+    assert_eq!(
+        view.disk,
+        GodotClipSetDisk::Edited { delivery_id },
+        "the edits are still known"
+    );
+
+    // Without the edit nothing is left of it.
+    let painted = fs::read(game.picture_path(Facing::Ne)).unwrap();
+    fs::write(game.picture_path(Facing::Ne), &north_east).unwrap();
+    assert_eq!(
+        plan(&game.view(None), Facing::Ne).on_disk,
+        Some(OnDisk::Same)
+    );
+    fs::write(game.picture_path(Facing::Ne), painted).unwrap();
+
+    // The missing picture is offered again, and comes back as it was.
+    let selected = view.directions.iter().filter(|plan| plan.selected);
+    assert_eq!(
+        selected.map(|plan| plan.facing).collect::<Vec<_>>(),
+        [Facing::S]
+    );
+    assert_eq!(
+        listed(&view)[0],
+        ("walk_s.png", Before::Nothing, FileChange::New)
+    );
+    game.deliver(&[Facing::S]);
+    assert_eq!(game.drawn(Facing::S), game.approved(Facing::S));
+    game.deliver(&[Facing::Ne, Facing::E, Facing::W]);
+    let view = game.view(None);
+    assert!(matches!(view.disk, GodotClipSetDisk::Delivered { .. }));
+
+    // An edit of a picture that is about to be written stops the delivery.
+    let started = game.start(&[Facing::Nw]);
+    game.paint(Facing::Nw);
+    let stopped = game.advance(&started);
+    assert_eq!(stopped.failure, Some(GodotClipFailure::FilesChanged.into()));
+}
+
+/// What an open delivery finds at each of its files.
+fn now(game: &Game) -> Vec<Now> {
+    let GodotClipSetDisk::Open { files, .. } = game.view(None).disk else {
+        panic!("no delivery is open")
+    };
+    files.into_iter().map(|file| file.now).collect()
+}
+
+/// A crash between each file and its record, and then between each step.
+fn finish_through_crashes(game: &mut Game, started: &GodotClipSetDelivery) {
+    for written in 1..=started.files.len() {
+        let record = fs::read(game.record(started)).unwrap();
+        game.advance(started);
+        assert_eq!(now_or_done(game, started), written);
+        fs::write(game.record(started), record).unwrap();
+        game.studio.reopen();
+        game.advance(started);
+    }
+    let finished = game.advance(started);
+    assert_eq!(finished.status, GodotClipStatus::Delivered);
+    assert!(
+        finished
+            .files
+            .iter()
+            .all(|file| file.state == State::Written)
+    );
+}
+
+/// How many files an open or finished delivery has written.
+fn now_or_done(game: &Game, delivery: &GodotClipSetDelivery) -> usize {
+    match game.view(None).disk {
+        GodotClipSetDisk::Open { files, .. } => {
+            files.iter().filter(|file| file.now == Now::After).count()
+        }
+        _ => delivery.files.len(),
+    }
+}
+
+#[test]
+fn nine_files_arrive_pictures_first_through_any_crash() {
+    let mut game = Game::walks(&ALL);
+    let started = game.start(&ALL);
+    assert_eq!(started.files[0].name, "knight_walk.tres");
+    for written in 0..8 {
+        assert!(!game.tres_path().exists(), "every picture comes first");
+        assert_eq!(game.files().len(), written);
+        game.advance(&started);
+        let mut expected = vec![Now::Before; 9];
+        expected[..=written].fill(Now::After);
+        assert_eq!(now(&game), expected);
+    }
+    game.godot().return_clip_set(started.delivery_id).unwrap();
+    assert!(!game.folder().exists());
+
+    let started = game.start(&ALL);
+    finish_through_crashes(&mut game, &started);
+    for facing in ALL {
+        assert_eq!(game.drawn(facing), game.approved(facing), "{facing:?}");
+    }
+
+    // The same for two files out of nine.
+    let files = game.files();
+    game.correct(Facing::Nw, &LARGER);
+    let started = game.start(&[Facing::Nw]);
+    finish_through_crashes(&mut game, &started);
+    assert_eq!(
+        touched(&files, &game.files()),
+        ["knight_walk.tres", "walk_nw.png"]
+    );
+}
+
+#[test]
+fn stopping_after_any_file_puts_everything_back() {
+    let game = Game::walks(&ALL);
+    for written in 0..=8 {
+        let started = game.start(&ALL);
+        for _ in 0..written {
+            game.advance(&started);
+        }
+        // A crash while going back leaves the record as it was.
+        let record = fs::read(game.record(&started)).unwrap();
+        game.godot().return_clip_set(started.delivery_id).unwrap();
+        assert!(!game.folder().exists(), "after {written} files");
+        fs::write(game.record(&started), record).unwrap();
+        let returned = game.godot().return_clip_set(started.delivery_id).unwrap();
+        assert_eq!(returned.status, GodotClipStatus::Returned);
+        let restored = returned.files.iter();
+        let restored = restored.filter(|file| file.state == State::Restored);
+        assert_eq!(restored.count(), written);
+        assert!(!game.folder().exists());
+        assert_eq!(game.view(None).disk, GodotClipSetDisk::New);
+    }
+
+    let first = game.deliver(&ALL);
+    let before = game.bytes();
+    for facing in ALL {
+        game.correct(facing, &[duration(2, 300), lift(3, 4)]);
+    }
+    for written in 0..=8 {
+        let started = game.start(&ALL);
+        for _ in 0..written {
+            game.advance(&started);
+        }
+        assert_eq!(game.bytes() != before, written > 0);
+        game.godot().return_clip_set(started.delivery_id).unwrap();
+        assert_eq!(game.bytes(), before, "after {written} files");
+    }
+    let delivery_id = first.delivery_id;
+    assert_eq!(
+        game.view(None).disk,
+        GodotClipSetDisk::Delivered { delivery_id }
+    );
+
+    // Going back never touches the pictures that were not to be written.
+    let files = game.files();
+    let started = game.start(&[Facing::Nw]);
+    game.advance(&started);
+    game.godot().return_clip_set(started.delivery_id).unwrap();
+    assert_eq!(touched(&files, &game.files()), ["walk_nw.png"]);
+    assert_eq!(game.bytes(), before);
+}
+
+#[test]
+fn going_back_leaves_a_folder_that_is_not_only_ours() {
+    // The user's own folder, even when it is empty.
+    let game = Game::walks(&[Facing::N]);
+    fs::create_dir_all(game.folder()).unwrap();
+    assert!(game.view(None).folder.exists);
+    let started = game.start(&[Facing::N]);
+    game.advance(&started);
+    game.godot().return_clip_set(started.delivery_id).unwrap();
+    assert!(game.folder().is_dir());
+
+    // Ours, but Godot or the user put something in it.
+    fs::remove_dir(game.folder()).unwrap();
+    let started = game.start(&[Facing::N]);
+    game.advance(&started);
+    let import = game.folder().join("walk_n.png.import");
+    fs::write(&import, "[remap]").unwrap();
+    game.godot().return_clip_set(started.delivery_id).unwrap();
+    assert!(import.exists());
+    assert_eq!(game.files().len(), 1);
+}
+
+#[test]
+fn foreign_files_and_folders_are_never_taken_over() {
+    // A file in the way of one picture gives all of them another name.
+    let mut game = Game::walks(&[Facing::N]);
+    fs::create_dir_all(game.folder()).unwrap();
+    fs::write(game.picture_path(Facing::S), "mine").unwrap();
+    let delivered = game.deliver(&[Facing::N]);
+    assert_eq!(delivered.res_folder, "res://gameartcraft/knight");
+    let names: Vec<_> = delivered.files.iter().map(|file| &*file.name).collect();
+    assert!(names[0].starts_with("knight_walk_"), "{names:?}");
+    assert!(names[1].starts_with("walk_") && names[1].ends_with("_n.png"));
+    assert_eq!(delivered.directions[0].animation, "walk_n");
+
+    // One that appears later, where a new direction goes, is an edit.
+    let north = game.folder().join(names[1]);
+    let east = north.with_file_name(names[1].replace("_n.png", "_e.png"));
+    fs::write(&east, "mine").unwrap();
+    game.approve_walk(Facing::E);
+    let view = game.view(None);
+    assert!(plan(&view, Facing::E).loses_edit);
+    assert_eq!(view.files[0].before, Before::Edited);
+    let started = game.start(&[Facing::E]);
+    game.advance(&started);
+    assert_ne!(fs::read(&east).unwrap(), b"mine");
+    game.godot().return_clip_set(started.delivery_id).unwrap();
+    assert_eq!(fs::read(&east).unwrap(), b"mine");
+
+    // A folder that Godot does not import is no place for a delivery.
+    let game = Game::walks(&[Facing::N]);
+    fs::create_dir_all(game.folder()).unwrap();
+    fs::write(game.folder().join(".gdignore"), "").unwrap();
+    let other = game.deliver(&[Facing::N]).res_folder;
+    assert!(other.starts_with("res://gameartcraft/knight_"), "{other}");
+    assert_eq!(game.files().len(), 1);
+
+    // Neither is a link that leads somewhere else.
+    #[cfg(unix)]
+    {
+        let game = Game::walks(&[Facing::N]);
+        let elsewhere = game.root.join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        game.deliver(&[Facing::N]);
+        fs::remove_dir_all(game.folder()).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, game.folder()).unwrap();
+        assert_eq!(
+            game.try_view(None, GodotClipTiming::Clip),
+            Err(GodotTargetError::DeliveryFolderConflict.into())
+        );
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    }
 }
 
 #[test]
@@ -862,7 +1263,7 @@ fn a_start_needs_the_plan_the_user_saw() {
     let checked = game.godot().record_clip_set_check(id, results).unwrap();
     assert_eq!(checked.check.unwrap().results, results);
     let shown = game.godot().delivery_path(id).unwrap();
-    assert_eq!(shown, Some(game.path("tres")));
+    assert_eq!(shown, Some(game.tres_path()));
 }
 
 #[test]
@@ -877,9 +1278,11 @@ fn each_action_and_each_single_clip_keep_their_own_files() {
     game.action = "Jump";
     game.approve(Facing::N, ClipPlays::Once, STILL, &[]);
     game.deliver(&[Facing::N]);
-    assert!(game.path("tres").exists());
+    assert!(game.tres_path().exists());
+    let both = game.files();
+    assert_eq!(both.len(), 4, "the actions share the character's folder");
+    assert!(walk.iter().all(|(name, kept)| both[name] == *kept));
     game.action = "Walk";
-    assert_eq!(game.files(), walk);
 
     // The same clip on its own never plans the set's names.
     let single = game.godot().clip(asset_id, revision_id).unwrap();
@@ -915,8 +1318,8 @@ fn play_in_godot(game: &Game, godot: &Path, evidence: &Path, step: &str, resave:
         })
         .collect();
     let resource = format!(
-        "res://gameartcraft/{}",
-        game.path("tres").file_name().unwrap().display()
+        "res://gameartcraft/knight/{}",
+        game.tres_path().file_name().unwrap().display()
     );
     let expected = json!({ "resource": resource, "animations": animations, "resave": resave });
     fs::write(game.root.join("expected.json"), expected.to_string()).unwrap();
@@ -955,8 +1358,11 @@ fn play_in_godot(game: &Game, godot: &Path, evidence: &Path, step: &str, resave:
     let report: Value = serde_json::from_str(line).unwrap();
     let text = serde_json::to_string_pretty(&report).unwrap();
     fs::write(evidence.join(format!("{step}.json")), text).unwrap();
-    fs::copy(game.path("tres"), evidence.join(format!("{step}.tres"))).unwrap();
-    fs::copy(game.path("png"), evidence.join(format!("{step}-atlas.png"))).unwrap();
+    fs::copy(game.tres_path(), evidence.join(format!("{step}.tres"))).unwrap();
+    for facing in ALL {
+        let name = format!("{step}-{}.png", game.name(facing));
+        fs::copy(game.picture_path(facing), evidence.join(name)).unwrap();
+    }
     assert_eq!(report["errors"], json!([]));
     assert!(passed, "{step}");
     assert!(report["engine"].as_str().unwrap().starts_with("4.8"));
@@ -981,8 +1387,14 @@ fn godot_plays_every_direction_and_a_redelivery_changes_only_north_west() {
     let view = game.view(None);
     assert!(matches!(view.disk, GodotClipSetDisk::Delivered { .. }));
 
+    // Godot's own files for each picture are in the folder as well now.
+    let files = game.files();
     game.redraw_north_west();
     game.deliver(&[Facing::Nw]);
+    assert_eq!(
+        touched(&files, &game.files()),
+        ["knight_walk.tres", "walk_nw.png"]
+    );
     let uid = |text: &str| text.split_once("uid=\"").unwrap().1[..20].to_owned();
     assert_eq!(uid(&game.tres()), uid(&saved));
     let second = play_in_godot(&game, &godot, &evidence, "walk-2-north-west-renewed", false);

@@ -1,4 +1,5 @@
 use crate::{
+    characters::ViewIntent,
     editing::constrain_colors,
     generation::{ArtType, GenerationSettings, Grid, ResolvedReference, TargetSize},
     jobs::JobError,
@@ -10,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+use clip_editor::ClipDirection;
 
 pub mod clip_editor;
 mod head_core;
@@ -51,6 +54,9 @@ pub struct ClipOptions {
     pub name: String,
     pub frames: u8,
     pub plays: ClipPlays,
+    /// One direction of a character. The clips of one action share `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<ViewIntent>,
 }
 
 impl ClipOptions {
@@ -58,6 +64,10 @@ impl ClipOptions {
         !self.name.trim().is_empty()
             && self.name.encode_utf16().count() <= 80
             && matches!(self.frames, 4 | 6 | 8)
+            && self
+                .view
+                .as_ref()
+                .is_none_or(|view| view.admits(Some(Motion::SETTINGS)))
     }
 }
 
@@ -95,6 +105,14 @@ impl Motion {
             Self::Clip(options) => Some(options),
             _ => None,
         }
+    }
+
+    pub(crate) fn clip_direction(&self) -> Option<ClipDirection> {
+        let options = self.clip_options()?;
+        Some(ClipDirection {
+            action: options.name.trim().to_owned(),
+            view: options.view.clone()?,
+        })
     }
 }
 

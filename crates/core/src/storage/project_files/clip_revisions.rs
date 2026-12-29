@@ -6,7 +6,7 @@ use super::{
     leftovers, open_directory, png_hash, read_bounded, sync_directory,
 };
 use crate::{
-    animations::clip_editor::{ClipLoopNote, ClipOrigin, ClipState, Replacements},
+    animations::clip_editor::{ClipDirection, ClipLoopNote, ClipOrigin, ClipState, Replacements},
     assets::valid_asset_name,
     projects::OwnedProject,
 };
@@ -40,6 +40,9 @@ pub(crate) struct ClipRevision {
     pub name: String,
     pub separate: bool,
     pub origin: ClipOrigin,
+    /// Absent from a clip that belongs to no direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub state: ClipState,
     pub pictures: Vec<SavedPicture>,
     /// The review choices the pictures include.

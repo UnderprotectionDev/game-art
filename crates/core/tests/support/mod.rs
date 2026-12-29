@@ -207,6 +207,7 @@ impl Studio {
             name: "Knight clip".into(),
             frames,
             plays: ClipPlays::Loop,
+            view: None,
         };
         candidate(self.generate(Motion::Clip(options), &sheet(&poses.map(Some))))
     }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { viewIntentSchema } from "../characters/view-intent";
 import { trimUnicodeWhitespace } from "../text";
 
 const pose = z.number().int().min(0).max(3);
@@ -19,6 +20,8 @@ const clipOptions = z.strictObject({
   name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
   frames: z.literal([4, 6, 8]),
   plays: clipPlays,
+  /** One direction of a character. The clips of one action share `name`. */
+  view: viewIntentSchema.optional(),
 });
 export type ClipOptions = z.infer<typeof clipOptions>;
 export const motionSchema = z.union([

@@ -5,8 +5,9 @@ use super::{
     changes::changes,
     model::{
         ActiveClipRevision, ApproveAs, ApproveClipInput, ClipAction, ClipAsset, ClipChange,
-        ClipDocument, ClipError, ClipList, ClipLoopNote, ClipOrigin, ClipRevisionId, ClipTarget,
-        OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved, WriteFailure,
+        ClipDirection, ClipDocument, ClipError, ClipList, ClipLoopNote, ClipOrigin, ClipRevisionId,
+        ClipTarget, OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved,
+        WriteFailure,
     },
     picture::{Picture, Pictures},
     sprite_sheet::ApprovedSheet,
@@ -140,6 +141,7 @@ pub(crate) struct Session {
     target: ClipTarget,
     name: String,
     origin: ClipOrigin,
+    direction: Option<ClipDirection>,
     separate: bool,
     base: Base,
     previous: Option<Base>,
@@ -438,6 +440,7 @@ impl ClipEditor {
             asset_id: clip.asset_id,
             name: active.name.clone(),
             origin: active.origin,
+            direction: active.direction.clone(),
             separate: active.separate,
             active: ActiveClipRevision {
                 revision_id: active.revision_id,
@@ -615,6 +618,7 @@ impl ClipEditor {
             },
             name: clip.active.name.clone(),
             origin: clip.active.origin,
+            direction: clip.active.direction.clone(),
             separate: clip.active.separate,
             previous: clip
                 .previous()
@@ -734,6 +738,7 @@ impl ClipEditor {
                 result_id,
                 reference_revision_id: generated.reference_revision_id,
             },
+            direction: generated.direction,
             separate: false,
             base: Base {
                 revision: None,
@@ -917,6 +922,7 @@ impl Session {
             name: new_name.unwrap_or_else(|| self.name.clone()),
             separate,
             origin: self.origin,
+            direction: self.direction.clone().filter(|_| !separate),
             state: ClipState {
                 frames: state
                     .frames

@@ -6,7 +6,7 @@ use crate::{
     animations::{
         self, ApprovedReplacement, ClipPreview, ClipRendering, ClipReviewAction, ClipReviewState,
         Motion, Placement, ReplacementPreview, ReplacementResult, ReplacementTarget,
-        clip_editor::{ClipEditor, ClipError},
+        clip_editor::{ClipDirection, ClipEditor, ClipError},
     },
     generation::ResolvedReference,
     projects::{OwnedProject, Projects},
@@ -113,6 +113,7 @@ impl Jobs {
 pub(crate) struct GeneratedClip {
     pub title: String,
     pub reference_revision_id: Uuid,
+    pub direction: Option<ClipDirection>,
     pub clip: ClipPreview,
     pub replacements: [Option<ApprovedReplacement>; 4],
 }
@@ -138,7 +139,9 @@ impl CandidatePreview {
             let mut source = self.extract_clip(rendering)?;
             let state = state.unwrap_or_else(|| ClipReviewState::new(&source.clip));
             self.apply_clip_state(&mut source, &state)?;
+            let direction = source.artifact.motion.clip_direction();
             Ok(GeneratedClip {
+                direction,
                 title: source.artifact.title,
                 reference_revision_id: source.artifact.reference.revision_id,
                 clip: source.clip,

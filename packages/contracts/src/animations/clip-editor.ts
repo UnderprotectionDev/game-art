@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { viewIntentSchema } from "../characters/view-intent";
+
 /** A generated clip before its first approval, or an approved clip Asset. */
 const clipTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -272,10 +274,19 @@ export const approveClipInputSchema = openClipInputSchema.extend({
 });
 export type ApproveClipInput = z.infer<typeof approveClipInputSchema>;
 
+/** The place of a clip among the directions of one character's action. */
+const clipDirectionSchema = z.strictObject({
+  /** "Walk". Stays the same when the clip is renamed. */
+  action: z.string().min(1).max(80),
+  view: viewIntentSchema,
+});
+export type ClipDirection = z.infer<typeof clipDirectionSchema>;
+
 const clipAssetSchema = z.strictObject({
   assetId: z.uuid(),
   name: z.string().min(1),
   origin: clipDocumentSchema.shape.origin,
+  direction: clipDirectionSchema.optional(),
   /** Approved apart from the clip it was edited from. */
   separate: z.boolean(),
   active: z.strictObject({

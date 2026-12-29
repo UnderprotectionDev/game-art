@@ -1,5 +1,5 @@
 //! The clip editor's transport types, shared with `packages/contracts`.
-use crate::animations::ClipPlays;
+use crate::{animations::ClipPlays, characters::ViewIntent};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -27,6 +27,16 @@ pub struct ClipOrigin {
     pub job_id: Uuid,
     pub result_id: Uuid,
     pub reference_revision_id: Uuid,
+}
+
+/// The place of a clip among the directions of one character's action. A redraw
+/// of the same direction becomes the next Revision of the same clip.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipDirection {
+    /// "Walk". Stays the same when the clip is renamed.
+    pub action: String,
+    pub view: ViewIntent,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -290,6 +300,8 @@ pub struct ClipAsset {
     pub asset_id: Uuid,
     pub name: String,
     pub origin: ClipOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub separate: bool,
     pub active: ActiveClipRevision,
     pub edited: bool,

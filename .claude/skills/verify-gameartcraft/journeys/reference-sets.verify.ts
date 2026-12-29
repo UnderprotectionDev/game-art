@@ -276,7 +276,7 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
       name: "Codex takes 1 image this time. Which one goes?",
     })
   ).toBeVisible();
-  await expect(page.getByText(/^It took 2 last time\./u)).toBeVisible();
+  await expect(page.getByText(/^It used 1 of 2 last time\./u)).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Prompt" })).toBeFocused();
   // Three pictures still fit beside the result.
   await expect(page.getByText("1 of 1 image")).toBeInViewport({ ratio: 1 });

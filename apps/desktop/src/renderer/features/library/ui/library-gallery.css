@@ -1168,8 +1168,10 @@
   color: var(--color-workbench-review);
 }
 
-.library-inspector-head > button {
-  align-self: flex-start;
+.library-inspector-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .library-inspector-head h2 {

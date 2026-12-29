@@ -94,6 +94,7 @@ import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
 import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
+import { GodotClipSetDelivery } from "./features/exports/ui/godot/godot-clip-set-delivery";
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import { GodotTilesetDelivery } from "./features/exports/ui/godot/godot-tileset-delivery";
 import {
@@ -358,10 +359,59 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
+/** The action of a character that is delivered to Godot in one file. */
+type GodotSetPage = ViewsPage & { action: string };
+
+function godotSetPlace(
+  records: Project["generationRecords"],
+  page: GodotSetPage | undefined,
+  browseVersion: number
+) {
+  const character = viewsCharacter(records, page, browseVersion);
+  return (
+    page &&
+    character && {
+      characterAssetId: page.assetId,
+      characterName: character.name,
+      action: page.action,
+    }
+  );
+}
+
+function GodotSetSurface({
+  orpc,
+  project,
+  set,
+  hidden,
+  onLeave,
+  onBack,
+}: {
+  orpc: CoreQueryUtils;
+  project: Project;
+  set: ReturnType<typeof godotSetPlace>;
+  hidden: boolean;
+  onLeave: () => void;
+  onBack: () => void;
+}) {
+  return (
+    set && (
+      <div className="library-surface" hidden={hidden}>
+        <GodotClipSetDelivery
+          key={`${set.characterAssetId} ${set.action}`}
+          {...{ orpc, project, chooseGodotRoot }}
+          place={{ ...set, from: "Library", onLeave, onBack }}
+          showDelivery={showGodotDelivery}
+        />
+      </div>
+    )
+  );
+}
+
 /** The Library tab shows one page at a time, the newest detour on top. */
 function libraryPage(open: {
   exporting: boolean;
   clip: boolean;
+  godotSet: boolean;
   card: boolean;
   views: boolean;
 }) {
@@ -370,6 +420,9 @@ function libraryPage(open: {
   }
   if (open.clip) {
     return "clip";
+  }
+  if (open.godotSet) {
+    return "godotSet";
   }
   if (open.views) {
     return "views";
@@ -428,6 +481,7 @@ function OpenWorkspace({
   const [clipView, setClipView] = useState<ClipView>();
   const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
+  const [godotSet, setGodotSet] = useState<GodotSetPage>();
   // Generate shows one form: for views, for clips by direction, or its own.
   const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
   const [clipLaunch, setClipLaunch] = useState<ClipLaunch>();
@@ -544,6 +598,7 @@ function OpenWorkspace({
         browseVersion: library.state.browseVersion,
       });
       setViewsPage(undefined);
+      setGodotSet(undefined);
       setExportRequest(undefined);
       onNavigate("library");
     }, "library");
@@ -568,6 +623,7 @@ function OpenWorkspace({
   const openViews = (assetId: string) => {
     drafts.request(() => {
       setViewsPage({ assetId, browseVersion: library.state.browseVersion });
+      setGodotSet(undefined);
       setClipView(undefined);
       setExportRequest(undefined);
       onNavigate("library");
@@ -586,6 +642,7 @@ function OpenWorkspace({
         character.open(entry, "animations");
       }
       setViewsPage(undefined);
+      setGodotSet(undefined);
       setClipView(undefined);
       setExportRequest(undefined);
       onNavigate("library");
@@ -607,10 +664,16 @@ function OpenWorkspace({
     viewsPage,
     browseVersion
   );
+  const openedGodotSet = godotSetPlace(
+    openProject.generationRecords,
+    godotSet,
+    browseVersion
+  );
   const page = libraryPage({
     exporting: exportSelection !== undefined,
     clip: openedClip !== undefined,
     card: character.place?.away === false,
+    godotSet: openedGodotSet !== undefined,
     views: openedViews !== undefined,
   });
   const showsPage = (shown: typeof page) =>
@@ -786,6 +849,13 @@ function OpenWorkspace({
           openGodot={(target) => {
             openClipView({ target, sheet: "godot" });
           }}
+          openGodotSet={({ characterAssetId, action }) => {
+            setGodotSet({
+              assetId: characterAssetId,
+              action,
+              browseVersion: library.state.browseVersion,
+            });
+          }}
           onMakeViews={makeViews}
           onMakeClips={makeClips}
           onSetAside={(resultId) => {
@@ -806,6 +876,19 @@ function OpenWorkspace({
           }}
         />
       )}
+      <GodotSetSurface
+        orpc={orpc}
+        project={openProject}
+        set={openedGodotSet}
+        hidden={!showsPage("godotSet")}
+        onLeave={() => {
+          setGodotSet(undefined);
+          character.leave();
+        }}
+        onBack={() => {
+          setGodotSet(undefined);
+        }}
+      />
       {openedViews && (
         <ViewsHost
           key={openedViews.assetId}
@@ -993,6 +1076,7 @@ function OpenWorkspace({
             onRename: setRenaming,
             onCharacterCard: (entry) => {
               setViewsPage(undefined);
+              setGodotSet(undefined);
               character.open(entry);
             },
             onPalette: (seed) => {

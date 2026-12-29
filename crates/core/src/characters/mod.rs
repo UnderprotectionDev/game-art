@@ -13,11 +13,11 @@ pub use card::{
     unlink,
 };
 pub(crate) use card::{MAX_LINKS, normalize_note};
-pub(crate) use clips::check_clip_request;
 pub use clips::{
     ActionClips, ApproveDirectionClipInput, ApprovedClip, CharacterClips, ClipDirectionError,
     ClipRequest, DirectionClip, PendingClip, RejectDirectionClipInput, ReplacedClip,
 };
+pub(crate) use clips::{check_clip_request, resolve_step};
 pub use intent::{CameraAngle, CarriedItem, Facing, Held, Side, ViewIntent, ViewPlan};
 pub use picture::ViewChecks;
 pub(crate) use recipe::ViewRecipe;

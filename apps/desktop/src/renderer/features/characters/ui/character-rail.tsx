@@ -9,15 +9,18 @@ import { CharacterPicture } from "./character-picture";
 export function CharacterRail({
   section,
   onSection,
+  views,
   staged,
   onExport,
   onBack,
 }: {
   section: SectionId;
   onSection: (section: SectionId) => void;
+  /** "7 of 8", once the direction views are read. */
+  views?: string;
   /** The clip on the stage. */
   staged?: CharacterAnimation;
-  onExport: (assetId: string) => void;
+  onExport: (animation: CharacterAnimation) => void;
   onBack: () => void;
 }) {
   const { model } = useCharacter();
@@ -63,7 +66,10 @@ export function CharacterRail({
               }}
             >
               <span>{item.label}</span>{" "}
-              <small>{sectionCount(model, item)}</small>
+              <small>
+                {(item.id === "views" ? views : undefined) ??
+                  sectionCount(model, item)}
+              </small>
             </Button>
           ))}
         </nav>
@@ -76,7 +82,7 @@ export function CharacterRail({
           disabled={animations.length === 0}
           onClick={() => {
             if (exported) {
-              onExport(exported.clip.assetId);
+              onExport(exported);
             } else {
               // Its stage shows which of the clips goes to Godot.
               onSection("animations");

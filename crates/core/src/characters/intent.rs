@@ -268,9 +268,17 @@ impl ViewIntent {
 
     /// What a clip of this direction adds to its sprite sheet request. The
     /// attached Reference is the approved view of the same direction.
-    pub(crate) fn clip_direction(&self) -> String {
+    pub(crate) fn clip_direction(&self, with_step: bool) -> String {
+        let step = if with_step {
+            "Image 1 is the attached Reference: the approved view of this direction. It gives the \
+             character's look and the angle. Image 2 is one frame of the same action seen from \
+             another direction. It gives the step only: how far the legs and arms swing. Do not \
+             copy its facing, camera, face, clothes, colors or drawing.\n\n"
+        } else {
+            ""
+        };
         format!(
-            "{}\n\n\
+            "{step}{}\n\n\
              The attached Reference already shows this camera and facing. Keep both in all four \
              poses: only the body moves, and it never turns toward another direction. The left \
              and right limbs are the character's own. Do not mirror or flip the attached \

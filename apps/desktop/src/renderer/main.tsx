@@ -68,6 +68,7 @@ import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { CharacterCardSurface } from "./features/characters/ui/character-card";
 import { useCharacterPlace } from "./features/characters/ui/character-place";
+import type { ClipLaunch } from "./features/characters/ui/clips/clip-launch";
 import { ViewApprovalGate } from "./features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
 import { viewsCharacter } from "./features/characters/ui/views/views-character";
@@ -427,7 +428,9 @@ function OpenWorkspace({
   const [clipView, setClipView] = useState<ClipView>();
   const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
+  // Generate shows one form: for views, for clips by direction, or its own.
   const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
+  const [clipLaunch, setClipLaunch] = useState<ClipLaunch>();
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -545,9 +548,20 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
-  /** Opens the ordinary form with an image; a view request closes. */
+  /** Opens the ordinary form with an image; a direction request closes. */
   const launchEdit = (launch: NonNullable<typeof editLaunch>) => {
     setEditLaunch(launch);
+    setViewLaunch(undefined);
+    setClipLaunch(undefined);
+    onNavigate("generate");
+  };
+  const makeViews = (launch: ViewLaunch) => {
+    setViewLaunch(launch);
+    setClipLaunch(undefined);
+    onNavigate("generate");
+  };
+  const makeClips = (launch: ClipLaunch) => {
+    setClipLaunch(launch);
     setViewLaunch(undefined);
     onNavigate("generate");
   };
@@ -559,19 +573,23 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
-  const openCharacter = (assetId: string) => {
-    const entry = openProject.generationRecords
-      .filter(isRevisionEntry)
-      .find(({ approvedRevision }) => approvedRevision.assetId === assetId);
-    if (entry !== undefined) {
-      drafts.request(() => {
-        character.open(entry);
-        setViewsPage(undefined);
-        setClipView(undefined);
-        setExportRequest(undefined);
-        onNavigate("library");
-      }, "library");
-    }
+  /** An open card stays where the user left it. */
+  const openAnimations = (assetId: string) => {
+    drafts.request(() => {
+      const entry = openProject.generationRecords
+        .filter(isRevisionEntry)
+        .find(
+          ({ activeRevision, approvedRevision }) =>
+            activeRevision === true && approvedRevision.assetId === assetId
+        );
+      if (character.place?.assetId !== assetId && entry) {
+        character.open(entry, "animations");
+      }
+      setViewsPage(undefined);
+      setClipView(undefined);
+      setExportRequest(undefined);
+      onNavigate("library");
+    }, "library");
   };
   const closeClipView = () => {
     void queries.invalidateQueries({
@@ -755,6 +773,7 @@ function OpenWorkspace({
           orpc={orpc}
           project={openProject}
           assetId={character.place.assetId}
+          section={character.place.section}
           hidden={!showsPage("card")}
           jobs={jobList}
           setAside={setAside}
@@ -767,6 +786,12 @@ function OpenWorkspace({
           openGodot={(target) => {
             openClipView({ target, sheet: "godot" });
           }}
+          onMakeViews={makeViews}
+          onMakeClips={makeClips}
+          onSetAside={(resultId) => {
+            changeSetAside([resultId], true);
+          }}
+          referenceLimit={diagnosis?.referenceLimit}
           onNewAnimation={(revisionId) => {
             launchEdit({ revisionId, mode: "motion" });
           }}
@@ -788,10 +813,7 @@ function OpenWorkspace({
           projectId={openProject.id}
           character={openedViews}
           hidden={!showsPage("views")}
-          onMake={(launch) => {
-            setViewLaunch(launch);
-            onNavigate("generate");
-          }}
+          onMake={makeViews}
           onOpenReview={(jobId) => {
             onNavigate("jobs", { jobId, mode: "review" });
           }}
@@ -1122,8 +1144,20 @@ function OpenWorkspace({
           closeViewLaunch={() => {
             setViewLaunch(undefined);
           }}
+          clipRequest={
+            clipLaunch && {
+              launch: clipLaunch,
+              core: orpc,
+              close: () => {
+                setClipLaunch(undefined);
+              },
+              openAnimations: () => {
+                openAnimations(clipLaunch.characterAssetId);
+              },
+            }
+          }
           openViews={openViews}
-          openCharacter={openCharacter}
+          openCharacter={openAnimations}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });

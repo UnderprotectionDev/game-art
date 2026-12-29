@@ -7,10 +7,13 @@ import type {
   LibraryState,
   LibraryStore,
 } from "../../library/ui/library-state";
+import type { SectionId } from "./character-model";
 
 /** The Character Card the Library tab shows in place of the gallery. */
 interface CharacterPlace {
   assetId: string;
+  /** Where the card opens; the overview when left out. */
+  section?: SectionId;
   /** Browsing the Library again closes the card. */
   browseVersion: number;
   /** A linked Asset's own page covers the card until it closes. */
@@ -49,7 +52,10 @@ export function useCharacterPlace(library: LibraryStore) {
   }
   return {
     place,
-    open: ({ approvedRevision, revisionResult }: RevisionEntry) => {
+    open: (
+      { approvedRevision, revisionResult }: RevisionEntry,
+      section?: SectionId
+    ) => {
       const gallery = library.state;
       library.setState((state) => ({
         ...state,
@@ -58,6 +64,7 @@ export function useCharacterPlace(library: LibraryStore) {
       }));
       setSavedPlace({
         assetId: approvedRevision.assetId,
+        section,
         browseVersion: gallery.browseVersion,
         away: false,
         gallery: {

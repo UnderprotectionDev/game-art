@@ -149,9 +149,9 @@ export function fakeViews({
   const state = {
     jobs,
     views: { ...knight, ...character },
+    clips: { characterAssetId, actions: [], damaged: 0 } as CharacterClips,
     preview: {} as Partial<ViewPreview>,
     records: [] as Project["generationRecords"],
-    clips: { characterAssetId, actions: [], damaged: 0 } as CharacterClips,
   };
   const calls = {
     views: vi.fn<Client["characters"]["views"]>(

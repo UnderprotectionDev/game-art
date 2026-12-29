@@ -7,7 +7,7 @@ mod tileset_support;
 use gameartcraft_core::{
     ActionId,
     animations::{
-        ClipOptions, ClipPlays, ClipPreset, Motion,
+        ClipOptions, ClipPlays, ClipPreset, Motion, StepFrame,
         clip_editor::{
             ApproveAs, ApproveClipInput, ClipAction, ClipDocument, ClipError, ClipTarget,
             SpriteSheet, SpriteSheetInput,
@@ -15,10 +15,10 @@ use gameartcraft_core::{
     },
     assets::{self, ApprovalInput},
     characters::{
-        ActionClips, ApproveDirectionClipInput, ApproveViewInput, CameraAngle, CarriedItem,
-        CharacterClips, CharacterViewsInput, ClipDirectionError, DirectionClip, Facing, Held,
-        PendingClip, RejectDirectionClipInput, Side, ViewAnswers, ViewIntent, ViewPlan,
-        ViewProblem, ViewRejection, prepare_characters,
+        ActionClips, ApproveDirectionClipInput, ApproveViewInput, ApprovedClip, CameraAngle,
+        CarriedItem, CharacterClips, CharacterViewsInput, ClipDirectionError, DirectionClip,
+        Facing, Held, PendingClip, RejectDirectionClipInput, Side, ViewAnswers, ViewIntent,
+        ViewPlan, ViewProblem, ViewRejection, prepare_characters,
     },
     editing::{self, ApplyPaletteRemapInput, PaletteRemapInput},
     generation::TargetSize,
@@ -95,9 +95,16 @@ struct Artist {
     terminal: TerminalOutcome,
     hold: Option<Mutex<mpsc::Receiver<()>>>,
     asked: Arc<Mutex<Vec<String>>>,
+    /// The pictures of the last request.
+    seen: Arc<Mutex<Vec<Vec<u8>>>>,
+    limit: usize,
 }
 
 impl GenerationProvider for Artist {
+    fn reference_limit(&self) -> usize {
+        self.limit
+    }
+
     fn generate(
         &self,
         request: &AttemptRequest,
@@ -105,6 +112,11 @@ impl GenerationProvider for Artist {
     ) -> TerminalOutcome {
         observe(ProviderEvent::BeforeSubmission);
         self.asked.lock().unwrap().push(request.provider_prompt());
+        *self.seen.lock().unwrap() = request
+            .attached_pngs()
+            .iter()
+            .map(|png| png.to_vec())
+            .collect();
         observe(ProviderEvent::Bound {
             thread_id: "thread".into(),
             turn_id: "turn".into(),
@@ -139,6 +151,7 @@ struct Set {
     studio: tileset_support::Studio,
     views: HashMap<u8, Uuid>,
     asked: Arc<Mutex<Vec<String>>>,
+    seen: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,6 +175,7 @@ impl Set {
             studio: tileset_support::Studio::new(),
             views: HashMap::new(),
             asked: Arc::default(),
+            seen: Arc::default(),
         };
         for &facing in facings {
             set.approve_view(facing, KNIGHT_REVISION.parse().unwrap(), None);
@@ -218,6 +232,7 @@ impl Set {
             frames: 4,
             plays,
             view: Some(view(facing)),
+            step: None,
         }));
         input
     }
@@ -229,6 +244,8 @@ impl Set {
             terminal,
             hold: None,
             asked: self.asked.clone(),
+            seen: self.seen.clone(),
+            limit: 2,
         }
     }
 
@@ -528,6 +545,105 @@ fn a_clip_request_follows_the_approved_view_of_its_facing() {
     assert_eq!(again().unwrap_err(), JobError::InvalidRequest);
     assert_eq!(set.requests(), 2);
     assert_eq!(set.clips().actions.len(), 2);
+}
+
+fn with_step(mut input: StartJob, clip: &ApprovedClip, frame: u8) -> StartJob {
+    let Some(Motion::Clip(options)) = &mut input.motion else {
+        panic!("not a clip");
+    };
+    options.step = Some(StepFrame {
+        asset_id: clip.asset_id,
+        revision_id: clip.revision.revision_id,
+        frame,
+    });
+    input
+}
+
+#[test]
+fn a_direction_can_take_its_step_from_an_approved_neighbour() {
+    let mut set = Set::new(&[Facing::N, Facing::Nw]);
+    let jump = |set: &Set, facing| set.action(facing, "Jump", ClipPreset::Custom, ClipPlays::Once);
+    let poses = [53, 47, 41, 35].map(|feet| body(26, feet));
+    let north = set.draw(jump(&set, Facing::N), poses);
+    set.approve(north);
+    let north = set.at(Facing::N).approved.unwrap();
+    let answer = || set.artist(Some(sheet(&STILL.map(Some))), TerminalOutcome::Completed);
+    let refused = |input: StartJob| {
+        assert_eq!(
+            set.start(input, answer()).unwrap_err(),
+            JobError::InvalidRequest
+        );
+    };
+    refused(with_step(jump(&set, Facing::N), &north, 3));
+    refused(with_step(jump(&set, Facing::Nw), &north, 0));
+    refused(with_step(jump(&set, Facing::Nw), &north, 5));
+    let run = set.action(Facing::Nw, "Run", ClipPreset::Walk, ClipPlays::Loop);
+    refused(with_step(run, &north, 3));
+    let single = Artist {
+        limit: 1,
+        ..answer()
+    };
+    assert_eq!(
+        set.start(with_step(jump(&set, Facing::Nw), &north, 3), single)
+            .unwrap_err(),
+        JobError::ReferenceLimitExceeded
+    );
+    assert_eq!(set.requests(), 1);
+
+    let failing = set.artist(None, TerminalOutcome::Failed);
+    let job = set
+        .start(with_step(jump(&set, Facing::Nw), &north, 3), failing)
+        .unwrap();
+    let failed = set.wait(job.id, SlotStatus::Failed);
+    let slot = RetrySlot {
+        project_id: set.studio.project_id,
+        job_id: job.id,
+        slot_id: failed.slots[0].id,
+        attempt_id: failed.slots[0].attempts[0].id,
+    };
+    let studio = &set.studio;
+    studio
+        .jobs
+        .retry(&studio.projects, slot, Arc::new(answer()))
+        .unwrap();
+    let done = set.wait(job.id, SlotStatus::Succeeded);
+
+    // The step is the third frame as it was approved, and comes second.
+    let seen = set.seen.lock().unwrap().clone();
+    let saved = files(&set.studio.folder().join("clips"));
+    assert_eq!(seen.len(), 2);
+    let step: Vec<_> = saved
+        .iter()
+        .filter(|(_, bytes)| **bytes == seen[1])
+        .map(|(path, _)| path.file_name().unwrap().to_str().unwrap())
+        .collect();
+    assert_eq!(step, ["pose-3.png"]);
+    let prompt = set.asked.lock().unwrap().last().unwrap().clone();
+    assert!(prompt.contains("Image 2 is one frame of the same action"));
+    assert!(prompt.contains("the step only"));
+    let candidate = done.slots[0].attempts[1].candidate.as_ref().unwrap();
+    let record: Value = serde_json::from_slice(
+        &fs::read(set.studio.folder().join(&candidate.record_path)).unwrap(),
+    )
+    .unwrap();
+    let sent = record["generation"]["sentReferences"].as_array().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["role"], "reference");
+    assert_eq!(sent[1]["role"], "pose");
+    assert_eq!(
+        sent[1]["revisionId"],
+        north.revision.revision_id.to_string()
+    );
+
+    // Its record is checked again when the project opens, and it is reviewed
+    // like any other clip.
+    set.studio.reopen();
+    set.wait(job.id, SlotStatus::Succeeded);
+    set.approve(Drawn {
+        job_id: job.id,
+        result_id: candidate.result_id,
+    });
+    assert!(set.at(Facing::Nw).approved.is_some());
 }
 
 #[test]

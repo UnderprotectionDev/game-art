@@ -1,5 +1,8 @@
 import type { Facing } from "@gameartcraft/contracts";
+import { cn } from "@gameartcraft/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
+import { Fragment } from "react";
+import type { ReactNode } from "react";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import type { ViewTile } from "./view-tiles";
@@ -40,51 +43,43 @@ const emptyWords: Partial<Record<ViewTile["state"], string>> = {
   failed: "No picture arrived",
 };
 
-/** The directions around the count, each in its place on the compass. */
-export function ViewsGrid({
-  place,
+/** The directions, each in its place on the compass, around `middle`. */
+export function CompassGrid({
   tiles,
-  count,
+  facings,
   selected,
-  pixels,
+  middle,
+  renderPicture,
+  id,
+  className,
   onSelect,
 }: {
-  place: ViewsPlace;
-  tiles: ReadonlyMap<Facing, ViewTile>;
-  count: DirectionCount;
+  tiles: ReadonlyMap<Facing, Pick<ViewTile, "state">>;
+  facings: readonly Facing[];
   selected: Facing;
-  pixels: number;
+  middle: ReactNode;
+  /** The picture of a direction, or why it has none. */
+  renderPicture: (facing: Facing) => ReactNode;
+  id: (facing: Facing) => string;
+  className?: string;
   onSelect: (facing: Facing) => void;
 }) {
-  const facings = facingsOf(count);
   const focus = useFacingFocus(facings, onSelect);
-  const shown = facings.flatMap((facing) => tiles.get(facing) ?? []);
-  const having = (state: ViewTile["state"]) =>
-    shown.filter((tile) => tile.state === state).length;
-  const rejected = having("rejected");
   return (
-    <fieldset className="views-grid" data-count={count} aria-label="Directions">
+    <fieldset
+      className={cn("views-grid", className)}
+      data-count={facings.length}
+      aria-label="Directions"
+    >
       {compassRows.flat().map((facing) => {
         if (facing === null) {
-          return (
-            <div key="middle" className="views-count">
-              <strong>
-                {having("approved")} of {count} approved
-              </strong>
-              {rejected > 0 ? (
-                <span data-redo>{rejected} to redo</span>
-              ) : (
-                <span>Same camera, {countWord(count)} facings</span>
-              )}
-            </div>
-          );
+          return <Fragment key="middle">{middle}</Fragment>;
         }
         const tile = tiles.get(facing);
         if (tile === undefined || !facings.includes(facing)) {
           return <span key={facing} />;
         }
         const { short, name } = facingWords[facing];
-        const picture = tilePicture(tile);
         return (
           <button
             key={facing}
@@ -104,17 +99,7 @@ export function ViewsGrid({
               focus.move(facing, event);
             }}
           >
-            {picture ? (
-              <ViewPicture
-                place={place}
-                source={picture}
-                alt=""
-                box={208}
-                pixels={pixels}
-              />
-            ) : (
-              <span className="views-tile-empty">{emptyWords[tile.state]}</span>
-            )}
+            {renderPicture(facing)}
             <span className="views-tile-facing">{short}</span>
             <span className="views-tile-status">
               {tile.state === "approved" && (
@@ -124,10 +109,74 @@ export function ViewsGrid({
                 <ViewStatus state={tile.state} />
               )}
             </span>
-            <span className="views-tile-id">{tileId(tile)}</span>
+            <span className="views-tile-id">{id(facing)}</span>
           </button>
         );
       })}
     </fieldset>
+  );
+}
+
+/** The views around their count. */
+export function ViewsGrid({
+  place,
+  tiles,
+  count,
+  selected,
+  pixels,
+  onSelect,
+}: {
+  place: ViewsPlace;
+  tiles: ReadonlyMap<Facing, ViewTile>;
+  count: DirectionCount;
+  selected: Facing;
+  pixels: number;
+  onSelect: (facing: Facing) => void;
+}) {
+  const facings = facingsOf(count);
+  const shown = facings.flatMap((facing) => tiles.get(facing) ?? []);
+  const having = (state: ViewTile["state"]) =>
+    shown.filter((tile) => tile.state === state).length;
+  const rejected = having("rejected");
+  return (
+    <CompassGrid
+      tiles={tiles}
+      facings={facings}
+      selected={selected}
+      onSelect={onSelect}
+      middle={
+        <div className="views-count">
+          <strong>
+            {having("approved")} of {count} approved
+          </strong>
+          {rejected > 0 ? (
+            <span data-redo>{rejected} to redo</span>
+          ) : (
+            <span>Same camera, {countWord(count)} facings</span>
+          )}
+        </div>
+      }
+      renderPicture={(facing) => {
+        const tile = tiles.get(facing);
+        const source = tile && tilePicture(tile);
+        return source ? (
+          <ViewPicture
+            place={place}
+            source={source}
+            alt=""
+            box={208}
+            pixels={pixels}
+          />
+        ) : (
+          <span className="views-tile-empty">
+            {tile && emptyWords[tile.state]}
+          </span>
+        );
+      }}
+      id={(facing) => {
+        const tile = tiles.get(facing);
+        return tile ? tileId(tile) : "";
+      }}
+    />
   );
 }

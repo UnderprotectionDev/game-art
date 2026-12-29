@@ -18,7 +18,7 @@ A clip that was asked for as one direction opens as **Knight walk, north-west on
 - **Fix a frame** opens **Clip candidate review**, and **‹ Direction review** goes back. **Open in clip editor** opens the clip there, where **Review to approve** takes the place of **Approve as R1…**.
 - After the decision, **Review south walk** opens the next clip that waits and **Open Knight** opens the character.
 
-No journey covers this review yet. A journey may only use the UI, and the app can't ask for the clip of one direction until the character's **Animations** page does.
+The [direction clips](33-direction-clips.md) journey approves seven walks here and rejects the eighth.
 
 ## Gotchas
 

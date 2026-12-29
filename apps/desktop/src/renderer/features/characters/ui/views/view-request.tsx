@@ -2,40 +2,42 @@ import type {
   CharacterViews,
   Facing,
   GenerationJob,
-  ViewPlan,
 } from "@gameartcraft/contracts";
 import { PROMPT_MAX_UTF16_UNITS } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { useForm, useSelector } from "@tanstack/react-form";
-import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
+import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Plus } from "lucide-react";
 import { useId, useRef } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { acceptsShortcuts, ariaShortcut } from "../../../../shortcuts";
+import { acceptsShortcuts } from "../../../../shortcuts";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
-import { sessionMessages } from "../../../generation/ui/components/generation-capabilities";
 import type { GenerationGate } from "../../../jobs/ui/generation-gate";
 import { generationBlock } from "../../../tilesets/ui/use-tileset-requests";
+import {
+  BackAction,
+  Picture,
+  sendResults,
+  SharedFacts,
+  slotNote,
+  SubmitArea,
+  submitShortcut,
+  taken,
+  TakenNote,
+} from "./request-parts";
 import type { ViewLaunch } from "./view-launch";
-import { useSendViews, viewRequest } from "./view-request-send";
+import { useSendDirections, viewRequest } from "./view-request-send";
 import type { Outcome } from "./view-request-send";
 import { viewErrorMessage } from "./view-review-model";
 import type { OpenJob } from "./view-review-model";
 import { useApprovedPicture } from "./view-review-pictures";
 import { viewTile } from "./view-tiles";
 import type { ViewTile } from "./view-tiles";
-import {
-  cameraWords,
-  carriedLabel,
-  facingRing,
-  facingWords,
-  sideWord,
-  viewTitle,
-} from "./view-words";
+import { cameraWords, facingRing, facingWords, viewTitle } from "./view-words";
 import { CameraDrawing } from "./views-camera";
 import { Compass } from "./views-compass";
 
@@ -55,36 +57,14 @@ interface ViewRequestProps {
   close?: () => void;
 }
 
-/** Why a direction can't be asked for. */
-const taken: Partial<Record<ViewTile["state"], string>> = {
-  approved: "Approved",
-  making: "Being made",
-  inReview: "Waiting for review",
-};
-
-const submitShortcut = "Mod+Enter";
-
-function BackAction({
-  launch,
-  openViews,
+const backTo = ({ launch, openViews, close }: ViewRequestProps) => ({
+  onBack:
+    openViews &&
+    (() => {
+      openViews(launch.characterAssetId);
+    }),
   close,
-  ...button
-}: Pick<ViewRequestProps, "launch" | "openViews" | "close"> &
-  Pick<ComponentProps<typeof Button>, "variant" | "className">) {
-  return (
-    <Button
-      type="button"
-      variant={button.variant}
-      className={button.className}
-      onClick={() => {
-        close?.();
-        openViews?.(launch.characterAssetId);
-      }}
-    >
-      {openViews ? "Back to views" : "Close"}
-    </Button>
-  );
-}
+});
 
 function views(count: number) {
   return `${count} ${count === 1 ? "view" : "views"}`;
@@ -107,50 +87,6 @@ function revisionName({
   revisionNumber,
 }: Pick<CharacterViews, "revision" | "revisionNumber">) {
   return `${shortId("A", revision.assetId)}/R${revisionNumber}`;
-}
-
-function PaletteValue({
-  styles,
-  projectId,
-  palette,
-}: {
-  styles: ViewRequestProps["styles"];
-  projectId: string;
-  palette: NonNullable<CharacterViews["palette"]>;
-}) {
-  const saved = useQuery(
-    styles.listPalettes.queryOptions({
-      input: { projectId },
-      networkMode: "always",
-      retry: false,
-    })
-  );
-  const colors =
-    saved.data?.palettes.find(({ id }) => id === palette.id)?.colors ?? [];
-  return (
-    <>
-      {palette.name}
-      <span aria-hidden="true" className="view-request-swatches">
-        {colors.map((color) => (
-          <i key={color} style={{ backgroundColor: color }} />
-        ))}
-      </span>
-    </>
-  );
-}
-
-function Picture({ png, failed }: { png?: string; failed: boolean }) {
-  if (png === undefined) {
-    return <p>{failed ? "Picture not readable" : "Loading…"}</p>;
-  }
-  return <img src={png} alt="" />;
-}
-
-function slotNote(outcome: Outcome | undefined) {
-  if (outcome === undefined) {
-    return null;
-  }
-  return "jobId" in outcome ? "Sent" : "Not sent";
 }
 
 function Stage({
@@ -233,146 +169,6 @@ function Stage({
   );
 }
 
-function TakenNote({ tiles }: { tiles: readonly ViewTile[] }) {
-  const lines = Object.entries(taken).flatMap(([state, words]) => {
-    const names = tiles
-      .filter((tile) => tile.state === state)
-      .map(({ facing }) => facingWords[facing].short);
-    return names.length === 0 ? [] : [`${words}: ${names.join(", ")}.`];
-  });
-  return lines.length === 0 ? null : <p>{lines.join(" ")}</p>;
-}
-
-function SharedFacts({
-  character: { targetSize, palette },
-  plan,
-  styles,
-  projectId,
-}: Pick<ViewRequestProps, "styles" | "projectId"> & {
-  character: CharacterViews;
-  plan: ViewPlan;
-}) {
-  return (
-    <section>
-      <h3>Same in every view</h3>
-      <dl>
-        <div>
-          <dt>Camera</dt>
-          <dd>
-            <CameraDrawing camera={plan.camera} size={24} />
-            {cameraWords[plan.camera]}
-          </dd>
-        </div>
-        {plan.equipment.map((carried, index) => (
-          <div key={index}>
-            <dt>{carriedLabel(carried)}</dt>
-            <dd>{sideWord(carried.side)}</dd>
-          </div>
-        ))}
-        <div>
-          <dt>Target Size</dt>
-          <dd>
-            {targetSize.width} × {targetSize.height}
-          </dd>
-        </div>
-        {palette && (
-          <div>
-            <dt>Palette</dt>
-            <dd>
-              <PaletteValue
-                styles={styles}
-                projectId={projectId}
-                palette={palette}
-              />
-            </dd>
-          </div>
-        )}
-      </dl>
-    </section>
-  );
-}
-
-function submitHint(
-  availability: GenerationGate["availability"],
-  block: ReturnType<typeof generationBlock>,
-  count: number
-) {
-  if (block) {
-    return `${block.reason} Your choices stay here.`;
-  }
-  if (count === 0) {
-    return "Choose at least one direction.";
-  }
-  return availability === "firstGeneration"
-    ? sessionMessages.firstGeneration
-    : "Runs in the background. You approve each view in Jobs.";
-}
-
-function SubmitArea({
-  chosen,
-  block,
-  availability,
-  pending,
-  openConnection,
-}: {
-  chosen: readonly ViewTile[];
-  block: ReturnType<typeof generationBlock>;
-  availability: GenerationGate["availability"];
-  pending: boolean;
-  openConnection?: () => void;
-}) {
-  const hintId = useId();
-  const display = useFormatForDisplay();
-  const { length: count } = chosen;
-  return (
-    <>
-      <div className="view-request-cost">
-        <span>
-          Sends {count} Codex {count === 1 ? "request" : "requests"}
-        </span>
-        {block?.connection === true && openConnection && (
-          <Button
-            type="button"
-            variant="link"
-            size={null}
-            onClick={openConnection}
-          >
-            Open AI Connection
-          </Button>
-        )}
-      </div>
-      <Button
-        type="submit"
-        disabled={block !== undefined || pending || count === 0}
-        aria-describedby={hintId}
-        aria-keyshortcuts={ariaShortcut(submitShortcut)}
-      >
-        {pending ? "Sending…" : actionLabel(chosen)}
-        {!pending && <kbd aria-hidden="true">{display(submitShortcut)}</kbd>}
-      </Button>
-      <p id={hintId}>{submitHint(availability, block, count)}</p>
-    </>
-  );
-}
-
-/** What was sent and what was not, over all tries on this form. */
-function sendResults(
-  outcomes: Partial<Record<Facing, Outcome>>,
-  chosen: readonly ViewTile[]
-) {
-  const sent = facingRing.flatMap((facing) => {
-    const outcome = outcomes[facing];
-    return outcome !== undefined && "jobId" in outcome ? [outcome.jobId] : [];
-  });
-  const errors = new Set(
-    chosen.flatMap(({ facing }) => {
-      const outcome = outcomes[facing];
-      return outcome !== undefined && "error" in outcome ? [outcome.error] : [];
-    })
-  );
-  return { sent, errors: [...errors] };
-}
-
 function RequestForm({
   character,
   ...props
@@ -380,6 +176,7 @@ function RequestForm({
   const { launch, projectId, jobs, characters, listing, gate, openJob } = props;
   const { openViews, openConnection, styles } = props;
   const { plan } = launch;
+  const back = backTo(props);
   const noteId = useId();
   const element = useRef<HTMLFormElement>(null);
   const image = useApprovedPicture(
@@ -393,21 +190,25 @@ function RequestForm({
     },
     onSubmit: ({ value }) => {
       send(
-        chosen.map(({ facing }) =>
-          viewRequest(projectId, character, plan, facing, value.note)
-        )
+        chosen.map(({ facing }) => ({
+          facing,
+          request: viewRequest(projectId, character, plan, facing, value.note),
+        }))
       );
     },
   });
-  const { outcomes, pending, send } = useSendViews(
-    { jobs, characters },
+  const { outcomes, pending, send } = useSendDirections({
+    jobs,
     projectId,
-    (facing) => {
+    saved: characters.views.key(),
+    refused:
+      "This direction can't be made now. It may be approved, on its way or waiting for your decision, or the character changed. Check its views, then try again.",
+    onAccepted: (facing) => {
       form.setFieldValue("facings", (facings) =>
         facings.filter((item) => item !== facing)
       );
-    }
-  );
+    },
+  });
   const wanted = useSelector(form.store, ({ values }) => values.facings);
   const tiles = facingRing.map((facing) =>
     viewTile(character, listing, facing)
@@ -452,7 +253,7 @@ function RequestForm({
           <header>
             <h2>Generate</h2>
             <BackAction
-              {...props}
+              {...back}
               variant="ghost"
               className="view-request-back"
             />
@@ -507,7 +308,9 @@ function RequestForm({
           </form.Field>
           <hr />
           <SharedFacts
-            character={character}
+            title="Same in every view"
+            targetSize={character.targetSize}
+            palette={character.palette}
             plan={plan}
             styles={styles}
             projectId={projectId}
@@ -536,11 +339,13 @@ function RequestForm({
               >
                 Open Jobs
               </Button>
-              {openViews && <BackAction {...props} variant="secondary" />}
+              {openViews && <BackAction {...back} variant="secondary" />}
             </>
           ) : (
             <SubmitArea
-              chosen={chosen}
+              count={chosen.length}
+              label={actionLabel(chosen)}
+              one="view"
               block={block}
               availability={gate.availability}
               pending={pending}
@@ -593,7 +398,7 @@ export function ViewRequest(props: ViewRequestProps) {
       >
         Try again
       </Button>
-      <BackAction {...props} variant="secondary" />
+      <BackAction {...backTo(props)} variant="secondary" />
     </div>
   );
 }

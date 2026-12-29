@@ -295,6 +295,7 @@ impl Studio {
             frames,
             plays: ClipPlays::Loop,
             view: None,
+            step: None,
         };
         candidate(self.generate(Motion::Clip(options), &sheet(&poses.map(Some))))
     }

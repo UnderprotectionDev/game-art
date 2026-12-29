@@ -135,6 +135,7 @@ impl Game {
             frames: 4,
             plays,
             view: Some(view.clone()),
+            step: None,
         };
         let generated = self
             .studio

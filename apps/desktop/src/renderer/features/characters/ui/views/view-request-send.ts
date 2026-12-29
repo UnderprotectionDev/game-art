@@ -8,6 +8,7 @@ import type {
 import { trimUnicodeWhitespace } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import { hashKey, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useRef } from "react";
 
@@ -15,7 +16,7 @@ import type { CoreQueryUtils } from "../../../../ipc/client";
 import { jobErrorMessage } from "../../../jobs/ui/job-queries";
 import { viewTitle } from "./view-words";
 
-export type ViewRequest = Omit<StartJob, "requestId"> & {
+type ViewRequest = Omit<StartJob, "requestId"> & {
   view: NonNullable<StartJob["view"]>;
 };
 
@@ -49,37 +50,45 @@ export function viewRequest(
   };
 }
 
-function startError(error: unknown) {
+function startError(error: unknown, refused: string) {
   return error instanceof ORPCError && error.code === "INVALID_REQUEST"
-    ? "This direction can't be made now. It may be approved, on its way or waiting for your decision, or the character changed. Check its views, then try again."
+    ? refused
     : jobErrorMessage(
         error,
         "The request could not be confirmed. Send it again to check; it is not sent twice."
       );
 }
 
+export interface DirectionRequest {
+  facing: Facing;
+  request: Omit<StartJob, "requestId">;
+}
+
 export type Outcome = { jobId: string } | { error: string };
 
 /** Sends one job per direction. Each keeps its request ID until the core
  * accepts it, so sending again only fills in what is missing. */
-export function useSendViews(
-  {
-    jobs,
-    characters,
-  }: {
-    jobs: Pick<CoreQueryUtils["jobs"], "start" | "list">;
-    characters: Pick<CoreQueryUtils["characters"], "views">;
-  },
-  projectId: string,
-  onAccepted: (facing: Facing) => void
-) {
+export function useSendDirections({
+  jobs,
+  projectId,
+  saved,
+  refused,
+  onAccepted,
+}: {
+  jobs: Pick<CoreQueryUtils["jobs"], "start" | "list">;
+  projectId: string;
+  /** What the core saved of the directions, read again after sending. */
+  saved: QueryKey;
+  /** What to say when the core refuses a direction. */
+  refused: string;
+  onAccepted: (facing: Facing) => void;
+}) {
   const queries = useQueryClient();
   const queryKey = jobs.list.queryKey({ input: { projectId } });
   const requestIds = useRef(new Map<string, string>());
   const store = useCreateStore<Partial<Record<Facing, Outcome>>>({});
   const outcomes = useSelector(store);
-  const start = async (request: ViewRequest) => {
-    const { facing } = request.view;
+  const start = async ({ facing, request }: DirectionRequest) => {
     const key = hashKey([request]);
     const requestId = requestIds.current.get(key) ?? crypto.randomUUID();
     requestIds.current.set(key, requestId);
@@ -93,7 +102,7 @@ export function useSendViews(
       onAccepted(facing);
       outcome = { jobId: job.id };
     } catch (error) {
-      outcome = { error: startError(error) };
+      outcome = { error: startError(error, refused) };
     }
     store.setState((current) => ({ ...current, [facing]: outcome }));
   };
@@ -101,7 +110,7 @@ export function useSendViews(
   const startInOrder = async ([
     request,
     ...rest
-  ]: readonly ViewRequest[]): Promise<void> => {
+  ]: readonly DirectionRequest[]): Promise<void> => {
     if (request !== undefined) {
       await start(request);
       await startInOrder(rest);
@@ -110,13 +119,13 @@ export function useSendViews(
   const send = useMutation({
     networkMode: "always",
     retry: false,
-    mutationFn: async (requests: readonly ViewRequest[]) => {
+    mutationFn: async (requests: readonly DirectionRequest[]) => {
       await startInOrder(requests);
     },
     onSettled: async () => {
       await Promise.all([
         queries.invalidateQueries({ queryKey }),
-        queries.invalidateQueries({ queryKey: characters.views.key() }),
+        queries.invalidateQueries({ queryKey: saved }),
       ]);
     },
   });

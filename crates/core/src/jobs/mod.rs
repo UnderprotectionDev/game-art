@@ -107,6 +107,9 @@ impl StartJob {
     }
 
     fn sent_pictures(&self) -> usize {
+        if self.motion.as_ref().and_then(Motion::step).is_some() {
+            return 2;
+        }
         self.references
             .as_ref()
             .map_or(0, |references| references.sent.len())
@@ -349,6 +352,9 @@ pub struct GenerationJob {
     /// The exact pictures of `request.references.sent`, in its order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<PictureIdentity>,
+    /// The exact frame of the request's `StepFrame`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<RevisionReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlot>,
@@ -424,6 +430,16 @@ impl GenerationJob {
                     .iter()
                     .flat_map(|references| &references.sent)
                     .map(|item| item.result_id))
+            && self
+                .step
+                .as_ref()
+                .map(|step| (step.asset_id, step.revision_id))
+                == self
+                    .request
+                    .motion
+                    .as_ref()
+                    .and_then(Motion::step)
+                    .map(|step| (step.asset_id, step.revision_id))
             && self.request.valid_view_intent()
             && ArtDirection::matches_request(
                 &self.request,
@@ -444,7 +460,7 @@ impl GenerationJob {
         &self,
         project: &Project,
         cancellation: &CancellationToken,
-    ) -> Result<(Option<ResolvedReference>, Option<ResolvedReferences>), ProjectError> {
+    ) -> Result<ResolvedInputs, ProjectError> {
         let reference = self
             .reference
             .as_ref()
@@ -487,7 +503,16 @@ impl GenerationJob {
                 })
             })
             .transpose()?;
-        Ok((reference, references))
+        let step = characters::resolve_step(&project.folder, self.request.motion.as_ref())
+            .map_err(|_| ProjectError::RecordInvalid)?;
+        if step.as_ref().map(|step| &step.identity) != self.step.as_ref() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Ok(ResolvedInputs {
+            reference,
+            references,
+            step,
+        })
     }
 
     /// An AI edit starts from an active Revision. A tileset has its own checks,
@@ -577,6 +602,12 @@ impl GenerationJob {
     }
 }
 
+struct ResolvedInputs {
+    reference: Option<ResolvedReference>,
+    references: Option<ResolvedReferences>,
+    step: Option<ResolvedReference>,
+}
+
 /// The tileset one attempt draws.
 pub struct TilesetAttempt {
     pub intent: TilesetIntent,
@@ -599,6 +630,8 @@ pub struct AttemptRequest {
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
     pub references: Option<ResolvedReferences>,
+    /// Sent after `reference`.
+    pub step: Option<ResolvedReference>,
     pub art_direction: Option<ArtDirection>,
     pub edit: bool,
     pub cancellation: CancellationToken,
@@ -664,7 +697,8 @@ impl AttemptRequest {
         if let Some(guide) = guide {
             return vec![guide];
         }
-        let reference = self.reference.iter().map(|reference| &reference.bytes);
+        let reference = self.reference.iter().chain(&self.step);
+        let reference = reference.map(|reference| &reference.bytes);
         let pictures = self
             .references
             .iter()
@@ -679,6 +713,7 @@ impl AttemptRequest {
         let reference = self
             .reference
             .iter()
+            .chain(&self.step)
             .map(|reference| &reference.identity.sha256);
         let pictures = self
             .references
@@ -732,7 +767,10 @@ impl AttemptRequest {
             }
             prompt.push_str(motion.direction());
             if let Some(clip) = motion.clip_direction() {
-                prompt.push_str(&format!("\n\n{}", clip.view.clip_direction()));
+                prompt.push_str(&format!(
+                    "\n\n{}",
+                    clip.view.clip_direction(self.step.is_some())
+                ));
             }
         } else if let (Some(tileset), Some(settings)) = (&self.tileset, self.settings) {
             let tile_size = settings.target_size.map_or(0, |size| size.width);
@@ -1073,6 +1111,19 @@ impl ProjectJobs<'_> {
             _ => ArtDirection::resolve(&project.project, &input)?,
         };
         let pictures = self.admit_pictures(&input)?;
+        let step = characters::resolve_step(&project.project.folder, input.motion.as_ref())
+            .map_err(|error| match error {
+                characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
+                _ => JobError::InvalidRequest,
+            })?
+            .map(|step| step.identity);
+        // Codex's report could not tell two copies of one picture apart.
+        if step.is_some()
+            && step.as_ref().map(|step| &step.sha256)
+                == reference.as_ref().map(|reference| &reference.sha256)
+        {
+            return Err(JobError::InvalidRequest);
+        }
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -1088,6 +1139,7 @@ impl ProjectJobs<'_> {
             request: input,
             reference,
             pictures,
+            step,
             art_direction,
         };
         job.check_edit_source(project)?;
@@ -2032,7 +2084,11 @@ impl Jobs {
                     return Err(error);
                 }
             };
-            let (reference, references) = match job.resolve_inputs(project, cancellation) {
+            let ResolvedInputs {
+                reference,
+                references,
+                step,
+            } = match job.resolve_inputs(project, cancellation) {
                 _ if cancellation.is_cancelled() => {
                     job.slots[index].attempts.pop();
                     recovery::cancel_waiting(job);
@@ -2062,6 +2118,7 @@ impl Jobs {
                 settings: job.request.settings,
                 reference,
                 references,
+                step,
                 art_direction: job.art_direction.clone(),
                 edit: job.request.edit_revision_id.is_some(),
                 cancellation: cancellation.clone(),

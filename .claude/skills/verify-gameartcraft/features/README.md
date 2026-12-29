@@ -34,5 +34,6 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 30 Reference Sets | [30-reference-sets.md](30-reference-sets.md) | `journeys/reference-sets.verify.ts` |
 | 31 Character Card | [31-character-card.md](31-character-card.md) | `journeys/character-card.verify.ts` |
 | 32 Direction views | [32-direction-views.md](32-direction-views.md) | `journeys/direction-views.verify.ts` |
+| 33 Direction clips | [33-direction-clips.md](33-direction-clips.md) | `journeys/direction-clips.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

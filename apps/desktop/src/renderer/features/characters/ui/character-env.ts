@@ -7,10 +7,12 @@ import type { KeyboardEvent } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import type { CharacterModel } from "./character-model";
+import type { ClipsCore } from "./clips/clips-data";
 
-export type CharacterQueries = Pick<CoreQueryUtils, "clips" | "library"> & {
-  characters: Pick<CoreQueryUtils["characters"], "list" | "link" | "unlink">;
-};
+export type CharacterQueries = ClipsCore &
+  Pick<CoreQueryUtils, "library"> & {
+    characters: Pick<CoreQueryUtils["characters"], "list" | "link" | "unlink">;
+  };
 
 interface CharacterEnv {
   orpc: CharacterQueries;

@@ -14,25 +14,30 @@
   background: var(--color-workbench-background);
   outline: none;
 }
-.character-card :is(h1, h2, h3, p, dl, dd, figure, ul) {
+/* The views and clips by direction bring their own type. */
+.character-card
+  :is(h1, h2, h3, p, dl, dd, figure, ul):where(
+    :not(.views-main *, .views-inspector *)
+  ) {
   margin: 0;
 }
-.character-card ul {
+.character-card ul:where(:not(.views-main *, .views-inspector *)) {
   padding: 0;
   list-style: none;
 }
-.character-card :is(h1, h2, h3, b) {
+.character-card
+  :is(h1, h2, h3, b):where(:not(.views-main *, .views-inspector *)) {
   overflow: hidden;
   min-width: 0;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.character-card :is(h2, h3) {
+.character-card :is(h2, h3):where(:not(.views-main *, .views-inspector *)) {
   font-size: 15px;
   line-height: 20px;
 }
-.character-card header {
+.character-card header:where(:not(.views-main *, .views-inspector *)) {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -773,7 +778,11 @@
     grid-row: 1 / span 2;
     height: calc(100vh - 52px - 30px);
   }
-  .character-card > :nth-child(2):not(.character-inspection) {
+  .character-card > .views-section {
+    grid-row: 1 / span 2;
+    height: calc(100vh - 52px - 30px);
+  }
+  .character-card > :nth-child(2):not(.character-inspection, .views-section) {
     grid-column: 2;
     height: max(400px, 100vh - 280px);
   }

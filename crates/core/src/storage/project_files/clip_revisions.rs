@@ -85,11 +85,12 @@ impl ClipRevision {
 }
 
 /// What a Revision that cannot be used still says about itself.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct UnreadableRevision {
     pub asset_id: Uuid,
     /// The generated clip it came from.
     pub result_id: Option<Uuid>,
+    pub direction: Option<ClipDirection>,
     pub separate: bool,
 }
 
@@ -198,7 +199,7 @@ pub(crate) fn read_clip_revisions(
             Ok(revision) => revisions.push(revision),
             Err(revision) => {
                 tracing::warn!(%revision_id, %asset_id, "Clip Revision unavailable");
-                unreadable.push(revision);
+                unreadable.push(*revision);
             }
         }
     }
@@ -209,7 +210,7 @@ fn read_revision(
     directory: &Path,
     asset_id: Uuid,
     revision_id: Uuid,
-) -> Result<ClipRevision, UnreadableRevision> {
+) -> Result<ClipRevision, Box<UnreadableRevision>> {
     let bytes = fs::symlink_metadata(directory)
         .and_then(|metadata| {
             if metadata.is_dir() {
@@ -227,11 +228,12 @@ fn read_revision(
         .ok_or_else(|| {
             let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
             let id = |value: &serde_json::Value| value.as_str()?.parse().ok();
-            UnreadableRevision {
+            Box::new(UnreadableRevision {
                 asset_id,
                 result_id: id(&value["origin"]["resultId"]),
+                direction: ClipDirection::deserialize(&value["direction"]).ok(),
                 separate: value["separate"] == true,
-            }
+            })
         })
 }
 

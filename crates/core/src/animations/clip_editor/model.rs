@@ -39,6 +39,15 @@ pub struct ClipDirection {
     pub view: ViewIntent,
 }
 
+impl ClipDirection {
+    /// The plan may differ: the camera or equipment can change before a redraw.
+    pub(crate) fn same_place(&self, other: &Self) -> bool {
+        self.action == other.action
+            && self.view.character_asset_id == other.view.character_asset_id
+            && self.view.facing == other.view.facing
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Point {
@@ -375,6 +384,10 @@ pub enum ClipError {
     NothingToApprove,
     #[error("Enter a name with 1 to 80 characters")]
     NameInvalid,
+    /// One direction of a character is first approved with the answers to its
+    /// own questions.
+    #[error("Check the direction of this clip first")]
+    DirectionReviewRequired,
     #[error("The disk is full")]
     DiskFull,
     #[error("The project folder can't be written")]

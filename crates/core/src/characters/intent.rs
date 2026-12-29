@@ -12,6 +12,8 @@ const VIEW_SIZES: RangeInclusive<u32> = 16..=128;
 const ITEM_MAX_LENGTH: usize = 24;
 const NAME_MAX_LENGTH: usize = 80;
 const MAX_EQUIPMENT: usize = 4;
+/// Leaves room for the character and the facing in an Asset name.
+const ACTION_IN_NAME: usize = 40;
 
 /// Where the character looks on the screen, clockwise. South faces the player.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -86,6 +88,18 @@ fn valid_words(text: &str, max: usize) -> bool {
         && text.trim() == text
         && text.encode_utf16().count() <= max
         && !text.chars().any(char::is_control)
+}
+
+fn shortened(text: &str, room: usize) -> &str {
+    let mut units = 0;
+    let end = text
+        .char_indices()
+        .find(|(_, character)| {
+            units += character.len_utf16();
+            units > room
+        })
+        .map_or(text.len(), |(index, _)| index);
+    text[..end].trim_end()
 }
 
 impl Facing {
@@ -212,25 +226,27 @@ impl ViewIntent {
             })
     }
 
-    /// The view's own Asset. A long character name gives way to the direction.
+    /// The view's own Asset.
     pub(super) fn asset_name(&self) -> String {
-        let ending = format!(", {} view", self.facing.name());
-        let room = ASSET_NAME_MAX_CHARS - ending.len();
-        let mut units = 0;
-        let name: String = self
-            .character_name
-            .chars()
-            .take_while(|character| {
-                units += character.len_utf16();
-                units <= room
-            })
-            .collect();
-        format!("{}{ending}", name.trim_end())
+        self.named("view")
+    }
+
+    /// The Asset of this direction's clip: "Knight, north-west walk".
+    pub(super) fn clip_name(&self, action: &str) -> String {
+        let words = action.to_lowercase().replace(char::is_control, " ");
+        self.named(shortened(&words, ACTION_IN_NAME))
+    }
+
+    /// A long character name gives way to the direction.
+    fn named(&self, what: &str) -> String {
+        let ending = format!(", {} {what}", self.facing.name());
+        let room = ASSET_NAME_MAX_CHARS - ending.encode_utf16().count();
+        format!("{}{ending}", shortened(&self.character_name, room))
     }
 
     /// Camera, facing and equipment are told apart, so a turned character does
     /// not move the camera.
-    pub(crate) fn direction(&self, size: u32) -> String {
+    fn placement(&self) -> String {
         let equipment = if self.plan.equipment.is_empty() {
             " Keep everything the character wears and carries on the same side of its own body as in the attached Reference.".to_owned()
         } else {
@@ -241,10 +257,32 @@ impl ViewIntent {
                 .collect()
         };
         format!(
-            "Draw the attached character again, standing still, seen from one direction.\n\n\
-             Camera: {}. The camera is the same in every view of this character.\n\n\
+            "Camera: {}. The camera is the same in every view of this character.\n\n\
              Facing: {}. Only the character turns; it looks {}.\n\n\
-             Equipment:{equipment}\n\n\
+             Equipment:{equipment}",
+            self.plan.camera.direction(),
+            self.facing.name(),
+            self.facing.direction(),
+        )
+    }
+
+    /// What a clip of this direction adds to its sprite sheet request. The
+    /// attached Reference is the approved view of the same direction.
+    pub(crate) fn clip_direction(&self) -> String {
+        format!(
+            "{}\n\n\
+             The attached Reference already shows this camera and facing. Keep both in all four \
+             poses: only the body moves, and it never turns toward another direction. The left \
+             and right limbs are the character's own. Do not mirror or flip the attached \
+             Reference or any pose, and keep every item in the hand or on the arm it belongs to.",
+            self.placement()
+        )
+    }
+
+    pub(crate) fn direction(&self, size: u32) -> String {
+        format!(
+            "Draw the attached character again, standing still, seen from one direction.\n\n\
+             {}\n\n\
              Do not mirror or flip the attached Reference. Draw the side of the character that \
              this direction really shows, with every item in the hand or on the arm it belongs \
              to.\n\n\
@@ -254,9 +292,7 @@ impl ViewIntent {
              at a logical size of {size} by {size} pixels, with hard-edged square pixels on one \
              grid, no antialiasing and no gradients. Stand the feet on one flat horizontal \
              baseline near the bottom. No ground, shadow, second pose, text or labels.",
-            self.plan.camera.direction(),
-            self.facing.name(),
-            self.facing.direction(),
+            self.placement()
         )
     }
 }

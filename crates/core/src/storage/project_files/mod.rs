@@ -116,12 +116,12 @@ pub(crate) use records::{
     verified_candidate_decoder,
 };
 pub(crate) use records::{
-    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
-    library_source_preview, publish_hd_resize,
+    ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,
+    load_character, load_view, view_approval_content, view_set,
 };
 pub(crate) use records::{
-    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
-    view_approval_content, view_set,
+    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
+    library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
     color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,

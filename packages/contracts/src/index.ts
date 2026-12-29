@@ -7,6 +7,7 @@ import { approvalContract } from "./assets/approval";
 import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
 import { charactersContract } from "./characters/character";
+import { directionClipsContract } from "./characters/clips";
 import { viewsContract } from "./characters/views";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
@@ -206,6 +207,25 @@ export type {
   ViewRejection,
   ViewRejectionResult,
 } from "./characters/views";
+
+export {
+  approveDirectionClipInputSchema,
+  characterClipsResultSchema,
+  clipDirectionErrorSchema,
+  directionClipApprovalResultSchema,
+  directionClipRejectionResultSchema,
+  rejectDirectionClipInputSchema,
+} from "./characters/clips";
+export type {
+  ActionClips,
+  ApproveDirectionClipInput,
+  CharacterClips,
+  CharacterClipsResult,
+  DirectionClip,
+  DirectionClipApprovalResult,
+  DirectionClipRejectionResult,
+  RejectDirectionClipInput,
+} from "./characters/clips";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -562,7 +582,11 @@ export const contract = {
   jobs: jobsContract,
   clips: clipsContract,
   references: referencesContract,
-  characters: { ...charactersContract, ...viewsContract },
+  characters: {
+    ...charactersContract,
+    ...viewsContract,
+    ...directionClipsContract,
+  },
   tilesets: tilesetsContract,
   codex: {
     enabled: oc.output(z.boolean()),

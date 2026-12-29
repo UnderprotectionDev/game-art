@@ -3626,5 +3626,79 @@ pub fn reject_view(input: String) -> Result<AsyncTask<RejectView>> {
     Ok(AsyncTask::new(RejectView(input)))
 }
 
+use gameartcraft_core::characters::{
+    ApproveDirectionClipInput, CharacterClips, ClipDirectionError, RejectDirectionClipInput,
+};
+
+pub struct ListCharacterClips(CharacterViewsInput);
+impl Task for ListCharacterClips {
+    type Output = std::result::Result<CharacterClips, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.clips(self.0.asset_id)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character clips encoding failed"))
+    }
+}
+#[napi]
+pub fn list_character_clips(input: String) -> Result<AsyncTask<ListCharacterClips>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid character clips input"))?;
+    Ok(AsyncTask::new(ListCharacterClips(input)))
+}
+
+pub struct ApproveDirectionClip(ApproveDirectionClipInput);
+impl Task for ApproveDirectionClip {
+    type Output = std::result::Result<ClipDocument, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip approval unavailable"))?;
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.approve_clip(self.0.clone(), jobs)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip approval encoding failed"))
+    }
+}
+#[napi]
+pub fn approve_direction_clip(input: String) -> Result<AsyncTask<ApproveDirectionClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip direction approval input"))?;
+    Ok(AsyncTask::new(ApproveDirectionClip(input)))
+}
+
+pub struct RejectDirectionClip(RejectDirectionClipInput);
+impl Task for RejectDirectionClip {
+    type Output = std::result::Result<ViewRejection, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.reject_clip(self.0.clone())),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip rejection encoding failed"))
+    }
+}
+#[napi]
+pub fn reject_direction_clip(input: String) -> Result<AsyncTask<RejectDirectionClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip rejection input"))?;
+    Ok(AsyncTask::new(RejectDirectionClip(input)))
+}
+
 #[cfg(test)]
 mod project_lock_tests;

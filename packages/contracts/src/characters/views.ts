@@ -26,7 +26,7 @@ const row = z
   .max(VIEW_SIZE_MAX - 1);
 const { sha256 } = approvedRevisionSchema.shape;
 
-const viewRejectionSchema = z.strictObject({
+export const viewRejectionSchema = z.strictObject({
   reason: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("facing") }),
     z.strictObject({ kind: z.literal("camera") }),
@@ -39,6 +39,19 @@ const viewRejectionSchema = z.strictObject({
   note: z.string().overwrite(trimUnicodeWhitespace).max(VIEW_NOTE_MAX_LENGTH),
 });
 export type ViewRejection = z.infer<typeof viewRejectionSchema>;
+
+export const characterPaletteSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string().min(1),
+});
+
+/** The user's own answers; one per item of the plan's equipment, or one for
+ * everything the character carries when the plan names no item. */
+export const viewAnswersSchema = z.strictObject({
+  facing: z.literal(true),
+  camera: z.literal(true),
+  equipment: z.array(z.literal(true)).max(4),
+});
 
 const characterViewSchema = z.discriminatedUnion("state", [
   z.strictObject({
@@ -75,7 +88,7 @@ const characterViewsSchema = z.strictObject({
   name: z.string().min(1),
   targetSize: size,
   /** The palette the character was locked to; null keeps its own colours. */
-  palette: z.strictObject({ id: z.uuid(), name: z.string().min(1) }).nullable(),
+  palette: characterPaletteSchema.nullable(),
   /** How many colours a view may use. */
   colors: z.number().int().min(1).max(256),
   groundRow: row,
@@ -129,13 +142,7 @@ export type ViewPreviewInput = z.infer<typeof viewPreviewInputSchema>;
 export const approveViewInputSchema = viewPreviewInputSchema.extend({
   actionId: optionalActionId,
   expectedSha256: sha256,
-  /** The user's own answers; one per item of the plan's equipment, or one for
-   * everything the character carries when the plan names no item. */
-  answers: z.strictObject({
-    facing: z.literal(true),
-    camera: z.literal(true),
-    equipment: z.array(z.literal(true)).max(4),
-  }),
+  answers: viewAnswersSchema,
 });
 export type ApproveViewInput = z.infer<typeof approveViewInputSchema>;
 

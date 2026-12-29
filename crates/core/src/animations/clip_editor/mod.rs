@@ -10,6 +10,7 @@ pub(crate) mod sprite_sheet;
 mod state;
 mod track;
 
+pub(crate) use catalog::Catalog;
 pub use model::*;
 pub use palette::*;
 pub use session::ClipEditor;

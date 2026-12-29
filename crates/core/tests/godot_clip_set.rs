@@ -24,7 +24,6 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use uuid::{Uuid, uuid};
 
 mod support;
 use support::*;
@@ -33,7 +32,6 @@ const GODOT_PROJECT: &str =
     include_str!("../../../apps/desktop/tests/fixtures/godot-delivery/project.godot");
 const GODOT_CHECK: &str =
     include_str!("../../../apps/desktop/tests/fixtures/godot-clip-set/check.gd");
-const KNIGHT_ASSET: Uuid = uuid!("81ca6336-3809-4716-a15d-1eaa75f5fe6b");
 const ALL: [Facing; 8] = [
     Facing::N,
     Facing::Ne,
@@ -105,20 +103,22 @@ impl Game {
         poses: [Body; 4],
         actions: &[ClipAction],
     ) {
+        let view = ViewIntent {
+            character_asset_id: KNIGHT_ASSET,
+            character_name: "Knight".into(),
+            facing,
+            plan: ViewPlan {
+                camera: CameraAngle::LowTopDown,
+                equipment: Vec::new(),
+            },
+        };
+        self.studio.approve_view(&view);
         let options = ClipOptions {
             preset: ClipPreset::Walk,
             name: self.action.into(),
             frames: 4,
             plays,
-            view: Some(ViewIntent {
-                character_asset_id: KNIGHT_ASSET,
-                character_name: "Knight".into(),
-                facing,
-                plan: ViewPlan {
-                    camera: CameraAngle::LowTopDown,
-                    equipment: Vec::new(),
-                },
-            }),
+            view: Some(view.clone()),
         };
         let generated = self
             .studio
@@ -127,10 +127,9 @@ impl Game {
         for action in actions {
             self.studio.edit(clip, *action);
         }
-        let name = format!("{} {}", self.action, NAMES[facing as usize]);
         let approved = self
             .studio
-            .approve(&self.studio.open(clip), ApproveAs::Asset { name });
+            .approve_direction(&self.studio.open(clip), &view);
         self.clips.insert(facing, approved.target);
     }
 

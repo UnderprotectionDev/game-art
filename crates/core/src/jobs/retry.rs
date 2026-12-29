@@ -171,12 +171,13 @@ impl ProjectJobs<'_> {
         if job.request.sent_pictures() > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_view_approval(&job.request)?;
+        let _approval = self.lock_direction_approval(&job.request)?;
+        self.check_direction_queue(&job.request)
+            .map_err(retry_error)?;
         if let Some(view) = &job.request.view {
-            self.check_view_queue(view, job.request.request_id)
-                .map_err(retry_error)?;
             characters::check_retry(project, view, &job).map_err(retry_error)?;
         }
+        characters::check_clip_request(project, &job).map_err(retry_error)?;
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.ensure_latest_replacement(target, job.id)?;

@@ -145,7 +145,7 @@ export type ClipChange = z.infer<typeof change>;
 
 const writeFailure = z.enum(["DISK_FULL", "WRITE_FAILED"]);
 
-const clipDocumentSchema = z.strictObject({
+export const clipDocumentSchema = z.strictObject({
   target: clipTargetSchema,
   name: z.string().min(1),
   /** The generated clip the frames came from. */
@@ -287,7 +287,7 @@ const clipDirectionSchema = z.strictObject({
 });
 export type ClipDirection = z.infer<typeof clipDirectionSchema>;
 
-const clipAssetSchema = z.strictObject({
+export const clipAssetSchema = z.strictObject({
   assetId: z.uuid(),
   name: z.string().min(1),
   origin: clipDocumentSchema.shape.origin,
@@ -364,6 +364,10 @@ export const clipErrors = {
   EDIT_STALE: { message: "The clip changed since you reviewed it." },
   NOTHING_TO_APPROVE: { message: "Nothing changed since the last approval." },
   NAME_INVALID: { message: "Enter a name with 1 to 80 characters." },
+  /** A direction's clip is first approved with `characters.approveClip`. */
+  DIRECTION_REVIEW_REQUIRED: {
+    message: "Check the direction of this clip first.",
+  },
   DISK_FULL: { message: "The disk is full." },
   WRITE_FAILED: { message: "The project folder can't be written." },
 };
@@ -377,6 +381,7 @@ const clipErrorSchema = z.enum([
   "EDIT_STALE",
   "NOTHING_TO_APPROVE",
   "NAME_INVALID",
+  "DIRECTION_REVIEW_REQUIRED",
   "DISK_FULL",
   "WRITE_FAILED",
 ]);

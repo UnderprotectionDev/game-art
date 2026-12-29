@@ -85,8 +85,29 @@ const FACINGS: [Facing; 8] = [
     Facing::Nw,
 ];
 
+fn walking(facing: Facing) -> ViewIntent {
+    ViewIntent {
+        character_asset_id: KNIGHT_ASSET,
+        character_name: "Knight".into(),
+        facing,
+        plan: ViewPlan {
+            camera: CameraAngle::Side,
+            equipment: vec![],
+        },
+    }
+}
+
+fn walk(facing: Facing) -> Motion {
+    Motion::Clip(ClipOptions {
+        preset: ClipPreset::Walk,
+        name: "Walk".into(),
+        frames: 6,
+        plays: ClipPlays::Loop,
+        view: Some(walking(facing)),
+    })
+}
+
 fn approve_walks(studio: &Studio) -> (Vec<ClipTarget>, ClipPaletteInput) {
-    let character = Uuid::new_v4();
     let mut sources = Vec::new();
     let mut clips = Vec::new();
     for (index, facing) in FACINGS.into_iter().enumerate() {
@@ -96,24 +117,9 @@ fn approve_walks(studio: &Studio) -> (Vec<ClipTarget>, ClipPaletteInput) {
             body(23, 49),
             body(24, 47),
         ];
-        let source = candidate(studio.generate(
-            Motion::Clip(ClipOptions {
-                preset: ClipPreset::Walk,
-                name: "Walk".into(),
-                frames: 6,
-                plays: ClipPlays::Loop,
-                view: Some(ViewIntent {
-                    character_asset_id: character,
-                    character_name: "Knight".into(),
-                    facing,
-                    plan: ViewPlan {
-                        camera: CameraAngle::Side,
-                        equipment: vec![],
-                    },
-                }),
-            }),
-            &sheet(&poses.map(Some)),
-        ));
+        let view = walking(facing);
+        studio.approve_view(&view);
+        let source = candidate(studio.generate(walk(facing), &sheet(&poses.map(Some))));
         studio.open(source);
         studio.edit(
             source,
@@ -144,12 +150,7 @@ fn approve_walks(studio: &Studio) -> (Vec<ClipTarget>, ClipPaletteInput) {
                 root_offset: 3,
             },
         );
-        let approved = studio.approve(
-            &edited,
-            ApproveAs::Asset {
-                name: format!("Walk {index}"),
-            },
-        );
+        let approved = studio.approve_direction(&edited, &view);
         let ClipTarget::Asset { asset_id } = approved.target else {
             panic!("approved")
         };
@@ -317,6 +318,35 @@ fn preview_and_apply_match_eight_directions_and_keep_approved_geometry() {
                 *pixel == knight_colour()
             }
     }));
+}
+
+#[test]
+fn a_redraw_leaves_the_palette_of_the_earlier_revision_behind() {
+    let studio = Studio::new();
+    let (_, mut input) = approve_walks(&studio);
+    input.clips.truncate(1);
+    let target = ClipTarget::Asset {
+        asset_id: input.clips[0].asset_id,
+    };
+    studio
+        .jobs
+        .clip_editor(&studio.projects, studio.project_id)
+        .unwrap()
+        .apply_palette(ApplyClipPaletteInput {
+            operation_id: Uuid::new_v4(),
+            input,
+        })
+        .unwrap();
+    let redrawn = candidate(studio.generate(walk(Facing::N), &sheet(&STILL.map(Some))));
+    let approved = studio.approve_direction(&studio.open(redrawn), &walking(Facing::N));
+    assert_eq!(approved.target, target);
+    assert_eq!(approved.base.revision.unwrap().number, 3);
+
+    // A walk's replacement is aligned to its clip, so the same body gives the
+    // same picture unless the earlier recolor is applied to it.
+    studio.replace_pose(redrawn, 0, body(25, 53));
+    let opened = studio.try_open(target).unwrap().document;
+    assert_eq!(opened.edit.frames, opened.base.frames);
 }
 
 #[test]

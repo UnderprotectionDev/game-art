@@ -4,6 +4,11 @@ import type {
   LinkCharacterAssetInput,
   UnlinkCharacterAssetInput,
   ApproveViewInput,
+  ApproveDirectionClipInput,
+  CharacterClipsResult,
+  DirectionClipApprovalResult,
+  DirectionClipRejectionResult,
+  RejectDirectionClipInput,
   CharacterViewsInput,
   CharacterViewsResult,
   RejectViewInput,
@@ -448,6 +453,13 @@ export function createRouter(
     viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
     approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
     rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
+    clips: (input: CharacterViewsInput) => Promise<CharacterClipsResult>;
+    approveClip: (
+      input: ApproveDirectionClipInput
+    ) => Promise<DirectionClipApprovalResult>;
+    rejectClip: (
+      input: RejectDirectionClipInput
+    ) => Promise<DirectionClipRejectionResult>;
   },
   references: {
     listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
@@ -478,6 +490,31 @@ export function createRouter(
         }
         return result.Ok;
       }),
+      clips: os.characters.clips.handler(async ({ input, errors }) => {
+        const result = await characters.clips(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      approveClip: os.characters.approveClip.handler(
+        async ({ input, errors }) => {
+          const result = await characters.approveClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      rejectClip: os.characters.rejectClip.handler(
+        async ({ input, errors }) => {
+          const result = await characters.rejectClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
       link: os.characters.link.handler(async ({ input, errors }) => {
         const result = await characters.link(input);
         if ("Err" in result) {

@@ -149,8 +149,9 @@ pub(crate) struct ApprovedView {
     pub(crate) view: ViewIntent,
     /// Of the active Revision, which an edit can change.
     pub(crate) size: TargetSize,
-    /// The palette its request was sent with.
-    pub(crate) palette_id: Option<Uuid>,
+    /// The palette and the character Revision its request was sent with.
+    pub(crate) palette: Option<Palette>,
+    pub(crate) reference_revision_id: Uuid,
     pub(crate) ground_row: u32,
     /// The result and the Candidate of the approval that made it a view.
     pub(crate) result_id: Uuid,
@@ -221,7 +222,12 @@ pub(crate) fn view_set(
     let mut approved: Vec<_> = all
         .iter()
         .filter_map(|record| {
-            let ViewRecipe { view, checks, .. } = view_recipe(record)?;
+            let ViewRecipe {
+                view,
+                checks,
+                reference_revision_id,
+                ..
+            } = view_recipe(record)?;
             if !of_character(&view) {
                 return None;
             }
@@ -237,7 +243,8 @@ pub(crate) fn view_set(
                     width: picture.width,
                     height: picture.height,
                 },
-                palette_id: answer.requested_palette().map(|palette| palette.id),
+                palette: answer.requested_palette(),
+                reference_revision_id,
                 ground_row: checks.ground_row,
                 result_id: record.result_id,
                 candidate_result_id,

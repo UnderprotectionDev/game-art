@@ -165,6 +165,10 @@ export const viewErrors = {
     message:
       "This view was made for another camera, equipment, size or palette. Set it aside and make it again.",
   },
+  VIEW_BEING_MADE: {
+    message:
+      "This direction is being made again. Wait for the new picture or cancel its job.",
+  },
   REVIEW_INCOMPLETE: { message: "Answer every question first." },
   ALREADY_APPROVED: { message: "This direction is already approved." },
   ACTION_CONFLICT: actionConflict,
@@ -181,6 +185,7 @@ export const viewErrorSchema = z.enum([
   "VIEW_FRAME_INVALID",
   "VIEW_CHANGED",
   "VIEW_OUTDATED",
+  "VIEW_BEING_MADE",
   "REVIEW_INCOMPLETE",
   "ALREADY_APPROVED",
   "ACTION_CONFLICT",

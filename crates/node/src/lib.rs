@@ -3274,7 +3274,7 @@ impl Task for ApproveView {
     fn compute(&mut self) -> Result<Self::Output> {
         Ok(
             with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
-                .and_then(|project| project.approve(self.0.clone(), self.1)),
+                .and_then(|project| project.approve(self.0.clone(), self.1, jobs().ok())),
         )
     }
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {

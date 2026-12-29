@@ -166,6 +166,7 @@ impl ProjectJobs<'_> {
         project_files::validate_effective_input(&job.request, job.art_direction.as_ref())?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        let _approval = self.lock_view_approval(&job.request)?;
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.ensure_latest_replacement(target, job.id)?;
@@ -173,7 +174,7 @@ impl ProjectJobs<'_> {
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id, &entries)
                 .map_err(retry_error)?;
-            characters::check_retry(project, view, &job.request).map_err(retry_error)?;
+            characters::check_retry(project, view, &job).map_err(retry_error)?;
         }
         self.jobs.enqueue(
             &mut entries,

@@ -245,7 +245,7 @@ export function GroundRow({
           {fresh.state === "new" && ", new"}
         </strong>
         <span>{fresh.label}</span>
-        <p>All on row {views.groundRow}</p>
+        <p>Feet row {views.groundRow}</p>
       </header>
       <ol>
         {facingsOf(count).map((facing) => {

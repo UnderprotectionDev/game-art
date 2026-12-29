@@ -794,6 +794,22 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
+/// Whether a job is drawing this direction or waits to.
+fn draws_view(
+    jobs: &[GenerationJob],
+    view: &ViewIntent,
+    entries: &HashMap<Uuid, ActiveEntry>,
+    own: impl Fn(&GenerationJob) -> bool,
+) -> bool {
+    jobs.iter().any(|job| {
+        !own(job)
+            && job.request.view.as_ref().is_some_and(|other| {
+                (other.character_asset_id, other.facing) == (view.character_asset_id, view.facing)
+            })
+            && (entries.contains_key(&job.id) || job.view().can_cancel)
+    })
+}
+
 pub struct ProjectJobs<'a> {
     jobs: &'a Jobs,
     project: Arc<OwnedProject>,
@@ -937,14 +953,15 @@ impl ProjectJobs<'_> {
         job.check_edit_source(project)?;
         self.jobs.ensure_submission_allowed()?;
         let provider = provider()?;
+        let _approval = self.lock_view_approval(&job.request)?;
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
         }
         if let Some(view) = &job.request.view {
             self.check_view_queue(view, job.request.request_id, &entries)?;
-            // Read under the lock: a picture can be approved while the provider
-            // is resolved, and its direction is never paid for again.
+            // Read under both locks: a picture can be approved while the
+            // provider is resolved, and its direction is never paid for again.
             characters::check_request(project, view, &job.request)?;
         }
         let (job, inserted) = self.jobs.journal.insert(&project.project, job)?;
@@ -953,6 +970,20 @@ impl ProjectJobs<'_> {
                 .enqueue(&mut entries, project.clone(), job.clone(), provider, None)?;
         }
         Ok(job)
+    }
+
+    /// A view request and an approval of the same direction wait for each other.
+    /// Both take this lock before the queue.
+    fn lock_view_approval(
+        &self,
+        request: &StartJob,
+    ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
+        request
+            .view
+            .as_ref()
+            .map(|_| self.project.approval.lock())
+            .transpose()
+            .map_err(|_| JobError::ArtifactUnavailable)
     }
 
     /// One direction of a character is drawn once at a time. The same request
@@ -964,15 +995,9 @@ impl ProjectJobs<'_> {
         entries: &HashMap<Uuid, ActiveEntry>,
     ) -> Result<(), JobError> {
         let jobs = self.jobs.journal.list(&self.project.project)?.jobs;
-        let in_flight = |job: &GenerationJob| {
-            job.request.request_id != request_id
-                && job.request.view.as_ref().is_some_and(|other| {
-                    (other.character_asset_id, other.facing)
-                        == (view.character_asset_id, view.facing)
-                })
-                && (entries.contains_key(&job.id) || job.view().can_cancel)
-        };
-        if jobs.iter().any(in_flight) {
+        if draws_view(&jobs, view, entries, |job| {
+            job.request.request_id == request_id
+        }) {
             return Err(JobError::InvalidRequest);
         }
         Ok(())
@@ -1188,6 +1213,20 @@ impl CandidatePreview {
 }
 
 impl Jobs {
+    /// Another job for the same direction. The caller holds the Project's
+    /// approval lock, which a new view request takes first.
+    pub(crate) fn draws_view(
+        &self,
+        project: &OwnedProject,
+        view: &ViewIntent,
+        own_job_id: Uuid,
+    ) -> bool {
+        let entries = self.active.entries.lock().unwrap();
+        self.journal.list(&project.project).is_ok_and(|listing| {
+            draws_view(&listing.jobs, view, &entries, |job| job.id == own_job_id)
+        })
+    }
+
     /// Fails only when the worker cannot start. The journal reports its own
     /// faults on use.
     pub fn new(path: &Path) -> Result<Self, JobError> {

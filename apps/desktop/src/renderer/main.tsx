@@ -646,12 +646,10 @@ function OpenWorkspace({
     request?: EditorApprovalOptions
   ) => (
     <ViewApprovalGate
-      jobs={orpc.jobs}
+      catalog={orpc.library}
       projectId={openProject.id}
       resultId={candidate.resultId}
-      onReview={(jobId) => {
-        onNavigate("jobs", { jobId, mode: "review" });
-      }}
+      onOpenViews={openViews}
     >
       <RecordedCandidateApproval
         {...approvalActions}

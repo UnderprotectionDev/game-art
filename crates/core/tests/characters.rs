@@ -240,7 +240,9 @@ impl Views for Studio {
 
     fn approve_view(&self, result_id: Uuid) -> Approval {
         let input = Views::approve_input(self, result_id);
-        self.characters().approve(input, ActionId::new()).unwrap()
+        self.characters()
+            .approve(input, ActionId::new(), Some(&self.jobs))
+            .unwrap()
     }
 
     fn reject(
@@ -600,8 +602,11 @@ fn an_approval_needs_the_seen_picture_every_answer_and_a_finished_turn() {
     let studio = Studio::new();
     let result_id = studio.draw(Facing::S, encode(&knight()));
     let input = Views::approve_input(&studio, result_id);
-    let approve =
-        |input: &ApproveViewInput, action| studio.characters().approve(input.clone(), action);
+    let approve = |input: &ApproveViewInput, action| {
+        studio
+            .characters()
+            .approve(input.clone(), action, Some(&studio.jobs))
+    };
 
     let changed = ApproveViewInput {
         expected_sha256: "0".repeat(64),
@@ -980,7 +985,9 @@ fn a_finished_picture_is_decided_before_its_direction_is_drawn_again() {
     studio.set_aside(first, false);
     let older = Views::approve_input(&studio, first);
     assert_eq!(
-        studio.characters().approve(older, ActionId::new()),
+        studio
+            .characters()
+            .approve(older, ActionId::new(), Some(&studio.jobs)),
         Err(ViewError::ViewChanged)
     );
     studio.approve_view(second);
@@ -997,7 +1004,7 @@ fn a_plan_without_items_still_asks_about_the_equipment() {
     let approve = |input: &ApproveViewInput| {
         studio
             .characters()
-            .approve(input.clone(), ActionId::new())
+            .approve(input.clone(), ActionId::new(), Some(&studio.jobs))
             .map(|_| ())
     };
     assert_eq!(approve(&input), Err(ViewError::ReviewIncomplete));
@@ -1080,7 +1087,9 @@ fn views_follow_the_size_palette_and_ground_of_one_character() {
     assert!(studio.folder().join(&south.revision.image_path).is_file());
     let outdated = Views::approve_input(&studio, north);
     assert_eq!(
-        studio.characters().approve(outdated, ActionId::new()),
+        studio
+            .characters()
+            .approve(outdated, ActionId::new(), Some(&studio.jobs)),
         Err(ViewError::ViewOutdated)
     );
     studio
@@ -1089,4 +1098,84 @@ fn views_follow_the_size_palette_and_ground_of_one_character() {
     studio.approve_view(draw(Facing::N));
     studio.approve_view(draw(Facing::S));
     assert_eq!(views().views.len(), 2);
+}
+
+#[test]
+fn a_restored_picture_is_not_approved_while_its_direction_is_drawn_again() {
+    let studio = Studio::new();
+    let first = studio.draw(Facing::W, encode(&knight()));
+    studio
+        .reject(first, rejection(ViewProblem::Facing {}))
+        .unwrap();
+    let (release, hold) = mpsc::channel();
+    let held = Scripted {
+        hold: Some(Mutex::new(hold)),
+        ..studio.scripted(None, TerminalOutcome::Failed)
+    };
+    let request = studio.view_request(Facing::W);
+    let again = studio
+        .jobs
+        .start(&studio.projects, request, Arc::new(held))
+        .unwrap();
+    studio.set_aside(first, false);
+    let input = Views::approve_input(&studio, first);
+    let approve = || {
+        studio
+            .characters()
+            .approve(input.clone(), ActionId::new(), Some(&studio.jobs))
+    };
+    assert_eq!(approve(), Err(ViewError::ViewBeingMade));
+    release.send(()).unwrap();
+    wait(&studio, again.id, SlotStatus::Failed);
+    approve().unwrap();
+}
+
+#[test]
+fn a_palette_edited_in_place_starts_another_set() {
+    let studio = Studio::new();
+    let save = |editing_id, colors: [&str; 2]| {
+        styles::save_palette(
+            &studio.projects,
+            SavePaletteInput {
+                editing_id,
+                project_id: studio.project_id,
+                name: "Ember".into(),
+                colors: colors.map(String::from).to_vec(),
+            },
+        )
+        .unwrap()
+    };
+    let palette = save(None, ["#000000", "#FF0000"]);
+    let imported = studio.import(ArtType::PixelArt, &decode(KNIGHT));
+    let remap = PaletteRemapInput {
+        project_id: studio.project_id,
+        result_id: imported.result_id,
+        palette_id: palette.id,
+    };
+    let preview = editing::preview_palette_remap(&studio.projects, remap).unwrap();
+    let locked = editing::apply_palette_remap(
+        &studio.projects,
+        ApplyPaletteRemapInput {
+            remap,
+            expected_sha256: preview.sha256,
+        },
+    )
+    .unwrap()
+    .candidate;
+    let input = studio.approve_picture(&locked, None);
+    let character = assets::approve(&studio.projects, input).unwrap();
+    let mut request = studio.view_request(Facing::S);
+    request.reference_revision_id = Some(character.revision_id);
+    request.palette_id = Some(palette.id);
+    request.view.as_mut().unwrap().character_asset_id = character.asset_id;
+    studio.approve_view(result_id(
+        &studio.generate(request, vec![encode(&knight())]),
+        0,
+    ));
+    let views = || studio.characters().views(character.asset_id).unwrap().views;
+    assert_eq!(views().len(), 1);
+    save(Some(palette.id), ["#000000", "#0000FF"]);
+    assert!(views().is_empty());
+    save(Some(palette.id), ["#000000", "#FF0000"]);
+    assert_eq!(views().len(), 1);
 }

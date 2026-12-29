@@ -65,7 +65,7 @@ function Waiting({
 } & Pick<Ready, "jobIds" | "jobsProblem">) {
   const online = useOnline();
   const waiting = tiles.flatMap((tile) =>
-    tile.state === "inReview" && jobIds.has(tile.jobId) ? [tile] : []
+    tile.state === "inReview" && jobIds?.has(tile.jobId) === true ? [tile] : []
   );
   const [first] = waiting;
   return (

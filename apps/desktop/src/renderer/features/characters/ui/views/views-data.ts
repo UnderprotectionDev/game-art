@@ -42,8 +42,9 @@ export type ViewsState =
       /** The camera and equipment of the approved views, or of the newest
        * request before the first approval. */
       plan: ViewPlan | null;
-      /** Jobs known on this computer; only their pictures can be reviewed. */
-      jobIds: ReadonlySet<string>;
+      /** Jobs known on this computer; only their pictures can be reviewed. Left
+       * out while the jobs can't be read. */
+      jobIds?: ReadonlySet<string>;
       /** Why views on their way can't be shown. */
       jobsProblem?: { message: string; retrying: boolean; retry: () => void };
     };
@@ -64,7 +65,8 @@ export function useCharacterViews(
     })
   );
   const list = useQuery(jobListOptions(core.jobs, projectId));
-  const jobs = (list.data ?? noJobs).filter(
+  // A list that failed is not trusted, even when an older one is at hand.
+  const jobs = (list.isError ? noJobs : (list.data ?? noJobs)).filter(
     ({ request }) => request.view?.characterAssetId === assetId
   );
   // A picture that arrives or a job that ends changes what the core saved.
@@ -86,34 +88,6 @@ export function useCharacterViews(
     }
   }, [active, progress, refetch]);
 
-  const { data: character } = views;
-  if (character !== undefined && (list.data !== undefined || list.isError)) {
-    const approved = character.views.some(({ state }) => state === "approved");
-    return {
-      state: "ready",
-      character,
-      tiles: new Map(
-        facingRing.map((facing) => [
-          facing,
-          viewTile(character, jobs, facing, views.isFetching),
-        ])
-      ),
-      startingCount: startingCount(character, jobs),
-      plan: approved
-        ? character.plan
-        : (jobs[0]?.request.view?.plan ?? character.plan),
-      jobIds: new Set(jobs.map(({ id }) => id)),
-      ...(list.data === undefined && {
-        jobsProblem: {
-          message: jobErrorMessage(list.error, "Could not read the jobs."),
-          retrying: list.isFetching,
-          retry: () => {
-            void list.refetch();
-          },
-        },
-      }),
-    };
-  }
   if (views.isError) {
     const code = viewErrorSchema.safeParse(
       views.error instanceof ORPCError ? views.error.code : undefined
@@ -130,6 +104,34 @@ export function useCharacterViews(
       retry: () => {
         void refetch();
       },
+    };
+  }
+  const { data: character } = views;
+  if (character !== undefined && (list.data !== undefined || list.isError)) {
+    const approved = character.views.some(({ state }) => state === "approved");
+    return {
+      state: "ready",
+      character,
+      tiles: new Map(
+        facingRing.map((facing) => [
+          facing,
+          viewTile(character, jobs, facing, views.isFetching),
+        ])
+      ),
+      startingCount: startingCount(character, jobs),
+      plan: approved
+        ? character.plan
+        : (jobs[0]?.request.view?.plan ?? character.plan),
+      jobIds: list.isError ? undefined : new Set(jobs.map(({ id }) => id)),
+      ...(list.isError && {
+        jobsProblem: {
+          message: jobErrorMessage(list.error, "Could not read the jobs."),
+          retrying: list.isFetching,
+          retry: () => {
+            void list.refetch();
+          },
+        },
+      }),
     };
   }
   return { state: "loading" };

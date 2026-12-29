@@ -175,24 +175,20 @@ export function replacedCandidate(
     );
 }
 
-/** The saved view that took this picture's place, if any. */
+/** The saved view that took this picture's place, if any. The core lists the
+ * newest picture of a direction, whichever job drew it. */
 export function replacement(
   views: CharacterViews | undefined,
-  jobs: readonly GenerationJob[],
-  job: ViewJob,
-  resultId: string
+  { facing }: ViewIntent,
+  resultId: string,
+  /** The list is being read again and may not know this picture yet. */
+  reading: boolean
 ): CharacterView | undefined {
-  const saved = views?.views.find(
-    ({ facing }) => facing === job.request.view.facing
-  );
-  if (saved === undefined || saved.state === "approved") {
-    return saved;
-  }
-  const place = (id: string) => jobs.findIndex((item) => item.id === id);
-  // The core lists the newest picture; only an older rejection is not one.
-  const older =
-    saved.state === "rejected" && place(saved.jobId) > place(job.id);
-  return saved.resultId === resultId || older ? undefined : saved;
+  const saved = views?.views.find((view) => view.facing === facing);
+  return saved?.state === "approved" ||
+    (!reading && saved?.resultId !== resultId)
+    ? saved
+    : undefined;
 }
 
 /** The next picture of the same character that still needs a decision. */

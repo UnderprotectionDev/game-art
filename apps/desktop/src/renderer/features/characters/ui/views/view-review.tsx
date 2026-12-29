@@ -252,7 +252,7 @@ export interface ViewReviewProps {
 
 /** What the project says about this picture now. */
 function useReviewState(
-  { ctx, job, slot, candidate, listing }: ViewReviewProps,
+  { ctx, job, slot, candidate }: ViewReviewProps,
   characters: Characters
 ) {
   const { projectId } = ctx;
@@ -284,7 +284,12 @@ function useReviewState(
     !approved && (ctx.setAside.has(resultId) || decision.reject.isSuccess);
   const taken = approved
     ? undefined
-    : replacement(views.data, listing, job, resultId);
+    : replacement(
+        views.data,
+        view,
+        resultId,
+        views.isFetching || views.isError
+      );
   let state: ReviewState = "new";
   if (approved) {
     state = "approved";
@@ -326,7 +331,11 @@ function useFreshPicture(
     job.id,
     preview.isError ? candidate : undefined
   );
-  return approved.data ?? preview.data?.png ?? raw.data;
+  return (
+    approved.data ??
+    (preview.isSuccess ? preview.data.png : undefined) ??
+    raw.data
+  );
 }
 
 interface InspectorProps {
@@ -341,7 +350,7 @@ function PreviewNotice({
   preview: ReviewModel["preview"];
   onSetAside?: () => void;
 }) {
-  if (preview.data !== undefined) {
+  if (preview.isSuccess) {
     return null;
   }
   if (!preview.isError) {
@@ -388,7 +397,8 @@ function OpenReview({
   const { draft } = answers;
   const questions = viewQuestions(view, compared);
   const pending = approve.isPending || reject.isPending;
-  const sha256 = preview.data?.sha256;
+  // A picture that can no longer be prepared is not judged from memory.
+  const sha256 = preview.isSuccess ? preview.data.sha256 : undefined;
   const canAnswer =
     sha256 !== undefined && !pending && !draft.rejecting && draft.open !== null;
   const canApprove =
@@ -425,7 +435,10 @@ function OpenReview({
       const next = surface.current?.querySelector<HTMLButtonElement>(
         "[aria-current=step] .view-review-answers button"
       );
-      (next ?? approveButton.current)?.focus();
+      const { current: approval } = approveButton;
+      (
+        next ?? (approval?.disabled === false ? approval : surface.current)
+      )?.focus();
     });
   };
   return (
@@ -475,7 +488,7 @@ function OpenReview({
         </>
       }
     >
-      <div ref={surface} className="view-review-body">
+      <div ref={surface} className="view-review-body" tabIndex={-1}>
         {!completed && <TurnNotice ctx={ctx} job={job} slot={slot} />}
         <PreviewNotice preview={preview} onSetAside={setAside} />
         {sha256 !== undefined && (

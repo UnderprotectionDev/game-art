@@ -1,46 +1,50 @@
+import { viewIntentSchema } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
-import { jobListOptions } from "../../../jobs/ui/job-queries";
-import { isViewJob } from "./view-review-model";
 
-/** A direction view is approved in its own review, never as a plain image. */
+/** A direction view is approved in its own review, never as a plain image. Its
+ * saved record tells, so a project from another computer works too. */
 export function ViewApprovalGate({
-  jobs,
+  catalog,
   projectId,
   resultId,
-  onReview,
+  onOpenViews,
   children,
 }: {
-  jobs: Pick<CoreQueryUtils["jobs"], "list">;
+  catalog: Pick<CoreQueryUtils["library"], "record">;
   projectId: string;
   resultId: string;
-  onReview: (jobId: string) => void;
+  onOpenViews: (characterAssetId: string) => void;
   children: ReactNode;
 }): ReactNode {
-  const { data: jobId } = useQuery({
-    ...jobListOptions(jobs, projectId),
-    select: (list) =>
-      list
-        .filter(isViewJob)
-        .find(({ slots }) =>
-          slots.some(({ attempts }) =>
-            attempts.some(({ candidate }) => candidate?.resultId === resultId)
-          )
-        )?.id,
-  });
-  return jobId === undefined ? (
-    children
-  ) : (
+  const { data: record, isPending } = useQuery(
+    catalog.record.queryOptions({
+      input: { projectId, resultId },
+      networkMode: "always",
+      retry: false,
+    })
+  );
+  if (isPending) {
+    return null;
+  }
+  const view = viewIntentSchema.safeParse(
+    record?.generation?.requestedSettings.view
+  ).data;
+  // A local edit of the picture is an ordinary image.
+  if (view === undefined || record?.steps[0].local !== null) {
+    return children;
+  }
+  return (
     <Button
       type="button"
       onClick={() => {
-        onReview(jobId);
+        onOpenViews(view.characterAssetId);
       }}
     >
-      Review direction view
+      Review in Views
     </Button>
   );
 }

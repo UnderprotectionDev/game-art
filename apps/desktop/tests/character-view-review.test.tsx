@@ -378,6 +378,42 @@ describe("reviewing a direction view", () => {
     expect(changeSetAside).toHaveBeenCalledWith([uuid("c322")], true);
   });
 
+  it("judges no picture from memory once it can’t be prepared", async () => {
+    const { calls, changeSetAside, user } = open();
+    calls.approveView.mockRejectedValue(new ORPCError("VIEW_CHANGED"));
+    await answerAll(user);
+    calls.viewPreview.mockRejectedValue(new ORPCError("VIEW_FRAME_INVALID"));
+    await user.click(approveButton());
+    await user.click(await screen.findByRole("button", { name: "Set aside" }));
+    expect(changeSetAside).toHaveBeenCalledWith([uuid("c322")], true);
+    expect(screen.queryByRole("list", { name: "Questions" })).toBeNull();
+  });
+
+  it("keeps the focus in the review when the approval stays off", async () => {
+    const { user } = open({
+      jobs: [viewJob("10b1", "nw", unfinished("c322", null))],
+      preview: { completed: false },
+    });
+    await question("Seen from behind, turned left?");
+    await user.keyboard("yyy");
+    await question("Shield on the left arm?");
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    await waitFor(() => {
+      expect(document.activeElement?.className).toBe("view-review-body");
+    });
+  });
+
+  it("names a newer picture that an older job drew", async () => {
+    const older: GenerationJob = viewJob("10a9", "nw", slots.done(1, "c333"));
+    open({
+      jobs: [northWest, older],
+      character: { views: [inReview("nw", "10a9", "c333")] },
+    });
+    await expect(
+      screen.findByText(/newer picture of this direction/u)
+    ).resolves.toBeTruthy();
+  });
+
   it("names the newer picture of the same job", async () => {
     open({ character: { views: [inReview("nw", "10b1", "c333")] } });
     await screen.findByText(/newer picture of this direction/u);

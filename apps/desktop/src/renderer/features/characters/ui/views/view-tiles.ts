@@ -64,16 +64,14 @@ export function viewTile(
       : failed(source);
   }
   const [latest] = jobs;
-  if (latest === undefined || latest.id === saved?.jobId) {
-    return saved ?? { state: "missing", facing };
-  }
-  if (lastCandidate(latest) === undefined) {
+  if (latest !== undefined && lastCandidate(latest) === undefined) {
     return failed(latest);
   }
   // The record of a drawn picture is on its way while the records are read.
-  return reading
-    ? { state: "making", facing, jobId: latest.id }
-    : (saved ?? { state: "missing", facing });
+  if (reading && latest !== undefined && latest.id !== saved?.jobId) {
+    return { state: "making", facing, jobId: latest.id };
+  }
+  return saved ?? { state: "missing", facing };
 }
 
 const diagonal = (facing: Facing) => !straightFacings.includes(facing);

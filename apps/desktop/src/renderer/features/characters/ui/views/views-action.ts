@@ -61,8 +61,14 @@ function redo(
 
 function review(
   tile: Extract<ViewTile, { state: "inReview" }>,
-  jobIds: ReadonlySet<string>
+  jobIds: ReadonlySet<string> | undefined
 ): ViewsAction {
+  if (jobIds === undefined) {
+    return {
+      kind: "none",
+      caption: "It can’t be reviewed while the jobs can’t be read.",
+    };
+  }
   if (!jobIds.has(tile.jobId)) {
     return {
       kind: "setAside",
@@ -101,8 +107,8 @@ export function viewsAction(
   tiles: ReadonlyMap<Facing, ViewTile>,
   selected: Facing,
   count: DirectionCount,
-  /** The jobs of this computer, or none of them when they can't be read. */
-  jobIds: ReadonlySet<string>
+  /** The jobs of this computer; undefined while they can't be read. */
+  jobIds: ReadonlySet<string> | undefined
 ): ViewsAction {
   const all = [...tiles.values()];
   const approved = all.filter(({ state }) => state === "approved").length;

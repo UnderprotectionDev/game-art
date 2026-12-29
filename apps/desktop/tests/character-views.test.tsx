@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { Facing, Project } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
+import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import {
   onlineManager,
   QueryClient,
@@ -23,6 +24,7 @@ import type { ViewLaunch } from "../src/renderer/features/characters/ui/views/vi
 import { ViewsEntry } from "../src/renderer/features/characters/ui/views/views-entry";
 import { ViewsHost } from "../src/renderer/features/characters/ui/views/views-host";
 import { ViewsSection } from "../src/renderer/features/characters/ui/views/views-section";
+import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 import {
   approved,
   character,
@@ -79,6 +81,11 @@ const tileNames = () =>
     .map((element) => element.getAttribute("aria-label"));
 const inspector = () =>
   within(screen.getByRole("complementary", { name: "View details" }));
+
+const recordOf = (generation: unknown, local: unknown) => ({
+  generation,
+  steps: [{ local }],
+});
 
 describe("character views", () => {
   afterEach(() => {
@@ -333,6 +340,12 @@ describe("character views", () => {
         "failed",
         "not made",
       ],
+      [
+        "a failed retry of a rejected view",
+        [rejected("n")],
+        "failed",
+        "not made",
+      ],
       ["a waiting view", [inReview("n")], "drawn", "in review"],
     ] as const)("shows %s", async (_, views, state, words) => {
       await open(character([...views]), [viewJob("n", state, jobIdOf("n"))]);
@@ -366,25 +379,39 @@ describe("character views", () => {
   });
 
   describe("approval outside the review", () => {
+    const drawn = {
+      requestedSettings: { view: viewJob("n", "drawn").request.view },
+    };
+
     it.each([
-      [resultIdOf("n"), "Review direction view"],
-      [resultIdOf("e"), "Approve image"],
-    ])("offers for %s: %s", async (resultId, name) => {
-      const { core } = viewsCore(character([]), [viewJob("n", "drawn")]);
-      const onReview = vi.fn<(jobId: string) => void>();
+      ["a view", recordOf(drawn, null), "Review in Views"],
+      ["a local edit of a view", recordOf(drawn, {}), "Approve image"],
+      ["an import", recordOf(null, null), "Approve image"],
+    ])("offers for %s: %s", async (_, answer, name) => {
+      const client = {
+        library: { record: async () => await Promise.resolve(answer) },
+      };
+      const onOpenViews = vi.fn<(assetId: string) => void>();
       render(
         <QueryClientProvider client={new QueryClient()}>
           <ViewApprovalGate
-            jobs={core.jobs}
+            catalog={
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the fields the gate reads are there.
+              createTanstackQueryUtils(client)
+                .library as unknown as CoreQueryUtils["library"]
+            }
             projectId={projectId}
-            resultId={resultId}
-            onReview={onReview}
+            resultId={resultIdOf("n")}
+            onOpenViews={onOpenViews}
           >
             <button type="button">Approve image</button>
           </ViewApprovalGate>
         </QueryClientProvider>
       );
-      await expect(screen.findByRole("button", { name })).resolves.toBeTruthy();
+      await userEvent.click(await screen.findByRole("button", { name }));
+      expect(onOpenViews.mock.calls).toStrictEqual(
+        name === "Review in Views" ? [[knightId]] : []
+      );
     });
   });
 
@@ -415,6 +442,32 @@ describe("character views", () => {
         "disabled",
         true
       );
+    });
+
+    it("trusts no older job list once the jobs can’t be read", async () => {
+      const { calls, core, queries, user } = await open(
+        character([inReview("n")]),
+        [viewJob("n", "drawn", jobIdOf("n"))]
+      );
+      await user.click(tile("North, in review"));
+      calls.list.mockRejectedValue(new ORPCError("JOURNAL_UNAVAILABLE"));
+      await act(async () => {
+        await queries.invalidateQueries({ queryKey: core.jobs.list.key() });
+      });
+      await screen.findByText(/can’t be reviewed while the jobs/u);
+      expect(screen.queryByRole("button", { name: /aside/u })).toBeNull();
+    });
+
+    it("drops the old views once the character can’t have any", async () => {
+      const { calls, core, queries } = await open(character([approved("s")]));
+      calls.views.mockRejectedValue(new ORPCError("CHARACTER_UNSUPPORTED"));
+      await act(async () => {
+        await queries.invalidateQueries({
+          queryKey: core.characters.views.key(),
+        });
+      });
+      await screen.findByText("This image can’t have direction views");
+      expect(screen.queryByText("1 of 4 approved")).toBeNull();
     });
 
     it("explains an image that can’t have views", async () => {

@@ -10,7 +10,7 @@ use crate::{
     ActionId,
     assets::{Approval, ApprovalCommitError, ApprovalError, commit_approval},
     generation::{RevisionReference, TargetSize},
-    jobs::{JobError, StartJob},
+    jobs::{GenerationJob, JobError, Jobs, StartJob},
     projects::{OwnedProject, ProjectError, Projects},
     storage::project_files::{
         self, RecordLookup, StoredCharacter, StoredView, ViewCandidate, ViewSet,
@@ -18,7 +18,7 @@ use crate::{
     styles::Palette,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
 
 const NOTE_MAX_LENGTH: usize = 500;
@@ -42,6 +42,9 @@ pub enum ViewError {
     /// no longer the one this picture was made for.
     #[error("The view was made for another camera, equipment, size or palette")]
     ViewOutdated,
+    /// A request for the same direction is on its way.
+    #[error("The direction is being made again")]
+    ViewBeingMade,
     #[error("Every review question needs an answer")]
     ReviewIncomplete,
     #[error("The direction is already approved")]
@@ -242,12 +245,34 @@ fn character(project: &OwnedProject, asset_id: Uuid) -> Result<Character, ViewEr
 }
 
 impl Character {
-    /// Whether a picture of this size and palette can stand next to the views
-    /// made from the character as it is now.
-    fn matches(&self, size: TargetSize, palette_id: Option<Uuid>) -> bool {
-        size == self.look.size
-            && (palette_id == self.stored.palette_id
+    /// Whether a picture of this size and these colors can stand next to the
+    /// views made from the character as it is now. A palette keeps its ID when
+    /// it is edited, so its colors are compared too.
+    fn matches(
+        &self,
+        project: &OwnedProject,
+        size: TargetSize,
+        palette: Option<&Palette>,
+        reference_revision_id: Uuid,
+    ) -> bool {
+        let palette_id = palette.map(|palette| palette.id);
+        if size != self.look.size
+            || !(palette_id == self.stored.palette_id
                 || (self.palette.is_none() && palette_id.is_none()))
+        {
+            return false;
+        }
+        let now = self.palette.as_ref().unwrap_or(&self.look.colors);
+        if let Some(palette) = palette {
+            return same_colors(palette, now);
+        }
+        // A character's own colors are the ones of the Revision it was sent as.
+        // A Revision that can't be read is no sign of a change.
+        reference_revision_id == self.stored.reference.identity.revision_id
+            || project_files::resolve_reference(&project.project, reference_revision_id)
+                .ok()
+                .and_then(|reference| look(&reference).ok())
+                .is_none_or(|before| same_colors(&before.colors, now))
     }
 
     /// The views that share the character's size and palette. Approved views
@@ -259,10 +284,30 @@ impl Character {
     ) -> Result<ViewSet, ProjectError> {
         let asset_id = self.stored.reference.identity.asset_id;
         let mut set = project_files::view_set(records, asset_id, &project.cancellation)?;
-        set.approved
-            .retain(|view| self.matches(view.size, view.palette_id));
+        set.approved.retain(|view| {
+            self.matches(
+                project,
+                view.size,
+                view.palette.as_ref(),
+                view.reference_revision_id,
+            )
+        });
         Ok(set)
     }
+}
+
+/// One of them holds all colors of the other: a touch-up that adds or drops a
+/// shade keeps the set, and a recolored character starts a new one.
+fn same_colors(before: &Palette, now: &Palette) -> bool {
+    let colors = |palette: &Palette| -> HashSet<String> {
+        palette
+            .colors
+            .iter()
+            .map(|color| color.to_ascii_uppercase())
+            .collect()
+    };
+    let (before, now) = (colors(before), colors(now));
+    before.is_subset(&now) || now.is_subset(&before)
 }
 
 fn newest(set: &ViewSet, facing: Facing) -> Option<&ViewCandidate> {
@@ -330,14 +375,21 @@ pub(crate) fn check_request(
 }
 
 /// A retry sends the saved request again, so an edited character is fine while
-/// its size and palette are the same.
+/// its size and colors are the same.
 pub(crate) fn check_retry(
     project: &OwnedProject,
     view: &ViewIntent,
-    input: &StartJob,
+    job: &GenerationJob,
 ) -> Result<(), JobError> {
     let character = requested_character(project, view)?;
-    if !requested_size(input).is_some_and(|size| character.matches(size, input.palette_id)) {
+    let palette = job
+        .art_direction
+        .as_ref()
+        .and_then(|direction| direction.palette.as_ref());
+    if !requested_size(&job.request)
+        .zip(job.request.reference_revision_id)
+        .is_some_and(|(size, reference)| character.matches(project, size, palette, reference))
+    {
         return Err(JobError::InvalidRequest);
     }
     check_facing(project, &character, view)
@@ -513,13 +565,15 @@ impl ProjectCharacters {
         })
     }
 
+    /// Without a readable job journal nothing can be on its way.
     pub fn approve(
         self,
         input: ApproveViewInput,
         action_id: ActionId,
+        jobs: Option<&Jobs>,
     ) -> Result<Approval, ViewError> {
         let (project_id, result_id) = (input.project_id, input.result_id);
-        let result = self.while_open(|| self.approve_open(&input, action_id));
+        let result = self.while_open(|| self.approve_open(&input, action_id, jobs));
         match &result {
             Ok(approval) => {
                 tracing::info!(%project_id, %result_id, asset_id = %approval.asset_id, revision_id = %approval.revision_id, "View approved");
@@ -535,11 +589,12 @@ impl ProjectCharacters {
         &self,
         input: &ApproveViewInput,
         action_id: ActionId,
+        jobs: Option<&Jobs>,
     ) -> Result<Approval, ViewError> {
         let stored = self.stored(input.result_id)?;
         let result = stored.result.clone();
         let reference_revision_id = stored.reference_revision_id;
-        let palette_id = stored.palette.as_ref().map(|palette| palette.id);
+        let (palette, job_id) = (stored.palette.clone(), stored.job_id);
         let ViewPreview { metadata, png } = self.prepared(stored)?;
         if metadata.sha256 != input.expected_sha256 {
             return Err(ViewError::ViewChanged);
@@ -563,7 +618,18 @@ impl ProjectCharacters {
             action_id,
             Some(&name),
             |records, cancellation| {
-                self.check_approval(records, &recipe, palette_id, action_id)
+                self.check_approval(records, &recipe, palette.as_ref(), action_id)
+                    .and_then(|new| {
+                        let redrawn = new
+                            && jobs.is_some_and(|jobs| {
+                                jobs.draws_view(&self.project, &recipe.view, job_id)
+                            });
+                        if redrawn {
+                            Err(ViewError::ViewBeingMade)
+                        } else {
+                            Ok(())
+                        }
+                    })
                     .map_err(|error| {
                         refused = Some(error);
                         ProjectError::RecordInvalid
@@ -584,15 +650,15 @@ impl ProjectCharacters {
         })
     }
 
-    /// The caller holds the approval lock, so the answer stays true until the
-    /// Revision is saved.
+    /// False when this same approval was already saved. The caller holds the
+    /// approval lock, so the answer stays true until the Revision is saved.
     fn check_approval(
         &self,
         records: &RecordLookup<'_>,
         recipe: &ViewRecipe,
-        palette_id: Option<Uuid>,
+        palette: Option<&Palette>,
         action_id: ActionId,
-    ) -> Result<(), ViewError> {
+    ) -> Result<bool, ViewError> {
         let view = &recipe.view;
         let character = character(&self.project, view.character_asset_id)?;
         let set = character
@@ -606,7 +672,7 @@ impl ProjectCharacters {
             return if approved.result_id == action_id.get()
                 && approved.candidate_result_id == recipe.input_result_id
             {
-                Ok(())
+                Ok(false)
             } else {
                 Err(ViewError::AlreadyApproved)
             };
@@ -625,15 +691,19 @@ impl ProjectCharacters {
         {
             return Err(ViewError::ViewChanged);
         }
-        if !character.matches(recipe.checks.size, palette_id)
-            || set
-                .approved
-                .iter()
-                .any(|approved| approved.view.plan != view.plan)
+        if !character.matches(
+            &self.project,
+            recipe.checks.size,
+            palette,
+            recipe.reference_revision_id,
+        ) || set
+            .approved
+            .iter()
+            .any(|approved| approved.view.plan != view.plan)
         {
             return Err(ViewError::ViewOutdated);
         }
-        Ok(())
+        Ok(true)
     }
 
     pub fn reject(self, input: RejectViewInput) -> Result<ViewRejection, ViewError> {

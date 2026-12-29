@@ -39,7 +39,7 @@ export interface ApprovalBlock {
   stale?: boolean;
   canPrepare?: boolean;
   /** The saved image is fine; only its size still has to be settled. */
-  kind?: "size";
+  kind?: "size" | "answers";
   prepareLabel?: string;
 }
 

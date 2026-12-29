@@ -19,6 +19,8 @@ import {
   trayStatus,
 } from "../job-view-model";
 import type { JobCounts, Slot } from "../job-view-model";
+import { JobImagesTabs } from "./candidate-questions";
+import type { JobImages } from "./candidate-questions";
 import {
   InspectorShell,
   OpenInEditor,
@@ -44,6 +46,7 @@ export interface DetailProps {
   selectSlot: (slotId: string) => void;
   openReview: (review: "single" | "compare" | "grid", slotId?: string) => void;
   back: () => void;
+  images?: JobImages;
 }
 
 export function JobBanners({
@@ -631,6 +634,7 @@ export function JobDetail(
             projectId={ctx.projectId}
             job={job}
           />
+          <JobImagesTabs ctx={ctx} job={job} images={props.images} />
         </FocusHeader>
         <PersistenceAlert job={job} />
         <JobStage

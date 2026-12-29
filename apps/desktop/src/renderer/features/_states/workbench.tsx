@@ -28,6 +28,7 @@ import { godotTilesetScene } from "./scenes/godot-tileset";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
 import { referenceSetsScene } from "./scenes/reference-sets";
+import { sentImagesScene } from "./scenes/sent-images";
 import { spriteSheetScene } from "./scenes/sprite-sheet";
 import { terrainScene } from "./scenes/terrain";
 import { tilesetsScene } from "./scenes/tilesets";
@@ -55,6 +56,7 @@ export interface Scene {
 const scenes: Scene[] = [
   jobsRailScene,
   jobDetailScene,
+  sentImagesScene,
   editorScene,
   approvalScene,
   connectionScene,

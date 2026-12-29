@@ -431,6 +431,9 @@ function OpenWorkspace({
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const { data: approvedClips } = useQuery(
+    clipListQuery(orpc.clips, openProject.id)
+  );
   const [renaming, setRenaming] = useState<RenameTarget>();
   const online = useOnline();
   // The palette an editor asked for, and the view that editor is in.
@@ -452,7 +455,8 @@ function OpenWorkspace({
   const decisions = reviewDecisions(
     jobList ?? [],
     openProject.generationRecords,
-    setAside
+    setAside,
+    approvedClips?.clips
   );
   useJobFinish(
     openProject.id,
@@ -554,6 +558,20 @@ function OpenWorkspace({
       setExportRequest(undefined);
       onNavigate("library");
     }, "library");
+  };
+  const openCharacter = (assetId: string) => {
+    const entry = openProject.generationRecords
+      .filter(isRevisionEntry)
+      .find(({ approvedRevision }) => approvedRevision.assetId === assetId);
+    if (entry !== undefined) {
+      drafts.request(() => {
+        character.open(entry);
+        setViewsPage(undefined);
+        setClipView(undefined);
+        setExportRequest(undefined);
+        onNavigate("library");
+      }, "library");
+    }
   };
   const closeClipView = () => {
     void queries.invalidateQueries({
@@ -725,6 +743,10 @@ function OpenWorkspace({
             />
           )}
           onBack={closeClipView}
+          onReview={(jobId, resultId) => {
+            closeClipView();
+            onNavigate("jobs", { jobId, mode: "review", resultId });
+          }}
         />
       )}
       {character.place && (
@@ -1101,6 +1123,7 @@ function OpenWorkspace({
             setViewLaunch(undefined);
           }}
           openViews={openViews}
+          openCharacter={openCharacter}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });
@@ -1315,6 +1338,7 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      clips={orpc.clips}
       tilesets={orpc.tilesets}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}

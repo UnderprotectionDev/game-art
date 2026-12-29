@@ -1,4 +1,5 @@
 import type {
+  ClipAsset,
   GenerationJob,
   Project,
   Tileset,
@@ -7,6 +8,7 @@ import type {
   TilesetRevision,
 } from "@gameartcraft/contracts";
 
+import { directionKey, jobDirection } from "../../animations/ui/clip-direction";
 import { canApprove, slotCandidate } from "../../jobs/ui/job-view-model";
 import type { Slot } from "../../jobs/ui/job-view-model";
 import type { GeneratedTileset } from "./terrain/terrain-models";
@@ -84,12 +86,51 @@ export function tilesetRequest(
   };
 }
 
+/** A direction is drawn again only after its last clip was decided, so an
+ * older clip that was not set aside had been approved. */
+function decideDirections(
+  jobs: readonly GenerationJob[],
+  clips: readonly ClipAsset[],
+  approved: Set<string>,
+  aside: Set<string>
+) {
+  const drawn = jobs.flatMap((job) => {
+    const direction = jobDirection(job);
+    return direction === undefined
+      ? []
+      : job.slots.flatMap((slot) => {
+          const clip = slotCandidate(slot);
+          return clip === undefined || aside.has(clip.resultId)
+            ? []
+            : [{ resultId: clip.resultId, direction }];
+        });
+  });
+  for (const [place, answers] of Map.groupBy(drawn, ({ direction }) =>
+    directionKey(direction)
+  )) {
+    const asset = clips.find(
+      ({ direction }) =>
+        direction !== undefined && directionKey(direction) === place
+    );
+    // Jobs are newest first.
+    for (const [index, { resultId }] of answers.entries()) {
+      if (asset?.origin.resultId === resultId) {
+        approved.add(resultId);
+      } else if (index > 0) {
+        (asset ? approved : aside).add(resultId);
+      }
+    }
+  }
+}
+
 /** The results that need no review any more. Approving one candidate decides
  * its whole tileset, and a new answer for a slot takes the old one's place. */
 export function reviewDecisions(
   jobs: readonly GenerationJob[],
   records: Project["generationRecords"],
-  setAside: ReadonlySet<string>
+  setAside: ReadonlySet<string>,
+  /** The approved clips; they have no Revision among the records. */
+  clips: readonly ClipAsset[] = []
 ) {
   const approved = new Set(
     records.flatMap(({ approvedCandidateResultId }) =>
@@ -136,6 +177,7 @@ export function reviewDecisions(
       seen.add(slotId);
     }
   }
+  decideDirections(jobs, clips, approved, aside);
   return { approved, setAside: aside };
 }
 

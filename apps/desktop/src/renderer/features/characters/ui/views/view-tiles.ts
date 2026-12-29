@@ -78,7 +78,10 @@ const diagonal = (facing: Facing) => !straightFacings.includes(facing);
 
 /** Eight once any diagonal exists or was asked for. */
 export function startingCount(
-  views: Pick<CharacterViews, "characterAssetId" | "views">,
+  views: {
+    characterAssetId: string;
+    views: readonly Pick<CharacterView, "facing">[];
+  },
   jobs: ViewJobs
 ): DirectionCount {
   return views.views.some(({ facing }) => diagonal(facing)) ||

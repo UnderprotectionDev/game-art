@@ -22,7 +22,11 @@ const goBack = () => {
 };
 
 /** Opens `clip` in the editor, which can go on to another target. */
-export async function openClip(clip: FakeClip, client: Partial<Clips> = {}) {
+export async function openClip(
+  clip: FakeClip,
+  client: Partial<Clips> = {},
+  onReview?: (jobId: string, resultId: string) => void
+) {
   const server: { clips: Clips } = {
     clips: {
       previewPalette: vi.fn<Clips["previewPalette"]>(),
@@ -51,6 +55,7 @@ export async function openClip(clip: FakeClip, client: Partial<Clips> = {}) {
           onBack={goBack}
           onOpenTarget={setTarget}
           onSheet={goBack}
+          onReview={onReview}
           renderGodot={() => null}
         />
         <output aria-label="Project">

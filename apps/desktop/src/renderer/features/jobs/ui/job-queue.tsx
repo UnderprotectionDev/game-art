@@ -3,11 +3,12 @@ import type {
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
 import type { ViewLaunch } from "../../characters/ui/views/view-launch";
 import { ViewRequest } from "../../characters/ui/views/view-request";
 import { isViewJob } from "../../characters/ui/views/view-review-model";
@@ -64,7 +65,8 @@ function useLaunchId(launch: ViewLaunch | undefined) {
   return opened.id;
 }
 
-/** A new picture, or one that was put away or brought back, changes the views. */
+/** A new result, or one that was put away or brought back, changes the views
+ * and the clips. */
 function useViewsRefresh(
   characters: JobsContext["characters"],
   published: string | undefined,
@@ -79,6 +81,7 @@ function useViewsRefresh(
     ) {
       // Their set also follows the character's own Revision and palette.
       void queries.invalidateQueries({ queryKey: characters.views.key() });
+      void queries.invalidateQueries({ queryKey: characters.clips.key() });
       void queries.invalidateQueries({
         queryKey: characters.viewPreview.key(),
       });
@@ -121,10 +124,12 @@ export function JobQueue({
   viewLaunch,
   closeViewLaunch,
   openViews,
+  openCharacter,
 }: Pick<
   JobsContext,
   | "characters"
   | "openViews"
+  | "openCharacter"
   | "referenceReview"
   | "tilesets"
   | "clips"
@@ -189,7 +194,17 @@ export function JobQueue({
         : []
     )
   );
-  const decisions = reviewDecisions(jobList, generationRecords, setAside);
+  const approvedClips = useQuery(
+    clips
+      ? clipListQuery(clips, projectId)
+      : { queryKey: ["job-queue", "no-clips"], queryFn: skipToken }
+  );
+  const decisions = reviewDecisions(
+    jobList,
+    generationRecords,
+    setAside,
+    approvedClips.data?.clips
+  );
   const queries = useQueryClient();
   // The journal signals a refresh when a result is published. Gallery content
   // still comes from portable records, even when this journal has no jobs.
@@ -312,6 +327,7 @@ export function JobQueue({
             tilesets,
             characters,
             openViews,
+            openCharacter,
             editing,
             projectId,
             canGenerate: generationAllowed,

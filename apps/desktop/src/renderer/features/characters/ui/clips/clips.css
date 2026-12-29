@@ -1,0 +1,279 @@
+/*
+ * Paper: Game Art Craft · 15 References & Character, 15.3 Animations. It adds
+ * the clip parts to the Views layout.
+ */
+.character-card > .views-section {
+  grid-column: 2 / -1;
+}
+.views-main.clips-main {
+  gap: 13px;
+}
+.clips-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.clips-tools > [data-slot="button"] {
+  height: 36px;
+  padding-inline: 16px;
+  font-size: 14px;
+  line-height: 18px;
+}
+.clips-tools > [data-slot="button"]:first-child {
+  padding-inline: 10px;
+}
+.clips-unread {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--color-workbench-warning);
+}
+
+/* Views and actions */
+.clips-cards {
+  display: flex;
+  flex: none;
+  gap: 11px;
+  /* Room for the focus ring, which the scroll box would cut. */
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.clips-cards > li {
+  flex: 1 0 0;
+  min-width: 200px;
+}
+.clips-cards button {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--color-workbench-surface-quiet);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 8px;
+}
+.clips-cards button:hover {
+  border-color: var(--color-workbench-border-strong);
+}
+.clips-cards button[aria-pressed="true"] {
+  background: var(--color-workbench-selection-surface);
+  border: 2px solid var(--color-workbench-selection-light);
+}
+.clips-cards button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.clips-cards button > span:last-child > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clips-cards strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.clips-cards button > span:last-child > span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-workbench-muted-text);
+}
+.clips-compass {
+  display: grid;
+  flex: none;
+  grid-template: repeat(3, 9px) / repeat(3, 9px);
+  gap: 3px;
+}
+.clips-compass i {
+  border-radius: 2px;
+}
+.clips-compass [data-state="approved"] {
+  background: var(--color-workbench-success);
+}
+.clips-compass :is([data-state="rejected"], [data-state="failed"]) {
+  background: var(--color-workbench-danger-soft);
+}
+.clips-compass [data-state="inReview"] {
+  background: var(--color-workbench-review);
+}
+.clips-compass [data-state="making"] {
+  background: var(--color-workbench-border-strong);
+}
+.clips-compass [data-state="missing"] {
+  border: 1px solid var(--color-workbench-faint-text);
+}
+
+/* The compass of clips */
+.views-grid.clips-grid[data-count] {
+  grid-template-rows: repeat(3, 184px);
+}
+.clips-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.clips-steps strong {
+  font: 400 22px/28px var(--font-mono);
+}
+.clips-step-bars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: center;
+}
+.clips-step-bars i {
+  width: 22px;
+  height: 6px;
+  background: var(--color-workbench-border-strong);
+  border-radius: 2px;
+}
+.clips-step-bars [data-current="true"] {
+  background: var(--color-workbench-action);
+}
+.clips-steps p {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--color-workbench-muted-text);
+}
+
+/* The player stands in the column, without its own bar. */
+.clips-main > .character-player {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.clips-hint {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding-right: 8px;
+  color: var(--color-workbench-label-text);
+}
+.clips-hint kbd {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font: 12px/17px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+  background: none;
+  border: 1px solid var(--color-workbench-border-strong);
+  border-radius: 4px;
+}
+.clips-stage {
+  flex: 1;
+  min-height: 320px;
+  overflow: clip;
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 8px;
+}
+.clips-section .character-aside {
+  flex: none;
+  width: 320px;
+}
+
+@container views-section (width < 760px) {
+  .clips-main > header,
+  .clips-tools {
+    flex-wrap: wrap;
+  }
+}
+
+/* Inspector */
+.clips-checks,
+.clips-checks dl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clips-section .clips-checks h3 {
+  font: 600 14px/19px var(--font-sans);
+}
+.clips-checks dl > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  font-size: 14px;
+  line-height: 19px;
+}
+.clips-checks dt {
+  color: var(--color-workbench-muted-text);
+}
+.clips-checks dd {
+  font-weight: 500;
+}
+
+/* Generate */
+.clip-request .clip-canvas,
+.clips-section .clip-canvas {
+  position: relative;
+  flex: none;
+  background: none;
+}
+.clip-request .clip-canvas > canvas,
+.clips-section .clip-canvas > canvas {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.clip-request-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.clip-request-choices > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clip-request [data-slot="toggle-group"] {
+  width: 100%;
+  padding: 3px;
+}
+.clip-request [data-slot="toggle-group-item"] {
+  flex: 1;
+  height: 28px;
+  font-size: 13px;
+  line-height: 16px;
+}
+.clip-request .view-request-flow figure > div[data-role="step"] {
+  --role: var(--color-steel-400);
+}
+.clip-request-pictures {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 44px 10px 10px;
+}
+.clip-request-pictures[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clip-request-pictures[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.clip-request-pictures > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+.clip-request-pictures > span > b {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  color: var(--color-workbench-label-text);
+  font: 12px/17px var(--font-mono);
+}

@@ -76,12 +76,14 @@ function AnimationRow({
 
 /** The approved clips of the character, beside the one that plays. */
 export function CharacterAnimations({
+  animations,
   shownId,
   onShow,
   onNewAnimation,
   notices,
   ...openers
 }: ClipOpeners & {
+  animations: readonly CharacterAnimation[];
   shownId?: string;
   onShow: (assetId: string) => void;
   onNewAnimation: () => void;
@@ -93,11 +95,11 @@ export function CharacterAnimations({
       <div>
         {notices}
         <h2>Animations</h2>
-        {model.clipsRead && model.animations.length === 0 && (
+        {model.clipsRead && animations.length === 0 && (
           <p>No approved clips yet. Make one from this character.</p>
         )}
         <ul className="character-animation-list">
-          {model.animations.map((animation) => (
+          {animations.map((animation) => (
             <AnimationRow
               key={animation.clip.assetId}
               animation={animation}

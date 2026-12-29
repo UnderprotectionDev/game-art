@@ -1,4 +1,5 @@
 import type {
+  CharacterClips,
   CharacterView,
   CharacterViews,
   contract,
@@ -148,12 +149,16 @@ export function fakeViews({
   const state = {
     jobs,
     views: { ...knight, ...character },
+    clips: { characterAssetId, actions: [], damaged: 0 } as CharacterClips,
     preview: {} as Partial<ViewPreview>,
     records: [] as Project["generationRecords"],
   };
   const calls = {
     views: vi.fn<Client["characters"]["views"]>(
       async () => await later(state.views)
+    ),
+    clips: vi.fn<Client["characters"]["clips"]>(
+      async () => await later(state.clips)
     ),
     viewPreview: vi.fn<Client["characters"]["viewPreview"]>(
       async ({ resultId }) => {
@@ -232,6 +237,7 @@ export function fakeViews({
   return {
     state,
     calls,
+    client,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the calls these screens make are there.
     orpc: createTanstackQueryUtils(client as unknown as Client),
   };

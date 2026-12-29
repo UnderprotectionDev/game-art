@@ -24,6 +24,8 @@ import {
   clipDocumentResultSchema,
   clipListResultSchema,
   nativeOpenedClipResultSchema,
+  nativeClipPalettePreviewResultSchema,
+  applyClipPaletteResultSchema,
   nativeSpriteSheetResultSchema,
   nativeTerrainPictureResultSchema,
   nativeTilesetInspectionResultSchema,
@@ -123,6 +125,8 @@ import type {
   ClipReviewEditInput,
   ApprovalInput,
   ApproveClipInput,
+  ApplyClipPaletteInput,
+  ClipPaletteInput,
   EditClipInput,
   OpenClipInput,
   SpriteSheetInput,
@@ -306,6 +310,40 @@ function decodeOpenedClip(result: unknown) {
   return { Ok: { document: opened.Ok.document, pictures } };
 }
 
+function decodeClipPalette(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip palette preview");
+  }
+  const preview = nativeClipPalettePreviewResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in preview) {
+    return preview;
+  }
+  const pngs: unknown = Reflect.get(result, "pngs");
+  const pictureCount = preview.Ok.reduce(
+    (total, direction) => total + direction.pictures.length,
+    0
+  );
+  if (!Array.isArray(pngs) || pngs.length !== pictureCount) {
+    throw new TypeError("Invalid clip palette pictures");
+  }
+  let index = 0;
+  return {
+    Ok: preview.Ok.map((direction) => ({
+      ...direction,
+      pictures: direction.pictures.map((picture) => {
+        const png = pngDataUrl(pngs[index]);
+        index += 1;
+        if (png === null) {
+          throw new TypeError("Missing clip palette picture");
+        }
+        return { ...picture, png };
+      }),
+    })),
+  };
+}
+
 function decodeSpriteSheet(result: unknown) {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid sprite sheet result");
@@ -463,6 +501,8 @@ export const loadCore = (directory: string, appData: string) => {
       "openClip",
       "editClip",
       "approveClip",
+      "previewClipPalette",
+      "applyClipPalette",
       "listTilesets",
       "inspectTileset",
       "coverTileset",
@@ -600,6 +640,8 @@ export const loadCore = (directory: string, appData: string) => {
     openClip,
     editClip,
     approveClip,
+    previewClipPalette,
+    applyClipPalette,
     listTilesets,
     inspectTileset,
     coverTileset,
@@ -1363,6 +1405,14 @@ export const loadCore = (directory: string, appData: string) => {
     async approveClip(input: ApproveClipInput) {
       return clipDocumentResultSchema.parse(
         decode(await approveClip(JSON.stringify(input)))
+      );
+    },
+    async previewClipPalette(input: ClipPaletteInput) {
+      return decodeClipPalette(await previewClipPalette(JSON.stringify(input)));
+    },
+    async applyClipPalette(input: ApplyClipPaletteInput) {
+      return applyClipPaletteResultSchema.parse(
+        decode(await applyClipPalette(JSON.stringify(input)))
       );
     },
     async characterViews(input: CharacterViewsInput) {

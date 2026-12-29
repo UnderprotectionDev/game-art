@@ -39,6 +39,7 @@ impl Catalog {
             project_files::read_clip_revisions(folder).map_err(|_| ClipError::ClipUnavailable)?;
         let operations = revisions
             .iter()
+            .filter(|revision| revision.palette_recipe.is_none())
             .map(|revision| (revision.operation_id, revision.asset_id))
             .collect();
         let approved_edits = revisions.iter().map(|revision| revision.edit_id).collect();

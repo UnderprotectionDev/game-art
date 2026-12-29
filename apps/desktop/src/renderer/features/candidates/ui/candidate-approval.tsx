@@ -37,6 +37,8 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { nameProblem } from "../../library/ui/asset-name";
 import { tagsWithDraft } from "../../library/ui/asset-tag-input";
 import type { TagDraft } from "../../library/ui/asset-tag-input";
+import { ReferenceGate } from "../../references/ui/components/reference-gate";
+import { sentWithPurpose } from "../../references/ui/components/reference-review";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
 import {
   ApprovalHeading,
@@ -71,6 +73,8 @@ export interface ApprovalContext {
   onOpened?: () => void;
   /** Moves on to another unapproved Candidate after a save. */
   onNextCandidate?: () => void;
+  /** The questions about the Reference images stand beside this control. */
+  questionsBeside?: boolean;
 }
 
 interface CandidateApprovalProps extends ApprovalContext {
@@ -164,6 +168,13 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
           "Grid settings changed after this preview was made. Update it, check it, then approve.",
         stale: true,
         canPrepare: true,
+      };
+    }
+    case "REFERENCE_CHECK_REQUIRED": {
+      return {
+        kind: "answers",
+        title: "Approval blocked",
+        detail: approvalErrors[code].message,
       };
     }
     case "ALREADY_APPROVED":
@@ -649,6 +660,9 @@ function approvalFootnote(
   }
   if (state.block?.kind === "size") {
     return "Approval unlocks at the right size. The original stays in the project.";
+  }
+  if (state.block?.kind === "answers") {
+    return "Approval unlocks when every answer is Yes.";
   }
   if (state.block !== undefined) {
     return correction
@@ -1150,11 +1164,44 @@ function isSuperseded(
   );
 }
 
+/** A Candidate made from Reference images waits for the answers about them. */
+function AnswersGate({
+  references,
+  record,
+  children,
+  ...props
+}: Parameters<typeof CandidateApproval>[0] & {
+  references: Pick<CoreQueryUtils["references"], "checks"> | undefined;
+  record: LibraryRecord | undefined;
+  children: ReactNode;
+}): ReactNode {
+  return references && sentWithPurpose(record) ? (
+    <ReferenceGate
+      references={references}
+      projectId={props.projectId}
+      resultId={props.candidate.resultId}
+      approved={props.approvedRevision !== undefined}
+      inJobs={props.questionsBeside === true}
+      trigger={{
+        label: props.triggerLabel ?? "Review approval",
+        variant: props.triggerVariant,
+        className: props.triggerClassName,
+      }}
+    >
+      {children}
+    </ReferenceGate>
+  ) : (
+    children
+  );
+}
+
 export function RecordedCandidateApproval({
   jobs,
   records,
+  references,
   ...props
 }: Parameters<typeof CandidateApproval>[0] & {
+  references?: Pick<CoreQueryUtils["references"], "checks">;
   jobs: Pick<CoreQueryUtils["jobs"], "referencePreview">;
   records: Pick<CoreQueryUtils["library"], "record">;
 }) {
@@ -1215,7 +1262,7 @@ export function RecordedCandidateApproval({
   ) {
     return <output>Checking approval inputs…</output>;
   }
-  return (
+  const approval = (
     <CandidateApproval
       {...props}
       blocked={props.blocked ?? recordedBlock(props, record.data)}
@@ -1243,5 +1290,10 @@ export function RecordedCandidateApproval({
       }
       allowSeparate={editSource === undefined}
     />
+  );
+  return (
+    <AnswersGate {...props} references={references} record={record.data}>
+      {approval}
+    </AnswersGate>
   );
 }

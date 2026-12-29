@@ -383,3 +383,18 @@
 .editor-inspector:has(.approval-panel[data-open]) {
   flex: 1 1 auto;
 }
+/* Why the questions about the Reference images still hold approval back. */
+.approval-hold {
+  margin: 0;
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.library-inspector-footer > .approval-hold {
+  text-align: center;
+}
+.editor-identity-actions > .approval-hold {
+  order: -1;
+  max-width: 230px;
+  text-align: right;
+}

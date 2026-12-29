@@ -31,18 +31,22 @@ export function InspectorShell({
   children,
   actions,
   footnote,
+  comparing = false,
 }: {
   title: ReactNode;
   note?: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
   footnote?: ReactNode;
+  /** Judging a Candidate against its Reference images. */
+  comparing?: boolean;
 }) {
   const outlet = useRef<HTMLDivElement>(null);
   return (
     <ApprovalPlacement value={outlet}>
       <aside
         className="jobs-inspector approval-host"
+        data-comparing={comparing || undefined}
         aria-label="Slot inspector"
       >
         <header className="jobs-inspector-header">
@@ -213,6 +217,7 @@ export function renderApproval(
             !ctx.setAside.has(result.resultId)
           );
         }).length,
+        questionsBeside: true,
         ...trigger.context,
       },
     }

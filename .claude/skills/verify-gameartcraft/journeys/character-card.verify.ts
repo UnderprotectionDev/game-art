@@ -315,7 +315,7 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     let goblin = await openCard(s, "Goblin");
     await expect(goblin.section).toHaveText([
       "Overview 1",
-      "Views 1",
+      "Views 0 of 4",
       "Animations 0",
       "Portraits 0",
       "Equipment 0",

@@ -297,6 +297,29 @@ impl CheckedTarget {
         }
     }
 
+    /// A folder directly inside the delivery folder that files can go in. It may
+    /// not exist yet. Empty for the delivery folder itself.
+    pub(super) fn folder(&self, name: &str) -> Result<PathBuf, GodotTargetError> {
+        if name.is_empty() {
+            return Ok(self.delivery_folder.clone());
+        }
+        let folder = self.delivery_folder.join(name);
+        match fs::symlink_metadata(&folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(folder),
+            Err(error) => return Err(root_error(error)),
+            // Another letter case of the name counts as another folder, since
+            // Godot and exported games tell the two apart.
+            Ok(metadata)
+                if metadata.is_dir()
+                    && folder.canonicalize().is_ok_and(|found| found == folder) => {}
+            Ok(_) => return Err(GodotTargetError::DeliveryFolderConflict),
+        }
+        if fs::symlink_metadata(folder.join(IGNORE_FILE)).is_ok() {
+            return Err(GodotTargetError::DeliveryFolderIgnored);
+        }
+        Ok(folder)
+    }
+
     pub(super) fn res_path(&self, file: Option<&Path>) -> String {
         res_path_in(&self.root, file.unwrap_or(&self.delivery_folder))
     }
@@ -393,27 +416,31 @@ fn file_stem(name: &str) -> Option<String> {
     (!stem.is_empty() && !super::file_name::reserved_stem(&stem)).then_some(stem)
 }
 
-/// The delivery folder as it was before a write, created when it was missing.
-pub(super) struct TouchedFolders<'a> {
-    target: &'a CheckedTarget,
-    /// Set when the root got a new entry.
-    root_seen: Option<Option<SystemTime>>,
-    folder_seen: Option<SystemTime>,
-}
+/// The folders that get or lose an entry, with their times before it.
+pub(super) struct TouchedFolders(Vec<(PathBuf, Option<SystemTime>)>);
 
-impl<'a> TouchedFolders<'a> {
-    pub(super) fn open(target: &'a CheckedTarget) -> io::Result<Self> {
-        let root_seen = modified(&target.root);
-        let created = match fs::create_dir(&target.delivery_folder) {
-            Ok(()) => true,
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
-            Err(error) => return Err(error),
-        };
-        Ok(Self {
-            target,
-            root_seen: created.then_some(root_seen),
-            folder_seen: modified(&target.delivery_folder),
-        })
+impl TouchedFolders {
+    pub(super) fn seen(folder: &Path) -> Self {
+        Self(vec![(folder.to_path_buf(), modified(folder))])
+    }
+
+    /// `folder` is the delivery folder or lies directly inside it. Both are
+    /// created when they are missing.
+    pub(super) fn open(target: &CheckedTarget, folder: &Path) -> io::Result<Self> {
+        let mut created = Vec::new();
+        let mut parent = target.root.as_path();
+        for folder in [target.delivery_folder.as_path(), folder] {
+            let seen = modified(parent);
+            match fs::create_dir(folder) {
+                Ok(()) => created.push((parent.to_path_buf(), seen)),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+            parent = folder;
+        }
+        let mut touched = Self::seen(folder);
+        touched.0.extend(created);
+        Ok(touched)
     }
 
     /// Godot 4.8 lists a folder again only when its whole-second time differs
@@ -428,9 +455,8 @@ impl<'a> TouchedFolders<'a> {
                 tracing::warn!(%project_id, kind = ?error.kind(), "Godot folder time not advanced");
             }
         };
-        show(&self.target.delivery_folder, self.folder_seen);
-        if let Some(seen) = self.root_seen {
-            show(&self.target.root, seen);
+        for (folder, seen) in self.0 {
+            show(&folder, seen);
         }
     }
 }
@@ -573,8 +599,8 @@ impl GodotExports {
             }
         }
         hide_working_files(self.folder(), &target)?;
-        let folders =
-            TouchedFolders::open(&target).map_err(|_| GodotTargetError::GodotRootNotWritable)?;
+        let folders = TouchedFolders::open(&target, &target.delivery_folder)
+            .map_err(|_| GodotTargetError::GodotRootNotWritable)?;
         let result = self.publish(
             &export,
             content,

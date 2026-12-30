@@ -38,10 +38,14 @@ export function targetId(target: ClipTarget) {
 export function clipQuery(
   clips: ClipsQueryUtils,
   projectId: string,
-  target: ClipTarget
+  target: ClipTarget,
+  revisionId?: string
 ) {
   return clips.open.queryOptions({
-    input: { projectId, target },
+    input:
+      revisionId === undefined
+        ? { projectId, target }
+        : { projectId, target, revisionId },
     networkMode: "always",
     retry: false,
     // Only this editor changes the document, and every edit returns it. A
@@ -232,7 +236,9 @@ export function useClipApproval({
   return {
     approval,
     /** Approves the version on screen. */
-    approve: (input: Pick<ApproveClipInput, "as" | "operationId">) => {
+    approve: (
+      input: Pick<ApproveClipInput, "as" | "operationId" | "reskinReview">
+    ) => {
       approval.mutate({
         projectId,
         target: document.target,

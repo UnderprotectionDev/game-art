@@ -28,7 +28,7 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import motion from "../../../packages/contracts/tests/fixtures/motion-generation.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 import type { JobOpenRequest } from "../src/renderer/features/jobs/ui/job-view-model";
-import { paperClip } from "./clip-editor-fake";
+import { clipIds, paperClip } from "./clip-editor-fake";
 
 type Client = ContractRouterClient<typeof contract>;
 type JobsClient = Client["jobs"];
@@ -135,12 +135,18 @@ function renderReview({
   openJob,
   setAside,
   clips,
+  clipClient,
+  openComposer,
+  changeSetAside,
   openClip,
   compareClips,
   queries = new QueryClient(),
 }: {
   queries?: QueryClient;
   clips?: Client["clips"]["list"];
+  clipClient?: Partial<Client["clips"]>;
+  openComposer?: () => void;
+  changeSetAside?: (resultIds: string[], setAside: boolean) => void;
   openClip?: (target: ClipTarget) => void;
   compareClips?: (targets: readonly ClipTarget[]) => void;
   clip?: ClipPreview;
@@ -164,6 +170,7 @@ function renderReview({
       edit: vi.fn<Client["clips"]["edit"]>(),
       approve: vi.fn<Client["clips"]["approve"]>(),
       spriteSheet: vi.fn<Client["clips"]["spriteSheet"]>(),
+      ...clipClient,
     },
     jobs: {
       cancel: vi.fn<JobsClient["cancel"]>(),
@@ -209,6 +216,8 @@ function renderReview({
         generationRecords={records}
         reviewRequest={request}
         openJob={openJob}
+        openComposer={openComposer}
+        changeSetAside={changeSetAside}
         setAside={setAside}
       />
     </QueryClientProvider>
@@ -917,5 +926,145 @@ describe("Ways into the clip editor", () => {
     });
     await openSavedClip();
     expect(screen.queryByRole("button", { name: "Compare loops" })).toBeNull();
+  });
+});
+
+const reskinFrame = {
+  assetId: clipIds.assetId,
+  revisionId: clipIds.revisionId,
+  frame: 3,
+};
+
+function renderReskin(
+  actions: Pick<
+    Parameters<typeof renderReview>[0],
+    "openComposer" | "changeSetAside"
+  > = {}
+) {
+  const original = finishedWalk(clipJob, clipResult);
+  const job = {
+    ...original,
+    request: {
+      ...original.request,
+      motion: {
+        clip: {
+          preset: "custom" as const,
+          name: "Goblin walk",
+          frames: 8 as const,
+          plays: "loop" as const,
+          reskin: { frame: reskinFrame, send: "both" as const },
+        },
+      },
+    },
+  };
+  const source = paperClip({ name: "Knight walk" }).open();
+  const candidate = paperClip({
+    name: "Goblin walk",
+    approved: false,
+    target: saved,
+  }).open();
+  const approve = vi.fn<Client["clips"]["approve"]>().mockResolvedValue({
+    ...candidate.document,
+    target: { kind: "asset", assetId: "88000000-0000-4000-8000-000000000000" },
+    base: {
+      ...candidate.document.base,
+      revision: {
+        revisionId: "99000000-0000-4000-8000-000000000000",
+        number: 1,
+      },
+    },
+  });
+  renderReview({
+    ...actions,
+    jobs: [job],
+    records: [],
+    request: { mode: "review", jobId: clipJob },
+    clipClient: {
+      open: vi
+        .fn<Client["clips"]["open"]>()
+        .mockImplementation(
+          async ({ target }) =>
+            await Promise.resolve(target.kind === "asset" ? source : candidate)
+        ),
+      approve,
+    },
+  });
+  return { approve };
+}
+
+describe("Reskin review", () => {
+  afterEach(cleanup);
+
+  it("scrubs both clips together and keeps the frame when changing comparison mode", async () => {
+    renderReskin();
+    const sourceFrames = await screen.findByRole("list", {
+      name: "Source motion frames",
+    });
+    const resultFrames = screen.getByRole("list", { name: "Reskin frames" });
+    const sourceFrame = within(sourceFrames).getByRole("button", {
+      name: "Frame 3",
+    });
+    const resultFrame = within(resultFrames).getByRole("button", {
+      name: "Frame 3",
+    });
+    fireEvent.click(sourceFrame);
+    expect(sourceFrame.getAttribute("aria-pressed")).toBe("true");
+    expect(resultFrame.getAttribute("aria-pressed")).toBe("true");
+    screen.getByRole("img", { name: "Source motion frame 3" });
+    screen.getByRole("img", { name: "Reskin frame 3" });
+    fireEvent.click(screen.getByRole("button", { name: "Overlay" }));
+    expect(resultFrame.getAttribute("aria-pressed")).toBe("true");
+    screen.getByRole("img", { name: "Overlay of source and reskin frames" });
+  });
+
+  it("sets aside a mismatched clip and opens Generate after choosing a reason", async () => {
+    const openComposer = vi.fn<() => void>();
+    const changeSetAside =
+      vi.fn<(resultIds: string[], setAside: boolean) => void>();
+    const { approve } = renderReskin({ openComposer, changeSetAside });
+    const motionCheck = await screen.findByRole("group", {
+      name: /^Does it step like/u,
+    });
+    fireEvent.click(within(motionCheck).getByRole("button", { name: "No" }));
+    const redo = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Reject and redo in Generate",
+    });
+    expect(redo.disabled).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Steps are too small" })
+    );
+    expect(redo.disabled).toBeFalsy();
+    fireEvent.click(redo);
+    expect(changeSetAside).toHaveBeenCalledWith([clipResult], true);
+    expect(openComposer).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("requires independent identity and motion approvals before saving a new clip", async () => {
+    const { approve } = renderReskin();
+    const inspector = await screen.findByRole("complementary", {
+      name: "Reskin review",
+    });
+    const identity = within(inspector).getByRole("group", {
+      name: /^Is this still/u,
+    });
+    const motionCheck = within(inspector).getByRole("group", {
+      name: /^Does it step like/u,
+    });
+    const save = within(inspector).getByRole<HTMLButtonElement>("button", {
+      name: /Approve new.*clip/u,
+    });
+    expect(save.disabled).toBeTruthy();
+    fireEvent.click(within(identity).getByRole("button", { name: "Yes" }));
+    expect(save.disabled).toBeTruthy();
+    fireEvent.click(within(motionCheck).getByRole("button", { name: "Yes" }));
+    expect(save.disabled).toBeFalsy();
+    fireEvent.click(save);
+    await within(inspector).findByText("Approved clip");
+    expect(approve.mock.calls[0]?.[0]).toMatchObject({
+      target: saved,
+      as: { kind: "asset", name: "Goblin walk" },
+      reskinReview: { identityApproved: true, motionApproved: true },
+    });
   });
 });

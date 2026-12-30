@@ -87,7 +87,7 @@ export interface JobsContext {
   setAside: ReadonlySet<string>;
   changeSetAside?: ChangeSetAside;
   /** Fills the Generate draft with a job's request; sends nothing. */
-  reuseRequest?: (job: GenerationJob) => void;
+  reuseRequest?: (job: GenerationJob, reasons?: readonly string[]) => void;
   renderCandidateTools?: RenderCandidateTools;
   /** Opens the full-surface editor; set by the Jobs workspace. */
   openEditor?: (request: EditorRequest) => void;

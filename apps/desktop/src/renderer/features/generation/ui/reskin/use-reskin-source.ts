@@ -8,13 +8,13 @@ import {
 import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import { clipReference } from "../../../animations/ui/clip-reference";
 import { clipDisplayName } from "../../../animations/ui/motion-presets";
+import { facingWords } from "../../../characters/ui/views/view-words";
 import type { ReskinDraft, ReskinFrame } from "./reskin-draft";
 
 function sourceOption(clip: ClipAsset, records: Project["generationRecords"]) {
-  const character = clipReference(
-    records,
-    clip.origin.referenceRevisionId
-  )?.name;
+  const origin = clipReference(records, clip.origin.referenceRevisionId);
+  const view = clip.direction?.view;
+  const character = view?.characterName ?? origin?.name;
   const title = clipDisplayName(clip.name);
   const alreadyNamed =
     character !== undefined &&
@@ -26,7 +26,15 @@ function sourceOption(clip: ClipAsset, records: Project["generationRecords"]) {
     character !== undefined && !alreadyNamed
       ? `${character} ${title.charAt(0).toLocaleLowerCase()}${title.slice(1)}`
       : title;
-  return { character, action, name, clip };
+  const direction =
+    view === undefined ? "" : ` · ${facingWords[view.facing].name}`;
+  return {
+    character,
+    action,
+    name: `${name}${direction}`,
+    originAssetId: origin?.entry.approvedRevision.assetId,
+    clip,
+  };
 }
 
 function sourceProblem({
@@ -100,13 +108,13 @@ export function useReskinSource({
     ({ approvedRevision }) => approvedRevision?.revisionId === targetRevisionId
   )?.approvedRevision?.assetId;
   const options = (list.data?.clips ?? [])
+    .map((clip) => sourceOption(clip, records))
     .filter(
-      ({ origin }) =>
+      ({ originAssetId, clip }) =>
         targetAsset === undefined ||
-        clipReference(records, origin.referenceRevisionId)?.entry
-          .approvedRevision.assetId !== targetAsset
-    )
-    .map((clip) => sourceOption(clip, records));
+        (originAssetId !== targetAsset &&
+          clip.direction?.view.characterAssetId !== targetAsset)
+    );
   const selected = options.find(
     ({ clip }) => clip.assetId === draft?.frame?.assetId
   );

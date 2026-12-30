@@ -76,10 +76,11 @@ const stateRow = (piece: GodotUiKitPieceView): LedgerRow => ({
   ...badges[pieceState(piece)],
 });
 
-const columnsWidths = { nameWidth: 180, resultWidth: 140 } as const;
-/** Paper gives this column 250. A kit's own folder makes the paths longer than
- * Paper's, so they get the difference. */
-const thirdWidth = 190;
+const columnsWidths = {
+  nameWidth: 180,
+  thirdWidth: 250,
+  resultWidth: 140,
+} as const;
 
 /** What a delivery does to files that someone else changed. */
 function EditedNote({ sorted }: { sorted: SortedPieces }) {
@@ -239,7 +240,6 @@ export function AssetManifest() {
             "On disk",
           ]}
           {...columnsWidths}
-          thirdWidth={thirdWidth}
           rows={all.map(stateRow)}
         />
       }
@@ -359,7 +359,6 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
             newest ? "On disk" : "Result",
           ]}
           {...columnsWidths}
-          thirdWidth={thirdWidth}
           rows={[
             ...rows.filter(({ wrote }) => wrote),
             ...rows.filter(({ wrote }) => !wrote),

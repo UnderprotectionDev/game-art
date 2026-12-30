@@ -12,15 +12,19 @@ export interface ReskinDraft {
   send?: SingleReskinImage;
 }
 
+/** The approved character goes until the user picks the motion frame. */
+export function singleImage(draft: ReskinDraft): SingleReskinImage {
+  return draft.send ?? "character";
+}
+
 export function reskinSubmission(
   draft: ReskinDraft | undefined,
   limit: number
 ): Reskin | undefined {
-  const send = limit > 1 ? "both" : draft?.send;
-  if (draft?.frame && send) {
-    return { frame: draft.frame, send };
+  if (!draft?.frame) {
+    return undefined;
   }
-  return undefined;
+  return { frame: draft.frame, send: limit > 1 ? "both" : singleImage(draft) };
 }
 
 export function reskinOutputFrames(sourceCount: number): ClipOptions["frames"] {

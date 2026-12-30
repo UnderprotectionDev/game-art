@@ -561,6 +561,7 @@ function ComposerPrompt({
   preset,
   disabled,
   reskin = false,
+  describe,
 }: {
   form: Form;
   changePrompt: boolean;
@@ -570,6 +571,8 @@ function ComposerPrompt({
   preset?: string;
   disabled: boolean;
   reskin?: boolean;
+  /** A character whose image stays behind, so words must give its look. */
+  describe?: string;
 }) {
   let name: "prompt" | "editPrompt" | "motionPrompt" | "walkPrompt" = edit
     ? "editPrompt"
@@ -585,6 +588,10 @@ function ComposerPrompt({
       label = "Describe it";
     }
     placeholder = "Describe the pose changes through the loop…";
+    if (describe !== undefined) {
+      label = `Describe ${describe} and the motion`;
+      placeholder = `Describe how ${describe} looks and moves…`;
+    }
   }
   if (motion === "walk") {
     name = "walkPrompt";
@@ -1613,8 +1620,6 @@ function ReskinSubmit({
       props.openConnection,
       draft
     );
-  } else if (hint === null && send === undefined) {
-    hint = "Pick one image first";
   } else if (hint === null && !trimUnicodeWhitespace(draft.motionPrompt)) {
     hint = "Describe the motion to turn on Generate.";
   }
@@ -1771,6 +1776,11 @@ function ReskinComposer({
             changePrompt={false}
             motion="custom"
             reskin
+            describe={
+              reskinSubmission(reskin, limit)?.send === "motion"
+                ? reference?.name
+                : undefined
+            }
             disabled={start.isPending}
           />
           <ReskinFacts

@@ -62,10 +62,6 @@
   width: 26px;
   height: 8px;
 }
-.reskin-capacity i[data-empty="true"] {
-  border: 1px dashed var(--color-workbench-border-strong);
-  background: transparent;
-}
 .reskin-capacity i[data-role="motion"],
 .reskin-input[data-role="motion"] .reskin-role i {
   --image-role: var(--motion-image);

@@ -23,6 +23,7 @@ import type { ReactNode } from "react";
 import { approvedLabel } from "../../../animations/ui/approved-clip";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import type { ComposerReference } from "../components/generation-reference";
+import { singleImage } from "./reskin-draft";
 import type { ReskinDraft, SingleReskinImage } from "./reskin-draft";
 import type { ReskinSource } from "./use-reskin-source";
 
@@ -276,22 +277,13 @@ function SourceSetup({
   );
 }
 
-function Capacity({
-  limit,
-  send,
-}: {
-  limit: number;
-  send?: SingleReskinImage;
-}) {
+function Capacity({ limit, send }: { limit: number; send: SingleReskinImage }) {
   const one = limit === 1;
-  const count = one ? Number(send !== undefined) : 2;
   return (
     <output className="reskin-capacity">
-      {(!one || send !== "motion") && (
-        <i data-role="character" data-empty={count === 0} />
-      )}
+      {(!one || send === "character") && <i data-role="character" />}
       {(!one || send === "motion") && <i data-role="motion" />}
-      {count} of {limit} {one ? "image" : "images"}
+      {one ? 1 : 2} of {limit} {one ? "image" : "images"}
     </output>
   );
 }
@@ -324,9 +316,7 @@ function ReskinImages({
   const action = selected.action.toLocaleLowerCase();
   const one = limit === 1;
   const motion = `${selected.name}, frame ${frame}`;
-  const oneCopy = draft.send
-    ? "The other image stays on this Mac."
-    : "Nothing is picked for you. The other one stays on this Mac.";
+  const send = singleImage(draft);
   const revision = `${shortId("A", selected.clip.assetId)}/R${revisionNumber}`;
   return (
     <section
@@ -343,10 +333,12 @@ function ReskinImages({
                 : `${character} ${action === "walk" ? "walks" : "moves"} like ${mover}`}
             </h2>
             <p>
-              {one ? oneCopy : "Two images and your description go to Codex."}
+              {one
+                ? "The other image stays on this Mac."
+                : "Two images and your description go to Codex."}
             </p>
           </div>
-          <Capacity limit={limit} send={draft.send} />
+          <Capacity limit={limit} send={send} />
         </header>
         <div className="reskin-cards">
           <InputCard
@@ -354,7 +346,7 @@ function ReskinImages({
             picture={target.data}
             revision={target.detail?.split(" · ")[0]}
             role="character"
-            chosen={one && draft.send === "character"}
+            chosen={one && send === "character"}
             disabled={disabled}
             onRemove={one ? undefined : onClearTarget}
           >
@@ -364,7 +356,7 @@ function ReskinImages({
                 lose="The step comes from your words"
                 label={`Send ${character}`}
                 suggested
-                chosen={draft.send === "character"}
+                chosen={send === "character"}
                 disabled={disabled}
                 onSend={() => {
                   onSend("character");
@@ -384,7 +376,7 @@ function ReskinImages({
             picture={sourceImage}
             revision={revision}
             role="motion"
-            chosen={one && draft.send === "motion"}
+            chosen={one && send === "motion"}
             disabled={disabled}
             onRemove={
               one
@@ -407,7 +399,7 @@ function ReskinImages({
                 keep={`The step matches ${mover}`}
                 lose={`${character}’s look comes from your words`}
                 label="Send this step"
-                chosen={draft.send === "motion"}
+                chosen={send === "motion"}
                 disabled={disabled}
                 onSend={() => {
                   onSend("motion");

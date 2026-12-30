@@ -179,8 +179,12 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     ).toBeVisible();
     expect(requests(s)).toBe("3");
     await activate(button(page, "Choose references in Generate"));
-    await expect(page.getByText("0 of 1 image")).toBeVisible();
-    await expect(generate).toBeDisabled();
+    await expect(page.getByText("1 of 1 image")).toBeVisible();
+    await expect(button(page, "Send Goblin")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(generate).toBeEnabled();
     expect(requests(s)).toBe("3");
     await activate(button(page, "Choose motion frame"));
     await page
@@ -199,9 +203,6 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     ).toBeHidden({ timeout: 10_000 });
     await s.capture("paper-generate-one-reference", { scale: "css" });
 
-    await activate(button(page, "Send Goblin"));
-    await expect(page.getByText("1 of 1 image")).toBeVisible();
-    await expect(generate).toBeEnabled();
     await activate(button(page, "Send this step"));
     await expect(button(page, "Send Goblin")).toHaveAttribute(
       "aria-pressed",
@@ -211,6 +212,9 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       "aria-pressed",
       "true"
     );
+    await expect(
+      page.getByText("Describe Goblin and the motion", { exact: true })
+    ).toBeVisible();
     await prompt.fill(
       `${description} Draw the green Goblin with a red cap and long ears.`
     );

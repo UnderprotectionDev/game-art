@@ -4,9 +4,9 @@ Open Goblin’s **Character Card** and choose **Reskin animation**. Select **Kni
 
 Choose **Alevli** under **Style Profile** to include its rules and palette. **What's sent** shows that selection alongside the two image roles.
 
-When Codex can take one image, choose **Send Goblin** to send the approved Character Revision or **Send this step** to send the selected frame. The motion description accompanies either choice. The Generate button waits for a choice.
+When Codex can take one image, choose **Send Goblin** to send the approved Character Revision or **Send this step** to send the selected frame. **Send Goblin** starts selected. The motion description accompanies either choice; with **Send this step** it must also describe how Goblin looks.
 
-If the capacity falls before submission, **Choose references in Generate** reopens the draft from Jobs and waits for a new choice. That failed attempt sends zero images.
+If the capacity falls before submission, **Choose references in Generate** reopens the draft from Jobs with **Send Goblin** selected. That failed attempt sends zero images.
 
 ## Review
 

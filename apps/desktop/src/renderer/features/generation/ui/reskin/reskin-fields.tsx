@@ -146,6 +146,7 @@ export function ReskinSent({
                 <span>Style Profile · {profile.name}</span>
                 <span>
                   {profile.paletteId === null ? "Rules" : "Rules and palette"}
+                  {profile.reference && " · image not sent"}
                 </span>
               </li>
             )}

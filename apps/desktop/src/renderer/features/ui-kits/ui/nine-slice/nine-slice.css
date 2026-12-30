@@ -2,6 +2,16 @@
  * Paper: Game Art Craft · 16 UI Kit & Nine-Slice › 16.2. Header 60 | canvas
  * (source 484, game 566) and dock | inspector 336.
  */
+/* Godot's default font, which measures titles in the Nine-slice preview. An
+ * unmodified OFL distribution; its license sits next to it. */
+@font-face {
+  font-family: "Open Sans";
+  src: url("./OpenSans-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
 .nine-slice {
   display: flex;
   flex: 1;

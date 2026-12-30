@@ -11,6 +11,7 @@ export function CharacterRail({
   onSection,
   views,
   staged,
+  onReskin,
   onExport,
   onBack,
 }: {
@@ -20,6 +21,7 @@ export function CharacterRail({
   views?: string;
   /** The clip on the stage. */
   staged?: CharacterAnimation;
+  onReskin?: () => void;
   onExport: (animation: CharacterAnimation) => void;
   onBack: () => void;
 }) {
@@ -75,6 +77,16 @@ export function CharacterRail({
         </nav>
       </div>
       <footer>
+        {onReskin && (
+          <Button
+            className="character-button"
+            variant="secondary"
+            size="compact"
+            onClick={onReskin}
+          >
+            Reskin animation
+          </Button>
+        )}
         <Button
           className="character-button"
           variant="secondary"

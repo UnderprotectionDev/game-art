@@ -77,6 +77,16 @@ import {
 } from "../components/motion-banners";
 import type { generationAvailability } from "../generation-availability";
 import {
+  reskinClipName,
+  reskinOutputFrames,
+  reskinSubmission,
+} from "../reskin/reskin-draft";
+import type { ReskinDraft } from "../reskin/reskin-draft";
+import { ReskinFacts, ReskinSent } from "../reskin/reskin-fields";
+import { ReskinStage } from "../reskin/reskin-stage";
+import { useReskinSource } from "../reskin/use-reskin-source";
+import type { ReskinSource } from "../reskin/use-reskin-source";
+import {
   acceptedJob,
   changedSince,
   directionField,
@@ -412,6 +422,7 @@ function ComposerIntent({
   pinnedEditRevisionId,
   onModeChange,
   children,
+  reskin = false,
 }: {
   form: Form;
   draft: Draft;
@@ -422,18 +433,21 @@ function ComposerIntent({
   reference?: ComposerReference;
   disabled: boolean;
   pinnedEditRevisionId?: string;
-  onModeChange: () => void;
+  onModeChange?: () => void;
   children?: ReactNode;
+  reskin?: boolean;
 }) {
   const edit = draft.mode === "edit";
   let heading = edit && reference ? `Edit ${reference.name}` : "Generate";
-  if (draft.mode === "motion") {
+  if (draft.mode === "motion" && !reskin) {
     heading = "New animation";
   }
-  const sameIntent = listing.filter(
-    ({ request }) =>
-      request.motion === undefined &&
-      (request.editRevisionId !== undefined) === edit
+  const promptField = edit ? "editPrompt" : "prompt";
+  const sameIntent = listing.filter(({ request }) =>
+    reskin
+      ? request.motion !== undefined
+      : request.motion === undefined &&
+        (request.editRevisionId !== undefined) === edit
   );
   const prompts = [
     ...new Set(sameIntent.map((job) => job.request.prompt)),
@@ -451,7 +465,7 @@ function ComposerIntent({
     <section className="composer-section composer-intent">
       <div className="composer-section-heading">
         <h2>{heading}</h2>
-        {draft.mode !== "motion" && prompts.length > 0 && (
+        {(draft.mode !== "motion" || reskin) && prompts.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -473,7 +487,10 @@ function ComposerIntent({
                 <DropdownMenuItem
                   key={recent}
                   onClick={() => {
-                    form.setFieldValue(edit ? "editPrompt" : "prompt", recent);
+                    form.setFieldValue(
+                      reskin ? "motionPrompt" : promptField,
+                      recent
+                    );
                   }}
                 >
                   {recent}
@@ -487,19 +504,22 @@ function ComposerIntent({
       <ComposerSegments
         label="Start from"
         className="composer-modes"
-        options={options}
-        value={draft.mode}
+        options={reskin ? modes.slice(0, 3) : options}
+        value={reskin ? "reference" : draft.mode}
         disabled={disabled}
         onChange={(value) => {
           const mode = modes.find((option) => option.value === value);
-          if (mode) {
+          if (mode && (!reskin || mode.value !== "reference")) {
+            form.setFieldValue("reskin", undefined);
             form.setFieldValue("mode", mode.value);
-            onModeChange();
+            onModeChange?.();
           }
         }}
       />
       <p className="composer-intent-copy">
-        {intentCopy(draft.mode, reference, draft.references !== undefined)}
+        {reskin
+          ? "Makes a new clip. Both originals stay."
+          : intentCopy(draft.mode, reference, draft.references !== undefined)}
       </p>
       {draft.mode !== "motion" && (
         <ComposerReferencePicker
@@ -541,6 +561,8 @@ function ComposerPrompt({
   motion,
   preset,
   disabled,
+  reskin = false,
+  describe,
 }: {
   form: Form;
   changePrompt: boolean;
@@ -549,6 +571,9 @@ function ComposerPrompt({
   /** The motion card that filled the description. */
   preset?: string;
   disabled: boolean;
+  reskin?: boolean;
+  /** A character whose image stays behind, so words must give its look. */
+  describe?: string;
 }) {
   let name: "prompt" | "editPrompt" | "motionPrompt" | "walkPrompt" = edit
     ? "editPrompt"
@@ -560,7 +585,14 @@ function ComposerPrompt({
   if (motion) {
     name = "motionPrompt";
     label = preset === undefined ? "Describe the motion" : "Description";
+    if (reskin) {
+      label = "Describe it";
+    }
     placeholder = "Describe the pose changes through the loop…";
+    if (describe !== undefined) {
+      label = `Describe ${describe} and the motion`;
+      placeholder = `Describe how ${describe} looks and moves…`;
+    }
   }
   if (motion === "walk") {
     name = "walkPrompt";
@@ -598,7 +630,11 @@ function ComposerPrompt({
                 <span data-full={field.state.value.length >= promptLimit}>
                   {field.state.value.length >= promptLimit
                     ? `Limit reached · ${promptLimit} / ${promptLimit}`
-                    : promptNote(field.state.value, motion, preset)}
+                    : promptNote(
+                        field.state.value,
+                        reskin ? undefined : motion,
+                        preset
+                      )}
                 </span>
               </div>
               {invalid && (
@@ -1467,7 +1503,8 @@ function StillFields({
 function useReferenceSubmit(
   panel: RefObject<HTMLFormElement | null>,
   references: ReferenceComposer | undefined,
-  shown: boolean
+  shown: boolean,
+  reskinReady: boolean
 ) {
   useHotkey(
     referenceShortcuts.generate,
@@ -1476,7 +1513,8 @@ function useReferenceSubmit(
     },
     {
       enabled: () =>
-        references?.mode === "ready" && acceptsShortcuts(panel.current),
+        (references?.mode === "ready" || reskinReady) &&
+        acceptsShortcuts(panel.current),
       ignoreInputs: false,
     }
   );
@@ -1501,16 +1539,19 @@ function GenerateButton({
   pending,
   disabled,
   hintId,
+  reskinReady = false,
   children,
 }: {
   form: Form;
   references?: ReferenceComposer;
   pending: boolean;
   disabled: boolean;
-  hintId: string;
+  hintId?: string;
+  reskinReady?: boolean;
   children: ReactNode;
 }) {
-  const mode = pending ? undefined : references?.mode;
+  const enabledMode = reskinReady ? "ready" : references?.mode;
+  const mode = pending ? undefined : enabledMode;
   const display = useFormatForDisplay();
   return (
     <form.Subscribe selector={(state) => state.canSubmit}>
@@ -1539,6 +1580,274 @@ function GenerateButton({
         </Button>
       )}
     </form.Subscribe>
+  );
+}
+
+function ReskinSubmit({
+  props,
+  form,
+  draft,
+  source,
+  limit,
+  reference,
+  ready,
+  verifying,
+  start,
+  selection,
+}: {
+  props: ComposerProps;
+  form: Form;
+  draft: Draft;
+  source: ReskinSource;
+  limit: number;
+  reference?: ComposerReference;
+  ready: boolean;
+  verifying: boolean;
+  start: ReturnType<typeof useGenerationForm>["start"];
+  selection: ComposerSelection;
+}) {
+  const hintId = useId();
+  const name = draft.motionName ?? "clip";
+  const send = reskinSubmission(draft.reskin, limit);
+  let hint = source.problem;
+  if (!props.canGenerate || verifying) {
+    hint = submitHint(
+      props.availability,
+      props.usageError,
+      props.canGenerate,
+      verifying,
+      props.journalUnavailable,
+      null,
+      props.openConnection,
+      draft
+    );
+  } else if (hint === null && !trimUnicodeWhitespace(draft.motionPrompt)) {
+    hint = "Describe the motion to turn on Generate.";
+  }
+  return (
+    <div className="composer-submit">
+      <SubmitError error={start.error} />
+      <ChangedSince job={props.reuse?.job} selection={selection} />
+      <div className="composer-section-heading">
+        {hint !== null && <span id={hintId}>{hint}</span>}
+        {hint === null && send && (
+          <ReskinSent
+            reference={reference}
+            source={source}
+            send={send.send}
+            frame={send.frame.frame}
+            images={send.send === "both" ? 2 : 1}
+            profile={selection.profile}
+          />
+        )}
+      </div>
+      <GenerateButton
+        form={form}
+        pending={start.isPending}
+        disabled={!ready}
+        hintId={hint === null ? undefined : hintId}
+        reskinReady={ready}
+      >
+        {start.isPending ? "Starting generation…" : `Generate ${name}`}
+      </GenerateButton>
+    </div>
+  );
+}
+
+function selectReskinSource(
+  form: Form,
+  source: ReskinSource,
+  name: string,
+  assetId: string
+) {
+  const selected = source.options.find(({ clip }) => clip.assetId === assetId);
+  if (!selected) {
+    form.setFieldValue("reskin", {});
+    return;
+  }
+  const { clip, action } = selected;
+  form.setFieldValue("motionName", reskinClipName(name, action));
+  form.setFieldValue("motionFrames", reskinOutputFrames(clip.active.frames));
+  form.setFieldValue("reskin", {
+    frame: { assetId, revisionId: clip.active.revisionId, frame: 1 },
+  });
+}
+
+function ReskinComposer({
+  props,
+  generation,
+  reskin,
+}: {
+  props: ComposerProps;
+  generation: ReturnType<typeof useGenerationForm>;
+  reskin: ReskinDraft;
+}) {
+  const {
+    form,
+    draft,
+    referenceSets,
+    selection,
+    start,
+    savedProfile,
+    palettes,
+  } = generation;
+  const { listing, generationRecords, canGenerate, availability } = props;
+  const { reference, ready: referenceReady } = useComposerReference(
+    props,
+    draft,
+    selection,
+    savedProfile,
+    false
+  );
+  const source = useReskinSource({
+    draft: reskin,
+    clips: props.clips,
+    projectId: props.projectId,
+    records: generationRecords,
+    targetRevisionId: reference?.revisionId,
+  });
+  const { limit } = referenceSets;
+  const accepted = acceptedJob(
+    draft,
+    listing,
+    start.data,
+    start.variables?.requestId
+  );
+  const { verifying } = submissionStatus(
+    accepted,
+    draft,
+    canGenerate,
+    availability,
+    start.isPending
+  );
+  const ready = [
+    canGenerate,
+    !verifying,
+    !start.isPending,
+    referenceReady,
+    source.problem === null,
+    reskinSubmission(reskin, limit) !== undefined,
+  ].every(Boolean);
+  const panel = useRef<HTMLFormElement>(null);
+  useReferenceSubmit(panel, undefined, props.shown ?? true, ready);
+  return (
+    <div
+      className="generation-composer"
+      data-references="true"
+      data-reskin="true"
+    >
+      <form
+        ref={panel}
+        className="composer-panel"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ready) {
+            void form.handleSubmit();
+          }
+        }}
+      >
+        <div className="composer-scroll">
+          <ComposerIntent
+            form={form}
+            draft={draft}
+            listing={listing}
+            reference={reference}
+            selection={selection}
+            savedProfile={savedProfile}
+            records={generationRecords}
+            disabled={start.isPending}
+            reskin
+          >
+            {reference?.data === undefined && (
+              <ComposerReferencePicker
+                form={form}
+                draft={draft}
+                selection={selection}
+                savedProfile={savedProfile}
+                records={generationRecords}
+                reference={reference}
+                disabled={start.isPending}
+              />
+            )}
+          </ComposerIntent>
+          <ComposerPrompt
+            form={form}
+            edit={false}
+            changePrompt={false}
+            motion="custom"
+            reskin
+            describe={
+              reskinSubmission(reskin, limit)?.send === "motion"
+                ? reference?.name
+                : undefined
+            }
+            disabled={start.isPending}
+          />
+          <ReskinFacts
+            name={source.selected?.action}
+            frames={draft.motionFrames}
+            source={source.selected}
+            palette={selection.palette}
+            profile={
+              savedProfile?.artType === "pixelArt" ? savedProfile : undefined
+            }
+            profileId={draft.motionStyleProfileId}
+            disabled={start.isPending}
+            onProfile={(id) => {
+              form.setFieldValue("motionStyleProfileId", id);
+              form.setFieldValue("motionPaletteId", undefined);
+            }}
+            paletteControl={
+              draft.motionStyleProfileId === undefined &&
+              palettes.length > 0 && (
+                <MotionPalette
+                  form={form}
+                  palettes={palettes}
+                  disabled={start.isPending}
+                />
+              )
+            }
+          />
+        </div>
+        <ReskinSubmit
+          props={props}
+          form={form}
+          draft={draft}
+          source={source}
+          limit={limit}
+          reference={reference}
+          ready={ready}
+          verifying={verifying}
+          start={start}
+          selection={selection}
+        />
+      </form>
+      <ReskinStage
+        draft={reskin}
+        source={source}
+        target={reference}
+        limit={limit}
+        name={draft.motionName ?? "clip"}
+        frames={draft.motionFrames ?? 8}
+        disabled={start.isPending}
+        onSource={(assetId) => {
+          selectReskinSource(form, source, reference?.name ?? "New", assetId);
+        }}
+        onFrame={(frame) => {
+          if (reskin.frame && frame !== reskin.frame.frame) {
+            form.setFieldValue("reskin", { frame: { ...reskin.frame, frame } });
+          }
+        }}
+        onSend={(send) => {
+          form.setFieldValue("reskin", { ...reskin, send });
+        }}
+        onClearTarget={() => {
+          form.setFieldValue("referenceRevisionId", undefined);
+          form.setFieldValue("reskin", {});
+        }}
+      />
+    </div>
   );
 }
 
@@ -1687,7 +1996,13 @@ function ComposerSubmit({
   );
 }
 
-export function GenerateForm(props: ComposerProps) {
+function StandardComposer({
+  props,
+  generation,
+}: {
+  props: ComposerProps;
+  generation: ReturnType<typeof useGenerationForm>;
+}) {
   const {
     canGenerate,
     generationRecords,
@@ -1710,12 +2025,7 @@ export function GenerateForm(props: ComposerProps) {
     editSettingsPending,
     editSettingsError,
     retryEditSettings,
-  } = useGenerationForm({
-    ...props,
-    openMotionJob: (jobId) => {
-      openJob(jobId, "review");
-    },
-  });
+  } = generation;
   const references = useReferenceComposer({
     draft: draft.references,
     sets: referenceSets.query,
@@ -1753,7 +2063,7 @@ export function GenerateForm(props: ComposerProps) {
     start.isPending
   );
   const panel = useRef<HTMLFormElement>(null);
-  useReferenceSubmit(panel, references, props.shown ?? true);
+  useReferenceSubmit(panel, references, props.shown ?? true, false);
   const stage =
     references?.renderStage({
       count: count === 0 ? 1 : count,
@@ -1916,5 +2226,24 @@ export function GenerateForm(props: ComposerProps) {
       </form>
       {!isMotion && stage}
     </div>
+  );
+}
+
+export function GenerateForm(props: ComposerProps) {
+  const generation = useGenerationForm({
+    ...props,
+    openMotionJob: (jobId) => {
+      props.openJob(jobId, "review");
+    },
+  });
+  const { draft } = generation;
+  return draft.mode === "motion" && draft.reskin ? (
+    <ReskinComposer
+      props={props}
+      generation={generation}
+      reskin={draft.reskin}
+    />
+  ) : (
+    <StandardComposer props={props} generation={generation} />
   );
 }

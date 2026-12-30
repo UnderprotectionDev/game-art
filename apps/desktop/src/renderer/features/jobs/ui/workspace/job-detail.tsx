@@ -9,6 +9,7 @@ import {
   artTypeLabel,
   canApprove,
   latestAttempt,
+  referenceCapacityChanged,
   shortCandidateId,
   shortJobId,
   slotCandidate,
@@ -56,6 +57,14 @@ export function JobBanners({
   usage,
   waiting,
 }: Pick<DetailProps, "ctx" | "job" | "counts" | "usage" | "waiting">) {
+  if (referenceCapacityChanged(job)) {
+    return (
+      <p role="alert" className="jobs-alert">
+        Codex can take fewer images this time. No images were sent. Choose which
+        images to send in Generate.
+      </p>
+    );
+  }
   if (usage !== undefined && usage.state !== "available") {
     return <UsageBanner ctx={ctx} status={usage} waiting={waiting} />;
   }

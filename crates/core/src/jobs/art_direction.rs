@@ -33,6 +33,7 @@ struct Selection<'a> {
 impl<'a> Selection<'a> {
     fn from_request(input: &StartJob, profile: Option<&'a StyleProfile>) -> Option<Self> {
         let explicit_reference = input.edit_revision_id.or(input.reference_revision_id);
+        let reskin = input.is_reskin();
         if input.edit_revision_id.is_some()
             && (input.reference_revision_id.is_some()
                 || input.candidate_count != 1
@@ -46,7 +47,7 @@ impl<'a> Selection<'a> {
                     || input
                         .settings
                         .is_none_or(|settings| settings.art_type != profile.art_type)
-                    || (profile.reference.is_some() && explicit_reference.is_some())
+                    || (!reskin && profile.reference.is_some() && explicit_reference.is_some())
                     || (profile.palette_id.is_some()
                         && (input.palette_id.is_some() || input.palette_lock))
             })
@@ -56,7 +57,7 @@ impl<'a> Selection<'a> {
         }
         let profile_reference = profile
             .and_then(|profile| profile.reference.as_ref())
-            .filter(|_| !input.sends_guide() && input.references.is_none());
+            .filter(|_| !reskin && !input.sends_guide() && input.references.is_none());
         Some(Self {
             profile_reference,
             reference_id: profile_reference
@@ -65,9 +66,11 @@ impl<'a> Selection<'a> {
             palette_id: profile
                 .and_then(|profile| profile.palette_id)
                 .or(input.palette_id),
-            palette_lock: profile
-                .filter(|profile| profile.palette_id.is_some())
-                .map_or(input.palette_lock, |profile| profile.palette_lock),
+            // Motion applies the palette when it prepares individual poses.
+            palette_lock: !reskin
+                && profile
+                    .filter(|profile| profile.palette_id.is_some())
+                    .map_or(input.palette_lock, |profile| profile.palette_lock),
         })
     }
 

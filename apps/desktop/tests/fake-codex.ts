@@ -4,6 +4,7 @@
  * steers slot outcomes without touching product code. `images-<n>` is what it
  * reports about the images it was sent: `all`, `some` (only the first), `none`
  * (the default), `unknown` (one it was never sent) or `absent` (no report).
+ * `reference-limit` sets the image capacity for the next connection check.
  */
 export function fakeCodexProvider(home: string, png: string) {
   return `#!/usr/bin/env node
@@ -51,10 +52,12 @@ lines.on("line", line => {
     case "account/read":
       response(request.id, {requiresOpenaiAuth: true, account: {type: "chatgpt", email: read("account") ?? null, planType: "pro"}});
       break;
-    case "modelProvider/capabilities/read":
+    case "modelProvider/capabilities/read": {
+      const limit = read("reference-limit");
       notify("account/updated", {authMode: "chatgpt", planType: "pro", reason: "workspaceRoutingReady"});
-      response(request.id, {imageGeneration: true, webSearch: true});
+      response(request.id, {imageGeneration: true, webSearch: true, referenceLimit: limit === undefined ? undefined : Number(limit)});
       break;
+    }
     case "account/rateLimits/read":
       response(request.id, {rateLimits: {limitId: "codex", primary: quota()}});
       break;

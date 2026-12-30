@@ -268,7 +268,10 @@ export function JobQueue({
     renderKitComposer?: (gate: GenerationGate) => ReactNode;
     formatChoice?: ReactNode;
   }) {
-  const [reuse, setReuse] = useState<{ job: GenerationJob }>();
+  const [reuse, setReuse] = useState<{
+    job: GenerationJob;
+    reasons?: readonly string[];
+  }>();
   const launchId = useLaunchId({ viewLaunch, clipRequest });
   const gate = useGenerationGate({
     jobs,
@@ -372,6 +375,7 @@ export function JobQueue({
           referenceLaunch={referenceLaunch}
           catalog={catalog}
           reuse={reuse}
+          clips={clips}
           jobs={jobs}
           revisionRecord={catalog?.record}
           styles={styles}
@@ -441,8 +445,8 @@ export function JobQueue({
             reviewed,
             reuseRequest:
               openComposer &&
-              ((job) => {
-                setReuse({ job });
+              ((job, reasons) => {
+                setReuse({ job, reasons });
                 openComposer();
               }),
             renderCandidateTools,

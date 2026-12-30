@@ -144,6 +144,24 @@ impl Connection {
         }
     }
 
+    fn limit_references(&self, id: Uuid, limit: usize) {
+        if let Some(diagnosis) = self
+            .state
+            .lock()
+            .unwrap()
+            .diagnosis
+            .as_mut()
+            .filter(|diagnosis| diagnosis.diagnostic_id == id)
+        {
+            diagnosis.reference_limit = Some(
+                diagnosis
+                    .reference_limit
+                    .unwrap_or(REFERENCE_LIMIT)
+                    .min(limit),
+            );
+        }
+    }
+
     pub fn provider(&self) -> Result<Arc<dyn GenerationProvider>, JobError> {
         self.provider_with_timing(ProviderTiming::default())
     }
@@ -534,6 +552,14 @@ impl CodexProvider {
             self.connection.clear_if(self.diagnostic_id);
             return TerminalOutcome::Failed;
         }
+        let pictures = request.attached_pngs();
+        let sent_hashes = request.sent_hashes();
+        if let Some(limit) = server.reference_limit {
+            self.connection.limit_references(self.diagnostic_id, limit);
+            if sent_hashes.len() > limit {
+                return TerminalOutcome::ReferenceLimitExceeded;
+            }
+        }
         let Some(home) = server.codex_home.clone() else {
             return TerminalOutcome::Failed;
         };
@@ -546,7 +572,7 @@ impl CodexProvider {
         let mut input =
             vec![json!({"type":"text","text":request.provider_prompt(),"text_elements":[]})];
         let mut attached_paths = Vec::new();
-        for (index, png) in request.attached_pngs().into_iter().enumerate() {
+        for (index, png) in pictures.into_iter().enumerate() {
             let path = scratch.join(if index == 0 {
                 "reference.png".to_owned()
             } else {
@@ -566,7 +592,7 @@ impl CodexProvider {
         let sent_images: Vec<_> = attached_paths
             .iter()
             .map(PathBuf::as_path)
-            .zip(request.sent_hashes())
+            .zip(sent_hashes)
             .collect();
         let thread_id = tokio::select! {
             biased;

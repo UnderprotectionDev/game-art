@@ -245,6 +245,7 @@ impl Set {
             plays,
             view: Some(self.view(facing)),
             step: None,
+            reskin: None,
         }));
         input
     }
@@ -362,6 +363,7 @@ impl Set {
                 version: document.version,
                 approve_as,
                 operation_id: Uuid::new_v4(),
+                reskin_review: None,
             })
     }
 

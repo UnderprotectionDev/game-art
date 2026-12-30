@@ -21,6 +21,7 @@ mod motion_names;
 pub(crate) use motion_names::clip_display_name;
 
 const POSE_SIZE: u32 = 64;
+const MAX_FRAMES: usize = 128;
 pub(crate) const FOREGROUND_ALPHA: u8 = 128;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -57,6 +58,49 @@ pub struct StepFrame {
     pub frame: u8,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReskinSend {
+    Both,
+    Character,
+    Motion,
+}
+
+impl ReskinSend {
+    pub(crate) fn character(self) -> bool {
+        self != Self::Motion
+    }
+
+    pub(crate) fn motion(self) -> bool {
+        self != Self::Character
+    }
+
+    pub(crate) fn count(self) -> usize {
+        if self == Self::Both { 2 } else { 1 }
+    }
+
+    pub(crate) fn direction(self) -> &'static str {
+        match self {
+            Self::Both => {
+                "Image 1 gives the target character's identity, proportions, colors and style. Image 2 gives only a representative pose of the source motion. Do not copy the second character or the first character's pose."
+            }
+            Self::Character => {
+                "Image 1 gives the target character's identity, proportions, colors and style. Follow the written motion description instead of copying its pose."
+            }
+            Self::Motion => {
+                "Image 1 gives only a representative pose of the source motion. Do not copy its character, clothes, accessories, colors or style. Use the written description of the target character and motion."
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReskinSelection {
+    pub frame: StepFrame,
+    pub send: ReskinSend,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClipOptions {
@@ -70,6 +114,8 @@ pub struct ClipOptions {
     /// A frame of the same action in another direction. It gives the step only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<StepFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reskin: Option<ReskinSelection>,
 }
 
 impl ClipOptions {
@@ -85,6 +131,12 @@ impl ClipOptions {
                 .step
                 .as_ref()
                 .is_none_or(|step| step.frame > 0 && self.view.is_some())
+            && self.reskin.as_ref().is_none_or(|reskin| {
+                self.preset == ClipPreset::Custom
+                    && self.view.is_none()
+                    && self.step.is_none()
+                    && (1..=MAX_FRAMES).contains(&usize::from(reskin.frame.frame))
+            })
     }
 }
 
@@ -129,6 +181,15 @@ impl Motion {
         self.clip_options()?.step.as_ref()
     }
 
+    pub(crate) fn reskin(&self) -> Option<&ReskinSelection> {
+        self.clip_options()?.reskin.as_ref()
+    }
+
+    pub(crate) fn reference_frame(&self) -> Option<&StepFrame> {
+        self.step()
+            .or_else(|| self.reskin().map(|reskin| &reskin.frame))
+    }
+
     pub(crate) fn clip_direction(&self) -> Option<ClipDirection> {
         let options = self.clip_options()?;
         Some(ClipDirection {
@@ -138,7 +199,8 @@ impl Motion {
     }
 }
 
-pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap. Keep the attached character's identity, facing direction, palette, proportions and scale. Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell.";
+pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap.";
+pub(crate) const SHEET_PLACEMENT: &str = " Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell.";
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -22,6 +22,10 @@ const stepFrame = z.strictObject({
   /** Its place among the frames that play, from 1. */
   frame: z.number().int().min(1).max(255),
 });
+const reskinSelection = z.strictObject({
+  frame: stepFrame.extend({ frame: stepFrame.shape.frame.max(128) }),
+  send: z.enum(["both", "character", "motion"]),
+});
 export const clipOptions = z.strictObject({
   preset: clipPreset,
   name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
@@ -32,11 +36,19 @@ export const clipOptions = z.strictObject({
   /** A frame of the same action in another direction. It is sent as a second
    * picture and gives the step only. */
   step: stepFrame.optional(),
+  reskin: reskinSelection.optional(),
 });
 export type ClipOptions = z.infer<typeof clipOptions>;
 export const motionSchema = z.union([
   clipPreset,
-  z.strictObject({ clip: clipOptions }),
+  z.strictObject({
+    clip: clipOptions.refine(
+      ({ reskin, preset, view, step }) =>
+        reskin === undefined ||
+        (preset === "custom" && view === undefined && step === undefined),
+      "A reskin uses a description and its own approved motion frame."
+    ),
+  }),
   z.strictObject({ replacement: replacementTarget }),
 ]);
 export function motionClipOptions(

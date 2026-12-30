@@ -575,3 +575,35 @@ async fn diagnostic_log_contains_only_operational_metadata() {
     assert!(!log.contains("fixture@example.invalid"));
     assert!(!log.contains("synthetic stderr credential"));
 }
+
+#[tokio::test]
+async fn the_optional_reference_limit_can_only_lower_the_verified_capacity() {
+    for (advertised, expected) in [
+        ("1", Some(1)),
+        ("2", None),
+        ("3", None),
+        ("0", None),
+        ("-1", None),
+        ("1.5", None),
+        ("\"1\"", None),
+        ("null", None),
+    ] {
+        let folder = tempdir().unwrap();
+        let capabilities = format!(
+            r#"{{"id":3,"result":{{"imageGeneration":true,"webSearch":true,"referenceLimit":{advertised}}}}}"#
+        );
+        let binary = fake_server(
+            folder.path(),
+            r#"{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"gameartcraft/0.174.0"}}"#,
+            r#"{"id":2,"result":{"account":{"type":"chatgpt","email":null,"planType":"pro"},"requiresOpenaiAuth":true}}"#,
+            &capabilities,
+        );
+        let diagnosis = diagnose(Some(&binary)).await;
+        assert_eq!(
+            diagnosis.status,
+            DiagnosisStatus::ChatgptSession,
+            "{advertised}"
+        );
+        assert_eq!(diagnosis.reference_limit, expected, "{advertised}");
+    }
+}

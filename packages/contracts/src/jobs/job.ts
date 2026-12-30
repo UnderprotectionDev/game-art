@@ -5,6 +5,7 @@ import {
   clipPreviewInputSchema,
   clipPreviewSchema,
   clipReviewEditInputSchema,
+  motionClipOptions,
   motionSchema,
   motionSettings,
 } from "../animations/clip";
@@ -146,7 +147,8 @@ function validMotionIntent({
     (candidateCount === 1 &&
       referenceRevisionId !== undefined &&
       editRevisionId === undefined &&
-      styleProfileId === undefined &&
+      (styleProfileId === undefined ||
+        motionClipOptions(motion)?.reskin !== undefined) &&
       paletteLock !== true &&
       settings?.artType === motionSettings.artType &&
       settings.targetSize?.width === motionSettings.targetSize.width &&
@@ -284,6 +286,7 @@ export type RetrySlot = z.infer<typeof retrySlotInputSchema>;
 const terminalOutcomeSchema = z.enum([
   "completed",
   "failed",
+  "referenceLimitExceeded",
   "toolUnavailable",
   "unknown",
   "interrupted",

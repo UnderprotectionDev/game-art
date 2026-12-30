@@ -478,6 +478,41 @@ fn a_report_confirms_only_the_images_it_names() {
     }
 }
 
+#[test]
+fn a_lower_limit_on_a_fresh_provider_process_fails_the_job_without_submission() {
+    let mut studio = Studio::new();
+    fs::write(studio.home("reference-limit"), "1").unwrap();
+    let picks = studio.both();
+    let job = studio.start(studio.request(&picks, &[])).unwrap();
+    studio.drain();
+    assert_eq!(studio.submissions(), 0);
+    let failed = studio.job(job.id);
+    let view = failed.view();
+    assert_eq!(view.slots[0].status, SlotStatus::Failed);
+    assert!(!view.can_cancel);
+    assert!(!view.slots[0].retry_eligible);
+    assert_eq!(failed.request, job.request);
+    assert_eq!(
+        serde_json::to_value(&view.slots[0].attempts[0]).unwrap()["terminal"],
+        "referenceLimitExceeded"
+    );
+    assert_eq!(view.slots[0].attempts[0].turn_id, None);
+    assert_eq!(studio.try_retry(&failed), Err(JobError::RetryNotEligible));
+    studio.reopen_with(&failed, |_| {});
+    assert_eq!(studio.job(job.id), failed);
+    assert_eq!(
+        studio.connection.current().unwrap().reference_limit,
+        Some(1)
+    );
+    assert_eq!(
+        studio.start(studio.request(&picks, &[])),
+        Err(JobError::ReferenceLimitExceeded)
+    );
+    studio.run(studio.request(&picks[..1], &picks[1..]));
+    assert_eq!(studio.submissions(), 1);
+    assert_eq!(studio.received(1), [KNIGHT]);
+}
+
 struct ProviderWithCapacity {
     server: Arc<dyn GenerationProvider>,
     limit: AtomicUsize,

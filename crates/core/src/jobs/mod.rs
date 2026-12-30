@@ -77,6 +77,10 @@ pub struct StartJob {
 }
 
 impl StartJob {
+    fn is_reskin(&self) -> bool {
+        self.motion.as_ref().and_then(Motion::reskin).is_some()
+    }
+
     fn valid_motion_intent(&self) -> bool {
         if let Some(Motion::Replacement(target)) = self.motion
             && (target.pose >= 4 || target.clip_job_id.is_nil() || target.clip_result_id.is_nil())
@@ -94,7 +98,7 @@ impl StartJob {
         self.motion.is_none()
             || (self.reference_revision_id.is_some()
                 && self.edit_revision_id.is_none()
-                && self.style_profile_id.is_none()
+                && (self.style_profile_id.is_none() || self.is_reskin())
                 && !self.palette_lock
                 && self.candidate_count == 1
                 && self.settings == Some(Motion::SETTINGS))
@@ -131,6 +135,9 @@ impl StartJob {
     }
 
     fn sent_pictures(&self) -> usize {
+        if let Some(reskin) = self.motion.as_ref().and_then(Motion::reskin) {
+            return reskin.send.count();
+        }
         if self.motion.as_ref().and_then(Motion::step).is_some() {
             return 2;
         }
@@ -249,6 +256,7 @@ pub enum SlotStatus {
 pub enum TerminalOutcome {
     Completed,
     Failed,
+    ReferenceLimitExceeded,
     ToolUnavailable,
     Unknown,
     Interrupted,
@@ -463,7 +471,7 @@ impl GenerationJob {
                     .request
                     .motion
                     .as_ref()
-                    .and_then(Motion::step)
+                    .and_then(Motion::reference_frame)
                     .map(|step| (step.asset_id, step.revision_id))
             && self.request.valid_view_intent()
             && ArtDirection::matches_request(
@@ -528,8 +536,12 @@ impl GenerationJob {
                 })
             })
             .transpose()?;
-        let step = characters::resolve_step(&project.folder, self.request.motion.as_ref())
-            .map_err(|_| ProjectError::RecordInvalid)?;
+        let step = characters::resolve_clip_reference(
+            project,
+            self.request.motion.as_ref(),
+            self.reference.as_ref(),
+        )
+        .map_err(|_| ProjectError::RecordInvalid)?;
         if step.as_ref().map(|step| &step.identity) != self.step.as_ref() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -664,6 +676,19 @@ pub struct AttemptRequest {
 }
 
 impl AttemptRequest {
+    fn attached_revisions(&self) -> impl Iterator<Item = &ResolvedReference> {
+        let reskin = self.motion.as_ref().and_then(Motion::reskin);
+        let character = self
+            .reference
+            .as_ref()
+            .filter(|_| reskin.is_none_or(|pick| pick.send.character()));
+        let step = self
+            .step
+            .as_ref()
+            .filter(|_| reskin.is_none_or(|pick| pick.send.motion()));
+        character.into_iter().chain(step)
+    }
+
     fn publish_candidate(
         &self,
         folder: &Path,
@@ -723,8 +748,7 @@ impl AttemptRequest {
         if let Some(guide) = guide {
             return vec![guide];
         }
-        let reference = self.reference.iter().chain(&self.step);
-        let reference = reference.map(|reference| &reference.bytes);
+        let reference = self.attached_revisions().map(|reference| &reference.bytes);
         let pictures = self
             .references
             .iter()
@@ -737,9 +761,7 @@ impl AttemptRequest {
     /// layout guide is not a Reference.
     pub(crate) fn sent_hashes(&self) -> Vec<&str> {
         let reference = self
-            .reference
-            .iter()
-            .chain(&self.step)
+            .attached_revisions()
             .map(|reference| &reference.identity.sha256);
         let pictures = self
             .references
@@ -759,6 +781,8 @@ impl AttemptRequest {
             format!(
                 "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
             )
+        } else if let Some(reskin) = self.motion.as_ref().and_then(Motion::reskin) {
+            format!("{prefix} {}", reskin.send.direction())
         } else if let Some(references) = &self.references {
             format!("{prefix} {}", references.request.prompt_direction())
         } else if self.reference.is_some()
@@ -786,6 +810,10 @@ impl AttemptRequest {
                 prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
             } else {
                 prompt.push_str(animations::SHEET_DIRECTION);
+                if motion.reskin().is_none() {
+                    prompt.push_str(" Keep the attached character's identity, facing direction, palette, proportions and scale.");
+                }
+                prompt.push_str(animations::SHEET_PLACEMENT);
                 if motion
                     .clip_options()
                     .is_some_and(|options| options.plays == animations::ClipPlays::Once)
@@ -1154,14 +1182,19 @@ impl ProjectJobs<'_> {
             _ => ArtDirection::resolve(&project.project, &input)?,
         };
         let pictures = self.admit_pictures(&input)?;
-        let step = characters::resolve_step(&project.project.folder, input.motion.as_ref())
-            .map_err(|error| match error {
-                characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
-                _ => JobError::InvalidRequest,
-            })?
-            .map(|step| step.identity);
+        let step = characters::resolve_clip_reference(
+            &project.project,
+            input.motion.as_ref(),
+            reference.as_ref(),
+        )
+        .map_err(|error| match error {
+            characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
+            _ => JobError::InvalidRequest,
+        })?
+        .map(|step| step.identity);
         // Codex's report could not tell two copies of one picture apart.
-        if step.is_some()
+        if sent_pictures == 2
+            && step.is_some()
             && step.as_ref().map(|step| &step.sha256)
                 == reference.as_ref().map(|reference| &reference.sha256)
         {
@@ -2076,8 +2109,8 @@ impl Jobs {
             if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
                 break;
             }
-            // An earlier turn used fewer pictures than this request sends.
-            if job.request.sent_pictures() > provider.reference_limit() {
+            if !job.request.is_reskin() && job.request.sent_pictures() > provider.reference_limit()
+            {
                 break;
             }
             if !provider.accepts_submissions() {
@@ -2141,13 +2174,16 @@ impl Jobs {
         let attempt_id = Uuid::new_v4();
         let slot_id = job.slots[index].id;
         let result = (|| -> Result<(), JobError> {
+            let reference_limit_exceeded =
+                job.request.is_reskin() && job.request.sent_pictures() > provider.reference_limit();
             job.slots[index].attempts.push(GenerationAttempt {
                 id: attempt_id,
                 thread_id: None,
                 turn_id: None,
                 tool_id: None,
                 candidate: None,
-                terminal: None,
+                terminal: reference_limit_exceeded
+                    .then_some(TerminalOutcome::ReferenceLimitExceeded),
                 artifact_invalid: false,
                 preparation: None,
                 cleanup_reason: None,
@@ -2155,6 +2191,9 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
+            if reference_limit_exceeded {
+                return Ok(());
+            }
             let source_is_usable = match job.check_edit_source(owned) {
                 Ok(()) => true,
                 Err(JobError::InvalidRequest | JobError::TilesetEditUnavailable) => false,
@@ -2307,10 +2346,10 @@ impl Jobs {
                 }
                 verified
             });
-            if !submitted {
-                if let Some(error) = persistence_failed {
-                    return Err(error);
-                }
+            if !submitted && let Some(error) = persistence_failed {
+                return Err(error);
+            }
+            if !submitted && terminal != TerminalOutcome::ReferenceLimitExceeded {
                 job.slots[index].attempts.pop();
                 if cancellation.is_cancelled() || !provider.accepts_submissions() {
                     recovery::cancel_waiting(job);

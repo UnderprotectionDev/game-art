@@ -19,6 +19,8 @@ Bu özellik MVP 2’nin 3. teslim dilimindedir.
 
 Yeni klip hareket tarifi ve görsel karelerle üretilir. İki ayrı karakter/poz görseli doğrulanmış örnektir; üçüncü ve sonraki referanslar yalnız 30.02’nin doğrulanmış kapasite ve kayıt sözleşmesine göre etkinleşebilir. Hedef karakter ve seçilen hareket referansı ayrı rol ve kaynak sürümüyle iletilir; kapasite yetersizse kullanıcı gönderilecek görselleri seçer, sessiz kırpma yoktur. Kimlik ve hareket ayrı onaylanır.
 
+Seçilen Style Profile’ın kuralları ve paleti üretim metnine eklenir. Görseller yalnız hedef karakter ve seçilen hareket karesinden gelir. Palet, klip pozları hazırlanırken uygulanır.
+
 ## Testing Decisions
 
 Şövalye yürüyüşünden üretilen goblin klibini oynat ve tek görsellik yolda gönderilen referansı doğrula.

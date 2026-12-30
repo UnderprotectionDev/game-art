@@ -15,6 +15,7 @@ import {
   latestAttempt,
   paletteLockFact,
   pngFact,
+  referenceCapacityChanged,
   shortCandidateId,
   shortJobId,
   slotCandidate,
@@ -308,7 +309,9 @@ export function ReuseRequest({
         reuseRequest(job);
       }}
     >
-      Reuse request
+      {referenceCapacityChanged(job)
+        ? "Choose references in Generate"
+        : "Reuse request"}
     </Button>
   );
 }

@@ -276,7 +276,9 @@ export function jobCounts(
     approved: kept,
     setAside: aside,
     unapproved:
-      job.request.motion === undefined || jobDirection(job) !== undefined
+      job.request.motion === undefined ||
+      jobDirection(job) !== undefined ||
+      motionClipOptions(job.request.motion)?.reskin !== undefined
         ? open
         : [],
   };
@@ -289,7 +291,8 @@ export function viewDecision(
   counts: JobCounts
 ): { label: string; tone: Tone } | undefined {
   const oneDirection = job.request.view ?? jobDirection(job);
-  if (oneDirection === undefined || job.canCancel) {
+  const reskin = motionClipOptions(job.request.motion)?.reskin;
+  if ((oneDirection === undefined && reskin === undefined) || job.canCancel) {
     return undefined;
   }
   if (counts.approved.length > 0) {
@@ -377,6 +380,14 @@ export function jobSettled(job: GenerationJob, counts: JobCounts) {
     !job.canCancel &&
     counts.unapproved.length === 0 &&
     !job.slots.some((slot) => slot.retryEligible)
+  );
+}
+
+export function referenceCapacityChanged(job: GenerationJob) {
+  return job.slots.some(
+    (slot) =>
+      slot.status === "failed" &&
+      latestAttempt(slot)?.terminal === "referenceLimitExceeded"
   );
 }
 
@@ -485,6 +496,14 @@ export function turnFact(slot: Slot): Fact {
       return {
         label: "Generation",
         value: "Stopped at usage limit",
+        tone: "warning",
+        mark: "!",
+      };
+    }
+    case "referenceLimitExceeded": {
+      return {
+        label: "Generation",
+        value: "References not sent",
         tone: "warning",
         mark: "!",
       };
@@ -660,6 +679,9 @@ export function slotErrorLabel(slot: Slot) {
   if (attempt?.terminal === "usageLimit") {
     return "usage limit";
   }
+  if (attempt?.terminal === "referenceLimitExceeded") {
+    return "reference limit changed";
+  }
   if (attempt?.terminal === "interrupted") {
     return "cut off";
   }
@@ -726,6 +748,14 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
     }
     case "usageLimit": {
       return { key, label: "Usage limit reached", tone: "warning", mark: "!" };
+    }
+    case "referenceLimitExceeded": {
+      return {
+        key,
+        label: "Reference limit changed · not sent",
+        tone: "warning",
+        mark: "!",
+      };
     }
     case "cancelled": {
       return { key, label: "Cancelled", tone: "muted", mark: "–" };

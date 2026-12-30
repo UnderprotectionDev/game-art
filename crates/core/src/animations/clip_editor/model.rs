@@ -268,6 +268,8 @@ pub enum ClipAction {
 pub struct OpenClipInput {
     pub project_id: Uuid,
     pub target: ClipTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision_id: Option<Uuid>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -296,6 +298,15 @@ pub struct ApproveClipInput {
     #[serde(rename = "as")]
     pub approve_as: ApproveAs,
     pub operation_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reskin_review: Option<ReskinReview>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReskinReview {
+    pub identity_approved: bool,
+    pub motion_approved: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -395,6 +406,8 @@ pub enum ClipError {
     /// own questions.
     #[error("Check the direction of this clip first")]
     DirectionReviewRequired,
+    #[error("Approve both the character identity and the motion first")]
+    ReskinReviewRequired,
     #[error("The disk is full")]
     DiskFull,
     #[error("The project folder can't be written")]

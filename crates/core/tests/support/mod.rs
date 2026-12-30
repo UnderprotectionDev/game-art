@@ -90,7 +90,7 @@ pub fn sheet(poses: &[Option<Body>; 4]) -> Vec<u8> {
     png(&image)
 }
 
-struct Provider(PathBuf);
+pub struct Provider(pub PathBuf);
 
 impl GenerationProvider for Provider {
     fn generate(
@@ -297,6 +297,7 @@ impl Studio {
             plays: ClipPlays::Loop,
             view: None,
             step: None,
+            reskin: None,
         };
         candidate(self.generate(Motion::Clip(options), &sheet(&poses.map(Some))))
     }
@@ -339,6 +340,7 @@ impl Studio {
                 version: document.version,
                 approve_as,
                 operation_id,
+                reskin_review: None,
             })
     }
 

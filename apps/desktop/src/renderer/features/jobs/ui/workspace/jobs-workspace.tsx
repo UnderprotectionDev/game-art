@@ -1,4 +1,8 @@
-import { motionReplacement, targetSizeSchema } from "@gameartcraft/contracts";
+import {
+  motionClipOptions,
+  motionReplacement,
+  targetSizeSchema,
+} from "@gameartcraft/contracts";
 import type {
   Candidate,
   GenerationJob,
@@ -15,6 +19,7 @@ import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
 import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
+import { ReskinReview } from "../../../animations/ui/reskin-review/reskin-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
 import { jobDirection } from "../../../characters/ui/clips/clip-direction";
@@ -303,6 +308,33 @@ function isOpenRedraw(job: GenerationJob | undefined, slot?: Slot) {
   return current !== undefined && slotCandidate(current) === undefined;
 }
 
+function jobReskin(job: GenerationJob | undefined) {
+  return motionClipOptions(job?.request.motion)?.reskin;
+}
+
+function showsReskin(
+  entry: RailEntry | undefined,
+  mode: WorkspaceState["mode"]
+) {
+  return mode === "review" && jobReskin(entry?.job) !== undefined;
+}
+
+function jobRailMode(
+  ctx: JobsContext,
+  job: GenerationJob | undefined,
+  slotId: string | null
+) {
+  const slot =
+    job?.slots.find(({ id }) => id === slotId) ?? (job && defaultSlot(job));
+  const reskin = jobReskin(job) !== undefined;
+  return isDrawingClip(job) ||
+    isOpenRedraw(job) ||
+    directionClip(ctx, job) !== undefined ||
+    (reskin && slot !== undefined && slotCandidate(slot) !== undefined)
+    ? "review"
+    : "detail";
+}
+
 function animationReviewRevision(
   ctx: JobsContext,
   state: WorkspaceState,
@@ -359,9 +391,24 @@ function CandidateReviewSurface({
   const candidate = slotCandidate(slot);
   const { motion } = job.request;
   const target = motionReplacement(motion);
+  const reskin = jobReskin(job);
   const resultId =
     target?.clipResultId ?? chosenResultId ?? candidate?.resultId;
   if (motion !== undefined && resultId !== undefined) {
+    if (reskin !== undefined) {
+      return (
+        <ReskinReview
+          key={resultId}
+          ctx={ctx}
+          job={job}
+          slot={slot}
+          resultId={resultId}
+          reskin={reskin}
+          back={back}
+          notices={<PersistenceAlert job={job} />}
+        />
+      );
+    }
     const clipJob = target
       ? listing.find(({ id }) => id === target.clipJobId)
       : job;
@@ -622,6 +669,7 @@ function JobWorkArea({
   openMotionComposer,
   openReference,
   hidden,
+  reskin,
 }: {
   children: ReactNode;
   rail: ReactNode;
@@ -635,14 +683,16 @@ function JobWorkArea({
   openMotionComposer?: (id: string) => void;
   openReference?: (id: string) => void;
   hidden?: boolean;
+  reskin?: boolean;
 }) {
   return (
     <div
       className="jobs-workspace"
       data-layout={revisionId === undefined ? "detail" : "animation"}
+      data-reskin={reskin}
       hidden={hidden}
     >
-      {revisionId === undefined ? (
+      {revisionId === undefined || reskin === true ? (
         rail
       ) : (
         <ReviewAnimationRail
@@ -915,10 +965,7 @@ export function JobsWorkspace({
       attemptId: undefined,
       resultId: undefined,
       slotId,
-      mode:
-        isDrawingClip(job) || isOpenRedraw(job) || directionClip(ctx, job)
-          ? "review"
-          : "detail",
+      mode: jobRailMode(ctx, job, slotId),
       page: 0,
       editor: undefined,
     }));
@@ -972,6 +1019,7 @@ export function JobsWorkspace({
       entries={entries}
       selectedJobId={state.jobId}
       filter={state.filter}
+      reskin={showsReskin(entry, state.mode)}
       onFilter={(filter) => {
         store.setState((current) => ({ ...current, filter }));
       }}
@@ -1160,6 +1208,7 @@ export function JobsWorkspace({
       ctx={ctx}
       listing={listing}
       revisionId={clipRevision}
+      reskin={jobReskin(job) !== undefined}
       selectedJobId={clipJobId(job)}
       openJob={openClipJob}
       openSaved={openSaved}

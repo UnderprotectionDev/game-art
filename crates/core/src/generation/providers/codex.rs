@@ -3,7 +3,7 @@ mod generation;
 pub use generation::Connection;
 mod rate_limits;
 mod timing;
-use crate::jobs::AccountScope;
+use crate::{jobs::AccountScope, references::REFERENCE_LIMIT};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -73,8 +73,7 @@ pub struct Diagnosis {
     pub usage: Option<rate_limits::UsageWindows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_tool_observed_at: Option<u64>,
-    /// Set once a finished turn showed that Codex used fewer Reference images
-    /// than one request sent. A new diagnosis starts without it.
+    /// A lower session limit from an optional adapter extension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_limit: Option<usize>,
     #[serde(skip)]
@@ -282,6 +281,7 @@ struct AppServer {
     quota_account: Option<AccountScope>,
     account_plan: Option<String>,
     account_email: Option<String>,
+    reference_limit: Option<usize>,
     stderr: JoinHandle<(u64, bool)>,
 }
 
@@ -335,6 +335,7 @@ impl AppServer {
             quota_account: None,
             account_plan: None,
             account_email: None,
+            reference_limit: None,
             stderr,
         })
     }
@@ -601,6 +602,11 @@ impl AppServer {
                 if !capabilities["webSearch"].is_boolean() {
                     return Err(DiagnosisStatus::IncompatibleProtocol);
                 }
+                self.reference_limit = capabilities
+                    .get("referenceLimit")
+                    .and_then(Value::as_u64)
+                    .filter(|limit| (1..REFERENCE_LIMIT as u64).contains(limit))
+                    .map(|limit| limit as usize);
                 Some(image_generation)
             }
             Err(error) => match failure_status(error, DiagnosisStatus::AccountCheckFailed) {
@@ -704,6 +710,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                                 result.account_identity = server.account_identity;
                                 result.quota_account = server.quota_account.clone();
                                 result.image_generation_capability = image_generation;
+                                result.reference_limit = server.reference_limit;
                                 result.capability_check_failed = image_generation.is_none();
                                 if image_generation == Some(false) {
                                     result.image_tool_status = ImageToolStatus::Unavailable;
@@ -757,6 +764,7 @@ pub async fn diagnose(selected: Option<&Path>) -> Diagnosis {
                                     result.account_identity = None;
                                     result.quota_account = None;
                                     result.image_generation_capability = None;
+                                    result.reference_limit = None;
                                     result.image_tool_status = ImageToolStatus::Unknown;
                                     status = DiagnosisStatus::AccountCheckFailed;
                                 }

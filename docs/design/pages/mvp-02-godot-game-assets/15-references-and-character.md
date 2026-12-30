@@ -76,9 +76,10 @@ Approved, In review, Rejected ve Missing. Onaylı diğer yönler korunur. Paper�
 
 **Artboard’lar**
 
-- [ ] `15.4 · Generate · Goblin and Knight walk frame references · 1440`
-- [ ] `15.4 · Generate · Select one supported reference · 1440`
-- [ ] `15.4 · Review · Goblin identity and motion playback · 1440`
+- [x] `15.4 · Generate · Goblin and Knight walk frame references · 1440`
+- [x] `15.4 · Generate · Select one supported reference · 1440`
+- [x] `15.4 · Review · Goblin identity and motion playback · 1440`
+- [x] `15.4 · Review · Motion mismatch and redo · 1440`
 
 ### İçerik ve eylemler
 
@@ -86,7 +87,7 @@ Composer’da hedef Goblin ve onaylı Knight yürüyüşünün seçili kaynak ka
 
 ### Durumlar
 
-İki girdi gönderilebilir, bir kare/karakter referansı açıkça seçilmiş veya sonuç onay bekliyor. Diğer referanslar ancak kabul edilmiş kapasiteye göre eklenebilir.
+İki girdi gönderilebilir. Tek görsellik oturumda onaylı karakter seçili gelir ve kullanıcı seçimi hareket karesine çevirebilir. Yalnız kare gönderilirken açıklama alanı karakterin görünümünü de ister. İncelemede kimlik ile hareket ayrı değerlendirilir. Hareket reddedildiğinde seçilen gerekçeler Generate taslağına taşınır. Paper'da seçimden sonraki tek görsel durumu, etkin Overlay, iki onayın tamamlandığı ekran, geri dönülen Generate taslağı ve dar pencere için ayrı 15.4 çizimi yoktur.
 
 **İlgili ticket’lar** [34.01](../../../specs/mvp-02-godot-game-assets/34-animation-reskin/tickets/01-animation-reskinning.md) · [34.02](../../../specs/mvp-02-godot-game-assets/34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
 

@@ -152,6 +152,10 @@ _Avoid_: Facing, Direction
 Bir hareketi veya UI animasyonunu temsil eden sıralı kareler ve oynatma süreleri bütünü.
 _Avoid_: Sprite Sheet, Video
 
+**Reskin** (Yeniden giydirme):
+Onaylı bir Animation Clip'in hareketiyle başka bir karakter için yeni klip üretme; kaynak klip değişmez.
+_Avoid_: Retargeting, Motion Transfer
+
 **Frame** (Kare):
 Bir animasyon klibindeki tek görsel durum; klipte kendine ait sıra ve süreye sahiptir.
 

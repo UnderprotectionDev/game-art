@@ -360,6 +360,21 @@ function sameSize(
 }
 
 /** The action of a character that is delivered to Godot in one file. */
+interface EditLaunch {
+  revisionId: string;
+  mode?: "reference" | "motion";
+}
+/** The one form Generate shows: its own with an image, or a request for views
+ * or for clips by direction. */
+type GenerateLaunch =
+  | { form: "edit"; with: EditLaunch }
+  | { form: "views"; with: ViewLaunch }
+  | { form: "clips"; with: ClipLaunch };
+const launches = (launch: GenerateLaunch | undefined) => ({
+  editLaunch: launch?.form === "edit" ? launch.with : undefined,
+  viewLaunch: launch?.form === "views" ? launch.with : undefined,
+  clipLaunch: launch?.form === "clips" ? launch.with : undefined,
+});
 type GodotSetPage = ViewsPage & { action: string };
 
 function godotSetPlace(
@@ -470,10 +485,6 @@ function OpenWorkspace({
   const [referenceLaunch, setReferenceLaunch] = useState<{
     referenceSetId: string;
   }>();
-  const [editLaunch, setEditLaunch] = useState<{
-    revisionId: string;
-    mode?: "reference" | "motion";
-  }>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
     browseVersion: number;
@@ -482,9 +493,8 @@ function OpenWorkspace({
   const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
   const [godotSet, setGodotSet] = useState<GodotSetPage>();
-  // Generate shows one form: for views, for clips by direction, or its own.
-  const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
-  const [clipLaunch, setClipLaunch] = useState<ClipLaunch>();
+  const [launch, setLaunch] = useState<GenerateLaunch>();
+  const { editLaunch, viewLaunch, clipLaunch } = launches(launch);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -603,21 +613,16 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
-  /** Opens the ordinary form with an image; a direction request closes. */
-  const launchEdit = (launch: NonNullable<typeof editLaunch>) => {
-    setEditLaunch(launch);
-    setViewLaunch(undefined);
-    setClipLaunch(undefined);
+  const launchEdit = (edit: EditLaunch) => {
+    setLaunch({ form: "edit", with: edit });
     onNavigate("generate");
   };
-  const makeViews = (launch: ViewLaunch) => {
-    setViewLaunch(launch);
-    setClipLaunch(undefined);
+  const makeViews = (views: ViewLaunch) => {
+    setLaunch({ form: "views", with: views });
     onNavigate("generate");
   };
-  const makeClips = (launch: ClipLaunch) => {
-    setClipLaunch(launch);
-    setViewLaunch(undefined);
+  const makeClips = (clips: ClipLaunch) => {
+    setLaunch({ form: "clips", with: clips });
     onNavigate("generate");
   };
   const openViews = (assetId: string) => {
@@ -1226,14 +1231,14 @@ function OpenWorkspace({
           characters={orpc.characters}
           viewLaunch={viewLaunch}
           closeViewLaunch={() => {
-            setViewLaunch(undefined);
+            setLaunch(undefined);
           }}
           clipRequest={
             clipLaunch && {
               launch: clipLaunch,
               core: orpc,
               close: () => {
-                setClipLaunch(undefined);
+                setLaunch(undefined);
               },
               openAnimations: () => {
                 openAnimations(clipLaunch.characterAssetId);

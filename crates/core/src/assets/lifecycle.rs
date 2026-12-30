@@ -27,9 +27,21 @@ pub(crate) fn mark_active_revisions(
         .filter_map(|entry| entry.correction_parent.as_ref())
         .map(|parent| parent.revision_id)
         .collect();
+    // Kit membership belongs to the Asset established at first approval.
+    let kit_origins: HashMap<_, _> = entries
+        .iter()
+        .filter(|entry| entry.correction_parent.is_none())
+        .filter_map(|entry| {
+            Some((
+                entry.approved_revision.as_ref()?.asset_id,
+                entry.ui_kit.clone()?,
+            ))
+        })
+        .collect();
     for entry in entries {
         if let Some(revision) = &entry.approved_revision {
             entry.active_revision = Some(!superseded.contains(&revision.revision_id));
+            entry.ui_kit = kit_origins.get(&revision.asset_id).cloned();
         }
     }
     Ok(())

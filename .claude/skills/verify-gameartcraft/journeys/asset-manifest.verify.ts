@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -247,28 +248,80 @@ async function recordOpened(s: Session) {
       .filter((line) => line !== "");
 }
 
-const engineSchema = z.record(
-  z.string(),
-  z.object({ width: z.number(), height: z.number() })
-);
+const engineSchema = z.record(z.string(), z.string());
 
-/** Godot reads the manifest itself and loads the texture at every path. */
-function loadInGodot(s: Session, game: string) {
+/** A scene of the user that shows every picture by its path. */
+function laySceneOnce(game: string) {
+  const scene = resolve(game, "states.tscn");
+  if (existsSync(scene)) {
+    return scene;
+  }
+  const { files } = readManifest(game);
+  writeFileSync(
+    scene,
+    [
+      "[gd_scene format=3]",
+      ...files.map(
+        ({ path, piece }) =>
+          `[ext_resource type="Texture2D" path="${path}" id="${piece}"]`
+      ),
+      '[node name="States" type="Node2D"]',
+      ...files.map(
+        ({ piece }) =>
+          `[node name="${piece}" type="Sprite2D" parent="."]\ntexture = ExtResource("${piece}")`
+      ),
+      "",
+    ].join("\n\n")
+  );
+  return scene;
+}
+
+/** Godot's import gives clear pixels the colour of their neighbours, so only
+ * what a player can see is compared. */
+function visiblePixels(file: string) {
+  const { data } = PNG.sync.read(readFileSync(file));
+  for (let at = 0; at < data.length; at += 4) {
+    if (data[at + 3] === 0) {
+      data.fill(0, at, at + 3);
+    }
+  }
+  return data;
+}
+
+/** Godot reads the manifest itself. Its paths and the scene's links lead to
+ * the pixels of the delivered PNGs. */
+function checkInGodot(s: Session, game: string) {
   if (godot === "") {
     s.note("Godot NOT run: GAC_VERIFY_GODOT is not set.");
     return;
   }
-  const script = resolve(game, "read_manifest.gd");
+  const scene = laySceneOnce(game);
+  const before = readFileSync(scene);
   writeFileSync(
-    script,
+    resolve(game, "read_manifest.gd"),
     `extends SceneTree
+func pixels(texture: Texture2D) -> String:
+	var image := texture.get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	image.clear_mipmaps()
+	for y in image.get_height():
+		for x in image.get_width():
+			if image.get_pixel(x, y).a == 0.0:
+				image.set_pixel(x, y, Color(0, 0, 0, 0))
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	hashing.update(image.get_data())
+	return hashing.finish().hex_encode()
+
 func _init() -> void:
 	var text := FileAccess.get_file_as_string("res://gameartcraft/brass_ui_kit/ui_manifest.json")
 	var manifest: Dictionary = JSON.parse_string(text)
+	var scene: Node = load("res://states.tscn").instantiate()
 	var found := {}
 	for piece in manifest.pictures:
-		var texture: Texture2D = load(manifest.pictures[piece].path)
-		found[piece] = {"width": texture.get_width(), "height": texture.get_height()}
+		found["manifest " + piece] = pixels(load(manifest.pictures[piece].path))
+		found["scene " + piece] = pixels(scene.get_node(piece).texture)
+	scene.free()
 	print("MANIFEST " + JSON.stringify(found))
 	quit()
 `
@@ -288,13 +341,19 @@ func _init() -> void:
   );
   expect(read).toEqual(
     Object.fromEntries(
-      readManifest(game).files.map(({ piece, width, height }) => [
-        piece,
-        { width, height },
-      ])
+      readManifest(game).files.flatMap(({ piece, file }) => {
+        const shown = sha256(visiblePixels(file));
+        return [
+          [`manifest ${piece}`, shown],
+          [`scene ${piece}`, shown],
+        ];
+      })
     )
   );
-  s.note(`Godot read the manifest and loaded ${JSON.stringify(read)}.`);
+  expect(readFileSync(scene)).toEqual(before);
+  s.note(
+    `Godot showed the delivered visible pixels at ${Object.keys(read).join(", ")}. The scene file did not change.`
+  );
 }
 
 test("lists three approved states and updates one at the same path", async () => {
@@ -381,7 +440,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await s.page.getByRole("tab", { name: "Manifest file" }).click();
     await expect(s.page.getByLabel("ui_manifest.json")).toHaveText(first.text);
     await s.capture("manifest-file");
-    loadInGodot(s, game);
+    checkInGodot(s, game);
 
     await openKit(s);
     await press(s, "‹ All Assets");
@@ -427,7 +486,7 @@ test("lists three approved states and updates one at the same path", async () =>
     s.note(
       "The manifest has one waiting record with the new SHA-256. Ready and Unavailable kept their records, bytes and modification times."
     );
-    loadInGodot(s, game);
+    checkInGodot(s, game);
     copyFileSync(second.path, test.info().outputPath("ui_manifest.json"));
 
     await s.close({ keepRoot: true });
@@ -476,7 +535,7 @@ test("delivers a whole kit of five pictures at once", async () => {
     expect(files.map(({ sha256: hash }) => hash).toSorted()).toEqual(
       approvedHashes(s).toSorted()
     );
-    loadInGodot(s, game);
+    checkInGodot(s, game);
   } finally {
     await s.close();
   }

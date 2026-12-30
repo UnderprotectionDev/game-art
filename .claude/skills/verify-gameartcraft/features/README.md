@@ -38,5 +38,6 @@ One file per spec area in `docs/specs/mvp-01-single-image-production/` and `docs
 | 33 Direction colours | [33-direction-colors.md](33-direction-colors.md) | `journeys/direction-colors.verify.ts` |
 | 34 Animation reskin | [34-animation-reskin.md](34-animation-reskin.md) | `journeys/animation-reskin.verify.ts`, `journeys/direction-delivery.verify.ts` |
 | 35 UI kits and state images | [35-ui-kit.md](35-ui-kit.md) | `journeys/ui-kit.verify.ts` |
+| 37 Asset manifest | [37-asset-manifest.md](37-asset-manifest.md) | `journeys/asset-manifest.verify.ts` |
 
 AI-backed areas (05, 06, 09, 12, 19) run against the fake Codex app-server (`launchApp({ codex: "fake" })`), never a real account. Real-provider acceptance stays with the spec's own tickets.

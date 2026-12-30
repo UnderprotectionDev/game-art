@@ -96,6 +96,9 @@ _Avoid_: Export folder, Target Size
 Belirli bir onaylı revizyondan (bileşik teslimde seçilen onaylı revizyonlardan), belirli bir teslim hedefi ve formatı için üretilen çıktı; asset'in kendisi değildir.
 _Avoid_: Source, Revision
 
+**Asset Manifest** (Asset manifesti):
+Bir UI kit’in teslim edilmiş onaylı görsellerini Godot projesindeki dosya yollarıyla eşleyen, oyunun okuduğu JSON dosyası. Generation Record ve Lineage’dan ayrıdır.
+
 **Delivery Status** (Teslim durumu):
 Onaylı asset’in hedef oyun projesine teslim edilip edilmediğini gösteren durum; içerik onayı ve dışa aktarım ile aynı kavram değildir.
 _Avoid_: Approval, Export

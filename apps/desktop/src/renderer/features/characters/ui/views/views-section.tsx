@@ -1,4 +1,4 @@
-import type { CharacterViews, Facing, ViewPlan } from "@gameartcraft/contracts";
+import type { CharacterViews, Facing } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useForm, useSelector } from "@tanstack/react-form";
 import { ChevronRightIcon } from "lucide-react";
@@ -7,7 +7,13 @@ import { useState } from "react";
 import { useOnline } from "../../../ai-connection/ui/use-online";
 import type { ViewLaunch } from "./view-launch";
 import type { DecisionTile, ViewTile } from "./view-tiles";
-import { cameraWords, facingRing, facingsOf, facingWords } from "./view-words";
+import {
+  cameraWords,
+  facingRing,
+  facingsOf,
+  facingWords,
+  newPlan,
+} from "./view-words";
 import type { DirectionCount } from "./view-words";
 import { viewNoun, viewsAction } from "./views-action";
 import type { ActionNoun, ViewsAction } from "./views-action";
@@ -39,7 +45,6 @@ interface ViewsOpeners {
   onSetAside?: (resultId: string) => void;
 }
 
-const newPlan: ViewPlan = { camera: "lowTopDown", equipment: [] };
 type Ready = Extract<ViewsState, { state: "ready" }>;
 
 export function colorWords({ palette, colors }: CharacterViews) {

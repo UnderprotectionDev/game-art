@@ -169,7 +169,7 @@
   color: var(--color-workbench-label-text);
 }
 .clips-hint kbd {
-  min-width: 20px;
+  min-width: 24px;
   height: 20px;
   padding: 0 5px;
   font: 12px/17px var(--font-mono);

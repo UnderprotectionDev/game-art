@@ -1,5 +1,8 @@
 import type { Facing, GenerationJob } from "@gameartcraft/contracts";
-import { PROMPT_MAX_UTF16_UNITS } from "@gameartcraft/contracts";
+import {
+  motionSettings,
+  PROMPT_MAX_UTF16_UNITS,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
@@ -34,7 +37,7 @@ import {
 import { useSendDirections } from "../views/view-request-send";
 import type { Outcome } from "../views/view-request-send";
 import type { OpenJob } from "../views/view-review-model";
-import { facingRing, facingWords } from "../views/view-words";
+import { facingRing, facingWords, newPlan } from "../views/view-words";
 import { Compass } from "../views/views-compass";
 import { tilePicture, ViewPicture } from "../views/views-picture";
 import type { ClipLaunch } from "./clip-launch";
@@ -475,7 +478,7 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
     },
   });
   const values = useSelector(form.store, (state) => state.values);
-  const plan = character.plan ?? { camera: "lowTopDown", equipment: [] };
+  const plan = character.plan ?? newPlan;
   const settings = settingsOf(ready, values.action);
   const tiles = tilesOf(ready, values.action);
   const hasView = (facing: Facing) =>
@@ -642,7 +645,7 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
           <hr />
           <SharedFacts
             title="Same in every direction"
-            targetSize={{ width: 64, height: 64 }}
+            targetSize={motionSettings.targetSize}
             palette={character.palette}
             plan={plan}
             styles={core.styles}

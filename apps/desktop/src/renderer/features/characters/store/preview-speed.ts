@@ -6,6 +6,12 @@ import { clipTimeline } from "../../animations/store/clip-timeline";
 export const previewSpeeds = [8, 10, 12] as const;
 export type PreviewSpeed = (typeof previewSpeeds)[number];
 
+/** The clock of a preview. What the user picked goes over the clips' own. */
+export interface PreviewClock extends ClipClock {
+  speed: PreviewSpeed | undefined;
+  loop: boolean | undefined;
+}
+
 /** Whole milliseconds, as the clock rounds down when it pauses. */
 const frameMs = (speed: PreviewSpeed) => Math.round(1000 / speed);
 
@@ -29,17 +35,18 @@ export function previewTimeline(
       : frames.map((frame) => ({ ...frame, durationMs: frameMs(speed) }))
   );
 }
-type Timeline = ReturnType<typeof clipTimeline>;
+export type PreviewTimeline = ReturnType<typeof clipTimeline>;
 
 /** Moves the clock to another timing without leaving the frame it shows. */
-export function retimed(
-  { playing, ms }: ClipClock,
-  from: Timeline,
-  to: Timeline
-): ClipClock {
+export function retimed<Clock extends ClipClock>(
+  clock: Clock,
+  from: PreviewTimeline,
+  to: PreviewTimeline
+): Clock {
+  const { ms } = clock;
   const frame = from.frameAt(ms);
   return {
-    playing,
+    ...clock,
     ms:
       frame === undefined || ms >= from.lengthMs
         ? to.lengthMs

@@ -1,10 +1,11 @@
-import type { Facing } from "@gameartcraft/contracts";
+import type { ClipTrack, Facing } from "@gameartcraft/contracts";
 import type { CSSProperties } from "react";
 
 import { previewTimeline } from "../../store/preview-speed";
+import type { PreviewPlayer } from "../stage/use-preview-player";
 import { facingWords } from "../views/view-words";
 import { ClipPicture, useStepFrame } from "./direction-playback";
-import type { PlacedClip, Playback } from "./direction-playback";
+import type { PlacedClip } from "./direction-playback";
 
 /** One clip and the names its row and tiles carry. */
 export interface FrameRow {
@@ -17,12 +18,12 @@ export interface FrameRow {
 
 function Row({
   row: { clip, facing, label, isNew },
-  playback,
+  player,
 }: {
   row: FrameRow;
-  playback: Playback;
+  player: PreviewPlayer;
 }) {
-  const { place } = useStepFrame(playback, clip.track);
+  const { place } = useStepFrame(player, clip.track);
   const { playing } = previewTimeline(clip.track.frames, undefined);
   const { short, name } = facingWords[facing];
   return (
@@ -58,14 +59,16 @@ function Row({
 
 /** The new clip's frames over the ones they should match. */
 export function DirectionFrames({
+  fresh,
   rows,
-  playback,
+  player,
 }: {
+  fresh: ClipTrack;
   rows: readonly FrameRow[];
-  playback: Playback;
+  player: PreviewPlayer;
 }) {
-  const { place } = useStepFrame(playback, playback.fresh);
-  const { playing } = previewTimeline(playback.fresh.frames, undefined);
+  const { place } = useStepFrame(player, fresh);
+  const { playing } = previewTimeline(fresh.frames, undefined);
   const columns: CSSProperties & Record<"--columns", number> = {
     "--columns": Math.max(
       ...rows.map(
@@ -81,7 +84,7 @@ export function DirectionFrames({
         ))}
       </div>
       {rows.map((row) => (
-        <Row key={row.facing} row={row} playback={playback} />
+        <Row key={row.facing} row={row} player={player} />
       ))}
     </div>
   );

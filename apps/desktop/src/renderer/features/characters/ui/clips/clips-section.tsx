@@ -8,12 +8,14 @@ import type { ReactNode } from "react";
 
 import { acceptsShortcuts } from "../../../../shortcuts";
 import { PlayerBar } from "../stage/player-bar";
+import { usePreviewStep } from "../stage/use-preview-player";
 import { rejectedIn } from "../views/view-tiles";
 import {
   cameraWords,
   facingRing,
   facingsOf,
   facingWords,
+  newPlan,
 } from "../views/view-words";
 import type { DirectionCount } from "../views/view-words";
 import { countWord } from "../views/views-action";
@@ -37,7 +39,7 @@ import {
 import type { ClipsPlace, ClipsState, DirectedAction } from "./clips-data";
 import { ClipsInspector } from "./clips-inspector";
 import { ClipTilePicture } from "./clips-picture";
-import { useClipsPlayer, useClipsStep } from "./clips-player";
+import { useClipsPlayer } from "./clips-player";
 import type { ClipsPlayer } from "./clips-player";
 
 import "../views/views.css";
@@ -106,7 +108,7 @@ function StepCounter({
   player: ClipsPlayer;
   loading: boolean;
 }) {
-  const step = useClipsStep(player);
+  const step = usePreviewStep(player);
   const { lead } = player;
   return (
     <div className="clips-steps">
@@ -124,36 +126,6 @@ function StepCounter({
       )}
       <p>{together(player, loading)}</p>
     </div>
-  );
-}
-
-function Player({ player }: { player: ClipsPlayer }) {
-  const place = useClipsStep(player);
-  const {
-    toggle: handleToggle,
-    step: handleStep,
-    setSpeed: handleSpeed,
-    setLoop: handleLoop,
-  } = player;
-  return (
-    <PlayerBar
-      playing={player.playing}
-      onToggle={handleToggle}
-      onStep={handleStep}
-      place={place}
-      count={player.lead?.playing.length ?? 0}
-      speed={player.speed}
-      onSpeed={handleSpeed}
-      loop={player.loop}
-      onLoop={handleLoop}
-      hint={
-        <span className="clips-hint">
-          <Kbd aria-hidden="true">←</Kbd>
-          <Kbd aria-hidden="true">→</Kbd>
-          pick a direction
-        </span>
-      }
-    />
   );
 }
 
@@ -205,7 +177,7 @@ function DirectedMatrix({
     onMatchColours,
   } = openers;
   const tile = tiles.get(selected) ?? { state: "missing", facing: selected };
-  const plan = character.plan ?? { camera: "lowTopDown", equipment: [] };
+  const plan = character.plan ?? newPlan;
   const pick = (key: string) => (event: KeyboardEvent) => {
     const next = facingAfterKey(selected, key, facings);
     if (
@@ -268,7 +240,16 @@ function DirectedMatrix({
             />
           )}
         />
-        <Player player={player} />
+        <PlayerBar
+          player={player}
+          hint={
+            <span className="clips-hint">
+              <Kbd aria-hidden="true">←</Kbd>
+              <Kbd aria-hidden="true">→</Kbd>
+              pick a direction
+            </span>
+          }
+        />
         <Waiting
           tiles={facingRing.flatMap((facing) => tiles.get(facing) ?? [])}
           jobIds={jobIds}
@@ -477,7 +458,7 @@ function ReadyClips({
             <div>
               <h2>{action.name}</h2>
               <p title={colorWords(character)}>
-                {cameraWords[character.plan?.camera ?? "lowTopDown"]} camera,{" "}
+                {cameraWords[(character.plan ?? newPlan).camera]} camera,{" "}
                 {width} × {height}, {colorWords(character)}
               </p>
             </div>

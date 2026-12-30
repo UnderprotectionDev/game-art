@@ -1,19 +1,19 @@
 import { motionSettings } from "@gameartcraft/contracts";
 import type { Facing, GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
-import { keepsSpace } from "../../../animations/ui/clip-editor/clip-keys";
 import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import { FocusHeader } from "../../../jobs/ui/workspace/job-detail";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
 import { actionTitle, clipWords } from "../clips/clip-direction";
+import { directionErrorMessage } from "../clips/clip-errors";
+import { PlayerBar } from "../stage/player-bar";
+import { usePreviewPlayer } from "../stage/use-preview-player";
 import { bestComparison, neighbour } from "../views/view-review-model";
 import type { Neighbour } from "../views/view-review-model";
 import { NeighbourCard, NewCard } from "../views/view-review-pictures";
@@ -22,20 +22,10 @@ import { facingWords } from "../views/view-words";
 import { ClosedDecision, OpenDecision } from "./direction-decision";
 import { DirectionFrames } from "./direction-frames";
 import type { FrameRow } from "./direction-frames";
-import {
-  clipReviewErrorMessage,
-  itemLabel,
-  revisionLabel,
-} from "./direction-model";
+import { itemLabel, revisionLabel } from "./direction-model";
 import type { ClipItem } from "./direction-model";
-import {
-  DirectionPlayerBar,
-  placeClips,
-  PlayingClip,
-  PlayingCrop,
-  useDirectionPlayback,
-} from "./direction-playback";
-import type { DirectionPlayer, PlacedClip } from "./direction-playback";
+import { placeClips, PlayingClip, PlayingCrop } from "./direction-playback";
+import type { PlacedClip } from "./direction-playback";
 import { useDirectionReview } from "./use-direction-review";
 import type {
   DirectionReviewModel,
@@ -139,7 +129,7 @@ function OtherDirections({
   return (
     <div className="view-review-notice" role="alert">
       <p>
-        {clipReviewErrorMessage(
+        {directionErrorMessage(
           query.error,
           "Could not read the other directions."
         )}
@@ -155,33 +145,6 @@ function OtherDirections({
         Try again
       </Button>
     </div>
-  );
-}
-
-/** Space plays and pauses while the review is on screen. */
-function usePlayKey(
-  surface: { current: HTMLElement | null },
-  player: DirectionPlayer
-) {
-  useHotkeys(
-    [
-      {
-        hotkey: clipShortcuts.play,
-        callback: (event) => {
-          if (!keepsSpace(event)) {
-            event.preventDefault();
-            player.transport.toggle();
-          }
-        },
-        options: { preventDefault: false },
-      },
-    ],
-    {
-      enabled: () => acceptsShortcuts(surface.current),
-      ignoreInputs: true,
-      ignoreDefaultPrevented: true,
-      conflictBehavior: "allow",
-    }
   );
 }
 
@@ -257,10 +220,12 @@ function Playing({
   });
   const place = placeClips([opened, ...ready]);
   const fresh = place(opened);
-  const player = useDirectionPlayback(fresh.track);
   const surface = useRef<HTMLDivElement>(null);
-  usePlayKey(surface, player);
-  const { playback } = player;
+  const player = usePreviewPlayer({
+    clips: [opened, ...ready].map((shown) => place(shown).track.frames),
+    loops: fresh.track.plays === "loop",
+    surface,
+  });
   const label =
     review.state === "approved" && saved?.approved
       ? revisionLabel(saved.approved)
@@ -289,7 +254,7 @@ function Playing({
         ) : (
           <PlayingClip
             clip={place(query.data)}
-            playback={playback}
+            player={player}
             name={`${facingWords[item.facing].name} ${action}`}
           />
         );
@@ -299,15 +264,13 @@ function Playing({
   const crops = [
     {
       label: `New ${facingWords[facing].short}`,
-      picture: <PlayingCrop clip={fresh} playback={playback} />,
+      picture: <PlayingCrop clip={fresh} player={player} />,
     },
     ...(compared !== undefined && comparison !== undefined
       ? [
           {
             label: `Approved ${facingWords[compared.facing].short}`,
-            picture: (
-              <PlayingCrop clip={place(comparison)} playback={playback} />
-            ),
+            picture: <PlayingCrop clip={place(comparison)} player={player} />,
           },
         ]
       : []),
@@ -333,7 +296,7 @@ function Playing({
               picture: (
                 <PlayingClip
                   clip={fresh}
-                  playback={playback}
+                  player={player}
                   name={`New ${clipWords(facing, action)}`}
                 />
               ),
@@ -341,8 +304,8 @@ function Playing({
           />
           {neighbourCard(places[1])}
         </ol>
-        <DirectionPlayerBar player={player} />
-        <DirectionFrames rows={rows} playback={playback} />
+        <PlayerBar player={player} />
+        <DirectionFrames fresh={fresh.track} rows={rows} player={player} />
       </DirectionMain>
       {review.state === "new" && review.replacedBy === undefined ? (
         <OpenDecision

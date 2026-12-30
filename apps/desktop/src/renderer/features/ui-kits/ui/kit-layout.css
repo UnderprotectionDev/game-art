@@ -452,6 +452,48 @@
   max-width: 49%;
 }
 
+/* Sliced panels keep the corners' pixels at any width. */
+.kit-library-scene[data-sliced="true"] .kit-library-panel .kit-pixel-image {
+  max-width: 100%;
+}
+
+.kit-library-scene[data-sliced="true"] .kit-library-panel span {
+  inset: 11% auto auto 24px;
+  font-size: clamp(12px, 2.09vw, 30px);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.kit-library-margins {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.kit-library-margins > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kit-library-margins dt {
+  color: var(--color-workbench-muted-text);
+}
+
+.kit-library-margins dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
+.kit-library-slice {
+  justify-self: start;
+  margin-top: 4px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+
 .kit-library-panel span {
   position: absolute;
   inset: 14% 12% auto;

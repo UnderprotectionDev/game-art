@@ -857,7 +857,7 @@ function PaneView({
   );
 }
 
-const pixelTools: readonly (readonly [EditorTool, string])[] = [
+export const pixelTools = [
   ["inspect", "Inspect"],
   ["grid", "Grid"],
   ["scale", "Scale"],
@@ -865,7 +865,7 @@ const pixelTools: readonly (readonly [EditorTool, string])[] = [
   ["alpha", "Alpha"],
   ["palette", "Palette"],
   ["eraser", "Eraser"],
-];
+] as const satisfies readonly (readonly [EditorTool, string])[];
 const hdTools: readonly (readonly [EditorTool, string])[] = [
   ["inspect", "Inspect"],
   ["hd", "HD size"],
@@ -874,7 +874,7 @@ const hdTools: readonly (readonly [EditorTool, string])[] = [
   ["eraser", "Eraser"],
 ];
 
-function DockTile({
+export function DockTile({
   tool,
   label,
   hint,
@@ -885,7 +885,7 @@ function DockTile({
   dimmed,
   reason,
 }: {
-  tool: EditorTool;
+  tool: EditorTool | "nineSlice";
   label: string;
   hint?: string;
   active: boolean;
@@ -1019,13 +1019,37 @@ function AiEditTile({
   );
 }
 
+/** Leaves for the kit's margins, so it never stays pressed. */
+function NineSliceTile({ onClick }: { onClick: () => void }) {
+  const display = useFormatForDisplay();
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="editor-tile-wrap" />}>
+        <ToolbarButton
+          className="editor-tile"
+          aria-keyshortcuts={ariaShortcut(toolShortcuts.nineSlice)}
+          onClick={onClick}
+        >
+          <ToolIcon tool="nineSlice" />
+          <span className="editor-tile-label">Nine-slice</span>
+        </ToolbarButton>
+      </TooltipTrigger>
+      <TooltipContent>
+        Nine-slice <Kbd>{display(toolShortcuts.nineSlice)}</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** The tools this image offers, for the dock and for the keyboard. */
 function useEditorTools() {
   const { store, hd, hdDelivery, identity } = useEditorEnv();
   const readOnly = useSelector(store, (state) => state.readOnly);
   const revision = identity.kind === "revision";
   const hdRevision = revision && hdDelivery !== undefined;
-  const tools = hd ? hdTools : pixelTools;
+  const tools: readonly (readonly [EditorTool, string])[] = hd
+    ? hdTools
+    : pixelTools;
   const localTools = hdRevision ? [...tools, ["grid", "Grid"] as const] : tools;
   const canVariant = revision && (!hd || hdRevision);
   const choose = (chosen: string | undefined) => {
@@ -1051,8 +1075,14 @@ function useEditorTools() {
 }
 
 function ToolDock({ hint }: { hint?: string }) {
-  const { store, identity, onAiEdit, aiUnavailableReason, tileset } =
-    useEditorEnv();
+  const {
+    store,
+    identity,
+    onAiEdit,
+    onNineSlice,
+    aiUnavailableReason,
+    tileset,
+  } = useEditorEnv();
   const { localTools, canVariant, readOnly, revision, choose } =
     useEditorTools();
   const tool = useSelector(store, (state) => state.tool);
@@ -1112,6 +1142,7 @@ function ToolDock({ hint }: { hint?: string }) {
           }
         />
       </DockGroup>
+      {onNineSlice && <NineSliceTile onClick={onNineSlice} />}
       <AiEditTile
         disabled={aiBlock !== undefined}
         block={aiBlock}
@@ -1350,6 +1381,13 @@ function useEditorHotkeys(
         },
         options: { enabled: () => available(id) && enabled() },
       })),
+      {
+        hotkey: toolShortcuts.nineSlice,
+        callback: () => {
+          env.onNineSlice?.();
+        },
+        options: { enabled: () => env.onNineSlice !== undefined && enabled() },
+      },
       {
         hotkey: editorShortcuts.undo,
         callback: undo.handleClick,

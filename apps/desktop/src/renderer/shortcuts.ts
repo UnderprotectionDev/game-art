@@ -42,6 +42,7 @@ export const toolShortcuts = {
   palette: "P",
   eraser: "E",
   variant: "R",
+  nineSlice: "N",
 } as const;
 
 export const referenceShortcuts = {

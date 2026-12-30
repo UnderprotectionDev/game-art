@@ -20,7 +20,9 @@ function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
   );
 }
 
-const paths: Record<EditorTool | "ai", ReactNode> = {
+type DockIcon = EditorTool | "nineSlice" | "ai";
+
+const paths: Record<DockIcon, ReactNode> = {
   inspect: (
     <>
       <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
@@ -73,12 +75,13 @@ const paths: Record<EditorTool | "ai", ReactNode> = {
       <path d="M11 12h2" />
     </>
   ),
+  nineSlice: <path d="M3 3h18v18H3zM8 1v22M16 1v22M1 8h22M1 16h22" />,
   ai: (
     <path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   ),
 };
 
-export function ToolIcon({ tool }: { tool: EditorTool | "ai" }) {
+export function ToolIcon({ tool }: { tool: DockIcon }) {
   return <Icon>{paths[tool]}</Icon>;
 }
 

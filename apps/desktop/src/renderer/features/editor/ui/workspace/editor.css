@@ -653,6 +653,7 @@ button.editor-chip:focus-visible {
   font-size: 13px;
   font-weight: 600;
   line-height: 15px;
+  white-space: nowrap;
 }
 .editor-tile-hint {
   max-width: 100%;

@@ -64,3 +64,12 @@
   font-weight: 200 800;
   font-display: swap;
 }
+
+/* Godot's default font, which measures titles in the Nine-slice preview. */
+@font-face {
+  font-family: "Open Sans";
+  src: url("./fonts/OpenSans-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}

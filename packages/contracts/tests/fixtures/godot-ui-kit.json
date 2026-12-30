@@ -1,0 +1,1006 @@
+{
+  "deliveries": [
+    {
+      "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+      "failure": null,
+      "files": [
+        {
+          "before": "nothing",
+          "name": "ui_ready.png",
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+          "state": "written"
+        },
+        {
+          "before": "nothing",
+          "name": "ui_waiting.png",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "state": "written"
+        },
+        {
+          "before": "nothing",
+          "name": "ui_manifest.json",
+          "piece": null,
+          "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+          "state": "written"
+        }
+      ],
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "name": "Brass UI",
+      "pictures": [
+        {
+          "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "height": 48,
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+          },
+          "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+          "width": 48
+        },
+        {
+          "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "height": 48,
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+          },
+          "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+          "width": 48
+        }
+      ],
+      "pieces": ["ready", "waiting"],
+      "replaces": null,
+      "resFolder": "res://gameartcraft/brass_ui",
+      "startedAt": "2026-12-30T17:16:45.1378091Z",
+      "status": "delivered",
+      "updatedAt": "2026-12-30T17:16:45.2039893Z"
+    },
+    {
+      "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+      "failure": null,
+      "files": [
+        {
+          "before": "delivered",
+          "name": "ui_waiting.png",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "state": "written"
+        },
+        {
+          "before": "nothing",
+          "name": "ui_unavailable.png",
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+          "state": "waiting"
+        },
+        {
+          "before": "delivered",
+          "name": "ui_manifest.json",
+          "piece": null,
+          "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+          "state": "waiting"
+        }
+      ],
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "name": "Brass UI",
+      "pictures": [
+        {
+          "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "height": 48,
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+          },
+          "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+          "width": 48
+        },
+        {
+          "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+          "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+          "height": 48,
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "revision": {
+            "number": 2,
+            "revisionId": "6df93ee9-950f-4816-be96-ceb9ea1ef44e"
+          },
+          "sha256": "bb40918eeb6e42d786a7c9956892bdabcc0020064e3384fc3a25214ebec4fb06",
+          "width": 48
+        },
+        {
+          "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+          "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+          "height": 48,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+          },
+          "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+          "width": 48
+        }
+      ],
+      "pieces": ["waiting", "unavailable"],
+      "replaces": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+      "resFolder": "res://gameartcraft/brass_ui",
+      "startedAt": "2026-12-30T17:16:45.3084714Z",
+      "status": "open",
+      "updatedAt": "2026-12-30T17:16:45.3261796Z"
+    },
+    {
+      "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+      "failure": null,
+      "files": [
+        {
+          "before": "delivered",
+          "name": "ui_waiting.png",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "state": "restored"
+        },
+        {
+          "before": "nothing",
+          "name": "ui_unavailable.png",
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+          "state": "untouched"
+        },
+        {
+          "before": "delivered",
+          "name": "ui_manifest.json",
+          "piece": null,
+          "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+          "state": "untouched"
+        }
+      ],
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "name": "Brass UI",
+      "pictures": [
+        {
+          "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "height": 48,
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+          },
+          "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+          "width": 48
+        },
+        {
+          "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+          "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+          "height": 48,
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+          "revision": {
+            "number": 2,
+            "revisionId": "6df93ee9-950f-4816-be96-ceb9ea1ef44e"
+          },
+          "sha256": "bb40918eeb6e42d786a7c9956892bdabcc0020064e3384fc3a25214ebec4fb06",
+          "width": 48
+        },
+        {
+          "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+          "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+          "height": 48,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+          "revision": {
+            "number": 1,
+            "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+          },
+          "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+          "width": 48
+        }
+      ],
+      "pieces": ["waiting", "unavailable"],
+      "replaces": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+      "resFolder": "res://gameartcraft/brass_ui",
+      "startedAt": "2026-12-30T17:16:45.3084714Z",
+      "status": "returned",
+      "updatedAt": "2026-12-30T17:16:45.3507591Z"
+    }
+  ],
+  "fileInputs": [
+    {
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "piece": "waiting",
+      "projectId": "f1fefebf-b508-4836-af20-9208f20800a9"
+    }
+  ],
+  "inputs": [
+    {
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "projectId": "f1fefebf-b508-4836-af20-9208f20800a9"
+    }
+  ],
+  "startInputs": [
+    {
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "pieces": ["ready", "waiting"],
+      "projectId": "f1fefebf-b508-4836-af20-9208f20800a9",
+      "replaces": null,
+      "seen": "34f6e91975d557727ba743d3b6e39a2b575cfacf707348120b4ee99bf614a755"
+    },
+    {
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "pieces": ["waiting", "unavailable"],
+      "projectId": "f1fefebf-b508-4836-af20-9208f20800a9",
+      "replaces": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+      "seen": "81cf121ccd1eda8917b5c40696751de9d1c163577baf4c1499b51a4e87c5a4be"
+    }
+  ],
+  "views": [
+    {
+      "deliveries": [],
+      "disk": {
+        "kind": "new"
+      },
+      "folder": {
+        "exists": false,
+        "name": "brass_ui",
+        "resPath": "res://gameartcraft/brass_ui"
+      },
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "manifest": {
+        "before": "nothing",
+        "name": "ui_manifest.json",
+        "onDisk": null,
+        "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+        "text": null
+      },
+      "name": "Brass UI",
+      "pieces": [
+        {
+          "approved": null,
+          "before": "nothing",
+          "delivered": null,
+          "due": false,
+          "name": "ui_panel.png",
+          "onDisk": null,
+          "piece": "panel",
+          "resPath": "res://gameartcraft/brass_ui/ui_panel.png"
+        },
+        {
+          "approved": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_ready.png",
+          "onDisk": null,
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png"
+        },
+        {
+          "approved": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+            },
+            "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_waiting.png",
+          "onDisk": null,
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png"
+        },
+        {
+          "approved": {
+            "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+            },
+            "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_unavailable.png",
+          "onDisk": null,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png"
+        }
+      ],
+      "seen": "34f6e91975d557727ba743d3b6e39a2b575cfacf707348120b4ee99bf614a755",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    },
+    {
+      "deliveries": [
+        {
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "failure": null,
+          "files": [
+            {
+              "before": "nothing",
+              "name": "ui_ready.png",
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_waiting.png",
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_manifest.json",
+              "piece": null,
+              "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+              "state": "written"
+            }
+          ],
+          "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+          "name": "Brass UI",
+          "pictures": [
+            {
+              "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+              },
+              "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+              "width": 48
+            },
+            {
+              "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+              },
+              "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+              "width": 48
+            }
+          ],
+          "pieces": ["ready", "waiting"],
+          "replaces": null,
+          "resFolder": "res://gameartcraft/brass_ui",
+          "startedAt": "2026-12-30T17:16:45.1378091Z",
+          "status": "delivered",
+          "updatedAt": "2026-12-30T17:16:45.2039893Z"
+        }
+      ],
+      "disk": {
+        "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+        "kind": "delivered"
+      },
+      "folder": {
+        "exists": true,
+        "name": "brass_ui",
+        "resPath": "res://gameartcraft/brass_ui"
+      },
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "manifest": {
+        "before": "delivered",
+        "name": "ui_manifest.json",
+        "onDisk": "same",
+        "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+        "text": "{\n  \"format\": \"gameartcraft-ui-manifest\",\n  \"version\": 1,\n  \"name\": \"Brass UI\",\n  \"pictures\": {\n    \"ready\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_ready.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d\"\n    },\n    \"waiting\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_waiting.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b\"\n    }\n  }\n}\n"
+      },
+      "name": "Brass UI",
+      "pieces": [
+        {
+          "approved": null,
+          "before": "nothing",
+          "delivered": null,
+          "due": false,
+          "name": "ui_panel.png",
+          "onDisk": null,
+          "piece": "panel",
+          "resPath": "res://gameartcraft/brass_ui/ui_panel.png"
+        },
+        {
+          "approved": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "before": "same",
+          "delivered": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "ready",
+            "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "due": false,
+          "name": "ui_ready.png",
+          "onDisk": "same",
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png"
+        },
+        {
+          "approved": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+            },
+            "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+            "width": 48
+          },
+          "before": "same",
+          "delivered": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "waiting",
+            "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+            },
+            "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+            "width": 48
+          },
+          "due": false,
+          "name": "ui_waiting.png",
+          "onDisk": "same",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png"
+        },
+        {
+          "approved": {
+            "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+            },
+            "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_unavailable.png",
+          "onDisk": null,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png"
+        }
+      ],
+      "seen": "a805b59bf181d4f6d3a16c80dff52990226d20d66bf240067238c624c7aa0ed5",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    },
+    {
+      "deliveries": [
+        {
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "failure": null,
+          "files": [
+            {
+              "before": "nothing",
+              "name": "ui_ready.png",
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_waiting.png",
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_manifest.json",
+              "piece": null,
+              "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+              "state": "written"
+            }
+          ],
+          "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+          "name": "Brass UI",
+          "pictures": [
+            {
+              "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+              },
+              "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+              "width": 48
+            },
+            {
+              "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+              },
+              "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+              "width": 48
+            }
+          ],
+          "pieces": ["ready", "waiting"],
+          "replaces": null,
+          "resFolder": "res://gameartcraft/brass_ui",
+          "startedAt": "2026-12-30T17:16:45.1378091Z",
+          "status": "delivered",
+          "updatedAt": "2026-12-30T17:16:45.2039893Z"
+        }
+      ],
+      "disk": {
+        "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+        "kind": "edited"
+      },
+      "folder": {
+        "exists": true,
+        "name": "brass_ui",
+        "resPath": "res://gameartcraft/brass_ui"
+      },
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "manifest": {
+        "before": "delivered",
+        "name": "ui_manifest.json",
+        "onDisk": "same",
+        "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+        "text": "{\n  \"format\": \"gameartcraft-ui-manifest\",\n  \"version\": 1,\n  \"name\": \"Brass UI\",\n  \"pictures\": {\n    \"ready\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_ready.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d\"\n    },\n    \"waiting\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_waiting.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b\"\n    }\n  }\n}\n"
+      },
+      "name": "Brass UI",
+      "pieces": [
+        {
+          "approved": null,
+          "before": "nothing",
+          "delivered": null,
+          "due": false,
+          "name": "ui_panel.png",
+          "onDisk": null,
+          "piece": "panel",
+          "resPath": "res://gameartcraft/brass_ui/ui_panel.png"
+        },
+        {
+          "approved": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "before": "edited",
+          "delivered": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "ready",
+            "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "due": true,
+          "name": "ui_ready.png",
+          "onDisk": "edited",
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png"
+        },
+        {
+          "approved": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "height": 48,
+            "revision": {
+              "number": 2,
+              "revisionId": "6df93ee9-950f-4816-be96-ceb9ea1ef44e"
+            },
+            "sha256": "bb40918eeb6e42d786a7c9956892bdabcc0020064e3384fc3a25214ebec4fb06",
+            "width": 48
+          },
+          "before": "delivered",
+          "delivered": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "waiting",
+            "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+            },
+            "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+            "width": 48
+          },
+          "due": true,
+          "name": "ui_waiting.png",
+          "onDisk": "same",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png"
+        },
+        {
+          "approved": {
+            "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+            },
+            "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_unavailable.png",
+          "onDisk": null,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png"
+        }
+      ],
+      "seen": "81cf121ccd1eda8917b5c40696751de9d1c163577baf4c1499b51a4e87c5a4be",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    },
+    {
+      "deliveries": [
+        {
+          "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+          "failure": null,
+          "files": [
+            {
+              "before": "delivered",
+              "name": "ui_waiting.png",
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_unavailable.png",
+              "piece": "unavailable",
+              "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+              "state": "waiting"
+            },
+            {
+              "before": "delivered",
+              "name": "ui_manifest.json",
+              "piece": null,
+              "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+              "state": "waiting"
+            }
+          ],
+          "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+          "name": "Brass UI",
+          "pictures": [
+            {
+              "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+              },
+              "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+              "width": 48
+            },
+            {
+              "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+              "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+              "height": 48,
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "revision": {
+                "number": 2,
+                "revisionId": "6df93ee9-950f-4816-be96-ceb9ea1ef44e"
+              },
+              "sha256": "bb40918eeb6e42d786a7c9956892bdabcc0020064e3384fc3a25214ebec4fb06",
+              "width": 48
+            },
+            {
+              "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+              "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+              "height": 48,
+              "piece": "unavailable",
+              "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+              },
+              "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+              "width": 48
+            }
+          ],
+          "pieces": ["waiting", "unavailable"],
+          "replaces": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "resFolder": "res://gameartcraft/brass_ui",
+          "startedAt": "2026-12-30T17:16:45.3084714Z",
+          "status": "open",
+          "updatedAt": "2026-12-30T17:16:45.3261796Z"
+        },
+        {
+          "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+          "failure": null,
+          "files": [
+            {
+              "before": "nothing",
+              "name": "ui_ready.png",
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_waiting.png",
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "name": "ui_manifest.json",
+              "piece": null,
+              "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+              "state": "written"
+            }
+          ],
+          "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+          "name": "Brass UI",
+          "pictures": [
+            {
+              "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "ready",
+              "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+              },
+              "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+              "width": 48
+            },
+            {
+              "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+              "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+              "height": 48,
+              "piece": "waiting",
+              "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+              "revision": {
+                "number": 1,
+                "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+              },
+              "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+              "width": 48
+            }
+          ],
+          "pieces": ["ready", "waiting"],
+          "replaces": null,
+          "resFolder": "res://gameartcraft/brass_ui",
+          "startedAt": "2026-12-30T17:16:45.1378091Z",
+          "status": "delivered",
+          "updatedAt": "2026-12-30T17:16:45.2039893Z"
+        }
+      ],
+      "disk": {
+        "deliveryId": "a5bffb55-4b6c-48b1-bebf-690e05f20175",
+        "files": [
+          {
+            "name": "ui_waiting.png",
+            "now": "after"
+          },
+          {
+            "name": "ui_unavailable.png",
+            "now": "before"
+          },
+          {
+            "name": "ui_manifest.json",
+            "now": "before"
+          }
+        ],
+        "kind": "open"
+      },
+      "folder": {
+        "exists": true,
+        "name": "brass_ui",
+        "resPath": "res://gameartcraft/brass_ui"
+      },
+      "kitId": "4692806d-8984-47f2-a4b7-e5c89e595646",
+      "manifest": {
+        "before": "delivered",
+        "name": "ui_manifest.json",
+        "onDisk": "same",
+        "resPath": "res://gameartcraft/brass_ui/ui_manifest.json",
+        "text": "{\n  \"format\": \"gameartcraft-ui-manifest\",\n  \"version\": 1,\n  \"name\": \"Brass UI\",\n  \"pictures\": {\n    \"ready\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_ready.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d\"\n    },\n    \"waiting\": {\n      \"path\": \"res://gameartcraft/brass_ui/ui_waiting.png\",\n      \"width\": 48,\n      \"height\": 48,\n      \"sha256\": \"8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b\"\n    }\n  }\n}\n"
+      },
+      "name": "Brass UI",
+      "pieces": [
+        {
+          "approved": null,
+          "before": "nothing",
+          "delivered": null,
+          "due": false,
+          "name": "ui_panel.png",
+          "onDisk": null,
+          "piece": "panel",
+          "resPath": "res://gameartcraft/brass_ui/ui_panel.png"
+        },
+        {
+          "approved": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "before": "edited",
+          "delivered": {
+            "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "ready",
+            "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "9a9c8fa5-7a0a-4c61-a8d1-b17cd8d854d9"
+            },
+            "sha256": "1b72872d04494c6eff42f987711b71408e923778da19e3c40ad133541689c03d",
+            "width": 48
+          },
+          "due": true,
+          "name": "ui_ready.png",
+          "onDisk": "edited",
+          "piece": "ready",
+          "resPath": "res://gameartcraft/brass_ui/ui_ready.png"
+        },
+        {
+          "approved": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "height": 48,
+            "revision": {
+              "number": 2,
+              "revisionId": "6df93ee9-950f-4816-be96-ceb9ea1ef44e"
+            },
+            "sha256": "bb40918eeb6e42d786a7c9956892bdabcc0020064e3384fc3a25214ebec4fb06",
+            "width": 48
+          },
+          "before": "same",
+          "delivered": {
+            "assetId": "58fea590-c27e-4ddd-ba4f-94c2e889792f",
+            "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
+            "height": 48,
+            "piece": "waiting",
+            "resPath": "res://gameartcraft/brass_ui/ui_waiting.png",
+            "revision": {
+              "number": 1,
+              "revisionId": "f08b7cf4-954d-4038-aa20-640746dc53ea"
+            },
+            "sha256": "8428282af9ce13fde2ac7816027d22df9a227d5923aa055e5bd4666031261a2b",
+            "width": 48
+          },
+          "due": false,
+          "name": "ui_waiting.png",
+          "onDisk": "same",
+          "piece": "waiting",
+          "resPath": "res://gameartcraft/brass_ui/ui_waiting.png"
+        },
+        {
+          "approved": {
+            "assetId": "a25bb0d1-b71e-4eef-9c28-7e9bd0f1c8ab",
+            "height": 48,
+            "revision": {
+              "number": 1,
+              "revisionId": "d91ee636-fb1f-4930-98b8-d9743172e0ad"
+            },
+            "sha256": "13377f262257c5ab17a2306491415b6081aebfd724a57ac32dbc8bc96671d3ac",
+            "width": 48
+          },
+          "before": "nothing",
+          "delivered": null,
+          "due": true,
+          "name": "ui_unavailable.png",
+          "onDisk": null,
+          "piece": "unavailable",
+          "resPath": "res://gameartcraft/brass_ui/ui_unavailable.png"
+        }
+      ],
+      "seen": "98871e4badf3dac505ca17dd1687c3ea06617689cd28ce0574a9622278f7a5d5",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    }
+  ],
+  "errors": [
+    "PROJECT_REQUIRED",
+    "GODOT_ROOT_REQUIRED",
+    "GODOT_ROOT_MISSING",
+    "GODOT_ROOT_NOT_WRITABLE",
+    "NOT_GODOT_PROJECT",
+    "UNSUPPORTED_GODOT_VERSION",
+    "GODOT_ROOT_INSIDE_PROJECT",
+    "DELIVERY_FOLDER_CONFLICT",
+    "DELIVERY_FOLDER_IGNORED",
+    "WORKING_FILES_EXPOSED",
+    "TARGET_UNREADABLE",
+    "TARGET_NOT_SAVED",
+    "KIT_UNAVAILABLE",
+    "FILE_OCCUPIED",
+    "FILES_CHANGED",
+    "DELIVERY_UNAVAILABLE",
+    "DELIVERY_CHANGED",
+    "HISTORY_UNREADABLE",
+    "DISK_FULL",
+    "WRITE_FAILED",
+    "READ_BACK_FAILED"
+  ]
+}

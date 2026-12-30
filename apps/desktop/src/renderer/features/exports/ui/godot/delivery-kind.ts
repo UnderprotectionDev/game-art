@@ -10,19 +10,24 @@ import type {
   GodotClipView,
   GodotTilesetContent,
   GodotTilesetDelivery,
+  GodotUiKitDelivery,
+  GodotUiKitPicture,
+  UiKitPiece,
 } from "@gameartcraft/contracts";
 import type { ComponentType } from "react";
 
 import type { Fact, LedgerRow, ResultKind } from "./delivery-parts";
 
 /** Every Godot delivery is its pictures and the resource that reads them: a
- * SpriteFrames for clips, a TileSet for a tileset. The screens in this folder
+ * SpriteFrames for clips, a TileSet for a tileset, a manifest for a UI kit. The
+ * screens in this folder
  * work on this one shape. A `DeliveryKind` adds what only its files have. */
 export type Content =
   // A direction names its own Asset.
   | (GodotClipContent & { assetId?: string })
   | GodotTilesetContent
-  | ClipSetContent;
+  | ClipSetContent
+  | KitContent;
 
 /** One action of a character, and the directions that a delivery renews. */
 export interface ClipSetContent extends Pick<
@@ -32,9 +37,30 @@ export interface ClipSetContent extends Pick<
   character: string;
 }
 
-/** `facing` is the direction that a picture of a clip set shows. */
-export type NextFile = GodotClipView["picture"] & { facing?: Facing | null };
-export type DeliveryFile = GodotClipDeliveryFile & Pick<NextFile, "facing">;
+/** One picture of a UI kit in the manifest. The delivery that wrote it is known
+ * once there is one. */
+export interface KitPicture extends GodotUiKitPicture {
+  piece: UiKitPiece;
+  resPath: string;
+  deliveryId: string | null;
+}
+
+/** A UI kit after a delivery, and the pieces that the delivery renews. */
+export interface KitContent {
+  /** The kit's name. */
+  kit: string;
+  renews: readonly UiKitPiece[];
+  pictures: readonly KitPicture[];
+}
+
+/** `facing` is the direction that a picture of a clip set shows, `piece` the
+ * part of a UI kit. */
+export type NextFile = GodotClipView["picture"] & {
+  facing?: Facing | null;
+  piece?: UiKitPiece | null;
+};
+export type DeliveryFile = GodotClipDeliveryFile &
+  Pick<NextFile, "facing" | "piece">;
 
 /** Pictures that belong to the resource and that a delivery never opens. */
 export interface OtherPictures {
@@ -57,7 +83,10 @@ export interface Delivery extends Pick<
   pictures: readonly [DeliveryFile, ...DeliveryFile[]];
   resource: DeliveryFile;
   others?: OtherPictures;
-  failure: GodotClipDelivery["failure"] | GodotTilesetDelivery["failure"];
+  failure:
+    | GodotClipDelivery["failure"]
+    | GodotTilesetDelivery["failure"]
+    | GodotUiKitDelivery["failure"];
   check: {
     recordedAt: string;
     godotVersion: string | null;
@@ -106,10 +135,15 @@ export interface ContentWords {
   /** Names a delivery of it in the list of deliveries, instead of its
    * Revision. */
   history?: string;
+  /** The whole line of a past delivery in that list, given "3 files". */
+  past?: (files: string) => string;
   /** What a delivery of it takes off the disk, such as "walk is". */
   replaced: (before: Content) => string;
   /** Ends "It reads changed files when you switch to its window, and …". */
   mismatch: string;
+  /** What some new pictures are with a resource that isn't there, or is old.
+   * Follows its file name. */
+  mixed?: { missing: string; old: string };
   /** What each point of the check should look like. */
   checks: readonly { point: string; name: string; expected: string }[];
 }

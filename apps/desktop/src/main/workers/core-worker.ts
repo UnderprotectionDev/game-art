@@ -13,6 +13,7 @@ import {
 import type {
   ExportReceiptInput,
   GodotDeliveryInput,
+  GodotUiKitFileInput,
   OpenedProject,
   WorkerShutdownResult,
   WritePngInput,
@@ -217,6 +218,12 @@ export const createCoreWorker = () => {
       input: GodotDeliveryInput
     ): Promise<string | null> {
       const file = await ask({ type: "godot:delivery-path", input });
+      return typeof file === "string" ? file : null;
+    },
+    async getUiKitPicturePath(
+      input: GodotUiKitFileInput
+    ): Promise<string | null> {
+      const file = await ask({ type: "godot:ui-kit-picture", input });
       return typeof file === "string" ? file : null;
     },
     async selectExportDestination(

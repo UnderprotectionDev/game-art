@@ -67,7 +67,8 @@ interface Run {
 interface DeliveryCalls {
   advance: (input: GodotDeliveryInput) => Promise<Delivery>;
   giveBack: (input: GodotDeliveryInput) => Promise<Delivery>;
-  recordCheck: (
+  /** Left out where the user has nothing to record. */
+  recordCheck?: (
     input: GodotDeliveryInput & { results: CheckResults }
   ) => Promise<unknown>;
   showDelivery: (input: GodotDeliveryInput) => Promise<boolean>;
@@ -158,7 +159,7 @@ export function useGodotDelivery(
       deliveryId: string;
       results: CheckResults;
     }) => {
-      await recordCheck({ projectId, ...checked });
+      await recordCheck?.({ projectId, ...checked });
     },
     onSettled: refresh,
   });

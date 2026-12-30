@@ -478,6 +478,7 @@ function RailDetails({
         revisions={revisions}
         frame={media.frame}
         chooseGodotRoot={props.chooseGodotRoot}
+        kit={props.kit}
         disabled={flow.busy || !media.ready}
         onDelivered={(exportId) => {
           flow.navigate({ kind: "receipt", exportId });

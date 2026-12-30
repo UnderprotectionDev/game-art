@@ -36,6 +36,9 @@ import {
   godotClipSetDeliveryResultSchema,
   godotClipSetInputSchema,
   godotClipSetResultSchema,
+  godotUiKitDeliveryResultSchema,
+  godotUiKitInputSchema,
+  godotUiKitResultSchema,
   godotTilesetDeliveryResultSchema,
   godotTilesetInputSchema,
   godotTilesetResultSchema,
@@ -48,6 +51,7 @@ import {
   sentTilesetsResultSchema,
   startGodotClipInputSchema,
   startGodotClipSetInputSchema,
+  startGodotUiKitInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
   approveDirectionClipInputSchema,
@@ -90,6 +94,7 @@ import colorVariantExamples from "../../../packages/contracts/tests/fixtures/col
 import godotClipSetExamples from "../../../packages/contracts/tests/fixtures/godot-clip-set.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import godotTilesetExamples from "../../../packages/contracts/tests/fixtures/godot-tileset.json";
+import godotUiKitExamples from "../../../packages/contracts/tests/fixtures/godot-ui-kit.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
 import cleanupExamples from "../../../packages/contracts/tests/fixtures/manual-cleanup.json";
 import gridExamples from "../../../packages/contracts/tests/fixtures/pixel-grid.json";
@@ -295,6 +300,13 @@ function routerWith(
       recordGodotTilesetCheck:
         vi.fn<Parameters<typeof createRouter>[8]["recordGodotTilesetCheck"]>(),
       sentTilesets: vi.fn<Parameters<typeof createRouter>[8]["sentTilesets"]>(),
+      godotUiKit: vi.fn<Parameters<typeof createRouter>[8]["godotUiKit"]>(),
+      startGodotUiKit:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotUiKit"]>(),
+      advanceGodotUiKit:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotUiKit"]>(),
+      returnGodotUiKit:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotUiKit"]>(),
       ...exports,
     },
     {
@@ -1213,6 +1225,77 @@ describe("Godot clip set oRPC commands", () => {
       expect(answer).toMatchObject({
         status: "rejected",
         reason: { code: "FILES_CHANGED", defined: true },
+      });
+    }
+  });
+});
+
+describe("Godot UI kit oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotUiKitInputSchema.parse(godotUiKitExamples.inputs[0]);
+  const start = startGodotUiKitInputSchema.parse(
+    godotUiKitExamples.startInputs[0]
+  );
+  const delivery = godotDeliveryInputSchema.parse(
+    godotClipExamples.deliveryInput
+  );
+  const commands = (
+    view: Awaited<ReturnType<Exports["godotUiKit"]>>,
+    step: Awaited<ReturnType<Exports["startGodotUiKit"]>>
+  ) => ({
+    godotUiKit: vi.fn<Exports["godotUiKit"]>().mockResolvedValue(view),
+    startGodotUiKit: vi
+      .fn<Exports["startGodotUiKit"]>()
+      .mockResolvedValue(step),
+    advanceGodotUiKit: vi
+      .fn<Exports["advanceGodotUiKit"]>()
+      .mockResolvedValue(step),
+    returnGodotUiKit: vi
+      .fn<Exports["returnGodotUiKit"]>()
+      .mockResolvedValue(step),
+  });
+  const callAll = (router: ReturnType<typeof exportsRouter>) => [
+    call(router.exports.godotUiKit, input),
+    call(router.exports.startGodotUiKit, start),
+    call(router.exports.advanceGodotUiKit, delivery),
+    call(router.exports.returnGodotUiKit, delivery),
+  ];
+
+  it("sends the view and each step to its own command", async () => {
+    const [view] = godotUiKitExamples.views;
+    const [answer] = godotUiKitExamples.deliveries;
+    const sent = commands(
+      godotUiKitResultSchema.parse({ Ok: view }),
+      godotUiKitDeliveryResultSchema.parse({ Ok: answer })
+    );
+    const answers = await Promise.all(callAll(exportsRouter(sent)));
+    expect(answers).toStrictEqual([view, answer, answer, answer]);
+    expect(
+      Object.values(sent).map((command) => command.mock.calls)
+    ).toStrictEqual([[[input]], [[start]], [[delivery]], [[delivery]]]);
+  });
+
+  it("preserves an error of every command", async () => {
+    const failure = { Err: "KIT_UNAVAILABLE" } as const;
+    const answers = await Promise.allSettled(
+      callAll(exportsRouter(commands(failure, failure)))
+    );
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: "rejected",
+        reason: { code: "KIT_UNAVAILABLE", defined: true },
       });
     }
   });

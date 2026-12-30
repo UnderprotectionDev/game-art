@@ -88,6 +88,9 @@ import {
   godotClipResultSchema,
   godotTilesetDeliveryResultSchema,
   godotTilesetResultSchema,
+  godotUiKitDeliveryResultSchema,
+  godotUiKitPicturePathResultSchema,
+  godotUiKitResultSchema,
   nativeGodotTilesetPictureResultSchema,
   sentTilesetsResultSchema,
   godotClipDeliveryResultSchema,
@@ -187,6 +190,8 @@ import type {
   GodotClipSetInput,
   GodotDeliveryInput,
   GodotTilesetInput,
+  GodotUiKitFileInput,
+  GodotUiKitInput,
   InspectGodotTargetInput,
   RecordGodotCheckInput,
   RecordGodotTilesetCheckInput,
@@ -194,6 +199,7 @@ import type {
   StartGodotClipInput,
   StartGodotClipSetInput,
   StartGodotTilesetInput,
+  StartGodotUiKitInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -591,6 +597,11 @@ export const loadCore = (directory: string, appData: string) => {
       "returnGodotTileset",
       "recordGodotTilesetCheck",
       "sentTilesets",
+      "godotUiKit",
+      "startGodotUiKit",
+      "advanceGodotUiKit",
+      "returnGodotUiKit",
+      "godotUiKitPicturePath",
       "godotDeliveryPath",
       "applyPaletteLock",
       "previewCleanup",
@@ -740,6 +751,11 @@ export const loadCore = (directory: string, appData: string) => {
     returnGodotTileset,
     recordGodotTilesetCheck,
     sentTilesets,
+    godotUiKit,
+    startGodotUiKit,
+    advanceGodotUiKit,
+    returnGodotUiKit,
+    godotUiKitPicturePath,
     godotDeliveryPath,
     applyPaletteLock,
     previewCleanup,
@@ -1340,6 +1356,32 @@ export const loadCore = (directory: string, appData: string) => {
       return sentTilesetsResultSchema.parse(
         decode(await sentTilesets(JSON.stringify(input)))
       );
+    },
+    async godotUiKit(input: GodotUiKitInput) {
+      return godotUiKitResultSchema.parse(
+        decode(await godotUiKit(JSON.stringify(input)))
+      );
+    },
+    async startGodotUiKit(input: StartGodotUiKitInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await startGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotUiKit(input: GodotDeliveryInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await advanceGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async returnGodotUiKit(input: GodotDeliveryInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await returnGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async godotUiKitPicturePath(input: GodotUiKitFileInput) {
+      const result = godotUiKitPicturePathResultSchema.parse(
+        decode(await godotUiKitPicturePath(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
     },
     async godotDeliveryPath(input: GodotDeliveryInput) {
       const result = godotDeliveryPathResultSchema.parse(

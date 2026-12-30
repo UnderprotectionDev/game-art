@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   exportDialogRequestSchema,
   godotDeliveryPathRequestSchema,
+  godotUiKitPictureRequestSchema,
 } from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
@@ -535,6 +536,26 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.sentTilesets(input);
       },
+      async godotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotUiKit(input);
+      },
+      async startGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.startGodotUiKit(input);
+      },
+      async advanceGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.advanceGodotUiKit(input);
+      },
+      async returnGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.returnGodotUiKit(input);
+      },
       async planGodotDelivery(input) {
         return shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -759,6 +780,21 @@ process.parentPort.on("message", (event) => {
     void (async () => {
       try {
         const path = await core.godotDeliveryPath(shownDelivery.data.input);
+        reply?.postMessage(path, []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const openedPicture = godotUiKitPictureRequestSchema.safeParse(message);
+  if (openedPicture.success) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const path = await core.godotUiKitPicturePath(openedPicture.data.input);
         reply?.postMessage(path, []);
       } catch {
         reply?.postMessage(null, []);

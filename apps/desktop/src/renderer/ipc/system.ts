@@ -8,6 +8,7 @@ import type {
   ExportDestinationInput,
   ExportReceiptInput,
   GodotDeliveryInput,
+  GodotUiKitFileInput,
   JobNotice,
 } from "@gameartcraft/contracts";
 import { z } from "zod";
@@ -20,6 +21,7 @@ declare global {
       ) => Promise<unknown>;
       showExportInFolder: (input: ExportReceiptInput) => Promise<boolean>;
       showGodotDelivery: (input: GodotDeliveryInput) => Promise<boolean>;
+      openGodotUiKitPicture: (input: GodotUiKitFileInput) => Promise<boolean>;
       chooseExportPng: () => Promise<string | null>;
       chooseGodotRoot: () => Promise<string | null>;
       chooseImportPng: () => Promise<string | null>;
@@ -103,6 +105,12 @@ export async function showExportInFolder(input: ExportReceiptInput) {
 
 export async function showGodotDelivery(input: GodotDeliveryInput) {
   return await window.gameArtCraftDesktop.showGodotDelivery(input);
+}
+
+/** Opens the delivered PNG of a piece. False when it is not the file the
+ * manifest lists. */
+export async function openGodotUiKitPicture(input: GodotUiKitFileInput) {
+  return await window.gameArtCraftDesktop.openGodotUiKitPicture(input);
 }
 
 export async function chooseExportPng() {

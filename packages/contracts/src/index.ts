@@ -21,6 +21,7 @@ import { godotContract } from "./exports/godot";
 import { godotClipContract } from "./exports/godot-clip";
 import { godotClipSetContract } from "./exports/godot-clip-set";
 import { godotTilesetContract } from "./exports/godot-tileset";
+import { godotUiKitContract } from "./exports/godot-ui-kit";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
 import { jobsContract } from "./jobs/job";
@@ -594,6 +595,7 @@ export const contract = {
     ...godotClipContract,
     ...godotClipSetContract,
     ...godotTilesetContract,
+    ...godotUiKitContract,
   },
   library: {
     ...libraryContract,
@@ -741,6 +743,34 @@ export type {
   SentTilesetsResult,
   StartGodotTilesetInput,
 } from "./exports/godot-tileset";
+export {
+  godotUiKitDeliveryResultSchema,
+  godotUiKitDeliverySchema,
+  godotUiKitErrors,
+  godotUiKitFileInputSchema,
+  godotUiKitInputSchema,
+  godotUiKitPicturePathResultSchema,
+  godotUiKitPictureRequestSchema,
+  godotUiKitResultSchema,
+  godotUiKitViewSchema,
+  startGodotUiKitInputSchema,
+  UI_MANIFEST_FORMAT,
+  uiManifestSchema,
+} from "./exports/godot-ui-kit";
+export type {
+  GodotUiKitDelivery,
+  GodotUiKitDeliveryResult,
+  GodotUiKitError,
+  GodotUiKitFileInput,
+  GodotUiKitInput,
+  GodotUiKitListedPicture,
+  GodotUiKitPicture,
+  GodotUiKitPieceView,
+  GodotUiKitResult,
+  GodotUiKitView,
+  StartGodotUiKitInput,
+  UiManifest,
+} from "./exports/godot-ui-kit";
 export type {
   DeliverToGodotInput,
   GodotDeliveryPlan,

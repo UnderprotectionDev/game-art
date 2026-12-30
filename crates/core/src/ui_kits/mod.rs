@@ -8,7 +8,8 @@ pub use nine_slice::*;
 
 pub(crate) const INTENT: &str = "uiKit";
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+/// In the order that kits list their pieces.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UiKitPiece {
     Panel,

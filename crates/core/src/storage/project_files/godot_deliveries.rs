@@ -37,8 +37,8 @@ pub(crate) struct GodotFileBytes {
     pub(crate) unconfirmed: bool,
 }
 
-/// The paths a delivery keeps for itself: the pictures, then the resource that
-/// reads them. It may write only some of the pictures.
+/// The paths a delivery keeps for itself: the pictures, then the resource or
+/// manifest that names them. It may write only some of the pictures.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct GodotFileNames {
@@ -68,7 +68,7 @@ impl GodotFileNames {
     }
 
     /// The names become paths that are written and removed.
-    fn valid(&self) -> bool {
+    fn valid(&self, resource_extension: &str) -> bool {
         let plain = |stem: &str| {
             stem.bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
@@ -79,7 +79,7 @@ impl GodotFileNames {
         };
         plain(&self.folder)
             && self.pictures.iter().all(|name| named(name, ".png"))
-            && named(&self.resource, ".tres")
+            && named(&self.resource, resource_extension)
     }
 }
 
@@ -90,14 +90,22 @@ impl GodotFileNames {
 /// identify interrupted staging.
 pub(crate) trait GodotRecord: Clone + Serialize + DeserializeOwned {
     const DIRECTORY: &'static str;
+    /// Of the file that names the pictures.
+    const RESOURCE_EXTENSION: &'static str = ".tres";
     type Delivery;
     type Error: From<GodotTargetError> + From<GodotFileFailure> + Copy + Debug;
-    type CheckResults;
 
     fn names(&self) -> GodotFileNames;
     fn view(&self) -> GodotRecordView<'_>;
-    fn change(&mut self) -> GodotRecordChange<'_, Self::Error, Self::CheckResults>;
+    fn change(&mut self) -> GodotRecordChange<'_, Self::Error>;
     fn into_delivery(self) -> Self::Delivery;
+}
+
+/// A record that also keeps what the user saw in Godot.
+pub(crate) trait GodotCheckedRecord: GodotRecord {
+    type CheckResults;
+
+    fn check(&mut self) -> &mut Option<GodotCheck<Self::CheckResults>>;
 }
 
 pub(crate) struct GodotRecordView<'a> {
@@ -133,13 +141,12 @@ impl<'a> GodotRecordFile<'a> {
     }
 }
 
-pub(crate) struct GodotRecordChange<'a, Error, CheckResults> {
+pub(crate) struct GodotRecordChange<'a, Error> {
     pub(crate) sequence: &'a mut u64,
     pub(crate) root: &'a mut PathBuf,
     pub(crate) status: &'a mut GodotDeliveryStatus,
     pub(crate) updated_at: &'a mut OffsetDateTime,
     pub(crate) failure: &'a mut Option<Error>,
-    pub(crate) check: &'a mut Option<GodotCheck<CheckResults>>,
     /// None where the files go straight in the delivery folder.
     pub(crate) made_folder: Option<&'a mut bool>,
     /// In the order of `GodotRecordView::files`.
@@ -155,7 +162,7 @@ pub(crate) enum RecordOf {
     Publication,
 }
 
-fn valid(record: &impl GodotRecord, project_id: Uuid, id: Uuid) -> bool {
+fn valid<R: GodotRecord>(record: &R, project_id: Uuid, id: Uuid) -> bool {
     let names = record.names();
     let record = record.view();
     let hash = |hash: &String| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
@@ -163,7 +170,7 @@ fn valid(record: &impl GodotRecord, project_id: Uuid, id: Uuid) -> bool {
         && record.project_id == project_id
         && record.delivery_id == id
         && record.root.is_absolute()
-        && names.valid()
+        && names.valid(R::RESOURCE_EXTENSION)
         && record
             .files
             .split_last()

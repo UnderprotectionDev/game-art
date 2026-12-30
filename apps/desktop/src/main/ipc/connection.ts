@@ -5,6 +5,7 @@ import {
   exportDestinationInputSchema,
   exportReceiptInputSchema,
   godotDeliveryInputSchema,
+  godotUiKitFileInputSchema,
 } from "@gameartcraft/contracts";
 import type {
   ExportDestination,
@@ -12,6 +13,7 @@ import type {
   ExportReceiptInput,
   ExportReceiptDestination,
   GodotDeliveryInput,
+  GodotUiKitFileInput,
 } from "@gameartcraft/contracts";
 import { dialog, ipcMain, MessageChannelMain, shell } from "electron";
 import type { BrowserWindow, MessagePortMain } from "electron";
@@ -19,22 +21,29 @@ import type { BrowserWindow, MessagePortMain } from "electron";
 import type { DesktopStateStore } from "../state/desktop-state";
 
 /** Only an ordinary file whose own path the core named is shown. */
-async function showFileInFolder(file: string) {
+async function ordinaryFile(file: string) {
   try {
     const stats = await lstat(file);
     if (!stats.isFile()) {
-      return false;
+      return null;
     }
     // Rust canonicalize keeps the Windows namespace prefix that Node strips.
     const canonical = await realpath(file);
-    if (canonical !== file && toNamespacedPath(canonical) !== file) {
-      return false;
-    }
-    shell.showItemInFolder(canonical);
-    return true;
+    return canonical === file || toNamespacedPath(canonical) === file
+      ? canonical
+      : null;
   } catch {
+    return null;
+  }
+}
+
+async function showFileInFolder(file: string) {
+  const ordinary = await ordinaryFile(file);
+  if (ordinary === null) {
     return false;
   }
+  shell.showItemInFolder(ordinary);
+  return true;
 }
 
 export function installConnection(
@@ -55,6 +64,7 @@ export function installConnection(
     input: ExportReceiptInput
   ) => Promise<ExportReceiptDestination | null>,
   getGodotDeliveryPath: (input: GodotDeliveryInput) => Promise<string | null>,
+  getUiKitPicturePath: (input: GodotUiKitFileInput) => Promise<string | null>,
   desktopState: DesktopStateStore,
   notifyJobFinished: (notice: unknown) => boolean
 ) {
@@ -241,6 +251,16 @@ export function installConnection(
     );
     return path !== null && (await showFileInFolder(path));
   });
+  ipcMain.handle("godot:open-ui-kit-picture", async (event, input: unknown) => {
+    if (!isTrustedSender(event)) {
+      return false;
+    }
+    const path = await getUiKitPicturePath(
+      godotUiKitFileInputSchema.parse(input)
+    );
+    const picture = path === null ? null : await ordinaryFile(path);
+    return picture !== null && (await shell.openPath(picture)) === "";
+  });
   window.once("closed", () => {
     ipcMain.removeListener("core:connect", request);
     ipcMain.removeListener("core:connected", acknowledge);
@@ -258,6 +278,7 @@ export function installConnection(
     ipcMain.removeHandler("godot:choose-root");
     ipcMain.removeHandler("export:show-in-folder");
     ipcMain.removeHandler("godot:show-delivery");
+    ipcMain.removeHandler("godot:open-ui-kit-picture");
   });
   return sendPort;
 }

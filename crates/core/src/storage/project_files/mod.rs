@@ -40,9 +40,9 @@ pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot
 
 mod godot_deliveries;
 pub(crate) use godot_deliveries::{
-    GODOT_RECORD_VERSION, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange,
-    GodotRecordFile, GodotRecordView, RecordOf, keep_godot_file, kept_godot_file,
-    read_godot_records, save_godot_record,
+    GODOT_RECORD_VERSION, GodotCheckedRecord, GodotFileBytes, GodotFileNames, GodotRecord,
+    GodotRecordChange, GodotRecordFile, GodotRecordView, RecordOf, keep_godot_file,
+    kept_godot_file, read_godot_records, save_godot_record,
 };
 
 mod reference_checks;

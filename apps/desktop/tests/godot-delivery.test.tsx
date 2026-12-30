@@ -60,7 +60,11 @@ const plan: GodotDeliveryPlan = {
   state: { kind: "new" },
 };
 
-function setup(target: GodotTarget, planned = plan) {
+function setup(
+  target: GodotTarget,
+  planned = plan,
+  kit?: Parameters<typeof GodotDeliverySection>[0]["kit"]
+) {
   onlineManager.setOnline(false);
   const commands = {
     godotTarget: vi.fn<Exports["godotTarget"]>().mockResolvedValue(target),
@@ -116,6 +120,7 @@ function setup(target: GodotTarget, planned = plan) {
         chooseGodotRoot={chooseGodotRoot}
         disabled={false}
         onDelivered={onDelivered}
+        kit={kit}
       />
     </QueryClientProvider>
   );
@@ -274,5 +279,17 @@ describe("Godot delivery", () => {
     await expect(
       screen.findByText("Godot 4.3 · not a tested version")
     ).resolves.toBeTruthy();
+  });
+
+  it("leads from a picture of a UI kit to the kit's manifest and still delivers alone", async () => {
+    const handleOpen = vi.fn<() => void>();
+    const { deliverToGodot } = setup(ready, plan, {
+      name: "Brass UI Kit",
+      handleOpen,
+    });
+    await press("Open asset manifest");
+    expect(handleOpen).toHaveBeenCalledOnce();
+    await press("Deliver R1 to Godot");
+    expect(deliverToGodot).toHaveBeenCalledOnce();
   });
 });

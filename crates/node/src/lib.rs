@@ -2425,6 +2425,11 @@ pub enum GodotTask {
     ReturnTileset(exports::GodotDeliveryInput),
     CheckTileset(exports::RecordGodotTilesetCheckInput),
     SentTilesets(exports::SentTilesetsInput),
+    UiKit(exports::GodotUiKitInput),
+    StartUiKit(exports::StartGodotUiKitInput),
+    AdvanceUiKit(exports::GodotDeliveryInput),
+    ReturnUiKit(exports::GodotDeliveryInput),
+    UiKitPicturePath(exports::GodotUiKitFileInput),
 }
 
 impl Task for GodotTask {
@@ -2453,12 +2458,19 @@ impl Task for GodotTask {
             Self::AdvanceTileset(input) | Self::ReturnTileset(input) => input.project_id,
             Self::CheckTileset(input) => input.project_id,
             Self::SentTilesets(input) => input.project_id,
+            Self::UiKit(input) => input.project_id,
+            Self::StartUiKit(input) => input.project_id,
+            Self::AdvanceUiKit(input) | Self::ReturnUiKit(input) => input.project_id,
+            Self::UiKitPicturePath(input) => input.project_id,
         };
         let godot = with_projects(|projects| exports::prepare_godot(projects, project_id))?;
         let clips = godot.as_ref().map_err(|error| (*error).into());
         let tilesets = godot
             .as_ref()
             .map_err(|error| exports::GodotTilesetError::from(*error));
+        let kits = godot
+            .as_ref()
+            .map_err(|error| exports::GodotUiKitError::from(*error));
         match self {
             Self::Target(_) => serde_json::to_string(&godot.and_then(|godot| godot.target())),
             Self::InspectTarget(input, picked) => serde_json::to_string(
@@ -2531,6 +2543,21 @@ impl Task for GodotTask {
             Self::SentTilesets(_) => {
                 serde_json::to_string(&tilesets.and_then(|godot| godot.sent_tilesets()))
             }
+            Self::UiKit(input) => {
+                serde_json::to_string(&kits.and_then(|godot| godot.ui_kit(input.kit_id)))
+            }
+            Self::StartUiKit(input) => {
+                serde_json::to_string(&kits.and_then(|godot| godot.start_ui_kit(input)))
+            }
+            Self::AdvanceUiKit(input) => serde_json::to_string(
+                &kits.and_then(|godot| godot.advance_ui_kit(input.delivery_id)),
+            ),
+            Self::ReturnUiKit(input) => serde_json::to_string(
+                &kits.and_then(|godot| godot.return_ui_kit(input.delivery_id)),
+            ),
+            Self::UiKitPicturePath(input) => serde_json::to_string(
+                &kits.and_then(|godot| godot.ui_kit_picture_path(input.kit_id, input.piece)),
+            ),
         }
         .map_err(|_| Error::from_reason("Godot delivery encoding failed"))
     }
@@ -2696,6 +2723,41 @@ pub fn record_godot_tileset_check(input: String) -> Result<AsyncTask<GodotTask>>
 #[napi]
 pub fn sent_tilesets(input: String) -> Result<AsyncTask<GodotTask>> {
     Ok(AsyncTask::new(GodotTask::SentTilesets(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_ui_kit(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::UiKit(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn start_godot_ui_kit(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::StartUiKit(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn advance_godot_ui_kit(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::AdvanceUiKit(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn return_godot_ui_kit(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ReturnUiKit(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_ui_kit_picture_path(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::UiKitPicturePath(
         serde_json::from_str(&input).map_err(godot_input_error)?,
     )))
 }

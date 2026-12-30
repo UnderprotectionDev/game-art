@@ -171,6 +171,14 @@ pub use godot_tileset::{
     SentTilesetsInput, StartGodotTilesetInput,
 };
 
+mod godot_ui_kit;
+pub use godot_ui_kit::{
+    GodotUiKitDelivery, GodotUiKitDeliveryFile, GodotUiKitDisk, GodotUiKitError, GodotUiKitFailure,
+    GodotUiKitFileInput, GodotUiKitFolder, GodotUiKitInput, GodotUiKitListedPicture,
+    GodotUiKitManifest, GodotUiKitOpenFile, GodotUiKitPicture, GodotUiKitPieceView,
+    GodotUiKitRevision, GodotUiKitView, StartGodotUiKitInput,
+};
+
 mod godot_inspection;
 pub use godot_inspection::{
     GodotEntry, GodotEntryKind, GodotFolder, GodotTargetCheck, GodotTargetChecks,

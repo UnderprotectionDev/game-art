@@ -19,6 +19,7 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { fileName, revisionLabel, useExportRevision } from "./export-data";
 import type { ExportQueries } from "./export-data";
 import { errorCode } from "./export-flow";
+import type { KitLink } from "./export-flow";
 import { ExportArt } from "./export-preview";
 import type { ExportFrame } from "./export-preview";
 import { PathStatus, SavePath } from "./export-rail";
@@ -242,6 +243,7 @@ export function GodotDeliverySection({
   chooseGodotRoot,
   disabled,
   onDelivered,
+  kit,
 }: {
   orpc: ExportQueries;
   input: WritePngInput;
@@ -251,6 +253,8 @@ export function GodotDeliverySection({
   chooseGodotRoot: () => Promise<string | null>;
   disabled: boolean;
   onDelivered: (exportId: string) => void;
+  /** The UI kit this picture belongs to. */
+  kit?: KitLink;
 }) {
   const godot = useGodotDelivery(
     orpc.exports,
@@ -278,6 +282,17 @@ export function GodotDeliverySection({
           </Button>
         )}
       </header>
+      {kit && (
+        <>
+          <p>
+            This picture belongs to {kit.name}. The kit has its own files and an
+            asset manifest that names them.
+          </p>
+          <Button variant="secondary" size="sm" onClick={kit.handleOpen}>
+            Open asset manifest
+          </Button>
+        </>
+      )}
       {godot.error !== null && (
         <div className="export-godot-error">
           <p role="alert">{godot.error}</p>

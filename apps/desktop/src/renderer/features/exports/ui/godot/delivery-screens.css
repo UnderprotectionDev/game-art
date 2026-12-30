@@ -235,6 +235,24 @@
   border: 1px solid transparent;
   border-radius: 6px;
 }
+/* The button lies over the words of its row. */
+.godot-history li:has(> button) {
+  position: relative;
+}
+.godot-history li > button {
+  position: absolute;
+  inset: -1px;
+  height: auto;
+  background: none;
+  border-radius: 6px;
+}
+.godot-history li > button:is(:hover, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1px var(--color-workbench-border-strong);
+}
+.godot-history li > button:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: -2px;
+}
 .godot-history i {
   flex: none;
   width: 8px;

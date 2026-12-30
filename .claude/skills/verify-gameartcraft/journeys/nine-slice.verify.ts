@@ -18,6 +18,10 @@ import {
   pngHash,
 } from "./ui-kit.steps";
 
+const fonts = resolve(
+  import.meta.dirname,
+  "../../../../packages/ui/src/styles/fonts"
+);
 const settings = z.object({
   schemaVersion: z.literal(1),
   revisionId: z.uuid(),
@@ -253,6 +257,15 @@ test("slices the approved panel and button without changing their PNGs", async (
       s.page.getByRole("img", { name: /^Wide panel, /u })
     ).toBeVisible();
     await s.capture("02-default-font");
+    await activate(screen(s.page).getByRole("button", { name: /^Font/u }));
+    await s.page
+      .getByLabel("Choose a font file…")
+      .setInputFiles(resolve(fonts, "Mitr-Bold.ttf"));
+    await expect(
+      screen(s.page).getByRole("button", { name: "Font Mitr-Bold.ttf, 16 px" })
+    ).toBeVisible();
+    await s.capture("02-own-font-file");
+    await s.page.keyboard.press("Escape");
     await chooseMitr(s.page);
     const narrow = row(s.page, "Narrow panel");
     const wide = row(s.page, "Wide panel");

@@ -74,12 +74,10 @@ export function sliceKit(
 export function sliceCore({
   saved = {},
   from,
-  proposal,
   sizes = {},
 }: {
   saved?: Partial<Record<Piece, NineSliceSettings>>;
   from?: string;
-  proposal?: NineSliceSettings;
   /** Set for a picture that does not have the usual size. */
   sizes?: Partial<Record<Piece, { width: number; height: number }>>;
 } = {}) {
@@ -108,8 +106,7 @@ export function sliceCore({
           ? first
           : null,
       proposal: {
-        settings:
-          proposal ?? even(8, panel ? undefined : { left: 10, right: 10 }),
+        settings: even(8, panel ? undefined : { left: 10, right: 10 }),
         fromRevisionId: from ?? null,
       },
     };

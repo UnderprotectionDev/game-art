@@ -99,16 +99,6 @@
         {
           "action": "Jump",
           "request": null,
-          "plan": {
-            "camera": "side",
-            "equipment": []
-          },
-          "targetSize": {
-            "width": 64,
-            "height": 64
-          },
-          "palette": null,
-          "groundY": null,
           "clips": [
             {
               "facing": "e",
@@ -145,25 +135,6 @@
             "frames": 8,
             "plays": "loop"
           },
-          "plan": {
-            "camera": "lowTopDown",
-            "equipment": [
-              {
-                "item": "Sword",
-                "held": "hand",
-                "side": "right"
-              }
-            ]
-          },
-          "targetSize": {
-            "width": 64,
-            "height": 64
-          },
-          "palette": {
-            "id": "00000000-0000-4000-8000-000000000009",
-            "name": "Ember 16"
-          },
-          "groundY": 54,
           "clips": [
             {
               "facing": "n",
@@ -174,8 +145,7 @@
                   "number": 1,
                   "frames": 8,
                   "lengthMs": 640
-                },
-                "groundY": 54
+                }
               },
               "pending": null
             },
@@ -208,8 +178,7 @@
                   "number": 2,
                   "frames": 5,
                   "lengthMs": 400
-                },
-                "groundY": 54
+                }
               },
               "pending": {
                 "state": "rejected",
@@ -550,8 +519,7 @@
       ],
       "checks": {
         "shape": true,
-        "transparency": true,
-        "references": true
+        "transparency": true
       }
     },
     {
@@ -752,8 +720,7 @@
       "references": [],
       "checks": {
         "shape": true,
-        "transparency": true,
-        "references": true
+        "transparency": true
       }
     }
   ],

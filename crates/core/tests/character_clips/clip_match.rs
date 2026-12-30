@@ -167,7 +167,6 @@ fn a_saved_match_is_the_previewed_clip_and_waits_for_review() {
         [Facing::N, Facing::E]
     );
     assert!(clip_match.checks.shape && clip_match.checks.transparency);
-    assert!(clip_match.checks.references);
     let (now, after) = pngs.split_at(clip_match.pictures.len());
     for (now, after) in now.iter().zip(after) {
         assert_eq!(colors(now), [DARK_TEAL, TEAL, RED]);

@@ -57,7 +57,6 @@ export const approvedClip = (facing: Facing, asset: string): Clips => ({
       frames: 6,
       lengthMs: 600,
     },
-    groundY: 59,
   },
   pending: null,
 });
@@ -165,10 +164,6 @@ export function fakeDirectionClips({
         {
           action: "Walk",
           request: { preset: "walk", frames: 6, plays: "loop" },
-          plan,
-          targetSize: { width: 64, height: 64 },
-          palette: null,
-          groundY: 59,
           clips: next,
         },
       ],

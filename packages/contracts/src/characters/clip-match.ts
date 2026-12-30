@@ -101,7 +101,6 @@ export const nativeClipMatchSchema = z.strictObject({
   checks: z.strictObject({
     shape: z.boolean(),
     transparency: z.boolean(),
-    references: z.boolean(),
   }),
 });
 

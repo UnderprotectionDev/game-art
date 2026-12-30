@@ -2,12 +2,8 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { actionConflict } from "../action-id";
-import { clipOptions, motionSettings } from "../animations/clip";
-import {
-  clipAssetSchema,
-  clipDocumentSchema,
-  clipPixelLimit,
-} from "../animations/clip-editor";
+import { clipOptions } from "../animations/clip";
+import { clipAssetSchema, clipDocumentSchema } from "../animations/clip-editor";
 import {
   clipMatchInputSchema,
   clipMatchSchema,
@@ -17,13 +13,10 @@ import {
 } from "./clip-match";
 import { facingSchema, viewPlanSchema } from "./view-intent";
 import {
-  characterPaletteSchema,
   characterViewsInputSchema,
   viewAnswersSchema,
   viewRejectionSchema,
 } from "./views";
-
-const groundLine = z.number().int().min(-clipPixelLimit).max(clipPixelLimit);
 
 const directionClipSchema = z.strictObject({
   facing: facingSchema,
@@ -31,7 +24,6 @@ const directionClipSchema = z.strictObject({
     .strictObject({
       assetId: z.uuid(),
       revision: clipAssetSchema.shape.active,
-      groundY: groundLine,
     })
     .nullable(),
   /** The newest generated clip while it is not approved. A redraw of an
@@ -74,16 +66,6 @@ const actionClipsSchema = z.strictObject({
   request: clipOptions
     .pick({ preset: true, frames: true, plays: true })
     .nullable(),
-  /** What the next clip must follow. */
-  plan: viewPlanSchema,
-  targetSize: z.strictObject({
-    width: z.literal(motionSettings.targetSize.width),
-    height: z.literal(motionSettings.targetSize.height),
-  }),
-  /** The character's palette; a clip request must name it too. */
-  palette: characterPaletteSchema.nullable(),
-  /** The ground line of the direction approved first. */
-  groundY: groundLine.nullable(),
   /** In the order of the compass. A facing without a clip is left out. */
   clips: z.array(directionClipSchema).max(8),
 });

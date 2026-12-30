@@ -57,7 +57,6 @@ export const approvedClip = (facing: Facing, frames = 6): DirectionClip => ({
       frames,
       lengthMs: frames * 80,
     },
-    groundY: 60,
   },
   pending: null,
 });
@@ -107,10 +106,6 @@ export const walkOf = (
 ): ActionClips => ({
   action: "Walk",
   request: { preset: "walk", frames: 6, plays: "loop" },
-  plan,
-  targetSize: { width: 64, height: 64 },
-  palette: null,
-  groundY: 60,
   clips,
   ...change,
 });

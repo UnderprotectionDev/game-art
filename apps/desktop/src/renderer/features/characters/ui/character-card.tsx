@@ -62,6 +62,7 @@ interface CharacterCardActions {
   /** Puts a result away that can't be reviewed on this computer. */
   onSetAside?: (resultId: string) => void;
   onNewAnimation: (revisionId: string) => void;
+  onReskin?: (revisionId: string) => void;
   /** Opens a generated clip in clip review, by its Job. */
   onReview: (jobId: string, resultId?: string) => void;
   /** Opens a linked Asset's own page. */
@@ -388,6 +389,7 @@ function CharacterSurface({
   onMakeClips,
   onSetAside,
   onNewAnimation,
+  onReskin,
   onReview,
   onOpenAsset,
   onBack,
@@ -557,6 +559,12 @@ function CharacterSurface({
         }}
         views={views.approved}
         staged={staged}
+        onReskin={
+          onReskin &&
+          (() => {
+            onReskin(subject.entry.approvedRevision.revisionId);
+          })
+        }
         onExport={({ clip: { assetId }, name, facing }) => {
           if (facing !== undefined && openGodotSet) {
             openGodotSet({ characterAssetId: subject.assetId, action: name });

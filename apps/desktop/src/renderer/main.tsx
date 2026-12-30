@@ -362,6 +362,7 @@ function sameSize(
 interface EditLaunch {
   revisionId: string;
   mode?: "reference" | "motion";
+  reskin?: boolean;
 }
 /** The request that Generate shows in place of its own form. */
 type DirectionLaunch =
@@ -869,6 +870,9 @@ function OpenWorkspace({
           referenceLimit={diagnosis?.referenceLimit}
           onNewAnimation={(revisionId) => {
             launchEdit({ revisionId, mode: "motion" });
+          }}
+          onReskin={(revisionId) => {
+            launchEdit({ revisionId, mode: "motion", reskin: true });
           }}
           onReview={(jobId, resultId) => {
             onNavigate("jobs", { jobId, mode: "review", resultId });

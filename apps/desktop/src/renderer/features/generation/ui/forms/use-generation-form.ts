@@ -32,6 +32,7 @@ import {
 import { useEffect, useEffectEvent } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import { clipReference } from "../../../animations/ui/clip-reference";
 import { walkPrompt as walkDescription } from "../../../animations/ui/motion-presets";
 import type { MotionPreset } from "../../../animations/ui/motion-presets";
@@ -50,6 +51,8 @@ import {
   dimensions,
   pixelArtTargetSize,
 } from "../components/generation-settings-fields";
+import { reskinSubmission } from "../reskin/reskin-draft";
+import type { ReskinDraft } from "../reskin/reskin-draft";
 
 export type Mode = "text" | "reference" | "edit" | "motion";
 
@@ -62,14 +65,19 @@ export interface DraftProps {
   styles: Pick<CoreQueryUtils["styles"], "getStyleProfile" | "listPalettes">;
   projectId: string;
   generationRecords: Project["generationRecords"];
-  editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
+  editLaunch?: {
+    revisionId: string;
+    mode?: "reference" | "motion";
+    reskin?: boolean;
+  };
+  clips?: ClipsQueryUtils;
   references?: Pick<CoreQueryUtils["references"], "listSets">;
   /** The current connection’s supported image count. */
   referenceLimit?: number;
   /** Opens this Reference Set with its default pictures. */
   referenceLaunch?: { referenceSetId: string };
   /** A saved job whose request fills the draft again. */
-  reuse?: { job: GenerationJob };
+  reuse?: { job: GenerationJob; reasons?: readonly string[] };
   openMotionJob?: (jobId: string) => void;
 }
 
@@ -98,6 +106,7 @@ export type Draft = Omit<
   motionFrames?: ClipOptions["frames"];
   motionPlays?: ClipOptions["plays"];
   motionPaletteId?: string;
+  reskin?: ReskinDraft;
 };
 
 export function directionField(mode: Mode) {
@@ -156,7 +165,51 @@ function needsRevision(draft: Draft) {
   return draft.mode !== "text" && draft.references === undefined;
 }
 
-function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
+function motionJobInput(
+  draft: Draft,
+  limit: number
+): Omit<StartJob, "projectId" | "requestId"> {
+  const {
+    referenceRevisionId,
+    motion,
+    motionPaletteId,
+    motionName,
+    motionFrames = 8,
+    motionPlays = "loop",
+    reskin,
+  } = draft;
+
+  const name = trimUnicodeWhitespace(motionName ?? "");
+  const reskinInput = reskinSubmission(reskin, limit);
+  const configured =
+    name !== "" ||
+    motionFrames !== 8 ||
+    motionPlays !== "loop" ||
+    reskinInput !== undefined;
+  return {
+    motion: configured
+      ? {
+          clip: {
+            preset: motion,
+            name: name || (motion === "walk" ? "Walk" : "Custom motion"),
+            frames: motionFrames,
+            plays: motionPlays,
+            ...(reskinInput && { reskin: reskinInput }),
+          },
+        }
+      : motion,
+    prompt: draftMotionPrompt(draft),
+    candidateCount: 1,
+    settings: motionSettings,
+    ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
+    ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
+  };
+}
+
+function jobInput(
+  draft: Draft,
+  limit: number = REFERENCE_LIMIT
+): Omit<StartJob, "projectId" | "requestId"> {
   const {
     mode,
     editPrompt,
@@ -166,36 +219,18 @@ function jobInput(draft: Draft): Omit<StartJob, "projectId" | "requestId"> {
     editDirection: _editDirection,
     referenceRevisionId,
     references,
-    motion,
+    motion: _motion,
     walkPrompt: _walkPrompt,
     motionPrompt: _motionPrompt,
-    motionPaletteId,
-    motionName,
-    motionFrames = 8,
-    motionPlays = "loop",
+    motionPaletteId: _motionPaletteId,
+    motionName: _motionName,
+    motionFrames: _motionFrames,
+    motionPlays: _motionPlays,
+    reskin: _reskin,
     ...fields
   } = draft;
   if (mode === "motion") {
-    const name = trimUnicodeWhitespace(motionName ?? "");
-    const configured =
-      name !== "" || motionFrames !== 8 || motionPlays !== "loop";
-    return {
-      motion: configured
-        ? {
-            clip: {
-              preset: motion,
-              name: name || (motion === "walk" ? "Walk" : "Custom motion"),
-              frames: motionFrames,
-              plays: motionPlays,
-            },
-          }
-        : motion,
-      prompt: draftMotionPrompt(draft),
-      candidateCount: 1,
-      settings: motionSettings,
-      ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
-      ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
-    };
+    return motionJobInput(draft, limit);
   }
   const { profileSettings, settings, styleProfileId, paletteId, paletteLock } =
     draft[directionField(mode)];
@@ -218,33 +253,58 @@ function keepUndo() {
 
 /** The draft that would send `request` again. Settings a job did not record
  * stay as they are in the draft. */
-export function draftFromRequest(
+function motionDraft(
   draft: Draft,
-  request: GenerationJob["request"]
-): Draft {
-  if (motionReplacement(request.motion)) {
-    return draft;
-  }
+  request: GenerationJob["request"],
+  reasons?: readonly string[]
+): Draft | undefined {
   const options = motionClipOptions(request.motion);
   const motion =
     options?.preset ??
     (typeof request.motion === "string" ? request.motion : undefined);
+  if (!motion) {
+    return undefined;
+  }
+  return {
+    ...draft,
+    mode: "motion",
+    motion,
+    walkPrompt:
+      motion === "walk" && request.prompt !== "Walk"
+        ? request.prompt
+        : walkDescription,
+    motionPrompt:
+      motion === "custom"
+        ? [
+            request.prompt,
+            ...((reasons?.length ?? 0) > 0
+              ? [`Fix: ${reasons?.join(", ")}.`]
+              : []),
+          ].join("\n\n")
+        : draft.motionPrompt,
+    motionName: options?.name,
+    motionFrames: options?.frames,
+    motionPlays: options?.plays,
+    motionPaletteId: request.paletteId,
+    referenceRevisionId: request.referenceRevisionId,
+    reskin: options?.reskin && {
+      frame: options.reskin.frame,
+      send: options.reskin.send === "both" ? undefined : options.reskin.send,
+    },
+  };
+}
+
+export function draftFromRequest(
+  draft: Draft,
+  request: GenerationJob["request"],
+  reasons?: readonly string[]
+): Draft {
+  if (motionReplacement(request.motion)) {
+    return draft;
+  }
+  const motion = motionDraft(draft, request, reasons);
   if (motion) {
-    return {
-      ...draft,
-      mode: "motion",
-      motion,
-      walkPrompt:
-        motion === "walk" && request.prompt !== "Walk"
-          ? request.prompt
-          : walkDescription,
-      motionPrompt: motion === "custom" ? request.prompt : draft.motionPrompt,
-      motionName: options?.name,
-      motionFrames: options?.frames,
-      motionPlays: options?.plays,
-      motionPaletteId: request.paletteId,
-      referenceRevisionId: request.referenceRevisionId,
-    };
+    return motion;
   }
   const edit = request.editRevisionId !== undefined;
   const previous = draft[edit ? "editDirection" : "direction"];
@@ -548,7 +608,8 @@ export function useGenerationForm(props: DraftProps) {
     startJobDraftSchema.safeParse(
       jobInput(
         // The set's default pictures are checked when they are known.
-        value.references?.picks ? value : { ...value, references: undefined }
+        value.references?.picks ? value : { ...value, references: undefined },
+        referenceSets.limit
       )
     ).success
       ? undefined
@@ -558,10 +619,15 @@ export function useGenerationForm(props: DraftProps) {
     validators: { onMount: validateDraft, onChange: validateDraft },
     onSubmit: async ({ value: saved }) => {
       const value = referenceSets.fit(saved);
-      if (!referenceSets.sendable(value)) {
+      if (
+        !referenceSets.sendable(value) ||
+        (value.mode === "motion" &&
+          value.reskin &&
+          !reskinSubmission(value.reskin, referenceSets.limit))
+      ) {
         return;
       }
-      const input = jobInput(value);
+      const input = jobInput(value, referenceSets.limit);
       const selection = resolveSelection(
         input,
         savedProfile,
@@ -628,12 +694,19 @@ export function useGenerationForm(props: DraftProps) {
       }
       if (mode === "motion") {
         resetStart();
-        form.setFieldValue("motion", "walk");
+        form.setFieldValue(
+          "motion",
+          editLaunch.reskin === true ? "custom" : "walk"
+        );
         form.setFieldValue("walkPrompt", walkDescription);
         form.setFieldValue("motionPrompt", "");
         form.setFieldValue("motionName", undefined);
         form.setFieldValue("motionFrames", undefined);
         form.setFieldValue("motionPlays", undefined);
+        form.setFieldValue(
+          "reskin",
+          editLaunch.reskin === true ? {} : undefined
+        );
       }
       if (mode === "reference") {
         form.setFieldValue("references", undefined);
@@ -653,44 +726,46 @@ export function useGenerationForm(props: DraftProps) {
       form.setFieldValue("mode", "reference");
     }
   }, [form, referenceLaunch]);
-  const fillFrom = useEffectEvent((request: GenerationJob["request"]) => {
-    const previous = form.state.values;
-    const next = draftFromRequest(previous, request);
-    const setDraft = (value: Draft) => {
-      form.reset(value, { keepDefaultValues: true });
-      void form.validate("change");
-    };
-    setDraft(next);
-    const applied = hashKey([next]);
-    if ([applied, hashKey([defaultValues])].includes(hashKey([previous]))) {
-      return keepUndo;
-    }
-    const notice = toast("Draft replaced", {
-      description: "Nothing was sent.",
-      duration: 8000,
-      action: {
-        label: "Undo",
-        onClick: () => {
-          // The button stays clickable while a retired notice fades out.
-          if (hashKey([form.state.values]) === applied) {
-            setDraft(previous);
-          }
-        },
-      },
-    });
-    // Undo belongs to this replacement only, never to a newer draft.
-    const { unsubscribe } = form.store.subscribe(({ values }) => {
-      if (hashKey([values]) !== applied) {
-        retire();
+  const fillFrom = useEffectEvent(
+    ({ job, reasons }: NonNullable<DraftProps["reuse"]>) => {
+      const previous = form.state.values;
+      const next = draftFromRequest(previous, job.request, reasons);
+      const setDraft = (value: Draft) => {
+        form.reset(value, { keepDefaultValues: true });
+        void form.validate("change");
+      };
+      setDraft(next);
+      const applied = hashKey([next]);
+      if ([applied, hashKey([defaultValues])].includes(hashKey([previous]))) {
+        return keepUndo;
       }
-    });
-    const retire = () => {
-      unsubscribe();
-      toast.dismiss(notice);
-    };
-    return retire;
-  });
-  useEffect(() => (reuse ? fillFrom(reuse.job.request) : undefined), [reuse]);
+      const notice = toast("Draft replaced", {
+        description: "Nothing was sent.",
+        duration: 8000,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            // The button stays clickable while a retired notice fades out.
+            if (hashKey([form.state.values]) === applied) {
+              setDraft(previous);
+            }
+          },
+        },
+      });
+      // Undo belongs to this replacement only, never to a newer draft.
+      const { unsubscribe } = form.store.subscribe(({ values }) => {
+        if (hashKey([values]) !== applied) {
+          retire();
+        }
+      });
+      const retire = () => {
+        unsubscribe();
+        toast.dismiss(notice);
+      };
+      return retire;
+    }
+  );
+  useEffect(() => (reuse ? fillFrom(reuse) : undefined), [reuse]);
   const draft = referenceSets.fit(
     useSelector(form.store, (state) => state.values)
   );
@@ -723,7 +798,7 @@ export function useGenerationForm(props: DraftProps) {
   const editSettingsPending =
     editResult !== undefined && draft.editSettingsFor !== editRevisionId;
   const selection = resolveSelection(
-    jobInput(draft),
+    jobInput(draft, referenceSets.limit),
     savedProfile,
     palettes,
     generationRecords
@@ -824,8 +899,12 @@ export function useComposerReference(
 }
 
 export function matchesSubmittedDraft(draft: Draft, job: GenerationJob) {
+  const sent = motionClipOptions(job.request.motion)?.reskin?.send;
   const input = startJobInputSchema.safeParse({
-    ...jobInput(draft),
+    ...jobInput(
+      draft,
+      sent === "character" || sent === "motion" ? 1 : REFERENCE_LIMIT
+    ),
     projectId: job.request.projectId,
     requestId: job.request.requestId,
   });

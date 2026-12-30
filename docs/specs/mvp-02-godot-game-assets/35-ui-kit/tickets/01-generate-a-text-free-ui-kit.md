@@ -11,6 +11,8 @@
 
 **Start condition:** Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
 
+**Spec 35 için başlangıç istisnası (30 Aralık 2026).** Ürün sahibi 34.02 kabulünü bekleme koşulunu bu spec için kaldırdı. Spec 34 paralel ilerliyor ve 34.02 kabulü açık.
+
 - [ ] Panel yazı kalıntısı olmadan hazırlanır; düğme, çerçeve ve diğer arayüz görselleri üretilir.
 - [ ] Manuel kanıt: Seçilen Codex yoluyla üretilen panelde yazı veya harf kalıntısı olup olmadığı incelenir ve sonuç kaydedilir.
 

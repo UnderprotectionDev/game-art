@@ -23,6 +23,7 @@ import { ViewReview } from "../../../characters/ui/views/view-review";
 import { isViewJob } from "../../../characters/ui/views/view-review-model";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import { isTilesetJob } from "../../../tilesets/ui/tileset-entries";
+import { UiKitReview } from "../../../ui-kits/ui/kit-review";
 import {
   canApprove,
   candidateName,
@@ -256,7 +257,8 @@ function requestedMode(
   slot: Slot | undefined
 ) {
   return slot !== undefined ||
-    (request.mode === "review" && job?.request.motion !== undefined)
+    (request.mode === "review" &&
+      (job?.request.motion !== undefined || job?.request.uiKit !== undefined))
     ? "review"
     : "detail";
 }
@@ -703,6 +705,56 @@ function clipJobId(job: GenerationJob) {
   return motionReplacement(job.request.motion)?.clipJobId ?? job.id;
 }
 
+function renderKitReviewSurface(
+  detail: DetailProps,
+  fallback: ReactNode,
+  {
+    listing,
+    selected,
+    editor,
+    navigate,
+  }: {
+    listing: GenerationJob[] | undefined;
+    selected: WorkspaceState;
+    editor: WorkspaceState["editor"];
+    navigate: (
+      update: (state: WorkspaceState) => Partial<WorkspaceState>
+    ) => void;
+  }
+): ReactNode {
+  const { ctx, job, slot, selectSlot, back } = detail;
+  const candidate = slotCandidate(slot);
+  if (
+    job.request.uiKit === undefined ||
+    editor !== undefined ||
+    selected.mode !== "review" ||
+    !candidate
+  ) {
+    return fallback;
+  }
+  return (
+    <UiKitReview
+      ctx={ctx}
+      job={job}
+      slot={slot}
+      candidate={candidate}
+      listing={listing ?? []}
+      selectSlot={selectSlot}
+      back={back}
+      openJob={(jobId) => {
+        const next = listing?.find((item) => item.id === jobId);
+        navigate(() => ({
+          jobId,
+          slotId: next?.slots.find(canApprove)?.id ?? null,
+          mode: "review",
+          attemptId: undefined,
+          editor: undefined,
+        }));
+      }}
+    />
+  );
+}
+
 export function JobsWorkspace({
   active,
   ctx: baseCtx,
@@ -1102,30 +1154,38 @@ export function JobsWorkspace({
     },
   };
   const clipRevision = animationReviewRevision(ctx, state, job, slot);
+  const standardReview = (
+    <JobWorkArea
+      rail={rail}
+      ctx={ctx}
+      listing={listing}
+      revisionId={clipRevision}
+      selectedJobId={clipJobId(job)}
+      openJob={openClipJob}
+      openSaved={openSaved}
+      openMotionComposer={openMotionComposer}
+      openReference={openReference}
+      hidden={editor !== undefined}
+    >
+      <JobSurface
+        detail={detail}
+        store={store}
+        viewStore={viewStore}
+        listing={listing}
+        selectSlot={selectSlot}
+        navigate={navigate}
+        openClipJob={openClip}
+      />
+    </JobWorkArea>
+  );
   return (
     <>
-      <JobWorkArea
-        rail={rail}
-        ctx={ctx}
-        listing={listing}
-        revisionId={clipRevision}
-        selectedJobId={clipJobId(job)}
-        openJob={openClipJob}
-        openSaved={openSaved}
-        openMotionComposer={openMotionComposer}
-        openReference={openReference}
-        hidden={editor !== undefined}
-      >
-        <JobSurface
-          detail={detail}
-          store={store}
-          viewStore={viewStore}
-          listing={listing}
-          selectSlot={selectSlot}
-          navigate={navigate}
-          openClipJob={openClip}
-        />
-      </JobWorkArea>
+      {renderKitReviewSurface(detail, standardReview, {
+        listing,
+        selected: state,
+        editor,
+        navigate,
+      })}
       {editor !== undefined && (
         <JobsEditor
           ctx={ctx}

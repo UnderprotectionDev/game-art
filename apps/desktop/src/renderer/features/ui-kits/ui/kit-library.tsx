@@ -1,0 +1,442 @@
+import type {
+  GenerationJob,
+  Project,
+  UiKitPiece,
+} from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+import { useQueries } from "@tanstack/react-query";
+import { useCreateStore, useSelector } from "@tanstack/react-store";
+
+import type { CoreQueryUtils } from "../../../ipc/client";
+import { isRevisionEntry } from "../../candidates/ui/import-session";
+import type { RevisionEntry } from "../../candidates/ui/import-session";
+import { shortId } from "../../editor/ui/workspace/editor-env";
+import { slotCandidate } from "../../jobs/ui/job-view-model";
+import scene from "./composer-scene.png";
+import type { KitTarget } from "./kit-generate";
+import {
+  KitImage,
+  KitInspectorSection,
+  KitLayout,
+  kitPieces,
+} from "./kit-layout";
+import type { KitPicture, KitRow } from "./kit-layout";
+
+interface SavedKit {
+  id: string;
+  name: string;
+  approved: Map<UiKitPiece, RevisionEntry>;
+  plan: UiKitPiece[];
+}
+
+export function savedUiKits(records: Project["generationRecords"]) {
+  const kits = new Map<string, SavedKit>();
+  for (const entry of records) {
+    const intent = entry.uiKit;
+    if (!intent || !isRevisionEntry(entry) || entry.activeRevision === false) {
+      continue;
+    }
+    const { kitId: id, name, piece, plannedPieces } = intent;
+    const kit = kits.get(id) ?? { id, name, approved: new Map(), plan: [] };
+    if (!kit.approved.has(piece)) {
+      kit.approved.set(piece, entry);
+    }
+    if (plannedPieces && (piece === "ready" || kit.plan.length === 0)) {
+      kit.plan = plannedPieces;
+    }
+    kits.set(id, kit);
+  }
+  for (const kit of kits.values()) {
+    if (kit.plan.length === 0) {
+      kit.plan = [...kit.approved.keys()];
+    }
+  }
+  return kits;
+}
+
+export function UiKitLibraryLinks({
+  kits,
+  open,
+}: {
+  kits: ReadonlyMap<string, SavedKit>;
+  open: (id: string) => void;
+}) {
+  if (kits.size === 0) {
+    return null;
+  }
+  return (
+    <nav className="library-sidebar-group" aria-label="UI kits">
+      <p className="library-sidebar-title">UI kits</p>
+      {[...kits.values()].map((kit) => (
+        <Button
+          key={kit.id}
+          variant="ghost"
+          size={null}
+          className="library-nav-row"
+          onClick={() => {
+            open(kit.id);
+          }}
+        >
+          <span>{kit.name}</span>
+          <small>
+            {kit.approved.size}/{kit.plan.length}
+          </small>
+        </Button>
+      ))}
+    </nav>
+  );
+}
+
+const states = ["ready", "waiting", "unavailable"] as const;
+
+function revisionLabel(entry: RevisionEntry) {
+  return `${shortId("A", entry.approvedRevision.assetId)} · ${shortId("R", entry.approvedRevision.revisionId)}`;
+}
+
+function KitScene({
+  pictures,
+  rows,
+  complete,
+}: {
+  pictures: ReadonlyMap<UiKitPiece, KitPicture>;
+  rows: readonly KitRow[];
+  complete: boolean;
+}) {
+  const panel = pictures.get("panel");
+  return (
+    <div className="kit-library-scene" data-complete={complete}>
+      <img src={scene} alt="" className="kit-library-backdrop" />
+      <div className="kit-library-scene-note">Sample scene</div>
+      <div className="kit-library-panels">
+        {complete && panel && (
+          <div className="kit-library-panel">
+            <KitImage picture={panel} zoom={3} />
+            <span>Eşyalar</span>
+          </div>
+        )}
+        {panel && (
+          <div className="kit-library-panel">
+            <KitImage picture={panel} zoom={3} />
+            {complete && <span>Görev eşyaları</span>}
+          </div>
+        )}
+        <KitImage picture={pictures.get("frame")} zoom={3} />
+      </div>
+      <div className="kit-library-states">
+        {states.map((piece) => {
+          const row = rows.find((item) => item.piece === piece);
+          if (!row) {
+            return null;
+          }
+          return (
+            <div
+              key={piece}
+              className="kit-library-state"
+              data-picture={pictures.has(piece)}
+            >
+              {pictures.has(piece) ? (
+                <KitImage
+                  picture={pictures.get(piece)}
+                  zoom={3}
+                  alt={`Approved ${kitPieces[piece]}`}
+                />
+              ) : (
+                <>
+                  <strong>{kitPieces[piece]}</strong>
+                  <span>
+                    {row.status === "Missing" ? "Not drawn yet" : row.status}
+                  </span>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function pieceStatus(approved: boolean, job: GenerationJob | undefined) {
+  if (approved) {
+    return { status: "Approved", tone: "approved" } as const;
+  }
+  if (job?.slots.some((slot) => slotCandidate(slot) !== undefined) === true) {
+    return { status: "To review", tone: "review" } as const;
+  }
+  if (job?.canCancel === true) {
+    return { status: "In Jobs", tone: "missing" } as const;
+  }
+  return { status: "Missing", tone: "missing" } as const;
+}
+
+function latestPieceJobs(jobs: readonly GenerationJob[], kitId: string) {
+  const pieces = new Map<UiKitPiece, GenerationJob>();
+  for (const job of jobs) {
+    const intent = job.request.uiKit;
+    if (intent?.kitId === kitId && !pieces.has(intent.piece)) {
+      pieces.set(intent.piece, job);
+    }
+  }
+  return pieces;
+}
+
+interface KitInspectorProps {
+  label: string;
+  complete: boolean;
+  needsReady: boolean;
+  reference?: { revision: RevisionEntry; picture?: KitPicture };
+  previewFailed: boolean;
+  handleGenerate?: () => void;
+  handleOpenAsset?: () => void;
+  handleReview?: () => void;
+}
+
+function KitInspector({
+  label,
+  complete,
+  needsReady,
+  reference,
+  previewFailed,
+  handleGenerate,
+  handleOpenAsset,
+  handleReview,
+}: KitInspectorProps) {
+  let title = `${label} is missing`;
+  let note = "Open Jobs to check the candidates for this piece.";
+  if (complete) {
+    title = "Ready to hand over";
+    note = "The titles come from your game and are separate from the PNGs.";
+  } else if (handleOpenAsset) {
+    title = `${label} is approved`;
+    note = "This picture has its own approved Asset and Revision.";
+  } else if (handleGenerate) {
+    note =
+      "You can make only this picture. The approved pictures stay as you kept them.";
+  } else if (needsReady) {
+    note = "Approve Ready before drawing this button state.";
+  }
+
+  let action;
+  if (handleGenerate) {
+    action = (
+      <>
+        <Button onClick={handleGenerate}>Generate {label}</Button>
+        <p>Opens Generate with only this picture.</p>
+      </>
+    );
+  } else if (handleOpenAsset) {
+    action = (
+      <Button variant="secondary" onClick={handleOpenAsset}>
+        Open {label} Asset
+      </Button>
+    );
+  } else if (handleReview) {
+    action = <Button onClick={handleReview}>Review in Jobs</Button>;
+  }
+
+  return (
+    <>
+      <KitInspectorSection title={title}>
+        <p>{note}</p>
+      </KitInspectorSection>
+      {reference && (
+        <KitInspectorSection title="It will follow">
+          <div className="kit-library-reference">
+            <KitImage picture={reference.picture} />
+            <div>
+              <strong>Ready</strong>
+              <br />
+              <code>{revisionLabel(reference.revision)}</code>
+            </div>
+          </div>
+          <p>Same outline and same frame.</p>
+        </KitInspectorSection>
+      )}
+      {previewFailed && (
+        <p role="alert">An approved Revision preview could not be read.</p>
+      )}
+      <footer className="kit-inspector-footer">{action}</footer>
+    </>
+  );
+}
+
+export function UiKitLibrary({
+  kit,
+  assets,
+  projectId,
+  jobs,
+  onBack,
+  onReview,
+  onGenerate,
+  onAsset,
+}: {
+  kit: SavedKit;
+  assets: Pick<CoreQueryUtils["assets"], "approvedRevisionPreview">;
+  projectId: string;
+  jobs: readonly GenerationJob[];
+  onBack: () => void;
+  onReview: (id: string) => void;
+  onGenerate: (target: KitTarget) => void;
+  onAsset: (entry: RevisionEntry) => void;
+}) {
+  const entries = [...kit.approved];
+  const urls = useQueries({
+    queries: entries.map(([, entry]) =>
+      assets.approvedRevisionPreview.queryOptions({
+        input: { projectId, revisionId: entry.approvedRevision.revisionId },
+        networkMode: "always",
+        staleTime: Number.POSITIVE_INFINITY,
+        retry: false,
+      })
+    ),
+  });
+  const pictures = new Map(
+    entries.map(([piece, entry], index) => [
+      piece,
+      { ...entry.revisionResult, src: urls[index]?.data },
+    ])
+  );
+  const jobsByPiece = latestPieceJobs(jobs, kit.id);
+  const selection = useCreateStore<{ piece?: UiKitPiece }>({});
+  const selected = useSelector(selection, (value) => value.piece);
+  const remaining = kit.plan.filter((piece) => !kit.approved.has(piece));
+  const complete = remaining.length === 0;
+  const current = selected ?? remaining[0] ?? kit.plan[0];
+  const label = current ? kitPieces[current] : "";
+  const rows: KitRow[] = kit.plan.map((piece) => ({
+    piece,
+    ...pieceStatus(kit.approved.has(piece), jobsByPiece.get(piece)),
+    picture: <KitImage picture={pictures.get(piece)} />,
+    open: () => {
+      selection.setState(() => ({ piece }));
+    },
+  }));
+  const stateTarget =
+    current === "waiting" || current === "unavailable" ? current : undefined;
+  const ready = kit.approved.get("ready");
+  const picked = current && kit.approved.get(current);
+  const activeJob = current ? jobsByPiece.get(current) : undefined;
+  const generate = (piece: KitTarget["piece"], reference: RevisionEntry) => {
+    const approved = Object.fromEntries(
+      [...pictures].flatMap(([part, picture]) =>
+        picture.src === undefined || picture.src === ""
+          ? []
+          : [[part, { src: picture.src }]]
+      )
+    );
+    onGenerate({
+      kitId: kit.id,
+      name: kit.name,
+      piece,
+      plannedPieces: kit.plan,
+      reference: {
+        revisionId: reference.approvedRevision.revisionId,
+        name: `Ready · ${revisionLabel(reference)}`,
+        width: reference.revisionResult.width,
+        height: reference.revisionResult.height,
+        src: pictures.get("ready")?.src,
+      },
+      approved,
+    });
+  };
+  const readyPicture = pictures.get("ready");
+  const stateReference =
+    stateTarget && ready && !picked
+      ? { revision: ready, picture: readyPicture }
+      : undefined;
+  let heading = `${label} is still missing`;
+  if (complete) {
+    heading = `${kit.name} is complete`;
+  } else if (picked) {
+    heading = `${kit.name} · ${label}`;
+  }
+  return (
+    <KitLayout
+      name={kit.name}
+      place="library"
+      crumb={`Library › ${kit.name}`}
+      heading={heading}
+      rows={rows}
+      selected={complete ? selected : current}
+      back={onBack}
+      stage={<KitScene pictures={pictures} rows={rows} complete={complete} />}
+      trayTitle="Spell button"
+      trayNote="Each picture is approved on its own"
+      tray={states.map((piece) => {
+        const row = rows.find((item) => item.piece === piece);
+        const entry = kit.approved.get(piece);
+        return (
+          row && (
+            <Button
+              key={piece}
+              variant="ghost"
+              className="kit-tray-card"
+              aria-pressed={piece === current}
+              onClick={() => {
+                row.open?.();
+              }}
+            >
+              <KitImage picture={pictures.get(piece)} />
+              <span className="kit-row-copy">
+                <strong>{kitPieces[piece]}</strong>
+                {entry && <code>{revisionLabel(entry)}</code>}
+                <span data-tone={row.tone}>{row.status}</span>
+              </span>
+            </Button>
+          )
+        );
+      })}
+      inspector={
+        <KitInspector
+          label={label}
+          complete={complete}
+          needsReady={stateTarget !== undefined && ready === undefined}
+          reference={stateReference}
+          previewFailed={urls.some(({ isError }) => isError)}
+          handleGenerate={
+            stateTarget &&
+            stateReference &&
+            pieceStatus(false, activeJob).status === "Missing"
+              ? () => {
+                  generate(stateTarget, stateReference.revision);
+                }
+              : undefined
+          }
+          handleOpenAsset={
+            picked
+              ? () => {
+                  onAsset(picked);
+                }
+              : undefined
+          }
+          handleReview={
+            activeJob
+              ? () => {
+                  onReview(activeJob.id);
+                }
+              : undefined
+          }
+        />
+      }
+    />
+  );
+}
+
+export function UiKitLibrarySurface({
+  kit,
+  hidden,
+  jobs,
+  ...props
+}: Omit<Parameters<typeof UiKitLibrary>[0], "kit" | "jobs"> & {
+  kit?: SavedKit;
+  hidden: boolean;
+  jobs?: readonly GenerationJob[];
+}) {
+  return (
+    kit && (
+      <div hidden={hidden} className="library-surface">
+        <UiKitLibrary {...props} key={kit.id} kit={kit} jobs={jobs ?? []} />
+      </div>
+    )
+  );
+}

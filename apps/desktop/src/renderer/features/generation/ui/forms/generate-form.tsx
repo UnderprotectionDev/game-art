@@ -103,6 +103,7 @@ const modes = [
 ] as const satisfies readonly { value: Mode; label: string }[];
 interface ComposerProps extends DraftProps {
   catalog?: ReferenceCatalog;
+  formatChoice?: ReactNode;
   /** False while another tab covers the form. */
   shown?: boolean;
   canGenerate: boolean;
@@ -972,7 +973,10 @@ function ComposerOutput({
                 <ComposerSegments
                   label="Candidate count"
                   options={(count === 3 ? [1, 2, 3, 4] : [1, 2, 4]).map(
-                    (value) => ({ value: `${value}`, label: `${value}` })
+                    (value) => ({
+                      value: `${value}`,
+                      label: `${value}`,
+                    })
                   )}
                   value={`${count}`}
                   disabled={disabled}
@@ -1807,6 +1811,7 @@ export function GenerateForm(props: ComposerProps) {
           }}
         />
         <div className="composer-scroll">
+          {props.formatChoice}
           <ComposerIntent
             form={form}
             draft={draft}

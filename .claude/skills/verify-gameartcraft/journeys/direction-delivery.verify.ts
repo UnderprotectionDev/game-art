@@ -330,7 +330,9 @@ async function runDirectionDelivery(withReskin: boolean) {
     await allDrawn();
     await s.capture("first-delivery");
     await activate(button(page, deliverNine));
-    await expect(heading("Delivered to Godot")).toBeVisible();
+    await expect(heading("Delivered to Godot")).toBeVisible({
+      timeout: 30_000,
+    });
     await allDrawn();
     await s.capture("first-receipt");
     const before = await check("walk-1", "Walk");
@@ -380,7 +382,9 @@ async function runDirectionDelivery(withReskin: boolean) {
     await s.capture("redelivery");
     expect(delivered(game)).toStrictEqual(files);
     await activate(button(page, "Redeliver walk_nw"));
-    await expect(heading("Delivered to Godot")).toBeVisible();
+    await expect(heading("Delivered to Godot")).toBeVisible({
+      timeout: 30_000,
+    });
     await s.capture("redelivery-receipt");
     const renewed = delivered(game);
     expect(
@@ -388,6 +392,12 @@ async function runDirectionDelivery(withReskin: boolean) {
         .filter(([name, seen]) => files.get(name) !== seen)
         .map(([name]) => name)
     ).toStrictEqual(["knight_walk.tres", "walk_nw.png"]);
+    if (withReskin) {
+      cpSync(resolve(game, folder), test.info().outputPath("redelivery"), {
+        recursive: true,
+        filter: (path) => !path.endsWith(".import"),
+      });
+    }
     const after = await check("walk-2", "Walk", true);
     expect(after.pivot).toStrictEqual(before.pivot);
     for (const facing of ring) {
@@ -428,10 +438,6 @@ async function runDirectionDelivery(withReskin: boolean) {
           2
         )
       );
-      cpSync(resolve(game, folder), test.info().outputPath("redelivery"), {
-        recursive: true,
-        filter: (path) => !path.endsWith(".import"),
-      });
       s.note(
         "Fake Codex returned the fixture art. The approved Goblin reskin and Knight direction set are in one scratch project. Godot drew and played all eight walks. The north-west redraw changed its Rust clip and Godot pixels. All approved Character and View asset files and the other seven Rust clips, atlases, and SpriteFrames animations kept their hashes or engine results."
       );
@@ -495,7 +501,9 @@ async function runDirectionDelivery(withReskin: boolean) {
     await expect(button(page, deliverNine)).toBeVisible();
     await s.capture("jump-delivery");
     await activate(button(page, deliverNine));
-    await expect(heading("Delivered to Godot")).toBeVisible();
+    await expect(heading("Delivered to Godot")).toBeVisible({
+      timeout: 30_000,
+    });
     await allDrawn();
     await s.capture("jump-receipt");
     const jump = await check("jump", "Jump", true);

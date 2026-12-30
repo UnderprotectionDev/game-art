@@ -2,7 +2,7 @@
 
 use gameartcraft_core::assets::Candidate;
 use gameartcraft_core::{
-    assets::{self, ApprovalInput},
+    assets::{self, ApprovalInput, ProjectAssetsInput},
     editing::{self, ApplyHdResizeInput, HdFit},
     generation::TargetSize,
     jobs::{
@@ -162,6 +162,14 @@ fn an_inventory_panel_requests_one_text_free_image_and_retains_its_kit() {
     assert_eq!(generation.prompt, input["prompt"]);
     assert_eq!(generation.requested_settings["uiKit"], input["uiKit"]);
     assert_eq!(generation.sent_settings["prompt"], json!(prompt));
+    let gallery = library
+        .list(&projects, ProjectAssetsInput { project_id })
+        .unwrap();
+    let [entry] = gallery.approved.as_slice() else {
+        panic!("one approved panel");
+    };
+    assert_eq!(entry.result_id, approved.revision.result_id);
+    assert_eq!(serde_json::to_value(&entry.ui_kit).unwrap(), input["uiKit"]);
 
     drop(jobs);
     let reopened = Jobs::new(&journal).unwrap().list(&projects).unwrap();

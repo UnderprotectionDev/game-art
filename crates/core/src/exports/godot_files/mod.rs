@@ -1,4 +1,4 @@
-//! Delivers pictures and the resource that reads them to a Godot project. The
+//! Delivers pictures and the file that names them to a Godot project. The
 //! record in the Project folder names what each file held before and after, so
 //! every step can be repeated, finished or put back after a crash.
 mod model;
@@ -13,6 +13,7 @@ use super::{
     godot_clip::GodotClipRecord,
     godot_clip_set::GodotClipSetRecord,
     godot_tileset::GodotTilesetRecord,
+    godot_ui_kit::GodotUiKitRecord,
     staging::{StagedFile, open_locked_temp, read_prefix, remove_opened, temp_metadata, temp_path},
     write_png::{advance_modified, check_destination, publish_new, read_unchanged},
 };
@@ -20,8 +21,8 @@ use crate::{
     animations::clip_editor::WriteFailure,
     projects::ProjectError,
     storage::project_files::{
-        self, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordFile, GodotRecordView,
-        RecordOf, keep_godot_file, kept_godot_file, png_hash, read_godot_records,
+        self, GodotCheckedRecord, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordFile,
+        GodotRecordView, RecordOf, keep_godot_file, kept_godot_file, png_hash, read_godot_records,
         save_godot_record,
     },
 };
@@ -374,7 +375,7 @@ impl GodotExports {
     }
 
     /// Paths in the delivery folder that a delivery of another Asset holds.
-    fn paths_in_use(
+    pub(super) fn paths_in_use(
         &self,
         root: &Path,
         asset_id: Uuid,
@@ -400,6 +401,7 @@ impl GodotExports {
             .into_iter()
             .chain(of::<GodotClipSetRecord>(self, root, asset_id)?)
             .chain(of::<GodotTilesetRecord>(self, root, asset_id)?)
+            .chain(of::<GodotUiKitRecord>(self, root, asset_id)?)
             .collect())
     }
 
@@ -937,7 +939,7 @@ impl GodotExports {
     }
 
     /// Stores what the user saw in Godot on its delivery.
-    pub(super) fn record_check<R: GodotRecord>(
+    pub(super) fn record_check<R: GodotCheckedRecord>(
         &self,
         delivery_id: Uuid,
         results: R::CheckResults,
@@ -952,7 +954,7 @@ impl GodotExports {
                 .ok()
                 .and_then(|target| target.version)
                 .map(|version| version.to_string());
-            *record.change().check = Some(GodotCheck {
+            *record.check() = Some(GodotCheck {
                 recorded_at: OffsetDateTime::now_utc(),
                 godot_version,
                 results,
@@ -974,7 +976,7 @@ impl GodotExports {
             .find(|path| fs::symlink_metadata(path).is_ok_and(|found| found.is_file())))
     }
 
-    /// Of a clip, a clip set or a tileset delivery.
+    /// Of a clip, a clip set, a tileset or a UI kit delivery.
     pub fn delivery_path(&self, delivery_id: Uuid) -> Result<Option<PathBuf>, GodotClipError> {
         self.step::<GodotClipRecord, _>("path", delivery_id, || {
             if let Some(clip) = self.find_record::<GodotClipRecord>(delivery_id)? {
@@ -983,17 +985,21 @@ impl GodotExports {
             if let Some(set) = self.find_record::<GodotClipSetRecord>(delivery_id)? {
                 return Ok(self.path_to_show(&set)?);
             }
-            let tileset: GodotTilesetRecord = self.record(delivery_id)?;
-            Ok(self.path_to_show(&tileset)?)
+            if let Some(tileset) = self.find_record::<GodotTilesetRecord>(delivery_id)? {
+                return Ok(self.path_to_show(&tileset)?);
+            }
+            let kit: GodotUiKitRecord = self.record(delivery_id)?;
+            Ok(self.path_to_show(&kit)?)
         })
     }
 
-    /// The files of this Project's clip, clip set and tileset deliveries that
-    /// are at their path in the delivery folder `folder`.
+    /// The files of this Project's clip, clip set, tileset and UI kit
+    /// deliveries that are at their path in the delivery folder `folder`.
     pub(super) fn delivered_files_in(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
         let mut found = self.files_in::<GodotClipRecord>(root, folder);
         found.extend(self.files_in::<GodotClipSetRecord>(root, folder));
         found.extend(self.files_in::<GodotTilesetRecord>(root, folder));
+        found.extend(self.files_in::<GodotUiKitRecord>(root, folder));
         found
     }
 

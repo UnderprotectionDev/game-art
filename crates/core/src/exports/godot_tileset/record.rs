@@ -1,7 +1,10 @@
 use super::{GodotTilesetCheckResults, GodotTilesetDelivery, GodotTilesetError};
-use crate::storage::project_files::{
-    GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
-    GodotRecordView,
+use crate::{
+    exports::GodotCheck,
+    storage::project_files::{
+        GodotCheckedRecord, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange,
+        GodotRecordFile, GodotRecordView,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -24,7 +27,6 @@ impl GodotRecord for GodotTilesetRecord {
     const DIRECTORY: &'static str = "godot-tilesets";
     type Delivery = GodotTilesetDelivery;
     type Error = GodotTilesetError;
-    type CheckResults = GodotTilesetCheckResults;
 
     fn names(&self) -> GodotFileNames {
         GodotFileNames::pair(&self.delivery.picture.name, &self.delivery.tile_set.name)
@@ -49,7 +51,7 @@ impl GodotRecord for GodotTilesetRecord {
         }
     }
 
-    fn change(&mut self) -> GodotRecordChange<'_, GodotTilesetError, GodotTilesetCheckResults> {
+    fn change(&mut self) -> GodotRecordChange<'_, GodotTilesetError> {
         let delivery = &mut self.delivery;
         GodotRecordChange {
             sequence: &mut self.sequence,
@@ -57,7 +59,6 @@ impl GodotRecord for GodotTilesetRecord {
             status: &mut delivery.status,
             updated_at: &mut delivery.updated_at,
             failure: &mut delivery.failure,
-            check: &mut delivery.check,
             made_folder: None,
             files: vec![
                 (&mut delivery.picture.state, &mut self.picture),
@@ -68,5 +69,13 @@ impl GodotRecord for GodotTilesetRecord {
 
     fn into_delivery(self) -> GodotTilesetDelivery {
         self.delivery
+    }
+}
+
+impl GodotCheckedRecord for GodotTilesetRecord {
+    type CheckResults = GodotTilesetCheckResults;
+
+    fn check(&mut self) -> &mut Option<GodotCheck<GodotTilesetCheckResults>> {
+        &mut self.delivery.check
     }
 }

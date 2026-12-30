@@ -1,10 +1,10 @@
 use super::{GodotClipSetDelivery, GodotClipSetPicture};
 use crate::{
     characters::Facing,
-    exports::{GodotCheckResults, GodotClipError, GodotClipFrame, GodotFileBefore},
+    exports::{GodotCheck, GodotCheckResults, GodotClipError, GodotClipFrame, GodotFileBefore},
     storage::project_files::{
-        GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
-        GodotRecordView,
+        GodotCheckedRecord, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange,
+        GodotRecordFile, GodotRecordView,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,6 @@ impl GodotRecord for GodotClipSetRecord {
     const DIRECTORY: &'static str = "godot-clip-sets";
     type Delivery = GodotClipSetDelivery;
     type Error = GodotClipError;
-    type CheckResults = GodotCheckResults;
 
     fn names(&self) -> GodotFileNames {
         self.names.clone()
@@ -83,7 +82,7 @@ impl GodotRecord for GodotClipSetRecord {
         }
     }
 
-    fn change(&mut self) -> GodotRecordChange<'_, GodotClipError, GodotCheckResults> {
+    fn change(&mut self) -> GodotRecordChange<'_, GodotClipError> {
         let delivery = &mut self.delivery;
         GodotRecordChange {
             sequence: &mut self.sequence,
@@ -91,7 +90,6 @@ impl GodotRecord for GodotClipSetRecord {
             status: &mut delivery.status,
             updated_at: &mut delivery.updated_at,
             failure: &mut delivery.failure,
-            check: &mut delivery.check,
             made_folder: Some(&mut self.made_folder),
             files: delivery
                 .files
@@ -112,5 +110,13 @@ impl GodotRecord for GodotClipSetRecord {
             delivery.files.rotate_right(1);
         }
         delivery
+    }
+}
+
+impl GodotCheckedRecord for GodotClipSetRecord {
+    type CheckResults = GodotCheckResults;
+
+    fn check(&mut self) -> &mut Option<GodotCheck<GodotCheckResults>> {
+        &mut self.delivery.check
     }
 }

@@ -126,7 +126,8 @@ const pieceView = z.strictObject({
   onDisk: fileOnDisk.nullable(),
   /** What a delivery of it finds at its path. */
   before: fileBefore,
-  /** Approved, and its path doesn't hold the approved picture. */
+  /** Approved, but the manifest doesn't list the approved picture or its path
+   * doesn't hold it. */
   due: z.boolean(),
 });
 export type GodotUiKitPieceView = z.infer<typeof pieceView>;

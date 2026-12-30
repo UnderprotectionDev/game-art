@@ -1221,6 +1221,7 @@ impl GalleryRecordFiles {
         let mut digest = Sha256::new();
         // Entries saved before they told tilesets apart are read again.
         digest.update(b"tilesets");
+        digest.update(b"ui-kit-origins");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;
@@ -1266,6 +1267,7 @@ fn gallery_records(
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
     let mut tileset_steps = HashSet::new();
+    let mut ui_kits = UiKitOrigins::default();
     for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -1289,6 +1291,7 @@ fn gallery_records(
         })? {
             continue;
         }
+        ui_kits.remember(&record);
         let origin = match record.kind {
             RecordKind::Ai => CandidateOrigin::Ai,
             RecordKind::Import => CandidateOrigin::Import,
@@ -1371,6 +1374,13 @@ fn gallery_records(
             .collect()
     };
     for entry in &mut results {
+        if let Some(approval) = &mut entry.approval {
+            approval.ui_kit = ui_kits.get(
+                entry.lineage.source_id,
+                &entry.lineage.source_path,
+                &entry.lineage.source_sha256,
+            );
+        }
         entry.tileset |= tilesets.contains(&entry.candidate.result.result_id);
         if pixel_results.contains(&entry.candidate.result.result_id) {
             entry.candidate.art_type = None;
@@ -2817,10 +2827,12 @@ fn local_record_by_id(
 struct RecordIndex {
     by_id: HashMap<Uuid, Option<Rc<GenerationRecord>>>,
     by_path: HashMap<PathBuf, Rc<GenerationRecord>>,
+    ui_kits: UiKitOrigins,
 }
 
 impl RecordIndex {
     fn insert(&mut self, path: PathBuf, record: Rc<GenerationRecord>) {
+        self.ui_kits.remember(&record);
         self.by_id
             .entry(record.result_id)
             .and_modify(|entry| *entry = None)
@@ -2834,6 +2846,29 @@ impl RecordIndex {
             .and_then(Option::as_ref)
             .cloned()
             .ok_or(ProjectError::RecordInvalid)
+    }
+}
+
+#[derive(Default)]
+struct UiKitOrigins(HashMap<Uuid, (PathBuf, String, ui_kits::UiKitIntent)>);
+
+impl UiKitOrigins {
+    fn remember(&mut self, record: &GenerationRecord) {
+        if let Some(intent) = record.generation.as_ref().and_then(AiGeneration::ui_kit) {
+            self.0.insert(
+                record.source_id,
+                (
+                    record.source_path.clone(),
+                    record.source_sha256.clone(),
+                    intent,
+                ),
+            );
+        }
+    }
+
+    fn get(&self, source_id: Uuid, path: &Path, sha256: &str) -> Option<ui_kits::UiKitIntent> {
+        let (origin_path, origin_hash, intent) = self.0.get(&source_id)?;
+        (origin_path == path && origin_hash == sha256).then(|| intent.clone())
     }
 }
 
@@ -2907,6 +2942,17 @@ impl<'a> RecordLookup<'a> {
                 .ok_or(ProjectError::RecordInvalid),
             None => read_record_metadata(self.folder, path).map(Rc::new),
         }
+    }
+
+    fn project_entry(&self, record: &GenerationRecord) -> GenerationRecordEntry {
+        let mut entry = named_entry(self.folder, record);
+        if let Some(index) = self.index.get() {
+            entry.ui_kit =
+                index
+                    .ui_kits
+                    .get(record.source_id, &record.source_path, &record.source_sha256);
+        }
+        entry
     }
 
     pub(crate) fn origin_art_type(
@@ -4880,7 +4926,7 @@ fn approved_entries_with_media<'a>(
             return Err(ProjectError::RecordInvalid);
         }
         validate_record_with_media(&records, &record, cancellation, media)?;
-        entries.push(named_entry(folder, &record));
+        entries.push(records.project_entry(&record));
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok((records, entries))

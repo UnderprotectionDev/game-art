@@ -133,8 +133,8 @@ function fileLine({ approved, delivered }: Piece, state: PieceState) {
   );
 }
 
-function PieceRow({ piece }: { piece: Piece }) {
-  const { projectId, view, openPicture, lookAgain } = useUiKit();
+function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
+  const { projectId, view, openPicture, lookAgain, deliver } = useUiKit();
   const name = pieceName(piece);
   const state = pieceState(piece);
   const { approved, delivered } = piece;
@@ -155,20 +155,34 @@ function PieceRow({ piece }: { piece: Piece }) {
       picture={delivered ?? approved}
       faded={!there}
       action={
-        there && (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={`Open file ${piece.name}`}
-            disabled={open.isPending}
-            focusableWhenDisabled
-            onClick={() => {
-              open.mutate();
-            }}
-          >
-            Open file
-          </Button>
-        )
+        <>
+          {choice && piece.due && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={`${piece.before === "edited" ? "Replace" : "Deliver"} only ${name}`}
+              onClick={() => {
+                deliver([piece.piece]);
+              }}
+            >
+              {piece.before === "edited" ? "Replace" : "Deliver"} only this
+            </Button>
+          )}
+          {there && (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={`Open file ${piece.name}`}
+              disabled={open.isPending}
+              focusableWhenDisabled
+              onClick={() => {
+                open.mutate();
+              }}
+            >
+              Open file
+            </Button>
+          )}
+        </>
       }
     >
       <span data-tone={state === "found" ? undefined : "warning"}>
@@ -214,17 +228,8 @@ function ManifestText() {
 
 /** One view of the pictures, and the manifest as it is on disk. */
 function KitTabs({ name, children }: { name: string; children: ReactNode }) {
-  const picked = useCreateStore(name);
-  const tab = useSelector(picked);
   return (
-    <ViewerTabs
-      label="UI kit"
-      names={[name, manifestTab]}
-      tab={tab}
-      onTab={(next) => {
-        picked.setState(() => next);
-      }}
-    >
+    <ViewerTabs label="UI kit" names={[name, manifestTab]}>
       <TabsContent value={name} className="godot-kit-view">
         {children}
       </TabsContent>
@@ -237,12 +242,12 @@ function KitTabs({ name, children }: { name: string; children: ReactNode }) {
 
 /** Every piece of the kit with its file, or what it still waits for. */
 export function StatesViewer() {
-  const { all, noun } = sortPieces(useUiKit().view);
+  const { all, noun, due } = sortPieces(useUiKit().view);
   return (
     <KitTabs name={noun === "state" ? "States" : "Pictures"}>
       <ul className="godot-kit-rows">
         {all.map((piece) => (
-          <PieceRow key={piece.piece} piece={piece} />
+          <PieceRow key={piece.piece} piece={piece} choice={due.length > 1} />
         ))}
       </ul>
     </KitTabs>

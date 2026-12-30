@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   exportDialogRequestSchema,
   godotDeliveryPathRequestSchema,
-  godotUiKitFileInputSchema,
+  godotUiKitPictureRequestSchema,
 } from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
@@ -13,19 +13,12 @@ import type {
   ProjectChange,
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
-import { z } from "zod";
 
 import { createExportSelection } from "./export-selection";
 import { withFreeSpace } from "./free-space";
 import { createGodotTarget } from "./godot-target";
 import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
-
-/** Main asks for the file to open; the renderer never sees it. */
-const uiKitPictureRequestSchema = z.strictObject({
-  type: z.literal("godot:ui-kit-picture"),
-  input: godotUiKitFileInputSchema,
-});
 
 const [appVersion, directory, appData] = process.argv.slice(-3);
 if (!appVersion || !directory || !appData) {
@@ -788,7 +781,7 @@ process.parentPort.on("message", (event) => {
     })();
     return;
   }
-  const openedPicture = uiKitPictureRequestSchema.safeParse(message);
+  const openedPicture = godotUiKitPictureRequestSchema.safeParse(message);
   if (openedPicture.success) {
     const [reply] = event.ports;
     void (async () => {

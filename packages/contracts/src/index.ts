@@ -728,6 +728,8 @@ export {
   godotUiKitErrors,
   godotUiKitFileInputSchema,
   godotUiKitInputSchema,
+  godotUiKitPicturePathResultSchema,
+  godotUiKitPictureRequestSchema,
   godotUiKitResultSchema,
   godotUiKitViewSchema,
   startGodotUiKitInputSchema,

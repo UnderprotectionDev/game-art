@@ -7,6 +7,7 @@ For the first delivery, **Choose folder…**, select the Godot project, then **U
 - **States** (or **Pictures**, when the kit has a panel or frame) shows every piece. **Open file** opens the delivered PNG.
 - **Manifest file** shows the JSON as it is on disk.
 - **Deliver Waiting** or **Deliver 5 pictures** writes what is approved and not up to date, then the manifest.
+- When several pictures wait, **Deliver only this** on a row writes that one.
 - **Review Waiting** and **Generate Waiting** lead to a piece that has no approval yet.
 - After an approved change of one piece, its delivery opens **Waiting updated** with the old and the new picture. **Back to asset manifest** returns to the list. A row under **Deliveries to this path** opens that comparison again.
 - A file changed outside the app shows **Edited**. **Replace edited Waiting** keeps a copy in the project before it writes.

@@ -347,7 +347,9 @@ function KitInspector({
       )}
       <footer className="kit-inspector-footer">
         {complete && godotAction}
-        {complete && <p data-tone="warning">Not tried in Godot yet.</p>}
+        {complete && (
+          <p data-tone="warning">Check it in Godot. We cannot see it there.</p>
+        )}
         {action}
         {!complete && godotAction}
       </footer>

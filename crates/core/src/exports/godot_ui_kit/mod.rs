@@ -284,7 +284,7 @@ impl GodotExports {
                 record.delivery.kit_id == kit_id
                     && record.root == target.root
                     && record.made_folder
-                    && record.names.folder == *folder
+                    && record.folder == *folder
             });
             let missing = fs::symlink_metadata(target.delivery_folder.join(folder))
                 .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
@@ -441,6 +441,14 @@ impl GodotExports {
                 )?);
                 let name = &place.names.pictures[index];
                 let facts = facts.clone();
+                // A file that already holds the picture keeps its writer.
+                let writer = plan
+                    .listed(*piece)
+                    .filter(|listed| {
+                        listed.revision == facts.revision
+                            && plan.pictures[index].holds(Some(&listed.sha256))
+                    })
+                    .map_or(delivery_id, |listed| listed.delivery_id);
                 let picture = GodotUiKitListedPicture {
                     piece: *piece,
                     asset_id: facts.asset_id,
@@ -449,7 +457,7 @@ impl GodotExports {
                     height: facts.height,
                     sha256: facts.sha256,
                     res_path: place.res_path(name),
-                    delivery_id,
+                    delivery_id: writer,
                 };
                 listed.insert(*piece, picture);
                 files.push(GodotUiKitDeliveryFile {
@@ -481,7 +489,7 @@ impl GodotExports {
                 project_id: self.project.project.id,
                 sequence: 0,
                 root: place.target.root.clone(),
-                names: place.names.clone(),
+                folder: place.names.folder.clone(),
                 made_folder: false,
                 files: bytes,
                 delivery: GodotUiKitDelivery {

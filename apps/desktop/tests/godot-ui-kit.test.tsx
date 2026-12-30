@@ -256,6 +256,24 @@ describe("Godot UI kit delivery", () => {
     ]);
   });
 
+  it("delivers one of two changed states and leaves the edited one alone", async () => {
+    const godot = delivered();
+    godot.edit("ready");
+    godot.approve("waiting");
+    mount(godot);
+    await manifest();
+    expect(button("Replace only Ready")).toBeTruthy();
+    await press("Deliver only Waiting");
+    await title("Waiting updated");
+    expect(starts(godot)).toStrictEqual([
+      expect.objectContaining({ pieces: ["waiting"] }),
+    ]);
+    // The receipt doesn't call the edited file verified.
+    expect(row("Ready").at(-1)).toBe("Edited");
+    expect(screen.getByText("ui_ready.png was edited")).toBeTruthy();
+    expect(screen.queryByText("Written and verified on disk")).toBeNull();
+  });
+
   it("compares a redelivered state with what it replaced, then leads back", async () => {
     const godot = delivered();
     godot.approve("waiting");

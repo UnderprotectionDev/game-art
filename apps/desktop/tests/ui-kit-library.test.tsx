@@ -124,7 +124,9 @@ describe("UI kit library", () => {
     }));
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the plan changed.
     mount(complete as unknown as Records, { onGodot });
-    expect(screen.getByText("Not tried in Godot yet.")).toBeTruthy();
+    expect(
+      screen.getByText("Check it in Godot. We cannot see it there.")
+    ).toBeTruthy();
     await userEvent.click(
       screen.getByRole("button", { name: "Go to Godot export" })
     );

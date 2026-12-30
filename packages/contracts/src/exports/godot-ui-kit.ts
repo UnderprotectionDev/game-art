@@ -203,8 +203,17 @@ export const godotUiKitFileInputSchema = godotUiKitInputSchema.extend({
   piece: uiKitPieceSchema,
 });
 export type GodotUiKitFileInput = z.infer<typeof godotUiKitFileInputSchema>;
+export const godotUiKitPictureRequestSchema = z.strictObject({
+  type: z.literal("godot:ui-kit-picture"),
+  input: godotUiKitFileInputSchema,
+});
 
 const err = z.strictObject({ Err: godotUiKitErrorSchema });
+/** Null when the file at the path isn't the delivered one. */
+export const godotUiKitPicturePathResultSchema = z.union([
+  z.strictObject({ Ok: z.string().min(1).nullable() }),
+  err,
+]);
 export const godotUiKitResultSchema = z.union([
   z.strictObject({ Ok: godotUiKitViewSchema }),
   err,

@@ -19,8 +19,9 @@ export function ViewerTabs({
   /** What the views show, such as "Clip". */
   label: string;
   names: readonly string[];
-  tab: string;
-  onTab: (name: string) => void;
+  /** Only for a caller that needs to know the view. */
+  tab?: string;
+  onTab?: (name: string) => void;
   hint?: string;
   controls?: ReactNode;
   /** One `TabsContent` for each name. */
@@ -30,11 +31,12 @@ export function ViewerTabs({
     <Tabs
       ref={ref}
       className="godot-viewer-tabs"
+      defaultValue={names[0]}
       value={tab}
       onValueChange={(next: unknown) => {
         const name = names.find((known) => known === next);
         if (name !== undefined) {
-          onTab(name);
+          onTab?.(name);
         }
       }}
     >

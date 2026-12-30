@@ -314,6 +314,12 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       row: updated ? row("pass", "Updated") : row("new", "Added"),
     };
   });
+  /** Files that someone changed after this delivery, while it is the last. */
+  const strange = newest
+    ? [...kit.pieces, kit.manifest].filter(
+        ({ onDisk }) => onDisk === "edited" || onDisk === "missing"
+      )
+    : [];
   const [first] = updates;
   const one = updates.length === 1;
   const added = written.size - updates.length;
@@ -363,7 +369,18 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       heading={`${deliveryName(delivery)} delivered`}
       state={
         <>
-          <ResultBadge kind="pass" label="Written and verified on disk" />
+          {strange.length === 0 ? (
+            <ResultBadge kind="pass" label="Written and verified on disk" />
+          ) : (
+            <ResultBadge
+              kind="old"
+              label={
+                strange.length === 1
+                  ? `${strange[0].name} ${strange[0].onDisk === "edited" ? "was edited" : "is missing"}`
+                  : `${strange.length} files changed since`
+              }
+            />
+          )}
           <PathWell
             file={one ? first.file.name : `${updates.length} PNGs`}
             folder={folderPath(resFolder)}

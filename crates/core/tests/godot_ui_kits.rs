@@ -427,6 +427,20 @@ fn one_state_delivered_again_changes_only_its_own_record() {
 }
 
 #[test]
+fn a_manifest_written_again_leaves_the_pictures_to_their_delivery() {
+    let mut game = Game::with(&STATES);
+    game.deliver(&STATES);
+    game.correct(Waiting);
+    let second = game.deliver(&[Waiting]);
+    let (files, before) = (game.files(), game.manifest());
+    fs::remove_file(game.path("ui_manifest.json")).unwrap();
+    let third = game.deliver(&STATES);
+    assert_eq!(third.pictures, second.pictures);
+    assert_eq!(game.manifest(), before);
+    assert_eq!(touched(&files, &game.files()), ["ui_manifest.json"]);
+}
+
+#[test]
 fn only_delivered_states_are_listed_and_only_approved_ones_are_delivered() {
     let mut game = Game::with(&[Ready, Waiting]);
     let refused = Err(GodotUiKitFailure::KitUnavailable.into());

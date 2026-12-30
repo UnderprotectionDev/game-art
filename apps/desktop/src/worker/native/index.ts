@@ -87,6 +87,7 @@ import {
   godotTilesetDeliveryResultSchema,
   godotTilesetResultSchema,
   godotUiKitDeliveryResultSchema,
+  godotUiKitPicturePathResultSchema,
   godotUiKitResultSchema,
   nativeGodotTilesetPictureResultSchema,
   sentTilesetsResultSchema,
@@ -201,13 +202,6 @@ import type {
   CancelJobInput,
   RetrySlot,
 } from "@gameartcraft/contracts";
-import { z } from "zod";
-
-/** Main opens this file; the renderer never sees its path. */
-const uiKitPicturePathSchema = z.union([
-  z.strictObject({ Ok: z.string().min(1).nullable() }),
-  z.strictObject({ Err: z.string() }),
-]);
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
@@ -1342,7 +1336,7 @@ export const loadCore = (directory: string, appData: string) => {
       );
     },
     async godotUiKitPicturePath(input: GodotUiKitFileInput) {
-      const result = uiKitPicturePathSchema.parse(
+      const result = godotUiKitPicturePathResultSchema.parse(
         decode(await godotUiKitPicturePath(JSON.stringify(input)))
       );
       return "Ok" in result ? result.Ok : null;

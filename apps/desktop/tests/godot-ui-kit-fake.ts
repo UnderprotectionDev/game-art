@@ -244,11 +244,19 @@ export function fakeUiKitGodot({
     const deliveryId = deliveryIds[deliveries.length] ?? deliveryIds[0];
     const asked = current.pieces.filter(({ piece }) => pieces.includes(piece));
     const written = asked.map(
-      ({ piece, resPath, approved: picture }): GodotUiKitListedPicture => {
+      ({
+        piece,
+        resPath,
+        approved: picture,
+        delivered,
+        due,
+      }): GodotUiKitListedPicture => {
         if (picture === null) {
           throw new ORPCError("KIT_UNAVAILABLE");
         }
-        return { ...picture, piece, resPath, deliveryId };
+        return delivered !== null && !due
+          ? delivered
+          : { ...picture, piece, resPath, deliveryId };
       }
     );
     const at = now().toISOString();

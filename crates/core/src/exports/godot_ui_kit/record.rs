@@ -1,4 +1,4 @@
-use super::{GodotUiKitDelivery, GodotUiKitError};
+use super::{GodotUiKitDelivery, GodotUiKitError, names_in};
 use crate::storage::project_files::{
     GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
     GodotRecordView,
@@ -14,8 +14,8 @@ pub(in crate::exports) struct GodotUiKitRecord {
     pub(super) project_id: Uuid,
     pub(super) sequence: u64,
     pub(super) root: PathBuf,
-    /// Of all six pieces, in their order.
-    pub(super) names: GodotFileNames,
+    /// The kit's own folder. Its files are named after the pieces.
+    pub(super) folder: String,
     pub(super) made_folder: bool,
     /// Of `delivery.files`.
     pub(super) files: Vec<GodotFileBytes>,
@@ -29,7 +29,7 @@ impl GodotRecord for GodotUiKitRecord {
     type Error = GodotUiKitError;
 
     fn names(&self) -> GodotFileNames {
-        self.names.clone()
+        names_in(self.folder.clone())
     }
 
     fn view(&self) -> GodotRecordView<'_> {

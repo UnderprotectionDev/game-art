@@ -3,7 +3,13 @@ import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 
+import {
+  createPalette,
+  createProfile,
+  selectProfilePalette,
+} from "../../../../apps/desktop/tests/art-direction-helpers";
 import { activate, launchApp, test } from "../harness";
+import type { Session } from "../harness";
 import {
   button,
   checkSent,
@@ -20,6 +26,43 @@ import {
 import { hashFolder } from "./clip-editing.steps";
 import { requests } from "./mvp-journey-helpers";
 
+const alevliColors = [
+  "#160816",
+  "#84291C",
+  "#2747C8",
+  "#504D65",
+  "#4B6029",
+  "#D6442F",
+  "#797A92",
+  "#769635",
+  "#05AFFA",
+  "#DE8746",
+  "#ABC740",
+  "#B3B4C3",
+  "#F9BB2A",
+  "#5CF4FE",
+  "#FBD09C",
+  "#F9F5E4",
+];
+
+async function setupAlevli(page: Session["page"]) {
+  await page.getByRole("tab", { name: "Art Direction", exact: true }).click();
+  await createPalette(page, "Ember 16", alevliColors);
+  await createProfile(page);
+  await page.getByRole("textbox", { name: "Profile name" }).fill("Alevli");
+  await page
+    .getByRole("textbox", { name: "Style rules" })
+    .fill("Clean pixel clusters and a dark outline.");
+  await selectProfilePalette(page, "Ember 16");
+  await page
+    .getByRole("switch", { name: "Profile Palette Lock" })
+    .press("Space");
+  await activate(button(page, "Save profile"));
+  await expect(
+    page.getByText("Saved to project", { exact: true })
+  ).toBeVisible();
+}
+
 test("reskins an approved Knight walk and sends only the chosen image when Codex takes one", async () => {
   test.setTimeout(180_000);
   const s = await launchApp({ codex: "fake" });
@@ -35,8 +78,14 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     const sheet = walkSheet(s, "goblin-walk");
     const generate = button(page, "Generate Goblin walk");
     const prompt = page.getByRole("textbox", { name: "Motion description" });
+    const profile = page.getByRole("combobox", {
+      name: "Style Profile",
+      exact: true,
+    });
 
+    await setupAlevli(page);
     await compose(s, approved.assetId);
+    await profile.selectOption({ label: "Alevli" });
     await expect(page.getByText("2 of 2 images")).toBeVisible();
     await expect(page.getByText("1 request, 2 images")).toBeVisible();
     await expect(generate).toBeEnabled();
@@ -46,6 +95,9 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       .click();
     await s.capture("paper-generate-two-references", { scale: "css" });
     await activate(button(page, "What's sent"));
+    await expect(
+      page.getByText("Style Profile · Alevli", { exact: true })
+    ).toBeVisible();
     await expect(
       page.getByRole("listitem").filter({ hasText: "Character · Goblin" })
     ).toContainText("R1");
@@ -117,21 +169,30 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       "The two Yes answers saved a separate Goblin clip, and both approved inputs kept their bytes."
     );
 
+    await compose(s, approved.assetId);
+    await profile.selectOption({ label: "Alevli" });
+    await expect(page.getByText("2 of 2 images")).toBeVisible();
     writeFileSync(resolve(s.root, "codex-home", "reference-limit"), "1");
-    await activate(button(page, "AI Connection"));
-    const connection = page.getByRole("region", {
-      name: "AI Connection",
-      exact: true,
-    });
-    const recheck = button(connection, "Recheck");
-    await activate(recheck);
-    await expect(recheck).toBeEnabled();
-    await activate(connection.getByRole("button", { name: /^Back to /u }));
-    await expect(connection).toBeHidden();
-    await compose(s, approved.assetId, true);
+    await activate(generate);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "No images were sent." })
+    ).toBeVisible();
+    expect(requests(s)).toBe("3");
+    await activate(button(page, "Choose references in Generate"));
     await expect(page.getByText("0 of 1 image")).toBeVisible();
     await expect(generate).toBeDisabled();
     expect(requests(s)).toBe("3");
+    await activate(button(page, "Choose motion frame"));
+    await page
+      .getByRole("menuitemradio", { name: "Frame 2", exact: true })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Knight walk, frame 2" })
+    ).toBeVisible();
+    await activate(button(page, "Choose motion frame"));
+    await page
+      .getByRole("menuitemradio", { name: "Frame 3", exact: true })
+      .click();
     await page.getByRole("heading", { name: /^Codex takes 1 image/u }).click();
     await expect(
       page.getByText("1 Candidate set aside", { exact: true })

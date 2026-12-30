@@ -85,18 +85,16 @@ export function walkSheet(s: Session, prefix: "walk" | "goblin-walk") {
   const sheet = new PNG({ width: 128, height: 128 });
   for (const [slot, frame] of [1, 3, 4, 6].entries()) {
     const pose = PNG.sync.read(readFileSync(art(`${prefix}-${frame}`)));
-    // The Knight's plume touches the Paper image edge. A one-pixel inset
-    // keeps it inside the pose cell when the real clip decoder checks it.
-    const inset = prefix === "walk" ? 1 : 0;
+    const plumeClearance = prefix === "walk" ? 1 : 0;
     PNG.bitblt(
       pose,
       sheet,
       0,
       0,
       64,
-      64 - inset,
+      64 - plumeClearance,
       (slot % 2) * 64,
-      Math.floor(slot / 2) * 64 + inset
+      Math.floor(slot / 2) * 64 + plumeClearance
     );
   }
   const path = resolve(s.root, `${prefix}.png`);
@@ -254,32 +252,18 @@ async function openGoblinCard(page: Page) {
   return goblinCard;
 }
 
-export async function compose(
-  s: Session,
-  clipAssetId: string,
-  singleImage = false
-) {
+export async function compose(s: Session, clipAssetId: string) {
   const { page } = s;
   await activate(button(await openGoblinCard(page), "Reskin animation"));
   const clips = page.getByRole("combobox", { name: "Approved source clip" });
   const walk = clips.getByRole("option", { name: /^Knight walk\b/u });
   await expect(walk).toHaveCount(1);
   await clips.selectOption(clipAssetId);
-  if (singleImage) {
-    await activate(button(page, "Choose motion frame"));
-    await page
-      .getByRole("menuitemradio", { name: "Frame 3", exact: true })
-      .click();
-    await expect(
-      page.getByRole("img", { name: "Knight walk, frame 3" })
-    ).toBeVisible();
-  } else {
-    await activate(button(page, "Motion frame 3"));
-    await expect(button(page, "Motion frame 3")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-  }
+  await activate(button(page, "Motion frame 3"));
+  await expect(button(page, "Motion frame 3")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
   await page
     .getByRole("textbox", { name: "Motion description" })
     .fill(description);

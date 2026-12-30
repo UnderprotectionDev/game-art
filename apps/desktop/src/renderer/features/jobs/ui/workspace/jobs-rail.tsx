@@ -1,3 +1,4 @@
+import { motionClipOptions } from "@gameartcraft/contracts";
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
@@ -55,7 +56,9 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   const decisions = entries.filter(
     ({ job, counts }) =>
       counts.failed.length + counts.unknown.length > 0 ||
-      viewDecision(job, counts)?.tone === "review"
+      (counts.unapproved.length > 0 &&
+        (jobDirection(job) !== undefined ||
+          motionClipOptions(job.request.motion)?.reskin !== undefined))
   ).length;
   const parts: string[] = [];
   if (stopping > 0) {

@@ -76,7 +76,11 @@ import {
   waitingDraft,
 } from "../components/motion-banners";
 import type { generationAvailability } from "../generation-availability";
-import { reskinOutputFrames, reskinSubmission } from "../reskin/reskin-draft";
+import {
+  reskinClipName,
+  reskinOutputFrames,
+  reskinSubmission,
+} from "../reskin/reskin-draft";
 import type { ReskinDraft } from "../reskin/reskin-draft";
 import { ReskinFacts, ReskinSent } from "../reskin/reskin-fields";
 import { ReskinStage } from "../reskin/reskin-stage";
@@ -1581,6 +1585,7 @@ function ReskinSubmit({
   ready,
   verifying,
   start,
+  selection,
 }: {
   props: ComposerProps;
   form: Form;
@@ -1591,6 +1596,7 @@ function ReskinSubmit({
   ready: boolean;
   verifying: boolean;
   start: ReturnType<typeof useGenerationForm>["start"];
+  selection: ComposerSelection;
 }) {
   const hintId = useId();
   const name = draft.motionName ?? "clip";
@@ -1615,6 +1621,7 @@ function ReskinSubmit({
   return (
     <div className="composer-submit">
       <SubmitError error={start.error} />
+      <ChangedSince job={props.reuse?.job} selection={selection} />
       <div className="composer-section-heading">
         {hint !== null && <span id={hintId}>{hint}</span>}
         {hint === null && send && (
@@ -1624,6 +1631,7 @@ function ReskinSubmit({
             send={send.send}
             frame={send.frame.frame}
             images={send.send === "both" ? 2 : 1}
+            profile={selection.profile}
           />
         )}
       </div>
@@ -1652,8 +1660,7 @@ function selectReskinSource(
     return;
   }
   const { clip, action } = selected;
-  const title = `${name} ${action.charAt(0).toLocaleLowerCase()}${action.slice(1)}`;
-  form.setFieldValue("motionName", title.slice(0, 80));
+  form.setFieldValue("motionName", reskinClipName(name, action));
   form.setFieldValue("motionFrames", reskinOutputFrames(clip.active.frames));
   form.setFieldValue("reskin", {
     frame: { assetId, revisionId: clip.active.revisionId, frame: 1 },
@@ -1771,12 +1778,24 @@ function ReskinComposer({
             frames={draft.motionFrames}
             source={source.selected}
             palette={selection.palette}
+            profile={
+              savedProfile?.artType === "pixelArt" ? savedProfile : undefined
+            }
+            profileId={draft.motionStyleProfileId}
+            disabled={start.isPending}
+            onProfile={(id) => {
+              form.setFieldValue("motionStyleProfileId", id);
+              form.setFieldValue("motionPaletteId", undefined);
+            }}
             paletteControl={
-              <MotionPalette
-                form={form}
-                palettes={palettes}
-                disabled={start.isPending}
-              />
+              draft.motionStyleProfileId === undefined &&
+              palettes.length > 0 && (
+                <MotionPalette
+                  form={form}
+                  palettes={palettes}
+                  disabled={start.isPending}
+                />
+              )
             }
           />
         </div>
@@ -1790,6 +1809,7 @@ function ReskinComposer({
           ready={ready}
           verifying={verifying}
           start={start}
+          selection={selection}
         />
       </form>
       <ReskinStage

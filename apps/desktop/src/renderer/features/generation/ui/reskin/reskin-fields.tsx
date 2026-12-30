@@ -1,5 +1,9 @@
-import type { Palette } from "@gameartcraft/contracts";
+import type { Palette, StyleProfile } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@gameartcraft/ui/components/native-select";
 import {
   Popover,
   PopoverContent,
@@ -19,12 +23,20 @@ export function ReskinFacts({
   source,
   palette,
   paletteControl,
+  profile,
+  profileId,
+  disabled,
+  onProfile,
 }: {
   name?: string;
   frames?: number;
   source?: Pick<NonNullable<ReskinSource["selected"]>, "character" | "clip">;
   palette?: Palette;
-  paletteControl: ReactNode;
+  paletteControl?: ReactNode;
+  profile?: StyleProfile;
+  profileId?: string;
+  disabled: boolean;
+  onProfile: (id: string | undefined) => void;
 }) {
   return (
     <>
@@ -59,6 +71,35 @@ export function ReskinFacts({
       </section>
       <section className="composer-section composer-direction">
         <h3>Art direction</h3>
+        <ComposerRow
+          label={<label htmlFor="reskin-style-profile">Style Profile</label>}
+        >
+          <NativeSelect
+            id="reskin-style-profile"
+            value={profileId ?? ""}
+            disabled={disabled}
+            onChange={(event) => {
+              onProfile(event.target.value || undefined);
+            }}
+          >
+            <NativeSelectOption value="">Off</NativeSelectOption>
+            {profile && (
+              <NativeSelectOption value={profile.id}>
+                {profile.name}
+              </NativeSelectOption>
+            )}
+            {profileId !== undefined && profileId !== profile?.id && (
+              <NativeSelectOption value={profileId}>
+                Unavailable profile
+              </NativeSelectOption>
+            )}
+          </NativeSelect>
+        </ComposerRow>
+        {profileId !== undefined && profileId !== profile?.id && (
+          <p role="alert">
+            Selected Style Profile unavailable. Choose Off or a saved profile.
+          </p>
+        )}
         {paletteControl}
       </section>
     </>
@@ -71,12 +112,14 @@ export function ReskinSent({
   send,
   frame,
   images,
+  profile,
 }: {
   reference?: ComposerReference;
   source: ReskinSource;
   send: "both" | "character" | "motion";
   frame: number;
   images: number;
+  profile?: StyleProfile | null;
 }) {
   return (
     <>
@@ -98,6 +141,14 @@ export function ReskinSent({
         >
           <PopoverTitle>Sent with your description</PopoverTitle>
           <ul>
+            {profile && (
+              <li data-active="true">
+                <span>Style Profile · {profile.name}</span>
+                <span>
+                  {profile.paletteId === null ? "Rules" : "Rules and palette"}
+                </span>
+              </li>
+            )}
             {send !== "motion" && (
               <li data-active="true">
                 <span>Character · {reference?.name}</span>

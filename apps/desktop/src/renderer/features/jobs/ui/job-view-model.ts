@@ -379,6 +379,14 @@ export function jobSettled(job: GenerationJob, counts: JobCounts) {
   );
 }
 
+export function referenceCapacityChanged(job: GenerationJob) {
+  return job.slots.some(
+    (slot) =>
+      slot.status === "failed" &&
+      latestAttempt(slot)?.terminal === "referenceLimitExceeded"
+  );
+}
+
 export interface Fact {
   label: string;
   value: string;
@@ -484,6 +492,14 @@ export function turnFact(slot: Slot): Fact {
       return {
         label: "Generation",
         value: "Stopped at usage limit",
+        tone: "warning",
+        mark: "!",
+      };
+    }
+    case "referenceLimitExceeded": {
+      return {
+        label: "Generation",
+        value: "References not sent",
         tone: "warning",
         mark: "!",
       };
@@ -659,6 +675,9 @@ export function slotErrorLabel(slot: Slot) {
   if (attempt?.terminal === "usageLimit") {
     return "usage limit";
   }
+  if (attempt?.terminal === "referenceLimitExceeded") {
+    return "reference limit changed";
+  }
   if (attempt?.terminal === "interrupted") {
     return "cut off";
   }
@@ -725,6 +744,14 @@ function terminalEntry(attempt: Attempt, slot: Slot): HistoryEntry | undefined {
     }
     case "usageLimit": {
       return { key, label: "Usage limit reached", tone: "warning", mark: "!" };
+    }
+    case "referenceLimitExceeded": {
+      return {
+        key,
+        label: "Reference limit changed · not sent",
+        tone: "warning",
+        mark: "!",
+      };
     }
     case "cancelled": {
       return { key, label: "Cancelled", tone: "muted", mark: "–" };

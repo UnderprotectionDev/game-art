@@ -165,7 +165,7 @@ export function ReskinEvidence({
               <img alt="" src={image} />
             )}
           </div>
-          <figcaption>{caption}</figcaption>
+          <figcaption title={caption}>{caption}</figcaption>
         </figure>
       ))}
     </div>

@@ -106,6 +106,7 @@ export type Draft = Omit<
   motionFrames?: ClipOptions["frames"];
   motionPlays?: ClipOptions["plays"];
   motionPaletteId?: string;
+  motionStyleProfileId?: string;
   reskin?: ReskinDraft;
 };
 
@@ -173,6 +174,7 @@ function motionJobInput(
     referenceRevisionId,
     motion,
     motionPaletteId,
+    motionStyleProfileId,
     motionName,
     motionFrames = 8,
     motionPlays = "loop",
@@ -203,6 +205,7 @@ function motionJobInput(
     settings: motionSettings,
     ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
     ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
+    ...(reskin && { styleProfileId: motionStyleProfileId }),
   };
 }
 
@@ -223,6 +226,7 @@ function jobInput(
     walkPrompt: _walkPrompt,
     motionPrompt: _motionPrompt,
     motionPaletteId: _motionPaletteId,
+    motionStyleProfileId: _motionStyleProfileId,
     motionName: _motionName,
     motionFrames: _motionFrames,
     motionPlays: _motionPlays,
@@ -286,6 +290,7 @@ function motionDraft(
     motionFrames: options?.frames,
     motionPlays: options?.plays,
     motionPaletteId: request.paletteId,
+    motionStyleProfileId: request.styleProfileId,
     referenceRevisionId: request.referenceRevisionId,
     reskin: options?.reskin && {
       frame: options.reskin.frame,
@@ -386,9 +391,11 @@ function resolveSelection(
   const profile =
     input.styleProfileId === savedProfile?.id ? savedProfile : null;
   const explicitRevisionId = input.editRevisionId ?? input.referenceRevisionId;
-  // The picked pictures take the place of the profile's own reference.
-  const profileReference =
-    input.references === undefined ? profile?.reference : undefined;
+  const hasSelectedPictures = [
+    input.references,
+    motionClipOptions(input.motion)?.reskin,
+  ].some(Boolean);
+  const profileReference = hasSelectedPictures ? undefined : profile?.reference;
   const referenceConflict =
     Boolean(profileReference) && explicitRevisionId !== undefined;
   const paletteConflict =
@@ -703,6 +710,10 @@ export function useGenerationForm(props: DraftProps) {
         form.setFieldValue("motionName", undefined);
         form.setFieldValue("motionFrames", undefined);
         form.setFieldValue("motionPlays", undefined);
+        form.setFieldValue("motionStyleProfileId", undefined);
+        if (editLaunch.reskin === true) {
+          form.setFieldValue("motionPaletteId", undefined);
+        }
         form.setFieldValue(
           "reskin",
           editLaunch.reskin === true ? {} : undefined

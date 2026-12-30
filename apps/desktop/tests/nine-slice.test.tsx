@@ -2,6 +2,7 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -99,6 +100,17 @@ const places = () =>
     }).value,
     row(name).getByText(/şyalar/u).style.left,
   ]);
+
+/** Keeps every save running until `finish`. */
+function holdSaves(core: ReturnType<typeof sliceCore>) {
+  const running = Promise.withResolvers<undefined>();
+  core.holds.saveMargins = running.promise;
+  return {
+    finish: () => {
+      running.resolve(undefined);
+    },
+  };
+}
 
 async function openClashing() {
   const opened = open();
@@ -437,6 +449,51 @@ describe("nine-slice", () => {
       await screen.findByRole("button", { name: "Discard changes" })
     );
     expect(onKit).toHaveBeenCalledOnce();
+  });
+
+  it("leaves once a running save has kept the changes", async () => {
+    const core = sliceCore();
+    const held = holdSaves(core);
+    const { user, onLibrary } = open({ core });
+    await screen.findByRole("switch");
+    await type(user, field("Left"), "9");
+    await user.click(button("Save margins"));
+    await user.click(button("Library"));
+    await screen.findByRole("alertdialog");
+    expect(locked(button("Discard changes"))).toBeTruthy();
+
+    held.finish();
+    await waitFor(() => {
+      expect(onLibrary).toHaveBeenCalledOnce();
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await type(user, field("Left"), "10");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("shows a running save only on the piece being saved", async () => {
+    const core = sliceCore();
+    const held = holdSaves(core);
+    const { user } = open({ core });
+    await screen.findByRole("switch");
+    await user.click(button("Save margins"));
+    expect(button("Saving…")).toBeTruthy();
+    await user.click(button("Button"));
+    await screen.findByText("3 states, approved");
+    expect(locked(button("Save margins"))).toBeFalsy();
+    held.finish();
+  });
+
+  it("does not offer a width no panel can reach", async () => {
+    open();
+    await screen.findByText("Fits, 21 px free");
+    fireEvent.change(row("Wide panel").getByLabelText("Title"), {
+      target: { value: "a".repeat(800) },
+    });
+    expect(row("Wide panel").getByText(/px too long/u)).toBeTruthy();
+    expect(
+      row("Wide panel").queryByRole("button", { name: /^Widen to/u })
+    ).toBeNull();
   });
 
   it("leaves an untouched proposal without asking", async () => {

@@ -73,6 +73,7 @@ const nineSliceErrorSchema = z.enum([
   "REVISION_UNAVAILABLE",
   "MARGINS_DO_NOT_FIT",
   "WRITE_FAILED",
+  "DRAW_FAILED",
   "READ_FAILED",
 ]);
 const nineSliceErrors = {
@@ -83,6 +84,9 @@ const nineSliceErrors = {
   MARGINS_DO_NOT_FIT: { message: "The margins do not fit this size." },
   WRITE_FAILED: {
     message: "Could not save the margins. Check storage and permissions.",
+  },
+  DRAW_FAILED: {
+    message: "Could not process the picture at this size.",
   },
   READ_FAILED: {
     message: "Could not read the saved margins. Check the project files.",

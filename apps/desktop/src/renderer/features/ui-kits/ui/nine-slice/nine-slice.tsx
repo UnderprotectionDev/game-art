@@ -20,7 +20,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { ToggleGroup as DockGroup } from "@ui-sdk/react/toggle";
 import { Toolbar } from "@ui-sdk/react/toolbar";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
@@ -127,28 +133,10 @@ function StatusCapsule({ rows }: { rows: readonly TitleRow[] }) {
   );
 }
 
-function PieceBody({
-  env,
-  uiKits,
-  projectId,
-  png,
-  header,
-  dock,
-  onKit,
-}: {
-  env: NineSliceEnv;
-  uiKits: CoreQueryUtils["uiKits"];
-  projectId: string;
-  png: SourcePng;
-  header: (status: ReactNode) => ReactNode;
-  dock: ReactNode;
-  onKit: () => void;
-}) {
-  const { piece, pictures, settings } = env;
+/** One save for each piece, so neither shows the other one's progress. */
+function useSaveMargins(uiKits: CoreQueryUtils["uiKits"], projectId: string) {
   const queries = useQueryClient();
-  const titles = useTitleRows(env);
-  const revisionIds = pictures.map(({ revisionId }) => revisionId);
-  const save = useMutation({
+  return useMutation({
     networkMode: "always",
     mutationFn: async (input: SaveNineSliceInput) =>
       await uiKits.saveMargins.call(input),
@@ -164,6 +152,30 @@ function PieceBody({
       await queries.invalidateQueries({ queryKey: uiKits.margins.key() });
     },
   });
+}
+
+function PieceBody({
+  env,
+  uiKits,
+  projectId,
+  save,
+  png,
+  header,
+  dock,
+  onKit,
+}: {
+  env: NineSliceEnv;
+  uiKits: CoreQueryUtils["uiKits"];
+  projectId: string;
+  save: ReturnType<typeof useSaveMargins>;
+  png: SourcePng;
+  header: (status: ReactNode) => ReactNode;
+  dock: ReactNode;
+  onKit: () => void;
+}) {
+  const { piece, pictures, settings } = env;
+  const titles = useTitleRows(env);
+  const revisionIds = pictures.map(({ revisionId }) => revisionId);
   return (
     <NineSliceEnvProvider value={env}>
       {header(<StatusCapsule rows={titles.rows} />)}
@@ -230,9 +242,11 @@ function SliceDock({ onTool }: { onTool: (tool: SliceTool) => void }) {
 function LeaveDialog({
   store,
   unsaved,
+  saving,
 }: {
   store: NineSliceStore;
   unsaved: readonly SlicePiece[];
+  saving: boolean;
 }) {
   const boundary = useDraftBoundary();
   const leave = useSelector(store, (state) => state.leave);
@@ -246,9 +260,16 @@ function LeaveDialog({
         : undefined,
     [boundary, dirty, store]
   );
-  const close = () => {
+  const close = useCallback(() => {
     store.setState((state) => ({ ...state, leave: undefined }));
-  };
+  }, [store]);
+  // A save that finishes while the question is open leaves nothing to discard.
+  useEffect(() => {
+    if (leave !== undefined && !dirty) {
+      close();
+      leave();
+    }
+  }, [close, dirty, leave]);
   return (
     <AlertDialog
       open={leave !== undefined && dirty}
@@ -271,6 +292,7 @@ function LeaveDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Keep editing</AlertDialogCancel>
           <AlertDialogAction
+            disabled={saving}
             onClick={() => {
               close();
               leave?.();
@@ -370,6 +392,10 @@ export function NineSlice({
     button: useQuery(marginsOptions(uiKits, projectId, ids("button"))),
   };
   const edits = useSelector(store, (state) => state.edits);
+  const saves = {
+    panel: useSaveMargins(uiKits, projectId),
+    button: useSaveMargins(uiKits, projectId),
+  };
   const { data, error, isError, refetch } = margins[piece];
   const first = slices[piece].at(0);
   const png = useQuery({
@@ -493,6 +519,7 @@ export function NineSlice({
         }}
         uiKits={uiKits}
         projectId={projectId}
+        save={saves[piece]}
         png={png}
         header={header}
         dock={<SliceDock onTool={openTool} />}
@@ -530,6 +557,7 @@ export function NineSlice({
         unsaved={pieces.filter((item) =>
           isEdited(edits[item], margins[item].data)
         )}
+        saving={pieces.some((item) => saves[item].isPending)}
       />
     </section>
   );

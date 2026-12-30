@@ -113,12 +113,14 @@ export function sliceCore({
   };
   /** Set to make a call fail. */
   const failures: Partial<Record<string, string>> = {};
+  /** Set to keep a call running until the promise resolves. */
+  const holds: Partial<Record<string, Promise<unknown>>> = {};
   const saves: SaveNineSliceInput[] = [];
   const draws: DrawNineSliceInput[] = [];
   const call = async (path: readonly string[], request: unknown) => {
     const name = path.at(-1) ?? "";
     const failure = failures[name];
-    await Promise.resolve();
+    await holds[name];
     if (failure !== undefined) {
       throw new Error(failure);
     }
@@ -156,6 +158,7 @@ export function sliceCore({
       createORPCClient<ContractRouterClient<typeof contract>>({ call })
     ),
     failures,
+    holds,
     saves,
     draws,
   };

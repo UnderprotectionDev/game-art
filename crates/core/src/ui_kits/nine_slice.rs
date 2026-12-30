@@ -163,8 +163,10 @@ pub enum NineSliceError {
     RevisionUnavailable,
     #[error("The margins do not fit this size")]
     MarginsDoNotFit,
-    #[error("Could not write the margins or preview")]
+    #[error("Could not write the margins")]
     WriteFailed,
+    #[error("Could not process the picture")]
+    DrawFailed,
     #[error("Could not read the saved margins")]
     ReadFailed,
 }

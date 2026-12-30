@@ -266,15 +266,18 @@ function Fit({ row, held }: { row: TitleRow; held: boolean }) {
   return (
     <>
       <output data-tone="danger">{row.over} px too long</output>
-      <Button
-        size="sm"
-        variant="secondary"
-        onClick={() => {
-          setWidth(enough);
-        }}
-      >
-        Widen to {enough} px
-      </Button>
+      {/* No panel is drawn wider than the limit. */}
+      {enough <= NINE_SLICE_MAX_SIZE && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            setWidth(enough);
+          }}
+        >
+          Widen to {enough} px
+        </Button>
+      )}
     </>
   );
 }

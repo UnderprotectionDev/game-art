@@ -13,12 +13,12 @@ pub(super) struct Pixels {
 
 fn zeroed(size: u64) -> Result<Vec<u8>, NineSliceError> {
     if size > MAX_PNG_OUTPUT_BYTES {
-        return Err(NineSliceError::WriteFailed);
+        return Err(NineSliceError::DrawFailed);
     }
     let mut bytes = Vec::new();
     bytes
         .try_reserve_exact(size as usize)
-        .map_err(|_| NineSliceError::WriteFailed)?;
+        .map_err(|_| NineSliceError::DrawFailed)?;
     bytes.resize(size as usize, 0);
     Ok(bytes)
 }
@@ -185,16 +185,16 @@ impl Pixels {
         });
         let mut writer = encoder
             .write_header()
-            .map_err(|_| NineSliceError::WriteFailed)?;
+            .map_err(|_| NineSliceError::DrawFailed)?;
         // Encode incrementally so the encoder does not allocate a second full picture.
         let mut stream = writer
             .stream_writer()
-            .map_err(|_| NineSliceError::WriteFailed)?;
+            .map_err(|_| NineSliceError::DrawFailed)?;
         stream
             .write_all(&rgba)
-            .map_err(|_| NineSliceError::WriteFailed)?;
-        stream.finish().map_err(|_| NineSliceError::WriteFailed)?;
-        writer.finish().map_err(|_| NineSliceError::WriteFailed)?;
+            .map_err(|_| NineSliceError::DrawFailed)?;
+        stream.finish().map_err(|_| NineSliceError::DrawFailed)?;
+        writer.finish().map_err(|_| NineSliceError::DrawFailed)?;
         Ok(output.0)
     }
 }

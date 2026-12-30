@@ -21,6 +21,7 @@ mod motion_names;
 pub(crate) use motion_names::clip_display_name;
 
 const POSE_SIZE: u32 = 64;
+const MAX_FRAMES: usize = 128;
 pub(crate) const FOREGROUND_ALPHA: u8 = 128;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -134,7 +135,7 @@ impl ClipOptions {
                 self.preset == ClipPreset::Custom
                     && self.view.is_none()
                     && self.step.is_none()
-                    && reskin.frame.frame > 0
+                    && (1..=MAX_FRAMES).contains(&usize::from(reskin.frame.frame))
             })
     }
 }

@@ -18,7 +18,11 @@ use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
 use std::{
     fs,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     time::Duration,
 };
 use uuid::Uuid;
@@ -29,7 +33,7 @@ use support::{JUMP, Provider, Studio, png, sheet};
 struct RecordingProvider {
     provider: Provider,
     received: Mutex<Vec<Submission>>,
-    limit: usize,
+    limit: AtomicUsize,
 }
 
 struct Submission {
@@ -39,7 +43,7 @@ struct Submission {
 
 impl GenerationProvider for RecordingProvider {
     fn reference_limit(&self) -> usize {
-        self.limit
+        self.limit.load(Ordering::SeqCst)
     }
 
     fn generate(
@@ -114,6 +118,116 @@ fn goblin(studio: &Studio) -> (Approval, Vec<u8>) {
 }
 
 #[test]
+fn an_earlier_turn_leaves_a_queued_reskin_ready_to_choose_one_image() {
+    struct HeldTurn {
+        provider: Arc<RecordingProvider>,
+        started: mpsc::Sender<()>,
+        finished: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl GenerationProvider for HeldTurn {
+        fn generate(
+            &self,
+            request: &AttemptRequest,
+            observe: &mut dyn FnMut(ProviderEvent) -> bool,
+        ) -> TerminalOutcome {
+            self.started.send(()).unwrap();
+            self.finished
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap();
+            self.provider.limit.store(1, Ordering::SeqCst);
+            self.provider.generate(request, observe)
+        }
+    }
+
+    let studio = Studio::new();
+    let source = studio.clip(ClipPreset::Custom, 4, JUMP);
+    let saved = studio.approve(
+        &studio.open(source),
+        ApproveAs::Asset {
+            name: "Knight walk".into(),
+        },
+    );
+    let ClipTarget::Asset { asset_id } = saved.target else {
+        panic!("expected approved asset")
+    };
+    let (target, target_png) = goblin(&studio);
+    let mut input = example()["request"].clone();
+    input["projectId"] = json!(studio.project_id);
+    input["referenceRevisionId"] = json!(target.revision_id);
+    input["motion"]["clip"]["reskin"]["frame"]["assetId"] = json!(asset_id);
+    input["motion"]["clip"]["reskin"]["frame"]["revisionId"] =
+        json!(saved.base.revision.unwrap().revision_id);
+    let folder = studio.root.path().join("provider");
+    fs::write(folder.join("image.png"), sheet(&JUMP.map(Some))).unwrap();
+    let provider = Arc::new(RecordingProvider {
+        provider: Provider(folder),
+        received: Mutex::default(),
+        limit: AtomicUsize::new(2),
+    });
+    let (started, entered) = mpsc::channel();
+    let (finish, finished) = mpsc::channel();
+    let start = |input, provider: Arc<dyn GenerationProvider>| {
+        studio
+            .jobs
+            .start(
+                &studio.projects,
+                serde_json::from_value(input).unwrap(),
+                provider,
+            )
+            .unwrap()
+    };
+    let mut earlier = input.clone();
+    earlier["requestId"] = json!(Uuid::new_v4());
+    earlier["motion"]["clip"]["reskin"]["send"] = json!("motion");
+    start(
+        earlier,
+        Arc::new(HeldTurn {
+            provider: provider.clone(),
+            started,
+            finished: Mutex::new(finished),
+        }),
+    );
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    let queued = start(input.clone(), provider.clone());
+    assert_eq!(queued.slots[0].status(), SlotStatus::Waiting);
+    finish.send(()).unwrap();
+    let wait = || {
+        assert!(
+            studio
+                .jobs
+                .wait_for_project(studio.project_id, Duration::from_secs(10))
+        );
+    };
+    wait();
+    assert_eq!(provider.received.lock().unwrap().len(), 1);
+    let blocked = studio
+        .jobs
+        .list(&studio.projects)
+        .unwrap()
+        .into_iter()
+        .find(|job| job.id == queued.id)
+        .unwrap();
+    assert_eq!(blocked.slots[0].status(), SlotStatus::Failed);
+    let attempt = &blocked.slots[0].attempts[0];
+    assert_eq!(
+        attempt.terminal,
+        Some(TerminalOutcome::ReferenceLimitExceeded)
+    );
+    assert!(attempt.turn_id.is_none());
+
+    input["requestId"] = json!(Uuid::new_v4());
+    input["motion"]["clip"]["reskin"]["send"] = json!("character");
+    start(input, provider.clone());
+    wait();
+    let requests = provider.received.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].pictures, [target_png]);
+}
+
+#[test]
 fn reopening_rejects_a_reskin_record_with_invalid_motion_settings() {
     let mut studio = Studio::new();
     let source = studio.clip(ClipPreset::Custom, 4, JUMP);
@@ -162,6 +276,7 @@ fn reopening_rejects_a_reskin_record_with_invalid_motion_settings() {
         valid["generation"]["requestedSettings"]["motion"]["clip"]["reskin"]["frame"].clone();
     for (pointer, value) in [
         ("/reskin/frame/frame", json!(0)),
+        ("/reskin/frame/frame", json!(255)),
         ("/frames", json!(5)),
         ("/preset", json!("walk")),
         ("/step", step),
@@ -249,7 +364,7 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
     let provider = Arc::new(RecordingProvider {
         provider: Provider(folder.clone()),
         received: Mutex::default(),
-        limit: 2,
+        limit: AtomicUsize::new(2),
     });
     let mut missing = input.clone();
     missing["motion"]["clip"]["reskin"]["frame"]["revisionId"] = json!(Uuid::new_v4());
@@ -398,7 +513,7 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
     let single = Arc::new(RecordingProvider {
         provider: Provider(folder),
         received: Mutex::default(),
-        limit: 1,
+        limit: AtomicUsize::new(1),
     });
     let start = |input| {
         studio.jobs.start(

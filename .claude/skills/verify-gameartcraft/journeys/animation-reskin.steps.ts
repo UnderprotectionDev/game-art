@@ -243,8 +243,14 @@ async function openGoblinCard(page: Page) {
       has: page.getByRole("heading", { name: "Goblin", level: 1, exact: true }),
     });
   const allAssets = page.getByRole("button", { name: /^All assets \d+$/u });
-  // Library can restore the Character Card when the user returns from Jobs.
-  await expect(goblinCard.or(allAssets).first()).toBeVisible();
+  const editorBack = page
+    .getByRole("navigation", { name: "Editor location" })
+    .getByRole("button", { name: "Library", exact: true });
+  await expect(goblinCard.or(allAssets).or(editorBack).first()).toBeVisible();
+  if (await editorBack.isVisible()) {
+    await activate(editorBack);
+    await expect(goblinCard.or(allAssets).first()).toBeVisible();
+  }
   if (!(await goblinCard.isVisible())) {
     await selectAsset(page, "Goblin");
     await activate(button(page, "Character card").filter({ visible: true }));

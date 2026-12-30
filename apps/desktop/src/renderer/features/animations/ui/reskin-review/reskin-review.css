@@ -32,6 +32,10 @@
   }
 }
 
+.reskin-header > div {
+  gap: 1px;
+}
+
 .reskin-header > div > p {
   font-family: var(--font-mono);
 }
@@ -54,7 +58,7 @@
   width: calc(100% + 20px);
   flex: 0 0 54.57cqi;
   min-height: 240px;
-  background: #4a3f55 url("./scene-sunset.png") 41.667% calc(100% + 30px) / 106%
+  background: #4a3f55 url("./scene-sunset.png") -20px -100px / calc(100% + 50px)
     auto no-repeat;
 }
 
@@ -174,7 +178,6 @@
 
 .reskin-frame-strips {
   overflow: auto hidden;
-  padding-block: 2px 4px;
 }
 
 .reskin-frame-strips > div {

@@ -23,6 +23,7 @@ describe("Animation reskin contract", () => {
     for (const selection of [
       { frame: clip.reskin.frame },
       { ...clip.reskin, frame: { ...clip.reskin.frame, frame: 0 } },
+      { ...clip.reskin, frame: { ...clip.reskin.frame, frame: 129 } },
     ]) {
       expect(
         startJobInputSchema.safeParse({

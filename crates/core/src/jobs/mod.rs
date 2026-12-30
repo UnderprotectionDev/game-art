@@ -2028,8 +2028,8 @@ impl Jobs {
             if journal.has_unsaved() || !gate.can_submit(provider, cancellation) {
                 break;
             }
-            // An earlier turn used fewer pictures than this request sends.
-            if job.request.sent_pictures() > provider.reference_limit() {
+            if !job.request.is_reskin() && job.request.sent_pictures() > provider.reference_limit()
+            {
                 break;
             }
             if !provider.accepts_submissions() {
@@ -2093,13 +2093,16 @@ impl Jobs {
         let attempt_id = Uuid::new_v4();
         let slot_id = job.slots[index].id;
         let result = (|| -> Result<(), JobError> {
+            let reference_limit_exceeded =
+                job.request.is_reskin() && job.request.sent_pictures() > provider.reference_limit();
             job.slots[index].attempts.push(GenerationAttempt {
                 id: attempt_id,
                 thread_id: None,
                 turn_id: None,
                 tool_id: None,
                 candidate: None,
-                terminal: None,
+                terminal: reference_limit_exceeded
+                    .then_some(TerminalOutcome::ReferenceLimitExceeded),
                 artifact_invalid: false,
                 preparation: None,
                 cleanup_reason: None,
@@ -2107,6 +2110,9 @@ impl Jobs {
             });
             // Persist the intent before the provider can receive a request.
             journal.save(project, job)?;
+            if reference_limit_exceeded {
+                return Ok(());
+            }
             let source_is_usable = match job.check_edit_source(owned) {
                 Ok(()) => true,
                 Err(JobError::InvalidRequest | JobError::TilesetEditUnavailable) => false,

@@ -4,7 +4,7 @@ use super::{
     model::{ClipAction, ClipError, Point},
     picture::{Picture, Pictures},
 };
-use crate::animations::{ApprovedReplacement, ClipPlays};
+use crate::animations::{ApprovedReplacement, ClipPlays, MAX_FRAMES};
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
@@ -12,9 +12,6 @@ use std::ops::RangeInclusive;
 const DEFAULT_DURATION_MS: u32 = 80;
 const DURATION_MS: RangeInclusive<u32> = 1..=60_000;
 const PIXEL: RangeInclusive<i32> = -256..=256;
-/// Keeps the undo history of a clip within the project file limit.
-const MAX_FRAMES: usize = 128;
-
 /// The pose replacements a clip's pictures include.
 pub(crate) type Replacements = [Option<ApprovedReplacement>; 4];
 

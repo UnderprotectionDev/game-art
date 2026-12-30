@@ -23,7 +23,7 @@ const stepFrame = z.strictObject({
   frame: z.number().int().min(1).max(255),
 });
 const reskinSelection = z.strictObject({
-  frame: stepFrame,
+  frame: stepFrame.extend({ frame: stepFrame.shape.frame.max(128) }),
   send: z.enum(["both", "character", "motion"]),
 });
 export const clipOptions = z.strictObject({

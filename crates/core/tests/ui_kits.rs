@@ -4,7 +4,7 @@ use gameartcraft_core::assets::Candidate;
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
     editing::{self, ApplyHdResizeInput, CleanupInput, CleanupPoint, HdFit, SaveCleanupInput},
-    generation::TargetSize,
+    generation::{RevisionReference, TargetSize},
     jobs::{
         AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, SlotStatus, StartJob,
         TerminalOutcome,
@@ -310,6 +310,34 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
     );
     assert_ne!(ready.asset_id, waiting.asset_id);
 
+    let mut edit = request("ready", None);
+    edit.ui_kit = None;
+    edit.edit_revision_id = Some(ready.revision_id);
+    edit.prompt = "Sharpen the brass button rim".into();
+    let edit = submit(&projects, &jobs, edit);
+    let edited = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: edit.result_id,
+            expected_sha256: edit.sha256,
+            prepared: None,
+            correction_parent: Some(RevisionReference {
+                asset_id: ready.asset_id,
+                revision_id: ready.revision_id,
+                source_id: ready.revision.source_id,
+                sha256: ready.revision.sha256.clone(),
+            }),
+            name: None,
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(edited.asset_id, ready.asset_id);
+    assert_ne!(edited.revision.source_id, ready.revision.source_id);
+    let ready = edited;
+
     drop(jobs);
     projects.close();
     let reopened = projects.open(&folder).unwrap();
@@ -317,7 +345,7 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
         project
             .generation_records
             .iter()
-            .filter(|entry| entry.approved_revision.is_some())
+            .filter(|entry| entry.active_revision == Some(true))
             .map(|entry| serde_json::to_value(entry).unwrap())
             .collect::<Vec<_>>()
     };
@@ -334,6 +362,16 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
             json!(["frame", "ready", "waiting", "unavailable", "other"])
         );
     }
+    let gallery = Library::new(root.path())
+        .list(&projects, ProjectAssetsInput { project_id })
+        .unwrap();
+    assert!(gallery.approved.iter().any(|entry| {
+        entry.result_id == ready.revision.result_id
+            && entry
+                .ui_kit
+                .as_ref()
+                .is_some_and(|intent| intent.piece == gameartcraft_core::ui_kits::UiKitPiece::Ready)
+    }));
 
     let jobs = Jobs::new(&journal).unwrap();
     assert_eq!(
@@ -452,8 +490,25 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
             && revision["uiKit"]["piece"] == "ready"
     }));
 
+    let mut variant = request("ready", None);
+    variant.ui_kit = None;
+    variant.reference_revision_id = Some(corrected.revision_id);
+    variant.prompt = "Draw a separate copper icon".into();
+    let variant = approve(
+        &projects,
+        submit(&projects, &jobs, variant),
+        "Separate copper icon",
+    );
+    assert_ne!(variant.asset_id, ready.asset_id);
+    let entries = approved(&projects.current_snapshot().unwrap().unwrap());
+    let revision = entries
+        .iter()
+        .find(|entry| entry["approvedRevision"]["revisionId"] == json!(variant.revision_id))
+        .unwrap();
+    assert!(revision.get("uiKit").is_none());
+
     let drawings = provider.drawings.lock().unwrap();
-    assert_eq!(drawings.len(), 6);
+    assert_eq!(drawings.len(), 8);
     for (direction, images, expected) in [
         ("decorative game UI frame", 0, 1),
         ("one game UI graphic", 0, 1),

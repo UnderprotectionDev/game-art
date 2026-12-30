@@ -1221,7 +1221,7 @@ impl GalleryRecordFiles {
         let mut digest = Sha256::new();
         // Entries saved before they told tilesets apart are read again.
         digest.update(b"tilesets");
-        digest.update(b"ui-kit-origins");
+        digest.update(b"ui-kit-asset-origins");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;

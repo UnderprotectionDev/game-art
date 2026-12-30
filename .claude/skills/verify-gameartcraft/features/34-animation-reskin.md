@@ -1,0 +1,22 @@
+# 34 Animation reskin
+
+Open Goblin’s **Character Card** and choose **Reskin animation**. Select **Knight walk** under **Approved source clip**, pick **Motion frame 3**, and fill in **Motion description**. **Generate Goblin walk** sends the target Character Revision, the selected frame of the approved source Clip Revision, and the description.
+
+When Codex can take one image, choose **Send Goblin** to send the approved Character Revision or **Send this step** to send the selected frame. The motion description accompanies either choice. The Generate button waits for a choice.
+
+## Review
+
+Play the source and the new clip together. Use **Side by side** or **Overlay** to compare their steps. Choose **Yes** for both **Is this still Goblin?** and **Does it step like Knight?** to enable **Approve new Goblin clip**.
+
+Choose **No** and mark the motion problems. **Reject and redo in Generate** carries those reasons into the description for the next request. The approved Goblin image and Knight clip keep their original files.
+
+## Journey
+
+[animation-reskin.verify.ts](../journeys/animation-reskin.verify.ts) drives hidden compiled Electron with fake Codex and Paper sprite fixtures. The comparison uses six playback cells from four drawn poses per clip.
+
+| Evidence | Check |
+| --- | --- |
+| `paper-generate-two-references`, `request-2.generation.json` | The approved Goblin and Knight’s third playback frame each have a role, Revision ID, and confirmed PNG hash. |
+| `paper-review-identity-motion` | Both tracks play and seek together. Approving identity leaves clip approval disabled until motion is also approved. |
+| `paper-review-motion-mismatch`, `request-3.generation.json` | Two checked reasons carry into the redo. The redo needs both approval answers and preserves both approved inputs. |
+| `paper-generate-one-reference`, `request-4.generation.json` | Recheck reads an image limit of one. Generate waits for a choice and sends the motion frame after the user switches from Goblin to the step. |

@@ -83,7 +83,7 @@ export interface Session {
    */
   capture: (
     label: string,
-    options?: { keepPointer?: boolean }
+    options?: { keepPointer?: boolean; scale?: "css" | "device" }
   ) => Promise<string>;
   /** One line in `notes.md`, next to the screenshots. */
   note: (line: string) => void;
@@ -313,7 +313,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         };
         return { opened: list("opened"), messages: list("messages") };
       }),
-    capture: async (label, { keepPointer = false } = {}) => {
+    capture: async (label, { keepPointer = false, scale } = {}) => {
       step += 1;
       const path = test
         .info()
@@ -336,7 +336,12 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Session> {
         expect(png.length).toBeGreaterThan(0);
         writeFileSync(path, Buffer.from(png, "base64"));
       } else {
-        await page.screenshot({ path, animations: "disabled", caret: "hide" });
+        await page.screenshot({
+          path,
+          animations: "disabled",
+          caret: "hide",
+          scale,
+        });
       }
       return path;
     },

@@ -362,6 +362,7 @@ mod protocol {
             connection.diagnose(Some(&executable(home.path()))).unwrap();
             let request = AttemptRequest {
                 view: None,
+                ui_kit: None,
                 tileset: guided.then(|| gameartcraft_core::jobs::TilesetAttempt {
                     intent: TilesetIntent {
                         name: "Cave".into(),

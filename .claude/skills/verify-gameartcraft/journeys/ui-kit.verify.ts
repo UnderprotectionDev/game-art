@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -31,23 +32,30 @@ async function createKitProject(s: Session) {
   await s.page.getByLabel("Kit name").fill("Brass UI");
 }
 
+function pngHash(png: Buffer) {
+  return createHash("sha256").update(png).digest("hex");
+}
+
 function approvedPngs(s: Session) {
   const assets = resolve(s.projectFolder, "assets");
   return readdirSync(assets)
     .filter((name) => name.startsWith("revision-"))
-    .map((name) =>
-      readFileSync(resolve(assets, name, "result.png")).toString("base64")
-    );
+    .map((name) => pngHash(readFileSync(resolve(assets, name, "result.png"))));
 }
 
 async function approveCurrent(page: Page, capture?: () => Promise<string>) {
   await activate(button(page, /^Keep C-/u));
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
   await expect(dialog).toBeVisible();
+  const picture = dialog.getByRole("img", { name: "Candidate to approve" });
+  await expect(picture).toBeVisible();
+  const png = await picture.getAttribute("src");
+  expect(png).toMatch(/^data:image\/png;base64,/u);
   await capture?.();
   await activate(
     dialog.getByRole("button", { name: "Approve new Asset", exact: true })
   );
+  return pngHash(Buffer.from(png?.split(",")[1] ?? "", "base64"));
 }
 
 test("reviews a text-free panel, then completes only the missing spell button state", async () => {
@@ -73,8 +81,11 @@ test("reviews a text-free panel, then completes only the missing spell button st
       s.plan(index + 1, "ok", art(name));
     }
     await expect(page.getByText("12 separate requests")).toBeVisible();
+    const submitKit = button(page, "Generate panel, frame, Ready");
+    await expect(submitKit).toBeEnabled();
+    await page.getByRole("heading", { name: "What you will get" }).click();
     await s.capture("01-generate");
-    await activate(button(page, "Generate panel, frame, Ready"));
+    await activate(submitKit);
     await expect(
       page.getByRole("heading", { name: /^Any letters left/u })
     ).toBeVisible({ timeout: 30_000 });
@@ -88,30 +99,30 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("img", { name: "Panel candidate" })
     ).toBeVisible();
-    await page.getByLabel("Bring out faint marks").click();
+    await page.getByRole("switch", { name: "Bring out faint marks" }).click();
+    await expect(page.getByText("Real size", { exact: true })).toBeVisible();
     await s.capture("02-review-residue");
 
     await activate(button(page, "Review S1"));
     await expect(
       page.getByRole("img", { name: "Panel candidate" })
     ).toBeVisible();
-    await page.getByLabel("Bring out faint marks").click();
+    await page.getByRole("switch", { name: "Bring out faint marks" }).click();
+    await expect(page.getByText("Real size", { exact: true })).toBeVisible();
     await s.capture("03-review-panel");
-    await approveCurrent(page);
+    const panel = await approveCurrent(page);
     await expect.poll(() => approvedPngs(s).length).toBe(1);
 
     const rail = page.getByRole("complementary", { name: "Kit pieces" });
     await activate(rail.getByRole("button", { name: /^Frame/u }));
-    await approveCurrent(page);
+    const frame = await approveCurrent(page);
     await expect.poll(() => approvedPngs(s).length).toBe(2);
 
     await activate(rail.getByRole("button", { name: /^Ready/u }));
-    await approveCurrent(page);
+    const ready = await approveCurrent(page);
     await expect.poll(() => approvedPngs(s).length).toBe(3);
     expect(approvedPngs(s).toSorted()).toEqual(
-      ["panel", "frame", "ready"]
-        .map((name) => readFileSync(art(name)).toString("base64"))
-        .toSorted()
+      [panel, frame, ready].toSorted()
     );
     const initialRevisions = approvedPngs(s);
     const openKit = async () => {
@@ -153,7 +164,7 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("heading", { name: "Unavailable is still missing" })
     ).toBeVisible();
-    await expect(page.getByText("4 of 5 approved")).toBeVisible();
+    await expect(rail.getByText("4 of 5 approved")).toBeVisible();
     const partialRevisions = approvedPngs(s);
     expect(partialRevisions).toEqual(expect.arrayContaining(initialRevisions));
     await s.capture("04-approval-partial");
@@ -182,27 +193,25 @@ test("reviews a text-free panel, then completes only the missing spell button st
     ).toBeVisible();
     await s.capture("06-review-unavailable");
     await activate(button(page, "Review S1"));
-    await approveCurrent(
+    const unavailable = await approveCurrent(
       page,
       async () => await s.capture("07-approval-unavailable")
     );
     await expect.poll(() => approvedPngs(s).length).toBe(5);
     expect(approvedPngs(s)).toEqual(expect.arrayContaining(partialRevisions));
-    expect(approvedPngs(s)).toContain(
-      readFileSync(art("u1")).toString("base64")
-    );
+    expect(approvedPngs(s)).toContain(unavailable);
 
     await openKit();
     await expect(
       page.getByRole("heading", { name: "Brass UI is complete" })
     ).toBeVisible();
-    await expect(page.getByText("5 of 5 approved")).toBeVisible();
+    await expect(rail.getByText("5 of 5 approved")).toBeVisible();
     await s.capture("08-library-complete");
     s.note(
       "Only Waiting and then Unavailable were queued after the three initial pieces. The four Unavailable candidates did not change any earlier approved PNG. The fifth approval kept the selected Unavailable PNG."
     );
     s.note(
-      "Twelve separate requests produced three groups of four Candidates. The panel chosen after inspection, Frame and Ready each retained their original PNG bytes after approval."
+      "Twelve separate requests produced three groups of four Candidates. The panel chosen after inspection, Frame and Ready each kept the verified PNG shown in the approval panel."
     );
   } finally {
     await s.close();

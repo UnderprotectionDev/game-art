@@ -25,12 +25,13 @@ describe("UI kit composer", () => {
       "Inventory"
     );
     await user.click(screen.getByRole("button", { name: "Frame" }));
+    await user.click(screen.getByRole("button", { name: "Add other graphic" }));
     await user.click(screen.getByRole("button", { name: "Waiting" }));
     await user.click(screen.getByRole("button", { name: "Fewer candidates" }));
 
-    expect(screen.getByText("6 separate requests")).toBeTruthy();
+    expect(screen.getByText("9 separate requests")).toBeTruthy();
     await user.click(
-      screen.getByRole("button", { name: "Generate panel, Ready" })
+      screen.getByRole("button", { name: "Generate panel, Ready, other" })
     );
 
     expect(submit).toHaveBeenCalledExactlyOnceWith({
@@ -41,6 +42,7 @@ describe("UI kit composer", () => {
       pieces: [
         { piece: "panel", width: 48, height: 48 },
         { piece: "ready", width: 72, height: 24 },
+        { piece: "other", width: 48, height: 48 },
       ],
       later: ["unavailable"],
     });

@@ -8,11 +8,14 @@ import { useId, useRef } from "react";
 
 import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
+import type { PreparedSelection } from "../../candidates/ui/prepared-selection";
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
+import { ActualPreview } from "../../image-viewer/ui/preview-scale";
 import { jobErrorMessage, jobListOptions } from "../../jobs/ui/job-queries";
 import {
   canApprove,
   latestAttempt,
+  pixelTarget,
   shortCandidateId,
   shortJobId,
   slotCandidate,
@@ -20,6 +23,7 @@ import {
 } from "../../jobs/ui/job-view-model";
 import type { Candidate, Slot } from "../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../jobs/ui/retry-slot";
+import { usePreparedPreview } from "../../jobs/ui/workspace/prepared-preview";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
 import {
   KitImage,
@@ -27,7 +31,7 @@ import {
   KitLayout,
   kitPieces,
 } from "./kit-layout";
-import type { KitPiece } from "./kit-layout";
+import type { KitPiece, KitPicture } from "./kit-layout";
 
 interface ReviewImageProps {
   ctx: JobsContext;
@@ -49,25 +53,23 @@ function ReviewImage({ ctx, job, candidate, zoom, alt }: ReviewImageProps) {
 }
 
 function PanelStage({
-  candidate,
-  src,
+  picture,
+  prepared,
 }: {
-  candidate: Candidate;
-  src?: string;
+  picture: KitPicture;
+  prepared: boolean;
 }) {
   const store = useCreateStore({ contrast: false });
   const contrast = useSelector(store, (state) => state.contrast);
   const contrastId = useId();
-  const picture = { ...candidate, src };
-  const zoom = Math.floor(384 / Math.max(candidate.width, candidate.height));
-  const cropped = candidate.width > 48 || candidate.height > 48;
+  const zoom = Math.floor(384 / Math.max(picture.width, picture.height));
   return (
     <div className="kit-panel-stage">
       <section className="kit-stage-well">
         <header>
           <code>
-            {candidate.width} × {candidate.height} PNG,{" "}
-            {zoom ? `shown ${zoom}×` : "fit"}
+            {picture.width} × {picture.height}{" "}
+            {prepared ? `PNG, shown ${zoom}×` : "source preview"}
           </code>
           <label htmlFor={contrastId}>
             Bring out faint marks
@@ -88,18 +90,23 @@ function PanelStage({
         <header>With your game’s title on top</header>
         <div className="kit-title-preview">
           <KitImage picture={picture} zoom={Math.min(6, zoom || 1)} />
-          {src !== undefined && <span>Eşyalar</span>}
+          {picture.src !== undefined && <span>Eşyalar</span>}
         </div>
         <div className="kit-real-size">
-          <div className="kit-real-size-window">
-            <KitImage picture={picture} alt="Panel at 1:1" />
-          </div>
+          {prepared && picture.src !== undefined && (
+            <ActualPreview
+              src={picture.src}
+              width={picture.width}
+              height={picture.height}
+            />
+          )}
           <div>
-            <strong>Real size</strong>
+            <strong>{prepared ? "Real size" : "Source preview"}</strong>
             <br />
             <code>
-              {candidate.width} × {candidate.height},{" "}
-              {cropped ? "cropped at 1:1" : "shown 1:1"}
+              {prepared
+                ? `${picture.width} × ${picture.height}, shown 1:1`
+                : "Inspect at 1:1 in Editor"}
             </code>
           </div>
         </div>
@@ -276,18 +283,20 @@ function SiblingStage({
   ctx,
   job,
   candidate,
+  picture,
   revisions,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
   candidate: Candidate;
+  picture: KitPicture;
   revisions: readonly RevisionEntry[];
 }) {
   return (
     <div className="kit-sibling-stage kit-stage-well">
       <header>
         <code>
-          {candidate.width} × {candidate.height} PNGs, shown 6×
+          {picture.width} × {picture.height} PNGs, shown 6×
         </code>
       </header>
       {(["ready", "waiting"] as const).map((piece) => {
@@ -319,13 +328,7 @@ function SiblingStage({
           <strong>{shortCandidateId(candidate)}</strong>
           <span>{kitPieces[job.request.uiKit?.piece ?? "other"]}</span>
         </header>
-        <ReviewImage
-          ctx={ctx}
-          job={job}
-          candidate={candidate}
-          zoom={6}
-          alt="State candidate"
-        />
+        <KitImage picture={picture} zoom={6} alt="State candidate" />
       </section>
     </div>
   );
@@ -362,6 +365,8 @@ function ReviewInspector({
   src,
   unreadable,
   openJob,
+  selection,
+  alreadyChosen,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
@@ -372,15 +377,24 @@ function ReviewInspector({
   src?: string;
   unreadable: boolean;
   openJob: (id: string) => void;
+  selection?: PreparedSelection;
+  alreadyChosen: boolean;
 }) {
   const copy = reviewCopy[mode];
   const identifier = shortCandidateId(candidate);
   const attempt = latestAttempt(slot);
-  const target = job.request.settings?.targetSize;
   const readyToKeep =
     canApprove(slot) &&
-    (!target ||
-      (target.width === candidate.width && target.height === candidate.height));
+    !alreadyChosen &&
+    (pixelTarget(job) === undefined || selection !== undefined);
+  let footnote = "The target preview is being prepared.";
+  if (alreadyChosen) {
+    footnote = "This piece already has an approved picture.";
+  } else if (readyToKeep) {
+    footnote = "Next you name it and approve it.";
+  } else if (unreadable) {
+    footnote = "Open the Editor to review the target size.";
+  }
   return (
     <>
       <KitInspectorSection title={copy.title} detail={identifier}>
@@ -403,7 +417,8 @@ function ReviewInspector({
             }}
           />
         )}
-        {!slot.retryEligible &&
+        {!alreadyChosen &&
+          !slot.retryEligible &&
           approvedSlot(ctx, job) === undefined &&
           job.request.settings && (
             <RedrawPiece
@@ -418,7 +433,12 @@ function ReviewInspector({
           <Button
             variant="secondary"
             onClick={() => {
-              ctx.openEditor?.({ jobId: job.id, slotId: slot.id, candidate });
+              ctx.openEditor?.({
+                jobId: job.id,
+                slotId: slot.id,
+                candidate,
+                selection,
+              });
             }}
           >
             {copy.editor}
@@ -429,7 +449,7 @@ function ReviewInspector({
         {readyToKeep &&
           ctx.renderCandidateApproval?.(
             candidate,
-            undefined,
+            selection,
             attempt?.terminal !== "completed",
             src,
             undefined,
@@ -443,11 +463,7 @@ function ReviewInspector({
               },
             }
           )}
-        <p>
-          {readyToKeep
-            ? "Next you name it and approve it."
-            : "Open the Editor to prepare the target size before approval."}
-        </p>
+        <p>{footnote}</p>
       </footer>
     </>
   );
@@ -514,6 +530,18 @@ export function UiKitReview({
 }) {
   const kit = job.request.uiKit;
   const image = useCandidateImage(ctx.jobs, ctx.projectId, job.id, candidate);
+  const {
+    preview,
+    request: previewRequest,
+    query,
+  } = usePreparedPreview(ctx, candidate, pixelTarget(job));
+  const selection =
+    preview && previewRequest
+      ? { preview, request: previewRequest }
+      : undefined;
+  const picture = preview
+    ? { ...preview.settings.targetSize, src: preview.targetPng }
+    : { ...candidate, src: image.data };
   if (!kit) {
     return null;
   }
@@ -523,6 +551,12 @@ export function UiKitReview({
   const revisions = (ctx.generationRecords ?? [])
     .filter(isRevisionEntry)
     .filter((record) => record.uiKit?.kitId === kit.kitId);
+  const alreadyChosen = revisions.some(
+    (entry) =>
+      entry.uiKit?.piece === kit.piece &&
+      entry.activeRevision !== false &&
+      entry.approvedCandidateResultId !== candidate.resultId
+  );
   const label = kitPieces[kit.piece];
   const panel = kit.piece === "panel";
   const derived = kit.piece === "waiting" || kit.piece === "unavailable";
@@ -559,14 +593,15 @@ export function UiKitReview({
         panel ? (
           <PanelStage
             key={candidate.resultId}
-            candidate={candidate}
-            src={image.data}
+            picture={picture}
+            prepared={preview !== undefined}
           />
         ) : (
           <SiblingStage
             ctx={ctx}
             job={job}
             candidate={candidate}
+            picture={picture}
             revisions={revisions}
           />
         )
@@ -589,9 +624,11 @@ export function UiKitReview({
           candidate={candidate}
           mode={mode}
           name={name}
-          unreadable={image.isError}
+          unreadable={image.isError || query.isError}
           src={image.data}
           openJob={openJob}
+          selection={selection}
+          alreadyChosen={alreadyChosen}
         />
       }
     />

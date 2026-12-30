@@ -173,7 +173,11 @@ function GeneratePane({
       >
         {children}
       </div>
-      {view === "generate" && kitComposer && alternate?.(gate)}
+      {kitComposer && (
+        <div className="composer-surface" hidden={view !== "generate"}>
+          {alternate?.(gate)}
+        </div>
+      )}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  assetNameSchema,
   PROMPT_MAX_UTF16_UNITS,
   trimUnicodeWhitespace,
 } from "@gameartcraft/contracts";
@@ -8,6 +9,7 @@ export const initialPieces = [
   { piece: "panel", label: "Panel", width: 48, height: 48 },
   { piece: "frame", label: "Frame", width: 48, height: 48 },
   { piece: "ready", label: "Button", width: 72, height: 24 },
+  { piece: "other", label: "Other", width: 48, height: 48 },
 ] as const;
 
 export const laterPieces = ["waiting", "unavailable"] as const;
@@ -21,6 +23,7 @@ export const pieceLabel = {
   ready: "Ready",
   waiting: "Waiting",
   unavailable: "Unavailable",
+  other: "Other",
 } satisfies Record<Piece, string>;
 
 export interface UiKitComposerTarget {
@@ -64,18 +67,18 @@ export type UiKitComposerSubmission = SubmissionFields &
       }
   );
 
-export const kitNameLimit = 80;
-
 export const defaultDraft = {
   name: "",
   prompt: "",
   candidateCount: 4,
-  initial: initialPieces.map(({ piece }) => piece),
+  initial: initialPieces
+    .filter(({ piece }) => piece !== "other")
+    .map<InitialPiece>(({ piece }) => piece),
   later: [...laterPieces],
 };
 
 const submissionFields = z.object({
-  name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(kitNameLimit),
+  name: assetNameSchema,
   prompt: z
     .string()
     .overwrite(trimUnicodeWhitespace)

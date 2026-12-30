@@ -132,8 +132,14 @@ export function KitLayout({
     <div className="kit-layout">
       <aside aria-label="Kit pieces" className="kit-rail">
         <header className="kit-rail-heading">
-          <Button variant="ghost" size="compact" onClick={back}>
-            {place === "jobs" ? "‹ Jobs" : "‹ All Assets"}
+          <Button
+            variant="ghost"
+            size="compact"
+            onClick={back}
+            className={place === "jobs" ? "kit-jobs-heading" : undefined}
+            aria-label={place === "jobs" ? "All Jobs" : undefined}
+          >
+            {place === "jobs" ? "Jobs" : "‹ All Assets"}
           </Button>
           <code>{place === "jobs" ? "1 kit" : "UI kit"}</code>
         </header>

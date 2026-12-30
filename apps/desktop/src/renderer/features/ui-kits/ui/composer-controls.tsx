@@ -56,36 +56,53 @@ export function KitPiecePicker({
   const hasButton = initial.includes("ready");
   return (
     <section className="ui-kit-compose-section">
-      <h2>Pick the pieces</h2>
-      <fieldset className="ui-kit-compose-piece-picks" aria-label="Pieces">
-        {initialPieces.map(({ piece, label, width, height }) => (
-          <Toggle
-            aria-label={label}
-            className="ui-kit-compose-piece"
+      <div className="ui-kit-compose-piece-heading">
+        <h2>Pick the pieces</h2>
+        {!initial.includes("other") && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="compact"
             disabled={disabled}
-            key={piece}
-            onPressedChange={(pressed) => {
-              onInitialChange(
-                pressed
-                  ? [...initial, piece]
-                  : initial.filter((item) => item !== piece)
-              );
+            onClick={() => {
+              onInitialChange([...initial, "other"]);
             }}
-            pressed={initial.includes(piece)}
           >
-            <span
-              className="ui-kit-compose-piece-shape"
-              data-piece={piece}
-              aria-hidden="true"
+            Add other graphic
+          </Button>
+        )}
+      </div>
+      <fieldset className="ui-kit-compose-piece-picks" aria-label="Pieces">
+        {initialPieces
+          .filter(({ piece }) => piece !== "other" || initial.includes(piece))
+          .map(({ piece, label, width, height }) => (
+            <Toggle
+              aria-label={label}
+              className="ui-kit-compose-piece"
+              disabled={disabled}
+              key={piece}
+              onPressedChange={(pressed) => {
+                onInitialChange(
+                  pressed
+                    ? [...initial, piece]
+                    : initial.filter((item) => item !== piece)
+                );
+              }}
+              pressed={initial.includes(piece)}
             >
-              <span />
-            </span>
-            <strong>{label}</strong>
-            <span className="ui-kit-compose-dimensions">
-              {width} × {height}
-            </span>
-          </Toggle>
-        ))}
+              <span
+                className="ui-kit-compose-piece-shape"
+                data-piece={piece}
+                aria-hidden="true"
+              >
+                <span />
+              </span>
+              <strong>{label}</strong>
+              <span className="ui-kit-compose-dimensions">
+                {width} × {height}
+              </span>
+            </Toggle>
+          ))}
       </fieldset>
       <span className="ui-kit-compose-small">Button states</span>
       <fieldset

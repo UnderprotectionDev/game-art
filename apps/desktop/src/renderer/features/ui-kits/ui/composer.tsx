@@ -1,4 +1,7 @@
-import { PROMPT_MAX_UTF16_UNITS } from "@gameartcraft/contracts";
+import {
+  ASSET_NAME_MAX_LENGTH,
+  PROMPT_MAX_UTF16_UNITS,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Input } from "@gameartcraft/ui/components/input";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
@@ -17,7 +20,6 @@ import {
   composerPlan,
   composerSubmission,
   defaultDraft,
-  kitNameLimit,
   pieceLabel,
 } from "./composer-model";
 import type {
@@ -69,7 +71,6 @@ function ComposerForm({
 }: UiKitComposerProps) {
   const promptId = useId();
   const nameId = useId();
-  // Transport failures stay visible while the valid draft remains retryable.
   const [submitError, setSubmitError] = useState<string>();
   const form = useForm({
     defaultValues: defaultDraft,
@@ -179,7 +180,7 @@ function ComposerForm({
                   className="ui-kit-compose-name"
                   disabled={submitting}
                   id={nameId}
-                  maxLength={kitNameLimit}
+                  maxLength={ASSET_NAME_MAX_LENGTH}
                   onChange={(event) => {
                     form.setFieldValue("name", event.target.value);
                   }}

@@ -527,3 +527,23 @@
     gap: 12px;
   }
 }
+
+.ui-kit-compose-piece-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 20px;
+}
+
+.ui-kit-compose-piece-heading > button {
+  height: 20px;
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+}
+
+.ui-kit-compose-slot[data-piece="other"] {
+  inset-inline-start: 33.05%;
+  inset-block-start: 8.92%;
+  width: 15.32%;
+  height: 26.67%;
+}

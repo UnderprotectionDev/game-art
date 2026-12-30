@@ -10,6 +10,13 @@
   background: var(--color-workbench-background);
   font-size: 13px;
   line-height: 18px;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.ui-kit-compose strong {
+  font-weight: 600;
 }
 
 .ui-kit-compose-form {
@@ -68,6 +75,11 @@
   min-width: 0;
   font-size: 13px;
   line-height: 16px;
+  font-weight: 400;
+}
+
+.ui-kit-compose-modes [data-pressed] {
+  font-weight: 600;
 }
 
 .ui-kit-compose-modes [data-slot="toggle-group-item"]::after,
@@ -297,14 +309,14 @@
   padding: 20px;
 }
 
-.ui-kit-compose-disclosure[data-slot="button"] {
+.ui-kit-compose-disclosure {
   height: auto;
   padding: 0;
   color: var(--color-workbench-muted-text);
   font: inherit;
 }
 
-.ui-kit-compose-disclosure[data-slot="button"]::before {
+.ui-kit-compose-disclosure::before {
   display: none;
 }
 
@@ -351,15 +363,15 @@
   aspect-ratio: 940 / 540;
   border: 1px solid var(--color-pixel-edge);
   border-radius: 10px;
-  background: var(--color-neutral-1000);
+  background: var(--color-workbench-background);
 }
 
 .ui-kit-compose-backdrop {
   position: absolute;
   inset: 0;
-  width: calc(100% * 960 / 940);
+  width: calc((100% + 2px) * 960 / 940);
   max-width: none;
-  height: 100%;
+  height: calc(100% + 2px);
   image-rendering: pixelated;
 }
 
@@ -386,7 +398,7 @@
   gap: 2px;
   width: 22.98%;
   height: 13.33%;
-  inset-block-start: 81.48%;
+  inset-block-start: 81.78%;
   border: 2px dashed var(--color-workbench-info);
   border-radius: 6px;
   background: color-mix(in srgb, var(--color-neutral-1000) 62%, transparent);
@@ -403,23 +415,23 @@
 .ui-kit-compose-slot[data-piece="frame"] {
   width: 15.32%;
   height: 26.67%;
-  inset-block-start: 8.89%;
+  inset-block-start: 8.92%;
 }
 
 .ui-kit-compose-slot[data-piece="panel"] {
-  inset-inline-start: 52.13%;
+  inset-inline-start: 52.24%;
 }
 .ui-kit-compose-slot[data-piece="frame"] {
-  inset-inline-start: 71.28%;
+  inset-inline-start: 71.43%;
 }
 .ui-kit-compose-slot[data-piece="ready"] {
-  inset-inline-start: 13.4%;
+  inset-inline-start: 13.43%;
 }
 .ui-kit-compose-slot[data-piece="waiting"] {
-  inset-inline-start: 38.51%;
+  inset-inline-start: 38.59%;
 }
 .ui-kit-compose-slot[data-piece="unavailable"] {
-  inset-inline-start: 63.62%;
+  inset-inline-start: 63.75%;
 }
 
 .ui-kit-compose-slot[data-missing="true"] {

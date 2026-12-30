@@ -4,6 +4,8 @@ import scene from "./composer-scene.png";
 
 type Plan = ReturnType<typeof composerPlan>;
 
+const pieceList = new Intl.ListFormat("en-GB");
+
 function KitScene({
   plan,
   target,
@@ -91,8 +93,9 @@ export function KitComposerStage({
             <div>
               <h3>Now</h3>
               <p>
-                {plan.pieces.map(({ piece }) => pieceLabel[piece]).join(", ") ||
-                  "Pick the pieces to generate."}
+                {pieceList.format(
+                  plan.pieces.map(({ piece }) => pieceLabel[piece])
+                ) || "Pick the pieces to generate."}
               </p>
             </div>
           </li>

@@ -133,18 +133,19 @@ impl Held {
         let Some(ours) = &self.animation else {
             return false;
         };
-        // Repeated drawings have equal cells, so each stands for one frame of
-        // its own as long as there are any left.
-        let mut used = BTreeSet::new();
-        let mut known = Vec::with_capacity(found.cells.len());
-        for cell in &found.cells {
-            let mut same = (0..ours.cells.len()).filter(|index| ours.cells[*index] == *cell);
-            let index = same
-                .clone()
-                .find(|index| !used.contains(index))
-                .or_else(|| same.next());
-            used.extend(index);
-            known.push(index);
+        // Repeated drawings have equal cells. The play order tells them apart,
+        // and a cell that was moved stands for one that is left.
+        let mut known = in_order(&ours.cells, &found.cells);
+        let mut used: BTreeSet<_> = known.iter().flatten().copied().collect();
+        for (cell, known) in found.cells.iter().zip(&mut known) {
+            if known.is_none() {
+                let mut same = (0..ours.cells.len()).filter(|index| ours.cells[*index] == *cell);
+                *known = same
+                    .clone()
+                    .find(|index| !used.contains(index))
+                    .or_else(|| same.next());
+                used.extend(*known);
+            }
         }
         // An edited cell stands for the frame it was made from: the one at its
         // place, else the next that no other cell shows.
@@ -167,15 +168,55 @@ impl Held {
                 })
             })
             .collect();
-        let Some(frames) = frames.filter(|frames| !frames.is_empty()) else {
+        let Some(mut frames) = frames.filter(|frames| !frames.is_empty()) else {
             return false;
         };
+        // An edit may have changed the drawing that a frame repeated.
+        for index in 0..frames.len() {
+            let (earlier, rest) = frames.split_at_mut(index);
+            rest[0].repeats = rest[0].repeats.filter(|repeated| {
+                (earlier.iter().zip(&found.cells))
+                    .any(|(frame, cell)| frame.id == *repeated && *cell == found.cells[index])
+            });
+        }
         self.clip.length_ms = length_ms(&frames);
         self.clip.frames = frames;
         self.clip.plays = found.plays;
         self.animation = Some(found.clone());
         true
     }
+}
+
+/// For each found cell, the equal one of ours in the longest run that both play
+/// in the same order. Of two such runs, the one with more cells at their place.
+fn in_order(ours: &[Cell], found: &[Cell]) -> Vec<Option<usize>> {
+    // The best run from each pair of places on: its cells, and those in place.
+    let mut best = vec![vec![(0_usize, 0_usize); found.len() + 1]; ours.len() + 1];
+    let with = |best: &[Vec<(usize, usize)>], own: usize, there: usize| {
+        let (cells, placed) = best[own + 1][there + 1];
+        (ours[own] == found[there]).then_some((cells + 1, placed + usize::from(own == there)))
+    };
+    for own in (0..ours.len()).rev() {
+        for there in (0..found.len()).rev() {
+            let without = best[own + 1][there].max(best[own][there + 1]);
+            best[own][there] = with(&best, own, there).map_or(without, |run| run.max(without));
+        }
+    }
+    let mut run = vec![None; found.len()];
+    let (mut own, mut there) = (0, 0);
+    while own < ours.len() && there < found.len() {
+        let here = best[own][there];
+        if with(&best, own, there) == Some(here) {
+            run[there] = Some(own);
+            own += 1;
+            there += 1;
+        } else if best[own + 1][there] == here {
+            own += 1;
+        } else {
+            there += 1;
+        }
+    }
+    run
 }
 
 /// An id for the cell of each frame. Frames share one only when they show the
@@ -540,8 +581,22 @@ impl GodotExports {
                 after,
             });
         }
-        if entries.is_empty() {
+        // Once delivered, a set shows its directions even when none is picked
+        // and all were deleted in Godot.
+        if entries.is_empty() && place.last.is_none() {
             return Err(ClipUnavailable.into());
+        }
+        // A cell may show another direction's picture since an edit in Godot.
+        // It can't stay as it is when this delivery changes that picture.
+        for direction in directions.iter_mut().filter(|plan| !plan.selected) {
+            direction.loses_edit |= (resource.animations.get(&direction.animation))
+                .into_iter()
+                .flat_map(|animation| &animation.cells)
+                .any(|cell| {
+                    files.iter().any(|file| {
+                        file.change != GodotFileChange::LeftAlone && file.res_path == *cell.picture
+                    })
+                });
         }
         let uid = self.uid(&place, &found.resource);
         let text = written(&resource, &entries, uid.as_deref())?;

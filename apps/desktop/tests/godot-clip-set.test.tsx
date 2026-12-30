@@ -550,6 +550,9 @@ describe("Godot direction set delivery", () => {
       mount(godot);
       await title("Delivered to Godot");
       expect(screen.queryByText(/newer approval/u)).toBeNull();
+      // The receipt has the way back as well.
+      press("Bring walk_w back");
+      await screen.findByRole("button", { name: "Redeliver walk_w" });
 
       cleanup();
       godot.approve(walkOf("nw", 3, 8));
@@ -570,6 +573,21 @@ describe("Godot direction set delivery", () => {
       await title("Deliver to Godot");
       expect(screen.getByText("walk_w is gone from the file")).toBeTruthy();
       expect(blocked(button("Redeliver"))).toBeTruthy();
+    });
+
+    it("keeps the picker when every animation is gone and none is picked", async () => {
+      const godot = fakeGodotSet({ clips: walks.slice(0, 1) });
+      godot.deliver();
+      godot.remove("n");
+      mount(godot);
+      await title("Deliver to Godot");
+      press("Bring walk_n back");
+      await screen.findByRole("button", { name: "Redeliver walk_n" });
+      await openTab("Directions");
+      press(/^North, walk_n/u);
+      await screen.findByText("No direction is picked");
+      expect(blocked(button("Redeliver"))).toBeTruthy();
+      expect(cards()).toContain("North, walk_n, Deleted");
     });
 
     it("says when a picture it leaves alone was changed", async () => {

@@ -364,14 +364,11 @@ interface EditLaunch {
   revisionId: string;
   mode?: "reference" | "motion";
 }
-/** The one form Generate shows: its own with an image, or a request for views
- * or for clips by direction. */
-type GenerateLaunch =
-  | { form: "edit"; with: EditLaunch }
+/** The request that Generate shows in place of its own form. */
+type DirectionLaunch =
   | { form: "views"; with: ViewLaunch }
   | { form: "clips"; with: ClipLaunch };
-const launches = (launch: GenerateLaunch | undefined) => ({
-  editLaunch: launch?.form === "edit" ? launch.with : undefined,
+const launches = (launch: DirectionLaunch | undefined) => ({
   viewLaunch: launch?.form === "views" ? launch.with : undefined,
   clipLaunch: launch?.form === "clips" ? launch.with : undefined,
 });
@@ -493,8 +490,10 @@ function OpenWorkspace({
   const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
   const [godotSet, setGodotSet] = useState<GodotSetPage>();
-  const [launch, setLaunch] = useState<GenerateLaunch>();
-  const { editLaunch, viewLaunch, clipLaunch } = launches(launch);
+  /** Outlives a request for directions, since the draft behind it does too. */
+  const [editLaunch, setEditLaunch] = useState<EditLaunch>();
+  const [launch, setLaunch] = useState<DirectionLaunch>();
+  const { viewLaunch, clipLaunch } = launches(launch);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
@@ -614,7 +613,8 @@ function OpenWorkspace({
     }, "library");
   };
   const launchEdit = (edit: EditLaunch) => {
-    setLaunch({ form: "edit", with: edit });
+    setEditLaunch(edit);
+    setLaunch(undefined);
     onNavigate("generate");
   };
   const makeViews = (views: ViewLaunch) => {

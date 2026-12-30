@@ -11,7 +11,7 @@ import {
   CheckedSetTile,
   CheckSetTile,
   FirstSetEvidence,
-  NewerNote,
+  ReceiptNotes,
 } from "./clip-set-evidence";
 import {
   LeftSetViewer,
@@ -41,7 +41,7 @@ export const clipSetKind: DeliveryKind = {
   FirstEvidence: FirstSetEvidence,
   CheckTile: CheckSetTile,
   CheckedTile: CheckedSetTile,
-  ReceiptNote: NewerNote,
+  ReceiptNote: ReceiptNotes,
 };
 
 function others(

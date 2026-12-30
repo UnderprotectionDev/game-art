@@ -1,3 +1,4 @@
+import type { Facing } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { joinLabels } from "../../../animations/store/join-labels";
@@ -12,6 +13,7 @@ import {
   clipSource,
   expectedDirections,
   firstShown,
+  isDeleted,
   liftOf,
   newerRevision,
   renewed,
@@ -232,8 +234,40 @@ export function CheckedSetTile({ content }: { content: Content }) {
   return <FootLineTile content={firstShown(renewed(clipSetOf(content)))} />;
 }
 
+/** Directions that were deleted in Godot, and the way to get them back. */
+export function DeletedNote({ picked }: { picked: readonly Facing[] }) {
+  const { view, pick } = useClipSet();
+  const deleted = view.directions.filter(isDeleted);
+  if (deleted.length === 0) {
+    return null;
+  }
+  const approved = deleted.filter(({ change }) => change.kind !== "missing");
+  const one = deleted.length === 1;
+  return (
+    <>
+      <RailNote
+        title={`${animationNames(deleted)} ${one ? "is" : "are"} gone from the file`}
+        tone="info"
+      >
+        {`Deleted in Godot, so ${one ? "it stays" : "they stay"} deleted unless you pick ${one ? "it" : "them"}.`}
+      </RailNote>
+      {approved.length > 0 && (
+        <Button
+          variant="secondary"
+          size="compact"
+          onClick={() => {
+            pick([...picked, ...approved.map(({ facing }) => facing)]);
+          }}
+        >
+          Bring {animationNames(approved)} back
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** Approvals that Godot doesn't have yet, beside a finished delivery. */
-export function NewerNote() {
+function NewerNote() {
   const { view, pick } = useClipSet();
   const newer = view.directions.filter((plan) => newerRevision(plan) !== null);
   if (newer.length === 0) {
@@ -257,6 +291,18 @@ export function NewerNote() {
       >
         Deliver {newer.length === 1 ? names : count(newer.length, "direction")}
       </Button>
+    </>
+  );
+}
+
+const nonePicked: readonly Facing[] = [];
+
+/** What a finished delivery left out of Godot. */
+export function ReceiptNotes() {
+  return (
+    <>
+      <DeletedNote picked={nonePicked} />
+      <NewerNote />
     </>
   );
 }

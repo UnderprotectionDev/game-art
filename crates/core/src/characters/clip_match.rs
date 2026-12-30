@@ -144,7 +144,12 @@ impl ProjectCharacters {
         input: &ClipMatchInput,
         jobs: &Jobs,
     ) -> Result<ClipMatchPreview, ClipDirectionError> {
-        self.clip_work(|| self.matched(input, jobs)?.preview()).inspect_err(
+        self.clip_work(|| {
+            let preview = self.matched(input, jobs)?.preview()?;
+            self.ensure_open()?;
+            Ok(preview)
+        })
+        .inspect_err(
             |error| tracing::warn!(project_id = %input.project_id, facing = ?input.facing, ?error, "Clip match failed"),
         )
     }

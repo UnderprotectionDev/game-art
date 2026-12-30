@@ -32,7 +32,8 @@ On **Character card → Animations**, stop on a direction and choose **Export to
 - The first delivery offers **Deliver 9 files** for eight directions. A direction that isn't approved is named and stays out. An action that leaves the ground opens on **Frames** with its root offset, others on **Directions**.
 - Later only the directions that changed are picked, for example **Redeliver walk_nw**. The table says **Left alone** for the files of the others. The cards on **Directions** add or drop a direction.
 - A direction that isn't picked goes back as it is in the file. Its regions, margins, durations, speed and loop stay, also when someone edited them in Godot. If the file can't be read back faithfully, the app doesn't deliver over it.
-- An animation deleted in Godot has the word **Deleted** on its card and stays deleted. The screen says **walk_w is gone from the file**, and **Bring walk_w back** picks it.
+- An animation deleted in Godot has the word **Deleted** on its card and stays deleted. The screen says **walk_w is gone from the file**, and **Bring walk_w back** picks it. The receipt of a later delivery says and offers the same.
+- A frame that was pointed at another direction's PNG in Godot can't stay when that PNG changes. The app names its direction and delivers only after **Also replace walk_s**.
 - Timing that was edited in Godot asks for the same two choices as a single clip. Stopping, **Finish**, **Go back**, the receipt and **Record my check** also work the same way.
 - **Back to Knight Walks**, **Cancel** and the second part of the trail go back to the card.
 

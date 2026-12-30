@@ -908,6 +908,71 @@ fn a_repeated_drawing_edited_in_godot_keeps_its_own_timing() {
 }
 
 #[test]
+fn an_edited_first_cell_leaves_the_timing_of_its_repeat() {
+    let game = jumps();
+    game.deliver(&ALL);
+    let last = "\"duration\": 1.0,\n\"texture\": SubResource(\"jump_n_5\")";
+    game.edit_tres(last, &last.replace("1.0", "3.0"));
+    let first = &numbers(&blocks(&game.tres())["jump_n"], "region")[0];
+    let region = format!("region = Rect2({}, {},", first[0], first[1]);
+    let moved = format!("region = Rect2({}, {},", first[0] + 1, first[1]);
+    game.edit_direction(Facing::N, &region, &moved);
+    let frames = |view: &GodotClipSetView| {
+        let clip = plan(view, Facing::N).after.clone().unwrap();
+        clip.frames
+            .iter()
+            .map(|frame| (frame.id, frame.duration_ms, frame.repeats))
+            .collect::<Vec<_>>()
+    };
+    let edited = frames(&game.view(Some(&[Facing::Nw])));
+    assert_eq!(edited[0], (1, 80, None));
+    assert_eq!(edited[4], (5, 240, None), "it repeats the first no more");
+
+    let kept = game.try_view(Some(&[Facing::N]), GodotClipTiming::Godot);
+    let kept = frames(&kept.unwrap());
+    assert_eq!(kept[0], (1, 80, None));
+    assert_eq!(kept[4], (5, 240, Some(1)));
+}
+
+#[test]
+fn a_cell_from_a_renewed_picture_is_never_changed_silently() {
+    let game = Game::walks(&ALL);
+    game.deliver(&ALL);
+    game.edit_tres("SubResource(\"walk_s_2\")", "SubResource(\"walk_nw_2\")");
+    let files = game.files();
+    // The picture stays the same, so south does as well.
+    let view = game.view(Some(&[Facing::Nw]));
+    assert!(!plan(&view, Facing::S).loses_edit);
+
+    game.correct(Facing::Nw, &[lift(2, 8)]);
+    let view = game.view(Some(&[Facing::Nw]));
+    assert!(plan(&view, Facing::S).loses_edit);
+    let refused = game.start_seen(&view, &[Facing::Nw], GodotClipTiming::Clip);
+    assert_eq!(refused, Err(GodotClipFailure::FilesChanged.into()));
+    assert_eq!(game.files(), files);
+
+    game.deliver(&[Facing::Nw, Facing::S]);
+    assert_eq!(game.drawn(Facing::S), game.approved(Facing::S));
+}
+
+#[test]
+fn a_set_without_any_animation_left_can_be_picked_from() {
+    let game = Game::walks(&ALL);
+    game.deliver(&ALL);
+    let text = game.tres();
+    let (head, rest) = text.split_once("animations = [").unwrap();
+    let (_, tail) = rest.split_once("]\nmetadata").unwrap();
+    let text = format!("{head}animations = []\nmetadata{tail}");
+    fs::write(game.tres_path(), text).unwrap();
+    let view = game.view(Some(&[]));
+    assert!(view.directions.iter().all(|plan| !plan.selected));
+    let refused = game.start_seen(&view, &[], GodotClipTiming::Clip);
+    assert_eq!(refused, Err(GodotClipFailure::DeliveryChanged.into()));
+    game.deliver(&[Facing::W]);
+    assert_eq!(game.drawn(Facing::W), game.approved(Facing::W));
+}
+
+#[test]
 fn two_characters_of_one_name_get_a_folder_each() {
     let mut game = Game::walks(&[Facing::N]);
     let first = game.deliver(&[Facing::N]);

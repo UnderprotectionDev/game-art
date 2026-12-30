@@ -13,7 +13,11 @@ import {
   nextRow,
 } from "./changed-files";
 import { useClipSet } from "./clip-set-env";
-import { FirstSetEvidence, MissingNote } from "./clip-set-evidence";
+import {
+  DeletedNote,
+  FirstSetEvidence,
+  MissingNote,
+} from "./clip-set-evidence";
 import {
   FirstSetViewer,
   hasPath,
@@ -293,9 +297,6 @@ function PickNotes() {
     pick([...picked, ...more.map(({ facing }) => facing)]);
   };
   const lost = directions.filter((plan) => plan.losesEdit && !plan.selected);
-  const deleted = directions.filter(isDeleted);
-  const approved = deleted.filter(({ change }) => change.kind !== "missing");
-  const one = deleted.length === 1;
   const newer = leftBehind(directions).filter(
     (plan) => !lost.some(({ facing }) => facing === plan.facing)
   );
@@ -306,21 +307,7 @@ function PickNotes() {
           Pick at least one under Directions.
         </RailNote>
       )}
-      {deleted.length > 0 && (
-        <>
-          <RailNote
-            title={`${animationNames(deleted)} ${one ? "is" : "are"} gone from the file`}
-            tone="info"
-          >
-            {`Deleted in Godot, so ${one ? "it stays" : "they stay"} deleted unless you pick ${one ? "it" : "them"}.`}
-          </RailNote>
-          {approved.length > 0 && (
-            <Button variant="secondary" size="compact" onClick={also(approved)}>
-              Bring {animationNames(approved)} back
-            </Button>
-          )}
-        </>
-      )}
+      <DeletedNote picked={picked} />
       {lost.length > 0 && (
         <>
           <RailNote

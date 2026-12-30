@@ -845,7 +845,12 @@ function motionReferenceDetail(
 ) {
   const clip =
     draft.mode === "motion" ? clipReference(records, revisionId) : null;
-  return clip ? { detail: `${clip.revision} · ${clip.size}` } : {};
+  return clip
+    ? {
+        detail: `${clip.revision} · ${clip.size}`,
+        ...(draft.reskin && { name: clip.name }),
+      }
+    : {};
 }
 
 export function useComposerReference(

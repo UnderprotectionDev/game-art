@@ -107,6 +107,9 @@ impl StartJob {
     }
 
     fn sent_pictures(&self) -> usize {
+        if self.motion.as_ref().and_then(Motion::step).is_some() {
+            return 2;
+        }
         self.references
             .as_ref()
             .map_or(0, |references| references.sent.len())
@@ -134,6 +137,23 @@ impl StartJob {
                 && self.edit_revision_id.is_none()
                 && self.style_profile_id.is_none()
                 && !self.palette_lock
+        })
+    }
+
+    /// What one request at a time can draw.
+    fn drawn_direction(&self) -> Option<DrawnDirection> {
+        let (view, action) = match (&self.view, &self.motion) {
+            (Some(view), _) => (view.clone(), None),
+            (None, Some(motion)) => {
+                let clip = motion.clip_direction()?;
+                (clip.view, Some(clip.action))
+            }
+            (None, None) => return None,
+        };
+        Some(DrawnDirection {
+            character_asset_id: view.character_asset_id,
+            action,
+            facing: view.facing,
         })
     }
 
@@ -332,6 +352,9 @@ pub struct GenerationJob {
     /// The exact pictures of `request.references.sent`, in its order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<PictureIdentity>,
+    /// The exact frame of the request's `StepFrame`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<RevisionReference>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub art_direction: Option<ArtDirection>,
     pub slots: Vec<CandidateSlot>,
@@ -407,6 +430,16 @@ impl GenerationJob {
                     .iter()
                     .flat_map(|references| &references.sent)
                     .map(|item| item.result_id))
+            && self
+                .step
+                .as_ref()
+                .map(|step| (step.asset_id, step.revision_id))
+                == self
+                    .request
+                    .motion
+                    .as_ref()
+                    .and_then(Motion::step)
+                    .map(|step| (step.asset_id, step.revision_id))
             && self.request.valid_view_intent()
             && ArtDirection::matches_request(
                 &self.request,
@@ -427,7 +460,7 @@ impl GenerationJob {
         &self,
         project: &Project,
         cancellation: &CancellationToken,
-    ) -> Result<(Option<ResolvedReference>, Option<ResolvedReferences>), ProjectError> {
+    ) -> Result<ResolvedInputs, ProjectError> {
         let reference = self
             .reference
             .as_ref()
@@ -470,7 +503,16 @@ impl GenerationJob {
                 })
             })
             .transpose()?;
-        Ok((reference, references))
+        let step = characters::resolve_step(&project.folder, self.request.motion.as_ref())
+            .map_err(|_| ProjectError::RecordInvalid)?;
+        if step.as_ref().map(|step| &step.identity) != self.step.as_ref() {
+            return Err(ProjectError::RecordInvalid);
+        }
+        Ok(ResolvedInputs {
+            reference,
+            references,
+            step,
+        })
     }
 
     /// An AI edit starts from an active Revision. A tileset has its own checks,
@@ -560,6 +602,12 @@ impl GenerationJob {
     }
 }
 
+struct ResolvedInputs {
+    reference: Option<ResolvedReference>,
+    references: Option<ResolvedReferences>,
+    step: Option<ResolvedReference>,
+}
+
 /// The tileset one attempt draws.
 pub struct TilesetAttempt {
     pub intent: TilesetIntent,
@@ -582,6 +630,8 @@ pub struct AttemptRequest {
     pub settings: Option<GenerationSettings>,
     pub reference: Option<ResolvedReference>,
     pub references: Option<ResolvedReferences>,
+    /// Sent after `reference`.
+    pub step: Option<ResolvedReference>,
     pub art_direction: Option<ArtDirection>,
     pub edit: bool,
     pub cancellation: CancellationToken,
@@ -647,7 +697,8 @@ impl AttemptRequest {
         if let Some(guide) = guide {
             return vec![guide];
         }
-        let reference = self.reference.iter().map(|reference| &reference.bytes);
+        let reference = self.reference.iter().chain(&self.step);
+        let reference = reference.map(|reference| &reference.bytes);
         let pictures = self
             .references
             .iter()
@@ -662,6 +713,7 @@ impl AttemptRequest {
         let reference = self
             .reference
             .iter()
+            .chain(&self.step)
             .map(|reference| &reference.identity.sha256);
         let pictures = self
             .references
@@ -714,6 +766,12 @@ impl AttemptRequest {
                 prompt.push(' ');
             }
             prompt.push_str(motion.direction());
+            if let Some(clip) = motion.clip_direction() {
+                prompt.push_str(&format!(
+                    "\n\n{}",
+                    clip.view.clip_direction(self.step.is_some())
+                ));
+            }
         } else if let (Some(tileset), Some(settings)) = (&self.tileset, self.settings) {
             let tile_size = settings.target_size.map_or(0, |size| size.width);
             let direction = tileset.intent.direction(settings.art_type, tile_size);
@@ -889,7 +947,7 @@ struct ActiveEntry {
     cancellation: CancellationToken,
     queued: usize,
     finish_close: bool,
-    view: Option<(Uuid, Facing)>,
+    direction: Option<DrawnDirection>,
     request_id: Uuid,
     retrying: bool,
 }
@@ -915,8 +973,12 @@ struct QueuedJob {
     retry: Option<RetrySlot>,
 }
 
-fn view_direction(view: &ViewIntent) -> (Uuid, Facing) {
-    (view.character_asset_id, view.facing)
+/// One facing of a character: its still view, or its clip of one action.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DrawnDirection {
+    pub(crate) character_asset_id: Uuid,
+    pub(crate) action: Option<String>,
+    pub(crate) facing: Facing,
 }
 
 pub struct ProjectJobs<'a> {
@@ -1049,6 +1111,19 @@ impl ProjectJobs<'_> {
             _ => ArtDirection::resolve(&project.project, &input)?,
         };
         let pictures = self.admit_pictures(&input)?;
+        let step = characters::resolve_step(&project.project.folder, input.motion.as_ref())
+            .map_err(|error| match error {
+                characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
+                _ => JobError::InvalidRequest,
+            })?
+            .map(|step| step.identity);
+        // Codex's report could not tell two copies of one picture apart.
+        if step.is_some()
+            && step.as_ref().map(|step| &step.sha256)
+                == reference.as_ref().map(|reference| &reference.sha256)
+        {
+            return Err(JobError::InvalidRequest);
+        }
         project_files::validate_effective_input(&input, art_direction.as_ref())?;
         let job = GenerationJob {
             id: Uuid::new_v4(),
@@ -1064,6 +1139,7 @@ impl ProjectJobs<'_> {
             request: input,
             reference,
             pictures,
+            step,
             art_direction,
         };
         job.check_edit_source(project)?;
@@ -1072,11 +1148,12 @@ impl ProjectJobs<'_> {
         if sent_pictures > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_view_approval(&job.request)?;
+        let _approval = self.lock_direction_approval(&job.request)?;
+        self.check_direction_queue(&job.request)?;
         if let Some(view) = &job.request.view {
-            self.check_view_queue(view, job.request.request_id)?;
             characters::check_request(project, view, &job.request)?;
         }
+        characters::check_clip_request(project, &job)?;
         let mut entries = self.lock_entries()?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             self.check_replacement_queue(target, job.request.request_id, &entries)?;
@@ -1125,15 +1202,14 @@ impl ProjectJobs<'_> {
         Ok(pictures)
     }
 
-    /// A view request and an approval of the same direction wait for each other.
+    /// A request and an approval of the same direction wait for each other.
     /// Both take this lock before the queue.
-    fn lock_view_approval(
+    fn lock_direction_approval(
         &self,
         request: &StartJob,
     ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
         request
-            .view
-            .as_ref()
+            .drawn_direction()
             .map(|_| self.project.approval.lock())
             .transpose()
             .map_err(|_| JobError::ArtifactUnavailable)
@@ -1141,15 +1217,16 @@ impl ProjectJobs<'_> {
 
     /// Called under the approval lock before reading candidate records. A
     /// matching active job might publish a picture while those reads run.
-    fn check_view_queue(&self, view: &ViewIntent, request_id: Uuid) -> Result<(), JobError> {
+    fn check_direction_queue(&self, request: &StartJob) -> Result<(), JobError> {
+        let Some(direction) = request.drawn_direction() else {
+            return Ok(());
+        };
         let project = &self.project.project;
-        if self
-            .jobs
-            .active_view(project, view, |_, entry| entry.request_id != request_id)
-            || self
-                .jobs
-                .waiting_view(project, view, |job| job.request.request_id != request_id)?
-        {
+        if self.jobs.active_direction(project, &direction, |_, entry| {
+            entry.request_id != request.request_id
+        }) || self.jobs.waiting_direction(project, &direction, |job| {
+            job.request.request_id != request.request_id
+        })? {
             return Err(JobError::InvalidRequest);
         }
         Ok(())
@@ -1375,13 +1452,12 @@ impl CandidatePreview {
 }
 
 impl Jobs {
-    fn active_view(
+    fn active_direction(
         &self,
         project: &Project,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         matches_job: impl Fn(Uuid, &ActiveEntry) -> bool,
     ) -> bool {
-        let direction = Some(view_direction(view));
         self.active
             .entries
             .lock()
@@ -1390,39 +1466,38 @@ impl Jobs {
             .any(|(&id, entry)| {
                 entry.scope.0 == project.id
                     && entry.scope.1 == project.folder
-                    && entry.view == direction
+                    && entry.direction.as_ref() == Some(direction)
                     && matches_job(id, entry)
             })
     }
 
-    fn waiting_view(
+    fn waiting_direction(
         &self,
         project: &Project,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         matches_job: impl Fn(&GenerationJob) -> bool,
     ) -> Result<bool, JobError> {
-        let direction = Some(view_direction(view));
         Ok(self.journal.list(project)?.jobs.iter().any(|job| {
             matches_job(job)
-                && job.request.view.as_ref().map(view_direction) == direction
+                && job.request.drawn_direction().as_ref() == Some(direction)
                 && job.view().can_cancel
         }))
     }
 
     /// The FIFO's active entries still identify redraws if journal rows are
-    /// unreadable. The approval lock excludes new view enqueues.
-    pub(crate) fn draws_view(
+    /// unreadable. The approval lock excludes new enqueues of a direction.
+    pub(crate) fn draws_direction(
         &self,
         project: &OwnedProject,
-        view: &ViewIntent,
+        direction: &DrawnDirection,
         own_job_id: Uuid,
     ) -> Result<bool, JobError> {
-        if self.active_view(&project.project, view, |id, entry| {
+        if self.active_direction(&project.project, direction, |id, entry| {
             id != own_job_id || entry.retrying
         }) {
             return Ok(true);
         }
-        self.waiting_view(&project.project, view, |job| job.id != own_job_id)
+        self.waiting_direction(&project.project, direction, |job| job.id != own_job_id)
     }
 
     /// Fails only when the worker cannot start. The journal reports its own
@@ -1866,7 +1941,7 @@ impl Jobs {
             cancellation: project.cancellation.child_token(),
             queued: 0,
             finish_close: false,
-            view: job.request.view.as_ref().map(view_direction),
+            direction: job.request.drawn_direction(),
             request_id: job.request.request_id,
             retrying: false,
         });
@@ -2009,7 +2084,11 @@ impl Jobs {
                     return Err(error);
                 }
             };
-            let (reference, references) = match job.resolve_inputs(project, cancellation) {
+            let ResolvedInputs {
+                reference,
+                references,
+                step,
+            } = match job.resolve_inputs(project, cancellation) {
                 _ if cancellation.is_cancelled() => {
                     job.slots[index].attempts.pop();
                     recovery::cancel_waiting(job);
@@ -2039,6 +2118,7 @@ impl Jobs {
                 settings: job.request.settings,
                 reference,
                 references,
+                step,
                 art_direction: job.art_direction.clone(),
                 edit: job.request.edit_revision_id.is_some(),
                 cancellation: cancellation.clone(),

@@ -2340,6 +2340,11 @@ pub enum GodotTask {
     ReturnClip(exports::GodotDeliveryInput),
     CheckClip(exports::RecordGodotCheckInput),
     DeliveryPath(exports::GodotDeliveryInput),
+    ClipSet(exports::GodotClipSetInput),
+    StartClipSet(exports::StartGodotClipSetInput),
+    AdvanceClipSet(exports::GodotDeliveryInput),
+    ReturnClipSet(exports::GodotDeliveryInput),
+    CheckClipSet(exports::RecordGodotCheckInput),
     Tileset(exports::GodotTilesetInput),
     StartTileset(exports::StartGodotTilesetInput),
     AdvanceTileset(exports::GodotDeliveryInput),
@@ -2361,10 +2366,14 @@ impl Task for GodotTask {
             Self::Deliver(input) => input.project_id,
             Self::Clip(input) => input.project_id,
             Self::StartClip(input) => input.project_id,
-            Self::AdvanceClip(input) | Self::ReturnClip(input) | Self::DeliveryPath(input) => {
-                input.project_id
-            }
-            Self::CheckClip(input) => input.project_id,
+            Self::AdvanceClip(input)
+            | Self::ReturnClip(input)
+            | Self::AdvanceClipSet(input)
+            | Self::ReturnClipSet(input)
+            | Self::DeliveryPath(input) => input.project_id,
+            Self::CheckClip(input) | Self::CheckClipSet(input) => input.project_id,
+            Self::ClipSet(input) => input.project_id,
+            Self::StartClipSet(input) => input.project_id,
             Self::Tileset(input) => input.project_id,
             Self::StartTileset(input) => input.project_id,
             Self::AdvanceTileset(input) | Self::ReturnTileset(input) => input.project_id,
@@ -2412,6 +2421,23 @@ impl Task for GodotTask {
             Self::DeliveryPath(input) => serde_json::to_string(
                 &clips.and_then(|godot| godot.delivery_path(input.delivery_id)),
             ),
+            Self::ClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.clip_set(input)))
+            }
+            Self::StartClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| godot.start_clip_set(input)))
+            }
+            Self::AdvanceClipSet(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.advance_clip_set(input.delivery_id)),
+            ),
+            Self::ReturnClipSet(input) => serde_json::to_string(
+                &clips.and_then(|godot| godot.return_clip_set(input.delivery_id)),
+            ),
+            Self::CheckClipSet(input) => {
+                serde_json::to_string(&clips.and_then(|godot| {
+                    godot.record_clip_set_check(input.delivery_id, input.results)
+                }))
+            }
             Self::Tileset(input) => serde_json::to_string(
                 &tilesets.and_then(|godot| godot.tileset(input.asset_id, input.revision_id)),
             ),
@@ -2519,6 +2545,41 @@ pub fn record_godot_check(input: String) -> Result<AsyncTask<GodotTask>> {
 #[napi]
 pub fn godot_delivery_path(input: String) -> Result<AsyncTask<GodotTask>> {
     Ok(AsyncTask::new(GodotTask::DeliveryPath(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn start_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::StartClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn advance_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::AdvanceClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn return_godot_clip_set(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::ReturnClipSet(
+        serde_json::from_str(&input).map_err(godot_input_error)?,
+    )))
+}
+
+#[napi]
+pub fn record_godot_clip_set_check(input: String) -> Result<AsyncTask<GodotTask>> {
+    Ok(AsyncTask::new(GodotTask::CheckClipSet(
         serde_json::from_str(&input).map_err(godot_input_error)?,
     )))
 }
@@ -3506,6 +3567,133 @@ pub fn reject_view(input: String) -> Result<AsyncTask<RejectView>> {
     let input = serde_json::from_str(&input)
         .map_err(|_| Error::from_reason("Invalid view rejection input"))?;
     Ok(AsyncTask::new(RejectView(input)))
+}
+
+use gameartcraft_core::characters::{
+    ApproveDirectionClipInput, CharacterClips, ClipDirectionError, ClipMatchInput,
+    ClipMatchPreview, RejectDirectionClipInput, SaveClipMatchInput, SavedClipMatch,
+};
+
+pub struct ListCharacterClips(CharacterViewsInput);
+impl Task for ListCharacterClips {
+    type Output = std::result::Result<CharacterClips, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.clips(self.0.asset_id)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Character clips encoding failed"))
+    }
+}
+#[napi]
+pub fn list_character_clips(input: String) -> Result<AsyncTask<ListCharacterClips>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid character clips input"))?;
+    Ok(AsyncTask::new(ListCharacterClips(input)))
+}
+
+pub struct ApproveDirectionClip(ApproveDirectionClipInput);
+impl Task for ApproveDirectionClip {
+    type Output = std::result::Result<ClipDocument, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip approval unavailable"))?;
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.approve_clip(self.0.clone(), jobs)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip approval encoding failed"))
+    }
+}
+#[napi]
+pub fn approve_direction_clip(input: String) -> Result<AsyncTask<ApproveDirectionClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip direction approval input"))?;
+    Ok(AsyncTask::new(ApproveDirectionClip(input)))
+}
+
+pub struct RejectDirectionClip(RejectDirectionClipInput);
+impl Task for RejectDirectionClip {
+    type Output = std::result::Result<ViewRejection, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.reject_clip(self.0.clone())),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Clip rejection encoding failed"))
+    }
+}
+#[napi]
+pub fn reject_direction_clip(input: String) -> Result<AsyncTask<RejectDirectionClip>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip rejection input"))?;
+    Ok(AsyncTask::new(RejectDirectionClip(input)))
+}
+
+pub struct PreviewClipMatch(ClipMatchInput);
+impl Task for PreviewClipMatch {
+    type Output = std::result::Result<ClipMatchPreview, ClipDirectionError>;
+    type JsValue = NativeClipPreview;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip match unavailable"))?;
+        Ok(
+            with_projects(|projects| characters::prepare_characters(projects, self.0.project_id))?
+                .map_err(ClipDirectionError::from)
+                .and_then(|project| project.preview_clip_match(&self.0, jobs)),
+        )
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let metadata = serde_json::to_string(&output.as_ref().map(|preview| &preview.clip_match))
+            .map_err(|_| Error::from_reason("Clip match encoding failed"))?;
+        let pngs = output
+            .map(|preview| preview.pngs.into_iter().map(display_png).collect())
+            .unwrap_or_default();
+        Ok(NativeClipPreview { metadata, pngs })
+    }
+}
+#[napi]
+pub fn preview_clip_match(input: String) -> Result<AsyncTask<PreviewClipMatch>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid clip match input"))?;
+    Ok(AsyncTask::new(PreviewClipMatch(input)))
+}
+
+pub struct SaveClipMatch(SaveClipMatchInput);
+impl Task for SaveClipMatch {
+    type Output = std::result::Result<SavedClipMatch, ClipDirectionError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let jobs = jobs().map_err(|_| Error::from_reason("Clip match unavailable"))?;
+        Ok(with_projects(|projects| {
+            characters::prepare_characters(projects, self.0.input.project_id)
+        })?
+        .map_err(ClipDirectionError::from)
+        .and_then(|project| project.save_clip_match(&self.0, jobs)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Saved clip match encoding failed"))
+    }
+}
+#[napi]
+pub fn save_clip_match(input: String) -> Result<AsyncTask<SaveClipMatch>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid clip match save input"))?;
+    Ok(AsyncTask::new(SaveClipMatch(input)))
 }
 
 #[cfg(test)]

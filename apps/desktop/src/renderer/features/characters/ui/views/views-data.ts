@@ -49,6 +49,21 @@ export type ViewsState =
       jobsProblem?: { message: string; retrying: boolean; retry: () => void };
     };
 
+/** Changes when a picture arrives or a job ends, which changes what the core
+ * saved. */
+export const jobsProgress = (jobs: readonly GenerationJob[]) =>
+  jobs
+    .map(({ id, canCancel, slots }) =>
+      [
+        id,
+        canCancel,
+        ...slots.flatMap(({ attempts }) =>
+          attempts.map(({ candidate }) => candidate?.resultId ?? "")
+        ),
+      ].join(",")
+    )
+    .join(";");
+
 /** One character's views with the jobs that are drawing more of them. An
  * inactive reader shows what another one read and asks for nothing. */
 export function useCharacterViews(
@@ -69,18 +84,7 @@ export function useCharacterViews(
   const jobs = (list.isError ? noJobs : (list.data ?? noJobs)).filter(
     ({ request }) => request.view?.characterAssetId === assetId
   );
-  // A picture that arrives or a job that ends changes what the core saved.
-  const progress = jobs
-    .map(({ id, canCancel, slots }) =>
-      [
-        id,
-        canCancel,
-        ...slots.flatMap(({ attempts }) =>
-          attempts.map(({ candidate }) => candidate?.resultId ?? "")
-        ),
-      ].join(",")
-    )
-    .join(";");
+  const progress = jobsProgress(jobs);
   const { refetch } = views;
   useEffect(() => {
     if (active && progress !== "") {

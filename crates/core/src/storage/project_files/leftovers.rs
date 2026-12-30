@@ -116,6 +116,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        "godot-clip-sets",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[GODOT_DELIVERY]),
+        },
+    ),
+    (
         "godot-tilesets",
         TempName {
             prefix: ".",
@@ -230,7 +237,7 @@ pub(super) fn clean_publish_stage(path: &Path) -> io::Result<()> {
             Some("upper.png" | "lower.png") => PNG,
             Some("pose-1.png" | "pose-2.png" | "pose-3.png" | "pose-4.png") => PNG,
             Some("clip.json") => CLIP_REVISION,
-            Some("source.generation.json" | "result.generation.json") => RECORD,
+            Some("match.json" | "source.generation.json" | "result.generation.json") => RECORD,
             _ => return Ok(()),
         };
         if !matches_head(&file, &[head])? {

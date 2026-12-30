@@ -57,7 +57,7 @@ Kaynak klip Revision’ı, PNG/atlas ve SpriteFrames yolları, görünür kare s
 
 Hazırlanmış dosyalar, yazım/doğrulama, gerçek import ve playback sonucu varsa kaydı. Motor kabulü gözlenene kadar çıktı hazırlığı ile import sonucu ayrı görünür.
 
-**Uygulama (26.01).** Tek klip ekranları uygulandı. Sekiz yönlü iki artboard 33.02 kapsamındadır. **Record my check** formu, teslim hazırlanırken görünen ekran ve teslim bilgisinin okunamadığı ekran Paper’da çizili değildir ve aynı bileşenlerle kuruldu. Uygulama gerçek yakınlaştırma yüzdesini gösterir, Paper’daki `1×` örnektir.
+**Uygulama (26.01).** Tek klip ekranları uygulandı. Sekiz yönlü iki artboard ve 13.3’ün tek yön seçimi 30 Aralık 2026’da 33.02 ile uygulandı. Godot klasörü kökü Paper’daki `res://art/` yerine `res://gameartcraft/` olarak kaldı. **Record my check** formu, teslim hazırlanırken görünen ekran ve teslim bilgisinin okunamadığı ekran Paper’da çizili değildir ve aynı bileşenlerle kuruldu. Uygulama gerçek yakınlaştırma yüzdesini gösterir, Paper’daki `1×` örnektir.
 
 **İlgili ticket’lar** [26.01](../../../specs/mvp-02-godot-game-assets/26-godot-clip/tickets/01-godot-4-animation-delivery.md) · [33.02](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/02-deliver-direction-named-clips-in-spriteframes.md)
 

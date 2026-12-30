@@ -257,7 +257,11 @@
   color: var(--color-workbench-label-text);
 }
 .godot-history li[data-kind="draft"] {
+  padding-right: 5px;
   border: 1px dashed var(--color-workbench-border-strong);
+}
+.godot-history li[data-kind="draft"] span:last-child {
+  margin-left: -5px;
 }
 .godot-history li[data-kind="draft"] i {
   background: none;

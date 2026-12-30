@@ -174,6 +174,7 @@ const savedAsset = {
   },
   edited: true,
   editUnreadable: false,
+  approvedResultIds: [],
 } satisfies ClipAsset;
 
 function SavedClipsScene() {

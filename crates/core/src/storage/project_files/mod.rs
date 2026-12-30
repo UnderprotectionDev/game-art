@@ -21,6 +21,12 @@ pub(crate) use clip_revisions::{
     read_clip_revisions, read_revision_pictures,
 };
 
+mod clip_matches;
+pub(crate) use clip_matches::{
+    ClipMatchRecipe, ClipMatchRecord, ClipMaterialRecipe, publish_clip_match, read_clip_match,
+    read_clip_matches, read_match_pictures,
+};
+
 mod clip_review;
 pub(crate) use clip_review::{read_clip_review, save_clip_review};
 
@@ -34,8 +40,9 @@ pub(crate) use godot_target::{get_chosen_godot_roots, get_godot_root, save_godot
 
 mod godot_deliveries;
 pub(crate) use godot_deliveries::{
-    GODOT_RECORD_VERSION, GodotFileBytes, GodotRecord, GodotRecordChange, GodotRecordView,
-    RecordOf, keep_godot_file, kept_godot_file, read_godot_records, save_godot_record,
+    GODOT_RECORD_VERSION, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange,
+    GodotRecordFile, GodotRecordView, RecordOf, keep_godot_file, kept_godot_file,
+    read_godot_records, save_godot_record,
 };
 
 mod reference_checks;
@@ -116,12 +123,12 @@ pub(crate) use records::{
     verified_candidate_decoder,
 };
 pub(crate) use records::{
-    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
-    library_source_preview, publish_hd_resize,
+    ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,
+    load_character, load_view, view_approval_content, view_set,
 };
 pub(crate) use records::{
-    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
-    view_approval_content, view_set,
+    ExportRevision, export_revision, hd_resize_input, hd_resize_preview, library_record,
+    library_source_preview, publish_hd_resize,
 };
 pub(crate) use records::{
     color_variant_input, color_variant_saved_png, list_cleanup_results, list_color_variants,

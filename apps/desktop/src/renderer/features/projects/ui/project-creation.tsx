@@ -1,6 +1,7 @@
 import { MAX_LIBRARY_SEARCH_LENGTH } from "@gameartcraft/contracts";
 import type {
   AppCommand,
+  ClipAsset,
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
@@ -67,6 +68,8 @@ import {
 } from "../../../shortcuts";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
+import type { ClipsQueryUtils } from "../../animations/ui/clip-editor/use-clip-document";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { jobListOptions } from "../../jobs/ui/job-queries";
 import { jobCounts, jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
@@ -135,6 +138,7 @@ interface Props {
   /** The latest change of the open Project missed the disk. */
   writeFailed?: boolean;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  clips?: ClipsQueryUtils;
   tilesets?: CoreQueryUtils["tilesets"];
   libraryNotes?: LibraryNotes;
   renderWorkspace?: (
@@ -203,10 +207,12 @@ function titlebarJobs(jobs: GenerationJob[]) {
 function activitySummary(
   job: GenerationJob,
   attention: boolean,
-  reviewCount: number
+  reviewCount: number,
+  onlyClips: boolean
 ) {
   if (reviewCount > 0) {
-    return `${reviewCount} to review`;
+    const noun = reviewCount === 1 ? "clip " : "clips ";
+    return `${reviewCount} ${onlyClips ? noun : ""}to review`;
   }
   let suffix = "";
   if (attention) {
@@ -270,17 +276,22 @@ function JobActivity({
   tilesets,
   onClick,
   reviewCount,
+  onlyClips,
 }: {
   jobs: GenerationJob[];
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   tilesets?: CoreQueryUtils["tilesets"];
   onClick: () => void;
   reviewCount: number;
+  /** Everything to review is a clip. */
+  onlyClips: boolean;
 }) {
   const job = jobs.at(0);
   const review = reviewCount > 0;
   const attention = !review && job !== undefined && needsAttention(job);
-  const summary = job ? activitySummary(job, attention, reviewCount) : "";
+  const summary = job
+    ? activitySummary(job, attention, reviewCount, onlyClips)
+    : "";
   let tone = "";
   if (job) {
     tone = attention ? "warning" : "success";
@@ -349,9 +360,11 @@ function TitlebarTools({
   onNavigate,
   view,
   reviewCount,
+  onlyClips,
 }: {
   jobs: GenerationJob[];
   reviewCount: number;
+  onlyClips: boolean;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   tilesets?: CoreQueryUtils["tilesets"];
   library: LibraryStore;
@@ -378,6 +391,7 @@ function TitlebarTools({
         jobQueries={jobQueries}
         tilesets={tilesets}
         reviewCount={reviewCount}
+        onlyClips={onlyClips}
         onClick={() => {
           const [job] = jobs;
           onNavigate(
@@ -430,13 +444,15 @@ function TitlebarTools({
 function projectJobIndicators(
   jobs: GenerationJob[],
   project: Project | null,
-  setAside: ReadonlySet<string>
+  setAside: ReadonlySet<string>,
+  approvedClips: readonly ClipAsset[] | undefined
 ) {
   const { activeJobs, pillJobs } = titlebarJobs(jobs);
   const decisions = reviewDecisions(
     jobs,
     project?.generationRecords ?? [],
-    setAside
+    setAside,
+    approvedClips
   );
   const finished = jobs
     .filter((job) => !job.canCancel)
@@ -455,6 +471,7 @@ function projectJobIndicators(
     row: newest === undefined ? pillJobs : [newest],
     announced: finished.filter(({ count, clip }) => clip || count > 0),
     reviewCount: reviewable.reduce((total, { count }) => total + count, 0),
+    onlyClips: reviewable.every(({ clip }) => clip),
     activeCount: activeJobs.length,
   };
 }
@@ -989,6 +1006,7 @@ function ProjectTitlebar({
   onNavigate,
   onShortcuts,
   jobs,
+  clips,
   tilesets,
   libraryNotes,
   library,
@@ -1007,6 +1025,7 @@ function ProjectTitlebar({
   onNavigate: Navigate;
   onShortcuts: () => void;
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
+  clips?: ClipsQueryUtils;
   tilesets?: CoreQueryUtils["tilesets"];
   libraryNotes?: LibraryNotes;
   library: LibraryStore;
@@ -1027,11 +1046,18 @@ function ProjectTitlebar({
     const latest = await listing.refetch();
     return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
   };
-  const { row, announced, reviewCount, activeCount } = projectJobIndicators(
-    listing.data ?? [],
-    project,
-    setAside
+  const approvedClips = useQuery(
+    clips && project
+      ? clipListQuery(clips, project.id)
+      : { queryKey: ["project-titlebar", "no-clips"], queryFn: skipToken }
   );
+  const { row, announced, reviewCount, onlyClips, activeCount } =
+    projectJobIndicators(
+      listing.data ?? [],
+      project,
+      setAside,
+      approvedClips.data?.clips
+    );
   const reviewLabel = reviewCount > 0 ? `${reviewCount} to review` : undefined;
   const workspaceOpen = project !== null && hasWorkspace;
   const display = useFormatForDisplay();
@@ -1123,6 +1149,7 @@ function ProjectTitlebar({
           jobs={row}
           view={view}
           reviewCount={reviewCount}
+          onlyClips={onlyClips}
           jobQueries={jobs}
           tilesets={tilesets}
           library={library}
@@ -1413,6 +1440,7 @@ export function ProjectCreation({
   version,
   renderWorkspace,
   jobs,
+  clips,
   tilesets,
   libraryNotes,
   coreStatus,
@@ -1501,6 +1529,7 @@ export function ProjectCreation({
         onNavigate={navigate}
         onShortcuts={handleShortcuts}
         jobs={jobs}
+        clips={clips}
         tilesets={tilesets}
         libraryNotes={libraryNotes}
         library={library}

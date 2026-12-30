@@ -20,14 +20,14 @@ import {
 const frameId = z.number().int().min(1);
 const pixels = z.number().int().min(1);
 
-const timedFrame = z.strictObject({
+export const timedFrame = z.strictObject({
   id: frameId,
   durationMs: z.number().int().min(1).max(clipFrameLongestMs),
 });
 export type GodotClipFrame = z.infer<typeof timedFrame>;
 
 /** What one delivery puts into its picture and its SpriteFrames. */
-const godotClipContent = z.strictObject({
+export const godotClipContent = z.strictObject({
   revision: revisionNumberSchema,
   /** The name to play in Godot. */
   animation: z.string().min(1),
@@ -55,7 +55,7 @@ export const godotClipCheckPoints = [
 export type GodotClipCheckPoint = (typeof godotClipCheckPoints)[number];
 
 export type GodotClipCheckResult = z.infer<typeof checkResult>;
-const checkResults = z.strictObject({
+export const checkResults = z.strictObject({
   import: checkResult,
   order: checkResult,
   timing: checkResult,
@@ -64,7 +64,7 @@ const checkResults = z.strictObject({
 } satisfies Record<GodotClipCheckPoint, typeof checkResult>);
 export type GodotClipCheckResults = z.infer<typeof checkResults>;
 
-const godotClipErrorSchema = z.enum([
+export const godotClipErrorSchema = z.enum([
   ...godotTargetErrorSchema.options,
   "CLIP_UNAVAILABLE",
   "SHEET_TOO_LARGE",

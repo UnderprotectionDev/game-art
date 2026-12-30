@@ -59,6 +59,9 @@ export const cameraWords: Record<CameraAngle, string> = {
   highTopDown: "High top-down",
 };
 
+/** What a character starts with before a view is approved. */
+export const newPlan: ViewPlan = { camera: "lowTopDown", equipment: [] };
+
 export function facingsOf(count: DirectionCount): readonly Facing[] {
   return count === 4 ? straightFacings : facingRing;
 }

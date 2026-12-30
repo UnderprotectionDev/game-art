@@ -492,6 +492,8 @@ fn a_sprite_sheet_matches_the_visible_approved_cells_and_keeps_translucent_pixel
             name: "Walk".into(),
             frames: 4,
             plays: ClipPlays::Loop,
+            view: None,
+            step: None,
         }),
         &png(&source),
     ));
@@ -645,6 +647,8 @@ fn a_faint_edge_does_not_hide_the_touched_side_of_the_clip_canvas() {
             name: "Walk".into(),
             frames: 4,
             plays: ClipPlays::Loop,
+            view: None,
+            step: None,
         }),
         &png(&source),
     ));

@@ -6,33 +6,23 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId } from "react";
+import type { ReactNode } from "react";
 
 import { previewSpeeds } from "../../store/preview-speed";
-import type { PreviewSpeed } from "../../store/preview-speed";
+import { usePreviewStep } from "./use-preview-player";
+import type { PreviewPlayer } from "./use-preview-player";
 
 export function PlayerBar({
-  playing,
-  onToggle,
-  onStep,
-  place,
-  count,
-  speed,
-  onSpeed,
-  loop,
-  onLoop,
+  player,
+  hint,
 }: {
-  playing: boolean;
-  onToggle: () => void;
-  onStep: (by: 1 | -1) => void;
-  /** 1-based place of the frame on the stage. */
-  place: number;
-  count: number;
-  speed: PreviewSpeed | undefined;
-  /** Nothing when the chosen speed was let go. */
-  onSpeed: (speed: PreviewSpeed | undefined) => void;
-  loop: boolean;
-  onLoop: (loop: boolean) => void;
+  player: PreviewPlayer;
+  /** What else the keyboard does here. */
+  hint?: ReactNode;
 }) {
+  const { playing, lead, speed, loop, step, toggle, setSpeed, setLoop } =
+    player;
+  const place = usePreviewStep(player);
   const loopId = useId();
   return (
     <div className="character-player">
@@ -42,7 +32,7 @@ export function PlayerBar({
         className="character-player-toggle"
         aria-label={playing ? "Pause" : "Play"}
         aria-keyshortcuts="Space"
-        onClick={onToggle}
+        onClick={toggle}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d={playing ? "M8 5v14M16 5v14" : "M7 4v16l13-8z"} />
@@ -53,7 +43,7 @@ export function PlayerBar({
           variant="ghost"
           aria-label="Previous frame"
           onClick={() => {
-            onStep(-1);
+            step(-1);
           }}
         >
           <ChevronLeft aria-hidden="true" />
@@ -63,7 +53,7 @@ export function PlayerBar({
           variant="ghost"
           aria-label="Next frame"
           onClick={() => {
-            onStep(1);
+            step(1);
           }}
         >
           Next
@@ -71,15 +61,16 @@ export function PlayerBar({
         </Button>
       </div>
       <span className="character-player-place">
-        {place} / {count}
+        {place} / {lead?.playing.length ?? 0}
       </span>
       <div className="character-player-options">
+        {hint}
         <ToggleGroup
           className="character-stage-choice"
           aria-label="Frames per second"
           value={speed === undefined ? [] : [String(speed)]}
           onValueChange={([next]: string[]) => {
-            onSpeed(previewSpeeds.find((fps) => String(fps) === next));
+            setSpeed(previewSpeeds.find((fps) => String(fps) === next));
           }}
         >
           {previewSpeeds.map((fps) => (
@@ -95,7 +86,7 @@ export function PlayerBar({
           id={loopId}
           aria-label="Loop"
           checked={loop}
-          onCheckedChange={onLoop}
+          onCheckedChange={setLoop}
         />
         <label htmlFor={loopId}>Loop</label>
       </div>

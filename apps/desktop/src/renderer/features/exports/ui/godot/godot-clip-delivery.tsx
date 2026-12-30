@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { GodotPlace } from "../../../animations/ui/clip-editor/clip-editor-env";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
-import { ClipProvider } from "./clip-env";
+import { ClipProvider, SheetsProvider } from "./clip-env";
 import { clipDelivery, clipDeliveryView, clipKind } from "./clip-kind";
 import {
   EditedOutside,
@@ -17,7 +17,12 @@ import { deliveryOf } from "./delivery-env";
 import type { DeliveryView } from "./delivery-kind";
 import { DeliveryScreens } from "./delivery-screens";
 import type { DeliveryState, GodotDeliveryProps } from "./delivery-screens";
-import { changedFiles, count } from "./delivery-words";
+import {
+  changedFiles,
+  count,
+  revisionName,
+  sameRevision,
+} from "./delivery-words";
 import { lookAtFiles, useGodotDelivery } from "./use-godot-delivery";
 
 import "./godot-clip-delivery.css";
@@ -60,6 +65,7 @@ function clipState(clip: GodotClipView): DeliveryState {
     nextFiles: nextFiles(clip, view),
     undecided: disk.kind === "delivered" && disk.timing !== null,
     prepare: <PrepareClip {...{ disk, view }} />,
+    holds: sameRevision(clip.clip),
   };
 }
 
@@ -112,26 +118,25 @@ export function GodotClipDelivery({
     }
   };
   const { character } = names;
+  const asset = names.asset ?? shortId("A", assetId);
   return (
     <ClipProvider
-      value={
-        clip === undefined
-          ? null
-          : { clips, projectId, view: clip, character, deliver }
-      }
+      value={clip === undefined ? null : { view: clip, character, deliver }}
     >
-      <DeliveryScreens
-        kind={clipKind}
-        {...{ exports, project, chooseGodotRoot, place, lookKey, godot }}
-        name={`${character} ${names.clip}`}
-        asset={names.asset ?? shortId("A", assetId)}
-        revision={revision.number}
-        state={clip && clipState(clip)}
-        retrying={look.isFetching}
-        deliver={() => {
-          deliver("clip");
-        }}
-      />
+      <SheetsProvider value={{ clips, projectId, assetId }}>
+        <DeliveryScreens
+          kind={clipKind}
+          {...{ exports, project, chooseGodotRoot, place, lookKey, godot }}
+          name={`${character} ${names.clip}`}
+          asset={asset}
+          source={`${asset}/${revisionName({ revision })}`}
+          state={clip && clipState(clip)}
+          retrying={look.isFetching}
+          deliver={() => {
+            deliver("clip");
+          }}
+        />
+      </SheetsProvider>
     </ClipProvider>
   );
 }

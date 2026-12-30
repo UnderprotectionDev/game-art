@@ -1,4 +1,4 @@
-//! Delivers a picture and the resource that reads it to a Godot project. The
+//! Delivers pictures and the resource that reads them to a Godot project. The
 //! record in the Project folder names what each file held before and after, so
 //! every step can be repeated, finished or put back after a crash.
 mod model;
@@ -11,6 +11,7 @@ use super::{
     GodotClipError, GodotExports, GodotTargetError,
     godot::{CheckedTarget, TouchedFolders, hide_working_files},
     godot_clip::GodotClipRecord,
+    godot_clip_set::GodotClipSetRecord,
     godot_tileset::GodotTilesetRecord,
     staging::{StagedFile, open_locked_temp, read_prefix, remove_opened, temp_metadata, temp_path},
     write_png::{advance_modified, check_destination, publish_new, read_unchanged},
@@ -19,8 +20,9 @@ use crate::{
     animations::clip_editor::WriteFailure,
     projects::ProjectError,
     storage::project_files::{
-        self, GodotFileBytes, GodotRecord, GodotRecordView, RecordOf, keep_godot_file,
-        kept_godot_file, png_hash, read_godot_records, save_godot_record,
+        self, GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordFile, GodotRecordView,
+        RecordOf, keep_godot_file, kept_godot_file, png_hash, read_godot_records,
+        save_godot_record,
     },
 };
 use GodotFileFailure::{
@@ -38,51 +40,22 @@ use std::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Part {
-    Picture,
-    Resource,
+fn extension(name: &str) -> &str {
+    name.rsplit_once('.').map_or("", |(_, extension)| extension)
 }
 
-/// In the order they are written.
-const PARTS: [Part; 2] = [Part::Picture, Part::Resource];
-
-impl Part {
-    fn extension(self) -> &'static str {
-        match self {
-            Self::Picture => "png",
-            Self::Resource => "tres",
-        }
-    }
-
-    fn of<R: GodotRecord>(self, record: &R) -> (&GodotDeliveryFile, &GodotFileBytes) {
-        let [picture, resource] = record.view().files;
-        match self {
-            Self::Picture => picture,
-            Self::Resource => resource,
-        }
-    }
-
-    fn change<R: GodotRecord>(
-        self,
-        record: &mut R,
-    ) -> (&mut GodotDeliveryFile, &mut GodotFileBytes) {
-        let [picture, resource] = record.change().files;
-        match self {
-            Self::Picture => picture,
-            Self::Resource => resource,
-        }
-    }
-
-    fn settle(self, record: &mut impl GodotRecord, state: GodotFileState) {
-        let (file, bytes) = self.change(record);
-        file.state = state;
+/// The file at `index` is as it should be, or as it was.
+fn settle(record: &mut impl GodotRecord, index: usize, state: GodotFileState) {
+    if let Some((now, bytes)) = record.change().files.into_iter().nth(index) {
+        *now = state;
         bytes.unconfirmed = false;
     }
+}
 
-    /// The file is on the disk, but not as we meant it.
-    fn doubt(self, record: &mut impl GodotRecord) {
-        self.change(record).1.unconfirmed = true;
+/// The file at `index` is on the disk, but not as we meant it.
+fn doubt(record: &mut impl GodotRecord, index: usize) {
+    if let Some((_, bytes)) = record.change().files.into_iter().nth(index) {
+        bytes.unconfirmed = true;
     }
 }
 
@@ -126,6 +99,28 @@ impl OnDisk {
         }
     }
 
+    /// Compared with a delivered file.
+    pub(super) fn compared(&self, delivered: Option<&String>) -> GodotFileOnDisk {
+        match self {
+            Self::Missing => GodotFileOnDisk::Missing,
+            disk if delivered.is_some() && disk.holds(delivered) => GodotFileOnDisk::Same,
+            _ => GodotFileOnDisk::Edited,
+        }
+    }
+
+    /// What a delivery that writes `after` finds here.
+    pub(super) fn before(&self, after: &String, is_ours: bool) -> GodotFileBefore {
+        if matches!(self, Self::Missing) {
+            GodotFileBefore::Nothing
+        } else if self.holds(Some(after)) {
+            GodotFileBefore::Same
+        } else if is_ours {
+            GodotFileBefore::Delivered
+        } else {
+            GodotFileBefore::Edited
+        }
+    }
+
     /// What someone else, or a step that was cut short, made of our file.
     fn since(&self, bytes: &GodotFileBytes) -> GodotOpenFile {
         if self.holds(Some(&bytes.after)) {
@@ -145,8 +140,8 @@ impl OnDisk {
 /// Where an Asset goes in the Godot project, and what we know is there.
 pub(super) struct Place<R> {
     pub(super) target: CheckedTarget,
-    /// The shared stem of both files.
-    stem: String,
+    pub(super) names: GodotFileNames,
+    pub(super) folder: PathBuf,
     pub(super) open: Option<R>,
     /// The last delivery to this path that was not put back.
     pub(super) last: Option<R>,
@@ -162,77 +157,78 @@ impl<R: GodotRecord> Place<R> {
         self.last.as_ref().or(self.copied.as_ref())
     }
 
-    fn path(&self, part: Part) -> PathBuf {
-        let name = format!("{}.{}", self.stem, part.extension());
-        self.target.delivery_folder.join(name)
+    pub(super) fn res_path(&self, name: &str) -> String {
+        self.target.res_path(Some(&self.folder.join(name)))
     }
 
+    /// Of a delivery with one picture.
     pub(super) fn picture_res_path(&self) -> String {
-        self.target.res_path(Some(&self.path(Part::Picture)))
+        self.res_path(&self.names.pictures[0])
     }
 
-    fn file(&self, part: Part, before: GodotFileBefore) -> GodotPlannedFile {
+    pub(super) fn planned(&self, name: &str, before: GodotFileBefore) -> GodotPlannedFile {
         GodotPlannedFile {
-            name: format!("{}.{}", self.stem, part.extension()),
-            res_path: self.target.res_path(Some(&self.path(part))),
+            name: name.to_owned(),
+            res_path: self.res_path(name),
             before,
         }
     }
 
-    pub(super) fn read(&self) -> OnDiskPair {
+    pub(super) fn read(&self, name: &str) -> OnDisk {
+        OnDisk::read(&self.folder.join(name))
+    }
+
+    pub(super) fn read_pair(&self) -> OnDiskPair {
         OnDiskPair {
-            picture: OnDisk::read(&self.path(Part::Picture)),
-            resource: OnDisk::read(&self.path(Part::Resource)),
+            picture: self.read(&self.names.pictures[0]),
+            resource: self.read(&self.names.resource),
         }
     }
 
-    /// Both files at their paths, compared with the hashes they would get.
-    pub(super) fn files(
+    /// Both files of a pair, compared with the hashes they would get.
+    pub(super) fn pair(
         &self,
         disk: &OnDiskPair,
-        after: &[String; 2],
+        [picture, resource]: &[String; 2],
         resource_is_ours: impl Fn(&R) -> bool,
     ) -> [GodotPlannedFile; 2] {
-        let compare = |disk: &OnDisk, after: &String, delivered: &dyn Fn(&R) -> bool| {
-            if matches!(disk, OnDisk::Missing) {
-                GodotFileBefore::Nothing
-            } else if disk.holds(Some(after)) {
-                GodotFileBefore::Same
-            } else if self.last.as_ref().is_some_and(delivered) {
-                GodotFileBefore::Delivered
-            } else {
-                GodotFileBefore::Edited
-            }
-        };
-        let [picture, resource] = after;
-        let picture = compare(&disk.picture, picture, &|last| {
-            disk.picture_since(last) == GodotFileOnDisk::Same
-        });
-        let resource = compare(&disk.resource, resource, &resource_is_ours);
+        let last = self.last.as_ref();
+        let picture_is_ours =
+            last.is_some_and(|last| disk.picture_since(last) == GodotFileOnDisk::Same);
         [
-            self.file(Part::Picture, picture),
-            self.file(Part::Resource, resource),
+            self.planned(
+                &self.names.pictures[0],
+                disk.picture.before(picture, picture_is_ours),
+            ),
+            self.planned(
+                &self.names.resource,
+                disk.resource
+                    .before(resource, last.is_some_and(resource_is_ours)),
+            ),
         ]
     }
 
-    /// Stands for both files as they were read.
-    pub(super) fn seen(&self, disk: &OnDiskPair) -> String {
-        let files = [
-            (Part::Picture, &disk.picture),
-            (Part::Resource, &disk.resource),
-        ];
+    /// Stands for these files as they were read.
+    pub(super) fn seen<'a>(
+        &self,
+        files: impl IntoIterator<Item = (&'a String, &'a OnDisk)>,
+    ) -> String {
         let text: String = files
             .into_iter()
-            .map(|(part, disk)| {
+            .map(|(name, disk)| {
                 let content = match disk {
                     OnDisk::Missing => "missing",
                     OnDisk::Unusable => "unusable",
                     OnDisk::File(file) => &file.sha256,
                 };
-                format!("{}\n{content}\n", self.path(part).display())
+                format!("{}\n{content}\n", self.folder.join(name).display())
             })
             .collect();
         png_hash(text.as_bytes())
+    }
+
+    pub(super) fn pair_seen(&self, disk: &OnDiskPair) -> String {
+        self.seen(self.names.iter().zip([&disk.picture, &disk.resource]))
     }
 
     pub(super) fn describe_target(&self) -> GodotFilesTarget {
@@ -250,7 +246,7 @@ impl<R: GodotRecord> Place<R> {
     }
 }
 
-/// Both files, read once for one decision.
+/// The files of a pair, read once for one decision.
 pub(super) struct OnDiskPair {
     pub(super) picture: OnDisk,
     pub(super) resource: OnDisk,
@@ -265,12 +261,8 @@ impl OnDiskPair {
     }
 
     pub(super) fn picture_since(&self, last: &impl GodotRecord) -> GodotFileOnDisk {
-        let (_, bytes) = Part::Picture.of(last);
-        match &self.picture {
-            OnDisk::Missing => GodotFileOnDisk::Missing,
-            disk if disk.holds(Some(&bytes.after)) => GodotFileOnDisk::Same,
-            _ => GodotFileOnDisk::Edited,
-        }
+        self.picture
+            .compared(last.view().files.first().map(|file| &file.bytes.after))
     }
 }
 
@@ -281,14 +273,20 @@ fn write_failure(error: &io::Error) -> GodotFileFailure {
     }
 }
 
-/// The shared stem of a delivery's files.
-fn stem(record: &GodotRecordView<'_>) -> String {
-    let name = &record.files[0].0.name;
-    name.strip_suffix(".png").unwrap_or(name).to_owned()
+/// Names for a pair of files, and others for when those are not free.
+pub(super) fn pair_names(plain: &str, asset_id: Uuid) -> Vec<GodotFileNames> {
+    [plain.to_owned(), distinct(plain, asset_id)]
+        .map(|stem| GodotFileNames::pair(&format!("{stem}.png"), &format!("{stem}.tres")))
+        .into()
+}
+
+pub(super) fn distinct(plain: &str, id: Uuid) -> String {
+    format!("{plain}_{}", &id.simple().to_string()[..8])
 }
 
 struct OpenPlace {
     target: CheckedTarget,
+    folder: PathBuf,
     moved: bool,
     /// Another Asset's delivery holds the names.
     taken: bool,
@@ -350,37 +348,33 @@ impl GodotExports {
     }
 
     pub(super) fn delivered_uid<R: GodotRecord>(&self, place: &Place<R>) -> Option<String> {
-        let (_, known) = Part::Resource.of(place.known()?);
-        let bytes = kept_godot_file::<R>(&self.project, &known.after, "tres").ok()?;
+        let files = place.known()?.view().files;
+        let known = &files.last()?.bytes.after;
+        let bytes = kept_godot_file::<R>(&self.project, known, "tres").ok()?;
         tres::header_uid(&bytes)
     }
 
     /// Text scenes that name the resource by its path or its identity.
-    pub(super) fn naming_scenes<R>(
+    pub(super) fn naming_scenes<R: GodotRecord>(
         &self,
         place: &Place<R>,
-        resource: &GodotPlannedFile,
         uid: Option<String>,
     ) -> GodotScenes {
-        let names: Vec<_> = std::iter::once(resource.res_path.clone())
+        let names: Vec<_> = std::iter::once(place.res_path(&place.names.resource))
             .chain(uid)
             .collect();
         scenes::naming(&place.target.root, self.folder(), &names)
     }
 
-    pub(super) fn has_no_references<R: GodotRecord>(
-        &self,
-        place: &Place<R>,
-        resource: &GodotPlannedFile,
-    ) -> bool {
-        let names: Vec<_> = std::iter::once(resource.res_path.clone())
+    pub(super) fn has_no_references<R: GodotRecord>(&self, place: &Place<R>) -> bool {
+        let names: Vec<_> = std::iter::once(place.res_path(&place.names.resource))
             .chain(self.delivered_uid(place))
             .collect();
         scenes::has_no_references(&place.target.root, self.folder(), &names)
     }
 
-    /// Stems that a delivery of another Asset holds in this Godot project.
-    fn stems_in_use(
+    /// Paths in the delivery folder that a delivery of another Asset holds.
+    fn paths_in_use(
         &self,
         root: &Path,
         asset_id: Uuid,
@@ -393,27 +387,30 @@ impl GodotExports {
             let records = read_godot_records::<R>(&exports.project)?;
             Ok(records
                 .iter()
-                .map(GodotRecord::view)
                 .filter(|record| {
+                    let record = record.view();
                     record.asset_id != asset_id
                         && record.root == root
                         && record.status != GodotDeliveryStatus::Returned
                 })
-                .map(|record| stem(&record))
+                .flat_map(|record| record.names().paths().collect::<Vec<_>>())
                 .collect())
         }
         Ok(of::<GodotClipRecord>(self, root, asset_id)?
             .into_iter()
+            .chain(of::<GodotClipSetRecord>(self, root, asset_id)?)
             .chain(of::<GodotTilesetRecord>(self, root, asset_id)?)
             .collect())
     }
 
-    /// `resource_is_ours` tells whether the file still is what a delivery made.
+    /// The path of the earlier deliveries, or the first of `candidates` that is
+    /// free. `resource_is_ours` tells whether the file still is what a delivery
+    /// made.
     pub(super) fn place<R: GodotRecord>(
         &self,
         target: CheckedTarget,
         asset_id: Uuid,
-        plain: &str,
+        candidates: Vec<GodotFileNames>,
         resource_is_ours: impl Fn(&R, &OnDisk) -> bool,
     ) -> Result<Place<R>, R::Error> {
         let records = read_godot_records::<R>(&self.project)?;
@@ -422,34 +419,46 @@ impl GodotExports {
                 .iter()
                 .filter(|record| record.view().asset_id == asset_id)
         };
-        let stem = |record: &R| stem(&record.view());
         let open = own().find(|record| record.view().status == GodotDeliveryStatus::Open);
         let delivered =
             || own().filter(|record| record.view().status == GodotDeliveryStatus::Delivered);
-        let taken = self.stems_in_use(&target.root, asset_id)?;
+        let in_use = self.paths_in_use(&target.root, asset_id)?;
+        let taken = |names: &GodotFileNames| names.paths().any(|path| in_use.contains(&path));
+        // For each file it wrote, whether that file is here as well.
         let holds_delivery = |record: &R| {
-            let on_disk = |name: &str| OnDisk::read(&target.delivery_folder.join(name));
-            let [(picture, bytes), (resource, _)] = record.view().files;
-            [
-                on_disk(&picture.name).holds(Some(&bytes.after)),
-                resource_is_ours(record, &on_disk(&resource.name)),
-            ]
+            let Ok(folder) = target.folder(&record.names().folder) else {
+                return vec![false];
+            };
+            let files = record.view().files;
+            let resource = files.len() - 1;
+            files
+                .iter()
+                .enumerate()
+                .map(|(index, file)| {
+                    let disk = OnDisk::read(&folder.join(file.name));
+                    if index == resource {
+                        resource_is_ours(record, &disk)
+                    } else {
+                        disk.holds(Some(&file.bytes.after))
+                    }
+                })
+                .collect::<Vec<_>>()
         };
         // A Godot project that moved with its deliveries keeps their paths.
         let last = delivered()
             .find(|record| record.view().root == target.root)
             .or_else(|| {
                 delivered()
-                    .filter(|record| !taken.contains(&stem(record)))
-                    .find(|record| holds_delivery(record) == [true; 2])
+                    .filter(|record| !taken(&record.names()))
+                    .find(|record| !holds_delivery(record).contains(&false))
             })
             .or_else(|| {
                 delivered()
-                    .filter(|record| !taken.contains(&stem(record)))
-                    .find(|record| holds_delivery(record) != [false; 2])
+                    .filter(|record| !taken(&record.names()))
+                    .find(|record| holds_delivery(record).contains(&true))
             });
         if let Some(known) = open.or(last) {
-            let kept = stem(known);
+            let kept = known.names();
             // Those a renamed Godot project got under its earlier names. A
             // root that still exists is another copy with its own deliveries.
             let mut earlier = HashSet::new();
@@ -467,7 +476,7 @@ impl GodotExports {
                     let GodotRecordView {
                         root, delivery_id, ..
                     } = record.view();
-                    stem(record) == kept
+                    record.names() == kept
                         && (root == target.root
                             || root == known.view().root
                             || last.is_some_and(|last| root == last.view().root)
@@ -476,7 +485,8 @@ impl GodotExports {
                 .cloned()
                 .collect();
             return Ok(Place {
-                stem: kept,
+                folder: target.folder(&kept.folder)?,
+                names: kept,
                 open: open.cloned(),
                 last: last.cloned(),
                 copied: None,
@@ -484,23 +494,24 @@ impl GodotExports {
                 target,
             });
         }
-        let free = |candidate: &String| {
-            !taken.contains(candidate)
-                && PARTS.iter().all(|part| {
-                    let name = format!("{candidate}.{}", part.extension());
-                    let path = target.delivery_folder.join(name);
-                    matches!(OnDisk::read(&path), OnDisk::Missing)
+        let free = |names: &GodotFileNames| {
+            !taken(names)
+                && target.folder(&names.folder).is_ok_and(|folder| {
+                    names
+                        .iter()
+                        .all(|name| matches!(OnDisk::read(&folder.join(name)), OnDisk::Missing))
                 })
         };
-        let distinct = format!("{plain}_{}", &asset_id.simple().to_string()[..8]);
         // Scenes in a moved project may still name the earlier files.
-        let copied = delivered().next().filter(|record| free(&stem(record)));
-        let mut names = copied
-            .map(stem)
+        let copied = delivered().next().filter(|record| free(&record.names()));
+        let names = copied
+            .map(GodotRecord::names)
             .into_iter()
-            .chain([plain.to_owned(), distinct]);
-        let stem = names.find(free).ok_or(FileOccupied)?;
+            .chain(candidates)
+            .find(free)
+            .ok_or(FileOccupied)?;
         Ok(Place {
+            folder: target.folder(&names.folder)?,
             // Going back may have left a foreign file, so the next delivery
             // gets other names. Its record still tells what happened.
             deliveries: own()
@@ -508,48 +519,63 @@ impl GodotExports {
                 .cloned()
                 .collect(),
             target,
-            stem,
+            names,
             open: None,
             last: None,
             copied: copied.cloned(),
         })
     }
 
-    /// Both files of an open delivery, read just now. Finishing and going back
+    /// The files of an open delivery, read just now. Finishing and going back
     /// work in the Godot project it was started for.
     pub(super) fn open_files<R: GodotRecord>(
         &self,
         open: &R,
-    ) -> Result<[GodotOpenFile; 2], R::Error> {
+    ) -> Result<Vec<GodotOpenFile>, R::Error> {
         let place = self.open_place(open)?;
-        Ok(PARTS.map(|part| {
-            let (file, bytes) = part.of(open);
-            let disk = OnDisk::read(&place.target.delivery_folder.join(&file.name));
-            place.since(&disk, bytes)
-        }))
+        let files = open.view().files.into_iter().map(|file| {
+            let disk = OnDisk::read(&place.folder.join(file.name));
+            place.since(&disk, file.bytes)
+        });
+        Ok(files.collect())
+    }
+
+    pub(super) fn open_pair<R: GodotRecord>(
+        &self,
+        open: &R,
+    ) -> Result<[GodotOpenFile; 2], R::Error> {
+        self.open_files(open)?
+            .try_into()
+            .map_err(|_| GodotFileFailure::HistoryUnreadable.into())
     }
 
     /// Keeps what a delivery replaces and what it writes.
-    pub(super) fn keep_files<R: GodotRecord>(
+    pub(super) fn keep_file<R: GodotRecord>(
+        &self,
+        before: &OnDisk,
+        after: &[u8],
+        extension: &str,
+    ) -> Result<GodotFileBytes, GodotFileFailure> {
+        let keep = |bytes: &[u8]| keep_godot_file::<R>(&self.project, bytes, extension);
+        Ok(GodotFileBytes {
+            before: match before {
+                OnDisk::Missing => None,
+                OnDisk::File(file) => Some(keep(&file.bytes)?),
+                OnDisk::Unusable => return Err(FileOccupied),
+            },
+            after: keep(after)?,
+            unconfirmed: false,
+        })
+    }
+
+    pub(super) fn keep_pair<R: GodotRecord>(
         &self,
         found: &OnDiskPair,
         [picture, resource]: [&[u8]; 2],
     ) -> Result<[GodotFileBytes; 2], GodotFileFailure> {
-        let keep = |part: Part, before: &OnDisk, after: &[u8]| {
-            let keep = |bytes: &[u8]| keep_godot_file::<R>(&self.project, bytes, part.extension());
-            Ok(GodotFileBytes {
-                before: match before {
-                    OnDisk::Missing => None,
-                    OnDisk::File(file) => Some(keep(&file.bytes)?),
-                    OnDisk::Unusable => return Err(FileOccupied),
-                },
-                after: keep(after)?,
-                unconfirmed: false,
-            })
-        };
         Ok([
-            keep(Part::Picture, &found.picture, picture)?,
-            keep(Part::Resource, &found.resource, resource)?,
+            self.keep_file::<R>(&found.picture, picture, "png")?,
+            self.keep_file::<R>(&found.resource, resource, "tres")?,
         ])
     }
 
@@ -593,10 +619,11 @@ impl GodotExports {
         let target = self.target_of(record)?;
         let view = record.view();
         let moved = target.root != view.root;
-        let taken = self
-            .stems_in_use(&target.root, view.asset_id)?
-            .contains(&stem(&view));
+        let names = record.names();
+        let in_use = self.paths_in_use(&target.root, view.asset_id)?;
+        let taken = names.paths().any(|path| in_use.contains(&path));
         Ok(OpenPlace {
+            folder: target.folder(&names.folder)?,
             target,
             moved,
             taken,
@@ -644,54 +671,91 @@ impl GodotExports {
     fn write_next<R: GodotRecord>(&self, record: &mut R) -> Result<Step, R::Error> {
         let place = self.open_place(record)?;
         let target = &place.target;
-        self.clean_staging(target, record);
+        self.clean_staging(&place.folder, record);
         let mut next = None;
-        for part in PARTS {
-            let (file, bytes) = part.of(record);
-            let path = target.delivery_folder.join(&file.name);
+        for (index, file) in record.view().files.into_iter().enumerate() {
+            let path = place.folder.join(file.name);
             let disk = OnDisk::read(&path);
-            let now = place.since(&disk, bytes);
-            // Either one makes a pair that does not belong together.
+            let now = place.since(&disk, file.bytes);
+            // Either one makes files that do not belong together.
             if matches!(now, GodotOpenFile::Other | GodotOpenFile::Missing) {
                 return Err(FilesChanged.into());
             }
-            if file.state != Written || now != GodotOpenFile::After {
-                next.get_or_insert((part, path, disk, now));
+            if next.is_none() && (file.state != Written || now != GodotOpenFile::After) {
+                next = Some((index, path, disk, now, file.bytes.after.clone()));
             }
         }
         record.change().root.clone_from(&target.root);
         let mut step = Step::Known;
-        if let Some((part, path, disk, now)) = next {
+        if let Some((index, path, disk, now, after)) = next {
             // A crash after the write leaves only the record to catch up.
             if now != GodotOpenFile::After {
+                let extension = extension(record.view().files[index].name).to_owned();
                 if now == GodotOpenFile::Misread {
-                    self.keep_misread::<R>(part, &disk)?;
+                    self.keep_misread::<R>(&extension, &disk)?;
                 }
-                let after = &part.of(record).1.after;
-                let after = kept_godot_file::<R>(&self.project, after, part.extension())?;
+                let after = kept_godot_file::<R>(&self.project, &after, &extension)?;
                 let id = record.view().delivery_id;
+                self.claim_folder(&place.folder, record)?;
                 if !self.replace::<R>(target, &path, &disk, Some(&after), id)? {
-                    part.doubt(record);
+                    doubt(record, index);
                     return Ok(Step::Misread);
                 }
                 step = Step::Published;
             }
-            part.settle(record, Written);
+            settle(record, index, Written);
         }
-        if PARTS.iter().all(|part| part.of(record).0.state == Written) {
+        if record.view().files.iter().all(|file| file.state == Written) {
             *record.change().status = GodotDeliveryStatus::Delivered;
         }
         Ok(step)
     }
 
+    /// Records that this delivery is about to make its own folder, before it
+    /// does, so going back after a crash knows whose folder it is.
+    fn claim_folder<R: GodotRecord>(
+        &self,
+        folder: &Path,
+        record: &mut R,
+    ) -> Result<(), GodotFileFailure> {
+        if let Some(made) = record.change().made_folder
+            && !*made
+            && !folder.is_dir()
+        {
+            *made = true;
+            save_godot_record(&self.project, record, RecordOf::Plan)?;
+        }
+        Ok(())
+    }
+
+    /// Removes the folder a delivery made, unless something is in it.
+    fn remove_made_folder(&self, target: &CheckedTarget, folder: &Path) {
+        let parent = TouchedFolders::seen(&target.delivery_folder);
+        let removed = self
+            .project
+            .commit_publication(|| Ok(fs::remove_dir(folder)));
+        match removed {
+            Ok(Ok(())) => parent.show_change(self.project.project.id),
+            Ok(Err(error))
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::DirectoryNotEmpty
+                ) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(kind = ?error.kind(), "Godot delivery folder not removed");
+            }
+            Err(error) => tracing::warn!(?error, "Godot delivery folder not removed"),
+        }
+    }
+
     /// Whatever is where our file should be may be worth something to the user.
     fn keep_misread<R: GodotRecord>(
         &self,
-        part: Part,
+        extension: &str,
         disk: &OnDisk,
     ) -> Result<(), GodotFileFailure> {
         if let OnDisk::File(file) = disk {
-            keep_godot_file::<R>(&self.project, &file.bytes, part.extension())?;
+            keep_godot_file::<R>(&self.project, &file.bytes, extension)?;
         }
         Ok(())
     }
@@ -711,21 +775,22 @@ impl GodotExports {
             }
             let place = self.open_place(&record)?;
             let target = &place.target;
-            self.clean_staging(target, &record);
+            self.clean_staging(&place.folder, &record);
             record.change().root.clone_from(&target.root);
             let mut of = RecordOf::Plan;
             // The other way round than they were written, so the resource never
-            // names cells of an older picture on its own.
-            for part in PARTS.into_iter().rev() {
-                let (file, bytes) = part.of(&record);
-                let path = target.delivery_folder.join(&file.name);
+            // names an older picture, or one that is gone, on its own.
+            for index in (0..record.view().files.len()).rev() {
+                let GodotRecordFile { name, state, bytes } = record.view().files.swap_remove(index);
+                let path = place.folder.join(name);
+                let extension = extension(name).to_owned();
                 let disk = OnDisk::read(&path);
                 let GodotFileBytes { before, after, .. } = bytes.clone();
                 let now = place.since(&disk, bytes);
                 let state = match now {
                     GodotOpenFile::Other | GodotOpenFile::Missing => Left,
                     GodotOpenFile::Before
-                        if bytes.unconfirmed || matches!(file.state, Written | Restored) =>
+                        if bytes.unconfirmed || matches!(state, Written | Restored) =>
                     {
                         Restored
                     }
@@ -733,17 +798,15 @@ impl GodotExports {
                     GodotOpenFile::After if before.as_ref() == Some(&after) => Untouched,
                     GodotOpenFile::After | GodotOpenFile::Misread => {
                         if now == GodotOpenFile::Misread {
-                            self.keep_misread::<R>(part, &disk)?;
+                            self.keep_misread::<R>(&extension, &disk)?;
                         }
                         let before = before
-                            .map(|sha256| {
-                                kept_godot_file::<R>(&self.project, &sha256, part.extension())
-                            })
+                            .map(|sha256| kept_godot_file::<R>(&self.project, &sha256, &extension))
                             .transpose()?;
                         let before = before.as_deref();
                         if !self.replace::<R>(target, &path, &disk, before, delivery_id)? {
                             if before.is_some() {
-                                part.doubt(&mut record);
+                                doubt(&mut record, index);
                                 save_godot_record(&self.project, &record, RecordOf::Publication)?;
                             }
                             return Err(ReadBackFailed.into());
@@ -752,11 +815,14 @@ impl GodotExports {
                         Restored
                     }
                 };
-                part.settle(&mut record, state);
+                settle(&mut record, index, state);
                 if of == RecordOf::Publication {
                     *record.change().updated_at = OffsetDateTime::now_utc();
                     save_godot_record(&self.project, &record, of)?;
                 }
+            }
+            if record.view().made_folder {
+                self.remove_made_folder(target, &place.folder);
             }
             let change = record.change();
             *change.status = GodotDeliveryStatus::Returned;
@@ -770,9 +836,9 @@ impl GodotExports {
     /// A crash leaves at most this one file beside the destination. Its name
     /// holds the id of an open delivery, but a copy of the Project may be
     /// writing that delivery too.
-    fn clean_staging<R: GodotRecord>(&self, target: &CheckedTarget, record: &R) {
+    fn clean_staging<R: GodotRecord>(&self, folder: &Path, record: &R) {
         let delivery_id = record.view().delivery_id;
-        let path = temp_path(&target.delivery_folder, delivery_id);
+        let path = temp_path(folder, delivery_id);
         let clean = || -> io::Result<()> {
             let Some(metadata) = temp_metadata(&path)?.filter(fs::Metadata::is_file) else {
                 return Ok(());
@@ -780,13 +846,10 @@ impl GodotExports {
             let Some(file) = open_locked_temp(&path, &metadata)? else {
                 return Ok(());
             };
-            for part in PARTS {
-                let (_, bytes) = part.of(record);
+            for GodotRecordFile { name, bytes, .. } in record.view().files {
                 for sha256 in std::iter::once(&bytes.after).chain(&bytes.before) {
-                    let Ok(pending) = kept_godot_file::<R>(&self.project, sha256, part.extension())
-                    else {
-                        continue;
-                    };
+                    let pending = kept_godot_file::<R>(&self.project, sha256, extension(name));
+                    let Ok(pending) = pending else { continue };
                     (&file).rewind()?;
                     if read_prefix(&file, &pending)? {
                         return remove_opened(&path, &file);
@@ -812,8 +875,9 @@ impl GodotExports {
         delivery_id: Uuid,
     ) -> Result<bool, R::Error> {
         hide_working_files(self.folder(), target)?;
-        let folders = TouchedFolders::open(target).map_err(|error| write_failure(&error))?;
-        let folder = &target.delivery_folder;
+        let folder = path.parent().unwrap_or(&target.delivery_folder);
+        let folders =
+            TouchedFolders::open(target, folder).map_err(|error| write_failure(&error))?;
         let seen = match seen {
             OnDisk::File(file) => Some(file),
             _ => None,
@@ -898,47 +962,54 @@ impl GodotExports {
         })
     }
 
-    /// The delivered file to show in its folder: the resource, or the picture
-    /// when only that one exists.
+    /// The delivered file to show in its folder: the resource, or a picture
+    /// when the resource is gone.
     fn path_to_show(&self, record: &impl GodotRecord) -> Result<Option<PathBuf>, GodotTargetError> {
-        let target = self.target_of(record)?;
-        let [(picture, _), (resource, _)] = record.view().files;
-        Ok([resource, picture]
-            .into_iter()
-            .map(|file| target.delivery_folder.join(&file.name))
+        let folder = self.target_of(record)?.folder(&record.names().folder)?;
+        let files = record.view().files;
+        Ok(files
+            .iter()
+            .rev()
+            .map(|file| folder.join(file.name))
             .find(|path| fs::symlink_metadata(path).is_ok_and(|found| found.is_file())))
     }
 
-    /// Of a clip or a tileset delivery.
+    /// Of a clip, a clip set or a tileset delivery.
     pub fn delivery_path(&self, delivery_id: Uuid) -> Result<Option<PathBuf>, GodotClipError> {
         self.step::<GodotClipRecord, _>("path", delivery_id, || {
             if let Some(clip) = self.find_record::<GodotClipRecord>(delivery_id)? {
                 return Ok(self.path_to_show(&clip)?);
+            }
+            if let Some(set) = self.find_record::<GodotClipSetRecord>(delivery_id)? {
+                return Ok(self.path_to_show(&set)?);
             }
             let tileset: GodotTilesetRecord = self.record(delivery_id)?;
             Ok(self.path_to_show(&tileset)?)
         })
     }
 
-    /// The files of this Project's two-file deliveries that are at their path
-    /// in `folder`.
-    pub(super) fn delivered_pairs_in(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
-        let mut found = self.pairs_in::<GodotClipRecord>(root, folder);
-        found.extend(self.pairs_in::<GodotTilesetRecord>(root, folder));
+    /// The files of this Project's clip, clip set and tileset deliveries that
+    /// are at their path in the delivery folder `folder`.
+    pub(super) fn delivered_files_in(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
+        let mut found = self.files_in::<GodotClipRecord>(root, folder);
+        found.extend(self.files_in::<GodotClipSetRecord>(root, folder));
+        found.extend(self.files_in::<GodotTilesetRecord>(root, folder));
         found
     }
 
-    fn pairs_in<R: GodotRecord>(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
+    fn files_in<R: GodotRecord>(&self, root: &Path, folder: &Path) -> Vec<PathBuf> {
         let records = read_godot_records::<R>(&self.project).unwrap_or_default();
         let mut found = Vec::new();
-        for record in records.iter().map(GodotRecord::view) {
-            for (file, bytes) in record.files {
+        for record in &records {
+            let folder = folder.join(record.names().folder);
+            let record = record.view();
+            for file in record.files {
                 if file.state != Written {
                     continue;
                 }
-                let path = folder.join(&file.name);
+                let path = folder.join(file.name);
                 let disk = OnDisk::read(&path);
-                if disk.holds(Some(&bytes.after))
+                if disk.holds(Some(&file.bytes.after))
                     || (record.root == root && !matches!(disk, OnDisk::Missing))
                 {
                     found.push(path);

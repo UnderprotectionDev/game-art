@@ -17,7 +17,7 @@ function place(facing: Facing): readonly [x: number, y: number] {
 }
 
 /** The facing an arrow key leads to; the straightest way wins. */
-function facingAfterKey(
+export function facingAfterKey(
   from: Facing,
   key: string,
   shown: readonly Facing[] = facingRing

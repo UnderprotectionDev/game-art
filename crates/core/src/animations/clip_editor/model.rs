@@ -1,5 +1,5 @@
 //! The clip editor's transport types, shared with `packages/contracts`.
-use crate::animations::ClipPlays;
+use crate::{animations::ClipPlays, characters::ViewIntent};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -27,6 +27,28 @@ pub struct ClipOrigin {
     pub job_id: Uuid,
     pub result_id: Uuid,
     pub reference_revision_id: Uuid,
+}
+
+/// The place of a clip among the directions of one character's action. A redraw
+/// of the same direction becomes the next Revision of the same clip.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClipDirection {
+    /// "Walk". Stays the same when the clip is renamed.
+    pub action: String,
+    pub view: ViewIntent,
+}
+
+impl ClipDirection {
+    pub(crate) fn is_of(&self, character_asset_id: Uuid, action: &str) -> bool {
+        self.view.character_asset_id == character_asset_id && self.action == action
+    }
+
+    /// The plan may differ: the camera or equipment can change before a redraw.
+    pub(crate) fn same_place(&self, other: &Self) -> bool {
+        self.is_of(other.view.character_asset_id, &other.action)
+            && self.view.facing == other.view.facing
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -199,6 +221,8 @@ pub struct ClipDocument {
     pub target: ClipTarget,
     pub name: String,
     pub origin: ClipOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub picture_size: u32,
     pub version: u32,
     pub base: ClipTrack,
@@ -290,10 +314,14 @@ pub struct ClipAsset {
     pub asset_id: Uuid,
     pub name: String,
     pub origin: ClipOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub separate: bool,
     pub active: ActiveClipRevision,
     pub edited: bool,
     pub edit_unreadable: bool,
+    /// The generated results approved as a Revision of this clip.
+    pub approved_result_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -363,6 +391,10 @@ pub enum ClipError {
     NothingToApprove,
     #[error("Enter a name with 1 to 80 characters")]
     NameInvalid,
+    /// One direction of a character is first approved with the answers to its
+    /// own questions.
+    #[error("Check the direction of this clip first")]
+    DirectionReviewRequired,
     #[error("The disk is full")]
     DiskFull,
     #[error("The project folder can't be written")]

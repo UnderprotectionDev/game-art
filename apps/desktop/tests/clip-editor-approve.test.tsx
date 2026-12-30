@@ -14,6 +14,7 @@ import { openClip, projectId } from "./clip-editor-align-mount";
 import type { Clips } from "./clip-editor-align-mount";
 import { clipIds, paperClip, paperEdit } from "./clip-editor-fake";
 import type { FakeClip } from "./clip-editor-fake";
+import { direction } from "./direction-review-fake";
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => {
@@ -238,6 +239,30 @@ describe("approving", () => {
     });
   });
 
+  it("sends a clip of one direction to its review instead", async () => {
+    const clip = generatedClip();
+    const onReview = vi.fn<(jobId: string, resultId: string) => void>();
+    await openClip(
+      clip,
+      {
+        open: async () => {
+          const { document, pictures } = clip.open();
+          return await Promise.resolve({
+            document: { ...document, direction: direction("nw") },
+            pictures,
+          });
+        },
+      },
+      onReview
+    );
+
+    expect(screen.queryByRole("button", { name: /^Approve as/u })).toBeNull();
+    press("Review to approve");
+    await waitFor(() => {
+      expect(onReview).toHaveBeenCalledWith(clipIds.jobId, clipIds.resultId);
+    });
+  });
+
   it("opens a separate Asset and says where the original stays", async () => {
     const original = loweredClip();
     const target = {
@@ -255,6 +280,7 @@ describe("approving", () => {
       },
       edited: false,
       editUnreadable: false,
+      approvedResultIds: [],
     };
     const asked: ApproveClipInput[] = [];
     await openReview(original, {
@@ -283,6 +309,7 @@ describe("approving", () => {
             active: rest.active,
             edited: rest.edited,
             editUnreadable: false,
+            approvedResultIds: [],
           })),
           damaged: 0,
         }),

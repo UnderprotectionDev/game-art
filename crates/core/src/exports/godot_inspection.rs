@@ -285,7 +285,7 @@ impl GodotExports {
             })
             .unwrap_or_default();
         pngs.into_iter()
-            .chain(self.delivered_pairs_in(root, folder))
+            .chain(self.delivered_files_in(root, folder))
             .collect::<HashSet<_>>()
             .len()
     }

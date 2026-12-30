@@ -1,0 +1,292 @@
+/* Paper: Game Art Craft · 13 Godot Delivery, what only a direction set has. */
+
+.godot-panel {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+}
+.godot-panel[hidden] {
+  display: none;
+}
+
+/* Compass */
+.godot-compass {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 32px 8px;
+}
+.godot-compass > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(182px, max-content));
+  grid-auto-rows: minmax(102px, max-content);
+  gap: 10px 14px;
+}
+.godot-compass p {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font: 12px/16px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-compass p b {
+  font: 700 14px/18px var(--font-mono);
+  color: var(--color-workbench-text);
+}
+.godot-compass footer {
+  max-width: 574px;
+  font: 12px/16px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-card {
+  --card-tone: var(--color-workbench-info);
+
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 0 0 2px;
+  text-align: left;
+  background: var(--color-workbench-surface-quiet);
+  border: 1.5px solid var(--card-tone);
+  border-radius: 8px;
+}
+.godot-card[data-kind="old"],
+.godot-card[data-kind="pending"] {
+  --card-tone: var(--color-workbench-warning);
+}
+.godot-card[data-kind="pass"] {
+  --card-tone: var(--color-workbench-success);
+}
+.godot-card[data-kind="fail"] {
+  --card-tone: var(--color-workbench-danger);
+}
+.godot-card[data-kind="same"],
+.godot-card[data-kind="missing"] {
+  --card-tone: var(--color-workbench-label-text);
+
+  background: none;
+  border: 1px solid var(--color-workbench-border);
+}
+.godot-card[data-kind="missing"] {
+  border-style: dashed;
+}
+button.godot-card {
+  cursor: pointer;
+}
+button.godot-card:hover {
+  background: var(--color-workbench-surface-quiet);
+}
+button.godot-card:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 2px;
+}
+.godot-card-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 96px;
+  min-height: 96px;
+}
+.godot-card-picture:empty {
+  min-width: 88px;
+}
+.godot-card[data-kind="same"] .godot-card-picture,
+.godot-card[data-kind="missing"] .godot-card-picture {
+  opacity: 0.55;
+}
+.godot-card-cell {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+.godot-card-cell img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.godot-card-words {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  white-space: nowrap;
+}
+.godot-card-words b {
+  font: 700 13px/16px var(--font-mono);
+  color: var(--color-workbench-text);
+}
+.godot-card-words span {
+  font: 600 12px/16px var(--font-sans);
+  color: var(--card-tone);
+}
+.godot-card[data-kind="same"] .godot-card-words span,
+.godot-card[data-kind="missing"] .godot-card-words span {
+  font-weight: 400;
+}
+
+/* The direction on screen */
+.godot-direction-choice {
+  display: flex;
+  gap: 2px;
+  align-self: flex-start;
+  width: auto;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+}
+.godot-direction-choice label {
+  position: relative;
+  min-width: 26px;
+  padding: 4px 5px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.godot-direction-choice label:has([data-checked]) {
+  font-weight: 700;
+  color: var(--color-workbench-text);
+  background: var(--color-workbench-surface-quiet);
+}
+.godot-direction-choice label:has(:focus-visible) {
+  outline: 2px solid var(--color-workbench-focus);
+}
+.godot-direction-choice [role="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.godot-playback > .godot-direction-choice {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 16px;
+}
+
+.godot-strips:has(> .godot-direction-choice) {
+  position: relative;
+}
+.godot-strips > .godot-direction-choice {
+  position: absolute;
+  top: 24px;
+  right: 38px;
+}
+
+/* A jump over its ground line */
+.godot-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: none;
+  margin: 0;
+}
+.godot-jump figcaption {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-info);
+}
+.godot-jump figcaption b {
+  font: 700 13px/16px var(--font-mono);
+  color: var(--color-workbench-text);
+}
+.godot-jump > div {
+  position: relative;
+}
+.godot-jump > div > * {
+  position: absolute;
+}
+.godot-jump hr {
+  inset-inline: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px dashed var(--color-canvas-guide);
+}
+.godot-jump small {
+  left: 0;
+  font: 12px/16px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-jump strong {
+  font: 700 12px/16px var(--font-mono);
+  color: var(--color-canvas-guide);
+  white-space: nowrap;
+}
+.godot-jump div > i {
+  width: 9px;
+  border: 1px solid var(--color-canvas-guide);
+  border-left: 0;
+}
+.godot-jump ol {
+  display: flex;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+}
+.godot-jump li {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.godot-jump li b {
+  font: 700 12px/16px var(--font-mono);
+  color: var(--color-workbench-text);
+}
+.godot-jump li span {
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-jump li span[data-pose] {
+  color: var(--color-workbench-info);
+}
+.godot-panel:has(> .godot-jump) {
+  gap: 16px;
+  padding: 20px 28px;
+}
+
+/* Source clips */
+.godot-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.godot-sources li {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  width: 181px;
+  padding: 5px 9px;
+  font: 12px/16px var(--font-mono);
+  color: var(--color-workbench-muted-text);
+  background: var(--color-workbench-surface-quiet);
+  border-radius: 5px;
+}
+.godot-sources li b {
+  font-weight: 700;
+  color: var(--color-workbench-text);
+}
+.godot-sources li[data-missing] {
+  background: none;
+  outline: 1px dashed var(--color-workbench-border-strong);
+  outline-offset: -1px;
+}
+.godot-sources li[data-missing] b {
+  color: var(--color-workbench-muted-text);
+}
+.godot-game-steps {
+  gap: 8px;
+}

@@ -1,0 +1,346 @@
+/* Paper: 15 References & Character › 15.3 Animations · Local palette match.
+ * The page fills the card beside its rail: content | sidebar 340. */
+.clip-match {
+  display: contents;
+}
+.clip-match-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 24px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-workbench-border) transparent;
+}
+.clip-match-main > * {
+  flex: none;
+}
+.clip-match-main > header small {
+  display: block;
+  color: var(--color-workbench-label-text);
+  font: 12px/17px var(--font-mono);
+}
+.clip-match-main > header h2 {
+  font-size: 20px;
+  line-height: 26px;
+  outline: none;
+}
+.clip-match-main > header > div {
+  min-width: 0;
+}
+.clip-match-main header > span {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  line-height: 19px;
+}
+.clip-match-main header svg {
+  width: 14px;
+  height: 14px;
+}
+
+.clip-match-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.clip-match-pair > figure {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.clip-match-pair .character-well {
+  height: 440px;
+  padding: 26px 8px;
+}
+.clip-match-pair > [data-side="After"] .character-well {
+  padding: 25px 7px;
+  border: 2px solid var(--color-workbench-selection-light);
+}
+.clip-match-pair .character-well > p {
+  max-width: 280px;
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  line-height: 19px;
+  text-align: center;
+}
+.clip-match-pair figcaption {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.clip-match-pair b {
+  flex: none;
+  font-size: 17px;
+  line-height: 24px;
+}
+.clip-match-pair figcaption > span {
+  overflow: hidden;
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clip-match-pair > [data-side="After"] figcaption > span {
+  color: var(--color-workbench-success);
+  font-weight: 500;
+}
+.clip-match-main > .character-player {
+  min-height: 36px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.clip-match-sources {
+  display: grid;
+  gap: 10px;
+}
+.clip-match-sources > header h3 {
+  font-size: 15px;
+  line-height: 21px;
+}
+.clip-match-sources > header > span {
+  gap: 6px;
+  color: var(--color-workbench-success);
+  font-weight: 500;
+}
+.clip-match-sources > ul {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 11.3px;
+}
+.clip-match-sources .character-well {
+  position: relative;
+  height: 100px;
+}
+.clip-match-sources abbr {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-decoration: none;
+}
+.clip-match-waiting {
+  grid-template: auto / auto;
+  gap: 12px;
+  place-content: center;
+  height: 440px;
+  padding: 24px;
+  font-size: 14px;
+  line-height: 19px;
+  text-align: center;
+}
+
+.clip-match-side ul {
+  display: grid;
+  gap: 14px;
+}
+.clip-match-group,
+.clip-match-alike {
+  background: var(--color-workbench-surface-quiet);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: var(--radius-card);
+}
+.clip-match-group {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+}
+.clip-match-group[data-selected="true"] {
+  padding: 14px;
+  border: 2px solid var(--color-workbench-selection-light);
+}
+.clip-match-group > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.clip-match-group input[maxlength] {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-workbench-text);
+  font: 600 16px/22px var(--font-sans);
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+.clip-match-group input[maxlength]::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.clip-match-group input[maxlength]:is(:hover, :focus) {
+  box-shadow: 0 1px 0 var(--color-workbench-border-strong);
+}
+.clip-match-group input[maxlength]:focus-visible {
+  box-shadow: 0 2px 0 var(--color-workbench-focus);
+}
+/* Checked is only the mark, as drawn. */
+.clip-match-group [data-slot="checkbox"][data-checked] {
+  color: var(--color-workbench-text);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.clip-match-group [data-slot="checkbox"][data-checked] svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+.clip-match-swatch {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+}
+.clip-match-group > div > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-workbench-label-text);
+}
+.clip-match-group small {
+  margin-inline-start: auto;
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.clip-match-group > p {
+  font-size: 13px;
+  line-height: 18px;
+}
+.clip-match-alike {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  font-size: 15px;
+  line-height: 21px;
+}
+.clip-match-alike > :first-child {
+  white-space: nowrap;
+  color: var(--color-workbench-muted-text);
+}
+.clip-match-alike > :last-child {
+  flex: none;
+  color: var(--color-workbench-label-text);
+  font-size: 14px;
+  line-height: 19px;
+}
+.clip-match-side dd {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--color-workbench-success);
+  font-weight: 600;
+}
+.clip-match-side dd[data-holds="false"] {
+  color: var(--color-workbench-danger-soft);
+}
+.clip-match-side dd > svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.8;
+}
+.clip-match-seed {
+  padding-top: 14px;
+  border-top: 1px solid var(--color-workbench-border);
+}
+.clip-match-seed > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 34px;
+}
+.clip-match-seed label {
+  color: var(--color-workbench-muted-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.clip-match-seed input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  color: var(--color-workbench-text);
+  font: 14px/19px var(--font-mono);
+  text-align: right;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+.clip-match-seed input:is(:hover, :focus) {
+  box-shadow: 0 1px 0 var(--color-workbench-border-strong);
+}
+.clip-match-seed input:focus-visible {
+  box-shadow: 0 2px 0 var(--color-workbench-focus);
+}
+.clip-match-seed button {
+  width: 28px;
+  height: 28px;
+  margin: 0 -7px;
+  color: var(--color-workbench-muted-text);
+  border-radius: var(--radius-control);
+}
+.clip-match-seed button > svg {
+  width: 14px;
+  height: 14px;
+}
+.clip-match-side .clip-match-seed > p {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.clip-match-side p:is([data-invalid="true"], [role="alert"]) {
+  color: var(--color-workbench-danger-soft);
+}
+.clip-match-side.character-aside > footer > p {
+  line-height: 18px;
+}
+.clip-match-save {
+  height: 44px;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+@media (max-width: 1120px) {
+  .clip-match-main {
+    grid-column: 2;
+    overflow: visible;
+  }
+  .clip-match-main,
+  .clip-match-side.character-aside {
+    min-height: auto;
+  }
+  .clip-match-pair .character-well,
+  .clip-match-waiting {
+    height: 320px;
+  }
+}
+@media (max-width: 900px) {
+  .clip-match-sources > ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

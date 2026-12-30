@@ -5,6 +5,10 @@ import {
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
 import { clipDisplayName } from "../../animations/ui/motion-presets";
+import {
+  clipTitle,
+  jobDirection,
+} from "../../characters/ui/clips/clip-direction";
 import { viewTitle } from "../../characters/ui/views/view-words";
 import { graphemes } from "../../library/ui/asset-name";
 import { referenceDisplayName } from "../../styles/ui/profile-reference";
@@ -16,6 +20,8 @@ export interface JobOpenRequest {
   jobId: string;
   mode: "detail" | "review";
   slotId?: string;
+  /** A clip made on this computer from the job's own one. */
+  resultId?: string;
 }
 
 /** Presentation tone shared by slot thumbnails, tiles and history marks. */
@@ -109,6 +115,10 @@ export function jobTitle(job: GenerationJob) {
   }
   if (view !== undefined) {
     return viewTitle(view.characterName, view.facing);
+  }
+  const direction = jobDirection(job);
+  if (direction !== undefined) {
+    return clipTitle(direction);
   }
   const clip = motionClipOptions(job.request.motion);
   if (clip !== undefined) {
@@ -226,8 +236,8 @@ export interface JobCounts {
   cancelled: Slot[];
   approved: Slot[];
   setAside: Slot[];
-  /** Still to review: neither approved nor set aside. Motion results are
-   * decided in their clip's review, never approved here. */
+  /** Still to review: neither approved nor set aside. A clip without a
+   * direction is decided in the clip editor, so it is never counted here. */
   unapproved: Slot[];
 }
 
@@ -261,17 +271,21 @@ export function jobCounts(
     cancelled: of("cancelled"),
     approved: kept,
     setAside: aside,
-    unapproved: job.request.motion === undefined ? open : [],
+    unapproved:
+      job.request.motion === undefined || jobDirection(job) !== undefined
+        ? open
+        : [],
   };
 }
 
-/** A direction view holds one picture, so its decision is the status
+/** One direction holds one picture or clip, so its decision is the status
  * once its work stopped. */
 export function viewDecision(
   job: GenerationJob,
   counts: JobCounts
 ): { label: string; tone: Tone } | undefined {
-  if (job.request.view === undefined || job.canCancel) {
+  const oneDirection = job.request.view ?? jobDirection(job);
+  if (oneDirection === undefined || job.canCancel) {
     return undefined;
   }
   if (counts.approved.length > 0) {

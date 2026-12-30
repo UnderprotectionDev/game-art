@@ -9,10 +9,12 @@ use super::{
     validate_record_with_media,
 };
 use crate::{
+    animations::{Motion, clip_editor::ClipDirection},
     assets::ResultMetadata,
     characters::{ViewIntent, ViewRecipe},
     generation::{ResolvedReference, TargetSize},
     projects::OwnedProject,
+    storage::project_files::read_clip_matches,
     styles::Palette,
 };
 use serde::Deserialize;
@@ -233,6 +235,63 @@ pub(crate) fn view_set(
         candidates,
         approved,
     })
+}
+
+/// A generated clip of one direction.
+pub(crate) struct ClipCandidate {
+    pub(crate) direction: ClipDirection,
+    pub(crate) motion: Motion,
+    pub(crate) job_id: Uuid,
+    pub(crate) result_id: Uuid,
+    /// The turn that drew it has ended.
+    pub(crate) completed: bool,
+    /// Recolored on this computer from another clip of the direction.
+    pub(crate) matched: bool,
+    created_at: Option<OffsetDateTime>,
+}
+
+/// Every readable direction clip of one character, oldest first.
+pub(crate) fn clip_candidates(
+    records: &RecordLookup<'_>,
+    character_asset_id: Uuid,
+    cancellation: &CancellationToken,
+) -> Result<Vec<ClipCandidate>, ProjectError> {
+    let mut candidates: Vec<_> = records
+        .all(cancellation)?
+        .iter()
+        .filter_map(|record| {
+            let answer = record.generation.as_ref()?;
+            let motion = Motion::deserialize(answer.requested_settings.get("motion")?).ok()?;
+            Some(ClipCandidate {
+                direction: motion
+                    .clip_direction()
+                    .filter(|direction| direction.view.character_asset_id == character_asset_id)?,
+                motion,
+                job_id: answer.job_id,
+                result_id: record.result_id,
+                completed: matches!(answer.terminal_outcome(), Ok(Some(_))),
+                matched: false,
+                created_at: record.created_at,
+            })
+        })
+        .collect();
+    let matches = read_clip_matches(records.folder).map_err(record_error)?;
+    candidates.extend(matches.into_iter().filter_map(|matched| {
+        Some(ClipCandidate {
+            direction: matched
+                .motion
+                .clip_direction()
+                .filter(|direction| direction.view.character_asset_id == character_asset_id)?,
+            motion: matched.motion,
+            job_id: matched.job_id,
+            result_id: matched.result_id,
+            completed: true,
+            matched: true,
+            created_at: Some(matched.created_at),
+        })
+    }));
+    candidates.sort_by_key(|candidate| (candidate.created_at, candidate.result_id));
+    Ok(candidates)
 }
 
 /// A verified answer to a view request.

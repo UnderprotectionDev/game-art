@@ -1,7 +1,8 @@
 import type { Facing } from "@gameartcraft/contracts";
 
 import type { ViewLaunch } from "./view-launch";
-import type { ViewTile } from "./view-tiles";
+import { rejectedIn } from "./view-tiles";
+import type { DecisionTile } from "./view-tiles";
 import {
   diagonalFacings,
   facingsOf,
@@ -24,20 +25,43 @@ const countWords = [
 
 export const countWord = (count: number) => countWords[count] ?? `${count}`;
 
+/** What the directions are pictures of. */
+export interface ActionNoun {
+  one: string;
+  many: string;
+}
+export const viewNoun: ActionNoun = { one: "view", many: "views" };
+
 export type ViewsAction = { label?: string; caption: string } & (
   | { kind: "make"; launch: Pick<ViewLaunch, "facings" | "note"> }
-  | { kind: "review"; jobId: string }
+  | { kind: "review"; jobId: string; resultId: string }
   | { kind: "setAside"; resultId: string }
   | { kind: "none" }
 );
 
-const lower = (facing: Facing) => facingWords[facing].name.toLowerCase();
+export const lower = (facing: Facing) => facingWords[facing].name.toLowerCase();
+
+/** A new request of one direction, with the reason its last picture was
+ * rejected for. */
+export function againLaunch(
+  tile: DecisionTile
+): Pick<ViewLaunch, "facings" | "note"> {
+  const { rejection, plan } = rejectedIn(tile) ?? {};
+  return {
+    facings: [tile.facing],
+    ...(rejection &&
+      plan && {
+        note: [`${rejectionWords(rejection, plan)}.`, rejection.note]
+          .join(" ")
+          .trim(),
+      }),
+  };
+}
 
 function redo(
-  tile: Extract<ViewTile, { state: "rejected" }>,
+  tile: Extract<DecisionTile, { state: "rejected" }>,
   approved: number
 ): ViewsAction {
-  const { facing, rejection, plan } = tile;
   let caption = "Nothing is sent yet.";
   if (approved === 1) {
     caption += " The other one stays.";
@@ -46,21 +70,14 @@ function redo(
   }
   return {
     kind: "make",
-    label: `Redo ${lower(facing)} in Generate`,
+    label: `Redo ${lower(tile.facing)} in Generate`,
     caption,
-    launch: {
-      facings: [facing],
-      ...(rejection && {
-        note: [`${rejectionWords(rejection, plan)}.`, rejection.note]
-          .join(" ")
-          .trim(),
-      }),
-    },
+    launch: againLaunch(tile),
   };
 }
 
 function review(
-  tile: Extract<ViewTile, { state: "inReview" }>,
+  tile: Extract<DecisionTile, { state: "inReview" }>,
   jobIds: ReadonlySet<string> | undefined
 ): ViewsAction {
   if (jobIds === undefined) {
@@ -83,10 +100,15 @@ function review(
     label: `Review ${lower(tile.facing)} in Jobs`,
     caption: "Check the direction and equipment there.",
     jobId: tile.jobId,
+    resultId: tile.resultId,
   };
 }
 
-function makeLabel(facings: readonly Facing[], started: boolean) {
+function makeLabel(
+  facings: readonly Facing[],
+  started: boolean,
+  { many }: ActionNoun
+) {
   const [first] = facings;
   if (facings.length === 1 && first !== undefined) {
     return `Make ${lower(first)} in Generate`;
@@ -98,17 +120,18 @@ function makeLabel(facings: readonly Facing[], started: boolean) {
     return `Make the ${facings.length} diagonals in Generate`;
   }
   return started
-    ? `Make ${facings.length} missing views in Generate`
-    : `Make ${facings.length} views in Generate`;
+    ? `Make ${facings.length} missing ${many} in Generate`
+    : `Make ${facings.length} ${many} in Generate`;
 }
 
 /** The one thing to do next: first for the shown direction, then the set. */
 export function viewsAction(
-  tiles: ReadonlyMap<Facing, ViewTile>,
+  tiles: ReadonlyMap<Facing, DecisionTile>,
   selected: Facing,
   count: DirectionCount,
   /** The jobs of this computer; undefined while they can't be read. */
-  jobIds: ReadonlySet<string> | undefined
+  jobIds: ReadonlySet<string> | undefined,
+  noun: ActionNoun = viewNoun
 ): ViewsAction {
   const all = [...tiles.values()];
   const approved = all.filter(({ state }) => state === "approved").length;
@@ -121,14 +144,14 @@ export function viewsAction(
   }
   const stays =
     approved > 0
-      ? "Your approved views stay as they are."
+      ? `Your approved ${noun.many} stay as they are.`
       : "Nothing is sent yet.";
   if (tile?.state === "failed") {
     return {
       kind: "make",
       label: `Retry ${lower(selected)} in Generate`,
       caption: stays,
-      launch: { facings: [selected] },
+      launch: againLaunch(tile),
     };
   }
   const missing = (facings: readonly Facing[]) =>
@@ -137,7 +160,8 @@ export function viewsAction(
     kind: "make",
     label: makeLabel(
       facings,
-      all.some(({ state }) => state !== "missing")
+      all.some(({ state }) => state !== "missing"),
+      noun
     ),
     caption: stays,
     launch: { facings },
@@ -152,7 +176,7 @@ export function viewsAction(
     return state === "rejected" || state === "failed";
   });
   if (again !== undefined) {
-    return viewsAction(tiles, again, count, jobIds);
+    return viewsAction(tiles, again, count, jobIds, noun);
   }
   const diagonals = missing(diagonalFacings);
   if (diagonals.length > 0) {
@@ -166,7 +190,7 @@ export function viewsAction(
     kind: "none",
     caption:
       approved === all.length
-        ? `All ${all.length} views are approved.`
-        : "The last views are being made. You can leave this page.",
+        ? `All ${all.length} ${noun.many} are approved.`
+        : `The last ${noun.many} are being made. You can leave this page.`,
   };
 }

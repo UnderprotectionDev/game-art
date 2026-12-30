@@ -4,17 +4,21 @@ import type {
   GenerationJob,
   UsageLimit,
 } from "@gameartcraft/contracts";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
 import { useEffect, useEffectEvent } from "react";
 import type { ReactNode } from "react";
 
+import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
 import { ClipHeader } from "../../../animations/ui/clip-header";
 import { ClipReview } from "../../../animations/ui/clip-review";
 import { clipDisplayName } from "../../../animations/ui/motion-presets";
 import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
+import { jobDirection } from "../../../characters/ui/clips/clip-direction";
+import { DirectionReview } from "../../../characters/ui/direction-review/direction-review";
 import { ViewReview } from "../../../characters/ui/views/view-review";
 import { isViewJob } from "../../../characters/ui/views/view-review-model";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
@@ -50,8 +54,14 @@ import type { EditorRequest, JobsContext } from "./types";
 interface WorkspaceState {
   jobId: string | null;
   savedClipResultId?: string;
+  /** The job of a saved clip that has no record of its own, such as a colour
+   * match. */
+  savedClipJobId?: string;
   slotId: string | null;
-  mode: "detail" | "review";
+  /** `poses`: the drawn poses of a clip whose review shows one direction. */
+  mode: "detail" | "review" | "poses";
+  /** Another clip of the open job than the one its slot holds. */
+  resultId?: string;
   review: Parameters<DetailProps["openReview"]>[0];
   filter: JobFilter;
   page: number;
@@ -92,7 +102,7 @@ function defaultSlot(job: GenerationJob): Slot | undefined {
 
 function reviewJob(original: GenerationJob, state: WorkspaceState) {
   // Keep the journal and rail live while reviewing an earlier verified attempt.
-  return state.mode === "review" && state.attemptId !== undefined
+  return state.mode !== "detail" && state.attemptId !== undefined
     ? {
         ...original,
         slots: original.slots.map((slot) => {
@@ -268,6 +278,20 @@ function isDrawingClip(job: GenerationJob | undefined, slot?: Slot) {
   );
 }
 
+/** The clip of one direction a job can open for review. */
+function directionClip(
+  ctx: JobsContext,
+  job: GenerationJob | undefined,
+  chosen?: Slot
+) {
+  const direction = job && jobDirection(job);
+  const slot = chosen ?? (job && defaultSlot(job));
+  const candidate = slot && slotCandidate(slot);
+  return ctx.characters && ctx.clips && direction && candidate
+    ? { direction, candidate }
+    : undefined;
+}
+
 /** A redraw without a result yet is followed on the frame it belongs to. */
 function isOpenRedraw(job: GenerationJob | undefined, slot?: Slot) {
   if (job === undefined || !motionReplacement(job.request.motion)) {
@@ -278,12 +302,14 @@ function isOpenRedraw(job: GenerationJob | undefined, slot?: Slot) {
 }
 
 function animationReviewRevision(
+  ctx: JobsContext,
   state: WorkspaceState,
   job: GenerationJob,
   slot: Slot
 ): string | undefined {
-  return state.mode === "review" &&
+  return state.mode !== "detail" &&
     job.request.motion !== undefined &&
+    (state.mode === "poses" || !directionClip(ctx, job, slot)) &&
     (slotCandidate(slot) !== undefined ||
       isDrawingClip(job, slot) ||
       isOpenRedraw(job, slot))
@@ -314,21 +340,30 @@ function CandidateReviewSurface({
   review,
   sourceOnly,
   adjustGrid,
+  chosenResultId,
   listing,
   openDetail,
+  openClipJob,
 }: {
   review: ReviewProps;
   sourceOnly: boolean;
   adjustGrid: boolean;
+  chosenResultId: string | undefined;
   listing: GenerationJob[];
   openDetail: (jobId: string) => void;
+  openClipJob: (jobId: string, resultId?: string) => void;
 }) {
   const { back, ctx, job, slot } = review;
   const candidate = slotCandidate(slot);
   const { motion } = job.request;
   const target = motionReplacement(motion);
-  const resultId = target?.clipResultId ?? candidate?.resultId;
+  const resultId =
+    target?.clipResultId ?? chosenResultId ?? candidate?.resultId;
   if (motion !== undefined && resultId !== undefined) {
+    const clipJob = target
+      ? listing.find(({ id }) => id === target.clipJobId)
+      : job;
+    const reviewed = clipJob && directionClip(ctx, clipJob) ? clipJob : null;
     return (
       <section
         className="jobs-focus clip-review-focus clip-workspace"
@@ -339,7 +374,14 @@ function CandidateReviewSurface({
             title: clipTitle(job, listing, ctx.generationRecords),
             kind: "new clip",
             jobLabel: shortJobId(job),
-            back,
+            ...(reviewed
+              ? {
+                  backLabel: "Direction review",
+                  back: () => {
+                    openClipJob(reviewed.id, resultId);
+                  },
+                }
+              : { back }),
           }}
           notices={<PersistenceAlert job={job} />}
           openDetail={openDetail}
@@ -393,6 +435,7 @@ function JobSurface({
   listing,
   selectSlot,
   navigate,
+  openClipJob,
 }: {
   detail: DetailProps;
   store: Store<WorkspaceState>;
@@ -402,6 +445,7 @@ function JobSurface({
   navigate: (
     change: (current: WorkspaceState) => Partial<WorkspaceState>
   ) => void;
+  openClipJob: (jobId: string, resultId?: string) => void;
 }) {
   const { ctx, job, slot } = detail;
   const { state } = store;
@@ -463,8 +507,34 @@ function JobSurface({
       />
     );
   }
-  if (state.mode !== "review") {
+  if (state.mode === "detail") {
     return <JobDetail {...detail} viewStore={viewStore} />;
+  }
+  const oneDirection = directionClip(ctx, job, slot);
+  if (state.mode === "review" && oneDirection) {
+    const { direction, candidate: drawn } = oneDirection;
+    return (
+      <DirectionReview
+        ctx={ctx}
+        clip={{
+          jobId: job.id,
+          resultId: state.resultId ?? drawn.resultId,
+          direction,
+        }}
+        job={job}
+        slot={slot}
+        listing={listing ?? []}
+        notices={<PersistenceAlert job={job} />}
+        back={detail.back}
+        openJob={openClipJob}
+        openPoses={() => {
+          navigate(() => ({ mode: "poses" }));
+        }}
+        openDetail={() => {
+          navigate(() => ({ mode: "detail" }));
+        }}
+      />
+    );
   }
   if (isDrawingClip(job, slot)) {
     return <PendingClipSurface {...detail} />;
@@ -477,7 +547,9 @@ function JobSurface({
       review={review}
       sourceOnly={target === undefined}
       adjustGrid={state.review === "grid"}
+      chosenResultId={state.resultId}
       listing={listing ?? []}
+      openClipJob={openClipJob}
       openDetail={(jobId) => {
         navigate(() => ({
           jobId,
@@ -494,17 +566,19 @@ function JobSurface({
 function SavedClipReview({
   ctx,
   resultId,
+  jobId,
   listing,
   back,
+  backLabel,
 }: {
   ctx: JobsContext;
   resultId: string;
+  jobId: string | undefined;
   listing: GenerationJob[] | undefined;
   back: () => void;
+  backLabel?: string;
 }) {
-  const clip = ctx.generationRecords?.find(
-    (record) => record.resultId === resultId
-  )?.clip;
+  const clip = savedClip(ctx, resultId, jobId);
   return (
     <section
       className="jobs-focus clip-review-focus clip-workspace"
@@ -520,6 +594,7 @@ function SavedClipReview({
             title: clipDisplayName(clip.title),
             kind: "saved clip",
             back,
+            backLabel,
           }}
         />
       ) : (
@@ -585,9 +660,43 @@ function JobWorkArea({
   );
 }
 
-function savedClipRevision(ctx: JobsContext, id: string) {
-  return ctx.generationRecords?.find(({ resultId }) => resultId === id)?.clip
-    ?.referenceRevisionId;
+/** The record of a saved clip, or of the clip its job drew. */
+const savedClip = (
+  { generationRecords }: JobsContext,
+  id: string | undefined,
+  jobId: string | undefined
+) =>
+  (
+    generationRecords?.find(({ resultId }) => resultId === id) ??
+    generationRecords?.find(
+      ({ clip }) => clip !== undefined && clip.jobId === jobId
+    )
+  )?.clip;
+
+const savedClipRevision = (...clip: Parameters<typeof savedClip>) =>
+  savedClip(...clip)?.referenceRevisionId;
+
+/** The direction of a clip that is only in the project's records. */
+function useSavedDirection(
+  ctx: JobsContext,
+  resultId: string | undefined,
+  jobId: string | undefined
+) {
+  const { clips, characters, projectId } = ctx;
+  const saved = savedClip(ctx, resultId, jobId);
+  const opened = useQuery(
+    clips && characters && saved && resultId !== undefined
+      ? clipQuery(clips, projectId, {
+          kind: "candidate",
+          jobId: saved.jobId,
+          resultId,
+        })
+      : { queryKey: ["jobs", "no-saved-clip"], queryFn: skipToken }
+  );
+  const direction = opened.data?.document.direction;
+  return saved && resultId !== undefined && direction
+    ? { jobId: saved.jobId, resultId, direction }
+    : undefined;
 }
 
 function clipJobId(job: GenerationJob) {
@@ -629,10 +738,12 @@ export function JobsWorkspace({
     store.setState((current) => {
       const changes = change(current);
       const jobId = changes.jobId === undefined ? current.jobId : changes.jobId;
+      const sameJob = jobId === current.jobId;
       return {
         ...current,
         approvalSlotId: undefined,
-        images: jobId === current.jobId ? current.images : "candidates",
+        images: sameJob ? current.images : "candidates",
+        resultId: sameJob ? current.resultId : undefined,
         ...changes,
       };
     });
@@ -686,7 +797,9 @@ export function JobsWorkspace({
         setWorkspace(() => ({
           consumedRequest: request,
           jobId: null,
-          savedClipResultId: saved.resultId,
+          savedClipResultId: request.resultId ?? saved.resultId,
+          savedClipJobId: request.jobId,
+          mode: "review",
           slotId: null,
           attemptId: undefined,
           editor: undefined,
@@ -709,6 +822,7 @@ export function JobsWorkspace({
         jobId: request.jobId,
         images: "candidates",
         savedClipResultId: undefined,
+        resultId: request.resultId,
         attemptId: undefined,
         slotId: slot?.id ?? null,
         mode: requestedMode(request, job, slot),
@@ -747,8 +861,12 @@ export function JobsWorkspace({
       jobId,
       savedClipResultId: undefined,
       attemptId: undefined,
+      resultId: undefined,
       slotId,
-      mode: isDrawingClip(job) || isOpenRedraw(job) ? "review" : "detail",
+      mode:
+        isDrawingClip(job) || isOpenRedraw(job) || directionClip(ctx, job)
+          ? "review"
+          : "detail",
       page: 0,
       editor: undefined,
     }));
@@ -762,9 +880,10 @@ export function JobsWorkspace({
       editor: undefined,
     }));
   };
-  const openClipJob = (jobId: string) => {
+  const openClipJob = (jobId: string, resultId?: string) => {
     navigate(() => ({
       jobId,
+      resultId,
       savedClipResultId: undefined,
       slotId: null,
       attemptId: undefined,
@@ -772,13 +891,29 @@ export function JobsWorkspace({
       editor: undefined,
     }));
   };
-  const openSaved = (resultId: string) => {
+  const openSaved = (resultId: string, savedClipJobId?: string) => {
     navigate(() => ({
       savedClipResultId: resultId,
+      savedClipJobId,
       jobId: null,
+      mode: "review",
       editor: undefined,
     }));
   };
+  /** A clip by its job, or by its record once the job left the journal. */
+  const openClip = (jobId: string, resultId?: string) => {
+    const listed = entries.some(({ job }) => job.id === jobId);
+    if (resultId === undefined || listed) {
+      openClipJob(jobId, resultId);
+    } else {
+      openSaved(resultId, jobId);
+    }
+  };
+  const savedDirection = useSavedDirection(
+    ctx,
+    state.savedClipResultId,
+    state.savedClipJobId
+  );
   const rail = (
     <JobsRail
       ctx={ctx}
@@ -795,24 +930,51 @@ export function JobsWorkspace({
     />
   );
   const savedResult = state.savedClipResultId;
+  if (savedDirection && state.mode !== "poses") {
+    return (
+      <div className="jobs-workspace" data-layout="detail">
+        {rail}
+        <DirectionReview
+          ctx={ctx}
+          clip={savedDirection}
+          listing={listing ?? []}
+          back={back}
+          openJob={openClip}
+          openPoses={() => {
+            navigate(() => ({ mode: "poses" }));
+          }}
+        />
+      </div>
+    );
+  }
   if (savedResult !== undefined) {
     return (
       <JobWorkArea
         rail={rail}
         ctx={ctx}
         listing={listing}
-        revisionId={savedClipRevision(ctx, savedResult)}
+        revisionId={savedClipRevision(ctx, savedResult, state.savedClipJobId)}
         selectedResultId={savedResult}
         openJob={openClipJob}
-        openSaved={openSaved}
+        openSaved={(resultId) => {
+          openSaved(resultId);
+        }}
         openMotionComposer={openMotionComposer}
         openReference={openReference}
       >
         <SavedClipReview
           ctx={ctx}
           resultId={savedResult}
+          jobId={state.savedClipJobId}
           listing={listing}
-          back={back}
+          {...(savedDirection
+            ? {
+                backLabel: "Direction review",
+                back: () => {
+                  navigate(() => ({ mode: "review" }));
+                },
+              }
+            : { back })}
         />
       </JobWorkArea>
     );
@@ -833,7 +995,9 @@ export function JobsWorkspace({
             clips={ctx.clips}
             projectId={ctx.projectId}
             records={ctx.generationRecords}
-            review={openSaved}
+            review={(resultId) => {
+              openSaved(resultId);
+            }}
             openClip={ctx.openClip}
             openSheet={ctx.openClipSheet}
           />
@@ -937,7 +1101,7 @@ export function JobsWorkspace({
       },
     },
   };
-  const clipRevision = animationReviewRevision(state, job, slot);
+  const clipRevision = animationReviewRevision(ctx, state, job, slot);
   return (
     <>
       <JobWorkArea
@@ -959,6 +1123,7 @@ export function JobsWorkspace({
           listing={listing}
           selectSlot={selectSlot}
           navigate={navigate}
+          openClipJob={openClip}
         />
       </JobWorkArea>
       {editor !== undefined && (

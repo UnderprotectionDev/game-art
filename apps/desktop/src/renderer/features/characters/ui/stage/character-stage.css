@@ -208,7 +208,11 @@
   gap: 10px;
   margin-inline-start: auto;
 }
+.character-player .character-stage-choice {
+  min-width: 112px;
+}
 .character-player .character-stage-choice [data-slot="toggle-group-item"] {
+  flex: 1 0 auto;
   padding-inline: 9px;
 }
 .character-player-unit {

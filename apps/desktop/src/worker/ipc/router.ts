@@ -4,6 +4,11 @@ import type {
   LinkCharacterAssetInput,
   UnlinkCharacterAssetInput,
   ApproveViewInput,
+  ApproveDirectionClipInput,
+  CharacterClipsResult,
+  DirectionClipApprovalResult,
+  DirectionClipRejectionResult,
+  RejectDirectionClipInput,
   CharacterViewsInput,
   CharacterViewsResult,
   RejectViewInput,
@@ -106,6 +111,9 @@ import type {
   GodotClipDeliveryResult,
   GodotClipInput,
   GodotClipResult,
+  GodotClipSetDeliveryResult,
+  GodotClipSetInput,
+  GodotClipSetResult,
   GodotDeliveryInput,
   GodotTilesetDeliveryResult,
   GodotTilesetInput,
@@ -117,6 +125,7 @@ import type {
   SentTilesetsResult,
   SaveGodotTargetInput,
   StartGodotClipInput,
+  StartGodotClipSetInput,
   StartGodotTilesetInput,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
@@ -143,6 +152,10 @@ import type {
   GalleryPreviewResult,
   LibraryRecordResult,
   ApproveClipInput,
+  ClipMatchInput,
+  ClipMatchResult,
+  SaveClipMatchInput,
+  SavedClipMatchResult,
   ClipDocument,
   ClipError,
   ClipList,
@@ -358,6 +371,19 @@ export function createRouter(
     recordGodotCheck: (
       input: RecordGodotCheckInput
     ) => Promise<GodotClipDeliveryResult>;
+    godotClipSet: (input: GodotClipSetInput) => Promise<GodotClipSetResult>;
+    startGodotClipSet: (
+      input: StartGodotClipSetInput
+    ) => Promise<GodotClipSetDeliveryResult>;
+    advanceGodotClipSet: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipSetDeliveryResult>;
+    returnGodotClipSet: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotClipSetDeliveryResult>;
+    recordGodotClipSetCheck: (
+      input: RecordGodotCheckInput
+    ) => Promise<GodotClipSetDeliveryResult>;
     godotTileset: (input: GodotTilesetInput) => Promise<GodotTilesetResult>;
     godotTilesetPicture: (
       input: GodotTilesetInput
@@ -421,6 +447,15 @@ export function createRouter(
     viewPreview: (input: ViewPreviewInput) => Promise<ViewPreviewResult>;
     approveView: (input: ApproveViewInput) => Promise<ViewApprovalResult>;
     rejectView: (input: RejectViewInput) => Promise<ViewRejectionResult>;
+    clips: (input: CharacterViewsInput) => Promise<CharacterClipsResult>;
+    approveClip: (
+      input: ApproveDirectionClipInput
+    ) => Promise<DirectionClipApprovalResult>;
+    rejectClip: (
+      input: RejectDirectionClipInput
+    ) => Promise<DirectionClipRejectionResult>;
+    previewMatch: (input: ClipMatchInput) => Promise<ClipMatchResult>;
+    saveMatch: (input: SaveClipMatchInput) => Promise<SavedClipMatchResult>;
   },
   references: {
     listSets: (input: ProjectAssetsInput) => Promise<ListReferenceSetsResult>;
@@ -446,6 +481,47 @@ export function createRouter(
       }),
       views: os.characters.views.handler(async ({ input, errors }) => {
         const result = await characters.views(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      clips: os.characters.clips.handler(async ({ input, errors }) => {
+        const result = await characters.clips(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      approveClip: os.characters.approveClip.handler(
+        async ({ input, errors }) => {
+          const result = await characters.approveClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      rejectClip: os.characters.rejectClip.handler(
+        async ({ input, errors }) => {
+          const result = await characters.rejectClip(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      previewMatch: os.characters.previewMatch.handler(
+        async ({ input, errors }) => {
+          const result = await characters.previewMatch(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      saveMatch: os.characters.saveMatch.handler(async ({ input, errors }) => {
+        const result = await characters.saveMatch(input);
         if ("Err" in result) {
           throw errors[result.Err]();
         }
@@ -721,6 +797,51 @@ export function createRouter(
       recordGodotCheck: os.exports.recordGodotCheck.handler(
         async ({ input, errors }) => {
           const result = await exports.recordGodotCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotClipSet: os.exports.godotClipSet.handler(
+        async ({ input, errors }) => {
+          const result = await exports.godotClipSet(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      startGodotClipSet: os.exports.startGodotClipSet.handler(
+        async ({ input, errors }) => {
+          const result = await exports.startGodotClipSet(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      advanceGodotClipSet: os.exports.advanceGodotClipSet.handler(
+        async ({ input, errors }) => {
+          const result = await exports.advanceGodotClipSet(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      returnGodotClipSet: os.exports.returnGodotClipSet.handler(
+        async ({ input, errors }) => {
+          const result = await exports.returnGodotClipSet(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      recordGodotClipSetCheck: os.exports.recordGodotClipSetCheck.handler(
+        async ({ input, errors }) => {
+          const result = await exports.recordGodotClipSetCheck(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

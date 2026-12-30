@@ -15,8 +15,8 @@ pub(crate) use tilesets::{
 };
 mod views;
 pub(crate) use views::{
-    StoredCharacter, StoredView, ViewCandidate, ViewSet, load_character, load_view,
-    view_approval_content, view_set,
+    ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,
+    load_character, load_view, view_approval_content, view_set,
 };
 
 use super::{
@@ -3816,6 +3816,13 @@ impl Reference {
         }
     }
 
+    fn step(frame: &RevisionReference) -> Self {
+        Self {
+            role: ReferencePurpose::Pose.role().into(),
+            ..Self::sent(frame, false)
+        }
+    }
+
     fn picture(purpose: ReferencePurpose, picture: &PictureIdentity) -> Self {
         let revision = picture.revision.as_ref();
         Self {
@@ -3950,6 +3957,12 @@ pub(crate) fn publish_candidate(
                 .reference
                 .iter()
                 .map(|reference| Reference::sent(&reference.identity, request.edit))
+                .chain(
+                    request
+                        .step
+                        .iter()
+                        .map(|step| Reference::step(&step.identity)),
+                )
                 .chain(request.references.iter().flat_map(|references| {
                     references
                         .request
@@ -4683,7 +4696,9 @@ pub(crate) fn recover_candidate(
         {
             expected.role = "character".into();
         }
-        let expected = vec![expected];
+        let expected: Vec<_> = std::iter::once(expected)
+            .chain(job.step.as_ref().map(Reference::step))
+            .collect();
         if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
             return Err(ProjectError::RecordInvalid);
         }
@@ -4888,8 +4903,15 @@ pub(crate) fn motion_artifact(
             .clone(),
     )
     .map_err(record_error)?;
-    let [reference] = ai.references.as_slice() else {
-        return Err(ProjectError::RecordInvalid);
+    let reference = match (ai.references.as_slice(), motion.step()) {
+        ([reference], None) => reference,
+        ([reference, step], Some(frame))
+            if step.role == ReferencePurpose::Pose.role()
+                && step.revision_id == Some(frame.revision_id) =>
+        {
+            reference
+        }
+        _ => return Err(ProjectError::RecordInvalid),
     };
     if ai.job_id != job_id
         || record.asset_id.is_some()

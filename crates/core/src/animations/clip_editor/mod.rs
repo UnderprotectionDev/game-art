@@ -5,12 +5,15 @@ mod changes;
 mod model;
 mod picture;
 mod session;
-mod sprite_sheet;
+pub(crate) mod sprite_sheet;
 mod state;
 mod track;
 
+pub(crate) use catalog::Catalog;
 pub use model::*;
+pub(crate) use picture::Pictures;
 pub use session::ClipEditor;
-pub(crate) use session::{ClipSessions, WorkingEdit};
-pub(crate) use sprite_sheet::ApprovedSheet;
+pub(crate) use session::{ClipSessions, SeenClip, WorkingEdit, read_poses};
+pub(crate) use sprite_sheet::{ApprovedDirections, ApprovedSheet};
 pub(crate) use state::{ClipState, Replacements};
+pub(crate) use track::track;

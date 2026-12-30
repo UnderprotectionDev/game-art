@@ -6,7 +6,7 @@ use super::{
     leftovers, open_directory, png_hash, read_bounded, sync_directory,
 };
 use crate::{
-    animations::clip_editor::{ClipLoopNote, ClipOrigin, ClipState, Replacements},
+    animations::clip_editor::{ClipDirection, ClipLoopNote, ClipOrigin, ClipState, Replacements},
     assets::valid_asset_name,
     projects::OwnedProject,
 };
@@ -40,6 +40,9 @@ pub(crate) struct ClipRevision {
     pub name: String,
     pub separate: bool,
     pub origin: ClipOrigin,
+    /// Absent from a clip that belongs to no direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<ClipDirection>,
     pub state: ClipState,
     pub pictures: Vec<SavedPicture>,
     /// The review choices the pictures include.
@@ -78,11 +81,12 @@ impl ClipRevision {
 }
 
 /// What a Revision that cannot be used still says about itself.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct UnreadableRevision {
     pub asset_id: Uuid,
     /// The generated clip it came from.
     pub result_id: Option<Uuid>,
+    pub direction: Option<ClipDirection>,
     pub separate: bool,
 }
 
@@ -104,7 +108,7 @@ fn picture_name(pose: usize) -> String {
     format!("pose-{}.png", pose + 1)
 }
 
-fn read_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+pub(super) fn read_file(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     if fs::symlink_metadata(path)?.is_file() {
         read_bounded(path, limit)
     } else {
@@ -191,7 +195,7 @@ pub(crate) fn read_clip_revisions(
             Ok(revision) => revisions.push(revision),
             Err(revision) => {
                 tracing::warn!(%revision_id, %asset_id, "Clip Revision unavailable");
-                unreadable.push(revision);
+                unreadable.push(*revision);
             }
         }
     }
@@ -202,7 +206,7 @@ fn read_revision(
     directory: &Path,
     asset_id: Uuid,
     revision_id: Uuid,
-) -> Result<ClipRevision, UnreadableRevision> {
+) -> Result<ClipRevision, Box<UnreadableRevision>> {
     let bytes = fs::symlink_metadata(directory)
         .and_then(|metadata| {
             if metadata.is_dir() {
@@ -215,22 +219,27 @@ fn read_revision(
     serde_json::from_slice::<ClipRevision>(&bytes)
         .ok()
         .filter(|revision| {
-            revision.valid(asset_id, revision_id) && read_pictures(directory, revision).is_ok()
+            revision.valid(asset_id, revision_id)
+                && read_pictures(directory, &revision.pictures).is_ok()
         })
         .ok_or_else(|| {
             let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
             let id = |value: &serde_json::Value| value.as_str()?.parse().ok();
-            UnreadableRevision {
+            Box::new(UnreadableRevision {
                 asset_id,
                 result_id: id(&value["origin"]["resultId"]),
+                direction: ClipDirection::deserialize(&value["direction"]).ok(),
                 separate: value["separate"] == true,
-            }
+            })
         })
 }
 
-fn read_pictures(directory: &Path, revision: &ClipRevision) -> io::Result<[Option<Vec<u8>>; 4]> {
+pub(super) fn read_pictures(
+    directory: &Path,
+    pictures: &[SavedPicture],
+) -> io::Result<[Option<Vec<u8>>; 4]> {
     let mut poses = [const { None }; 4];
-    for picture in &revision.pictures {
+    for picture in pictures {
         let bytes = read_file(&directory.join(picture_name(picture.pose)), MAX_PNG_BYTES)?;
         if png_hash(&bytes) != picture.sha256 {
             return Err(io::ErrorKind::InvalidData.into());
@@ -254,7 +263,7 @@ pub(crate) fn read_revision_pictures(
     {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    read_pictures(&directory, revision)
+    read_pictures(&directory, &revision.pictures)
 }
 
 fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -269,17 +278,31 @@ fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-/// The rename is the only step that shows the Revision; a write that stops
-/// earlier leaves staging the next Project open removes.
 pub(crate) fn publish_clip_revision(
     project: &OwnedProject,
     revision: &ClipRevision,
     pictures: &[(usize, &[u8])],
 ) -> Result<(), ClipWriteError> {
-    let folder = &project.project.folder;
-    let clips = writable_directory(folder, DIRECTORY)?;
-    let parent = open_directory(&clips)?;
+    let clips = writable_directory(&project.project.folder, DIRECTORY)?;
+    let target = revision_directory(&clips, revision.asset_id, revision.revision_id);
     let bytes = serde_json::to_vec_pretty(revision).map_err(io::Error::from)?;
+    publish_clip_folder(project, &target, (DOCUMENT, &bytes), pictures)
+}
+
+/// The rename is the only step that shows the clip; a write that stops earlier
+/// leaves staging the next Project open removes.
+pub(super) fn publish_clip_folder(
+    project: &OwnedProject,
+    target: &Path,
+    (document, bytes): (&str, &[u8]),
+    pictures: &[(usize, &[u8])],
+) -> Result<(), ClipWriteError> {
+    let folder = &project.project.folder;
+    let parent = open_directory(
+        target
+            .parent()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?,
+    )?;
     if bytes.len() as u64 > MAX_JSON_BYTES {
         return Err(io::Error::from(io::ErrorKind::InvalidData).into());
     }
@@ -289,14 +312,13 @@ pub(crate) fn publish_clip_revision(
         for (pose, png) in pictures {
             write_new(&staging.join(picture_name(*pose)), png)?;
         }
-        write_new(&staging.join(DOCUMENT), &bytes)?;
+        write_new(&staging.join(document), bytes)?;
         sync_directory(&staging)?;
-        let target = revision_directory(&clips, revision.asset_id, revision.revision_id);
         commit(project, || {
-            if fs::symlink_metadata(&target).is_ok() {
+            if fs::symlink_metadata(target).is_ok() {
                 return Err(io::ErrorKind::AlreadyExists.into());
             }
-            fs::rename(&staging, &target)
+            fs::rename(&staging, target)
         })
     })();
     if published.is_err()
@@ -307,7 +329,7 @@ pub(crate) fn publish_clip_revision(
     published?;
     for directory in [parent.sync_all(), sync_directory(folder)] {
         if let Err(error) = directory {
-            tracing::warn!(revision_id = %revision.revision_id, kind = ?error.kind(), "Clip Revision durability unconfirmed");
+            tracing::warn!(kind = ?error.kind(), document, "Clip folder durability unconfirmed");
         }
     }
     Ok(())

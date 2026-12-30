@@ -1,5 +1,5 @@
 use super::{
-    catalog::Catalog,
+    catalog::{Catalog, SavedClip},
     model::{ClipError, ClipRevisionId, ClipTarget, ClipTrack},
     picture::Pictures,
     session::{read_poses, revision_id},
@@ -8,20 +8,21 @@ use super::{
 };
 use crate::{
     animations::{clip_display_name, decode},
+    characters::Facing,
     exports::file_name::{ascii_stem, reserved_stem},
     projects::OwnedProject,
-    storage::project_files,
+    storage::project_files::{self, ClipRevision},
 };
 use image::{
     GenericImage, ImageEncoder, ImageFormat, RgbaImage, codecs::png::PngEncoder, imageops,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
 
 // Packing and verification each hold a full RGBA raster.
-const MAX_RASTER_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_RASTER_BYTES: u64 = 64 * 1024 * 1024;
 
-fn file_name(character: &str, clip: &str) -> String {
+pub(crate) fn file_name(character: &str, clip: &str) -> String {
     let stem = [
         ascii_stem(character, '_', 40),
         ascii_stem(clip_display_name(clip), '_', 40),
@@ -59,15 +60,7 @@ impl ApprovedSheet {
         asset_id: Uuid,
         wanted: Option<Uuid>,
     ) -> Result<Self, ClipError> {
-        let folder = &project.project.folder;
-        let check_open = || {
-            if project.cancellation.is_cancelled() {
-                Err(ClipError::ProjectRequired)
-            } else {
-                Ok(())
-            }
-        };
-        let catalog = Catalog::read(folder)?;
+        let catalog = Catalog::read(&project.project.folder)?;
         let clip = catalog
             .find(ClipTarget::Asset { asset_id })?
             .ok_or(ClipError::ClipUnavailable)?;
@@ -78,15 +71,30 @@ impl ApprovedSheet {
                 .find(|revision| revision.revision_id == id)
                 .ok_or(ClipError::ClipUnavailable)?,
         };
-        let poses = project_files::read_revision_pictures(folder, revision)
+        Self::of(project, clip, revision)
+    }
+
+    fn of(
+        project: &OwnedProject,
+        clip: &SavedClip,
+        revision: &ClipRevision,
+    ) -> Result<Self, ClipError> {
+        let check_open = || {
+            if project.cancellation.is_cancelled() {
+                Err(ClipError::ProjectRequired)
+            } else {
+                Ok(())
+            }
+        };
+        let poses = project_files::read_revision_pictures(&project.project.folder, revision)
             .map_err(|_| ClipError::ClipUnavailable)?;
         let pictures = read_poses(poses)?;
         let track = track(&revision.state, &pictures, Some(revision_id(revision)));
         let raster = Raster::pack(&revision.state, &pictures, &track, check_open)?;
         check_open()?;
-        let png = raster.encode()?;
+        let png = encode(&raster.pixels)?;
         check_open()?;
-        raster.verify(&png)?;
+        verify(&raster.pixels, &png)?;
         check_open()?;
         let reference_revision_id = revision.origin.reference_revision_id;
         let character = character_name(project, reference_revision_id);
@@ -100,6 +108,52 @@ impl ApprovedSheet {
             raster,
             png,
         })
+    }
+}
+
+/// The approved clips of one character's action, by direction.
+pub(crate) struct ApprovedDirections<'a> {
+    project: &'a OwnedProject,
+    clips: BTreeMap<Facing, SavedClip>,
+}
+
+impl<'a> ApprovedDirections<'a> {
+    pub(crate) fn read(
+        project: &'a OwnedProject,
+        character_asset_id: Uuid,
+        action: &str,
+    ) -> Result<Self, ClipError> {
+        let mut found: Vec<_> = Catalog::read(&project.project.folder)?
+            .clips
+            .into_iter()
+            .filter_map(|clip| {
+                let direction = clip.active.direction.as_ref()?;
+                let wanted = direction.is_of(character_asset_id, action);
+                wanted.then_some((direction.view.facing, clip))
+            })
+            .collect();
+        // Should two clips hold one direction, the one approved last counts.
+        found.sort_by_key(|(_, clip)| clip.active.created_at);
+        Ok(Self {
+            project,
+            clips: found.into_iter().collect(),
+        })
+    }
+
+    pub(crate) fn character_name(&self) -> Option<&str> {
+        let clip = self.clips.values().next()?;
+        Some(&clip.active.direction.as_ref()?.view.character_name)
+    }
+
+    /// The clip of a direction and its active Revision.
+    pub(crate) fn approved(&self, facing: Facing) -> Option<(Uuid, ClipRevisionId)> {
+        let clip = self.clips.get(&facing)?;
+        Some((clip.asset_id, revision_id(&clip.active)))
+    }
+
+    pub(crate) fn sheet(&self, facing: Facing) -> Result<ApprovedSheet, ClipError> {
+        let clip = self.clips.get(&facing).ok_or(ClipError::ClipUnavailable)?;
+        ApprovedSheet::of(self.project, clip, &clip.active)
     }
 }
 
@@ -182,27 +236,27 @@ impl Raster {
             hard_edges,
         })
     }
+}
 
-    fn encode(&self) -> Result<Vec<u8>, ClipError> {
-        let mut png = Vec::new();
-        PngEncoder::new(&mut png)
-            .write_image(
-                &self.pixels,
-                self.pixels.width(),
-                self.pixels.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .map_err(|_| ClipError::ClipUnavailable)?;
-        Ok(png)
-    }
+pub(crate) fn encode(pixels: &RgbaImage) -> Result<Vec<u8>, ClipError> {
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png)
+        .write_image(
+            pixels,
+            pixels.width(),
+            pixels.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|_| ClipError::ClipUnavailable)?;
+    Ok(png)
+}
 
-    fn verify(&self, png: &[u8]) -> Result<(), ClipError> {
-        let matches = image::load_from_memory_with_format(png, ImageFormat::Png)
-            .is_ok_and(|decoded| decoded.into_rgba8() == self.pixels);
-        if matches {
-            Ok(())
-        } else {
-            Err(ClipError::ClipUnavailable)
-        }
+pub(crate) fn verify(pixels: &RgbaImage, png: &[u8]) -> Result<(), ClipError> {
+    let matches = image::load_from_memory_with_format(png, ImageFormat::Png)
+        .is_ok_and(|decoded| decoded.into_rgba8() == *pixels);
+    if matches {
+        Ok(())
+    } else {
+        Err(ClipError::ClipUnavailable)
     }
 }

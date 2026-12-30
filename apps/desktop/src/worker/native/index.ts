@@ -31,7 +31,12 @@ import {
   tilesetListResultSchema,
   nativeTilesetCoverResultSchema,
   tilesetStepResultSchema,
+  characterClipsResultSchema,
   characterViewsResultSchema,
+  directionClipApprovalResultSchema,
+  directionClipRejectionResultSchema,
+  nativeClipMatchResultSchema,
+  savedClipMatchResultSchema,
   viewApprovalResultSchema,
   viewPreviewMetadataResultSchema,
   viewRejectionResultSchema,
@@ -84,6 +89,8 @@ import {
   nativeGodotTilesetPictureResultSchema,
   sentTilesetsResultSchema,
   godotClipDeliveryResultSchema,
+  godotClipSetDeliveryResultSchema,
+  godotClipSetResultSchema,
   godotDeliveryPathResultSchema,
   godotDeliveryPlanResultSchema,
   godotDeliveryResultSchema,
@@ -128,7 +135,11 @@ import type {
   SpriteSheetInput,
   ApproveTilesetInput,
   ApproveViewInput,
+  ApproveDirectionClipInput,
   CharacterViewsInput,
+  RejectDirectionClipInput,
+  ClipMatchInput,
+  SaveClipMatchInput,
   RejectViewInput,
   ViewPreviewInput,
   BuildTerrainInput,
@@ -167,6 +178,7 @@ import type {
   ReopenWrittenPngResult,
   DeliverToGodotInput,
   GodotClipInput,
+  GodotClipSetInput,
   GodotDeliveryInput,
   GodotTilesetInput,
   InspectGodotTargetInput,
@@ -174,6 +186,7 @@ import type {
   RecordGodotTilesetCheckInput,
   SaveGodotTargetInput,
   StartGodotClipInput,
+  StartGodotClipSetInput,
   StartGodotTilesetInput,
   WritePngInput,
   ImportInspectionResult,
@@ -304,6 +317,32 @@ function decodeOpenedClip(result: unknown) {
     })
   );
   return { Ok: { document: opened.Ok.document, pictures } };
+}
+
+function decodeClipMatch(result: unknown) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid clip match");
+  }
+  const matched = nativeClipMatchResultSchema.parse(
+    decode(Reflect.get(result, "metadata"))
+  );
+  if ("Err" in matched) {
+    return matched;
+  }
+  const names = matched.Ok.pictures;
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs) || pngs.length !== names.length * 2) {
+    throw new TypeError("Invalid clip match pictures");
+  }
+  const pictures = names.map((name, index) => {
+    const now = pngDataUrl(pngs[index]);
+    const after = pngDataUrl(pngs[names.length + index]);
+    if (now === null || after === null) {
+      throw new TypeError("Missing clip match picture");
+    }
+    return { name, now, after };
+  });
+  return { Ok: { ...matched.Ok, pictures } };
 }
 
 function decodeSpriteSheet(result: unknown) {
@@ -475,6 +514,11 @@ export const loadCore = (directory: string, appData: string) => {
       "previewView",
       "approveView",
       "rejectView",
+      "listCharacterClips",
+      "approveDirectionClip",
+      "rejectDirectionClip",
+      "previewClipMatch",
+      "saveClipMatch",
       "spriteSheet",
       "referencePreview",
       "approvedRevisionPreview",
@@ -512,6 +556,11 @@ export const loadCore = (directory: string, appData: string) => {
       "advanceGodotClip",
       "returnGodotClip",
       "recordGodotCheck",
+      "godotClipSet",
+      "startGodotClipSet",
+      "advanceGodotClipSet",
+      "returnGodotClipSet",
+      "recordGodotClipSetCheck",
       "godotTileset",
       "godotTilesetPicture",
       "startGodotTileset",
@@ -612,6 +661,11 @@ export const loadCore = (directory: string, appData: string) => {
     previewView,
     approveView,
     rejectView,
+    listCharacterClips,
+    approveDirectionClip,
+    rejectDirectionClip,
+    previewClipMatch,
+    saveClipMatch,
     spriteSheet,
     referencePreview,
     approvedRevisionPreview,
@@ -648,6 +702,11 @@ export const loadCore = (directory: string, appData: string) => {
     advanceGodotClip,
     returnGodotClip,
     recordGodotCheck,
+    godotClipSet,
+    startGodotClipSet,
+    advanceGodotClipSet,
+    returnGodotClipSet,
+    recordGodotClipSetCheck,
     godotTileset,
     godotTilesetPicture,
     startGodotTileset,
@@ -1180,6 +1239,31 @@ export const loadCore = (directory: string, appData: string) => {
         decode(await recordGodotCheck(JSON.stringify(input)))
       );
     },
+    async godotClipSet(input: GodotClipSetInput) {
+      return godotClipSetResultSchema.parse(
+        decode(await godotClipSet(JSON.stringify(input)))
+      );
+    },
+    async startGodotClipSet(input: StartGodotClipSetInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await startGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotClipSet(input: GodotDeliveryInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await advanceGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async returnGodotClipSet(input: GodotDeliveryInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await returnGodotClipSet(JSON.stringify(input)))
+      );
+    },
+    async recordGodotClipSetCheck(input: RecordGodotCheckInput) {
+      return godotClipSetDeliveryResultSchema.parse(
+        decode(await recordGodotClipSetCheck(JSON.stringify(input)))
+      );
+    },
     async godotTileset(input: GodotTilesetInput) {
       return godotTilesetResultSchema.parse(
         decode(await godotTileset(JSON.stringify(input)))
@@ -1395,6 +1479,29 @@ export const loadCore = (directory: string, appData: string) => {
     async rejectView(input: RejectViewInput) {
       return viewRejectionResultSchema.parse(
         decode(await rejectView(JSON.stringify(input)))
+      );
+    },
+    async characterClips(input: CharacterViewsInput) {
+      return characterClipsResultSchema.parse(
+        decode(await listCharacterClips(JSON.stringify(input)))
+      );
+    },
+    async approveDirectionClip(input: ApproveDirectionClipInput) {
+      return directionClipApprovalResultSchema.parse(
+        decode(await approveDirectionClip(JSON.stringify(input)))
+      );
+    },
+    async previewClipMatch(input: ClipMatchInput) {
+      return decodeClipMatch(await previewClipMatch(JSON.stringify(input)));
+    },
+    async saveClipMatch(input: SaveClipMatchInput) {
+      return savedClipMatchResultSchema.parse(
+        decode(await saveClipMatch(JSON.stringify(input)))
+      );
+    },
+    async rejectDirectionClip(input: RejectDirectionClipInput) {
+      return directionClipRejectionResultSchema.parse(
+        decode(await rejectDirectionClip(JSON.stringify(input)))
       );
     },
     async listTilesets(input: ProjectAssetsInput) {

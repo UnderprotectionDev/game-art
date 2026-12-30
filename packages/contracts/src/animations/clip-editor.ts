@@ -1,8 +1,10 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { viewIntentSchema } from "../characters/view-intent";
+
 /** A generated clip before its first approval, or an approved clip Asset. */
-const clipTargetSchema = z.discriminatedUnion("kind", [
+export const clipTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("candidate"),
     jobId: z.uuid(),
@@ -76,7 +78,7 @@ const revision = z.strictObject({
   number: z.number().int().min(1),
 });
 
-const track = z.strictObject({
+export const clipTrackSchema = z.strictObject({
   /** The Revision this track was read from; null for unapproved frames. */
   revision: revision.nullable(),
   plays: z.enum(["loop", "once"]),
@@ -94,7 +96,7 @@ const track = z.strictObject({
   /** Null while fewer than two frames play. */
   loop: loopMeasure.nullable(),
 });
-export type ClipTrack = z.infer<typeof track>;
+export type ClipTrack = z.infer<typeof clipTrackSchema>;
 
 const change = z.discriminatedUnion("type", [
   z.strictObject({
@@ -138,7 +140,15 @@ export type ClipChange = z.infer<typeof change>;
 
 const writeFailure = z.enum(["DISK_FULL", "WRITE_FAILED"]);
 
-const clipDocumentSchema = z.strictObject({
+/** The place of a clip among the directions of one character's action. */
+const clipDirectionSchema = z.strictObject({
+  /** "Walk". Stays the same when the clip is renamed. */
+  action: z.string().min(1).max(80),
+  view: viewIntentSchema,
+});
+export type ClipDirection = z.infer<typeof clipDirectionSchema>;
+
+export const clipDocumentSchema = z.strictObject({
   target: clipTargetSchema,
   name: z.string().min(1),
   /** The generated clip the frames came from. */
@@ -147,15 +157,17 @@ const clipDocumentSchema = z.strictObject({
     resultId: z.uuid(),
     referenceRevisionId: z.uuid(),
   }),
+  /** Only a clip drawn for one direction of a character. */
+  direction: clipDirectionSchema.optional(),
   /** Side of the square frame pictures. */
   pictureSize: z.number().int().min(1),
   /** Goes up with every edit; approval names the version the user reviewed. */
   version: z.number().int().min(0),
   /** The active Revision, or the clip as it was generated. */
-  base: track,
+  base: clipTrackSchema,
   /** The Revision before the active one. */
-  previous: track.nullable(),
-  edit: track,
+  previous: clipTrackSchema.nullable(),
+  edit: clipTrackSchema,
   changes: z.array(change),
   /** Set while the last write failed. The edit lives only in memory then. */
   unsaved: z
@@ -272,10 +284,11 @@ export const approveClipInputSchema = openClipInputSchema.extend({
 });
 export type ApproveClipInput = z.infer<typeof approveClipInputSchema>;
 
-const clipAssetSchema = z.strictObject({
+export const clipAssetSchema = z.strictObject({
   assetId: z.uuid(),
   name: z.string().min(1),
   origin: clipDocumentSchema.shape.origin,
+  direction: clipDirectionSchema.optional(),
   /** Approved apart from the clip it was edited from. */
   separate: z.boolean(),
   active: z.strictObject({
@@ -287,6 +300,8 @@ const clipAssetSchema = z.strictObject({
   }),
   edited: z.boolean(),
   editUnreadable: z.boolean(),
+  /** The generated results approved as a Revision of this clip. */
+  approvedResultIds: z.array(z.uuid()),
 });
 export type ClipAsset = z.infer<typeof clipAssetSchema>;
 
@@ -315,7 +330,7 @@ const nativeSpriteSheetSchema = z.strictObject({
   revisions: z.array(revision).min(1),
   /** The packed Revision. Its canvas is one cell, and its visible frames fill
    * the cells from left to right in one row. */
-  track: track.extend({ revision }),
+  track: clipTrackSchema.extend({ revision }),
   width: z.number().int().min(1),
   height: z.number().int().min(1),
   /** Distinct colours of the pixels that aren't fully clear. */
@@ -348,6 +363,10 @@ export const clipErrors = {
   EDIT_STALE: { message: "The clip changed since you reviewed it." },
   NOTHING_TO_APPROVE: { message: "Nothing changed since the last approval." },
   NAME_INVALID: { message: "Enter a name with 1 to 80 characters." },
+  /** A direction's clip is first approved with `characters.approveClip`. */
+  DIRECTION_REVIEW_REQUIRED: {
+    message: "Check the direction of this clip first.",
+  },
   DISK_FULL: { message: "The disk is full." },
   WRITE_FAILED: { message: "The project folder can't be written." },
 };
@@ -361,6 +380,7 @@ const clipErrorSchema = z.enum([
   "EDIT_STALE",
   "NOTHING_TO_APPROVE",
   "NAME_INVALID",
+  "DIRECTION_REVIEW_REQUIRED",
   "DISK_FULL",
   "WRITE_FAILED",
 ]);

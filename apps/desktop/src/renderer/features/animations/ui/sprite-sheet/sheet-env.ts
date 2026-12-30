@@ -50,8 +50,8 @@ export function useSheet() {
 }
 
 /** Which cell is on the stage and how to reach another one. */
-export function sheetTransport(
-  clock: Store<ClipClock>,
+export function sheetTransport<Clock extends ClipClock>(
+  clock: Store<Clock>,
   timeline: ReturnType<typeof clipTimeline>
 ) {
   const { playing: cells, lengthMs, frameAt, placeOf, startOf } = timeline;
@@ -59,7 +59,11 @@ export function sheetTransport(
   const show = (index: number) => {
     const frame = cells[index];
     if (frame !== undefined) {
-      clock.setState(() => ({ playing: false, ms: startOf(frame.id) }));
+      clock.setState((state) => ({
+        ...state,
+        playing: false,
+        ms: startOf(frame.id),
+      }));
     }
   };
   return {
@@ -72,11 +76,12 @@ export function sheetTransport(
       return next;
     },
     toggle: () => {
-      clock.setState(({ playing, ms }) =>
-        playing
-          ? { playing: false, ms: Math.floor(ms) }
-          : { playing: true, ms: ms < lengthMs ? ms : 0 }
-      );
+      clock.setState((state) => {
+        const { playing, ms } = state;
+        return playing
+          ? { ...state, playing: false, ms: Math.floor(ms) }
+          : { ...state, playing: true, ms: ms < lengthMs ? ms : 0 };
+      });
     },
   };
 }

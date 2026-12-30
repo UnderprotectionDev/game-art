@@ -1,0 +1,770 @@
+{
+  "startInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000002",
+      "prompt": "Knight, north-west walk. Seen from the side",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000031",
+      "motion": {
+        "clip": {
+          "preset": "walk",
+          "name": "Walk",
+          "frames": 8,
+          "plays": "loop",
+          "view": {
+            "characterAssetId": "00000000-0000-4000-8000-000000000020",
+            "characterName": "Knight",
+            "facing": "nw",
+            "plan": {
+              "camera": "lowTopDown",
+              "equipment": [
+                {
+                  "item": "Sword",
+                  "held": "hand",
+                  "side": "right"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "paletteId": "00000000-0000-4000-8000-000000000009"
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "requestId": "00000000-0000-4000-8000-000000000003",
+      "prompt": "Knight, north-west walk. Seen from the side",
+      "candidateCount": 1,
+      "settings": {
+        "artType": "pixelArt",
+        "targetSize": {
+          "width": 64,
+          "height": 64
+        },
+        "grid": "none",
+        "transparentBackground": true
+      },
+      "referenceRevisionId": "00000000-0000-4000-8000-000000000031",
+      "motion": {
+        "clip": {
+          "preset": "walk",
+          "name": "Walk",
+          "frames": 8,
+          "plays": "loop",
+          "view": {
+            "characterAssetId": "00000000-0000-4000-8000-000000000020",
+            "characterName": "Knight",
+            "facing": "nw",
+            "plan": {
+              "camera": "lowTopDown",
+              "equipment": [
+                {
+                  "item": "Sword",
+                  "held": "hand",
+                  "side": "right"
+                }
+              ]
+            }
+          },
+          "step": {
+            "assetId": "00000000-0000-4000-8000-000000000041",
+            "revisionId": "00000000-0000-4000-8000-000000000042",
+            "frame": 3
+          }
+        }
+      },
+      "paletteId": "00000000-0000-4000-8000-000000000009"
+    }
+  ],
+  "clipsInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "assetId": "00000000-0000-4000-8000-000000000020"
+    }
+  ],
+  "clips": [
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "actions": [
+        {
+          "action": "Jump",
+          "request": null,
+          "clips": [
+            {
+              "facing": "e",
+              "approved": null,
+              "pending": {
+                "state": "inReview",
+                "jobId": "00000000-0000-4000-8000-000000000046",
+                "resultId": "00000000-0000-4000-8000-000000000047",
+                "plan": {
+                  "camera": "side",
+                  "equipment": []
+                },
+                "replaces": {
+                  "resultId": "00000000-0000-4000-8000-000000000048",
+                  "plan": {
+                    "camera": "side",
+                    "equipment": []
+                  },
+                  "rejection": {
+                    "reason": {
+                      "kind": "facing"
+                    },
+                    "note": ""
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "action": "Walk",
+          "request": {
+            "preset": "walk",
+            "frames": 8,
+            "plays": "loop"
+          },
+          "clips": [
+            {
+              "facing": "n",
+              "approved": {
+                "assetId": "00000000-0000-4000-8000-000000000050",
+                "revision": {
+                  "revisionId": "00000000-0000-4000-8000-000000000051",
+                  "number": 1,
+                  "frames": 8,
+                  "lengthMs": 640
+                }
+              },
+              "pending": null
+            },
+            {
+              "facing": "s",
+              "approved": null,
+              "pending": {
+                "state": "rejected",
+                "jobId": "00000000-0000-4000-8000-000000000042",
+                "resultId": "00000000-0000-4000-8000-000000000043",
+                "plan": {
+                  "camera": "lowTopDown",
+                  "equipment": [
+                    {
+                      "item": "Sword",
+                      "held": "hand",
+                      "side": "right"
+                    }
+                  ]
+                },
+                "rejection": null
+              }
+            },
+            {
+              "facing": "nw",
+              "approved": {
+                "assetId": "00000000-0000-4000-8000-000000000052",
+                "revision": {
+                  "revisionId": "00000000-0000-4000-8000-000000000053",
+                  "number": 2,
+                  "frames": 5,
+                  "lengthMs": 400
+                }
+              },
+              "pending": {
+                "state": "rejected",
+                "jobId": "00000000-0000-4000-8000-000000000044",
+                "resultId": "00000000-0000-4000-8000-000000000045",
+                "plan": {
+                  "camera": "lowTopDown",
+                  "equipment": [
+                    {
+                      "item": "Sword",
+                      "held": "hand",
+                      "side": "right"
+                    }
+                  ]
+                },
+                "rejection": {
+                  "reason": {
+                    "kind": "camera"
+                  },
+                  "note": "Seen from the side"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "damaged": 0
+    },
+    {
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "actions": [],
+      "damaged": 1
+    }
+  ],
+  "approveInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "version": 3,
+      "answers": {
+        "facing": true,
+        "camera": true,
+        "equipment": [true]
+      },
+      "operationId": "00000000-0000-4000-8000-000000000060"
+    }
+  ],
+  "rejectInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "camera"
+        },
+        "note": "Seen from the side"
+      }
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000045",
+      "rejection": {
+        "reason": {
+          "kind": "equipment",
+          "index": 0
+        },
+        "note": ""
+      }
+    }
+  ],
+  "matchInputs": [
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "action": "Walk",
+      "facing": "nw",
+      "seed": "41",
+      "families": null
+    },
+    {
+      "projectId": "00000000-0000-4000-8000-000000000001",
+      "characterAssetId": "00000000-0000-4000-8000-000000000020",
+      "action": "Walk",
+      "facing": "nw",
+      "seed": "18446744073709551615",
+      "families": ["teal"]
+    }
+  ],
+  "matches": [
+    {
+      "source": {
+        "kind": "candidate",
+        "jobId": "00000000-0000-4000-8000-000000000044",
+        "resultId": "00000000-0000-4000-8000-000000000045"
+      },
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "track": {
+        "revision": {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        },
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": {
+              "side": "right",
+              "at": 64,
+              "from": 20,
+              "to": 31
+            }
+          },
+          {
+            "id": 2,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 3,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 4,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 2,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 5,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 6,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 7,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 8,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          }
+        ],
+        "groundY": 60,
+        "root": {
+          "x": 32,
+          "y": 60
+        },
+        "canvas": {
+          "width": 64,
+          "height": 64
+        },
+        "lengthMs": 640,
+        "loop": {
+          "last": 8,
+          "first": 1,
+          "shiftX": 0,
+          "shiftY": 0,
+          "shift": 0,
+          "heldFrame": 8,
+          "heldMs": 80,
+          "neighbourMs": 80,
+          "jump": false,
+          "hold": false
+        }
+      },
+      "pictures": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      ],
+      "groups": [
+        {
+          "family": "teal",
+          "to": "blue",
+          "selected": true,
+          "shared": false,
+          "mappings": [
+            {
+              "source": [31, 138, 153],
+              "target": [36, 71, 200]
+            },
+            {
+              "source": [20, 95, 108],
+              "target": [22, 44, 130]
+            }
+          ],
+          "pictures": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          ]
+        },
+        {
+          "family": "tan",
+          "to": "brown",
+          "selected": false,
+          "shared": true,
+          "mappings": [
+            {
+              "source": [225, 170, 130],
+              "target": [110, 70, 45]
+            }
+          ],
+          "pictures": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
+      ],
+      "matching": ["red", "grey"],
+      "seedMatters": false,
+      "references": [
+        {
+          "facing": "n",
+          "assetId": "00000000-0000-4000-8000-000000000050",
+          "revisionId": "00000000-0000-4000-8000-000000000051"
+        },
+        {
+          "facing": "ne",
+          "assetId": "00000000-0000-4000-8000-000000000052",
+          "revisionId": "00000000-0000-4000-8000-000000000053"
+        }
+      ],
+      "checks": {
+        "shape": true,
+        "transparency": true
+      }
+    },
+    {
+      "source": {
+        "kind": "asset",
+        "assetId": "00000000-0000-4000-8000-000000000060"
+      },
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "track": {
+        "revision": {
+          "revisionId": "77777777-7777-4777-8777-777777777777",
+          "number": 1
+        },
+        "plays": "loop",
+        "frames": [
+          {
+            "id": 1,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": {
+              "side": "right",
+              "at": 64,
+              "from": 20,
+              "to": 31
+            }
+          },
+          {
+            "id": 2,
+            "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 3,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 4,
+            "picture": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 2,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 5,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 6,
+            "picture": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 7,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          },
+          {
+            "id": 8,
+            "picture": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "durationMs": 80,
+            "hidden": false,
+            "pivot": {
+              "x": 32,
+              "y": 60
+            },
+            "rootOffset": 0,
+            "feet": 0,
+            "feetX": 32,
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "edge": null
+          }
+        ],
+        "groundY": 60,
+        "root": {
+          "x": 32,
+          "y": 60
+        },
+        "canvas": {
+          "width": 64,
+          "height": 64
+        },
+        "lengthMs": 640,
+        "loop": {
+          "last": 8,
+          "first": 1,
+          "shiftX": 0,
+          "shiftY": 0,
+          "shift": 0,
+          "heldFrame": 8,
+          "heldMs": 80,
+          "neighbourMs": 80,
+          "jump": false,
+          "hold": false
+        }
+      },
+      "pictures": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      ],
+      "groups": [],
+      "matching": ["red", "grey"],
+      "seedMatters": false,
+      "references": [],
+      "checks": {
+        "shape": true,
+        "transparency": true
+      }
+    }
+  ],
+  "saveMatchInputs": [
+    {
+      "input": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "characterAssetId": "00000000-0000-4000-8000-000000000020",
+        "action": "Walk",
+        "facing": "nw",
+        "seed": "41",
+        "families": null
+      },
+      "expectedSha256": "abababababababababababababababababababababababababababababababab",
+      "names": [
+        {
+          "family": "teal",
+          "name": "Cloak"
+        }
+      ],
+      "operationId": "00000000-0000-4000-8000-000000000070"
+    }
+  ],
+  "savedMatches": [
+    {
+      "jobId": "00000000-0000-4000-8000-000000000044",
+      "resultId": "00000000-0000-4000-8000-000000000071"
+    }
+  ],
+  "errors": [
+    "PROJECT_REQUIRED",
+    "CHARACTER_NOT_FOUND",
+    "CHARACTER_UNSUPPORTED",
+    "CLIP_UNAVAILABLE",
+    "CLIP_MISSING",
+    "CLIP_UNFINISHED",
+    "EDIT_UNREADABLE",
+    "CLIP_CHANGED",
+    "CLIP_OUTDATED",
+    "CLIP_BEING_MADE",
+    "REVIEW_INCOMPLETE",
+    "ALREADY_APPROVED",
+    "ACTION_CONFLICT",
+    "DISK_FULL",
+    "WRITE_FAILED"
+  ]
+}

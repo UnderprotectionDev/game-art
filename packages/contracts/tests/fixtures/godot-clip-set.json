@@ -1,0 +1,1911 @@
+{
+  "deliveries": [
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "check": null,
+      "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+      "directions": [
+        {
+          "animation": "walk_e",
+          "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "e",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 120,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 360,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+          }
+        },
+        {
+          "animation": "walk_nw",
+          "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "nw",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 170,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 410,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+          }
+        }
+      ],
+      "facings": ["e", "nw"],
+      "failure": null,
+      "files": [
+        {
+          "before": "nothing",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres",
+          "state": "waiting"
+        },
+        {
+          "before": "nothing",
+          "facing": "e",
+          "name": "walk_e.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_e.png",
+          "state": "waiting"
+        },
+        {
+          "before": "nothing",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png",
+          "state": "waiting"
+        }
+      ],
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "replaces": null,
+      "resFolder": "res://gameartcraft/knight",
+      "startedAt": "2026-12-29T14:11:06.348044Z",
+      "status": "open",
+      "timing": "clip",
+      "updatedAt": "2026-12-29T14:11:06.348044Z"
+    },
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "check": {
+        "godotVersion": "4.8",
+        "recordedAt": "2026-12-29T14:11:06.45725Z",
+        "results": {
+          "footLine": "ok",
+          "import": "ok",
+          "order": "ok",
+          "timing": "problem",
+          "trimmedEdges": "unchecked"
+        }
+      },
+      "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+      "directions": [
+        {
+          "animation": "walk_e",
+          "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "e",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 120,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 360,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+          }
+        },
+        {
+          "animation": "walk_nw",
+          "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "nw",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 170,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 410,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+          }
+        }
+      ],
+      "facings": ["e", "nw"],
+      "failure": null,
+      "files": [
+        {
+          "before": "nothing",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres",
+          "state": "written"
+        },
+        {
+          "before": "nothing",
+          "facing": "e",
+          "name": "walk_e.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_e.png",
+          "state": "written"
+        },
+        {
+          "before": "nothing",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png",
+          "state": "written"
+        }
+      ],
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "replaces": null,
+      "resFolder": "res://gameartcraft/knight",
+      "startedAt": "2026-12-29T14:11:06.348044Z",
+      "status": "delivered",
+      "timing": "clip",
+      "updatedAt": "2026-12-29T14:11:06.451028Z"
+    },
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "check": null,
+      "deliveryId": "234fe872-eeeb-4c0a-b59d-f0cc364c6033",
+      "directions": [
+        {
+          "animation": "walk_e",
+          "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "e",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 160,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 400,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+          }
+        },
+        {
+          "animation": "walk_nw",
+          "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+          "cell": {
+            "height": 94,
+            "width": 82
+          },
+          "facing": "nw",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 45
+            },
+            {
+              "durationMs": 170,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 5,
+              "repeats": 2,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 490,
+          "pivot": {
+            "x": 41,
+            "y": 69
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 2,
+            "revisionId": "29c13d17-5a8c-4d25-9e77-817f6c5371fa"
+          }
+        }
+      ],
+      "facings": ["nw"],
+      "failure": "FILES_CHANGED",
+      "files": [
+        {
+          "before": "delivered",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 5,
+            "height": 94,
+            "poses": 4,
+            "width": 328
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png",
+          "state": "written"
+        },
+        {
+          "before": "edited",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres",
+          "state": "waiting"
+        }
+      ],
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "replaces": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+      "resFolder": "res://gameartcraft/knight",
+      "startedAt": "2026-12-29T14:11:06.586999Z",
+      "status": "open",
+      "timing": "godot",
+      "updatedAt": "2026-12-29T14:11:06.615157Z"
+    },
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "check": null,
+      "deliveryId": "234fe872-eeeb-4c0a-b59d-f0cc364c6033",
+      "directions": [
+        {
+          "animation": "walk_e",
+          "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "facing": "e",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 160,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 400,
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 1,
+            "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+          }
+        },
+        {
+          "animation": "walk_nw",
+          "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+          "cell": {
+            "height": 94,
+            "width": 82
+          },
+          "facing": "nw",
+          "frames": [
+            {
+              "durationMs": 80,
+              "id": 1,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 2,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 3,
+              "repeats": null,
+              "rootOffset": 45
+            },
+            {
+              "durationMs": 170,
+              "id": 4,
+              "repeats": null,
+              "rootOffset": 0
+            },
+            {
+              "durationMs": 80,
+              "id": 5,
+              "repeats": 2,
+              "rootOffset": 0
+            }
+          ],
+          "hardEdges": true,
+          "hidden": [],
+          "lengthMs": 490,
+          "pivot": {
+            "x": 41,
+            "y": 69
+          },
+          "plays": "loop",
+          "revision": {
+            "number": 2,
+            "revisionId": "29c13d17-5a8c-4d25-9e77-817f6c5371fa"
+          }
+        }
+      ],
+      "facings": ["nw"],
+      "failure": null,
+      "files": [
+        {
+          "before": "delivered",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 5,
+            "height": 94,
+            "poses": 4,
+            "width": 328
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png",
+          "state": "restored"
+        },
+        {
+          "before": "edited",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres",
+          "state": "untouched"
+        }
+      ],
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "replaces": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+      "resFolder": "res://gameartcraft/knight",
+      "startedAt": "2026-12-29T14:11:06.586999Z",
+      "status": "returned",
+      "timing": "godot",
+      "updatedAt": "2026-12-29T14:11:06.647992Z"
+    }
+  ],
+  "inputs": [
+    {
+      "action": "Walk",
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "facings": null,
+      "projectId": "aa7b730a-1cb2-4f37-b316-d7753437889f",
+      "timing": "clip"
+    },
+    {
+      "action": "Walk",
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "facings": ["nw"],
+      "projectId": "aa7b730a-1cb2-4f37-b316-d7753437889f",
+      "timing": "godot"
+    }
+  ],
+  "startInputs": [
+    {
+      "action": "Walk",
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "facings": ["e", "nw"],
+      "projectId": "aa7b730a-1cb2-4f37-b316-d7753437889f",
+      "replaces": null,
+      "seen": "292ead21acc6bb021910557cd6dc9b26b1abe4ea86bf55605df29aa72c64ab7f",
+      "timing": "clip"
+    },
+    {
+      "action": "Walk",
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "facings": ["nw"],
+      "projectId": "aa7b730a-1cb2-4f37-b316-d7753437889f",
+      "replaces": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+      "seen": "917d3479cc969d5a484c3ca296483b03628583b742dbbafe8894ac6d6ca14555",
+      "timing": "godot"
+    }
+  ],
+  "views": [
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "characterName": "Knight",
+      "deliveries": [],
+      "directions": [
+        {
+          "after": null,
+          "animation": "walk_n",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "n",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_ne",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "ne",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_e",
+            "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "e",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 120,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 360,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "animation": "walk_e",
+          "before": null,
+          "change": {
+            "kind": "new",
+            "to": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "facing": "e",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": true,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_se",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "se",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_s",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "s",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_sw",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "sw",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_w",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "w",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_nw",
+            "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "nw",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 170,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 410,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            }
+          },
+          "animation": "walk_nw",
+          "before": null,
+          "change": {
+            "kind": "new",
+            "to": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            }
+          },
+          "facing": "nw",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": true,
+          "timingEdited": false
+        }
+      ],
+      "disk": {
+        "kind": "new"
+      },
+      "files": [
+        {
+          "before": "nothing",
+          "change": "new",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres"
+        },
+        {
+          "before": "nothing",
+          "change": "new",
+          "facing": "e",
+          "name": "walk_e.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_e.png"
+        },
+        {
+          "before": "nothing",
+          "change": "new",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png"
+        }
+      ],
+      "folder": {
+        "exists": false,
+        "name": "knight",
+        "resPath": "res://gameartcraft/knight"
+      },
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "scenes": {
+        "complete": true,
+        "names": []
+      },
+      "seen": "292ead21acc6bb021910557cd6dc9b26b1abe4ea86bf55605df29aa72c64ab7f",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    },
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "characterName": "Knight",
+      "deliveries": [
+        {
+          "action": "Walk",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+          "check": null,
+          "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+          "directions": [
+            {
+              "animation": "walk_e",
+              "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+              "cell": {
+                "height": 64,
+                "width": 64
+              },
+              "facing": "e",
+              "frames": [
+                {
+                  "durationMs": 80,
+                  "id": 1,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 2,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 120,
+                  "id": 3,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 4,
+                  "repeats": null,
+                  "rootOffset": 0
+                }
+              ],
+              "hardEdges": true,
+              "hidden": [],
+              "lengthMs": 360,
+              "pivot": {
+                "x": 32,
+                "y": 54
+              },
+              "plays": "loop",
+              "revision": {
+                "number": 1,
+                "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+              }
+            },
+            {
+              "animation": "walk_nw",
+              "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+              "cell": {
+                "height": 64,
+                "width": 64
+              },
+              "facing": "nw",
+              "frames": [
+                {
+                  "durationMs": 80,
+                  "id": 1,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 2,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 3,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 170,
+                  "id": 4,
+                  "repeats": null,
+                  "rootOffset": 0
+                }
+              ],
+              "hardEdges": true,
+              "hidden": [],
+              "lengthMs": 410,
+              "pivot": {
+                "x": 32,
+                "y": 54
+              },
+              "plays": "loop",
+              "revision": {
+                "number": 1,
+                "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+              }
+            }
+          ],
+          "facings": ["e", "nw"],
+          "failure": null,
+          "files": [
+            {
+              "before": "nothing",
+              "facing": null,
+              "name": "knight_walk.tres",
+              "picture": null,
+              "resPath": "res://gameartcraft/knight/knight_walk.tres",
+              "state": "waiting"
+            },
+            {
+              "before": "nothing",
+              "facing": "e",
+              "name": "walk_e.png",
+              "picture": {
+                "cells": 4,
+                "height": 64,
+                "poses": 4,
+                "width": 256
+              },
+              "resPath": "res://gameartcraft/knight/walk_e.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "facing": "nw",
+              "name": "walk_nw.png",
+              "picture": {
+                "cells": 4,
+                "height": 64,
+                "poses": 4,
+                "width": 256
+              },
+              "resPath": "res://gameartcraft/knight/walk_nw.png",
+              "state": "waiting"
+            }
+          ],
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft/knight",
+          "startedAt": "2026-12-29T14:11:06.348044Z",
+          "status": "open",
+          "timing": "clip",
+          "updatedAt": "2026-12-29T14:11:06.38303Z"
+        }
+      ],
+      "directions": [
+        {
+          "after": null,
+          "animation": "walk_n",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "n",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_ne",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "ne",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_e",
+            "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "e",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 120,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 360,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "animation": "walk_e",
+          "before": null,
+          "change": {
+            "kind": "new",
+            "to": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "facing": "e",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": true,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_se",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "se",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_s",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "s",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_sw",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "sw",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_w",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "w",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_nw",
+            "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "nw",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 170,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 410,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            }
+          },
+          "animation": "walk_nw",
+          "before": null,
+          "change": {
+            "kind": "new",
+            "to": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            }
+          },
+          "facing": "nw",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": true,
+          "timingEdited": false
+        }
+      ],
+      "disk": {
+        "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+        "files": [
+          {
+            "name": "walk_e.png",
+            "now": "after"
+          },
+          {
+            "name": "walk_nw.png",
+            "now": "before"
+          },
+          {
+            "name": "knight_walk.tres",
+            "now": "before"
+          }
+        ],
+        "kind": "open"
+      },
+      "files": [
+        {
+          "before": "nothing",
+          "change": "new",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres"
+        },
+        {
+          "before": "nothing",
+          "change": "new",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png"
+        },
+        {
+          "before": "same",
+          "change": "leftAlone",
+          "facing": "e",
+          "name": "walk_e.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_e.png"
+        }
+      ],
+      "folder": {
+        "exists": true,
+        "name": "knight",
+        "resPath": "res://gameartcraft/knight"
+      },
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "scenes": {
+        "complete": true,
+        "names": []
+      },
+      "seen": "0bd3dc37358863684ed72b705300a17539dd892765534e1caee5b921e82c40be",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    },
+    {
+      "action": "Walk",
+      "cell": {
+        "height": 64,
+        "width": 64
+      },
+      "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+      "characterName": "Knight",
+      "deliveries": [
+        {
+          "action": "Walk",
+          "cell": {
+            "height": 64,
+            "width": 64
+          },
+          "characterAssetId": "81ca6336-3809-4716-a15d-1eaa75f5fe6b",
+          "check": {
+            "godotVersion": "4.8",
+            "recordedAt": "2026-12-29T14:11:06.45725Z",
+            "results": {
+              "footLine": "ok",
+              "import": "ok",
+              "order": "ok",
+              "timing": "problem",
+              "trimmedEdges": "unchecked"
+            }
+          },
+          "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+          "directions": [
+            {
+              "animation": "walk_e",
+              "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+              "cell": {
+                "height": 64,
+                "width": 64
+              },
+              "facing": "e",
+              "frames": [
+                {
+                  "durationMs": 80,
+                  "id": 1,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 2,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 120,
+                  "id": 3,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 4,
+                  "repeats": null,
+                  "rootOffset": 0
+                }
+              ],
+              "hardEdges": true,
+              "hidden": [],
+              "lengthMs": 360,
+              "pivot": {
+                "x": 32,
+                "y": 54
+              },
+              "plays": "loop",
+              "revision": {
+                "number": 1,
+                "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+              }
+            },
+            {
+              "animation": "walk_nw",
+              "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+              "cell": {
+                "height": 64,
+                "width": 64
+              },
+              "facing": "nw",
+              "frames": [
+                {
+                  "durationMs": 80,
+                  "id": 1,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 2,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 80,
+                  "id": 3,
+                  "repeats": null,
+                  "rootOffset": 0
+                },
+                {
+                  "durationMs": 170,
+                  "id": 4,
+                  "repeats": null,
+                  "rootOffset": 0
+                }
+              ],
+              "hardEdges": true,
+              "hidden": [],
+              "lengthMs": 410,
+              "pivot": {
+                "x": 32,
+                "y": 54
+              },
+              "plays": "loop",
+              "revision": {
+                "number": 1,
+                "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+              }
+            }
+          ],
+          "facings": ["e", "nw"],
+          "failure": null,
+          "files": [
+            {
+              "before": "nothing",
+              "facing": null,
+              "name": "knight_walk.tres",
+              "picture": null,
+              "resPath": "res://gameartcraft/knight/knight_walk.tres",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "facing": "e",
+              "name": "walk_e.png",
+              "picture": {
+                "cells": 4,
+                "height": 64,
+                "poses": 4,
+                "width": 256
+              },
+              "resPath": "res://gameartcraft/knight/walk_e.png",
+              "state": "written"
+            },
+            {
+              "before": "nothing",
+              "facing": "nw",
+              "name": "walk_nw.png",
+              "picture": {
+                "cells": 4,
+                "height": 64,
+                "poses": 4,
+                "width": 256
+              },
+              "resPath": "res://gameartcraft/knight/walk_nw.png",
+              "state": "written"
+            }
+          ],
+          "pivot": {
+            "x": 32,
+            "y": 54
+          },
+          "replaces": null,
+          "resFolder": "res://gameartcraft/knight",
+          "startedAt": "2026-12-29T14:11:06.348044Z",
+          "status": "delivered",
+          "timing": "clip",
+          "updatedAt": "2026-12-29T14:11:06.451028Z"
+        }
+      ],
+      "directions": [
+        {
+          "after": null,
+          "animation": "walk_n",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "n",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_ne",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "ne",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_e",
+            "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "e",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 160,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 400,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "animation": "walk_e",
+          "before": {
+            "animation": "walk_e",
+            "assetId": "d4872295-481f-4834-a4ea-b253f1b0cc8a",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "e",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 160,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 400,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "change": {
+            "kind": "same",
+            "revision": {
+              "number": 1,
+              "revisionId": "6519e378-9116-46d6-8fb8-1bc94850d0fb"
+            }
+          },
+          "facing": "e",
+          "losesEdit": false,
+          "onDisk": "edited",
+          "selected": false,
+          "timingEdited": true
+        },
+        {
+          "after": null,
+          "animation": "walk_se",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "se",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_s",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "s",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_sw",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "sw",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": null,
+          "animation": "walk_w",
+          "before": null,
+          "change": {
+            "kind": "missing"
+          },
+          "facing": "w",
+          "losesEdit": false,
+          "onDisk": null,
+          "selected": false,
+          "timingEdited": false
+        },
+        {
+          "after": {
+            "animation": "walk_nw",
+            "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+            "cell": {
+              "height": 94,
+              "width": 82
+            },
+            "facing": "nw",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 45
+              },
+              {
+                "durationMs": 170,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 5,
+                "repeats": 2,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 490,
+            "pivot": {
+              "x": 41,
+              "y": 69
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 2,
+              "revisionId": "29c13d17-5a8c-4d25-9e77-817f6c5371fa"
+            }
+          },
+          "animation": "walk_nw",
+          "before": {
+            "animation": "walk_nw",
+            "assetId": "65d40929-8b92-4f37-994a-4e8c4c97bb51",
+            "cell": {
+              "height": 64,
+              "width": 64
+            },
+            "facing": "nw",
+            "frames": [
+              {
+                "durationMs": 80,
+                "id": 1,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 2,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 80,
+                "id": 3,
+                "repeats": null,
+                "rootOffset": 0
+              },
+              {
+                "durationMs": 170,
+                "id": 4,
+                "repeats": null,
+                "rootOffset": 0
+              }
+            ],
+            "hardEdges": true,
+            "hidden": [],
+            "lengthMs": 410,
+            "pivot": {
+              "x": 32,
+              "y": 54
+            },
+            "plays": "loop",
+            "revision": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            }
+          },
+          "change": {
+            "from": {
+              "number": 1,
+              "revisionId": "692e9ae5-9266-47ae-afcd-cca604b52c04"
+            },
+            "kind": "changed",
+            "to": {
+              "number": 2,
+              "revisionId": "29c13d17-5a8c-4d25-9e77-817f6c5371fa"
+            }
+          },
+          "facing": "nw",
+          "losesEdit": false,
+          "onDisk": "same",
+          "selected": true,
+          "timingEdited": false
+        }
+      ],
+      "disk": {
+        "deliveryId": "ccea93a5-466f-4a8a-bbb8-26de42c83680",
+        "kind": "edited"
+      },
+      "files": [
+        {
+          "before": "delivered",
+          "change": "changes",
+          "facing": "nw",
+          "name": "walk_nw.png",
+          "picture": {
+            "cells": 5,
+            "height": 94,
+            "poses": 4,
+            "width": 328
+          },
+          "resPath": "res://gameartcraft/knight/walk_nw.png"
+        },
+        {
+          "before": "edited",
+          "change": "changes",
+          "facing": null,
+          "name": "knight_walk.tres",
+          "picture": null,
+          "resPath": "res://gameartcraft/knight/knight_walk.tres"
+        },
+        {
+          "before": "edited",
+          "change": "leftAlone",
+          "facing": "e",
+          "name": "walk_e.png",
+          "picture": {
+            "cells": 4,
+            "height": 64,
+            "poses": 4,
+            "width": 256
+          },
+          "resPath": "res://gameartcraft/knight/walk_e.png"
+        }
+      ],
+      "folder": {
+        "exists": true,
+        "name": "knight",
+        "resPath": "res://gameartcraft/knight"
+      },
+      "pivot": {
+        "x": 32,
+        "y": 54
+      },
+      "scenes": {
+        "complete": true,
+        "names": []
+      },
+      "seen": "917d3479cc969d5a484c3ca296483b03628583b742dbbafe8894ac6d6ca14555",
+      "target": {
+        "nearestFilter": false,
+        "resFolder": "res://gameartcraft"
+      }
+    }
+  ]
+}

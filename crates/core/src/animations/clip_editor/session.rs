@@ -5,8 +5,9 @@ use super::{
     changes::changes,
     model::{
         ActiveClipRevision, ApproveAs, ApproveClipInput, ClipAction, ClipAsset, ClipChange,
-        ClipDocument, ClipError, ClipList, ClipLoopNote, ClipOrigin, ClipRevisionId, ClipTarget,
-        OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved, WriteFailure,
+        ClipDirection, ClipDocument, ClipError, ClipList, ClipLoopNote, ClipOrigin, ClipRevisionId,
+        ClipTarget, OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved,
+        WriteFailure,
     },
     picture::{Picture, Pictures},
     sprite_sheet::ApprovedSheet,
@@ -19,12 +20,12 @@ use crate::{
     projects::OwnedProject,
     storage::{
         job_journal::JobJournal,
-        project_files::{self, ClipRevision, ClipWriteError, SavedPicture},
+        project_files::{self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture},
     },
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     sync::{Arc, PoisonError},
 };
 use time::OffsetDateTime;
@@ -140,6 +141,7 @@ pub(crate) struct Session {
     target: ClipTarget,
     name: String,
     origin: ClipOrigin,
+    direction: Option<ClipDirection>,
     separate: bool,
     base: Base,
     previous: Option<Base>,
@@ -195,6 +197,7 @@ impl Session {
             target: self.target,
             name: self.name.clone(),
             origin: self.origin,
+            direction: self.direction.clone(),
             picture_size: pictures.size,
             version: self.edit.version,
             base: base(&self.base),
@@ -328,6 +331,17 @@ fn clip_id(target: ClipTarget) -> Uuid {
     }
 }
 
+impl From<&ClipRevision> for ActiveClipRevision {
+    fn from(revision: &ClipRevision) -> Self {
+        Self {
+            revision_id: revision.revision_id,
+            number: revision.number,
+            frames: u32::try_from(revision.state.visible().count()).unwrap_or(u32::MAX),
+            length_ms: revision.state.length_ms(),
+        }
+    }
+}
+
 impl From<JobError> for ClipError {
     fn from(error: JobError) -> Self {
         match error {
@@ -349,7 +363,7 @@ impl From<ClipWriteError> for ClipError {
     }
 }
 
-pub(super) fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
+pub(crate) fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
     let mut read = [const { None }; 4];
     for (slot, png) in read.iter_mut().zip(poses) {
         *slot = png.map(Picture::read).transpose()?;
@@ -438,14 +452,16 @@ impl ClipEditor {
             asset_id: clip.asset_id,
             name: active.name.clone(),
             origin: active.origin,
+            direction: active.direction.clone(),
             separate: active.separate,
-            active: ActiveClipRevision {
-                revision_id: active.revision_id,
-                number: active.number,
-                frames: u32::try_from(active.state.visible().count()).unwrap_or(u32::MAX),
-                length_ms: active.state.length_ms(),
-            },
+            active: active.into(),
             edit_unreadable: state.is_err(),
+            approved_result_ids: clip
+                .revisions()
+                .map(|revision| revision.origin.result_id)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
             edited: self.differs(
                 active,
                 &state.ok().flatten().unwrap_or(active.state.clone()),
@@ -556,11 +572,17 @@ impl ClipEditor {
         let (mut session, note) = match (saved, target) {
             (Some(clip), _) => (self.approved_clip(clip)?, clip.active.loop_note),
             (None, ClipTarget::Candidate { job_id, result_id }) => {
-                (self.generated_clip(job_id, result_id)?, None)
+                let matched =
+                    project_files::read_clip_match(&self.project.project.folder, job_id, result_id)
+                        .map_err(|_| ClipError::ClipUnavailable)?;
+                match matched {
+                    Some(matched) => (self.matched_clip(&matched)?, matched.loop_note),
+                    None => (self.generated_clip(job_id, result_id)?, None),
+                }
             }
             (None, ClipTarget::Asset { .. }) => return Err(ClipError::ClipUnavailable),
         };
-        // The approved judgement belongs to the approved pictures.
+        // A saved judgement belongs to the pictures it was saved with.
         session.edit.loop_note = note
             .and_then(|note| LoopJudgement::new(note, &session.base.state, &session.base.pictures));
         session.saved = session.edit.clone();
@@ -615,12 +637,13 @@ impl ClipEditor {
             },
             name: clip.active.name.clone(),
             origin: clip.active.origin,
+            direction: clip.active.direction.clone(),
             separate: clip.active.separate,
             previous: clip
                 .previous()
                 .map(|revision| self.revision_base(revision))
                 .transpose()?,
-            reviewed: self.reviewed(&clip.active, &active.pictures),
+            reviewed: self.reviewed(clip, &active.pictures),
             base: active,
             saved: edit.clone(),
             edit,
@@ -674,7 +697,8 @@ impl ClipEditor {
 
     /// Pictures applied in clip review since the approval. Without a readable
     /// review or generated sheet the Revision's own pictures stay in use.
-    fn reviewed(&self, active: &ClipRevision, approved: &Pictures) -> Option<Reviewed> {
+    fn reviewed(&self, clip: &SavedClip, approved: &Pictures) -> Option<Reviewed> {
+        let active = &clip.active;
         let ClipOrigin {
             job_id, result_id, ..
         } = active.origin;
@@ -724,29 +748,63 @@ impl ClipEditor {
             return Err(ClipError::ClipUnfinished);
         }
         let pictures = read_poses(clip.poses.map(|pose| pose.map(|pose| pose.png)))?;
-        let state = ClipState::generated(&clip.playback_cells, clip.plays, &pictures);
-        let edit = WorkingEdit::new(0, EditBase::Generated(state.clone()), state.clone());
-        Ok(Session {
-            target: ClipTarget::Candidate { job_id, result_id },
-            name: generated.title,
-            origin: ClipOrigin {
-                job_id,
-                result_id,
-                reference_revision_id: generated.reference_revision_id,
-            },
-            separate: false,
-            base: Base {
+        let origin = ClipOrigin {
+            job_id,
+            result_id,
+            reference_revision_id: generated.reference_revision_id,
+        };
+        Ok(Session::candidate(
+            generated.title,
+            origin,
+            generated.direction,
+            Base {
                 revision: None,
-                state,
+                state: ClipState::generated(&clip.playback_cells, clip.plays, &pictures),
                 pictures,
                 replacements: generated.replacements,
             },
-            previous: None,
-            reviewed: None,
-            saved: edit.clone(),
-            edit,
-            failure: None,
-            edit_unreadable: false,
+        ))
+    }
+
+    fn matched_clip(&self, matched: &ClipMatchRecord) -> Result<Session, ClipError> {
+        let poses = project_files::read_match_pictures(&self.project.project.folder, matched)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        Ok(Session::candidate(
+            matched.name().to_owned(),
+            matched.origin(),
+            matched.motion.clip_direction(),
+            Base {
+                revision: None,
+                state: matched.state.clone(),
+                pictures: read_poses(poses)?,
+                // The recolored pictures already include the reviewed ones.
+                replacements: Replacements::default(),
+            },
+        ))
+    }
+
+    /// The clip as the user sees it now, with the edits not approved yet.
+    pub(crate) fn seen(&self, target: ClipTarget) -> Result<SeenClip, ClipError> {
+        self.run("seen", Some(target), |sessions| {
+            let session = self.reload(target, sessions)?;
+            if session.edit_unreadable {
+                return Err(ClipError::EditUnreadable);
+            }
+            let state = session.edit.state.settled();
+            let pictures = session.pictures(&state);
+            Ok(SeenClip {
+                origin: session.origin,
+                revision: session.base.revision,
+                pictures: Pictures {
+                    size: pictures.size,
+                    poses: std::array::from_fn(|pose| {
+                        let shown = state.frames.iter().any(|frame| frame.pose == pose);
+                        pictures.poses[pose].clone().filter(|_| shown)
+                    }),
+                },
+                loop_note: session.edit.loop_note.as_ref().map(|judged| judged.note),
+                state,
+            })
         })
     }
 
@@ -787,13 +845,27 @@ impl ClipEditor {
     pub fn approve(&self, input: ApproveClipInput) -> Result<ClipDocument, ClipError> {
         let target = input.target;
         self.run("approve", Some(target), |sessions| {
-            self.approve_clip(input, sessions)
+            self.approve_clip(input, false, sessions)
+        })
+    }
+
+    /// Approves a generated clip whose direction the user has checked. The name
+    /// is for a first approval; a redraw becomes the next Revision of the
+    /// direction's own Asset, and ends that Asset's working edit.
+    pub(crate) fn approve_direction(
+        &self,
+        input: ApproveClipInput,
+    ) -> Result<ClipDocument, ClipError> {
+        let target = input.target;
+        self.run("approve_direction", Some(target), |sessions| {
+            self.approve_clip(input, true, sessions)
         })
     }
 
     fn approve_clip(
         &self,
         input: ApproveClipInput,
+        direction_reviewed: bool,
         sessions: &mut ClipSessions,
     ) -> Result<ClipDocument, ClipError> {
         let new_name = match &input.approve_as {
@@ -805,7 +877,7 @@ impl ClipEditor {
         // Clip review may have replaced a picture since the clip was opened.
         let session = self.reload(input.target, sessions)?;
         let catalog = Catalog::read(&self.project.project.folder)?;
-        if let Some(saved) = catalog.saved_by(input.operation_id) {
+        if let Some((saved, _)) = catalog.saved_by(input.operation_id) {
             if saved.active.origin != session.origin {
                 return Err(ClipError::EditInvalid);
             }
@@ -817,6 +889,17 @@ impl ClipEditor {
         if session.edit_unreadable {
             return Err(ClipError::EditUnreadable);
         }
+        let first_direction = session
+            .direction
+            .as_ref()
+            .filter(|_| session.base.revision.is_none());
+        if first_direction.is_some() && !direction_reviewed {
+            return Err(ClipError::DirectionReviewRequired);
+        }
+        let redrawn = match first_direction {
+            Some(direction) => catalog.direction(direction)?,
+            None => None,
+        };
         if session.edit.version != input.version {
             return Err(ClipError::EditStale);
         }
@@ -828,7 +911,7 @@ impl ClipEditor {
             return Err(ClipError::NothingToApprove);
         }
         let separate = new_name.is_some() && approved.is_some();
-        let revision = session.revision(input.operation_id, new_name);
+        let revision = session.revision(input.operation_id, new_name, redrawn);
         self.publish(session, &revision)?;
         tracing::info!(
             project_id = %self.project.project.id,
@@ -841,12 +924,15 @@ impl ClipEditor {
         );
 
         let (edited, edited_target) = (session.clip_id(), session.target);
-        let version = session.edit.version + 1;
+        let mut version = session.edit.version + 1;
         // The Revision names this edit, so a file that stays is never adopted.
         if let Err(error) = project_files::clear_clip_edit(&self.project, edited) {
             tracing::warn!(clip_id = %edited, ?error, "Approved clip edit could not be cleared");
         }
         sessions.remove(&edited);
+        if let Some(open) = redrawn.and_then(|clip| sessions.get(&clip.asset_id)) {
+            version = version.max(open.edit.version + 1);
+        }
         let catalog = Catalog::read(&self.project.project.folder)?;
         let mut reopen = |target, version| -> Result<ClipDocument, ClipError> {
             let session = self.load(target, &catalog, EditSource::Approved { version })?;
@@ -882,7 +968,45 @@ impl ClipEditor {
     }
 }
 
+/// A clip with its unapproved edits, and the pictures its Frames show, hidden
+/// ones included.
+pub(crate) struct SeenClip {
+    pub origin: ClipOrigin,
+    pub revision: Option<ClipRevisionId>,
+    pub state: ClipState,
+    pub pictures: Pictures,
+    pub loop_note: Option<ClipLoopNote>,
+}
+
 impl Session {
+    /// A clip nobody has approved yet.
+    fn candidate(
+        name: String,
+        origin: ClipOrigin,
+        direction: Option<ClipDirection>,
+        base: Base,
+    ) -> Self {
+        let state = base.state.clone();
+        let edit = WorkingEdit::new(0, EditBase::Generated(state.clone()), state);
+        Self {
+            target: ClipTarget::Candidate {
+                job_id: origin.job_id,
+                result_id: origin.result_id,
+            },
+            name,
+            origin,
+            direction,
+            separate: false,
+            base,
+            previous: None,
+            reviewed: None,
+            saved: edit.clone(),
+            edit,
+            failure: None,
+            edit_unreadable: false,
+        }
+    }
+
     /// Takes over a working edit, checked against this clip's pictures.
     fn adopt(&mut self, edit: WorkingEdit, saved: WorkingEdit) -> Result<(), ClipError> {
         if !edit.valid(&self.base.pictures) || !saved.valid(&self.base.pictures) {
@@ -896,39 +1020,38 @@ impl Session {
     }
 
     /// The Revision an approval of this edit publishes. A new name makes it
-    /// the first Revision of a new Asset.
-    fn revision(&self, operation_id: Uuid, new_name: Option<String>) -> ClipRevision {
+    /// the first Revision of a new Asset, unless it is `redrawn`.
+    fn revision(
+        &self,
+        operation_id: Uuid,
+        new_name: Option<String>,
+        redrawn: Option<&SavedClip>,
+    ) -> ClipRevision {
         let state = &self.edit.state;
         let pictures = self.pictures(state);
         let separate = self.separate || (new_name.is_some() && self.base.revision.is_some());
-        let parent = self.base.revision.filter(|_| new_name.is_none());
+        let parent = match (self.target, redrawn) {
+            (_, Some(clip)) => Some((clip.asset_id, revision_id(&clip.active))),
+            (ClipTarget::Asset { asset_id }, None) if new_name.is_none() => {
+                self.base.revision.map(|active| (asset_id, active))
+            }
+            _ => None,
+        };
+        let name = redrawn.map(|clip| clip.active.name.clone()).or(new_name);
         let shown = |pose| state.frames.iter().any(|frame| frame.pose == pose);
         ClipRevision {
             schema_version: ClipRevision::SCHEMA_VERSION,
             revision_id: Uuid::new_v4(),
-            asset_id: match (self.target, parent) {
-                (ClipTarget::Asset { asset_id }, Some(_)) => asset_id,
-                _ => Uuid::new_v4(),
-            },
-            number: parent.map_or(1, |parent| parent.number + 1),
-            parent_revision_id: parent.map(|parent| parent.revision_id),
+            asset_id: parent.map_or_else(Uuid::new_v4, |(asset_id, _)| asset_id),
+            number: parent.map_or(1, |(_, parent)| parent.number + 1),
+            parent_revision_id: parent.map(|(_, parent)| parent.revision_id),
             operation_id,
             edit_id: self.edit.id,
-            name: new_name.unwrap_or_else(|| self.name.clone()),
+            name: name.unwrap_or_else(|| self.name.clone()),
             separate,
             origin: self.origin,
-            state: ClipState {
-                frames: state
-                    .frames
-                    .iter()
-                    .cloned()
-                    .map(|mut frame| {
-                        frame.repeats = None;
-                        frame
-                    })
-                    .collect(),
-                ..state.clone()
-            },
+            direction: self.direction.clone().filter(|_| !separate),
+            state: state.settled(),
             pictures: (0..4)
                 .filter(|pose| shown(*pose))
                 .filter_map(|pose| {

@@ -7,6 +7,7 @@ import { approvalContract } from "./assets/approval";
 import { discardContract } from "./assets/discard";
 import { assetsContract } from "./assets/import-png";
 import { charactersContract } from "./characters/character";
+import { directionClipsContract } from "./characters/clips";
 import { viewsContract } from "./characters/views";
 import { backgroundContract } from "./editing/background";
 import { colorVariantContract } from "./editing/color-variant";
@@ -18,6 +19,7 @@ import { paletteRemapContract } from "./editing/palette-remap";
 import { pixelGridContract } from "./editing/pixel-grid";
 import { godotContract } from "./exports/godot";
 import { godotClipContract } from "./exports/godot-clip";
+import { godotClipSetContract } from "./exports/godot-clip-set";
 import { godotTilesetContract } from "./exports/godot-tileset";
 import { exportsContract } from "./exports/inspect-png";
 import { writePngContract } from "./exports/write-png";
@@ -67,6 +69,7 @@ export type {
   ClipAction,
   ClipAsset,
   ClipChange,
+  ClipDirection,
   ClipDocument,
   ClipError,
   ClipFrame,
@@ -196,6 +199,43 @@ export type {
   ViewRejection,
   ViewRejectionResult,
 } from "./characters/views";
+
+export {
+  approveDirectionClipInputSchema,
+  characterClipsResultSchema,
+  clipDirectionErrors,
+  clipDirectionErrorSchema,
+  directionClipApprovalResultSchema,
+  directionClipRejectionResultSchema,
+  nativeClipMatchResultSchema,
+  rejectDirectionClipInputSchema,
+  savedClipMatchResultSchema,
+} from "./characters/clips";
+export type {
+  ActionClips,
+  ApproveDirectionClipInput,
+  CharacterClips,
+  CharacterClipsResult,
+  DirectionClip,
+  DirectionClipApprovalResult,
+  DirectionClipRejectionResult,
+  ClipMatchResult,
+  RejectDirectionClipInput,
+  SavedClipMatchResult,
+} from "./characters/clips";
+export {
+  clipMatchInputSchema,
+  clipMatchSchema,
+  clipMaterialNameLength,
+  saveClipMatchInputSchema,
+} from "./characters/clip-match";
+export type {
+  ClipMatch,
+  ClipMatchGroup,
+  ClipMatchInput,
+  ColorFamily,
+  SaveClipMatchInput,
+} from "./characters/clip-match";
 
 export { workspaceShortcuts } from "./system/shortcuts";
 export { projectChangeSchema } from "./projects/project";
@@ -529,6 +569,7 @@ export const contract = {
     ...writePngContract,
     ...godotContract,
     ...godotClipContract,
+    ...godotClipSetContract,
     ...godotTilesetContract,
   },
   library: {
@@ -551,7 +592,11 @@ export const contract = {
   jobs: jobsContract,
   clips: clipsContract,
   references: referencesContract,
-  characters: { ...charactersContract, ...viewsContract },
+  characters: {
+    ...charactersContract,
+    ...viewsContract,
+    ...directionClipsContract,
+  },
   tilesets: tilesetsContract,
   codex: {
     enabled: oc.output(z.boolean()),
@@ -618,6 +663,27 @@ export type {
   RecordGodotCheckInput,
   StartGodotClipInput,
 } from "./exports/godot-clip";
+export {
+  godotClipSetDeliveryResultSchema,
+  godotClipSetDeliverySchema,
+  godotClipSetInputSchema,
+  godotClipSetResultSchema,
+  godotClipSetViewSchema,
+  startGodotClipSetInputSchema,
+} from "./exports/godot-clip-set";
+export type {
+  GodotClipSetDelivery,
+  GodotClipSetDeliveryFile,
+  GodotClipSetDeliveryResult,
+  GodotClipSetFile,
+  GodotClipSetFrame,
+  GodotClipSetInput,
+  GodotClipSetResult,
+  GodotClipSetView,
+  GodotDirectionClip,
+  GodotDirectionPlan,
+  StartGodotClipSetInput,
+} from "./exports/godot-clip-set";
 export {
   godotTilesetCheckPoints,
   godotTilesetDeliveryResultSchema,

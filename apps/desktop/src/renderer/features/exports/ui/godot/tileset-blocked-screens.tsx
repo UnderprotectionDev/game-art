@@ -109,7 +109,7 @@ function BlockedFrame({
       state={
         <>
           <PathWell
-            file={view.picture.name}
+            file={view.pictures[0].name}
             folder={folderPath(view.target.resFolder)}
             {...{ status, tone }}
           />
@@ -180,7 +180,8 @@ export function OutOfDate({
   const { view, name, kind } = useDelivery();
   const revision = useRevisionLabel();
   const last = useLastDelivery();
-  const { content, picture, resource } = view;
+  const { content, pictures, resource } = view;
+  const [picture] = pictures;
   const [first] = newer;
   const names = joinLabels(newer.map((source) => lower(source.name)));
   const one = newer.length === 1;
@@ -218,7 +219,7 @@ export function OutOfDate({
                     caption={
                       same
                         ? `Built from the older ${names}`
-                        : `${revisionName(content)} was built from the older ${names}`
+                        : `${revisionName(tilesetOf(content))} was built from the older ${names}`
                     }
                   >
                     <AtlasGrid
@@ -385,7 +386,8 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
   const { view } = useDelivery();
   const revision = useRevisionLabel();
   const before = useLastDelivery();
-  const { content, picture } = view;
+  const { content, pictures } = view;
+  const [picture] = pictures;
   const tileset = tilesetOf(content);
   const { rules, tiles, tileSize } = tileset;
   const was = before && tilesetOf(before.content);
@@ -395,7 +397,7 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
   const resized = problems.find((problem) => problem.kind === "tileSize");
   const emptyTiles = empty.map((at) => tileAt(tileset, at));
   const summary = told.map((each) => each.summary);
-  const next = revisionName(content);
+  const next = revisionName(tilesetOf(content));
   const where = rules.kind === "corners" ? "Terrain" : "Tilesets";
   const old = (text: (of: GodotTilesetContent) => string) =>
     was === undefined ? "Not delivered yet" : text(was);
@@ -513,7 +515,7 @@ export function CannotDeliver({ problems }: { problems: Problems }) {
       heading={`${next} needs a fix`}
       status={
         view.disk.kind === "delivered" && before
-          ? `Unchanged · still ${deliveryName(before)} (${revisionName(before.content)})`
+          ? `Unchanged · still ${deliveryName(before)} (${revisionName(tilesetOf(before.content))})`
           : "Nothing was written"
       }
       tone="success"

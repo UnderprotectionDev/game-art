@@ -2,6 +2,10 @@ import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import {
+  actionTitle,
+  jobDirection,
+} from "../../../characters/ui/clips/clip-direction";
+import {
   jobSettled,
   jobStatus,
   jobTitle,
@@ -49,7 +53,9 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   );
   const running = paused ? 0 : active.filter(({ job }) => !job.paused).length;
   const decisions = entries.filter(
-    ({ counts }) => counts.failed.length + counts.unknown.length > 0
+    ({ job, counts }) =>
+      counts.failed.length + counts.unknown.length > 0 ||
+      (jobDirection(job) !== undefined && counts.unapproved.length > 0)
   ).length;
   const parts: string[] = [];
   if (stopping > 0) {
@@ -67,6 +73,24 @@ function railSummary(entries: RailEntry[], paused: boolean) {
     parts.join(" · ") ||
     `${entries.length} ${entries.length === 1 ? "job" : "jobs"}`
   );
+}
+
+/** "Knight walk" while no other job on the list has the same name. */
+function railTitle(job: GenerationJob, entries: readonly RailEntry[]) {
+  const direction = jobDirection(job);
+  if (direction === undefined) {
+    return jobTitle(job);
+  }
+  const title = actionTitle(direction);
+  const shared = entries.some((other) => {
+    const drawn = jobDirection(other.job);
+    return (
+      other.job.id !== job.id &&
+      drawn !== undefined &&
+      actionTitle(drawn) === title
+    );
+  });
+  return shared ? jobTitle(job) : title;
 }
 
 const filters: { id: JobFilter; label: string }[] = [
@@ -158,7 +182,9 @@ export function JobsRail({
                 }}
               >
                 <span className="jobs-rail-title">
-                  <strong title={job.request.prompt}>{jobTitle(job)}</strong>
+                  <strong title={job.request.prompt}>
+                    {railTitle(job, visible)}
+                  </strong>
                   <span>{shortJobId(job)}</span>
                 </span>
                 <span className="jobs-rail-slots">

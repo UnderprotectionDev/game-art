@@ -46,11 +46,11 @@ impl ColorMask {
     }
 }
 
-fn parse_seed(seed: &str) -> Option<u64> {
+pub(crate) fn parse_seed(seed: &str) -> Option<u64> {
     seed.parse::<u64>().ok().filter(|n| n.to_string() == seed)
 }
 
-fn deserialize_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+pub(crate) fn deserialize_seed<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let seed = String::deserialize(d)?;
     parse_seed(&seed)
         .map(|_| seed)
@@ -161,14 +161,7 @@ impl ColorVariantRecipe {
             && self.height > 0
             && match (&self.material_id, seed) {
                 (None, None) => true,
-                (Some(id), Some(seed)) => {
-                    !id.is_empty()
-                        && id.len() <= 128
-                        && id
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-                        && parse_seed(seed).is_some()
-                }
+                (Some(id), Some(seed)) => valid_material_id(id) && parse_seed(seed).is_some(),
                 _ => false,
             }
     }
@@ -223,29 +216,53 @@ impl ColorVariantRecipe {
                 .expect("serializable color variant recipe"),
         }
     }
-    fn color_map(&self, seed: Option<&str>) -> BTreeMap<[u8; 3], [u8; 3]> {
-        // Version 1 material transform: stable rotation of targets ordered by
-        // source RGB. Hash the version, material identity and canonical u64
-        // bytes. Neither mapping-list order nor pixel traversal affects it.
-        let offset = seed.zip(self.material_id.as_ref()).map_or(0, |(seed, id)| {
-            let mut hash = Sha256::new();
-            hash.update(b"color-variant-v1\0");
-            hash.update(parse_seed(seed).expect("validated seed").to_be_bytes());
-            hash.update(id.as_bytes());
-            let digest = hash.finalize();
-            (u64::from_be_bytes(digest[..8].try_into().expect("eight bytes"))
-                % self.mappings.len() as u64) as usize
-        });
-        self.mappings
-            .iter()
-            .enumerate()
-            .map(|(i, mapping)| {
-                (
-                    mapping.source,
-                    self.mappings[(i + offset) % self.mappings.len()].target,
-                )
-            })
-            .collect()
+}
+
+fn valid_material_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+/// One of `options` places, the same one for the same Local Seed and ID.
+pub(super) fn seeded_offset(id: &str, seed: u64, options: usize) -> usize {
+    let mut hash = Sha256::new();
+    hash.update(b"color-variant-v1\0");
+    hash.update(seed.to_be_bytes());
+    hash.update(id.as_bytes());
+    let digest = hash.finalize();
+    (u64::from_be_bytes(digest[..8].try_into().expect("eight bytes")) % options as u64) as usize
+}
+
+fn color_map(
+    mappings: &[ColorMapping],
+    material: Option<(&str, u64)>,
+) -> BTreeMap<[u8; 3], [u8; 3]> {
+    let offset = material.map_or(0, |(id, seed)| seeded_offset(id, seed, mappings.len()));
+    mappings
+        .iter()
+        .enumerate()
+        .map(|(i, mapping)| {
+            (
+                mapping.source,
+                mappings[(i + offset) % mappings.len()].target,
+            )
+        })
+        .collect()
+}
+
+/// Recolors the visible pixels of the mapped colors and nothing else.
+pub(crate) fn recolor(mappings: &[ColorMapping], picture: &mut RgbaImage) {
+    let map = color_map(mappings, None);
+    for pixel in picture.pixels_mut() {
+        let rgb = [pixel[0], pixel[1], pixel[2]];
+        if pixel[3] != 0
+            && let Some(target) = map.get(&rgb)
+        {
+            pixel.0[..3].copy_from_slice(target);
+        }
     }
 }
 
@@ -355,7 +372,8 @@ impl ColorVariantOperation {
                 pixel.0[..3].fill(gray);
             }
         }
-        let color_map = recipe.color_map(seed);
+        let material = recipe.material_id.as_deref().zip(seed.and_then(parse_seed));
+        let color_map = color_map(&recipe.mappings, material);
         let mut matched_pixels = 0;
         let mut changed_pixels = 0;
         // All matching, visible colors are changed (or highlighted), alpha

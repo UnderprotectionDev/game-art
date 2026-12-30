@@ -119,6 +119,7 @@ function clipOf(
     separate: false,
     edited: false,
     editUnreadable: false,
+    approvedResultIds: [],
     active: {
       revisionId: id("30000000", number),
       number: 1,
@@ -297,7 +298,25 @@ function fakeCore({
             )
           )
       ),
+      // These characters are too small to have views or clips by direction.
+      views: vi
+        .fn<Client["characters"]["views"]>()
+        .mockRejectedValue(new ORPCError("CHARACTER_UNSUPPORTED")),
+      clips: vi
+        .fn<Client["characters"]["clips"]>()
+        .mockRejectedValue(new ORPCError("CHARACTER_UNSUPPORTED")),
+      viewPreview: vi.fn<Client["characters"]["viewPreview"]>(),
+      previewMatch: vi.fn<Client["characters"]["previewMatch"]>(),
+      saveMatch: vi.fn<Client["characters"]["saveMatch"]>(),
       ...characters,
+    },
+    assets: {
+      approvedRevisionPreview:
+        vi.fn<Client["assets"]["approvedRevisionPreview"]>(),
+    },
+    jobs: {
+      list: vi.fn<Client["jobs"]["list"]>().mockResolvedValue([]),
+      preview: vi.fn<Client["jobs"]["preview"]>(),
     },
     clips: {
       list:
@@ -344,6 +363,8 @@ function setup(options: Setup = {}) {
     openClip: vi.fn<SurfaceProps["openClip"]>(),
     openSheet: vi.fn<SurfaceProps["openSheet"]>(),
     openGodot: vi.fn<SurfaceProps["openGodot"]>(),
+    onMakeViews: vi.fn<SurfaceProps["onMakeViews"]>(),
+    onMakeClips: vi.fn<SurfaceProps["onMakeClips"]>(),
     onNewAnimation: vi.fn<SurfaceProps["onNewAnimation"]>(),
     onReview: vi.fn<SurfaceProps["onReview"]>(),
     onOpenAsset: vi.fn<SurfaceProps["onOpenAsset"]>(),
@@ -855,6 +876,8 @@ function LibraryTab({
           openClip={ignore}
           openSheet={ignore}
           openGodot={ignore}
+          onMakeViews={ignore}
+          onMakeClips={ignore}
           onNewAnimation={ignore}
           onReview={ignore}
           onOpenAsset={openAsset}

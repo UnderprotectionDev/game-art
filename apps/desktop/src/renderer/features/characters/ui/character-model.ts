@@ -1,10 +1,11 @@
-import { motionReplacement } from "@gameartcraft/contracts";
+import { motionClipOptions, motionReplacement } from "@gameartcraft/contracts";
 import type {
   CharacterCards,
   CharacterLink,
   CharacterLinkKind,
   ClipAsset,
   ClipList,
+  Facing,
   GenerationJob,
   Project,
 } from "@gameartcraft/contracts";
@@ -16,6 +17,8 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { assetRevisions, revisionLabel } from "../../exports/ui/export-data";
 import { jobTitle, slotCandidate } from "../../jobs/ui/job-view-model";
 import { assetDisplayName } from "../../library/ui/asset-name";
+import { walkFirst } from "./clips/clip-direction";
+import { facingRing, facingWords } from "./views/view-words";
 
 type Records = Project["generationRecords"];
 
@@ -41,6 +44,8 @@ export interface CharacterAnimation {
   name: string;
   /** The approved Revision the clip was drawn from. */
   reference?: RevisionEntry;
+  /** Set when the clip stands for every direction of its action. */
+  facing?: Facing;
 }
 
 interface WaitingClip {
@@ -88,7 +93,11 @@ function findAsset(records: Records, assetId: string) {
 function generatedClips(records: Records, jobs: readonly GenerationJob[]) {
   const clips = new Map<
     string,
-    Omit<WaitingClip, "reference"> & { referenceRevisionId?: string }
+    Omit<WaitingClip, "reference"> & {
+      referenceRevisionId?: string;
+      /** The character a direction clip belongs to. */
+      characterAssetId?: string;
+    }
   >();
   for (const { resultId, clip } of records) {
     if (clip) {
@@ -111,12 +120,30 @@ function generatedClips(records: Records, jobs: readonly GenerationJob[]) {
             jobId: job.id,
             name: jobTitle(job),
             referenceRevisionId,
+            characterAssetId: motionClipOptions(motion)?.view?.characterAssetId,
           });
         }
       }
     }
   }
   return [...clips.values()];
+}
+
+/** One clip for each action that has directions: the one facing the viewer, or
+ * the next around the compass. */
+function directedAnimations(clips: readonly ClipAsset[]) {
+  const actions = new Map<string, { clip: ClipAsset; facing: Facing }>();
+  for (const facing of ["s", ...facingRing] as const) {
+    for (const clip of clips) {
+      const { direction } = clip;
+      if (direction?.view.facing === facing && !actions.has(direction.action)) {
+        actions.set(direction.action, { clip, facing });
+      }
+    }
+  }
+  return [...actions]
+    .toSorted(([a], [b]) => walkFirst(a, b))
+    .map(([name, action]) => ({ name, ...action }));
 }
 
 export function characterModel({
@@ -147,13 +174,16 @@ export function characterModel({
     asset: findAsset(records, link.assetId),
   }));
   const drawnFrom = new Set(saved?.animationSourceAssetIds ?? [assetId]);
+  const revisions = records.filter(isRevisionEntry);
   const references = new Map(
-    records
-      .filter(isRevisionEntry)
+    revisions
       .filter(({ approvedRevision }) => drawnFrom.has(approvedRevision.assetId))
       .map((entry) => [entry.approvedRevision.revisionId, entry])
   );
   const all = clips?.clips ?? [];
+  const ofCharacter = ({ direction }: ClipAsset) =>
+    direction?.view.characterAssetId === assetId;
+  const directed = all.filter((clip) => ofCharacter(clip) && !clip.separate);
   const approved = new Set(all.map(({ origin }) => origin.resultId));
   let card: CharacterModel["card"] = "read";
   if (damaged) {
@@ -166,12 +196,26 @@ export function characterModel({
     card,
     links,
     clipsRead: clips !== undefined,
-    animations: all
-      .filter(({ origin }) => references.has(origin.referenceRevisionId))
-      .map((clip) => ({
-        clip,
-        name: clipDisplayName(clip.name),
-        reference: references.get(clip.origin.referenceRevisionId),
+    animations: [
+      ...directedAnimations(directed),
+      ...all
+        .filter(
+          (clip) =>
+            !directed.includes(clip) &&
+            (ofCharacter(clip) ||
+              // A direction clip of another character stays with that one.
+              (clip.direction === undefined &&
+                references.has(clip.origin.referenceRevisionId)))
+        )
+        .map((clip) => ({ clip, name: clipDisplayName(clip.name) })),
+    ]
+      .map((animation) => ({
+        ...animation,
+        reference: revisions.find(
+          ({ approvedRevision }) =>
+            approvedRevision.revisionId ===
+            animation.clip.origin.referenceRevisionId
+        ),
       }))
       // The card opens on a movement, not on standing still.
       .toSorted(
@@ -182,11 +226,21 @@ export function characterModel({
       clips === undefined
         ? []
         : generatedClips(records, jobs).flatMap(
-            ({ referenceRevisionId = "", ...clip }) =>
-              references.has(referenceRevisionId) &&
+            ({ referenceRevisionId = "", characterAssetId, ...clip }) =>
+              (characterAssetId === undefined
+                ? references.has(referenceRevisionId)
+                : characterAssetId === assetId) &&
               !approved.has(clip.resultId) &&
               setAside?.has(clip.resultId) !== true
-                ? [{ ...clip, reference: references.get(referenceRevisionId) }]
+                ? [
+                    {
+                      ...clip,
+                      reference: revisions.find(
+                        ({ approvedRevision }) =>
+                          approvedRevision.revisionId === referenceRevisionId
+                      ),
+                    },
+                  ]
                 : []
           ),
   };
@@ -201,8 +255,11 @@ export function linksOf(model: CharacterModel, ...kinds: CharacterLinkKind[]) {
 /** "Walk, east" for a clip drawn from the view that is noted as "East". */
 export function clipLabel(
   model: CharacterModel,
-  { name, reference }: CharacterAnimation
+  { name, reference, facing }: CharacterAnimation
 ) {
+  if (facing !== undefined) {
+    return `${name}, ${facingWords[facing].name.toLowerCase()}`;
+  }
   const drawnFrom = reference?.approvedRevision.assetId;
   const note = linksOf(model, "view").find(
     ({ link }) => link.assetId === drawnFrom

@@ -1,4 +1,5 @@
 import type {
+  ClipAsset,
   GenerationJob,
   Project,
   Tileset,
@@ -7,6 +8,10 @@ import type {
   TilesetRevision,
 } from "@gameartcraft/contracts";
 
+import {
+  directionKey,
+  jobDirection,
+} from "../../characters/ui/clips/clip-direction";
 import { canApprove, slotCandidate } from "../../jobs/ui/job-view-model";
 import type { Slot } from "../../jobs/ui/job-view-model";
 import type { GeneratedTileset } from "./terrain/terrain-models";
@@ -84,18 +89,48 @@ export function tilesetRequest(
   };
 }
 
+/** A newer clip of a direction takes the old one's place, as in a slot. */
+function setAsideRedrawn(
+  jobs: readonly GenerationJob[],
+  approved: ReadonlySet<string>,
+  aside: Set<string>
+) {
+  // Jobs are newest first, so the first clip of a direction is its latest.
+  const seen = new Set<string>();
+  for (const job of jobs) {
+    const direction = jobDirection(job);
+    if (direction === undefined) {
+      continue;
+    }
+    for (const slot of job.slots) {
+      const clip = slotCandidate(slot);
+      if (clip === undefined || aside.has(clip.resultId)) {
+        continue;
+      }
+      const place = directionKey(direction);
+      if (seen.has(place) && !approved.has(clip.resultId)) {
+        aside.add(clip.resultId);
+      }
+      seen.add(place);
+    }
+  }
+}
+
 /** The results that need no review any more. Approving one candidate decides
  * its whole tileset, and a new answer for a slot takes the old one's place. */
 export function reviewDecisions(
   jobs: readonly GenerationJob[],
   records: Project["generationRecords"],
-  setAside: ReadonlySet<string>
+  setAside: ReadonlySet<string>,
+  /** The approved clips; they have no Revision among the records. */
+  clips: readonly ClipAsset[] = []
 ) {
-  const approved = new Set(
-    records.flatMap(({ approvedCandidateResultId }) =>
+  const approved = new Set([
+    ...records.flatMap(({ approvedCandidateResultId }) =>
       approvedCandidateResultId === undefined ? [] : [approvedCandidateResultId]
-    )
-  );
+    ),
+    ...clips.flatMap(({ approvedResultIds }) => approvedResultIds),
+  ]);
   const aside = new Set(setAside);
   // A repaired or edited set keeps the Source of the answer it came from.
   const sources = new Set(
@@ -136,6 +171,7 @@ export function reviewDecisions(
       seen.add(slotId);
     }
   }
+  setAsideRedrawn(jobs, approved, aside);
   return { approved, setAside: aside };
 }
 

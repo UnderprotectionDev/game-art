@@ -68,6 +68,7 @@ import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { CharacterCardSurface } from "./features/characters/ui/character-card";
 import { useCharacterPlace } from "./features/characters/ui/character-place";
+import type { ClipLaunch } from "./features/characters/ui/clips/clip-launch";
 import { ViewApprovalGate } from "./features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
 import { viewsCharacter } from "./features/characters/ui/views/views-character";
@@ -93,6 +94,7 @@ import type { ExportIntent } from "./features/exports/ui/export-data";
 import { ExportInspection } from "./features/exports/ui/export-inspection";
 import { ExportWorkspace } from "./features/exports/ui/export-workspace";
 import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delivery";
+import { GodotClipSetDelivery } from "./features/exports/ui/godot/godot-clip-set-delivery";
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import { GodotTilesetDelivery } from "./features/exports/ui/godot/godot-tileset-delivery";
 import {
@@ -357,10 +359,71 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
+interface EditLaunch {
+  revisionId: string;
+  mode?: "reference" | "motion";
+}
+/** The request that Generate shows in place of its own form. */
+type DirectionLaunch =
+  | { form: "views"; with: ViewLaunch }
+  | { form: "clips"; with: ClipLaunch };
+const launches = (launch: DirectionLaunch | undefined) => ({
+  viewLaunch: launch?.form === "views" ? launch.with : undefined,
+  clipLaunch: launch?.form === "clips" ? launch.with : undefined,
+});
+/** The action of a character that is delivered to Godot in one file. */
+type GodotSetPage = ViewsPage & { action: string };
+
+function godotSetPlace(
+  records: Project["generationRecords"],
+  page: GodotSetPage | undefined,
+  browseVersion: number
+) {
+  const character = viewsCharacter(records, page, browseVersion);
+  return (
+    page &&
+    character && {
+      characterAssetId: page.assetId,
+      characterName: character.name,
+      action: page.action,
+    }
+  );
+}
+
+function GodotSetSurface({
+  orpc,
+  project,
+  set,
+  hidden,
+  onLeave,
+  onBack,
+}: {
+  orpc: CoreQueryUtils;
+  project: Project;
+  set: ReturnType<typeof godotSetPlace>;
+  hidden: boolean;
+  onLeave: () => void;
+  onBack: () => void;
+}) {
+  return (
+    set && (
+      <div className="library-surface" hidden={hidden}>
+        <GodotClipSetDelivery
+          key={`${set.characterAssetId} ${set.action}`}
+          {...{ orpc, project, chooseGodotRoot }}
+          place={{ ...set, from: "Library", onLeave, onBack }}
+          showDelivery={showGodotDelivery}
+        />
+      </div>
+    )
+  );
+}
+
 /** The Library tab shows one page at a time, the newest detour on top. */
 function libraryPage(open: {
   exporting: boolean;
   clip: boolean;
+  godotSet: boolean;
   card: boolean;
   views: boolean;
 }) {
@@ -369,6 +432,9 @@ function libraryPage(open: {
   }
   if (open.clip) {
     return "clip";
+  }
+  if (open.godotSet) {
+    return "godotSet";
   }
   if (open.views) {
     return "views";
@@ -416,10 +482,6 @@ function OpenWorkspace({
   const [referenceLaunch, setReferenceLaunch] = useState<{
     referenceSetId: string;
   }>();
-  const [editLaunch, setEditLaunch] = useState<{
-    revisionId: string;
-    mode?: "reference" | "motion";
-  }>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
     browseVersion: number;
@@ -427,10 +489,17 @@ function OpenWorkspace({
   const [clipView, setClipView] = useState<ClipView>();
   const character = useCharacterPlace(library);
   const [viewsPage, setViewsPage] = useState<ViewsPage>();
-  const [viewLaunch, setViewLaunch] = useState<ViewLaunch>();
+  const [godotSet, setGodotSet] = useState<GodotSetPage>();
+  /** Outlives a request for directions, since the draft behind it does too. */
+  const [editLaunch, setEditLaunch] = useState<EditLaunch>();
+  const [launch, setLaunch] = useState<DirectionLaunch>();
+  const { viewLaunch, clipLaunch } = launches(launch);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
   const { data: jobList } = useQuery(jobListOptions(orpc.jobs, openProject.id));
+  const { data: approvedClips } = useQuery(
+    clipListQuery(orpc.clips, openProject.id)
+  );
   const [renaming, setRenaming] = useState<RenameTarget>();
   const online = useOnline();
   // The palette an editor asked for, and the view that editor is in.
@@ -452,7 +521,8 @@ function OpenWorkspace({
   const decisions = reviewDecisions(
     jobList ?? [],
     openProject.generationRecords,
-    setAside
+    setAside,
+    approvedClips?.clips
   );
   useJobFinish(
     openProject.id,
@@ -537,19 +607,47 @@ function OpenWorkspace({
         browseVersion: library.state.browseVersion,
       });
       setViewsPage(undefined);
+      setGodotSet(undefined);
       setExportRequest(undefined);
       onNavigate("library");
     }, "library");
   };
-  /** Opens the ordinary form with an image; a view request closes. */
-  const launchEdit = (launch: NonNullable<typeof editLaunch>) => {
-    setEditLaunch(launch);
-    setViewLaunch(undefined);
+  const launchEdit = (edit: EditLaunch) => {
+    setEditLaunch(edit);
+    setLaunch(undefined);
+    onNavigate("generate");
+  };
+  const makeViews = (views: ViewLaunch) => {
+    setLaunch({ form: "views", with: views });
+    onNavigate("generate");
+  };
+  const makeClips = (clips: ClipLaunch) => {
+    setLaunch({ form: "clips", with: clips });
     onNavigate("generate");
   };
   const openViews = (assetId: string) => {
     drafts.request(() => {
       setViewsPage({ assetId, browseVersion: library.state.browseVersion });
+      setGodotSet(undefined);
+      setClipView(undefined);
+      setExportRequest(undefined);
+      onNavigate("library");
+    }, "library");
+  };
+  /** An open card stays where the user left it. */
+  const openAnimations = (assetId: string) => {
+    drafts.request(() => {
+      const entry = openProject.generationRecords
+        .filter(isRevisionEntry)
+        .find(
+          ({ activeRevision, approvedRevision }) =>
+            activeRevision === true && approvedRevision.assetId === assetId
+        );
+      if (character.place?.assetId !== assetId && entry) {
+        character.open(entry, "animations");
+      }
+      setViewsPage(undefined);
+      setGodotSet(undefined);
       setClipView(undefined);
       setExportRequest(undefined);
       onNavigate("library");
@@ -571,10 +669,16 @@ function OpenWorkspace({
     viewsPage,
     browseVersion
   );
+  const openedGodotSet = godotSetPlace(
+    openProject.generationRecords,
+    godotSet,
+    browseVersion
+  );
   const page = libraryPage({
     exporting: exportSelection !== undefined,
     clip: openedClip !== undefined,
     card: character.place?.away === false,
+    godotSet: openedGodotSet !== undefined,
     views: openedViews !== undefined,
   });
   const showsPage = (shown: typeof page) =>
@@ -725,6 +829,10 @@ function OpenWorkspace({
             />
           )}
           onBack={closeClipView}
+          onReview={(jobId, resultId) => {
+            closeClipView();
+            onNavigate("jobs", { jobId, mode: "review", resultId });
+          }}
         />
       )}
       {character.place && (
@@ -733,6 +841,7 @@ function OpenWorkspace({
           orpc={orpc}
           project={openProject}
           assetId={character.place.assetId}
+          section={character.place.section}
           hidden={!showsPage("card")}
           jobs={jobList}
           setAside={setAside}
@@ -745,11 +854,24 @@ function OpenWorkspace({
           openGodot={(target) => {
             openClipView({ target, sheet: "godot" });
           }}
+          openGodotSet={({ characterAssetId, action }) => {
+            setGodotSet({
+              assetId: characterAssetId,
+              action,
+              browseVersion: library.state.browseVersion,
+            });
+          }}
+          onMakeViews={makeViews}
+          onMakeClips={makeClips}
+          onSetAside={(resultId) => {
+            changeSetAside([resultId], true);
+          }}
+          referenceLimit={diagnosis?.referenceLimit}
           onNewAnimation={(revisionId) => {
             launchEdit({ revisionId, mode: "motion" });
           }}
-          onReview={(jobId) => {
-            onNavigate("jobs", { jobId, mode: "review" });
+          onReview={(jobId, resultId) => {
+            onNavigate("jobs", { jobId, mode: "review", resultId });
           }}
           onOpenAsset={(entry) => {
             character.openAsset(entry);
@@ -759,6 +881,19 @@ function OpenWorkspace({
           }}
         />
       )}
+      <GodotSetSurface
+        orpc={orpc}
+        project={openProject}
+        set={openedGodotSet}
+        hidden={!showsPage("godotSet")}
+        onLeave={() => {
+          setGodotSet(undefined);
+          character.leave();
+        }}
+        onBack={() => {
+          setGodotSet(undefined);
+        }}
+      />
       {openedViews && (
         <ViewsHost
           key={openedViews.assetId}
@@ -766,10 +901,7 @@ function OpenWorkspace({
           projectId={openProject.id}
           character={openedViews}
           hidden={!showsPage("views")}
-          onMake={(launch) => {
-            setViewLaunch(launch);
-            onNavigate("generate");
-          }}
+          onMake={makeViews}
           onOpenReview={(jobId) => {
             onNavigate("jobs", { jobId, mode: "review" });
           }}
@@ -949,6 +1081,7 @@ function OpenWorkspace({
             onRename: setRenaming,
             onCharacterCard: (entry) => {
               setViewsPage(undefined);
+              setGodotSet(undefined);
               character.open(entry);
             },
             onPalette: (seed) => {
@@ -1098,9 +1231,22 @@ function OpenWorkspace({
           characters={orpc.characters}
           viewLaunch={viewLaunch}
           closeViewLaunch={() => {
-            setViewLaunch(undefined);
+            setLaunch(undefined);
           }}
+          clipRequest={
+            clipLaunch && {
+              launch: clipLaunch,
+              core: orpc,
+              close: () => {
+                setLaunch(undefined);
+              },
+              openAnimations: () => {
+                openAnimations(clipLaunch.characterAssetId);
+              },
+            }
+          }
           openViews={openViews}
+          openCharacter={openAnimations}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });
@@ -1315,6 +1461,7 @@ function ProjectWorkspace({
     <ProjectCreation
       projects={orpc.projects}
       jobs={orpc.jobs}
+      clips={orpc.clips}
       tilesets={orpc.tilesets}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}

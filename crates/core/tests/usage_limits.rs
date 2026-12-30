@@ -394,6 +394,7 @@ mod protocol {
                     bytes: reference.to_vec(),
                 }),
                 references: None,
+                step: None,
                 art_direction: None,
                 edit: false,
                 cancellation: Default::default(),

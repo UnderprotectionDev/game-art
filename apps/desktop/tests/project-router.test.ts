@@ -33,6 +33,9 @@ import {
   godotClipDeliveryResultSchema,
   godotClipInputSchema,
   godotClipResultSchema,
+  godotClipSetDeliveryResultSchema,
+  godotClipSetInputSchema,
+  godotClipSetResultSchema,
   godotTilesetDeliveryResultSchema,
   godotTilesetInputSchema,
   godotTilesetResultSchema,
@@ -44,9 +47,19 @@ import {
   recordGodotTilesetCheckInputSchema,
   sentTilesetsResultSchema,
   startGodotClipInputSchema,
+  startGodotClipSetInputSchema,
   startGodotTilesetInputSchema,
   approveTilesetInputSchema,
+  approveDirectionClipInputSchema,
   approveViewInputSchema,
+  characterClipsResultSchema,
+  clipMatchInputSchema,
+  clipMatchSchema,
+  saveClipMatchInputSchema,
+  savedClipMatchResultSchema,
+  clipDirectionErrorSchema,
+  directionClipApprovalResultSchema,
+  rejectDirectionClipInputSchema,
   characterViewsInputSchema,
   characterViewsResultSchema,
   rejectViewInputSchema,
@@ -70,9 +83,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import backgroundExamples from "../../../packages/contracts/tests/fixtures/background.json";
 import approvalExamples from "../../../packages/contracts/tests/fixtures/candidate-approval.json";
+import directionExamples from "../../../packages/contracts/tests/fixtures/character-clips.json";
 import viewExamples from "../../../packages/contracts/tests/fixtures/character-views.json";
 import clipExamples from "../../../packages/contracts/tests/fixtures/clip-editing.json";
 import colorVariantExamples from "../../../packages/contracts/tests/fixtures/color-variant.json";
+import godotClipSetExamples from "../../../packages/contracts/tests/fixtures/godot-clip-set.json";
 import godotClipExamples from "../../../packages/contracts/tests/fixtures/godot-clip.json";
 import godotTilesetExamples from "../../../packages/contracts/tests/fixtures/godot-tileset.json";
 import scaleExamples from "../../../packages/contracts/tests/fixtures/integer-scale.json";
@@ -259,6 +274,15 @@ function routerWith(
         vi.fn<Parameters<typeof createRouter>[8]["returnGodotClip"]>(),
       recordGodotCheck:
         vi.fn<Parameters<typeof createRouter>[8]["recordGodotCheck"]>(),
+      godotClipSet: vi.fn<Parameters<typeof createRouter>[8]["godotClipSet"]>(),
+      startGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["startGodotClipSet"]>(),
+      advanceGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["advanceGodotClipSet"]>(),
+      returnGodotClipSet:
+        vi.fn<Parameters<typeof createRouter>[8]["returnGodotClipSet"]>(),
+      recordGodotClipSetCheck:
+        vi.fn<Parameters<typeof createRouter>[8]["recordGodotClipSetCheck"]>(),
       godotTileset: vi.fn<Parameters<typeof createRouter>[8]["godotTileset"]>(),
       godotTilesetPicture:
         vi.fn<Parameters<typeof createRouter>[8]["godotTilesetPicture"]>(),
@@ -318,6 +342,12 @@ function routerWith(
       viewPreview: vi.fn<Parameters<typeof createRouter>[13]["viewPreview"]>(),
       approveView: vi.fn<Parameters<typeof createRouter>[13]["approveView"]>(),
       rejectView: vi.fn<Parameters<typeof createRouter>[13]["rejectView"]>(),
+      clips: vi.fn<Parameters<typeof createRouter>[13]["clips"]>(),
+      approveClip: vi.fn<Parameters<typeof createRouter>[13]["approveClip"]>(),
+      rejectClip: vi.fn<Parameters<typeof createRouter>[13]["rejectClip"]>(),
+      previewMatch:
+        vi.fn<Parameters<typeof createRouter>[13]["previewMatch"]>(),
+      saveMatch: vi.fn<Parameters<typeof createRouter>[13]["saveMatch"]>(),
       ...characters,
     },
     {
@@ -605,22 +635,125 @@ describe("Clip oRPC commands", () => {
   });
 });
 
+type CharacterCommands = Parameters<typeof createRouter>[13];
+const withCharacters = (characters: Partial<CharacterCommands>) =>
+  routerWith(
+    { Ok: examples.project },
+    undefined,
+    null,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    characters
+  ).characters;
+
+describe("Direction clip oRPC commands", () => {
+  const clips = characterViewsInputSchema.parse(
+    directionExamples.clipsInputs[0]
+  );
+  const approval = approveDirectionClipInputSchema.parse(
+    directionExamples.approveInputs[0]
+  );
+  const rejection = rejectDirectionClipInputSchema.parse(
+    directionExamples.rejectInputs[0]
+  );
+
+  const match = clipMatchInputSchema.parse(directionExamples.matchInputs[0]);
+  const save = saveClipMatchInputSchema.parse(
+    directionExamples.saveMatchInputs[0]
+  );
+
+  it("passes every command on and returns what the core saved", async () => {
+    const png = "data:image/png;base64,AA==";
+    const [example] = directionExamples.matches;
+    const matched = clipMatchSchema.parse({
+      ...example,
+      pictures: example?.pictures.map((name) => ({
+        name,
+        now: png,
+        after: png,
+      })),
+    });
+    const core = {
+      previewMatch: vi
+        .fn<CharacterCommands["previewMatch"]>()
+        .mockResolvedValue({ Ok: matched }),
+      saveMatch: vi.fn<CharacterCommands["saveMatch"]>().mockResolvedValue(
+        savedClipMatchResultSchema.parse({
+          Ok: directionExamples.savedMatches[0],
+        })
+      ),
+      clips: vi
+        .fn<CharacterCommands["clips"]>()
+        .mockResolvedValue(
+          characterClipsResultSchema.parse({ Ok: directionExamples.clips[0] })
+        ),
+      approveClip: vi.fn<CharacterCommands["approveClip"]>().mockResolvedValue(
+        directionClipApprovalResultSchema.parse({
+          Ok: clipExamples.document,
+        })
+      ),
+      rejectClip: vi
+        .fn<CharacterCommands["rejectClip"]>()
+        .mockResolvedValue({ Ok: rejection.rejection }),
+    };
+    const router = withCharacters(core);
+    await expect(
+      Promise.all([
+        call(router.clips, clips),
+        call(router.approveClip, approval),
+        call(router.rejectClip, rejection),
+        call(router.previewMatch, match),
+        call(router.saveMatch, save),
+      ])
+    ).resolves.toStrictEqual([
+      directionExamples.clips[0],
+      clipExamples.document,
+      rejection.rejection,
+      matched,
+      directionExamples.savedMatches[0],
+    ]);
+    expect([
+      core.previewMatch.mock.calls,
+      core.saveMatch.mock.calls,
+    ]).toStrictEqual([[[match]], [[save]]]);
+    expect(core.clips).toHaveBeenCalledWith(clips);
+    expect(core.approveClip).toHaveBeenCalledWith(approval);
+    expect(core.rejectClip).toHaveBeenCalledWith(rejection);
+  });
+
+  it.each(clipDirectionErrorSchema.options)("exposes %s", async (code) => {
+    const fail = async () => await Promise.resolve({ Err: code });
+    const router = withCharacters({
+      clips: fail,
+      approveClip: fail,
+      rejectClip: fail,
+      previewMatch: fail,
+      saveMatch: fail,
+    });
+    const calls = [
+      call(router.clips, clips),
+      call(router.approveClip, approval),
+      call(router.rejectClip, rejection),
+      call(router.previewMatch, match),
+      call(router.saveMatch, save),
+    ];
+    const error = { code, defined: true };
+    await expect(
+      Promise.all(
+        calls.map(async (asked) => {
+          await expect(asked).rejects.toMatchObject(error);
+        })
+      )
+    ).resolves.toHaveLength(calls.length);
+  });
+});
+
 describe("Character view oRPC commands", () => {
-  type Characters = Parameters<typeof createRouter>[13];
-  const withCharacters = (characters: Partial<Characters>) =>
-    routerWith(
-      { Ok: examples.project },
-      undefined,
-      null,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      characters
-    ).characters;
   const views = characterViewsInputSchema.parse(viewExamples.viewsInputs[0]);
   const seen = viewPreviewInputSchema.parse(viewExamples.previewInputs[0]);
   const approval = approveViewInputSchema.parse(viewExamples.approveInputs[0]);
@@ -633,20 +766,20 @@ describe("Character view oRPC commands", () => {
     };
     const core = {
       views: vi
-        .fn<Characters["views"]>()
+        .fn<CharacterCommands["views"]>()
         .mockResolvedValue(
           characterViewsResultSchema.parse({ Ok: viewExamples.views[0] })
         ),
       viewPreview: vi
-        .fn<Characters["viewPreview"]>()
+        .fn<CharacterCommands["viewPreview"]>()
         .mockResolvedValue(viewPreviewResultSchema.parse({ Ok: preview })),
       approveView: vi
-        .fn<Characters["approveView"]>()
+        .fn<CharacterCommands["approveView"]>()
         .mockResolvedValue(
           viewApprovalResultSchema.parse({ Ok: viewExamples.approvals[0] })
         ),
       rejectView: vi
-        .fn<Characters["rejectView"]>()
+        .fn<CharacterCommands["rejectView"]>()
         .mockResolvedValue({ Ok: rejection.rejection }),
     };
     const router = withCharacters(core);
@@ -994,6 +1127,88 @@ describe("Godot clip oRPC commands", () => {
     await expect(call(exports.recordGodotCheck, check)).rejects.toMatchObject(
       expected
     );
+  });
+});
+
+describe("Godot clip set oRPC commands", () => {
+  type Exports = Parameters<typeof createRouter>[8];
+  const exportsRouter = (exports: Partial<Exports>) =>
+    routerWith(
+      { Ok: examples.project },
+      undefined,
+      null,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exports
+    );
+  const input = godotClipSetInputSchema.parse(godotClipSetExamples.inputs[0]);
+  const start = startGodotClipSetInputSchema.parse(
+    godotClipSetExamples.startInputs[0]
+  );
+  const delivery = godotDeliveryInputSchema.parse(
+    godotClipExamples.deliveryInput
+  );
+  const check = recordGodotCheckInputSchema.parse(godotClipExamples.checkInput);
+  const commands = (
+    view: Awaited<ReturnType<Exports["godotClipSet"]>>,
+    step: Awaited<ReturnType<Exports["startGodotClipSet"]>>
+  ) => ({
+    godotClipSet: vi.fn<Exports["godotClipSet"]>().mockResolvedValue(view),
+    startGodotClipSet: vi
+      .fn<Exports["startGodotClipSet"]>()
+      .mockResolvedValue(step),
+    advanceGodotClipSet: vi
+      .fn<Exports["advanceGodotClipSet"]>()
+      .mockResolvedValue(step),
+    returnGodotClipSet: vi
+      .fn<Exports["returnGodotClipSet"]>()
+      .mockResolvedValue(step),
+    recordGodotClipSetCheck: vi
+      .fn<Exports["recordGodotClipSetCheck"]>()
+      .mockResolvedValue(step),
+  });
+  const callAll = (router: ReturnType<typeof exportsRouter>) => [
+    call(router.exports.godotClipSet, input),
+    call(router.exports.startGodotClipSet, start),
+    call(router.exports.advanceGodotClipSet, delivery),
+    call(router.exports.returnGodotClipSet, delivery),
+    call(router.exports.recordGodotClipSetCheck, check),
+  ];
+
+  it("sends the view and each step to its own command", async () => {
+    const [view] = godotClipSetExamples.views;
+    const [answer] = godotClipSetExamples.deliveries;
+    const sent = commands(
+      godotClipSetResultSchema.parse({ Ok: view }),
+      godotClipSetDeliveryResultSchema.parse({ Ok: answer })
+    );
+    const answers = await Promise.all(callAll(exportsRouter(sent)));
+    expect(answers).toStrictEqual([view, answer, answer, answer, answer]);
+    expect(
+      Object.values(sent).map((command) => command.mock.calls)
+    ).toStrictEqual([
+      [[input]],
+      [[start]],
+      [[delivery]],
+      [[delivery]],
+      [[check]],
+    ]);
+  });
+
+  it("preserves an error of every command", async () => {
+    const failure = { Err: "FILES_CHANGED" } as const;
+    const answers = await Promise.allSettled(
+      callAll(exportsRouter(commands(failure, failure)))
+    );
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: "rejected",
+        reason: { code: "FILES_CHANGED", defined: true },
+      });
+    }
   });
 });
 

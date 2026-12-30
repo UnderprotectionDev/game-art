@@ -386,7 +386,7 @@ export function TilesetContentViewer({ content }: { content: Content }) {
     <TilesetViewer
       tileset={tileset}
       tabs={[
-        atlasTab("Atlas", pictureTitle(view.picture, tileset), content),
+        atlasTab("Atlas", pictureTitle(view.pictures[0], tileset), content),
         sampleTab(content),
       ]}
     />
@@ -448,7 +448,10 @@ export function LeftTilesetViewer({
 
 export function TilesetReceiptViewer({ delivery }: { delivery: Delivery }) {
   const { view } = useDelivery();
-  const { content, picture } = delivery;
+  const {
+    content,
+    pictures: [picture],
+  } = delivery;
   const tileset = tilesetOf(content);
   const before = replacedBy(view, delivery);
   return (

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { viewIntentSchema } from "../characters/view-intent";
 import { trimUnicodeWhitespace } from "../text";
 
 const pose = z.number().int().min(0).max(3);
@@ -14,11 +15,23 @@ const replacementResult = z.strictObject({
 });
 const clipPreset = z.enum(["walk", "custom"]);
 const clipPlays = z.enum(["loop", "once"]);
-const clipOptions = z.strictObject({
+/** One frame of an approved clip Revision. */
+const stepFrame = z.strictObject({
+  assetId: z.uuid(),
+  revisionId: z.uuid(),
+  /** Its place among the frames that play, from 1. */
+  frame: z.number().int().min(1).max(255),
+});
+export const clipOptions = z.strictObject({
   preset: clipPreset,
   name: z.string().overwrite(trimUnicodeWhitespace).min(1).max(80),
   frames: z.literal([4, 6, 8]),
   plays: clipPlays,
+  /** One direction of a character. The clips of one action share `name`. */
+  view: viewIntentSchema.optional(),
+  /** A frame of the same action in another direction. It is sent as a second
+   * picture and gives the step only. */
+  step: stepFrame.optional(),
 });
 export type ClipOptions = z.infer<typeof clipOptions>;
 export const motionSchema = z.union([

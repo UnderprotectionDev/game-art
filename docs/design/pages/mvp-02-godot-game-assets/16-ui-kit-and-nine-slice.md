@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production
 
 **Yüzey sınırı:** 16.1 kit kompozisyonudur ve ortak Composer, Review ve Approval üzerinde kurulur; her durum ayrı onaylanır. 16.2 panel için yerel editör deseninde açılan dilim aracıdır. Theme ve manifest 13.5’e aittir.
 
-**Paper çizim durumu (21 Aralık 2026):** [16 · UI Kit & Nine-Slice](https://app.paper.design/file/01MABXDH7DPYMYQC3Y50PWMNVV/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (21 Aralık 2026):** [16 · UI Kit & Nine-Slice](https://app.paper.design/file/01MABXDH7DPYMYQC3Y50PWMNVV/Pa1) hazır. 30 Aralık 2026’da 16.1’in yedi, 16.2’nin altı ekranı Paper’da çizilmiş bulundu. 16.1, spec 35 ile uygulandı. 16.2, spec 36 ile uygulandı.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -33,9 +33,14 @@ Yazısız panel adayı, metin kalıntısı, kısmi onay, tek durum eksik veya ü
 
 **Artboard’lar**
 
-- [ ] `16.2 · Nine-Slice · Source PNG and manual guides · 1440`
-- [ ] `16.2 · Nine-Slice · Narrow Eşyalar and wide Görev eşyaları · 1440`
-- [ ] `16.2 · Nine-Slice · Invalid margins or title overflow · 1440`
+- [x] `16.2 · Nine-Slice · Source PNG and manual guides · 1440`
+- [x] `16.2 · Nine-Slice · Narrow Eşyalar and wide Görev eşyaları · 1440`
+- [x] `16.2 · Nine-Slice · Invalid margins · 1440`
+- [x] `16.2 · Nine-Slice · Title overflow · 1440`
+- [x] `16.2 · Nine-Slice · One set of margins for three button states · 1440`
+- [x] `16.2 · Nine-Slice · New Revision · 1440`
+
+**Paper kararları.** Paylar onaylı Revision’a bağlı ayrı kayıttır ve PNG’yi değiştirmez. Yeni Revision’da eski paylar yalnız öneri olarak gelir. Üç düğme durumu tek pay setini kullanır. Kenar yöntemi yatay ve dikey seçilir, kenarı ve merkezi birlikte etkiler. Merkez ayrıca boş bırakılabilir. Başlık oyunun yazı tipiyle ölçülür. Yazı tipi seçilmediyse Godot’un varsayılanı Open Sans, 16 px kullanılır. Yazı tipi teslim edilmez.
 
 ### İçerik ve eylemler
 

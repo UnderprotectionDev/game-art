@@ -77,6 +77,11 @@ import type {
   AnswerReferenceCheckInput,
   ListReferenceChecksInput,
   ReferenceChecksResult,
+  DrawNineSliceInput,
+  NineSliceDrawingResult,
+  NineSliceMarginsInput,
+  NineSliceMarginsResult,
+  SaveNineSliceInput,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -481,6 +486,13 @@ export function createRouter(
     answerCheck: (
       input: AnswerReferenceCheckInput
     ) => Promise<ReferenceChecksResult>;
+  },
+  uiKits: {
+    margins: (input: NineSliceMarginsInput) => Promise<NineSliceMarginsResult>;
+    saveMargins: (input: SaveNineSliceInput) => Promise<NineSliceMarginsResult>;
+    drawNineSlice: (
+      input: DrawNineSliceInput
+    ) => Promise<NineSliceDrawingResult>;
   }
 ) {
   const os = implement(contract);
@@ -615,6 +627,31 @@ export function createRouter(
       answerCheck: os.references.answerCheck.handler(
         async ({ input, errors }) => {
           const result = await references.answerCheck(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+    },
+    uiKits: {
+      margins: os.uiKits.margins.handler(async ({ input, errors }) => {
+        const result = await uiKits.margins(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveMargins: os.uiKits.saveMargins.handler(async ({ input, errors }) => {
+        const result = await uiKits.saveMargins(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      drawNineSlice: os.uiKits.drawNineSlice.handler(
+        async ({ input, errors }) => {
+          const result = await uiKits.drawNineSlice(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

@@ -16,7 +16,7 @@ const REFERENCE_SET: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"set\": {";
 const REFERENCE_CHECKS: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"sourceId\": \"";
 const RECORD: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"resultId\": \"";
 const CLIP_EDIT: &[u8] = b"{\"schemaVersion\":1,\"clipId\":\"";
-const CLIP_REVISION: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"revisionId\": \"";
+const REVISION_NOTE: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"revisionId\": \"";
 const GODOT_DELIVERY: &[u8] = b"{\n  \"schemaVersion\": 1,\n  \"projectId\": \"";
 const EXPORT_INTENT: &[u8] = b"{\"schemaVersion\":1,\"projectId\":\"";
 
@@ -106,6 +106,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         TempName {
             prefix: ".",
             shape: TempShape::File(&[CLIP_EDIT]),
+        },
+    ),
+    (
+        super::nine_slice::DIRECTORY,
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[REVISION_NOTE]),
         },
     ),
     (
@@ -243,7 +250,7 @@ pub(super) fn clean_publish_stage(path: &Path) -> io::Result<()> {
             Some("source.png" | "result.png" | "pre-threshold.png") => PNG,
             Some("upper.png" | "lower.png") => PNG,
             Some("pose-1.png" | "pose-2.png" | "pose-3.png" | "pose-4.png") => PNG,
-            Some("clip.json") => CLIP_REVISION,
+            Some("clip.json") => REVISION_NOTE,
             Some("match.json" | "source.generation.json" | "result.generation.json") => RECORD,
             _ => return Ok(()),
         };

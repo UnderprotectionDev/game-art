@@ -141,6 +141,7 @@ import {
 import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
+import type { SlicePiece } from "./features/ui-kits/store/nine-slice-store";
 import { UiKitGenerateMode } from "./features/ui-kits/ui/composer";
 import { UiKitGenerate } from "./features/ui-kits/ui/kit-generate";
 import type { KitTarget } from "./features/ui-kits/ui/kit-generate";
@@ -149,6 +150,8 @@ import {
   UiKitLibrarySurface,
   UiKitLibraryLinks,
 } from "./features/ui-kits/ui/kit-library";
+import { slicePieceOf } from "./features/ui-kits/ui/nine-slice/kit-margins";
+import { NineSliceSurface } from "./features/ui-kits/ui/nine-slice/nine-slice";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -224,6 +227,7 @@ function RevisionEditorSurface({
   editorProps,
   initialTool,
   onAiEdit,
+  onNineSlice,
   onOpenActive,
   onOpenTileset,
   approvalActions,
@@ -240,6 +244,7 @@ function RevisionEditorSurface({
   >;
   initialTool?: EditorTool;
   onAiEdit: () => void;
+  onNineSlice?: () => void;
   onOpenActive: (entry: RevisionEntry) => void;
   onOpenTileset: (request: TilesetOpenRequest) => void;
   approvalActions: ApprovalActions;
@@ -295,6 +300,7 @@ function RevisionEditorSurface({
       tileset={entry.tileset}
       {...originProps(origin, "revision")}
       onAiEdit={entry.activeRevision === true ? onAiEdit : undefined}
+      onNineSlice={onNineSlice}
       correctionUnavailable={correctionUnavailable}
       renderApproval={(result, png, kind, options) => {
         if (checkInTilesets !== undefined) {
@@ -462,6 +468,8 @@ function useUiKitPlace(project: Project, browseVersion: number) {
   const [kitPage, setKitPage] = useState<{
     id: string;
     browseVersion: number;
+    /** Shows the margins of this piece instead of the kit. */
+    slice?: SlicePiece;
     /** The kit's Godot delivery is open. */
     godot?: boolean;
   }>();
@@ -477,8 +485,23 @@ function useUiKitPlace(project: Project, browseVersion: number) {
     setKitPage,
     kits,
     openKit,
+    slice: openKit && kitPage?.slice,
     kitGodot: kitPage?.godot === true,
   };
+}
+
+function useSlicingShown(
+  slice: SlicePiece | undefined,
+  kitShown: boolean,
+  onSlicing: (shown: boolean) => void
+) {
+  const slicing = slice !== undefined && kitShown;
+  useEffect(() => {
+    onSlicing(slicing);
+    return () => {
+      onSlicing(false);
+    };
+  }, [onSlicing, slicing]);
 }
 
 function OpenWorkspace({
@@ -494,6 +517,7 @@ function OpenWorkspace({
   openConnection,
   reviewRequest,
   tilesetRequest,
+  onSlicing,
 }: {
   orpc: CoreQueryUtils;
   openProject: Project;
@@ -507,6 +531,8 @@ function OpenWorkspace({
   openConnection: () => void;
   reviewRequest?: JobOpenRequest;
   tilesetRequest?: TilesetOpenRequest;
+  /** Told whether the Nine-slice page is the one on screen. */
+  onSlicing: (shown: boolean) => void;
 }) {
   const queries = useQueryClient();
   const drafts = useDraftBoundary();
@@ -532,7 +558,7 @@ function OpenWorkspace({
   /** Outlives a request for directions, since the draft behind it does too. */
   const [editLaunch, setEditLaunch] = useState<EditLaunch>();
   const [launch, setLaunch] = useState<DirectionLaunch>();
-  const { kitDraft, setKitDraft, setKitPage, kits, openKit, kitGodot } =
+  const { kitDraft, setKitDraft, setKitPage, kits, openKit, slice, kitGodot } =
     useUiKitPlace(openProject, browseVersion);
   /** From one of its pictures to the delivery of the whole kit. */
   const kitLink = ({ uiKit }: RevisionEntry) => {
@@ -594,7 +620,8 @@ function OpenWorkspace({
   const openApproved = (
     entry: RevisionEntry,
     destination: "selection" | "editor" | "page",
-    onOpen?: () => void
+    onOpen?: () => void,
+    initialTool?: EditorTool
   ) => {
     drafts.request(() => {
       const nextBrowseVersion = library.state.browseVersion + 1;
@@ -620,6 +647,7 @@ function OpenWorkspace({
                 candidate: entry.revisionResult,
                 revisionId: entry.approvedRevision.revisionId,
                 name: assetDisplayName(entry),
+                initialTool,
                 knownRevisionIds: revisionIds(
                   openProject.generationRecords.filter(isRevisionEntry)
                 ),
@@ -630,6 +658,34 @@ function OpenWorkspace({
       onNavigate("library");
       onOpen?.();
     }, "library");
+  };
+  /** Only the active picture of a kit piece with corners has margins. */
+  const nineSliceOf = (entry: RevisionEntry) => {
+    const piece = entry.uiKit && slicePieceOf(entry.uiKit.piece);
+    const kit = entry.uiKit && kits.get(entry.uiKit.kitId);
+    const active =
+      entry.activeRevision === true &&
+      [...(kit?.approved.values() ?? [])].some(
+        ({ approvedRevision }) =>
+          approvedRevision.revisionId === entry.approvedRevision.revisionId
+      );
+    return piece && kit && active
+      ? () => {
+          drafts.request(() => {
+            // A new browse version closes the editor behind the kit.
+            const nextBrowseVersion = library.state.browseVersion + 1;
+            library.setState((state) => ({
+              ...state,
+              browseVersion: nextBrowseVersion,
+            }));
+            setKitPage({
+              id: kit.id,
+              browseVersion: nextBrowseVersion,
+              slice: piece,
+            });
+          }, "library");
+        }
+      : undefined;
   };
   const openExportPage = (revisionId: string, intent: ExportIntent) => {
     setExportRequest((previous) => ({
@@ -745,6 +801,7 @@ function OpenWorkspace({
   });
   const showsPage = (shown: typeof page) =>
     view === "library" && page === shown;
+  useSlicingShown(slice, showsPage("kit"), onSlicing);
   const approvalActions: ApprovalActions = {
     renderSavedActions: (saved, secondary) => {
       const entry = openProject.generationRecords
@@ -1004,6 +1061,11 @@ function OpenWorkspace({
       <UiKitLibrarySurface
         kit={openKit}
         hidden={!showsPage("kit")}
+        slice={slice}
+        uiKits={orpc.uiKits}
+        onNineSlice={(piece) => {
+          setKitPage((shown) => shown && { ...shown, slice: piece });
+        }}
         assets={orpc.assets}
         projectId={openProject.id}
         jobs={jobList}
@@ -1034,6 +1096,23 @@ function OpenWorkspace({
             openPicture={openGodotUiKitPicture}
           />
         )}
+      />
+      <NineSliceSurface
+        kit={openKit}
+        piece={slice}
+        hidden={!showsPage("kit")}
+        uiKits={orpc.uiKits}
+        assets={orpc.assets}
+        projectId={openProject.id}
+        onKit={() => {
+          setKitPage((shown) => shown && { ...shown, slice: undefined });
+        }}
+        onLibrary={() => {
+          setKitPage(undefined);
+        }}
+        onTool={(entry, tool) => {
+          openApproved(entry, "editor", undefined, tool);
+        }}
       />
       <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport
@@ -1093,6 +1172,7 @@ function OpenWorkspace({
                   revisionId: entry.approvedRevision.revisionId,
                 });
               }}
+              onNineSlice={nineSliceOf(entry)}
             />
           )}
           renderRevision={(entry, onEdit, onViewActive) => (
@@ -1547,6 +1627,7 @@ function ProjectWorkspace({
   coreStatus?: "reconnecting" | "failed";
 }) {
   const queries = useQueryClient();
+  const [slicing, setSlicing] = useState(false);
   const { data: projectId } = useQuery(
     orpc.projects.current.queryOptions({
       retry: false,
@@ -1619,6 +1700,11 @@ function ProjectWorkspace({
       recents={recents}
       subscribeToCommands={subscribeToAppCommands}
       codexStatus={codexStatus}
+      offlineNote={
+        slicing && connection.enabled !== false && !connection.online
+          ? "Slicing works offline. It uses the PNG already in your project."
+          : undefined
+      }
       godotStatus={
         projectId === undefined || projectId === null ? undefined : (
           <GodotTargetStatus
@@ -1665,6 +1751,7 @@ function ProjectWorkspace({
           openConnection={openConnection}
           reviewRequest={reviewRequest}
           tilesetRequest={tilesetRequest}
+          onSlicing={setSlicing}
         />
       )}
     />

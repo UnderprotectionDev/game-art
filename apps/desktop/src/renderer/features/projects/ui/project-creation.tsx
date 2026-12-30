@@ -127,6 +127,8 @@ interface Props {
   /** Native menu items; returns the unsubscribe function. */
   subscribeToCommands?: (run: (command: AppCommand) => void) => () => void;
   codexStatus?: ConnectionStatus;
+  /** Said beside the Codex status in place of the connection link. */
+  offlineNote?: string;
   godotStatus?: ReactNode;
   renderConnection?: (
     project: Project | null,
@@ -1160,10 +1162,45 @@ function ProjectTitlebar({
   );
 }
 
+function ConnectionLink({
+  note,
+  connection,
+  open,
+  button,
+}: {
+  note?: string;
+  connection?: () => void;
+  open: boolean;
+  button: RefObject<HTMLButtonElement | null>;
+}) {
+  if (note !== undefined && !open) {
+    return <span className="workbench-offline-note">{note}</span>;
+  }
+  if (!connection) {
+    return null;
+  }
+  return open ? (
+    <span className="workbench-connection-current" aria-current="page">
+      AI Connection
+    </span>
+  ) : (
+    <Button
+      ref={button}
+      variant="ghost"
+      className="workbench-connection-link"
+      size="sm"
+      onClick={connection}
+    >
+      AI Connection <span aria-hidden="true">→</span>
+    </Button>
+  );
+}
+
 function StatusBar({
   project,
   status,
   codex,
+  offlineNote,
   godotStatus,
   connection,
   connectionOpen,
@@ -1179,6 +1216,7 @@ function StatusBar({
   project: Project | null;
   status: string;
   codex: ConnectionStatus;
+  offlineNote?: string;
   godotStatus?: ReactNode;
   connection?: () => void;
   connectionOpen: boolean;
@@ -1228,22 +1266,12 @@ function StatusBar({
           data-tone={codex.tone}
         />
         <span>Codex</span> <strong>{codex.label}</strong>
-        {connection &&
-          (connectionOpen ? (
-            <span className="workbench-connection-current" aria-current="page">
-              AI Connection
-            </span>
-          ) : (
-            <Button
-              ref={connectionButton}
-              variant="ghost"
-              className="workbench-connection-link"
-              size="sm"
-              onClick={connection}
-            >
-              AI Connection <span aria-hidden="true">→</span>
-            </Button>
-          ))}
+        <ConnectionLink
+          note={offlineNote}
+          connection={connection}
+          open={connectionOpen}
+          button={connectionButton}
+        />
       </div>
       {godotStatus}
       <Button
@@ -1435,6 +1463,7 @@ export function ProjectCreation({
   recents,
   subscribeToCommands,
   codexStatus,
+  offlineNote,
   godotStatus,
   renderConnection,
   version,
@@ -1620,6 +1649,7 @@ export function ProjectCreation({
         coreStatus={coreStatus}
         writeFailed={writeFailed}
         codex={codex}
+        offlineNote={offlineNote}
         godotStatus={godotStatus}
         connection={renderConnection === undefined ? undefined : openConnection}
         connectionOpen={connectionOpen}

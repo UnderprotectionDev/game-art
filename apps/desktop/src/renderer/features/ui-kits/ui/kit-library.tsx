@@ -1,6 +1,7 @@
 import { uiKitPieceSchema } from "@gameartcraft/contracts";
 import type {
   GenerationJob,
+  NineSliceSettings,
   Project,
   UiKitPiece,
 } from "@gameartcraft/contracts";
@@ -14,6 +15,12 @@ import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { slotCandidate } from "../../jobs/ui/job-view-model";
+import {
+  aThirdLarger,
+  defaultPanelWidth,
+  marginWords,
+} from "../store/nine-slice-store";
+import type { SlicePiece } from "../store/nine-slice-store";
 import scene from "./composer-scene.png";
 import type { KitTarget } from "./kit-generate";
 import {
@@ -23,6 +30,8 @@ import {
   kitPieces,
 } from "./kit-layout";
 import type { KitPicture, KitRow } from "./kit-layout";
+import { slicePieceOf, useSavedMargins } from "./nine-slice/kit-margins";
+import type { ApprovedPieces } from "./nine-slice/kit-margins";
 
 interface SavedKit {
   id: string;
@@ -114,36 +123,96 @@ function fitZoom(
     : zoom;
 }
 
+/** The panel as the game draws it, at the two widths of the sample scene. */
+function useScenePanels(
+  uiKits: Pick<CoreQueryUtils["uiKits"], "drawNineSlice">,
+  projectId: string,
+  approved: ApprovedPieces,
+  settings: NineSliceSettings | null,
+  complete: boolean
+) {
+  const panel = complete ? approved.get("panel") : undefined;
+  const draws =
+    panel && settings
+      ? (["narrow", "wide"] as const).map((row) => ({
+          projectId,
+          revisionId: panel.approvedRevision.revisionId,
+          settings,
+          width: defaultPanelWidth(row, panel.revisionResult, settings),
+          height: aThirdLarger(panel.revisionResult.height),
+        }))
+      : [];
+  const drawings = useQueries({
+    queries: draws.map((input) =>
+      uiKits.drawNineSlice.queryOptions({
+        input,
+        networkMode: "always",
+        staleTime: Number.POSITIVE_INFINITY,
+        retry: false,
+      })
+    ),
+  });
+  const [narrow, wide] = drawings.map(({ data }) => data);
+  return {
+    failed: drawings.some(({ isError }) => isError),
+    panels:
+      narrow && wide
+        ? [narrow, wide].map(({ image, width, height }) => ({
+            src: image,
+            width,
+            height,
+          }))
+        : undefined,
+  };
+}
+
+function SceneTag() {
+  return <span className="kit-tag">Proposal · Seen in a sample scene</span>;
+}
+
 function KitScene({
   pictures,
   rows,
   complete,
+  sliced,
 }: {
+  /** Both panels with their margins, once they are saved and drawn. */
+  sliced?: readonly KitPicture[];
   pictures: ReadonlyMap<UiKitPiece, KitPicture>;
   rows: readonly KitRow[];
   complete: boolean;
 }) {
   const panel = pictures.get("panel");
+  const [narrow = panel, wide = panel] = sliced ?? [];
+  // Both panels keep one pixel size.
+  const slicedZoom = sliced && fitZoom(wide, 3, 336, 192);
   return (
-    <div className="kit-library-scene" data-complete={complete}>
+    <div
+      className="kit-library-scene"
+      data-complete={complete}
+      data-sliced={sliced !== undefined}
+    >
       <img src={scene} alt="" className="kit-library-backdrop" />
       {!complete && (
         <div className="kit-library-scene-note">
-          Proposal · Seen in a sample scene
+          <SceneTag />
         </div>
       )}
       <div className="kit-library-panels">
-        {complete && panel && (
+        {complete && narrow && (
           <div className="kit-library-panel">
-            <KitImage picture={panel} zoom={fitZoom(panel, 4, 192, 192)} />
+            <KitImage
+              picture={narrow}
+              zoom={slicedZoom ?? fitZoom(narrow, 4, 192, 192)}
+            />
             <span>Eşyalar</span>
           </div>
         )}
-        {panel && (
+        {wide && (
           <div className="kit-library-panel">
             <KitImage
-              picture={panel}
-              zoom={fitZoom(panel, complete ? 4 : 3, 192, 192)}
+              picture={wide}
+              zoom={slicedZoom ?? fitZoom(wide, complete ? 4 : 3, 192, 192)}
             />
             {complete && <span>Görev eşyaları</span>}
           </div>
@@ -187,9 +256,16 @@ function KitScene({
   );
 }
 
-function pieceStatus(approved: boolean, job: GenerationJob | undefined) {
+function pieceStatus(
+  approved: boolean,
+  job: GenerationJob | undefined,
+  sliced = false
+) {
   if (approved) {
-    return { status: "Approved", tone: "approved" } as const;
+    return {
+      status: sliced ? "Approved, sliced" : "Approved",
+      tone: "approved",
+    } as const;
   }
   if (job?.slots.some((slot) => slotCandidate(slot) !== undefined) === true) {
     return { status: "To review", tone: "review" } as const;
@@ -209,6 +285,72 @@ function latestPieceJobs(jobs: readonly GenerationJob[], kitId: string) {
     }
   }
   return pieces;
+}
+
+function MarginsSection({
+  approved,
+  saved,
+  selected,
+  onOpen,
+}: {
+  approved: ApprovedPieces;
+  saved: ReturnType<typeof useSavedMargins>;
+  selected?: UiKitPiece;
+  onOpen: (piece: SlicePiece) => void;
+}) {
+  const words = (settings: NineSliceSettings | null) => {
+    if (settings) {
+      return marginWords(settings);
+    }
+    if (saved.failed) {
+      return "Not read";
+    }
+    return saved.pending ? "Reading…" : "Not set yet";
+  };
+  const rows = [
+    ...(approved.has("panel") ? [["Panel", saved.panel] as const] : []),
+    ...(saved.states > 0
+      ? [
+          [
+            `Button, ${saved.states} ${saved.states === 1 ? "state" : "states"}`,
+            saved.button,
+          ] as const,
+        ]
+      : []),
+  ];
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <KitInspectorSection title="Margins" detail="px in the PNG">
+      <dl className="kit-library-margins">
+        {rows.map(([name, settings]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{words(settings)}</dd>
+          </div>
+        ))}
+      </dl>
+      {saved.failed && (
+        <p role="alert">
+          The saved margins could not be read. Check the project files.
+        </p>
+      )}
+      <Button
+        size="compact"
+        variant="secondary"
+        className="kit-library-slice"
+        onClick={() => {
+          onOpen(
+            (selected && slicePieceOf(selected)) ??
+              (approved.has("panel") ? "panel" : "button")
+          );
+        }}
+      >
+        Open Nine-slice
+      </Button>
+    </KitInspectorSection>
+  );
 }
 
 /** A UI kit on its way to the Godot project. */
@@ -258,6 +400,8 @@ function nextStep(
 }
 
 interface KitInspectorProps {
+  margins?: ReactNode;
+  sceneFailed: boolean;
   label: string;
   complete: boolean;
   needsReady: boolean;
@@ -270,6 +414,8 @@ interface KitInspectorProps {
 }
 
 function KitInspector({
+  margins,
+  sceneFailed,
   label,
   complete,
   needsReady,
@@ -284,7 +430,7 @@ function KitInspector({
   let note = "Open Jobs to check the candidates for this piece.";
   if (complete) {
     title = "Ready to hand over";
-    note = "The titles come from your game and are separate from the PNGs.";
+    note = "The titles come from your game. They are not in the PNGs.";
   } else if (handleOpenAsset) {
     title = `${label} is approved`;
     note = "This picture has its own approved Asset and Revision.";
@@ -342,8 +488,12 @@ function KitInspector({
           <p>Same outline and same frame.</p>
         </KitInspectorSection>
       )}
+      {margins}
       {previewFailed && (
         <p role="alert">An approved Revision preview could not be read.</p>
+      )}
+      {sceneFailed && (
+        <p role="alert">The sliced panels could not be drawn for the scene.</p>
       )}
       <footer className="kit-inspector-footer">
         {complete && godotAction}
@@ -357,21 +507,25 @@ function KitInspector({
   );
 }
 
-function kitHeading(
+function kitHead(
   name: string,
   label: string,
   complete: boolean,
   approved: boolean
 ) {
   if (complete) {
-    return `${name} is complete`;
+    return { heading: `${name} is complete`, headEnd: <SceneTag /> };
   }
-  return approved ? `${name} · ${label}` : `${label} is still missing`;
+  return {
+    heading: approved ? `${name} · ${label}` : `${label} is still missing`,
+  };
 }
 
 export function UiKitLibrary({
   kit,
   assets,
+  uiKits,
+  onNineSlice,
   projectId,
   jobs,
   onBack,
@@ -384,6 +538,8 @@ export function UiKitLibrary({
 }: {
   kit: SavedKit;
   assets: Pick<CoreQueryUtils["assets"], "approvedRevisionPreview">;
+  uiKits: Pick<CoreQueryUtils["uiKits"], "margins" | "drawNineSlice">;
+  onNineSlice: (piece: SlicePiece) => void;
   projectId: string;
   jobs: readonly GenerationJob[];
   onBack: () => void;
@@ -412,16 +568,28 @@ export function UiKitLibrary({
       { ...entry.revisionResult, src: urls[index]?.data },
     ])
   );
+  const saved = useSavedMargins(uiKits, projectId, kit.approved);
+  const remaining = kit.plan.filter((piece) => !kit.approved.has(piece));
+  const complete = remaining.length === 0;
+  const scenePanels = useScenePanels(
+    uiKits,
+    projectId,
+    kit.approved,
+    saved.panel,
+    complete
+  );
   const jobsByPiece = latestPieceJobs(jobs, kit.id);
   const selection = useCreateStore<{ piece?: UiKitPiece }>({});
   const selected = useSelector(selection, (value) => value.piece);
-  const remaining = kit.plan.filter((piece) => !kit.approved.has(piece));
-  const complete = remaining.length === 0;
   const current = selected ?? remaining[0] ?? kit.plan[0];
   const label = current ? kitPieces[current] : "";
   const rows: KitRow[] = kit.plan.map((piece) => ({
     piece,
-    ...pieceStatus(kit.approved.has(piece), jobsByPiece.get(piece)),
+    ...pieceStatus(
+      kit.approved.has(piece),
+      jobsByPiece.get(piece),
+      (saved.byPiece.get(piece)?.saved ?? null) !== null
+    ),
     picture: <KitImage picture={pictures.get(piece)} />,
     open: () => {
       selection.setState(() => ({ piece }));
@@ -492,11 +660,18 @@ export function UiKitLibrary({
       name={kit.name}
       place="library"
       crumb={`Library › ${kit.name}`}
-      heading={kitHeading(kit.name, label, complete, picked !== undefined)}
+      {...kitHead(kit.name, label, complete, picked !== undefined)}
       rows={rows}
       selected={complete ? selected : current}
       back={onBack}
-      stage={<KitScene pictures={pictures} rows={rows} complete={complete} />}
+      stage={
+        <KitScene
+          pictures={pictures}
+          rows={rows}
+          complete={complete}
+          sliced={scenePanels.panels}
+        />
+      }
       trayTitle="Button states"
       trayNote="Each picture is approved on its own"
       tray={states.map((piece) => {
@@ -517,7 +692,9 @@ export function UiKitLibrary({
               <span className="kit-row-copy">
                 <strong>{kitPieces[piece]}</strong>
                 {entry && <code>{revisionLabel(entry)}</code>}
-                <span data-tone={row.tone}>{row.status}</span>
+                <span data-tone={row.tone}>
+                  {entry ? "Approved" : row.status}
+                </span>
               </span>
             </Button>
           )
@@ -525,6 +702,15 @@ export function UiKitLibrary({
       })}
       inspector={
         <KitInspector
+          margins={
+            <MarginsSection
+              approved={kit.approved}
+              saved={saved}
+              selected={selected}
+              onOpen={onNineSlice}
+            />
+          }
+          sceneFailed={scenePanels.failed}
           label={label}
           complete={complete}
           needsReady={stateTarget !== undefined && ready === undefined}
@@ -565,16 +751,19 @@ export function UiKitLibrary({
 export function UiKitLibrarySurface({
   kit,
   hidden,
+  slice,
   jobs,
   ...props
 }: Omit<Parameters<typeof UiKitLibrary>[0], "kit" | "jobs"> & {
   kit?: SavedKit;
   hidden: boolean;
+  /** The piece whose margins cover this page. */
+  slice?: SlicePiece;
   jobs?: readonly GenerationJob[];
 }) {
   return (
     kit && (
-      <div hidden={hidden} className="library-surface">
+      <div hidden={hidden || slice !== undefined} className="library-surface">
         <UiKitLibrary {...props} key={kit.id} kit={kit} jobs={jobs ?? []} />
       </div>
     )

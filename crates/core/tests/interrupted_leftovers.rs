@@ -84,6 +84,10 @@ fn open_cleans_only_recognizable_local_staging() {
             b"{\n  \"schemaVersion\": 1,\n  \"set\": {".as_slice(),
         ),
         ("reference-checks", b"{\n  \"schemaVersion\": 1,".as_slice()),
+        (
+            "nine-slice",
+            b"{\n  \"schemaVersion\": 1,\n  \"revisionId\": \"".as_slice(),
+        ),
         ("asset-tags", b"{\n  \"schemaVersion\": 1,"),
         ("png-exports", b"{\"schemaVersion\":1,"),
     ] {

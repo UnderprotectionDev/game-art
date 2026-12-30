@@ -237,6 +237,12 @@ img {
   padding: 0 4px;
   color: var(--color-workbench-link);
 }
+.workbench-offline-note {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-workbench-muted-text);
+}
 .workbench-connection-current {
   padding: 0 4px;
   font-size: 12px;

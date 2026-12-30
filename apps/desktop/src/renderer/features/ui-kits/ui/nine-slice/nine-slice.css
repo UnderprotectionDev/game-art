@@ -1,0 +1,704 @@
+/*
+ * Paper: Game Art Craft · 16 UI Kit & Nine-Slice › 16.2. Header 60 | canvas
+ * (source 484, game 566) and dock | inspector 336.
+ */
+/* Godot's default font, which measures titles in the Nine-slice preview. An
+ * unmodified OFL distribution; its license sits next to it. */
+@font-face {
+  font-family: "Open Sans";
+  src: url("./OpenSans-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+.nine-slice {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--color-workbench-text);
+  background: var(--color-workbench-background);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+}
+.nine-slice :is(h1, h2, p) {
+  margin: 0;
+}
+.nine-slice h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.nine-slice code {
+  color: var(--color-workbench-faint-text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.nine-slice-header {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  height: 60px;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--color-pixel-edge);
+}
+.nine-slice-identity {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.nine-slice .editor-breadcrumb,
+.nine-slice .editor-breadcrumb .editor-breadcrumb-root {
+  color: var(--color-workbench-faint-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.nine-slice .editor-breadcrumb .editor-breadcrumb-root {
+  gap: 0;
+  padding: 0;
+  white-space: pre;
+}
+.nine-slice .editor-breadcrumb .editor-breadcrumb-root:hover {
+  color: var(--color-workbench-text);
+}
+.nine-slice-heading {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.nine-slice-heading h1 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+}
+.nine-slice-heading span {
+  overflow: hidden;
+  color: var(--color-workbench-muted-text);
+  text-overflow: ellipsis;
+}
+.nine-slice-header [data-slot="toggle-group"] {
+  padding: 3px;
+}
+.nine-slice-header [data-slot="toggle"] {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  border: 0;
+  border-radius: 5px;
+}
+.nine-slice-header [data-slot="toggle"][data-pressed] {
+  font-weight: 600;
+}
+.nine-slice-header [data-slot="toggle"]::after {
+  inset-block: -9px;
+}
+.nine-slice-status-lane {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.nine-slice-status {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 16px 0 14px;
+  background: var(--color-workbench-sidebar);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-card);
+}
+.nine-slice-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+}
+.nine-slice-dot[data-tone="danger"] {
+  background: var(--color-workbench-danger-soft);
+}
+.nine-slice-dot[data-tone="warning"] {
+  background: var(--color-workbench-warning);
+}
+.nine-slice-dot[data-tone="review"] {
+  background: var(--color-workbench-review);
+}
+.nine-slice-dot[data-tone="success"] {
+  background: var(--color-workbench-success);
+}
+
+.nine-slice-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 16px;
+  min-height: 0;
+  padding: 12px 16px 10px 20px;
+}
+.nine-slice-message {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+.nine-slice-work {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.nine-slice-canvas {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(484px, 484fr) minmax(566px, 566fr);
+  min-height: 0;
+  overflow: auto;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 10px;
+}
+.nine-slice .editor-dock {
+  position: static;
+  align-self: center;
+  max-width: 100%;
+  margin-bottom: 6px;
+  padding: 4px;
+  background: var(--color-workbench-sidebar);
+  border-color: var(--color-workbench-border);
+  border-radius: 12px;
+  box-shadow: none;
+  transform: none;
+}
+@media (min-width: 1061px) {
+  .nine-slice .editor-tile {
+    gap: 4px;
+    width: 76px;
+    height: 50px;
+    color: var(--color-workbench-text);
+    border-radius: var(--radius-card);
+  }
+  .nine-slice .editor-tile-label {
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+.nine-slice .editor-tile[data-pressed] {
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-selection) 28%,
+    var(--color-neutral-875)
+  );
+  box-shadow: none;
+}
+
+/* The PNG and its lines */
+.nine-slice-source {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+  border-right: 1px solid var(--color-workbench-border);
+}
+.nine-slice-source > header,
+.nine-slice-game > header > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nine-slice-source > header {
+  height: 82px;
+  padding: 20px 24px 0;
+}
+.nine-slice-source-room {
+  display: grid;
+  justify-items: center;
+  padding-top: 14px;
+}
+.nine-slice-source-room[data-piece="button"] {
+  padding-top: 130px;
+}
+.nine-slice-source-picture {
+  position: relative;
+  margin: 34px;
+}
+.nine-slice-source-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.nine-slice-edge,
+.nine-slice-overlap,
+.nine-slice-corner,
+.nine-slice-too-long {
+  position: absolute;
+  pointer-events: none;
+}
+.nine-slice-edge {
+  background: color-mix(in srgb, var(--color-workbench-data) 16%, transparent);
+}
+.nine-slice-overlap {
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-danger) 55%,
+    transparent
+  );
+}
+/* A 12px grip around the 2px line. */
+.nine-slice-guide {
+  --guide: var(--color-canvas-guide);
+  position: absolute;
+  touch-action: none;
+  outline: none;
+}
+.nine-slice-guide[data-tone="proposal"] {
+  --guide: var(--color-workbench-review);
+}
+.nine-slice-guide[data-tone="clash"] {
+  --guide: var(--color-workbench-danger-soft);
+}
+.nine-slice-guide[data-vertical="true"] {
+  top: -12px;
+  bottom: -12px;
+  width: 12px;
+  margin-left: -6px;
+  cursor: ew-resize;
+}
+.nine-slice-guide[data-vertical="false"] {
+  right: -12px;
+  left: -12px;
+  height: 12px;
+  margin-top: -6px;
+  cursor: ns-resize;
+}
+.nine-slice-guide::before {
+  position: absolute;
+  content: "";
+  border: 0 solid var(--guide);
+}
+.nine-slice-guide[data-vertical="true"]::before {
+  inset: 0 5px;
+  border-left-width: 2px;
+}
+.nine-slice-guide[data-vertical="false"]::before {
+  inset: 5px 0;
+  border-top-width: 2px;
+}
+.nine-slice-guide[data-tone="proposal"]::before,
+.nine-slice-guide[data-tone="proposal"] > span {
+  border-style: dashed;
+}
+.nine-slice-guide > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 22px;
+  color: var(--color-neutral-1000);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  line-height: 16px;
+  user-select: none;
+  background: var(--guide);
+  border: 1px solid var(--guide);
+  border-radius: 5px;
+}
+.nine-slice-guide[data-tone="proposal"] > span {
+  color: var(--guide);
+  background: var(--color-workbench-preview);
+}
+.nine-slice-guide[data-vertical="true"] > span {
+  top: -21px;
+  left: -9px;
+}
+.nine-slice-guide[data-vertical="false"] > span {
+  top: -5px;
+  left: -21px;
+}
+/* The button's drawn frame reaches its edge, so the values stand further out. */
+[data-piece="button"] .nine-slice-guide[data-vertical="false"] > span {
+  left: -29px;
+}
+.nine-slice :is(.nine-slice-guide > span, .nine-slice-handle) {
+  z-index: 1;
+}
+.nine-slice-guide:focus-visible > span,
+.nine-slice-handle:focus-visible {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 2px;
+}
+.nine-slice-hint {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 18px 24px 0;
+  color: var(--color-workbench-muted-text);
+}
+.nine-slice-hint[data-clash="true"] {
+  color: var(--color-workbench-danger-soft);
+  font-weight: 600;
+}
+
+/* The same PNG in the game */
+.nine-slice-game {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 16px 20px 24px;
+}
+.nine-slice-game > header {
+  display: flex;
+  justify-content: space-between;
+  height: 82px;
+  padding-top: 20px;
+}
+.nine-slice-font {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 34px;
+  max-width: 240px;
+  padding: 0 10px 0 11px;
+  overflow: hidden;
+  color: var(--color-workbench-text);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-workbench-sidebar);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+}
+.nine-slice-font small {
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+}
+.nine-slice-font svg {
+  flex-shrink: 0;
+  color: var(--color-workbench-muted-text);
+}
+.nine-slice-font:focus-visible,
+.nine-slice-file:focus-within,
+.nine-slice-field:focus-within {
+  outline: 2px solid var(--color-workbench-focus);
+  outline-offset: 1px;
+}
+.nine-slice-font-menu {
+  gap: 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.nine-slice-font-menu > fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.nine-slice-font-menu > fieldset > button {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0 8px;
+}
+.nine-slice-font-check {
+  width: 14px;
+}
+.nine-slice-font-menu p {
+  margin: 0;
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.nine-slice-font-menu p[role="alert"],
+.nine-slice-font-error {
+  color: var(--color-workbench-danger-soft);
+}
+.nine-slice-source > .nine-slice-font-error {
+  padding-inline: 24px;
+}
+.nine-slice-file {
+  position: relative;
+  padding: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--color-workbench-panel);
+  border-radius: var(--radius-control);
+}
+.nine-slice-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+  opacity: 0;
+}
+.nine-slice-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  padding-top: 20px;
+}
+.nine-slice-rows[data-piece="button"] {
+  gap: 40px;
+  padding-top: 76px;
+}
+.nine-slice-row {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+}
+.nine-slice-rows[data-piece="button"] > .nine-slice-row {
+  gap: 32px;
+  align-items: center;
+}
+.nine-slice-drawing-room {
+  flex-shrink: 0;
+  width: 344px;
+  overflow: auto hidden;
+}
+/* An edge that follows the pointer can pass the room's own edge. */
+.nine-slice-drawing-room:has(.nine-slice-handle:active) {
+  overflow: visible;
+}
+.nine-slice-drawing-room[data-held="true"] {
+  opacity: 0.3;
+}
+.nine-slice-drawing {
+  position: relative;
+}
+.nine-slice-drawing > img {
+  display: block;
+  max-width: none;
+  image-rendering: pixelated;
+}
+.nine-slice-corner {
+  border: 2px solid var(--color-canvas-guide);
+}
+.nine-slice-title {
+  position: absolute;
+  color: #f4dda6;
+  white-space: pre;
+  pointer-events: none;
+}
+.nine-slice-too-long {
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-danger) 50%,
+    transparent
+  );
+}
+.nine-slice-handle {
+  position: absolute;
+  width: 12px;
+  height: 36px;
+  touch-action: none;
+  cursor: ew-resize;
+  background: var(--color-neutral-0);
+  border: 2px solid var(--color-pixel-edge);
+  border-radius: 6px;
+}
+.nine-slice-draw-error {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 14px;
+  background: var(--color-workbench-danger-wash);
+  border-radius: var(--radius-card);
+}
+.nine-slice-draw-error strong {
+  color: var(--color-workbench-danger-soft);
+  font-weight: 600;
+}
+.nine-slice-row-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 226px;
+}
+.nine-slice-label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.nine-slice-row-fields output {
+  font-weight: 600;
+}
+.nine-slice-row-fields output[data-tone="success"] {
+  color: var(--color-workbench-success);
+}
+.nine-slice-row-fields output[data-tone="warning"] {
+  color: var(--color-workbench-warning);
+}
+.nine-slice-row-fields output[data-tone="danger"] {
+  color: var(--color-workbench-danger-soft);
+}
+
+/* Fields: a word on the left and whole pixels on the right */
+.nine-slice-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--color-workbench-muted-text);
+  cursor: text;
+  background: var(--color-workbench-sidebar);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+}
+.nine-slice-field input {
+  min-width: 0;
+  padding: 0;
+  color: var(--color-workbench-text);
+  background: none;
+  border: 0;
+  outline: none;
+}
+.nine-slice-field > input {
+  width: 100%;
+  font-size: 13px;
+  line-height: 18px;
+}
+.nine-slice-number {
+  display: flex;
+  gap: 1ch;
+  color: var(--color-workbench-text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+}
+.nine-slice-number input {
+  field-sizing: content;
+  min-width: 1ch;
+}
+.nine-slice-field[data-invalid="true"] {
+  border-color: var(--color-workbench-danger-soft);
+}
+.nine-slice-margin-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.nine-slice-margin-fields > .nine-slice-field {
+  height: 36px;
+  padding: 0 11px;
+  background: var(--color-workbench-preview);
+}
+.nine-slice-margin-fields > .nine-slice-field[data-invalid="true"] {
+  color: var(--color-workbench-danger-soft);
+}
+.nine-slice-margin-fields .nine-slice-number {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Inspector */
+.nine-slice-inspector {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: var(--color-workbench-sidebar);
+  border: 1px solid var(--color-workbench-border);
+  border-radius: 10px;
+}
+.nine-slice-inspector > section {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--color-workbench-border);
+}
+.nine-slice-inspector > section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nine-slice-inspector > :is(section, footer) > p {
+  color: var(--color-workbench-muted-text);
+}
+.nine-slice-linked {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 20px;
+  margin-top: -2px;
+  color: var(--color-workbench-muted-text);
+  font-size: 12px;
+  line-height: 16px;
+}
+.nine-slice-switch {
+  width: 28px;
+  height: 16px;
+  padding-inline: 2px;
+  background: var(--color-workbench-control);
+  border: 0;
+  box-shadow: none;
+}
+.nine-slice-switch[data-checked] {
+  background: var(--color-workbench-selection);
+  box-shadow: none;
+}
+.nine-slice-switch [data-slot="switch-thumb"] {
+  background: var(--color-neutral-0);
+}
+.nine-slice-switch[data-checked] [data-slot="switch-thumb"] {
+  translate: 12px;
+}
+.nine-slice-proposal {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 4px;
+  color: var(--color-workbench-review);
+}
+.nine-slice-clashes {
+  display: grid;
+  gap: 8px;
+}
+.nine-slice-clash {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px;
+  background: var(--color-workbench-danger-wash);
+  border-radius: var(--radius-card);
+}
+.nine-slice-clash button {
+  padding-inline: 14px;
+  font-size: 13px;
+}
+.nine-slice-clash strong {
+  color: var(--color-workbench-danger-soft);
+  font-weight: 600;
+}
+.nine-slice-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 216px;
+  align-items: center;
+  color: var(--color-workbench-muted-text);
+}
+.nine-slice .editor-segmented .editor-segment {
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+.nine-slice-inspector > footer {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+  padding: 20px;
+  border-top: 1px solid var(--color-workbench-border);
+}

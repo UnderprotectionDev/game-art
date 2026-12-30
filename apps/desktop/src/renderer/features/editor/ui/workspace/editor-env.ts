@@ -105,6 +105,8 @@ export interface EditorEnv {
     options?: EditorApprovalOptions
   ) => ReactNode;
   onAiEdit?: () => void;
+  /** Opens the margins of an approved kit panel or button state. */
+  onNineSlice?: () => void;
   /** Starts a palette in Art Direction; saving it returns to this editor. */
   onNewPalette?: () => void;
   /** What each tool shows but has not saved, for the question on leaving. */

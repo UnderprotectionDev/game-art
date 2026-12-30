@@ -369,6 +369,12 @@ function routerWith(
       checks: vi.fn<Parameters<typeof createRouter>[14]["checks"]>(),
       answerCheck: vi.fn<Parameters<typeof createRouter>[14]["answerCheck"]>(),
       ...references,
+    },
+    {
+      margins: vi.fn<Parameters<typeof createRouter>[15]["margins"]>(),
+      saveMargins: vi.fn<Parameters<typeof createRouter>[15]["saveMargins"]>(),
+      drawNineSlice:
+        vi.fn<Parameters<typeof createRouter>[15]["drawNineSlice"]>(),
     }
   );
 }

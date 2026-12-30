@@ -172,6 +172,10 @@ _Avoid_: Baseline
 **Root Offset**:
 Bir karenin ayaklarının ayak çizgisinden bilerek ne kadar yukarıda duracağını söyleyen piksel değeri.
 
+**Nine-Slice Margins** (Dilim payları):
+Onaylı bir UI kit Revision'ının dört köşesini kenarlardan ayıran piksel değerleri ve köşeler arasının doldurma yöntemi. Revision'a bağlı ayrı kayıttır, PNG'yi değiştirmez.
+_Avoid_: Padding, Border, Safe Area
+
 **Working Edit** (Çalışma düzenlemesi):
 Bir klipte kaydedilmiş ama henüz yeni bir Revision olarak onaylanmamış değişiklikler.
 _Avoid_: Draft, Revision

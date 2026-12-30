@@ -303,6 +303,9 @@ export type {
   JournalSetAsideResult,
 } from "./jobs/job";
 
+export { uiKitIntentSchema, uiKitPieceSchema } from "./ui-kits/intent";
+export type { UiKitIntent, UiKitPiece } from "./ui-kits/intent";
+
 export { jobNoticeSchema } from "./jobs/notice";
 export type { JobNotice } from "./jobs/notice";
 

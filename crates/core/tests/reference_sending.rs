@@ -168,6 +168,7 @@ impl Studio {
                 kept: kept.to_vec(),
             }),
             motion: None,
+            ui_kit: None,
             tileset: None,
             edit_revision_id: None,
             style_profile_id: None,

@@ -123,6 +123,7 @@ fn capture_reference_roles() {
                         kept: Vec::new(),
                     }),
                     motion: None,
+                    ui_kit: None,
                     tileset: None,
                     edit_revision_id: None,
                     style_profile_id: None,

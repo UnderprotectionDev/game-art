@@ -95,7 +95,6 @@ struct Reference {
     sha256: String,
 }
 
-/// Both pictures the user reviewed, including one held back on a one-image turn.
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReskinReferences {

@@ -556,7 +556,6 @@ impl CodexProvider {
         let sent_hashes = request.sent_hashes();
         if let Some(limit) = server.reference_limit {
             self.connection.limit_references(self.diagnostic_id, limit);
-            // The account can stay the same while the active session changes.
             if sent_hashes.len() > limit {
                 return TerminalOutcome::Failed;
             }

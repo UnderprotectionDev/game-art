@@ -602,8 +602,6 @@ impl AppServer {
                 if !capabilities["webSearch"].is_boolean() {
                     return Err(DiagnosisStatus::IncompatibleProtocol);
                 }
-                // Older providers omit this optional hint. Its presence can
-                // lower the verified limit, never open an unverified capacity.
                 if let Some(limit) = capabilities.get("referenceLimit") {
                     let limit = limit
                         .as_u64()

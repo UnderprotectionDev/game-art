@@ -318,6 +318,20 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     await expect(
       redo.getByText("Approved clip", { exact: true })
     ).toBeVisible();
+    const [newClip, ...extraClips] = readdirSync(clips).filter(
+      (name) => !name.startsWith(".") && !clipFolders.includes(name)
+    );
+    expect(extraClips).toHaveLength(0);
+    if (!newClip) {
+      throw new Error("Approval did not save a new clip");
+    }
+    const saved = readFileSync(resolve(clips, newClip, "clip.json"));
+    expect(JSON.parse(saved.toString())).toMatchObject({
+      name: "Goblin walk",
+      number: 1,
+      origin: { referenceRevisionId: character.revisionId },
+    });
+    writeFileSync(test.info().outputPath("approved-goblin-clip.json"), saved);
     expect(hashFolder(approved.pictures)).toEqual(sourceFiles);
     expect(readFileSync(goblin.path)).toEqual(goblin.bytes);
     expect(readFileSync(goblin.recordPath)).toEqual(goblin.record);
@@ -334,6 +348,8 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     const recheck = button(connection, "Recheck");
     await activate(recheck);
     await expect(recheck).toBeEnabled();
+    await activate(connection.getByRole("button", { name: /^Back to /u }));
+    await expect(connection).toBeHidden();
     await compose(s, approved.assetId, true);
     await expect(page.getByText("0 of 1 image")).toBeVisible();
     await expect(generate).toBeDisabled();

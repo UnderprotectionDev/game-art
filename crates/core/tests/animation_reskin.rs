@@ -1,0 +1,329 @@
+use gameartcraft_core::{
+    animations::{
+        ClipPreset,
+        clip_editor::{
+            ApproveAs, ApproveClipInput, ClipAction, ClipError, ClipTarget, OpenClipInput,
+        },
+    },
+    assets::{Approval, ApprovalInput, ProjectAssetsInput, approve, import_png},
+    jobs::{
+        AttemptRequest, GenerationProvider, JobError, ProviderEvent, SlotStatus, StartJob,
+        TerminalOutcome,
+    },
+    library::{GalleryPreviewInput, Library},
+};
+use image::{Rgba, RgbaImage};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use uuid::Uuid;
+
+mod support;
+use support::{JUMP, Provider, Studio, png, sheet};
+
+struct RecordingProvider {
+    provider: Provider,
+    received: Mutex<Vec<Submission>>,
+    limit: usize,
+}
+
+struct Submission {
+    prompt: String,
+    pictures: Vec<Vec<u8>>,
+}
+
+impl GenerationProvider for RecordingProvider {
+    fn reference_limit(&self) -> usize {
+        self.limit
+    }
+
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.received.lock().unwrap().push(Submission {
+            prompt: request.provider_prompt(),
+            pictures: request
+                .attached_pngs()
+                .into_iter()
+                .map(<[u8]>::to_vec)
+                .collect(),
+        });
+        self.provider.generate(request, observe)
+    }
+}
+
+fn example() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../packages/contracts/tests/fixtures/animation-reskin.json"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn reskin_contract_round_trips_explicit_choices_and_pinned_revision() {
+    let fixture = example();
+    let mut request = fixture["request"].clone();
+    for send in ["both", "character", "motion"] {
+        request["motion"]["clip"]["reskin"]["send"] = json!(send);
+        let parsed: StartJob = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), request);
+    }
+    request["motion"]["clip"]["reskin"]
+        .as_object_mut()
+        .unwrap()
+        .remove("send");
+    assert!(serde_json::from_value::<StartJob>(request).is_err());
+    let pinned: OpenClipInput = serde_json::from_value(fixture["pinnedClip"].clone()).unwrap();
+    assert_eq!(serde_json::to_value(pinned).unwrap(), fixture["pinnedClip"]);
+}
+
+fn goblin(studio: &Studio) -> (Approval, Vec<u8>) {
+    let mut sprite = RgbaImage::new(64, 64);
+    for y in 16..52 {
+        for x in 21..43 {
+            sprite.put_pixel(x, y, Rgba([82, 139, 54, 255]));
+        }
+    }
+    let bytes = png(&sprite);
+    let path = studio.root.path().join("goblin.png");
+    fs::write(&path, &bytes).unwrap();
+    let project_id = studio.project_id;
+    let imported = import_png(&studio.projects, ProjectAssetsInput { project_id }, &path).unwrap();
+    let approved = approve(
+        &studio.projects,
+        ApprovalInput {
+            project_id,
+            result_id: imported.result_id,
+            expected_sha256: imported.sha256,
+            name: Some("Goblin".into()),
+            prepared: None,
+            tags: vec![],
+            correction_parent: None,
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    (approved, bytes)
+}
+
+#[test]
+fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
+    let fixture = example();
+    let studio = Studio::new();
+    let source = studio.clip(ClipPreset::Custom, 4, JUMP);
+    studio.edit(
+        source,
+        ClipAction::SetHidden {
+            frame: 1,
+            hidden: true,
+        },
+    );
+    let edited = studio.edit(source, ClipAction::Move { frame: 4, to: 1 });
+    let saved = studio.approve(
+        &edited,
+        ApproveAs::Asset {
+            name: "Knight walk".into(),
+        },
+    );
+    let ClipTarget::Asset { asset_id } = saved.target else {
+        panic!("expected approved asset")
+    };
+    let revision = saved.base.revision.unwrap().revision_id;
+    let changed = studio.edit(
+        saved.target,
+        ClipAction::SetDuration {
+            frame: 2,
+            duration_ms: 190,
+        },
+    );
+    let newer = studio.approve(&changed, ApproveAs::Revision);
+    assert_ne!(newer.base.revision.unwrap().revision_id, revision);
+    let editor = studio
+        .jobs
+        .clip_editor(&studio.projects, studio.project_id)
+        .unwrap();
+    let opened = editor.open_revision(saved.target, revision).unwrap();
+    assert_eq!(opened.document.base, saved.base);
+    assert_eq!(opened.document.edit, saved.base);
+    let frame = opened
+        .document
+        .base
+        .frames
+        .iter()
+        .filter(|frame| !frame.hidden)
+        .nth(1)
+        .unwrap();
+    assert_eq!(frame.id, 2);
+    assert_ne!(frame.picture, opened.document.base.frames[1].picture);
+    let frame_png = &opened.pictures[&frame.picture];
+
+    let (target, target_png) = goblin(&studio);
+    let mut input = fixture["request"].clone();
+    input["projectId"] = json!(studio.project_id);
+    input["referenceRevisionId"] = json!(target.revision_id);
+    input["motion"]["clip"]["reskin"]["frame"]["assetId"] = json!(asset_id);
+    input["motion"]["clip"]["reskin"]["frame"]["revisionId"] = json!(revision);
+
+    let folder = studio.root.path().join("provider");
+    fs::write(folder.join("image.png"), sheet(&JUMP.map(Some))).unwrap();
+    let provider = Arc::new(RecordingProvider {
+        provider: Provider(folder.clone()),
+        received: Mutex::default(),
+        limit: 2,
+    });
+    let mut missing = input.clone();
+    missing["motion"]["clip"]["reskin"]["frame"]["revisionId"] = json!(Uuid::new_v4());
+    let mut out_of_range = input.clone();
+    out_of_range["motion"]["clip"]["reskin"]["frame"]["frame"] = json!(4);
+    let mut same_character = input.clone();
+    same_character["referenceRevisionId"] = json!(saved.origin.reference_revision_id);
+    for invalid in [missing, out_of_range, same_character] {
+        assert_eq!(
+            studio.jobs.start(
+                &studio.projects,
+                serde_json::from_value(invalid).unwrap(),
+                provider.clone(),
+            ),
+            Err(JobError::InvalidRequest)
+        );
+    }
+    assert!(provider.received.lock().unwrap().is_empty());
+    let job = studio
+        .jobs
+        .start(
+            &studio.projects,
+            serde_json::from_value(input.clone()).unwrap(),
+            provider.clone(),
+        )
+        .unwrap();
+    assert!(
+        studio
+            .jobs
+            .wait_for_project(studio.project_id, Duration::from_secs(10))
+    );
+
+    let requests = provider.received.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].pictures,
+        [&target_png, frame_png].map(Vec::clone)
+    );
+    assert!(
+        requests[0]
+            .prompt
+            .contains("Take four even steps with a low crouch.")
+    );
+    drop(requests);
+    let job = studio
+        .jobs
+        .list(&studio.projects)
+        .unwrap()
+        .into_iter()
+        .find(|saved| saved.id == job.id)
+        .unwrap();
+    let slot = &job.slots[0];
+    assert_eq!(slot.status(), SlotStatus::Succeeded);
+    let result = slot.attempts[0].candidate.as_ref().unwrap();
+    let log = Library::new(studio.root.path())
+        .record(
+            &studio.projects,
+            GalleryPreviewInput {
+                project_id: studio.project_id,
+                result_id: result.result_id,
+            },
+        )
+        .unwrap()
+        .generation
+        .unwrap();
+    let sent = log.sent_references.unwrap();
+    assert_eq!(sent[0].role, "character");
+    assert_eq!(sent[0].revision_id, Some(target.revision_id));
+    assert_eq!(sent[0].source_version, target.revision_id.to_string());
+    assert_eq!(sent[0].sha256, target.revision.sha256);
+    assert_eq!(sent[1].role, "motion");
+    assert_eq!(sent[1].revision_id, Some(revision));
+    assert_eq!(sent[1].source_version, revision.to_string());
+    assert_eq!(sent[1].sha256, frame.picture);
+    let clip = studio.open(ClipTarget::Candidate {
+        job_id: job.id,
+        result_id: result.result_id,
+    });
+    assert_eq!(clip.origin.reference_revision_id, target.revision_id);
+    assert_eq!(clip.edit.frames.len(), 6);
+
+    let mut approval = json!({
+        "projectId": studio.project_id,
+        "target": clip.target,
+        "version": clip.version,
+        "as": { "kind": "asset", "name": "Goblin walk" },
+        "operationId": Uuid::new_v4()
+    });
+    let check = |input| editor.approve(serde_json::from_value::<ApproveClipInput>(input).unwrap());
+    let error: ClipError = serde_json::from_value(fixture["approvalError"].clone()).unwrap();
+    assert_eq!(check(approval.clone()).unwrap_err(), error);
+    approval["reskinReview"] = fixture["review"].clone();
+    approval["reskinReview"]["motionApproved"] = json!(false);
+    assert_eq!(check(approval.clone()).unwrap_err(), error);
+    approval["reskinReview"]["motionApproved"] = json!(true);
+    approval["reskinReview"]["identityApproved"] = json!(false);
+    assert_eq!(check(approval.clone()).unwrap_err(), error);
+    approval["reskinReview"]["identityApproved"] = json!(true);
+    assert!(check(approval).unwrap().base.revision.is_some());
+
+    let single = Arc::new(RecordingProvider {
+        provider: Provider(folder),
+        received: Mutex::default(),
+        limit: 1,
+    });
+    let start = |input| {
+        studio.jobs.start(
+            &studio.projects,
+            serde_json::from_value::<StartJob>(input).unwrap(),
+            single.clone(),
+        )
+    };
+    input["requestId"] = json!(Uuid::new_v4());
+    assert_eq!(
+        start(input.clone()).unwrap_err(),
+        JobError::ReferenceLimitExceeded
+    );
+    assert!(single.received.lock().unwrap().is_empty());
+    for (send, expected) in [("motion", frame_png), ("character", &target_png)] {
+        input["requestId"] = json!(Uuid::new_v4());
+        input["motion"]["clip"]["reskin"]["send"] = json!(send);
+        let job = start(input.clone()).unwrap();
+        assert!(
+            studio
+                .jobs
+                .wait_for_project(studio.project_id, Duration::from_secs(10))
+        );
+        let requests = single.received.lock().unwrap();
+        assert_eq!(
+            &requests.last().unwrap().pictures,
+            std::slice::from_ref(expected)
+        );
+        let saved = studio
+            .jobs
+            .list(&studio.projects)
+            .unwrap()
+            .into_iter()
+            .find(|saved| saved.id == job.id)
+            .unwrap();
+        assert_eq!(saved.slots[0].status(), SlotStatus::Succeeded);
+        let result = saved.slots[0].attempts[0].candidate.as_ref().unwrap();
+        assert!(
+            studio
+                .try_open(ClipTarget::Candidate {
+                    job_id: job.id,
+                    result_id: result.result_id
+                })
+                .is_ok()
+        );
+    }
+    assert_eq!(single.received.lock().unwrap().len(), 2);
+}

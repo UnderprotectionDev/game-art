@@ -14,7 +14,11 @@ while read -r line; do
       if [ -f "$home/account-update" ]; then
         printf '{"method":"account/updated","params":%s}\n' "$(cat "$home/account-update")"
       fi
-      printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true}}\n' "$id";;
+      capacity=''
+      if [ -f "$home/reference-limit" ]; then
+        capacity=$(printf ',"referenceLimit":%s' "$(cat "$home/reference-limit")")
+      fi
+      printf '{"id":%s,"result":{"imageGeneration":true,"webSearch":true%s}}\n' "$id" "$capacity";;
     *'"method":"account/rateLimits/read"'*)
       if [ -f "$home/read-response" ]; then
         printf '{"id":%s,"result":%s}\n' "$id" "$(cat "$home/read-response")"

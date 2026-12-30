@@ -701,7 +701,12 @@ impl Task for OpenClip {
         let project = ProjectAssetsInput {
             project_id: self.0.project_id,
         };
-        Ok(clip_editor(project)?.and_then(|clips| clips.open(self.0.target)))
+        Ok(
+            clip_editor(project)?.and_then(|clips| match self.0.revision_id {
+                Some(revision_id) => clips.open_revision(self.0.target, revision_id),
+                None => clips.open(self.0.target),
+            }),
+        )
     }
 
     /// The metadata names each picture in the order of the PNGs.

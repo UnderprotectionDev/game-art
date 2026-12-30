@@ -121,6 +121,7 @@ pub(crate) struct GeneratedClip {
     pub title: String,
     pub reference_revision_id: Uuid,
     pub direction: Option<ClipDirection>,
+    pub reskin: bool,
     pub clip: ClipPreview,
     pub replacements: [Option<ApprovedReplacement>; 4],
 }
@@ -149,6 +150,7 @@ impl CandidatePreview {
             let direction = source.artifact.motion.clip_direction();
             Ok(GeneratedClip {
                 direction,
+                reskin: source.artifact.motion.reskin().is_some(),
                 title: source.artifact.title,
                 reference_revision_id: source.artifact.reference.revision_id,
                 clip: source.clip,

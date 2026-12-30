@@ -477,6 +477,27 @@ fn a_report_confirms_only_the_images_it_names() {
     }
 }
 
+#[test]
+fn a_lower_limit_on_a_fresh_provider_process_prevents_submission() {
+    let studio = Studio::new();
+    fs::write(studio.home("reference-limit"), "1").unwrap();
+    let picks = studio.both();
+    let job = studio.start(studio.request(&picks, &[])).unwrap();
+    studio.drain();
+    assert_eq!(studio.submissions(), 0);
+    assert_eq!(studio.job(job.id).slots[0].status(), SlotStatus::Waiting);
+    assert_eq!(
+        studio.connection.current().unwrap().reference_limit,
+        Some(1)
+    );
+    assert_eq!(
+        studio.start(studio.request(&picks, &[])),
+        Err(JobError::ReferenceLimitExceeded)
+    );
+    studio.run(studio.request(&picks[..1], &picks[1..]));
+    assert_eq!(studio.submissions(), 1);
+}
+
 struct ProviderWithCapacity {
     server: Arc<dyn GenerationProvider>,
     limit: AtomicUsize,

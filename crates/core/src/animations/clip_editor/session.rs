@@ -142,6 +142,7 @@ pub(crate) struct Session {
     name: String,
     origin: ClipOrigin,
     direction: Option<ClipDirection>,
+    reskin: bool,
     separate: bool,
     base: Base,
     previous: Option<Base>,
@@ -523,6 +524,32 @@ impl ClipEditor {
         })
     }
 
+    /// Opens an immutable Revision for playback without adopting working edits.
+    pub fn open_revision(
+        &self,
+        target: ClipTarget,
+        revision_id: Uuid,
+    ) -> Result<OpenedClip, ClipError> {
+        if !matches!(target, ClipTarget::Asset { .. }) {
+            return Err(ClipError::EditInvalid);
+        }
+        self.run("open_revision", Some(target), |_| {
+            let catalog = Catalog::read(&self.project.project.folder)?;
+            let clip = catalog.find(target)?.ok_or(ClipError::ClipUnavailable)?;
+            let revision = clip
+                .revisions()
+                .find(|revision| revision.revision_id == revision_id)
+                .ok_or(ClipError::ClipUnavailable)?;
+            let mut session = self.approved_revision(revision)?;
+            session.edit.loop_note = revision.loop_note.and_then(|note| {
+                LoopJudgement::new(note, &session.base.state, &session.base.pictures)
+            });
+            let mut opened = session.opened();
+            opened.document.edit = opened.document.base.clone();
+            Ok(opened)
+        })
+    }
+
     /// Reads the clip from the Project again. An edit still in memory stays.
     fn reload<'a>(
         &self,
@@ -625,26 +652,34 @@ impl ClipEditor {
     }
 
     fn approved_clip(&self, clip: &SavedClip) -> Result<Session, ClipError> {
-        let active = self.revision_base(&clip.active)?;
+        let mut session = self.approved_revision(&clip.active)?;
+        session.previous = clip
+            .previous()
+            .map(|revision| self.revision_base(revision))
+            .transpose()?;
+        session.reviewed = self.reviewed(clip, &session.base.pictures);
+        Ok(session)
+    }
+
+    fn approved_revision(&self, revision: &ClipRevision) -> Result<Session, ClipError> {
+        let base = self.revision_base(revision)?;
         let edit = WorkingEdit::new(
             0,
-            EditBase::Revision(clip.active.revision_id),
-            active.state.clone(),
+            EditBase::Revision(revision.revision_id),
+            base.state.clone(),
         );
         Ok(Session {
             target: ClipTarget::Asset {
-                asset_id: clip.asset_id,
+                asset_id: revision.asset_id,
             },
-            name: clip.active.name.clone(),
-            origin: clip.active.origin,
-            direction: clip.active.direction.clone(),
-            separate: clip.active.separate,
-            previous: clip
-                .previous()
-                .map(|revision| self.revision_base(revision))
-                .transpose()?,
-            reviewed: self.reviewed(clip, &active.pictures),
-            base: active,
+            name: revision.name.clone(),
+            origin: revision.origin,
+            direction: revision.direction.clone(),
+            reskin: false,
+            separate: revision.separate,
+            previous: None,
+            reviewed: None,
+            base,
             saved: edit.clone(),
             edit,
             failure: None,
@@ -757,6 +792,7 @@ impl ClipEditor {
             generated.title,
             origin,
             generated.direction,
+            generated.reskin,
             Base {
                 revision: None,
                 state: ClipState::generated(&clip.playback_cells, clip.plays, &pictures),
@@ -773,6 +809,7 @@ impl ClipEditor {
             matched.name().to_owned(),
             matched.origin(),
             matched.motion.clip_direction(),
+            false,
             Base {
                 revision: None,
                 state: matched.state.clone(),
@@ -896,6 +933,14 @@ impl ClipEditor {
         if first_direction.is_some() && !direction_reviewed {
             return Err(ClipError::DirectionReviewRequired);
         }
+        if session.reskin
+            && session.base.revision.is_none()
+            && !input
+                .reskin_review
+                .is_some_and(|review| review.identity_approved && review.motion_approved)
+        {
+            return Err(ClipError::ReskinReviewRequired);
+        }
         let redrawn = match first_direction {
             Some(direction) => catalog.direction(direction)?,
             None => None,
@@ -984,6 +1029,7 @@ impl Session {
         name: String,
         origin: ClipOrigin,
         direction: Option<ClipDirection>,
+        reskin: bool,
         base: Base,
     ) -> Self {
         let state = base.state.clone();
@@ -996,6 +1042,7 @@ impl Session {
             name,
             origin,
             direction,
+            reskin,
             separate: false,
             base,
             previous: None,

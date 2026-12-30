@@ -15,15 +15,12 @@ use crate::{
     },
     generation::{ResolvedReference, RevisionReference},
     jobs::{DrawnDirection, GenerationJob, JobError, Jobs},
-    projects::OwnedProject,
+    projects::{OwnedProject, Project},
     storage::project_files::{self, ClipCandidate, RecordLookup, ViewSet},
     styles::Palette,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::{BTreeSet, HashMap, HashSet},
-    path::Path,
-};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -322,34 +319,60 @@ pub(crate) fn check_clip_request(
     Ok(())
 }
 
-/// The frame a request takes its step from. Read again before each Attempt.
-pub(crate) fn resolve_step(
-    folder: &Path,
+/// An approved playback frame, verified again before each Attempt.
+pub(crate) fn resolve_clip_reference(
+    project: &Project,
     motion: Option<&Motion>,
+    target: Option<&RevisionReference>,
 ) -> Result<Option<ResolvedReference>, ClipDirectionError> {
-    let Some((step, direction)) =
-        motion.and_then(|motion| motion.step().zip(motion.clip_direction()))
+    let Some((motion, step)) = motion.and_then(|motion| Some((motion, motion.reference_frame()?)))
     else {
         return Ok(None);
     };
+    let folder = &project.folder;
     let catalog = Catalog::read(folder)?;
-    let revision = catalog
-        .clips
-        .iter()
-        .filter(|clip| clip.asset_id == step.asset_id)
-        .flat_map(|clip| clip.revisions())
+    let asset = catalog
+        .find(ClipTarget::Asset {
+            asset_id: step.asset_id,
+        })?
+        .ok_or(ClipDirectionError::ClipChanged)?;
+    let revision = asset
+        .revisions()
         .find(|revision| revision.revision_id == step.revision_id)
-        .filter(|revision| {
-            revision.direction.as_ref().is_some_and(|other| {
+        .ok_or(ClipDirectionError::ClipChanged)?;
+    let reskin = motion.reskin().is_some();
+    let source_fits = if reskin {
+        let source =
+            project_files::resolve_reference(project, revision.origin.reference_revision_id)
+                .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+        target.is_some_and(|target| {
+            target.asset_id != source.identity.asset_id
+                && revision
+                    .direction
+                    .as_ref()
+                    .is_none_or(|direction| direction.view.character_asset_id != target.asset_id)
+        })
+    } else {
+        revision
+            .direction
+            .as_ref()
+            .zip(motion.clip_direction())
+            .is_some_and(|(other, direction)| {
                 other.is_of(direction.view.character_asset_id, &direction.action)
                     && other.view.facing != direction.view.facing
             })
-        })
-        .ok_or(ClipDirectionError::ClipChanged)?;
+    };
+    if !source_fits {
+        return Err(ClipDirectionError::ClipChanged);
+    }
     let pose = revision
         .state
         .visible()
-        .nth(usize::from(step.frame) - 1)
+        .nth(usize::from(
+            step.frame
+                .checked_sub(1)
+                .ok_or(ClipDirectionError::ClipChanged)?,
+        ))
         .ok_or(ClipDirectionError::ClipChanged)?
         .pose;
     let bytes = project_files::read_revision_pictures(folder, revision)
@@ -358,6 +381,10 @@ pub(crate) fn resolve_step(
         .ok_or(ClipDirectionError::ClipUnavailable)?;
     // A color match keeps its pictures apart from the clip it was made from.
     let mut drawn = revision.origin;
+    if reskin && let Some(replacement) = revision.replacements[pose] {
+        drawn.job_id = replacement.result.job_id;
+        drawn.result_id = replacement.result.result_id;
+    }
     let mut read = HashSet::new();
     while let Some(matched) = project_files::read_clip_match(folder, drawn.job_id, drawn.result_id)
         .map_err(|_| ClipDirectionError::ClipUnavailable)?
@@ -557,6 +584,7 @@ impl ProjectCharacters {
                     name: view.clip_name(&stored.direction.action),
                 },
                 operation_id: input.operation_id,
+                reskin_review: None,
             })?)
     }
 

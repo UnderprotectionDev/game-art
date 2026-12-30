@@ -107,6 +107,9 @@ impl StartJob {
     }
 
     fn sent_pictures(&self) -> usize {
+        if let Some(reskin) = self.motion.as_ref().and_then(Motion::reskin) {
+            return reskin.send.count();
+        }
         if self.motion.as_ref().and_then(Motion::step).is_some() {
             return 2;
         }
@@ -438,7 +441,7 @@ impl GenerationJob {
                     .request
                     .motion
                     .as_ref()
-                    .and_then(Motion::step)
+                    .and_then(Motion::reference_frame)
                     .map(|step| (step.asset_id, step.revision_id))
             && self.request.valid_view_intent()
             && ArtDirection::matches_request(
@@ -503,8 +506,12 @@ impl GenerationJob {
                 })
             })
             .transpose()?;
-        let step = characters::resolve_step(&project.folder, self.request.motion.as_ref())
-            .map_err(|_| ProjectError::RecordInvalid)?;
+        let step = characters::resolve_clip_reference(
+            project,
+            self.request.motion.as_ref(),
+            self.reference.as_ref(),
+        )
+        .map_err(|_| ProjectError::RecordInvalid)?;
         if step.as_ref().map(|step| &step.identity) != self.step.as_ref() {
             return Err(ProjectError::RecordInvalid);
         }
@@ -638,6 +645,19 @@ pub struct AttemptRequest {
 }
 
 impl AttemptRequest {
+    fn attached_revisions(&self) -> impl Iterator<Item = &ResolvedReference> {
+        let reskin = self.motion.as_ref().and_then(Motion::reskin);
+        let character = self
+            .reference
+            .as_ref()
+            .filter(|_| reskin.is_none_or(|pick| pick.send.character()));
+        let step = self
+            .step
+            .as_ref()
+            .filter(|_| reskin.is_none_or(|pick| pick.send.motion()));
+        character.into_iter().chain(step)
+    }
+
     fn publish_candidate(
         &self,
         folder: &Path,
@@ -697,8 +717,7 @@ impl AttemptRequest {
         if let Some(guide) = guide {
             return vec![guide];
         }
-        let reference = self.reference.iter().chain(&self.step);
-        let reference = reference.map(|reference| &reference.bytes);
+        let reference = self.attached_revisions().map(|reference| &reference.bytes);
         let pictures = self
             .references
             .iter()
@@ -711,9 +730,7 @@ impl AttemptRequest {
     /// layout guide is not a Reference.
     pub(crate) fn sent_hashes(&self) -> Vec<&str> {
         let reference = self
-            .reference
-            .iter()
-            .chain(&self.step)
+            .attached_revisions()
             .map(|reference| &reference.identity.sha256);
         let pictures = self
             .references
@@ -733,6 +750,8 @@ impl AttemptRequest {
             format!(
                 "{prefix} Edit the attached approved Revision according to the requested change. Return the complete edited image of the same asset."
             )
+        } else if let Some(reskin) = self.motion.as_ref().and_then(Motion::reskin) {
+            format!("{prefix} {}", reskin.send.direction())
         } else if let Some(references) = &self.references {
             format!("{prefix} {}", references.request.prompt_direction())
         } else if self.reference.is_some()
@@ -755,6 +774,10 @@ impl AttemptRequest {
                 prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
             } else {
                 prompt.push_str(animations::SHEET_DIRECTION);
+                if motion.reskin().is_none() {
+                    prompt.push_str(" Keep the attached character's identity, facing direction, palette, proportions and scale.");
+                }
+                prompt.push_str(animations::SHEET_PLACEMENT);
                 if motion
                     .clip_options()
                     .is_some_and(|options| options.plays == animations::ClipPlays::Once)
@@ -1111,14 +1134,19 @@ impl ProjectJobs<'_> {
             _ => ArtDirection::resolve(&project.project, &input)?,
         };
         let pictures = self.admit_pictures(&input)?;
-        let step = characters::resolve_step(&project.project.folder, input.motion.as_ref())
-            .map_err(|error| match error {
-                characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
-                _ => JobError::InvalidRequest,
-            })?
-            .map(|step| step.identity);
+        let step = characters::resolve_clip_reference(
+            &project.project,
+            input.motion.as_ref(),
+            reference.as_ref(),
+        )
+        .map_err(|error| match error {
+            characters::ClipDirectionError::ClipUnavailable => JobError::ArtifactUnavailable,
+            _ => JobError::InvalidRequest,
+        })?
+        .map(|step| step.identity);
         // Codex's report could not tell two copies of one picture apart.
-        if step.is_some()
+        if sent_pictures == 2
+            && step.is_some()
             && step.as_ref().map(|step| &step.sha256)
                 == reference.as_ref().map(|reference| &reference.sha256)
         {

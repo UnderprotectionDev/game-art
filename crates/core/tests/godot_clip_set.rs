@@ -136,6 +136,7 @@ impl Game {
             plays,
             view: Some(view.clone()),
             step: None,
+            reskin: None,
         };
         let generated = self
             .studio

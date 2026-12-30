@@ -257,18 +257,27 @@ const clipActionSchema = z.discriminatedUnion("type", [
 export type ClipAction = z.infer<typeof clipActionSchema>;
 
 const listClipsInputSchema = z.strictObject({ projectId: z.uuid() });
-export const openClipInputSchema = z.strictObject({
+const clipTargetInput = z.strictObject({
   projectId: z.uuid(),
   target: clipTargetSchema,
 });
+export const openClipInputSchema = clipTargetInput
+  .extend({
+    /** Read an immutable asset Revision without opening a working edit. */
+    revisionId: z.uuid().optional(),
+  })
+  .refine(
+    ({ target, revisionId }) =>
+      revisionId === undefined || target.kind === "asset"
+  );
 export type OpenClipInput = z.infer<typeof openClipInputSchema>;
 
-export const editClipInputSchema = openClipInputSchema.extend({
+export const editClipInputSchema = clipTargetInput.extend({
   action: clipActionSchema,
 });
 export type EditClipInput = z.infer<typeof editClipInputSchema>;
 
-export const approveClipInputSchema = openClipInputSchema.extend({
+export const approveClipInputSchema = clipTargetInput.extend({
   version: z.number().int().min(0),
   as: z.discriminatedUnion("kind", [
     /** The next Revision of an approved clip. */
@@ -281,6 +290,12 @@ export const approveClipInputSchema = openClipInputSchema.extend({
   ]),
   /** The same ID returns the Revision an earlier attempt already saved. */
   operationId: z.uuid(),
+  reskinReview: z
+    .strictObject({
+      identityApproved: z.boolean(),
+      motionApproved: z.boolean(),
+    })
+    .optional(),
 });
 export type ApproveClipInput = z.infer<typeof approveClipInputSchema>;
 
@@ -367,6 +382,9 @@ export const clipErrors = {
   DIRECTION_REVIEW_REQUIRED: {
     message: "Check the direction of this clip first.",
   },
+  RESKIN_REVIEW_REQUIRED: {
+    message: "Approve both the character identity and the motion first.",
+  },
   DISK_FULL: { message: "The disk is full." },
   WRITE_FAILED: { message: "The project folder can't be written." },
 };
@@ -381,6 +399,7 @@ const clipErrorSchema = z.enum([
   "NOTHING_TO_APPROVE",
   "NAME_INVALID",
   "DIRECTION_REVIEW_REQUIRED",
+  "RESKIN_REVIEW_REQUIRED",
   "DISK_FULL",
   "WRITE_FAILED",
 ]);

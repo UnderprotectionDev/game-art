@@ -29,6 +29,7 @@ use crate::library::{
 use crate::storage::thumbnails::ThumbnailCache;
 use crate::{
     ActionId,
+    animations::{Motion, ReskinSend},
     assets::{
         Approval, Candidate, ExistingImport, ImportError, LocalInput, LocalInputStep,
         LocalOperation, ResultLineage, ResultMetadata, RevisionContent,
@@ -79,6 +80,7 @@ const CODEX_PROVIDER: &str = "codex-app-server";
 const CODEX_PROTOCOL_VERSION: &str = "v2";
 const EDIT_SOURCE_ROLE: &str = "editSource";
 const JOB_REFERENCES: &str = "references";
+const RESKIN_REFERENCES: &str = "reskinReferences";
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -91,6 +93,33 @@ struct Reference {
     source_id: Uuid,
     source_version: String,
     sha256: String,
+}
+
+/// Both pictures the user reviewed, including one held back on a one-image turn.
+#[derive(Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReskinReferences {
+    character: RevisionReference,
+    motion: RevisionReference,
+}
+
+impl ReskinReferences {
+    fn sent(&self, send: ReskinSend) -> Vec<Reference> {
+        let mut sent = Vec::with_capacity(send.count());
+        if send.character() {
+            sent.push(Reference {
+                role: "character".into(),
+                ..Reference::sent(&self.character, false)
+            });
+        }
+        if send.motion() {
+            sent.push(Reference {
+                role: "motion".into(),
+                ..Reference::sent(&self.motion, false)
+            });
+        }
+        sent
+    }
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -302,6 +331,35 @@ impl AiGeneration {
                     && self.used_references.as_ref().is_none_or(Vec::is_empty)
             }
         }
+    }
+
+    fn reskin_references(&self) -> Option<ReskinReferences> {
+        ReskinReferences::deserialize(self.requested_settings.get(RESKIN_REFERENCES)?).ok()
+    }
+
+    fn reskin_evidence_valid(&self) -> bool {
+        let selection = self
+            .requested_settings
+            .get("motion")
+            .and_then(|motion| Motion::deserialize(motion).ok())
+            .and_then(|motion| motion.reskin().cloned());
+        let Some(selection) = selection else {
+            return !self.requested_settings.contains_key(RESKIN_REFERENCES);
+        };
+        self.reskin_references().is_some_and(|picked| {
+            picked.motion.asset_id == selection.frame.asset_id
+                && picked.motion.revision_id == selection.frame.revision_id
+                && [&picked.character, &picked.motion]
+                    .into_iter()
+                    .all(|identity| {
+                        !identity.asset_id.is_nil()
+                            && !identity.revision_id.is_nil()
+                            && !identity.source_id.is_nil()
+                            && valid_png_hash(&identity.sha256)
+                    })
+                && (selection.send.count() == 1 || picked.character.sha256 != picked.motion.sha256)
+                && self.references == picked.sent(selection.send)
+        })
     }
 }
 
@@ -656,6 +714,7 @@ fn parse_record_metadata(
                 && ai.actual_settings_evidence_valid()
                 && ai.reference_evidence_valid()
                 && ai.job_references_valid()
+                && ai.reskin_evidence_valid()
                 && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
                 && ai.tileset_evidence_valid(&record)
@@ -3953,25 +4012,47 @@ pub(crate) fn publish_candidate(
                     serde_json::json!(direction.palette_lock),
                 );
             }
-            let references: Vec<Reference> = request
-                .reference
-                .iter()
-                .map(|reference| Reference::sent(&reference.identity, request.edit))
-                .chain(
-                    request
+            let references = if let Some(reskin) = request.motion.as_ref().and_then(Motion::reskin)
+            {
+                let picked = ReskinReferences {
+                    character: request
+                        .reference
+                        .as_ref()
+                        .ok_or(ProjectError::RecordInvalid)?
+                        .identity
+                        .clone(),
+                    motion: request
                         .step
-                        .iter()
-                        .map(|step| Reference::step(&step.identity)),
-                )
-                .chain(request.references.iter().flat_map(|references| {
-                    references
-                        .request
-                        .sent
-                        .iter()
-                        .zip(&references.pictures)
-                        .map(|(item, picture)| Reference::picture(item.purpose, &picture.identity))
-                }))
-                .collect();
+                        .as_ref()
+                        .ok_or(ProjectError::RecordInvalid)?
+                        .identity
+                        .clone(),
+                };
+                requested_settings.insert(RESKIN_REFERENCES.into(), serde_json::json!(picked));
+                picked.sent(reskin.send)
+            } else {
+                request
+                    .reference
+                    .iter()
+                    .map(|reference| Reference::sent(&reference.identity, request.edit))
+                    .chain(
+                        request
+                            .step
+                            .iter()
+                            .map(|step| Reference::step(&step.identity)),
+                    )
+                    .chain(request.references.iter().flat_map(|references| {
+                        references
+                            .request
+                            .sent
+                            .iter()
+                            .zip(&references.pictures)
+                            .map(|(item, picture)| {
+                                Reference::picture(item.purpose, &picture.identity)
+                            })
+                    }))
+                    .collect::<Vec<_>>()
+            };
             let used_references =
                 verified_used_references(&references, observed_input_images.as_deref());
             Ok(GenerationRecord {
@@ -4685,7 +4766,20 @@ pub(crate) fn recover_candidate(
     };
     let record = read_record_cancellable(folder, &path, cancellation)?;
     let ai = record.generation.ok_or(ProjectError::RecordInvalid)?;
-    if let Some((reference, edit)) = job.reference_evidence() {
+    if job
+        .request
+        .motion
+        .as_ref()
+        .and_then(Motion::reskin)
+        .is_some()
+    {
+        let picked = ai.reskin_references().ok_or(ProjectError::RecordInvalid)?;
+        if Some(&picked.character) != job.reference.as_ref()
+            || Some(&picked.motion) != job.step.as_ref()
+        {
+            return Err(ProjectError::RecordInvalid);
+        }
+    } else if let Some((reference, edit)) = job.reference_evidence() {
         let mut expected = Reference::sent(reference, edit);
         // Earlier records used the character role for the same Revision identity.
         if !edit
@@ -4903,30 +4997,38 @@ pub(crate) fn motion_artifact(
             .clone(),
     )
     .map_err(record_error)?;
-    let reference = match (ai.references.as_slice(), motion.step()) {
-        ([reference], None) => reference,
-        ([reference, step], Some(frame))
-            if step.role == ReferencePurpose::Pose.role()
-                && step.revision_id == Some(frame.revision_id) =>
-        {
-            reference
-        }
-        _ => return Err(ProjectError::RecordInvalid),
-    };
     if ai.job_id != job_id
         || record.asset_id.is_some()
         || record.target_size != crate::animations::Motion::SETTINGS.target_size
-        || !matches!(reference.role.as_str(), "character" | "reference")
         || record.source_path != record.image_path
         || record.source_sha256 != record.sha256
     {
         return Err(ProjectError::RecordInvalid);
     }
-    let reference = RevisionReference {
-        asset_id: reference.asset_id.ok_or(ProjectError::RecordInvalid)?,
-        revision_id: reference.revision_id.ok_or(ProjectError::RecordInvalid)?,
-        source_id: reference.source_id,
-        sha256: reference.sha256.clone(),
+    let reference = if motion.reskin().is_some() {
+        ai.reskin_references()
+            .ok_or(ProjectError::RecordInvalid)?
+            .character
+    } else {
+        let reference = match (ai.references.as_slice(), motion.step()) {
+            ([reference], None) => reference,
+            ([reference, step], Some(frame))
+                if step.role == ReferencePurpose::Pose.role()
+                    && step.revision_id == Some(frame.revision_id) =>
+            {
+                reference
+            }
+            _ => return Err(ProjectError::RecordInvalid),
+        };
+        if !matches!(reference.role.as_str(), "character" | "reference") {
+            return Err(ProjectError::RecordInvalid);
+        }
+        RevisionReference {
+            asset_id: reference.asset_id.ok_or(ProjectError::RecordInvalid)?,
+            revision_id: reference.revision_id.ok_or(ProjectError::RecordInvalid)?,
+            source_id: reference.source_id,
+            sha256: reference.sha256.clone(),
+        }
     };
     let palette = match ai.requested_settings.get("palette") {
         Some(value) if !value.is_null() => Some(

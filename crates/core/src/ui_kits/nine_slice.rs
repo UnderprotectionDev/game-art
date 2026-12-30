@@ -382,7 +382,7 @@ impl ProjectNineSlice {
                 return Err(NineSliceError::MarginsDoNotFit);
             }
             let pixels = Pixels::decode(&png)?;
-            let drawn = pixels.draw(input.width, input.height, settings)?;
+            let drawn = pixels.draw(input.width, input.height, settings, &self.0.cancellation)?;
             Ok((
                 NineSliceDrawing {
                     width: input.width,

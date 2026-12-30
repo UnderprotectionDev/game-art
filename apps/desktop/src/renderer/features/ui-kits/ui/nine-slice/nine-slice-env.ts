@@ -21,6 +21,7 @@ import type {
   NineSliceState,
   NineSliceStore,
   PanelRow,
+  PictureSize,
   SlicePiece,
 } from "../../store/nine-slice-store";
 
@@ -47,6 +48,8 @@ export interface NineSliceEnv {
   margins: NineSliceMargins;
   /** The approved pictures that share these margins, the first one on show. */
   pictures: readonly [SlicedPicture, ...SlicedPicture[]];
+  /** The smallest width and height among the pictures. */
+  smallest: PictureSize;
   settings: NineSliceSettings;
 }
 
@@ -96,8 +99,7 @@ export function useProposal() {
 
 /** Reads and changes the margins of the piece on screen. */
 export function useMargins() {
-  const { store, piece, margins, pictures, settings } = useNineSlice();
-  const [picture] = pictures;
+  const { store, piece, margins, smallest, settings } = useNineSlice();
   const base = baseSettings(margins);
   const linked = useSliceState(
     (state) => state.linked[piece] ?? allEqual(base)
@@ -114,9 +116,9 @@ export function useMargins() {
     linked,
     base,
     set,
-    limit: (side: MarginSide) => marginLimit(side, picture, linked),
+    limit: (side: MarginSide) => marginLimit(side, smallest, linked),
     setSide: (side: MarginSide, value: number) => {
-      const most = marginLimit(side, picture, linked);
+      const most = marginLimit(side, smallest, linked);
       set(
         withMargin(current(), side, Math.min(most, Math.max(0, value)), linked)
       );
@@ -130,7 +132,7 @@ export function useMargins() {
           [piece]: rememberFitting(
             state.fitting[piece] ?? { across: base, down: base },
             current(),
-            picture
+            smallest
           ),
         },
       }));

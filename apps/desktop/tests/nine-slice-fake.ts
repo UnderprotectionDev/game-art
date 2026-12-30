@@ -75,10 +75,13 @@ export function sliceCore({
   saved = {},
   from,
   proposal,
+  sizes = {},
 }: {
   saved?: Partial<Record<Piece, NineSliceSettings>>;
   from?: string;
   proposal?: NineSliceSettings;
+  /** Set for a picture that does not have the usual size. */
+  sizes?: Partial<Record<Piece, { width: number; height: number }>>;
 } = {}) {
   const store = new Map<string, NineSliceSettings>(
     Object.entries(saved).flatMap(([piece, settings]) =>
@@ -90,10 +93,15 @@ export function sliceCore({
     const [first] = all;
     const panel = revisionIds[0] === revisions.panel;
     return {
-      pictures: revisionIds.map((revisionId) => ({
-        revisionId,
-        ...sizeOf(panel ? "panel" : "ready"),
-      })),
+      pictures: revisionIds.map((revisionId) => {
+        const piece = Object.keys(revisions)
+          .filter(isPiece)
+          .find((name) => revisions[name] === revisionId);
+        return {
+          revisionId,
+          ...((piece && sizes[piece]) ?? sizeOf(panel ? "panel" : "ready")),
+        };
+      }),
       saved:
         first !== undefined &&
         all.every((item) => JSON.stringify(item) === JSON.stringify(first))

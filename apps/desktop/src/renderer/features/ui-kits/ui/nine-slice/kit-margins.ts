@@ -10,7 +10,7 @@ import { kitPieces } from "../kit-layout";
 export type ApprovedPieces = ReadonlyMap<UiKitPiece, RevisionEntry>;
 
 const buttonStates = ["ready", "waiting", "unavailable"] as const;
-export const slicedPieces = ["panel", ...buttonStates] as const;
+const slicedPieces = ["panel", ...buttonStates] as const;
 
 export function slicePieceOf(piece: UiKitPiece): SlicePiece | undefined {
   if (piece === "panel") {

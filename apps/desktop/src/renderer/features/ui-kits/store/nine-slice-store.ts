@@ -1,3 +1,4 @@
+import { NINE_SLICE_MAX_SIZE } from "@gameartcraft/contracts";
 import type { NineSliceSettings } from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 
@@ -6,7 +7,7 @@ export type PanelRow = "narrow" | "wide";
 export type MarginSide = "left" | "right" | "top" | "bottom";
 type SliceAxis = "across" | "down";
 
-interface PictureSize {
+export interface PictureSize {
   width: number;
   height: number;
 }
@@ -166,6 +167,15 @@ export function goBack(
     : { ...settings, top, bottom };
 }
 
+/** The room all the pictures have. States share their margins, so a smaller one
+ * limits them all. */
+export function smallestSize(pictures: readonly PictureSize[]): PictureSize {
+  return {
+    width: Math.min(...pictures.map(({ width }) => width)),
+    height: Math.min(...pictures.map(({ height }) => height)),
+  };
+}
+
 /** The panel width before the user picks one. It grows for a longer title. */
 export function defaultPanelWidth(
   row: PanelRow,
@@ -173,15 +183,18 @@ export function defaultPanelWidth(
   settings: NineSliceSettings,
   titleWidth = 0
 ) {
-  return Math.max(
-    Math.round((picture.width * (row === "narrow" ? 4 : 7)) / 3),
-    settings.left + settings.right + titleWidth
+  return Math.min(
+    NINE_SLICE_MAX_SIZE,
+    Math.max(
+      Math.round((picture.width * (row === "narrow" ? 4 : 7)) / 3),
+      settings.left + settings.right + titleWidth
+    )
   );
 }
 
 /** One and a third times the PNG: a panel's height, a button's width. */
 export function aThirdLarger(size: number) {
-  return Math.round((size * 4) / 3);
+  return Math.min(NINE_SLICE_MAX_SIZE, Math.round((size * 4) / 3));
 }
 
 /** The margins the preview holds on to: an axis that clashes keeps the last

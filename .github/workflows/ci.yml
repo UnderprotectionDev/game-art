@@ -69,6 +69,8 @@ jobs:
               - 'apps/desktop/src/renderer/features/animations/**'
               - 'apps/desktop/src/renderer/features/editor/**'
               - 'apps/desktop/src/renderer/features/image-viewer/**'
+              - 'apps/desktop/src/renderer/features/ui-kits/**'
+              - 'apps/desktop/tests/nine-slice*'
               - 'apps/desktop/tests/pixel-grid*.test.*'
               - 'apps/desktop/tests/color-variant*.test.*'
               - 'apps/desktop/tests/manual-cleanup*.test.*'
@@ -534,7 +536,7 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p gameartcraft-core --locked --test palette_lock --test reference_generation
-      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup --test hd_resize --test clip_editing --test tilesets --test tileset_strategy_replay --test tileset_review --test tileset_approval
+      - run: cargo test -p gameartcraft-core --locked --test pixel_grid --test integer_scale --test export_inspection --test png_export --test candidate_approval --test background_transparency --test background_transparency_real --test color_variant --test manual_cleanup --test hd_resize --test clip_editing --test tilesets --test tileset_strategy_replay --test tileset_review --test tileset_approval --test nine_slice
   coverage-report:
     needs: [coverage, rust-coverage]
     runs-on: ubuntu-latest

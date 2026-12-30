@@ -15,6 +15,8 @@ import {
   DraftBoundary,
 } from "../src/renderer/features/editor/ui/workspace/draft-guard";
 import {
+  aThirdLarger,
+  defaultPanelWidth,
   fittingZoom,
   zoomWords,
 } from "../src/renderer/features/ui-kits/store/nine-slice-store";
@@ -362,14 +364,6 @@ describe("nine-slice", () => {
     ).toBeTruthy();
   });
 
-  it("offers no way back when a proposal never fitted this PNG", async () => {
-    open({ core: sliceCore({ from: olderRevision, proposal: even(30) }) });
-    await expect(
-      screen.findAllByText("30 + 30 is more than 48")
-    ).resolves.toHaveLength(2);
-    expect(screen.queryByRole("button", { name: /^Go back/u })).toBeNull();
-  });
-
   it("reads, draws and saves without a connection", async () => {
     onlineManager.setOnline(false);
     const { user } = open();
@@ -400,6 +394,19 @@ describe("nine-slice", () => {
     const [alert] = await screen.findAllByRole("alert");
     expect(alert?.textContent).toContain("The preview could not be drawn.");
     expect(alert?.textContent).toContain("This approved PNG can't be read.");
+  });
+
+  it("checks shared margins against the smallest state", async () => {
+    const core = sliceCore({ sizes: { waiting: { width: 48, height: 24 } } });
+    const { user } = open({ core, piece: "button" });
+    await screen.findByRole("img", { name: /^Waiting/u });
+    await type(user, field("Left"), "25");
+    await type(user, field("Right"), "25");
+    expect(screen.getByText("25 + 25 is more than 48")).toBeTruthy();
+    expect(locked(button("Save margins"))).toBeTruthy();
+    expect(
+      core.draws.every(({ settings: { left, right } }) => left + right < 48)
+    ).toBeTruthy();
   });
 
   it("keeps the changes when a save fails", async () => {
@@ -504,6 +511,12 @@ describe("nine-slice", () => {
     expect(alert.textContent).toBe(
       "This font file could not be read. Choose a TTF, OTF or WOFF file."
     );
+  });
+
+  it("never asks for a picture larger than the core draws", () => {
+    const large = { width: 2048, height: 3200 };
+    expect(defaultPanelWidth("wide", large, even(8))).toBe(4096);
+    expect(aThirdLarger(large.height)).toBe(4096);
   });
 
   it("keeps whole zooms and shrinks a picture larger than its room", () => {

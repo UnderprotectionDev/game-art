@@ -2,6 +2,7 @@ use super::{NineSliceCentre, NineSliceError, NineSliceFill, NineSliceSettings};
 use crate::storage::project_files::{MAX_PNG_BYTES, MAX_PNG_OUTPUT_BYTES, bounded_png_decoder};
 use image::{ColorType, ImageDecoder};
 use std::io::{self, Write};
+use tokio_util::sync::CancellationToken;
 
 pub(super) struct Pixels {
     width: u32,
@@ -132,6 +133,7 @@ impl Pixels {
         width: u32,
         height: u32,
         settings: NineSliceSettings,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<u8>, NineSliceError> {
         let bytes_per_pixel = if self.sixteen_bit() { 8 } else { 4 };
         let mut rgba = zeroed(u64::from(width) * u64::from(height) * bytes_per_pixel as u64)?;
@@ -150,6 +152,9 @@ impl Pixels {
             settings.down,
         );
         for row in 0..height {
+            if cancellation.is_cancelled() {
+                return Err(NineSliceError::ProjectRequired);
+            }
             let (source_y, middle_y) = y.sample(row);
             for column in 0..width {
                 let (source_x, middle_x) = x.sample(column);

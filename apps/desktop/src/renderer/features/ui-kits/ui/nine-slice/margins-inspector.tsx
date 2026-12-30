@@ -76,7 +76,7 @@ function MarginFields({ clashing }: { clashing: readonly Clash[] }) {
 }
 
 function ClashNotice({ clash, first }: { clash: Clash; first: boolean }) {
-  const { store, pictures, piece } = useNineSlice();
+  const { store, piece } = useNineSlice();
   const { settings, base, linked, set } = useMargins();
   const known = store.get().fitting[piece]?.[clash.axis] ?? base;
   const earlier = goBack(settings, known, clash.axis, linked);
@@ -84,11 +84,8 @@ function ClashNotice({ clash, first }: { clash: Clash; first: boolean }) {
     clash.axis === "across"
       ? [earlier.left, earlier.right]
       : [earlier.top, earlier.bottom];
-  // A proposal from a larger PNG may never have fitted this one. Linked
-  // margins go back together, with the first button.
-  const offered =
-    (first || !linked) &&
-    clashes(earlier, pictures[0]).every(({ axis }) => axis !== clash.axis);
+  // Linked margins go back together, with the first button.
+  const offered = first || !linked;
   const sum = `${clash.first} + ${clash.second}`;
   return (
     <div className="nine-slice-clash">
@@ -182,10 +179,10 @@ export function MarginsInspector({
   onSave: () => void;
   onKit: () => void;
 }) {
-  const { piece, pictures, margins, kitName } = useNineSlice();
+  const { piece, pictures, smallest, margins, kitName } = useNineSlice();
   const { settings, set } = useMargins();
   const { edited, proposed, from } = useProposal();
-  const clashing = clashes(settings, pictures[0]);
+  const clashing = clashes(settings, smallest);
   const saved = margins.saved !== null && !edited;
   const [{ label, revision }] = pictures;
   const pick = (change: Partial<typeof settings>) => {

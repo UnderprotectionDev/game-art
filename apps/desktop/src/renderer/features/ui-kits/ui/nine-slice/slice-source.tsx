@@ -115,20 +115,21 @@ export interface SourcePng {
 
 /** The approved PNG with its four lines. */
 export function SliceSource({ png }: { png: SourcePng }) {
-  const { pictures, piece, settings } = useNineSlice();
+  const { pictures, smallest, piece, settings } = useNineSlice();
   const { proposed, from } = useProposal();
   const [picture] = pictures;
   const { width, height } = picture;
   const zoom = fittingZoom(picture, room);
-  const clashing = clashes(settings, picture);
+  const clashing = clashes(settings, smallest);
   const { left, top } = settings;
   const right = width - settings.right;
   const bottom = height - settings.bottom;
   const area = (x: number, y: number, x2: number, y2: number) => ({
     left: x * zoom,
     top: y * zoom,
-    width: (x2 - x) * zoom,
-    height: (y2 - y) * zoom,
+    // Margins can clash on a smaller state while this one has room left.
+    width: Math.max(0, x2 - x) * zoom,
+    height: Math.max(0, y2 - y) * zoom,
   });
   const edges = {
     top: area(left, 0, right, top),

@@ -50,14 +50,14 @@ function useHeldSettings({
   piece,
   settings,
   margins,
-  pictures: [picture],
+  smallest,
 }: NineSliceEnv) {
   const fitting = useSelector(store, (state) => state.fitting[piece]);
   const base = baseSettings(margins);
   return useMemo(
     () =>
-      heldSettings(settings, fitting ?? { across: base, down: base }, picture),
-    [settings, fitting, base, picture]
+      heldSettings(settings, fitting ?? { across: base, down: base }, smallest),
+    [settings, fitting, base, smallest]
   );
 }
 
@@ -200,8 +200,8 @@ function Drawing({
   size: { width: number; height: number };
   children: ReactNode;
 }) {
-  const { settings, pictures } = useNineSlice();
-  const held = clashes(settings, pictures[0]).length > 0;
+  const { settings, smallest } = useNineSlice();
+  const held = clashes(settings, smallest).length > 0;
   const drawing = useQuery({
     ...uiKits.drawNineSlice.queryOptions({
       input: input ?? skipToken,
@@ -301,14 +301,14 @@ function PanelPreview({
   zoom: number;
 }) {
   const env = useNineSlice();
-  const { store, pictures } = env;
+  const { store, smallest } = env;
   const settings = useHeldSettings(env);
   const { family, weight } = useSliceState((state) => state.font);
   const fontSize = useSliceState((state) => state.fontSize);
   const setWidth = useSetWidth(row.row);
   const { width, title, over = 0 } = row;
   const name = rowNames[row.row];
-  const held = clashes(env.settings, pictures[0]).length > 0;
+  const held = clashes(env.settings, smallest).length > 0;
   const line = { top: Math.max(0, settings.top - 1) * zoom };
   const lineHeight = fontSize * zoom * 1.4;
   return (
@@ -406,7 +406,7 @@ export function SlicePreview({
   titles: ReturnType<typeof useTitleRows>;
 }) {
   const env = useNineSlice();
-  const { piece, pictures } = env;
+  const { piece, pictures, smallest } = env;
   const held = useHeldSettings(env);
   const frozen = useSliceState((state) => state.drag?.zoom);
   const typedWidth = useSliceState((state) => state.widths.button);
@@ -417,7 +417,7 @@ export function SlicePreview({
     narrowest(held),
     typedWidth ?? aThirdLarger(picture.width)
   );
-  const clashing = clashes(env.settings, picture).length > 0;
+  const clashing = clashes(env.settings, smallest).length > 0;
   const panelHeight = aThirdLarger(picture.height);
   const blocked = panel && titles.measuring;
   const requests = useMemo((): DrawNineSliceInput[] | undefined => {
@@ -439,7 +439,7 @@ export function SlicePreview({
       ...rest,
       projectId,
       settings: held,
-      width: Math.min(NINE_SLICE_MAX_SIZE, width),
+      width,
     }));
   }, [
     blocked,

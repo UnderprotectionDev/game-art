@@ -13,7 +13,7 @@ const fillSchema = z.enum(["stretch", "tile", "tileFit"]);
 export type NineSliceFill = z.infer<typeof fillSchema>;
 
 /** Margins in PNG pixels. The four corners they cut keep their pixels. */
-export const nineSliceSettingsSchema = z.strictObject({
+const nineSliceSettingsSchema = z.strictObject({
   left: margin,
   top: margin,
   right: margin,
@@ -68,14 +68,14 @@ const nineSliceMarginsSchema = z.strictObject({
 });
 export type NineSliceMargins = z.infer<typeof nineSliceMarginsSchema>;
 
-export const nineSliceErrorSchema = z.enum([
+const nineSliceErrorSchema = z.enum([
   "PROJECT_REQUIRED",
   "REVISION_UNAVAILABLE",
   "MARGINS_DO_NOT_FIT",
   "WRITE_FAILED",
   "READ_FAILED",
 ]);
-export const nineSliceErrors = {
+const nineSliceErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   REVISION_UNAVAILABLE: {
     message: "This approved PNG can't be read. Check the project files.",

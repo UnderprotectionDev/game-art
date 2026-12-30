@@ -38,7 +38,11 @@ import {
   pixelTools,
 } from "../../../editor/ui/workspace/editor-frame";
 import { BackIcon } from "../../../editor/ui/workspace/tool-icons";
-import { clashes, initialNineSlice } from "../../store/nine-slice-store";
+import {
+  clashes,
+  initialNineSlice,
+  smallestSize,
+} from "../../store/nine-slice-store";
 import type { NineSliceStore, SlicePiece } from "../../store/nine-slice-store";
 import { approvedSlices, marginsOptions } from "./kit-margins";
 import type { ApprovedPieces } from "./kit-margins";
@@ -85,10 +89,10 @@ interface Status {
 
 /** What needs attention first: the margins, then a title, then the save. */
 function useStatus(rows: readonly TitleRow[]): Status {
-  const { settings, pictures, piece } = useNineSlice();
+  const { settings, pictures, smallest, piece } = useNineSlice();
   const { edited, proposed, from } = useProposal();
   const [picture, ...others] = pictures;
-  if (clashes(settings, picture).length > 0) {
+  if (clashes(settings, smallest).length > 0) {
     return { tone: "danger", words: "Margins do not fit the PNG" };
   }
   const long =
@@ -149,12 +153,15 @@ function PieceBody({
     networkMode: "always",
     mutationFn: async (input: SaveNineSliceInput) =>
       await uiKits.saveMargins.call(input),
-    onSuccess: async (saved, input) => {
+    onSuccess: (saved, input) => {
       queries.setQueryData(
         marginsOptions(uiKits, projectId, input.revisionIds).queryKey,
         saved
       );
-      // The kit page asks about each of these Revisions on its own.
+    },
+    // The kit page asks about each Revision on its own, and a save that failed
+    // can have written some of them.
+    onSettled: async () => {
       await queries.invalidateQueries({ queryKey: uiKits.margins.key() });
     },
   });
@@ -381,6 +388,7 @@ export function NineSlice({
   const pictures = useSlicedPictures(kit.approved, piece, data);
   const shown = pictures.at(0);
   const others = pictures.slice(1);
+  const smallest = useMemo(() => smallestSize(pictures), [pictures]);
   const leave = (proceed: () => void) => {
     drafts.request(proceed, "library");
   };
@@ -481,6 +489,7 @@ export function NineSlice({
           kitName: kit.name,
           margins: data,
           pictures: [shown, ...others],
+          smallest,
           settings: edits[piece] ?? baseSettings(data),
         }}
         uiKits={uiKits}

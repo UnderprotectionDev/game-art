@@ -109,6 +109,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        super::nine_slice::DIRECTORY,
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[CLIP_REVISION]),
+        },
+    ),
+    (
         "godot-clips",
         TempName {
             prefix: ".",

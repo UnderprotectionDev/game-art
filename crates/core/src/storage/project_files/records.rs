@@ -3748,7 +3748,7 @@ pub(crate) fn resolve_reference(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<ResolvedReference, ProjectError> {
-    resolve_reference_with_dimensions(project, revision_id).map(|(reference, _, _)| reference)
+    resolve_revision_png(project, revision_id, &Default::default()).map(|picture| picture.reference)
 }
 
 /// Resolve any saved result of the Project as a picture. Validate the record
@@ -3841,16 +3841,20 @@ pub(crate) fn resolve_grid_guide(
     })
 }
 
-fn resolve_reference_with_dimensions(
+pub(crate) struct VerifiedRevisionPng {
+    pub(crate) reference: ResolvedReference,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) parent: Option<RevisionReference>,
+}
+
+pub(crate) fn resolve_revision_png(
     project: &Project,
     revision_id: Uuid,
-) -> Result<(ResolvedReference, u32, u32), ProjectError> {
-    let (_, record, identity) = reference_record(
-        project,
-        revision_id,
-        &tokio_util::sync::CancellationToken::new(),
-        RecordMedia::Required,
-    )?;
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<VerifiedRevisionPng, ProjectError> {
+    let (_, record, identity) =
+        reference_record(project, revision_id, cancellation, RecordMedia::Required)?;
     let bytes = read_bounded(
         &project_file(&project.folder, &record.image_path)?,
         MAX_PNG_BYTES,
@@ -3866,11 +3870,29 @@ fn resolve_reference_with_dimensions(
     {
         return Err(ProjectError::RecordInvalid);
     }
-    Ok((
-        ResolvedReference { identity, bytes },
-        record.width,
-        record.height,
-    ))
+    Ok(VerifiedRevisionPng {
+        reference: ResolvedReference { identity, bytes },
+        width: record.width,
+        height: record.height,
+        parent: record.correction_parent.clone(),
+    })
+}
+
+pub(crate) fn previous_revision(
+    project: &Project,
+    revision: &RevisionReference,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<Option<RevisionReference>, ProjectError> {
+    let (_, record, identity) = reference_record(
+        project,
+        revision.revision_id,
+        cancellation,
+        RecordMedia::SavedMetadata,
+    )?;
+    if identity != *revision {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(record.correction_parent.clone())
 }
 
 fn reference_record<'a>(
@@ -4745,8 +4767,8 @@ pub(crate) fn reference_preview(
     project: &Project,
     revision_id: Uuid,
 ) -> Result<Vec<u8>, ProjectError> {
-    let (reference, width, height) = resolve_reference_with_dimensions(project, revision_id)?;
-    preview_png(reference.bytes, width, height)
+    let picture = resolve_revision_png(project, revision_id, &Default::default())?;
+    preview_png(picture.reference.bytes, picture.width, picture.height)
 }
 
 fn preview_png(bytes: Vec<u8>, width: u32, height: u32) -> Result<Vec<u8>, ProjectError> {

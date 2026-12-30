@@ -47,6 +47,8 @@ pub(crate) use godot_deliveries::{
 
 mod reference_checks;
 pub(crate) use reference_checks::{read_reference_checks, save_reference_checks};
+mod nine_slice;
+pub(crate) use nine_slice::{read_nine_slice, save_nine_slice};
 
 mod reference_sets;
 pub(crate) use reference_sets::{
@@ -114,13 +116,13 @@ pub(crate) use records::{
     inspect_import_png, list_background_results, list_grid_results, list_imports,
     list_palette_lock_results, list_palette_remap_results, list_scale_results,
     load_approval_candidate, mark_preparation, origin_art_type, png_hash, prepare_approval_content,
-    publish_approved_revision, publish_background_result, publish_candidate, publish_grid_result,
-    publish_local_result, publish_palette_remap, publish_prepared_candidate, publish_scaled_result,
-    publish_threshold_result, read_palette_lock_result, read_palette_remap_result, read_png_pixels,
-    read_provider_artifact, read_scale_candidate, read_verified_candidate_png, recover,
-    recover_candidate, reference_preview, resolve_grid_guide, resolve_picture, resolve_reference,
-    scale_result_preview, validate_effective_input, validate_png_stream,
-    verified_candidate_decoder,
+    previous_revision, publish_approved_revision, publish_background_result, publish_candidate,
+    publish_grid_result, publish_local_result, publish_palette_remap, publish_prepared_candidate,
+    publish_scaled_result, publish_threshold_result, read_palette_lock_result,
+    read_palette_remap_result, read_png_pixels, read_provider_artifact, read_scale_candidate,
+    read_verified_candidate_png, recover, recover_candidate, reference_preview, resolve_grid_guide,
+    resolve_picture, resolve_reference, resolve_revision_png, scale_result_preview,
+    validate_effective_input, validate_png_stream, verified_candidate_decoder,
 };
 pub(crate) use records::{
     ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,

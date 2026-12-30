@@ -1597,6 +1597,75 @@ pub fn answer_reference_check(input: String) -> Result<AsyncTask<AnswerReference
     Ok(AsyncTask::new(AnswerReferenceCheck(input)))
 }
 
+use gameartcraft_core::ui_kits::{
+    DrawNineSliceInput, NineSliceDrawing, NineSliceError, NineSliceMargins, NineSliceMarginsInput,
+    SaveNineSliceInput, prepare_nine_slice,
+};
+
+pub struct ReadNineSliceMargins(NineSliceMarginsInput);
+impl Task for ReadNineSliceMargins {
+    type Output = std::result::Result<NineSliceMargins, NineSliceError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_nine_slice(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.margins(self.0.clone())))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Nine-slice margins encoding failed"))
+    }
+}
+#[napi]
+pub fn read_nine_slice_margins(input: String) -> Result<AsyncTask<ReadNineSliceMargins>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid nine-slice margins input"))?;
+    Ok(AsyncTask::new(ReadNineSliceMargins(input)))
+}
+
+pub struct SaveNineSliceMargins(SaveNineSliceInput);
+impl Task for SaveNineSliceMargins {
+    type Output = std::result::Result<NineSliceMargins, NineSliceError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_nine_slice(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.save(self.0.clone())))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<String> {
+        serde_json::to_string(&output)
+            .map_err(|_| Error::from_reason("Nine-slice margins encoding failed"))
+    }
+}
+#[napi]
+pub fn save_nine_slice_margins(input: String) -> Result<AsyncTask<SaveNineSliceMargins>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid nine-slice save input"))?;
+    Ok(AsyncTask::new(SaveNineSliceMargins(input)))
+}
+
+pub struct DrawNineSlice(DrawNineSliceInput);
+impl Task for DrawNineSlice {
+    type Output = std::result::Result<(NineSliceDrawing, Vec<u8>), NineSliceError>;
+    type JsValue = NativeInspectedPng;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_nine_slice(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.draw(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        let result = serde_json::to_string(&output.as_ref().map(|(metadata, _)| metadata))
+            .map_err(|_| Error::from_reason("Nine-slice drawing encoding failed"))?;
+        Ok(NativeInspectedPng {
+            result,
+            png: output.ok().map(|(_, png)| display_png(png)),
+        })
+    }
+}
+#[napi]
+pub fn draw_nine_slice(input: String) -> Result<AsyncTask<DrawNineSlice>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid nine-slice drawing input"))?;
+    Ok(AsyncTask::new(DrawNineSlice(input)))
+}
+
 use gameartcraft_core::styles::{
     GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
 };

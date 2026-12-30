@@ -3,6 +3,9 @@ use crate::generation::{ArtType, GenerationSettings, TargetSize};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+mod nine_slice;
+pub use nine_slice::*;
+
 pub(crate) const INTENT: &str = "uiKit";
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

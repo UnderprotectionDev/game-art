@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { PNG } from "pngjs";
 import { z } from "zod";
 
 import {
@@ -22,6 +21,11 @@ import {
   sha256,
   sources,
 } from "./mvp-journey-helpers";
+import {
+  createReferenceSet,
+  enlargedReference,
+  setsNav,
+} from "./reference-sets.steps";
 
 const art = (name: string) =>
   resolve(
@@ -29,24 +33,8 @@ const art = (name: string) =>
     "../../../../apps/desktop/src/renderer/features/_states/images/references",
     `${name}.png`
   );
-const setsNav = (page: Page) =>
-  page.getByRole("navigation", { name: "Reference Sets" });
 const setImages = (page: Page) =>
   page.getByRole("list", { name: "Images in Forest cast" });
-
-/** What a provider returns: the sprite drawn four times larger. */
-function enlarged(name: string, path: string) {
-  const sprite = PNG.sync.read(readFileSync(art(name)));
-  const image = new PNG({ width: sprite.width * 4, height: sprite.height * 4 });
-  for (let y = 0; y < image.height; y += 1) {
-    for (let x = 0; x < image.width; x += 1) {
-      const from = (Math.floor(y / 4) * sprite.width + Math.floor(x / 4)) * 4;
-      sprite.data.copy(image.data, (y * image.width + x) * 4, from, from + 4);
-    }
-  }
-  writeFileSync(path, PNG.sync.write(image));
-  return path;
-}
 
 async function createProject(s: Session) {
   const { page } = s;
@@ -126,13 +114,7 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
   await approvedAsset(s, "ranger", "Ranger");
   const approvedBefore = revisions(s).length;
 
-  await library(s.page).click();
-  await activate(s.page.getByRole("button", { name: "New Reference Set" }));
-  await setsNav(s.page).getByRole("textbox").fill("Forest cast");
-  await activate(s.page.getByRole("button", { name: "Create", exact: true }));
-  await expect(
-    s.page.getByRole("heading", { name: "Forest cast", level: 1 })
-  ).toBeVisible();
+  await createReferenceSet(s, "Forest cast");
   await s.capture("empty-set");
   await activate(
     s.page.getByRole("button", { name: "Add image", exact: true }).first()
@@ -232,7 +214,11 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
       .getByRole("button", { name: "1", exact: true })
   );
   mkdirSync(home, { recursive: true });
-  s.plan(1, "ok", enlarged("knight-thrust", resolve(root, "candidate-1.png")));
+  s.plan(
+    1,
+    "ok",
+    enlargedReference(art("knight-thrust"), resolve(root, "candidate-1.png"))
+  );
   writeFileSync(resolve(home, "images-1"), "some");
   await activate(page.getByRole("button", { name: /^Generate 1 candidate/u }));
   await page.getByRole("tab", { name: /^Jobs/u }).click();

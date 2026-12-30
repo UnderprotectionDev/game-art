@@ -205,7 +205,7 @@ async function runDirectionDelivery(withReskin: boolean) {
         test.info().outputPath(`${label}-godot.json`)
       );
 
-    const offset = withReskin ? 2 : 0;
+    const offset = withReskin ? 3 : 0;
     await (withReskin ? approveSliceReskin(s) : importCharacter(s));
     await sortByName(page);
     await openAnimations(s);

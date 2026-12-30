@@ -88,7 +88,7 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     expect(requests(s)).toBe("2");
 
     const redo = await submit(s, 3, sheet);
-    await checkSent(s, 3, "both", [character, motion]);
+    await checkSent(s, 3, "both", [character, motion], true);
     await activate(button(step(redo), "Yes"));
     await expect(approveClip).toBeDisabled();
     await activate(button(identity(redo), "Yes"));

@@ -6,6 +6,10 @@ import type { Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
 
+import {
+  approveButton,
+  reviewSelected,
+} from "../../../../apps/desktop/tests/jobs-ui-helpers";
 import { activate, importAtSourceSize, resize, test } from "../harness";
 import type { Session } from "../harness";
 import {
@@ -21,6 +25,7 @@ import {
   sha256,
   sources,
 } from "./mvp-journey-helpers";
+import { createReferenceSet, enlargedReference } from "./reference-sets.steps";
 import { approvedRevision } from "./sprite-sheet.steps";
 
 export const description =
@@ -99,7 +104,96 @@ export function walkSheet(s: Session, prefix: "walk" | "goblin-walk") {
   return path;
 }
 
-export async function prepareCast(s: Session) {
+async function makeStyledGoblin(
+  s: Session,
+  knight: Awaited<ReturnType<typeof importCharacter>>
+) {
+  const { page } = s;
+  await createReferenceSet(s, "Forest cast");
+  await activate(button(page, "Add image").first());
+  const picker = page.getByRole("dialog");
+  await activate(button(picker, "Knight"));
+  await activate(picker.getByRole("button", { name: /^Add 1 image/u }));
+  await expect(button(page, "Purpose of Knight: Style")).toBeVisible();
+  await activate(button(page, "Use in Generate"));
+
+  const prompt =
+    "Goblin with a red cap and long ears. Match the Knight's pixel-art outlines and muted palette.";
+  await page.getByRole("textbox", { name: "Prompt" }).fill(prompt);
+  await activate(
+    page
+      .getByRole("group", { name: /Candidates|Candidate count/u })
+      .getByRole("button", { name: "1", exact: true })
+  );
+  await activate(button(page, "64"));
+  await expect(page.getByText("1 of 2 images")).toBeVisible();
+  const providerImage = enlargedReference(
+    art("goblin"),
+    test.info().outputPath("fake-codex-style-result.png")
+  );
+  s.plan(2, "ok", providerImage);
+  writeFileSync(resolve(s.root, "codex-home", "images-2"), "all");
+  await s.capture("goblin-style-reference");
+  await activate(page.getByRole("button", { name: /^Generate 1 candidate/u }));
+
+  await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+  await activate(button(page, "‹ Jobs"));
+  await activate(
+    page
+      .getByRole("navigation", { name: "Generation jobs" })
+      .getByRole("button", { name: /^Goblin with a red cap.*1\/1 done$/u })
+  );
+  await expect.poll(() => requests(s)).toBe("2");
+  await s.capture("styled-goblin-job");
+  await reviewSelected(page);
+  const goblin = await approve(s, approveButton(page), "Goblin");
+  const receiptShape = z.object({
+    sourceId: z.uuid(),
+    sha256: z.string(),
+    generation: z.object({
+      prompt: z.string(),
+      sentReferences: z.array(sentImage),
+      usedReferences: z.array(sentImage),
+    }),
+  });
+  const styleReceipt = sources(s)
+    .flatMap(({ record }) => {
+      const parsed = receiptShape.safeParse(JSON.parse(record.toString()));
+      return parsed.success ? [{ record, ...parsed.data }] : [];
+    })
+    .find((receipt) => receipt.generation.prompt.includes(prompt));
+  if (styleReceipt === undefined) {
+    throw new Error("No saved receipt for the styled Goblin");
+  }
+  const style = {
+    role: "style",
+    assetId: knight.assetId,
+    revisionId: knight.revisionId,
+    sourceVersion: knight.revisionId,
+    sha256: sha256(knight.bytes),
+  };
+  expect(styleReceipt.generation.sentReferences).toEqual([style]);
+  expect(styleReceipt.generation.usedReferences).toEqual([style]);
+  expect(styleReceipt.sha256).toBe(sha256(readFileSync(providerImage)));
+  expect(JSON.parse(goblin.record.toString())).toMatchObject({
+    sourceId: styleReceipt.sourceId,
+  });
+  writeFileSync(
+    test.info().outputPath("request-2-style.generation.json"),
+    styleReceipt.record
+  );
+  cpSync(
+    goblin.recordPath,
+    test.info().outputPath("approved-goblin.generation.json")
+  );
+  await s.capture("styled-goblin-approved");
+  s.note(
+    "Request 2 sent and confirmed the approved Knight Revision as its Style reference. Fake Codex returned the existing Goblin fixture and it was approved in Jobs."
+  );
+  return goblin;
+}
+
+export async function prepareCast(s: Session, withStyle = false) {
   const { page } = s;
   await resize(s.app, page, [1440, 900]);
   await s.pickPath(s.projectFolder);
@@ -130,7 +224,9 @@ export async function prepareCast(s: Session) {
     sha256: sha256(readFileSync(resolve(approved.pictures, "pose-2.png"))),
   };
 
-  const goblin = await importCharacter(s, "Goblin");
+  const goblin = await (withStyle
+    ? makeStyledGoblin(s, knight)
+    : importCharacter(s, "Goblin"));
   const character: SentImage = {
     role: "character",
     assetId: goblin.assetId,
@@ -193,18 +289,18 @@ export async function checkSent(
   s: Session,
   request: number,
   send: "both" | "motion",
-  expected: readonly SentImage[]
+  expected: readonly SentImage[],
+  redrawn = false
 ) {
   await expect.poll(() => requests(s)).toBe(String(request));
   const records = sources(s).flatMap(({ record }) => {
     const parsed = generationRecord.safeParse(JSON.parse(record.toString()));
     return parsed.success ? [{ record, ...parsed.data.generation }] : [];
   });
-  expect(records).toHaveLength(request - 1);
   const receipt = records.find(
     ({ prompt, requestedSettings }) =>
       requestedSettings.motion.clip.reskin.send === send &&
-      reasons.every((reason) => prompt.includes(reason) === (request === 3))
+      reasons.every((reason) => prompt.includes(reason) === redrawn)
   );
   if (receipt === undefined) {
     throw new Error(`No saved reskin receipt for request ${request}`);
@@ -258,13 +354,16 @@ export async function frameThree(review: Locator) {
 
 /** The same approved cast and reference comparison in the direction slice. */
 export async function approveSliceReskin(s: Session) {
-  const { character, motion, approved, goblin, knight } = await prepareCast(s);
+  const { character, motion, approved, goblin, knight } = await prepareCast(
+    s,
+    true
+  );
   await compose(s, approved.assetId);
   await expect(s.page.getByText("2 of 2 images")).toBeVisible();
   await s.capture("reskin-inputs");
   const sheet = walkSheet(s, "goblin-walk");
-  const review = await submit(s, 2, sheet);
-  await checkSent(s, 2, "both", [character, motion]);
+  const review = await submit(s, 3, sheet);
+  await checkSent(s, 3, "both", [character, motion]);
   await frameThree(review);
   await activate(button(review, "Play clip"));
   await expect(review.getByText(/^Both on frame [12456]$/u)).toBeVisible();

@@ -23,4 +23,4 @@ Choose **No** and mark the motion problems. **Reject and redo in Generate** carr
 
 ## Character consistency and Godot delivery
 
-The [34.02 journey](../journeys/direction-delivery.verify.ts) uses the same scratch project for the approved Knight source, the approved Goblin reskin, the Knight’s eight views and directional walks, and Godot delivery. It keeps the actual sent PNGs and receipt, the approved result, character card screenshots and both Godot 4.8 reports. The delivery comparison covers the seven unchanged approved Clip Revisions, atlases, and SpriteFrames animations.
+The [34.02 journey](../journeys/direction-delivery.verify.ts) uses the same scratch project to generate Goblin with the approved Knight as a Style reference, approve Goblin and the reskin, compare the Knight’s eight views and directional walks, and deliver to Godot. Fake Codex returns the existing Goblin and walk fixtures. The journey keeps the sent PNGs, the Style and reskin receipts, the approved result, the character card screenshots, and both Godot 4.8 reports. The delivery comparison covers the seven unchanged approved Clip Revisions, atlases, and SpriteFrames animations.

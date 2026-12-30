@@ -209,18 +209,26 @@ async function runDirectionDelivery(withReskin: boolean) {
     await (withReskin ? approveSliceReskin(s) : importCharacter(s));
     await sortByName(page);
     await openAnimations(s);
-    await activate(button(page, "Open views"));
+    const cards = page.getByRole("list", { name: "Views and actions" });
+    await activate(cards.getByRole("button", { name: /^Views/u }));
     await approveEightViews(s, 1 + offset);
     await expect(page.getByText("All 8 views are approved.")).toBeVisible();
-    await expect(page.getByText(/^Low top-down camera,/u)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Views", exact: true })
+        .getByText(/^Low top-down camera,/u)
+    ).toBeVisible();
     await s.capture("character-card-eight-views");
     await sortByName(page);
     await openAnimations(s);
+    if (withReskin) {
+      await activate(cards.getByRole("button", { name: /^Walk/u }));
+    }
     await activate(button(page, "Make 8 clips in Generate"));
     // Codex draws north-west from the side, as it drew west.
     await sendEight(s, 9 + offset, (facing) =>
       clipSheet(
-        picture(facing === "nw" ? "w" : facing),
+        picture(!withReskin && facing === "nw" ? "w" : facing),
         resolve(s.root, `walk-${facing}.png`)
       )
     );
@@ -234,33 +242,27 @@ async function runDirectionDelivery(withReskin: boolean) {
       await reviewWalk(s, name);
     }
     const note = "He is seen from the side. Show his back, turned left.";
-    await reviewWalk(s, "North-west", {
-      rejection: {
-        asked: "1/3",
-        note,
-        reason: "Wrong direction",
-        look: async () => await s.capture("wrong-side-review"),
-      },
-    });
+    const rejectWrongAngle = async () => {
+      await reviewWalk(s, "North-west", {
+        rejection: {
+          asked: "1/3",
+          note,
+          reason: "Wrong direction",
+          look: async () => await s.capture("wrong-side-review"),
+        },
+      });
+    };
     const northWest = (state: string) =>
       compass(page).getByRole("button", { name: `North-west, ${state}` });
-    await expect(northWest("rejected")).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      compass(page).getByRole("button", { name: /approved$/u })
-    ).toHaveCount(7);
-    await expect(
-      page.getByRole("complementary", { name: "Clip details" }).getByText(note)
-    ).toBeVisible();
-    await s.capture("matrix-rejected");
 
     // Only north-west is asked for again, with that reason.
-    const redoNorthWest = async (request: number, dip?: number) => {
+    const redoNorthWest = async (request: number, art = "nw", dip?: number) => {
       await activate(button(page, "Redo north-west in Generate"));
       expect(requests(s)).toBe(String(request - 1));
       s.plan(
         request,
         "ok",
-        clipSheet(picture("nw"), resolve(s.root, `walk-nw-${request}.png`), dip)
+        clipSheet(picture(art), resolve(s.root, `walk-nw-${request}.png`), dip)
       );
       return async () => {
         await activate(
@@ -271,26 +273,52 @@ async function runDirectionDelivery(withReskin: boolean) {
         expect(requests(s)).toBe(String(request));
       };
     };
-    const sendCorrection = await redoNorthWest(17 + offset);
-    await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue(
-      `Wrong direction. ${note}`
-    );
-    await s.capture("redo-with-reason");
-    await sendCorrection();
-    await reviewWalk(s, "North-west", {
-      look: {
-        asked: "3/3",
-        at: async () => {
-          await activate(button(page, "Pause"));
-          await s.capture("corrected-review");
+    const correctNorthWest = async (request: number, dip?: number) => {
+      const sendCorrection = await redoNorthWest(request, "nw", dip);
+      await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue(
+        `Wrong direction. ${note}`
+      );
+      await s.capture("redo-with-reason");
+      await sendCorrection();
+      await reviewWalk(s, "North-west", {
+        look: {
+          asked: "3/3",
+          at: async () => {
+            await activate(button(page, "Pause"));
+            await s.capture("corrected-review");
+          },
         },
-      },
-    });
+      });
+    };
+
+    if (withReskin) {
+      await reviewWalk(s, "North-west");
+    } else {
+      await rejectWrongAngle();
+      await expect(northWest("rejected")).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+      await expect(
+        compass(page).getByRole("button", { name: /approved$/u })
+      ).toHaveCount(7);
+      await expect(
+        page
+          .getByRole("complementary", { name: "Clip details" })
+          .getByText(note)
+      ).toBeVisible();
+      await s.capture("matrix-rejected");
+      await correctNorthWest(17);
+    }
     await expect(
       compass(page).getByRole("button", { name: /approved$/u })
     ).toHaveCount(8);
 
-    await expect(page.getByText(/^Low top-down camera,/u)).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Walk by direction", exact: true })
+        .getByText(/^Low top-down camera,/u)
+    ).toBeVisible();
     await s.capture("character-card-eight-clips");
 
     // The first delivery makes the folder and nine files.
@@ -325,9 +353,24 @@ async function runDirectionDelivery(withReskin: boolean) {
     // Back on the card, only north-west is asked for again and approved.
     await activate(page.getByRole("button", { name: /^Back to Knight/u }));
     await northWest("approved").click();
-    const sendAgain = await redoNorthWest(18 + offset, 3);
-    await sendAgain();
-    await reviewWalk(s, "North-west");
+    if (withReskin) {
+      const sendWrongAngle = await redoNorthWest(17 + offset, "w");
+      await sendWrongAngle();
+      await rejectWrongAngle();
+      await expect(
+        page.getByText(
+          "The redraw was rejected. The approved clip stays in use."
+        )
+      ).toBeVisible();
+      expect(trackFiles(s)).toStrictEqual(original);
+      expect(delivered(game)).toStrictEqual(files);
+      await s.capture("matrix-rejected");
+      await correctNorthWest(18 + offset, 3);
+    } else {
+      const sendAgain = await redoNorthWest(18, "nw", 3);
+      await sendAgain();
+      await reviewWalk(s, "North-west");
+    }
 
     await activate(button(page, "Export to Godot"));
     await expect(button(page, "Redeliver walk_nw")).toBeVisible();

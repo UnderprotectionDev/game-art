@@ -8,6 +8,7 @@ import {
   button,
   checkSent,
   compose,
+  description,
   frameThree,
   identity,
   prepareCast,

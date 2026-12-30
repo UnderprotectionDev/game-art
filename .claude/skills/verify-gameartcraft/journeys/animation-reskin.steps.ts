@@ -23,7 +23,7 @@ import {
 } from "./mvp-journey-helpers";
 import { approvedRevision } from "./sprite-sheet.steps";
 
-const description =
+export const description =
   "Six-step walk to the right. Short, bouncy steps. Arms swing opposite the feet.";
 export const reasons = ["Steps are too small", "Arms do not swing"] as const;
 const art = (name: string) =>
@@ -141,12 +141,7 @@ export async function prepareCast(s: Session) {
   return { character, motion, approved, goblin, knight };
 }
 
-export async function compose(
-  s: Session,
-  clipAssetId: string,
-  singleImage = false
-) {
-  const { page } = s;
+async function openGoblinCard(page: Page) {
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   const goblinCard = page
     .getByRole("region", { name: "Character Card" })
@@ -160,7 +155,16 @@ export async function compose(
     await selectAsset(page, "Goblin");
     await activate(button(page, "Character card").filter({ visible: true }));
   }
-  await activate(button(goblinCard, "Reskin animation"));
+  return goblinCard;
+}
+
+export async function compose(
+  s: Session,
+  clipAssetId: string,
+  singleImage = false
+) {
+  const { page } = s;
+  await activate(button(await openGoblinCard(page), "Reskin animation"));
   const clips = page.getByRole("combobox", { name: "Approved source clip" });
   const walk = clips.getByRole("option", { name: /^Knight walk\b/u });
   await expect(walk).toHaveCount(1);
@@ -293,13 +297,15 @@ export async function approveSliceReskin(s: Session) {
   cpSync(sheet, test.info().outputPath("fake-codex-goblin-result.png"));
 
   // Each approved clip stays attached to its own character.
-  const { page } = s;
-  await selectAsset(page, "Goblin");
-  await activate(button(page, "Character card").filter({ visible: true }));
-  const card = page.getByRole("region", { name: "Character Card" });
-  await activate(card.getByRole("button", { name: /^Animations/u }));
+  const card = await openGoblinCard(s.page);
+  const sections = card.getByRole("navigation", { name: "Character sections" });
+  await activate(sections.getByRole("button", { name: /^Animations/u }));
   await activate(card.getByRole("button", { name: /^Other clips/u }));
-  await expect(card.getByText("Goblin walk", { exact: true })).toBeVisible();
-  await expect(card.getByText("Knight walk", { exact: true })).toHaveCount(0);
+  const stage = card.getByRole("region", { name: "Character stage" });
+  await expect(stage.getByText("Goblin walk", { exact: true })).toBeVisible();
+  await expect(
+    card.getByRole("button", { name: /^Show Knight walk/u })
+  ).toHaveCount(0);
   await s.capture("goblin-character-card-clip");
+  await activate(button(card, "All assets"));
 }

@@ -33,6 +33,7 @@ import { referencesContract } from "./references/reference-set";
 import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 import { tilesetsContract } from "./tilesets/tileset";
+import { uiKitsContract } from "./ui-kits/nine-slice";
 
 export {
   clipPreviewInputSchema,
@@ -304,6 +305,25 @@ export type {
 } from "./jobs/job";
 
 export { uiKitIntentSchema, uiKitPieceSchema } from "./ui-kits/intent";
+export {
+  drawNineSliceInputSchema,
+  nativeNineSliceDrawingResultSchema,
+  NINE_SLICE_MAX_SIZE,
+  nineSliceMarginsInputSchema,
+  nineSliceMarginsResultSchema,
+  saveNineSliceInputSchema,
+} from "./ui-kits/nine-slice";
+export type {
+  DrawNineSliceInput,
+  NineSliceDrawing,
+  NineSliceDrawingResult,
+  NineSliceFill,
+  NineSliceMargins,
+  NineSliceMarginsInput,
+  NineSliceMarginsResult,
+  NineSliceSettings,
+  SaveNineSliceInput,
+} from "./ui-kits/nine-slice";
 export type { UiKitIntent, UiKitPiece } from "./ui-kits/intent";
 
 export { jobNoticeSchema } from "./jobs/notice";
@@ -601,6 +621,7 @@ export const contract = {
     ...directionClipsContract,
   },
   tilesets: tilesetsContract,
+  uiKits: uiKitsContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc

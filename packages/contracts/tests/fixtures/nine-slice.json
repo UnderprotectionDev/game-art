@@ -1,0 +1,69 @@
+{
+  "marginsInput": {
+    "projectId": "019b0000-0000-7000-8000-000000000001",
+    "revisionIds": [
+      "019b0000-0000-7000-8000-000000000002",
+      "019b0000-0000-7000-8000-000000000003"
+    ]
+  },
+  "saveInput": {
+    "projectId": "019b0000-0000-7000-8000-000000000001",
+    "revisionIds": ["019b0000-0000-7000-8000-000000000002"],
+    "settings": {
+      "left": 10,
+      "top": 8,
+      "right": 10,
+      "bottom": 8,
+      "across": "tile",
+      "down": "tileFit",
+      "centre": "empty"
+    }
+  },
+  "drawInput": {
+    "projectId": "019b0000-0000-7000-8000-000000000001",
+    "revisionId": "019b0000-0000-7000-8000-000000000002",
+    "settings": {
+      "left": 8,
+      "top": 8,
+      "right": 8,
+      "bottom": 8,
+      "across": "stretch",
+      "down": "stretch",
+      "centre": "draw"
+    },
+    "width": 112,
+    "height": 64
+  },
+  "marginsResult": {
+    "Ok": {
+      "pictures": [
+        {
+          "revisionId": "019b0000-0000-7000-8000-000000000002",
+          "width": 48,
+          "height": 48
+        }
+      ],
+      "saved": null,
+      "proposal": {
+        "settings": {
+          "left": 8,
+          "top": 8,
+          "right": 8,
+          "bottom": 8,
+          "across": "stretch",
+          "down": "stretch",
+          "centre": "draw"
+        },
+        "fromRevisionId": "019b0000-0000-7000-8000-000000000004"
+      }
+    }
+  },
+  "drawingResult": { "Ok": { "width": 112, "height": 64 } },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "REVISION_UNAVAILABLE",
+    "MARGINS_DO_NOT_FIT",
+    "WRITE_FAILED",
+    "READ_FAILED"
+  ]
+}

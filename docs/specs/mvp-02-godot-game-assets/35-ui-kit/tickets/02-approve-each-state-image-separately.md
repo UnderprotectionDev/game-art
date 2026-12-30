@@ -9,9 +9,9 @@
 
 **Status:** completed — yerel kabul doğrulandı
 
-**Start condition:** Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
+**Start condition:** 35.01 ve 13.01 kabulü.
 
-**Spec 35 için başlangıç istisnası (30 Aralık 2026).** Ürün sahibi 34.02 kabulünü bekleme koşulunu bu spec için kaldırdı. Spec 34 paralel ilerliyor ve 34.02 kabulü açık.
+**Spec 35 için başlangıç istisnası (30 Aralık 2026).** Ürün sahibi bu spec için [34.02 Verify Character Consistency Across Views and Motion](../../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md) kabulünü bekleme koşulunu kaldırdı. Spec 34 paralel ilerliyor ve 34.02 kabulü açık.
 
 - [x] Her durum ayrı onaylanır; eksik durum görünür ve yalnız o üretilir.
 - [x] Envanter paneli yazısız üretilir; büyü düğmesinin hazır ve beklemede onayından sonra kullanılamaz durumu eksik görünür ve sadece bu görsel tamamlanır.

@@ -10,7 +10,7 @@ import type { CSSProperties } from "react";
 import { share } from "../../canvas/clip-painter";
 import type { ClipClock } from "../../store/clip-clock-store";
 import { advanceClock, initialClock } from "../../store/clip-clock-store";
-import { clipTimeline } from "../../store/clip-timeline";
+import { clipTimeline, unitDuration } from "../../store/clip-timeline";
 import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
 import type { SharedCanvas } from "../../store/loop-tracks";
 import { usePlaybackTicks } from "../clip-editor/use-clip-clock";
@@ -47,12 +47,13 @@ export function useReskinPlayback(source: ReviewTrack, result: ReviewTrack) {
 
   const sourceLine = clipTimeline(source.track.frames);
   const resultLine = clipTimeline(result.track.frames);
+  const cellMs = unitDuration(result.track.frames);
   const sourceFrame = useSelector(clock, ({ ms }) => sourceLine.frameAt(ms));
   const resultFrame = useSelector(clock, ({ ms }) => resultLine.frameAt(ms));
 
   usePlaybackTicks(playing, (elapsed) => {
     clock.setState((state) =>
-      advanceClock(state, (elapsed * fps) / 10, {
+      advanceClock(state, (elapsed * fps * cellMs) / 1000, {
         lengthMs: duration,
         loops: loop,
       })

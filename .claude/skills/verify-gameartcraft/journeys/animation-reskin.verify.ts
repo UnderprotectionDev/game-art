@@ -383,6 +383,9 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       "aria-pressed",
       "true"
     );
+    await prompt.fill(
+      `${description} Draw the green Goblin with a red cap and long ears.`
+    );
     const single = await submit(s, 4, sheet);
     await checkSent(s, 4, "motion", [motion]);
     await frameThree(single);

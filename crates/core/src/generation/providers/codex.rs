@@ -73,7 +73,7 @@ pub struct Diagnosis {
     pub usage: Option<rate_limits::UsageWindows>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_tool_observed_at: Option<u64>,
-    /// An explicit session limit, capped at the number of verified inputs.
+    /// A lower session limit from an optional adapter extension.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_limit: Option<usize>,
     #[serde(skip)]
@@ -602,13 +602,11 @@ impl AppServer {
                 if !capabilities["webSearch"].is_boolean() {
                     return Err(DiagnosisStatus::IncompatibleProtocol);
                 }
-                if let Some(limit) = capabilities.get("referenceLimit") {
-                    let limit = limit
-                        .as_u64()
-                        .filter(|limit| *limit > 0)
-                        .ok_or(DiagnosisStatus::IncompatibleProtocol)?;
-                    self.reference_limit = Some(limit.min(REFERENCE_LIMIT as u64) as usize);
-                }
+                self.reference_limit = capabilities
+                    .get("referenceLimit")
+                    .and_then(Value::as_u64)
+                    .filter(|limit| (1..REFERENCE_LIMIT as u64).contains(limit))
+                    .map(|limit| limit as usize);
                 Some(image_generation)
             }
             Err(error) => match failure_status(error, DiagnosisStatus::AccountCheckFailed) {

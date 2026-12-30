@@ -73,6 +73,10 @@ pub struct StartJob {
 }
 
 impl StartJob {
+    fn is_reskin(&self) -> bool {
+        self.motion.as_ref().and_then(Motion::reskin).is_some()
+    }
+
     fn valid_motion_intent(&self) -> bool {
         if let Some(Motion::Replacement(target)) = self.motion
             && (target.pose >= 4 || target.clip_job_id.is_nil() || target.clip_result_id.is_nil())
@@ -90,7 +94,7 @@ impl StartJob {
         self.motion.is_none()
             || (self.reference_revision_id.is_some()
                 && self.edit_revision_id.is_none()
-                && self.style_profile_id.is_none()
+                && (self.style_profile_id.is_none() || self.is_reskin())
                 && !self.palette_lock
                 && self.candidate_count == 1
                 && self.settings == Some(Motion::SETTINGS))
@@ -228,6 +232,7 @@ pub enum SlotStatus {
 pub enum TerminalOutcome {
     Completed,
     Failed,
+    ReferenceLimitExceeded,
     ToolUnavailable,
     Unknown,
     Interrupted,
@@ -2253,10 +2258,10 @@ impl Jobs {
                 }
                 verified
             });
-            if !submitted {
-                if let Some(error) = persistence_failed {
-                    return Err(error);
-                }
+            if !submitted && let Some(error) = persistence_failed {
+                return Err(error);
+            }
+            if !submitted && terminal != TerminalOutcome::ReferenceLimitExceeded {
                 job.slots[index].attempts.pop();
                 if cancellation.is_cancelled() || !provider.accepts_submissions() {
                     recovery::cancel_waiting(job);

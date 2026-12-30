@@ -40,6 +40,17 @@ describe("Animation reskin contract", () => {
     expect(clipDocumentResultSchema.parse(error)).toStrictEqual(error);
   });
 
+  it("allows a Style Profile selection only on reskin motion", () => {
+    const input = {
+      ...reskin.request,
+      styleProfileId: "2f1085a9-d184-41b4-bbaf-f45e36c1822c",
+    };
+    expect(startJobInputSchema.parse(input)).toStrictEqual(input);
+    expect(
+      startJobInputSchema.safeParse({ ...input, motion: "custom" }).success
+    ).toBeFalsy();
+  });
+
   it("opens an earlier approved clip revision for comparison", () => {
     expect(openClipInputSchema.parse(reskin.pinnedClip)).toStrictEqual(
       reskin.pinnedClip

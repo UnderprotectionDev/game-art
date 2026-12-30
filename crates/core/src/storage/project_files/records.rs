@@ -55,7 +55,7 @@ use crate::{
     library::record::{PendingPreparation, RecordHdDelivery},
     projects::{GenerationRecordEntry, OwnedProject, Project, ProjectError},
     references::{JobReferences, PictureIdentity, ReferencePurpose, ResolvedPicture},
-    styles::Palette,
+    styles::{Palette, StyleProfile},
     tilesets::TilesetRecipe,
 };
 use image::{
@@ -202,7 +202,9 @@ impl AiGeneration {
 
     fn terminal_turn_status(terminal: TerminalOutcome, reason: &str) -> &str {
         match terminal {
-            TerminalOutcome::ToolUnavailable | TerminalOutcome::UsageLimit => "failed",
+            TerminalOutcome::ToolUnavailable
+            | TerminalOutcome::UsageLimit
+            | TerminalOutcome::ReferenceLimitExceeded => "failed",
             _ => reason,
         }
     }
@@ -337,28 +339,36 @@ impl AiGeneration {
     }
 
     fn reskin_evidence_valid(&self) -> bool {
-        let selection = self
-            .requested_settings
-            .get("motion")
-            .and_then(|motion| Motion::deserialize(motion).ok())
-            .and_then(|motion| motion.reskin().cloned());
-        let Some(selection) = selection else {
+        let Some(settings) = self.requested_settings.get("motion") else {
             return !self.requested_settings.contains_key(RESKIN_REFERENCES);
         };
-        self.reskin_references().is_some_and(|picked| {
-            picked.motion.asset_id == selection.frame.asset_id
-                && picked.motion.revision_id == selection.frame.revision_id
-                && [&picked.character, &picked.motion]
-                    .into_iter()
-                    .all(|identity| {
-                        !identity.asset_id.is_nil()
-                            && !identity.revision_id.is_nil()
-                            && !identity.source_id.is_nil()
-                            && valid_png_hash(&identity.sha256)
-                    })
-                && (selection.send.count() == 1 || picked.character.sha256 != picked.motion.sha256)
-                && self.references == picked.sent(selection.send)
-        })
+        let Ok(motion) = Motion::deserialize(settings) else {
+            return false;
+        };
+        let Some((options, selection)) = motion.clip_options().and_then(|options| {
+            options
+                .reskin
+                .as_ref()
+                .map(|selection| (options, selection))
+        }) else {
+            return !self.requested_settings.contains_key(RESKIN_REFERENCES);
+        };
+        options.valid()
+            && self.reskin_references().is_some_and(|picked| {
+                picked.motion.asset_id == selection.frame.asset_id
+                    && picked.motion.revision_id == selection.frame.revision_id
+                    && [&picked.character, &picked.motion]
+                        .into_iter()
+                        .all(|identity| {
+                            !identity.asset_id.is_nil()
+                                && !identity.revision_id.is_nil()
+                                && !identity.source_id.is_nil()
+                                && valid_png_hash(&identity.sha256)
+                        })
+                    && (selection.send.count() == 1
+                        || picked.character.sha256 != picked.motion.sha256)
+                    && self.references == picked.sent(selection.send)
+            })
     }
 }
 
@@ -5043,7 +5053,17 @@ pub(crate) fn motion_artifact(
     if ai
         .requested_settings
         .get("styleProfile")
-        .is_some_and(|value| !value.is_null())
+        .is_some_and(|value| {
+            !value.is_null()
+                && (motion.reskin().is_none()
+                    || !StyleProfile::deserialize(value).is_ok_and(|profile| {
+                        profile.valid()
+                            && profile.art_type == ArtType::PixelArt
+                            && profile.palette_id.is_none_or(|id| {
+                                palette.as_ref().is_some_and(|palette| palette.id == id)
+                            })
+                    }))
+        })
         || ai
             .requested_settings
             .get("paletteLock")

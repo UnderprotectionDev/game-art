@@ -577,12 +577,16 @@ async fn diagnostic_log_contains_only_operational_metadata() {
 }
 
 #[tokio::test]
-async fn advertised_reference_capacity_only_uses_valid_limits_within_the_verified_cap() {
-    for (advertised, expected, status) in [
-        ("1", Some(1), DiagnosisStatus::ChatgptSession),
-        ("3", Some(2), DiagnosisStatus::ChatgptSession),
-        ("0", None, DiagnosisStatus::IncompatibleProtocol),
-        ("\"1\"", None, DiagnosisStatus::IncompatibleProtocol),
+async fn the_optional_reference_limit_can_only_lower_the_verified_capacity() {
+    for (advertised, expected) in [
+        ("1", Some(1)),
+        ("2", None),
+        ("3", None),
+        ("0", None),
+        ("-1", None),
+        ("1.5", None),
+        ("\"1\"", None),
+        ("null", None),
     ] {
         let folder = tempdir().unwrap();
         let capabilities = format!(
@@ -595,7 +599,11 @@ async fn advertised_reference_capacity_only_uses_valid_limits_within_the_verifie
             &capabilities,
         );
         let diagnosis = diagnose(Some(&binary)).await;
-        assert_eq!(diagnosis.status, status);
-        assert_eq!(diagnosis.reference_limit, expected);
+        assert_eq!(
+            diagnosis.status,
+            DiagnosisStatus::ChatgptSession,
+            "{advertised}"
+        );
+        assert_eq!(diagnosis.reference_limit, expected, "{advertised}");
     }
 }

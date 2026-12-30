@@ -57,6 +57,8 @@ Seçilen teknik yol, Rust'ın yönettiği yerel Codex App-server (stdio JSON-RPC
 | Kullanım limiti | account/rateLimits/read yanıtı ve account/rateLimits/updated bildirimi deney kayıtlarında gözlendi | Gerçek limit ve varsa reset zamanı; bilinmeyen zaman tahmin edilmez |
 | AI seed / negatif prompt | Ayrı native alan doğrulanmadı | Saklanan PNG ve yerel seed; istenmeyen öğeler prompt metni |
 
+Kurulu Codex CLI 0.179.0’ın ürettiği `ModelProviderCapabilitiesReadResponse` şemasında yalnız `imageGeneration` ve `webSearch` yer alır. Adaptör uzantısı olarak gelen pozitif tam sayı `referenceLimit` yalnız doğrulanmış iki referans sınırını düşürebilir. Alan yoksa, geçersizse veya daha yüksek kapasite bildirirse doğrulanmış sınır kullanılır. Turn hazırlığında daha düşük sınır gözlenirse kabul edilmiş seçim gönderilmeden iş günlüğüne başarısız deneme yazılır. Yeni istek için kullanıcı gönderilecek referansı seçer.
+
 0.173.0 araç sözleşmesinde quality ve size auto; seed, mask ve partial alanı yok ([resmî yayımlanmış kaynak](https://github.com/openai/codex/blob/rust-v0.173.0/codex-rs/ext/image-generation/src/tool.rs)). Başarılı kimlik doğrulaması veya genel capability her turn'de görsel aracı garantilemez. Doğrulanmış PNG, imageGeneration bitişinde atomik saklanır; turn terminal durumu ayrı. Dört gerçek adayın biri PNG oluştuktan sonra turn timeout oldu; tam başarı sayılmaz. Sınırlı bekleme ve belgelenmiş iptal, otomatik yeni AI isteği yok.
 
 ## Kalıcı teknik sonuçlar

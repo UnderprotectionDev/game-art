@@ -557,7 +557,7 @@ impl CodexProvider {
         if let Some(limit) = server.reference_limit {
             self.connection.limit_references(self.diagnostic_id, limit);
             if sent_hashes.len() > limit {
-                return TerminalOutcome::Failed;
+                return TerminalOutcome::ReferenceLimitExceeded;
             }
         }
         let Some(home) = server.codex_home.clone() else {

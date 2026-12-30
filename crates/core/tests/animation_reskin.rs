@@ -6,11 +6,13 @@ use gameartcraft_core::{
         },
     },
     assets::{Approval, ApprovalInput, ProjectAssetsInput, approve, import_png},
+    generation::ArtType,
     jobs::{
         AttemptRequest, GenerationProvider, JobError, ProviderEvent, SlotStatus, StartJob,
         TerminalOutcome,
     },
     library::{GalleryPreviewInput, Library},
+    styles::{self, SavePaletteInput, SaveStyleProfileInput},
 };
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
@@ -112,6 +114,79 @@ fn goblin(studio: &Studio) -> (Approval, Vec<u8>) {
 }
 
 #[test]
+fn reopening_rejects_a_reskin_record_with_invalid_motion_settings() {
+    let mut studio = Studio::new();
+    let source = studio.clip(ClipPreset::Custom, 4, JUMP);
+    let saved = studio.approve(
+        &studio.open(source),
+        ApproveAs::Asset {
+            name: "Knight walk".into(),
+        },
+    );
+    let ClipTarget::Asset { asset_id } = saved.target else {
+        panic!("expected approved asset")
+    };
+    let (target, _) = goblin(&studio);
+    let mut input = example()["request"].clone();
+    input["projectId"] = json!(studio.project_id);
+    input["referenceRevisionId"] = json!(target.revision_id);
+    input["motion"]["clip"]["reskin"]["frame"]["assetId"] = json!(asset_id);
+    input["motion"]["clip"]["reskin"]["frame"]["revisionId"] =
+        json!(saved.base.revision.unwrap().revision_id);
+    let folder = studio.root.path().join("provider");
+    fs::write(folder.join("image.png"), sheet(&JUMP.map(Some))).unwrap();
+    let job = studio
+        .jobs
+        .start(
+            &studio.projects,
+            serde_json::from_value(input).unwrap(),
+            Arc::new(Provider(folder)),
+        )
+        .unwrap();
+    assert!(
+        studio
+            .jobs
+            .wait_for_project(studio.project_id, Duration::from_secs(10))
+    );
+    let job = studio
+        .jobs
+        .list(&studio.projects)
+        .unwrap()
+        .into_iter()
+        .find(|listed| listed.id == job.id)
+        .unwrap();
+    let candidate = job.slots[0].attempts[0].candidate.as_ref().unwrap();
+    let path = studio.folder().join(&candidate.record_path);
+    let valid: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let step =
+        valid["generation"]["requestedSettings"]["motion"]["clip"]["reskin"]["frame"].clone();
+    for (pointer, value) in [
+        ("/reskin/frame/frame", json!(0)),
+        ("/frames", json!(5)),
+        ("/preset", json!("walk")),
+        ("/step", step),
+    ] {
+        let mut damaged = valid.clone();
+        let clip = &mut damaged["generation"]["requestedSettings"]["motion"]["clip"];
+        if pointer == "/step" {
+            clip["step"] = value;
+        } else {
+            *clip.pointer_mut(pointer).unwrap() = value;
+        }
+        fs::write(&path, serde_json::to_vec(&damaged).unwrap()).unwrap();
+        studio.reopen();
+        let project = studio.projects.current().unwrap();
+        assert!(
+            project
+                .damaged_records
+                .iter()
+                .any(|entry| entry.record_path == candidate.record_path),
+            "{pointer}"
+        );
+    }
+}
+
+#[test]
 fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
     let fixture = example();
     let studio = Studio::new();
@@ -193,6 +268,42 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
         );
     }
     assert!(provider.received.lock().unwrap().is_empty());
+    let palette = styles::save_palette(
+        &studio.projects,
+        SavePaletteInput {
+            editing_id: None,
+            project_id: studio.project_id,
+            name: "Forest".into(),
+            colors: vec!["#528B36".into(), "#1D3033".into()],
+        },
+    )
+    .unwrap();
+    let profile = styles::save_style_profile(
+        &studio.projects,
+        SaveStyleProfileInput {
+            editing_id: None,
+            project_id: studio.project_id,
+            name: "Forest sprites".into(),
+            rules: "Use crisp silhouettes.".into(),
+            art_type: ArtType::PixelArt,
+            palette_id: Some(palette.id),
+            palette_lock: true,
+            reference_revision_id: Some(saved.origin.reference_revision_id),
+            reference_names: None,
+        },
+    )
+    .unwrap();
+    input["styleProfileId"] = json!(profile.id);
+    let mut ordinary = input.clone();
+    ordinary["motion"] = json!("custom");
+    assert_eq!(
+        studio.jobs.start(
+            &studio.projects,
+            serde_json::from_value(ordinary).unwrap(),
+            provider.clone(),
+        ),
+        Err(JobError::InvalidRequest)
+    );
     let job = studio
         .jobs
         .start(
@@ -218,6 +329,12 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
             .prompt
             .contains("Take four even steps with a low crouch.")
     );
+    assert!(requests[0].prompt.contains("Use crisp silhouettes."));
+    assert!(
+        requests[0]
+            .prompt
+            .contains("Palette: Forest (#528B36, #1D3033)")
+    );
     drop(requests);
     let job = studio
         .jobs
@@ -228,6 +345,9 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
         .unwrap();
     let slot = &job.slots[0];
     assert_eq!(slot.status(), SlotStatus::Succeeded);
+    let direction = job.art_direction.as_ref().unwrap();
+    assert_eq!(direction.profile.as_ref().unwrap().id, profile.id);
+    assert_eq!(direction.palette.as_ref(), Some(&palette));
     let result = slot.attempts[0].candidate.as_ref().unwrap();
     let log = Library::new(studio.root.path())
         .record(

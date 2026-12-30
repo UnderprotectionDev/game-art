@@ -2,7 +2,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
 import type { KeyboardEvent, ReactNode } from "react";
 
-export const reviewReasons = {
+const reviewReasons = {
   identity: [
     "Silhouette changed",
     "Colors changed",

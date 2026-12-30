@@ -150,12 +150,20 @@ async function prepareCast(s: Session) {
 
 async function compose(s: Session, clipAssetId: string, singleImage = false) {
   const { page } = s;
-  await selectAsset(page, "Goblin");
-  await activate(button(page, "Character card").filter({ visible: true }));
-  await expect(
-    page.getByRole("heading", { name: "Goblin", level: 1 })
-  ).toBeVisible();
-  await activate(button(page, "Reskin animation"));
+  await page.getByRole("tab", { name: "Library", exact: true }).click();
+  const goblinCard = page
+    .getByRole("region", { name: "Character Card" })
+    .filter({
+      has: page.getByRole("heading", { name: "Goblin", level: 1, exact: true }),
+    });
+  const allAssets = page.getByRole("button", { name: /^All assets \d+$/u });
+  // Library can restore the Character Card when the user returns from Jobs.
+  await expect(goblinCard.or(allAssets).first()).toBeVisible();
+  if (!(await goblinCard.isVisible())) {
+    await selectAsset(page, "Goblin");
+    await activate(button(page, "Character card").filter({ visible: true }));
+  }
+  await activate(button(goblinCard, "Reskin animation"));
   const clips = page.getByRole("combobox", { name: "Approved source clip" });
   const walk = clips.getByRole("option", { name: /^Knight walk\b/u });
   await expect(walk).toHaveCount(1);

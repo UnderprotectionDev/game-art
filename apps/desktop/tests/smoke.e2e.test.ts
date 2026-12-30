@@ -283,6 +283,7 @@ test("compiled Electron round trip and worker recovery", async () => {
       ["dropImportPng", "function"],
       ["forgetRecentProject", "function"],
       ["notifyJobFinished", "function"],
+      ["openGodotUiKitPicture", "function"],
       ["recentProjects", "function"],
       ["selectProjectFolder", "function"],
       ["showExportInFolder", "function"],

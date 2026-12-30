@@ -119,6 +119,9 @@ import type {
   GodotTilesetInput,
   GodotTilesetPictureResult,
   GodotTilesetResult,
+  GodotUiKitDeliveryResult,
+  GodotUiKitInput,
+  GodotUiKitResult,
   InspectGodotTargetInput,
   RecordGodotCheckInput,
   RecordGodotTilesetCheckInput,
@@ -127,6 +130,7 @@ import type {
   StartGodotClipInput,
   StartGodotClipSetInput,
   StartGodotTilesetInput,
+  StartGodotUiKitInput,
   GodotDeliveryPlanResult,
   GodotDeliveryResult,
   WritePngRequest,
@@ -401,6 +405,16 @@ export function createRouter(
       input: RecordGodotTilesetCheckInput
     ) => Promise<GodotTilesetDeliveryResult>;
     sentTilesets: (input: ProjectAssetsInput) => Promise<SentTilesetsResult>;
+    godotUiKit: (input: GodotUiKitInput) => Promise<GodotUiKitResult>;
+    startGodotUiKit: (
+      input: StartGodotUiKitInput
+    ) => Promise<GodotUiKitDeliveryResult>;
+    advanceGodotUiKit: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotUiKitDeliveryResult>;
+    returnGodotUiKit: (
+      input: GodotDeliveryInput
+    ) => Promise<GodotUiKitDeliveryResult>;
     planGodotDelivery: (
       input: WritePngInput
     ) => Promise<GodotDeliveryPlanResult>;
@@ -905,6 +919,40 @@ export function createRouter(
       sentTilesets: os.exports.sentTilesets.handler(
         async ({ input, errors }) => {
           const result = await exports.sentTilesets(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      godotUiKit: os.exports.godotUiKit.handler(async ({ input, errors }) => {
+        const result = await exports.godotUiKit(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      startGodotUiKit: os.exports.startGodotUiKit.handler(
+        async ({ input, errors }) => {
+          const result = await exports.startGodotUiKit(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      advanceGodotUiKit: os.exports.advanceGodotUiKit.handler(
+        async ({ input, errors }) => {
+          const result = await exports.advanceGodotUiKit(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          return result.Ok;
+        }
+      ),
+      returnGodotUiKit: os.exports.returnGodotUiKit.handler(
+        async ({ input, errors }) => {
+          const result = await exports.returnGodotUiKit(input);
           if ("Err" in result) {
             throw errors[result.Err]();
           }

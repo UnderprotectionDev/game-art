@@ -86,6 +86,8 @@ import {
   godotClipResultSchema,
   godotTilesetDeliveryResultSchema,
   godotTilesetResultSchema,
+  godotUiKitDeliveryResultSchema,
+  godotUiKitResultSchema,
   nativeGodotTilesetPictureResultSchema,
   sentTilesetsResultSchema,
   godotClipDeliveryResultSchema,
@@ -181,6 +183,8 @@ import type {
   GodotClipSetInput,
   GodotDeliveryInput,
   GodotTilesetInput,
+  GodotUiKitFileInput,
+  GodotUiKitInput,
   InspectGodotTargetInput,
   RecordGodotCheckInput,
   RecordGodotTilesetCheckInput,
@@ -188,6 +192,7 @@ import type {
   StartGodotClipInput,
   StartGodotClipSetInput,
   StartGodotTilesetInput,
+  StartGodotUiKitInput,
   WritePngInput,
   ImportInspectionResult,
   CandidatePreviewInput,
@@ -196,6 +201,13 @@ import type {
   CancelJobInput,
   RetrySlot,
 } from "@gameartcraft/contracts";
+import { z } from "zod";
+
+/** Main opens this file; the renderer never sees its path. */
+const uiKitPicturePathSchema = z.union([
+  z.strictObject({ Ok: z.string().min(1).nullable() }),
+  z.strictObject({ Err: z.string() }),
+]);
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
@@ -568,6 +580,11 @@ export const loadCore = (directory: string, appData: string) => {
       "returnGodotTileset",
       "recordGodotTilesetCheck",
       "sentTilesets",
+      "godotUiKit",
+      "startGodotUiKit",
+      "advanceGodotUiKit",
+      "returnGodotUiKit",
+      "godotUiKitPicturePath",
       "godotDeliveryPath",
       "applyPaletteLock",
       "previewCleanup",
@@ -714,6 +731,11 @@ export const loadCore = (directory: string, appData: string) => {
     returnGodotTileset,
     recordGodotTilesetCheck,
     sentTilesets,
+    godotUiKit,
+    startGodotUiKit,
+    advanceGodotUiKit,
+    returnGodotUiKit,
+    godotUiKitPicturePath,
     godotDeliveryPath,
     applyPaletteLock,
     previewCleanup,
@@ -1298,6 +1320,32 @@ export const loadCore = (directory: string, appData: string) => {
       return sentTilesetsResultSchema.parse(
         decode(await sentTilesets(JSON.stringify(input)))
       );
+    },
+    async godotUiKit(input: GodotUiKitInput) {
+      return godotUiKitResultSchema.parse(
+        decode(await godotUiKit(JSON.stringify(input)))
+      );
+    },
+    async startGodotUiKit(input: StartGodotUiKitInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await startGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async advanceGodotUiKit(input: GodotDeliveryInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await advanceGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async returnGodotUiKit(input: GodotDeliveryInput) {
+      return godotUiKitDeliveryResultSchema.parse(
+        decode(await returnGodotUiKit(JSON.stringify(input)))
+      );
+    },
+    async godotUiKitPicturePath(input: GodotUiKitFileInput) {
+      const result = uiKitPicturePathSchema.parse(
+        decode(await godotUiKitPicturePath(JSON.stringify(input)))
+      );
+      return "Ok" in result ? result.Ok : null;
     },
     async godotDeliveryPath(input: GodotDeliveryInput) {
       const result = godotDeliveryPathResultSchema.parse(

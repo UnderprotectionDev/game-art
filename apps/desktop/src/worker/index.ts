@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   exportDialogRequestSchema,
   godotDeliveryPathRequestSchema,
+  godotUiKitFileInputSchema,
 } from "@gameartcraft/contracts";
 import type {
   ImportInspectionResult,
@@ -12,12 +13,19 @@ import type {
   ProjectChange,
 } from "@gameartcraft/contracts";
 import { RPCHandler } from "@orpc/server/message-port";
+import { z } from "zod";
 
 import { createExportSelection } from "./export-selection";
 import { withFreeSpace } from "./free-space";
 import { createGodotTarget } from "./godot-target";
 import { createRouter, projectWasClosed } from "./ipc/router";
 import { loadCore } from "./native";
+
+/** Main asks for the file to open; the renderer never sees it. */
+const uiKitPictureRequestSchema = z.strictObject({
+  type: z.literal("godot:ui-kit-picture"),
+  input: godotUiKitFileInputSchema,
+});
 
 const [appVersion, directory, appData] = process.argv.slice(-3);
 if (!appVersion || !directory || !appData) {
@@ -535,6 +543,26 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.sentTilesets(input);
       },
+      async godotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.godotUiKit(input);
+      },
+      async startGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.startGodotUiKit(input);
+      },
+      async advanceGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.advanceGodotUiKit(input);
+      },
+      async returnGodotUiKit(input) {
+        return shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.returnGodotUiKit(input);
+      },
       async planGodotDelivery(input) {
         return shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
@@ -751,6 +779,21 @@ process.parentPort.on("message", (event) => {
     void (async () => {
       try {
         const path = await core.godotDeliveryPath(shownDelivery.data.input);
+        reply?.postMessage(path, []);
+      } catch {
+        reply?.postMessage(null, []);
+      } finally {
+        reply?.close();
+      }
+    })();
+    return;
+  }
+  const openedPicture = uiKitPictureRequestSchema.safeParse(message);
+  if (openedPicture.success) {
+    const [reply] = event.ports;
+    void (async () => {
+      try {
+        const path = await core.godotUiKitPicturePath(openedPicture.data.input);
         reply?.postMessage(path, []);
       } catch {
         reply?.postMessage(null, []);

@@ -651,6 +651,14 @@ const handler = new RPCHandler(
         shuttingDown
           ? { Err: "PROJECT_REQUIRED" }
           : await core.answerReferenceCheck(input),
+    },
+    {
+      margins: async (input) => await core.readNineSliceMargins(input),
+      saveMargins: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveNineSliceMargins(input),
+      drawNineSlice: async (input) => await core.drawNineSlice(input),
     }
   )
 );

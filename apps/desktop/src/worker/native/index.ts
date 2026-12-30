@@ -26,6 +26,8 @@ import {
   nativeOpenedClipResultSchema,
   nativeSpriteSheetResultSchema,
   nativeTerrainPictureResultSchema,
+  nativeNineSliceDrawingResultSchema,
+  nineSliceMarginsResultSchema,
   nativeTilesetInspectionResultSchema,
   tilesetApprovalResultSchema,
   tilesetListResultSchema,
@@ -146,6 +148,10 @@ import type {
   DeriveTilesetInput,
   DrawTerrainInput,
   TerrainSourceInput,
+  DrawNineSliceInput,
+  NineSliceDrawingResult,
+  NineSliceMarginsInput,
+  SaveNineSliceInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -397,6 +403,23 @@ function decodeTerrainPicture(result: unknown) {
   return { Ok: { ...metadata.Ok, image } };
 }
 
+function decodeNineSliceDrawing(result: unknown): NineSliceDrawingResult {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid nine-slice drawing result");
+  }
+  const metadata = nativeNineSliceDrawingResultSchema.parse(
+    decode(Reflect.get(result, "result"))
+  );
+  if ("Err" in metadata) {
+    return metadata;
+  }
+  const image = pngDataUrl(Reflect.get(result, "png"));
+  if (image === null) {
+    throw new TypeError("Missing nine-slice picture");
+  }
+  return { Ok: { ...metadata.Ok, image } };
+}
+
 function decodeGodotTilesetPicture(result: unknown) {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid Godot tileset picture result");
@@ -614,6 +637,9 @@ export const loadCore = (directory: string, appData: string) => {
       "deleteReferenceSet",
       "listReferenceChecks",
       "answerReferenceCheck",
+      "readNineSliceMargins",
+      "saveNineSliceMargins",
+      "drawNineSlice",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -760,6 +786,9 @@ export const loadCore = (directory: string, appData: string) => {
     deleteReferenceSet,
     listReferenceChecks,
     answerReferenceCheck,
+    readNineSliceMargins,
+    saveNineSliceMargins,
+    drawNineSlice,
     listImports,
     catalogNeedsRebuild,
     listGallery,
@@ -1151,6 +1180,19 @@ export const loadCore = (directory: string, appData: string) => {
       return referenceChecksResultSchema.parse(
         decode(await answerReferenceCheck(JSON.stringify(input)))
       );
+    },
+    async readNineSliceMargins(input: NineSliceMarginsInput) {
+      return nineSliceMarginsResultSchema.parse(
+        decode(await readNineSliceMargins(JSON.stringify(input)))
+      );
+    },
+    async saveNineSliceMargins(input: SaveNineSliceInput) {
+      return nineSliceMarginsResultSchema.parse(
+        decode(await saveNineSliceMargins(JSON.stringify(input)))
+      );
+    },
+    async drawNineSlice(input: DrawNineSliceInput) {
+      return decodeNineSliceDrawing(await drawNineSlice(JSON.stringify(input)));
     },
     async inspectExportPng(
       input: ProjectAssetsInput,

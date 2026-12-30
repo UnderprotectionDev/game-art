@@ -113,6 +113,7 @@ const modes = [
 ] as const satisfies readonly { value: Mode; label: string }[];
 interface ComposerProps extends DraftProps {
   catalog?: ReferenceCatalog;
+  formatChoice?: ReactNode;
   /** False while another tab covers the form. */
   shown?: boolean;
   canGenerate: boolean;
@@ -2120,6 +2121,7 @@ function StandardComposer({
           }}
         />
         <div className="composer-scroll">
+          {props.formatChoice}
           <ComposerIntent
             form={form}
             draft={draft}

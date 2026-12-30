@@ -185,6 +185,7 @@ impl Studio {
 
     fn request(&self, size: u32) -> StartJob {
         StartJob {
+            ui_kit: None,
             tileset: None,
             view: None,
             project_id: self.project_id,

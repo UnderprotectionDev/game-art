@@ -57,6 +57,7 @@ use crate::{
     references::{JobReferences, PictureIdentity, ReferencePurpose, ResolvedPicture},
     styles::{Palette, StyleProfile},
     tilesets::TilesetRecipe,
+    ui_kits,
 };
 use image::{
     DynamicImage, ImageDecoder, ImageError, Limits,
@@ -1288,6 +1289,7 @@ impl GalleryRecordFiles {
         let mut digest = Sha256::new();
         // Entries saved before they told tilesets apart are read again.
         digest.update(b"tilesets");
+        digest.update(b"ui-kit-asset-origins");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;
@@ -1333,6 +1335,7 @@ fn gallery_records(
     let mut hd_origins = HashSet::new();
     let mut pixel_results = HashSet::new();
     let mut tileset_steps = HashSet::new();
+    let mut ui_kits = UiKitOrigins::default();
     for (path, kind) in files {
         if cancellation.is_cancelled() {
             return Err(ProjectError::RecordInvalid);
@@ -1356,6 +1359,7 @@ fn gallery_records(
         })? {
             continue;
         }
+        ui_kits.remember(&record);
         let origin = match record.kind {
             RecordKind::Ai => CandidateOrigin::Ai,
             RecordKind::Import => CandidateOrigin::Import,
@@ -1438,6 +1442,13 @@ fn gallery_records(
             .collect()
     };
     for entry in &mut results {
+        if let Some(approval) = &mut entry.approval {
+            approval.ui_kit = ui_kits.get(
+                entry.lineage.source_id,
+                &entry.lineage.source_path,
+                &entry.lineage.source_sha256,
+            );
+        }
         entry.tileset |= tilesets.contains(&entry.candidate.result.result_id);
         if pixel_results.contains(&entry.candidate.result.result_id) {
             entry.candidate.art_type = None;
@@ -2884,10 +2895,12 @@ fn local_record_by_id(
 struct RecordIndex {
     by_id: HashMap<Uuid, Option<Rc<GenerationRecord>>>,
     by_path: HashMap<PathBuf, Rc<GenerationRecord>>,
+    ui_kits: UiKitOrigins,
 }
 
 impl RecordIndex {
     fn insert(&mut self, path: PathBuf, record: Rc<GenerationRecord>) {
+        self.ui_kits.remember(&record);
         self.by_id
             .entry(record.result_id)
             .and_modify(|entry| *entry = None)
@@ -2901,6 +2914,29 @@ impl RecordIndex {
             .and_then(Option::as_ref)
             .cloned()
             .ok_or(ProjectError::RecordInvalid)
+    }
+}
+
+#[derive(Default)]
+struct UiKitOrigins(HashMap<Uuid, (PathBuf, String, ui_kits::UiKitIntent)>);
+
+impl UiKitOrigins {
+    fn remember(&mut self, record: &GenerationRecord) {
+        if let Some(intent) = record.generation.as_ref().and_then(AiGeneration::ui_kit) {
+            self.0.insert(
+                record.source_id,
+                (
+                    record.source_path.clone(),
+                    record.source_sha256.clone(),
+                    intent,
+                ),
+            );
+        }
+    }
+
+    fn get(&self, source_id: Uuid, path: &Path, sha256: &str) -> Option<ui_kits::UiKitIntent> {
+        let (origin_path, origin_hash, intent) = self.0.get(&source_id)?;
+        (origin_path == path && origin_hash == sha256).then(|| intent.clone())
     }
 }
 
@@ -2974,6 +3010,19 @@ impl<'a> RecordLookup<'a> {
                 .ok_or(ProjectError::RecordInvalid),
             None => read_record_metadata(self.folder, path).map(Rc::new),
         }
+    }
+
+    fn project_entry(&self, record: &GenerationRecord) -> GenerationRecordEntry {
+        let mut entry = named_entry(self.folder, record);
+        entry.ui_kit = self.ui_kit(record);
+        entry
+    }
+
+    fn ui_kit(&self, record: &GenerationRecord) -> Option<ui_kits::UiKitIntent> {
+        self.index
+            .get()?
+            .ui_kits
+            .get(record.source_id, &record.source_path, &record.source_sha256)
     }
 
     pub(crate) fn origin_art_type(
@@ -3996,6 +4045,9 @@ pub(crate) fn publish_candidate(
             if let Some(view) = &request.view {
                 requested_settings.insert(views::INTENT.into(), serde_json::json!(view));
             }
+            if let Some(intent) = &request.ui_kit {
+                requested_settings.insert(ui_kits::INTENT.into(), serde_json::json!(intent));
+            }
             let mut sent_settings = BTreeMap::from([(
                 "prompt".into(),
                 serde_json::Value::String(request.provider_prompt()),
@@ -4846,6 +4898,13 @@ pub(crate) fn recover_candidate(
                 .as_ref()
         || ai.requested_settings.get(tilesets::INTENT)
             != tileset.map(|tileset| serde_json::json!(tileset)).as_ref()
+        || ai.requested_settings.get(ui_kits::INTENT)
+            != job
+                .request
+                .ui_kit
+                .as_ref()
+                .map(|intent| serde_json::json!(intent))
+                .as_ref()
         || ai.requested_settings.get(views::INTENT)
             != job
                 .request
@@ -4972,7 +5031,7 @@ fn approved_entries_with_media<'a>(
             return Err(ProjectError::RecordInvalid);
         }
         validate_record_with_media(&records, &record, cancellation, media)?;
-        entries.push(named_entry(folder, &record));
+        entries.push(records.project_entry(&record));
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok((records, entries))
@@ -5100,6 +5159,19 @@ impl AiGeneration {
             .then_some(())?;
         serde_json::from_value(self.requested_settings.get("motion")?.clone()).ok()
     }
+
+    fn ui_kit(&self) -> Option<crate::ui_kits::UiKitIntent> {
+        let intent = crate::ui_kits::UiKitIntent::deserialize(
+            self.requested_settings.get(crate::ui_kits::INTENT)?,
+        )
+        .ok()?;
+        let reference = if intent.piece.uses_ready() {
+            self.references.first()?.revision_id
+        } else {
+            None
+        };
+        intent.admits(reference).then_some(intent)
+    }
 }
 
 /// The entry with the Asset's current name. The approval record keeps the
@@ -5117,6 +5189,7 @@ fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntr
 fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     let revision = approved_revision(record);
     GenerationRecordEntry {
+        ui_kit: record.generation.as_ref().and_then(AiGeneration::ui_kit),
         revision_result: revision.as_ref().map(|_| result_metadata(record)),
         active_revision: None,
         correction_parent: record.correction_parent.clone(),
@@ -5246,6 +5319,12 @@ impl ApprovalCandidate {
             .generation
             .as_ref()
             .is_some_and(|ai| ai.references.contains(&Reference::sent(parent, false)))
+    }
+    pub(crate) fn ui_kit(&self) -> Option<crate::ui_kits::UiKitIntent> {
+        self.record
+            .generation
+            .as_ref()
+            .and_then(AiGeneration::ui_kit)
     }
     pub(crate) fn identity(&self) -> Candidate {
         result_metadata(&self.record)
@@ -5434,6 +5513,10 @@ pub(crate) fn prepare_approval_content(
 }
 
 impl ApprovalContent {
+    pub(crate) fn ui_kit(&self, records: &RecordLookup<'_>) -> Option<ui_kits::UiKitIntent> {
+        records.ui_kit(&self.record)
+    }
+
     pub(crate) fn with_asset_name(mut self, name: Option<String>) -> Self {
         self.asset_name = name;
         self

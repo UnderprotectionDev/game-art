@@ -2,6 +2,7 @@ import type { Candidate, ConfirmImportInput } from "@gameartcraft/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { submitAction } from "../../../ipc/action-id";
 import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
@@ -81,8 +82,10 @@ export function PngImport({
   library,
   revisionEditorRequest,
   onCloseRequestedRevisionEditor,
+  libraryCollections,
 }: PngImportProps & {
   library: LibraryStore;
+  libraryCollections?: ReactNode;
   revisionEditorRequest?: { editor: EditorSelection; browseVersion: number };
   onCloseRequestedRevisionEditor?: () => void;
 }) {
@@ -483,6 +486,7 @@ export function PngImport({
       onGenerate={onGenerate}
       onJobs={onJobs}
       referenceSets={importSet.sets}
+      libraryCollections={libraryCollections}
       onUseReferenceSet={onUseReferenceSet}
       showFolder={showFolder}
       library={library}

@@ -297,6 +297,7 @@ fn real_background_pairs() {
             reference_revision_id: Some(approved.revision_id),
             references: None,
             edit_revision_id: None,
+            ui_kit: None,
             tileset: None,
             view: None,
             motion: None,

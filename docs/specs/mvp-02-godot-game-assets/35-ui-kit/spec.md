@@ -23,6 +23,8 @@ Panelde yazı ve harf kalıntısı olmadan görsel hazırlanır ki motor aynı P
 
 Panel yazı kalıntısı olmadan hazırlanır; düğme, çerçeve ve diğer arayüz görselleri üretilir.
 
+Çözünürlük seçimi: varsayılan **Detailed** kare parçaları 96 × 96 px, düğmeyi 120 × 40 px; **Compact** 48 × 48 px ve 72 × 24 px hazırlar. Sonraki düğme durumları onaylı Ready görselinin boyutunu izler.
+
 ### Approve Each State Image Separately
 
 Hazır, beklemede ve kullanılamaz görselleri ayrı durumlar olarak ele alınır. İki onay diğer durumun tamamlanmış sayılmasına yol açmaz.
@@ -51,6 +53,8 @@ Aşağıdaki kullanıcı işlemlerini ilgili ticket’ların kabul ölçütleri 
 ## Further Notes
 
 Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
+
+30 Aralık 2026’da ürün sahibi bu spec için 34.02 kabulünü bekleme koşulunu kaldırdı.
 
 - [Product Requirements](../../../prd/mvp-02-godot-game-assets.md)
 

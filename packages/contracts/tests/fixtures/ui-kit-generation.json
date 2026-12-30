@@ -1,0 +1,90 @@
+{
+  "panel": {
+    "projectId": "472ddf22-9511-41ea-9047-92f53292ba2e",
+    "requestId": "19e743f8-2b43-4ac9-9201-540384b92715",
+    "prompt": "Dark walnut, brass corners and a quiet central field for inventory.",
+    "candidateCount": 1,
+    "settings": {
+      "artType": "hd",
+      "targetSize": {
+        "width": 48,
+        "height": 48
+      },
+      "grid": "none",
+      "transparentBackground": true
+    },
+    "uiKit": {
+      "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+      "name": "Brass UI",
+      "piece": "panel",
+      "plannedPieces": ["panel", "frame", "ready", "waiting", "unavailable"]
+    }
+  },
+  "invalidOverrides": [
+    {
+      "uiKit": {
+        "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+        "name": "",
+        "piece": "panel",
+        "plannedPieces": ["panel", "frame", "ready", "waiting", "unavailable"]
+      }
+    },
+    {
+      "uiKit": {
+        "kitId": "00000000-0000-0000-0000-000000000000",
+        "name": "Brass UI",
+        "piece": "panel",
+        "plannedPieces": ["panel", "frame", "ready", "waiting", "unavailable"]
+      }
+    },
+    {
+      "uiKit": {
+        "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+        "name": "Brass UI",
+        "piece": "unavailable",
+        "plannedPieces": ["panel", "frame", "ready", "waiting", "unavailable"]
+      }
+    },
+    {
+      "uiKit": {
+        "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+        "name": "Brass UI",
+        "piece": "panel",
+        "plannedPieces": ["panel", "panel"]
+      }
+    },
+    {
+      "uiKit": {
+        "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+        "name": "Brass UI",
+        "piece": "panel",
+        "plannedPieces": ["panel", "waiting"]
+      }
+    },
+    {
+      "uiKit": {
+        "kitId": "8ebbe17d-bc02-46f0-97bf-fc14d8551a6f",
+        "name": "Brass UI",
+        "piece": "panel",
+        "plannedPieces": ["ready"]
+      }
+    },
+    {
+      "settings": {
+        "artType": "hd",
+        "targetSize": {
+          "width": 48,
+          "height": 48
+        },
+        "grid": "none",
+        "transparentBackground": false
+      }
+    },
+    {
+      "referenceRevisionId": "19e743f8-2b43-4ac9-9201-540384b92715"
+    },
+    {
+      "editRevisionId": "19e743f8-2b43-4ac9-9201-540384b92715"
+    }
+  ]
+}

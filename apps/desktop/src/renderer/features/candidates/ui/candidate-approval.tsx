@@ -178,6 +178,7 @@ function errorBlock(code: ReturnType<typeof errorCode>): ApprovalBlock | null {
       };
     }
     case "ALREADY_APPROVED":
+    case "UI_KIT_PIECE_APPROVED":
     case "CORRECTION_PARENT_INVALID":
     case "PROJECT_REQUIRED":
     case "TILESET_CHECK_REQUIRED": {

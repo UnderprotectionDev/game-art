@@ -140,6 +140,14 @@ import {
 import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
+import { UiKitGenerateMode } from "./features/ui-kits/ui/composer";
+import { UiKitGenerate } from "./features/ui-kits/ui/kit-generate";
+import type { KitTarget } from "./features/ui-kits/ui/kit-generate";
+import {
+  savedUiKits,
+  UiKitLibrarySurface,
+  UiKitLibraryLinks,
+} from "./features/ui-kits/ui/kit-library";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -423,11 +431,15 @@ function GodotSetSurface({
 /** The Library tab shows one page at a time, the newest detour on top. */
 function libraryPage(open: {
   exporting: boolean;
+  kit: boolean;
   clip: boolean;
   godotSet: boolean;
   card: boolean;
   views: boolean;
 }) {
+  if (open.kit) {
+    return "kit";
+  }
   if (open.exporting) {
     return "export";
   }
@@ -441,6 +453,21 @@ function libraryPage(open: {
     return "views";
   }
   return open.card ? "card" : "gallery";
+}
+
+function useUiKitPlace(project: Project, browseVersion: number) {
+  const [kitDraft, setKitDraft] = useState<{ target?: KitTarget }>();
+  const [kitPage, setKitPage] = useState<{
+    id: string;
+    browseVersion: number;
+  }>();
+  const kits = useMemo(
+    () => savedUiKits(project.generationRecords),
+    [project.generationRecords]
+  );
+  const openKit =
+    kitPage?.browseVersion === browseVersion ? kits.get(kitPage.id) : undefined;
+  return { kitDraft, setKitDraft, setKitPage, kits, openKit };
 }
 
 function OpenWorkspace({
@@ -494,6 +521,10 @@ function OpenWorkspace({
   /** Outlives a request for directions, since the draft behind it does too. */
   const [editLaunch, setEditLaunch] = useState<EditLaunch>();
   const [launch, setLaunch] = useState<DirectionLaunch>();
+  const { kitDraft, setKitDraft, setKitPage, kits, openKit } = useUiKitPlace(
+    openProject,
+    browseVersion
+  );
   const { viewLaunch, clipLaunch } = launches(launch);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
@@ -614,15 +645,18 @@ function OpenWorkspace({
     }, "library");
   };
   const launchEdit = (edit: EditLaunch) => {
+    setKitDraft(undefined);
     setEditLaunch(edit);
     setLaunch(undefined);
     onNavigate("generate");
   };
   const makeViews = (views: ViewLaunch) => {
+    setKitDraft(undefined);
     setLaunch({ form: "views", with: views });
     onNavigate("generate");
   };
   const makeClips = (clips: ClipLaunch) => {
+    setKitDraft(undefined);
     setLaunch({ form: "clips", with: clips });
     onNavigate("generate");
   };
@@ -676,6 +710,7 @@ function OpenWorkspace({
     browseVersion
   );
   const page = libraryPage({
+    kit: openKit !== undefined,
     exporting: exportSelection !== undefined,
     clip: openedClip !== undefined,
     card: character.place?.away === false,
@@ -939,8 +974,43 @@ function OpenWorkspace({
           />
         </div>
       )}
+      <UiKitLibrarySurface
+        kit={openKit}
+        hidden={!showsPage("kit")}
+        assets={orpc.assets}
+        projectId={openProject.id}
+        jobs={jobList}
+        onBack={() => {
+          setKitPage(undefined);
+        }}
+        onReview={(jobId) => {
+          onNavigate("jobs", { jobId, mode: "review" });
+        }}
+        onGenerate={(target) => {
+          setLaunch(undefined);
+          setKitDraft({ target });
+          onNavigate("generate");
+        }}
+        onAsset={(entry) => {
+          setKitPage(undefined);
+          openApproved(entry, "page");
+        }}
+      />
       <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport
+          libraryCollections={
+            <UiKitLibraryLinks
+              kits={kits}
+              open={(id) => {
+                drafts.request(() => {
+                  setKitPage({
+                    id,
+                    browseVersion: library.state.browseVersion,
+                  });
+                }, "library");
+              }}
+            />
+          }
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
             setRevisionEditorRequest(undefined);
@@ -1015,6 +1085,7 @@ function OpenWorkspace({
             onNavigate("generate");
           }}
           onUseReferenceSet={(referenceSetId) => {
+            setKitDraft(undefined);
             setReferenceLaunch({ referenceSetId });
             onNavigate("generate");
           }}
@@ -1209,6 +1280,42 @@ function OpenWorkspace({
         <JobQueue
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
+          formatChoice={
+            <UiKitGenerateMode
+              mode="single"
+              onUiKit={() => {
+                setLaunch(undefined);
+                setKitDraft({});
+              }}
+            />
+          }
+          kitComposer={kitDraft !== undefined}
+          renderKitComposer={(gate) => (
+            <UiKitGenerate
+              key={
+                kitDraft?.target
+                  ? `${kitDraft.target.kitId}:${kitDraft.target.piece}`
+                  : "new"
+              }
+              orpc={orpc}
+              projectId={openProject.id}
+              target={kitDraft?.target}
+              gate={gate}
+              onSingleImage={() => {
+                setKitDraft(undefined);
+              }}
+              onChangeTarget={
+                kitDraft?.target &&
+                (() => {
+                  onNavigate("library");
+                })
+              }
+              openJob={(jobId) => {
+                setKitDraft(undefined);
+                onNavigate("jobs", { jobId, mode: "review" });
+              }}
+            />
+          )}
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
           references={orpc.references}
@@ -1218,6 +1325,7 @@ function OpenWorkspace({
           }}
           openConnection={openConnection}
           openComposer={() => {
+            setKitDraft(undefined);
             onNavigate("generate");
           }}
           openMotionComposer={(revisionId) => {

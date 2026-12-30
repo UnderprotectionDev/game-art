@@ -257,6 +257,7 @@ impl Studio {
             reference_revision_id: None,
             references: None,
             motion: None,
+            ui_kit: None,
             tileset: Some(TilesetIntent {
                 name: "Frozen cave".into(),
                 content,

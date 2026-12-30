@@ -155,6 +155,9 @@ impl ProjectJobs<'_> {
             JobError::InvalidRequest => JobError::RetryNotEligible,
             error => error,
         };
+        let _kit_approval = self.lock_approval(job.request.targeted_ui_kit().is_some())?;
+        self.check_ui_kit_target(&job.request)
+            .map_err(retry_error)?;
         job.check_edit_source(project).map_err(retry_error)?;
         if let Some(Motion::Replacement(target)) = job.request.motion {
             let parent = self.validate_replacement_target(target)?;
@@ -170,7 +173,7 @@ impl ProjectJobs<'_> {
         if job.request.sent_pictures() > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_direction_approval(&job.request)?;
+        let _approval = self.lock_approval(job.request.drawn_direction().is_some())?;
         self.check_direction_queue(&job.request)
             .map_err(retry_error)?;
         if let Some(view) = &job.request.view {

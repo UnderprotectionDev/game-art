@@ -676,7 +676,9 @@ impl ProjectTilesets {
             ApprovalCommitError::ActionConflict => TilesetWorkError::ActionConflict,
             ApprovalCommitError::Approval(error) => match error {
                 ApprovalError::ProjectRequired => TilesetWorkError::ProjectRequired,
-                ApprovalError::AlreadyApproved => TilesetWorkError::AlreadyApproved,
+                ApprovalError::AlreadyApproved | ApprovalError::UiKitPieceApproved => {
+                    TilesetWorkError::AlreadyApproved
+                }
                 ApprovalError::CorrectionParentInvalid => TilesetWorkError::CorrectionParentInvalid,
                 ApprovalError::NameRequired => TilesetWorkError::NameRequired,
                 ApprovalError::WriteFailed => TilesetWorkError::WriteFailed,

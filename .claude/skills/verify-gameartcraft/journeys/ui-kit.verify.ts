@@ -80,6 +80,11 @@ test("reviews a text-free panel, then completes only the missing spell button st
     for (const [index, name] of initial.entries()) {
       s.plan(index + 1, "ok", art(name));
     }
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Kit name" })).toHaveValue(
+      "Brass UI"
+    );
     await expect(page.getByText("12 separate requests")).toBeVisible();
     const submitKit = button(page, "Generate panel, frame, Ready");
     await expect(submitKit).toBeEnabled();
@@ -176,6 +181,10 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await page
       .getByLabel("What changes")
       .fill("Dull grey face, no glow. It should look switched off.");
+    await expect(button(page, "Generate 4 candidates")).toBeEnabled();
+    await page
+      .getByRole("heading", { name: "One picture, the rest stays" })
+      .click();
     await s.capture("05-generate-unavailable");
     await activate(button(page, "Generate 4 candidates"));
     await expect(
@@ -187,6 +196,7 @@ test("reviews a text-free panel, then completes only the missing spell button st
       })
       .toBe("17");
 
+    await expect(button(page, "Review S4")).toContainText("Candidate");
     await activate(button(page, "Review S2"));
     await expect(
       page.getByRole("img", { name: "State candidate" })

@@ -74,6 +74,7 @@ function PanelStage({
           <label htmlFor={contrastId}>
             Bring out faint marks
             <Switch
+              className="kit-contrast-switch"
               id={contrastId}
               checked={contrast}
               onCheckedChange={(checked) => {

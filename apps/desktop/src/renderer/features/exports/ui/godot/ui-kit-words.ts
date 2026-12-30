@@ -50,7 +50,7 @@ const buttonStates: ReadonlySet<UiKitPiece> = new Set([
 ]);
 
 /** "state" while the kit is only a button, "picture" with a panel or frame. */
-export const kitNoun = (pieces: readonly { piece: UiKitPiece }[]) =>
+const kitNoun = (pieces: readonly { piece: UiKitPiece }[]) =>
   pieces.every(({ piece }) => buttonStates.has(piece)) ? "state" : "picture";
 
 export const pieceName = ({ piece }: { piece: UiKitPiece }) =>

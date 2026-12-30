@@ -3,15 +3,15 @@ import type { Delivery } from "./delivery-kind";
 import { EvidenceTile, FileText } from "./delivery-parts";
 import { fileNames } from "./delivery-words";
 import { useUiKit } from "./ui-kit-env";
-import { kitNoun, kitOf, pieceNames, updatesOf } from "./ui-kit-words";
+import { kitOf, pieceNames, sortPieces, updatesOf } from "./ui-kit-words";
 
 export function ManifestTile() {
-  const { pieces } = useUiKit().view;
+  const { complete, noun } = sortPieces(useUiKit().view);
   return (
     <EvidenceTile title="What the manifest is for">
       <p>
         A small file next to the pictures. It says which approved{" "}
-        {kitNoun(pieces)} is in which file.
+        {complete ? "picture" : noun} is in which file.
       </p>
     </EvidenceTile>
   );

@@ -274,6 +274,9 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     await expect(page.getByText("1 request, 2 images")).toBeVisible();
     await expect(generate).toBeEnabled();
     expect(requests(s)).toBe("1");
+    await page
+      .getByRole("heading", { name: "Goblin walks like Knight" })
+      .click();
     await s.capture("paper-generate-two-references", { scale: "css" });
     await activate(button(page, "What's sent"));
     await expect(
@@ -362,6 +365,10 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     await expect(page.getByText("0 of 1 image")).toBeVisible();
     await expect(generate).toBeDisabled();
     expect(requests(s)).toBe("3");
+    await page.getByRole("heading", { name: /^Codex takes 1 image/u }).click();
+    await expect(
+      page.getByText("1 Candidate set aside", { exact: true })
+    ).toBeHidden({ timeout: 10_000 });
     await s.capture("paper-generate-one-reference", { scale: "css" });
 
     await activate(button(page, "Send Goblin"));

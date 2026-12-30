@@ -68,6 +68,11 @@ export function ReskinQuestion({
     >
       <div className="reskin-question-heading">
         <h4>{question}</h4>
+        {answer === null && active && (
+          <span className="reskin-question-step">
+            {kind === "identity" ? "1/2" : "2/2"}
+          </span>
+        )}
         {answer !== null && (
           <Button
             type="button"

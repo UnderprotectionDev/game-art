@@ -310,6 +310,13 @@ function jobReskin(job: GenerationJob | undefined) {
   return motionClipOptions(job?.request.motion)?.reskin;
 }
 
+function showsReskin(
+  entry: RailEntry | undefined,
+  mode: WorkspaceState["mode"]
+) {
+  return mode === "review" && jobReskin(entry?.job) !== undefined;
+}
+
 function jobRailMode(
   ctx: JobsContext,
   job: GenerationJob | undefined,
@@ -960,6 +967,7 @@ export function JobsWorkspace({
       entries={entries}
       selectedJobId={state.jobId}
       filter={state.filter}
+      reskin={showsReskin(entry, state.mode)}
       onFilter={(filter) => {
         store.setState((current) => ({ ...current, filter }));
       }}

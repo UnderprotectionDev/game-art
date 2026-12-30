@@ -2,6 +2,26 @@
   grid-template-columns: 264px minmax(0, 1fr);
 }
 
+.jobs-workspace[data-reskin="true"] .jobs-rail {
+  background: var(--color-workbench-sidebar);
+}
+
+.jobs-workspace[data-reskin="true"] .jobs-rail-header {
+  padding-inline: 10px;
+}
+
+.jobs-workspace[data-reskin="true"] .jobs-rail-list {
+  padding-inline: 10px;
+}
+
+.jobs-workspace[data-reskin="true"] .jobs-rail-row[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--color-workbench-selection) 23%,
+    var(--color-workbench-background)
+  );
+}
+
 @media (width <= 1060px) {
   .jobs-workspace[data-layout="animation"][data-reskin="true"] {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -26,9 +46,16 @@
   content: none;
 }
 
+.jobs-workspace[data-reskin="true"] .clip-main {
+  padding: 14px 24px;
+}
+
 .clip-main > .reskin-scene {
-  flex: 0 0 53.1cqi;
+  width: calc(100% + 20px);
+  flex: 0 0 54.57cqi;
   min-height: 240px;
+  background: #4a3f55 url("./scene-sunset.png") 41.667% calc(100% + 30px) / 106%
+    auto no-repeat;
 }
 
 .reskin-scene .clip-stage-label,
@@ -57,7 +84,7 @@
 
 .reskin-stage-views {
   position: absolute;
-  inset: 54px 12px 16%;
+  inset: 54px 10% 15.6%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   container-type: size;
@@ -71,9 +98,17 @@
 
 .reskin-stage-picture {
   position: relative;
-  width: min(46cqw, calc(100cqh * var(--reskin-canvas-ratio)));
+  width: min(46cqw, calc(100cqh * var(--reskin-canvas-ratio)), 288px);
   aspect-ratio: var(--reskin-canvas-ratio);
   overflow: clip;
+}
+.reskin-stage-picture::before {
+  position: absolute;
+  inset: auto 27% 4% 27%;
+  height: 7%;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 50%);
+  content: "";
 }
 
 .reskin-stage-picture > img {
@@ -87,7 +122,7 @@
 
 .reskin-stage-names {
   position: absolute;
-  inset: auto 12px 5% 12px;
+  inset: auto 10% 5% 10%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-items: center;
@@ -190,9 +225,11 @@
 .reskin-strip .clip-frame-tile {
   height: clamp(48px, calc((100cqi - 96px) / var(--reskin-frame-count)), 112px);
   aspect-ratio: auto;
+  border-color: var(--color-workbench-border);
 }
 
 .reskin-strip .clip-frame-tile > img {
+  width: min(100%, 104px);
   max-height: 100%;
   object-fit: contain;
 }
@@ -227,10 +264,17 @@
 
 .reskin-question[data-active] {
   border-color: var(--color-workbench-selection-light);
+  box-shadow: inset 0 0 0 1px var(--color-workbench-selection-light);
 }
 
 .reskin-question[data-answer="false"] {
   border-color: var(--color-workbench-danger-soft);
+  box-shadow: inset 0 0 0 1px var(--color-workbench-danger-soft);
+}
+
+.reskin-question-step {
+  color: var(--color-workbench-label-text);
+  font: 13px/18px var(--font-mono);
 }
 
 .reskin-question-heading {
@@ -344,7 +388,20 @@
   display: none;
 }
 
+.reskin-reasons [data-slot="checkbox"] {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.reskin-reasons [data-slot="checkbox"][data-checked] {
+  border-color: var(--color-workbench-selection);
+  background: var(--color-workbench-selection);
+  color: var(--color-workbench-on-selection);
+}
+
 .reskin-footer {
+  min-height: 109px;
   padding-block: 16px 0;
   border-top: 1px solid var(--color-workbench-border);
 }
@@ -356,6 +413,9 @@
 }
 
 @container clip-main (width < 408px) {
+  .clip-main > .reskin-scene {
+    width: 100%;
+  }
   .reskin-scene .clip-stage-label {
     inset: 56px 8px auto 8px;
     width: fit-content;

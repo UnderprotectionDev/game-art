@@ -1767,8 +1767,9 @@ function ReskinComposer({
             disabled={start.isPending}
           />
           <ReskinFacts
-            name={source.selected?.clip.name}
+            name={source.selected?.action}
             frames={draft.motionFrames}
+            source={source.selected}
             palette={selection.palette}
             paletteControl={
               <MotionPalette

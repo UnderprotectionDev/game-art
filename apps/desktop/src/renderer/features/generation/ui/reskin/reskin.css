@@ -277,6 +277,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.generation-composer[data-reskin="true"]
+  .composer-segments.composer-modes[data-slot="toggle-group"] {
+  grid-template-columns: 82fr 121fr 64fr;
+  gap: 2px;
+}
+.generation-composer[data-reskin="true"]
+  .composer-generate[data-slot="button"] {
+  min-height: 44px;
+}
 @container (width < 690px) {
   .reskin-input .reskin-well,
   .reskin-cards .reskin-join,

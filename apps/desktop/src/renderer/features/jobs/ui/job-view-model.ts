@@ -272,7 +272,9 @@ export function jobCounts(
     approved: kept,
     setAside: aside,
     unapproved:
-      job.request.motion === undefined || jobDirection(job) !== undefined
+      job.request.motion === undefined ||
+      jobDirection(job) !== undefined ||
+      motionClipOptions(job.request.motion)?.reskin !== undefined
         ? open
         : [],
   };
@@ -285,7 +287,8 @@ export function viewDecision(
   counts: JobCounts
 ): { label: string; tone: Tone } | undefined {
   const oneDirection = job.request.view ?? jobDirection(job);
-  if (oneDirection === undefined || job.canCancel) {
+  const reskin = motionClipOptions(job.request.motion)?.reskin;
+  if ((oneDirection === undefined && reskin === undefined) || job.canCancel) {
     return undefined;
   }
   if (counts.approved.length > 0) {

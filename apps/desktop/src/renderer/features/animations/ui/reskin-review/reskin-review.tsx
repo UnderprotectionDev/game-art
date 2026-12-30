@@ -3,6 +3,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
+import { shortId } from "../../../editor/ui/workspace/editor-env";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import {
   jobTitle,
@@ -91,7 +92,9 @@ function OpenReview({
       opened: source,
       track: source.document.base,
       name: originalCharacter?.name ?? source.document.name,
-      revision: sourceRevision ? `R${sourceRevision.number}` : undefined,
+      revision: sourceRevision
+        ? `${shortId("A", reskin.frame.assetId)}/R${sourceRevision.number}`
+        : undefined,
     },
     {
       opened: candidate,

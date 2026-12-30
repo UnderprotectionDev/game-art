@@ -16,11 +16,13 @@ import type { ReskinSource } from "./use-reskin-source";
 export function ReskinFacts({
   name,
   frames,
+  source,
   palette,
   paletteControl,
 }: {
   name?: string;
   frames?: number;
+  source?: Pick<NonNullable<ReskinSource["selected"]>, "character" | "clip">;
   palette?: Palette;
   paletteControl: ReactNode;
 }) {
@@ -32,7 +34,13 @@ export function ReskinFacts({
           <strong>{name ?? "Choose a source"}</strong>
         </ComposerRow>
         <ComposerRow label="Frames">
-          <strong>{frames ?? "—"}</strong>
+          <strong>
+            {frames ?? "—"}
+            {source?.character !== undefined &&
+            source.clip.active.frames === frames
+              ? `, from ${source.character}`
+              : ""}
+          </strong>
         </ComposerRow>
         <ComposerRow label="Frame size">
           <code>64 × 64</code>

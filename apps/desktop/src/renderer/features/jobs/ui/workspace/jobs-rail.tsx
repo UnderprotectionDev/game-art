@@ -55,7 +55,7 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   const decisions = entries.filter(
     ({ job, counts }) =>
       counts.failed.length + counts.unknown.length > 0 ||
-      (jobDirection(job) !== undefined && counts.unapproved.length > 0)
+      viewDecision(job, counts)?.tone === "review"
   ).length;
   const parts: string[] = [];
   if (stopping > 0) {
@@ -108,6 +108,7 @@ export function JobsRail({
   onFilter,
   onSelect,
   onOverview,
+  reskin = false,
 }: {
   ctx: JobsContext;
   entries: RailEntry[];
@@ -116,6 +117,7 @@ export function JobsRail({
   onFilter: (filter: JobFilter) => void;
   onSelect: (jobId: string) => void;
   onOverview: () => void;
+  reskin?: boolean;
 }) {
   const visibleFor = (id: JobFilter) =>
     entries.filter(
@@ -123,7 +125,7 @@ export function JobsRail({
         matchesFilter(entry, id) ||
         (id === "active" && entry.job.id === selectedJobId)
     );
-  const visible = visibleFor(filter);
+  const visible = reskin ? entries : visibleFor(filter);
   const selected = entries.find(({ job }) => job.id === selectedJobId);
   const outside = selected !== undefined && !visible.includes(selected);
   const filterLabel = filters.find(({ id }) => id === filter)?.label;
@@ -144,22 +146,24 @@ export function JobsRail({
         </h2>
         <span>{railSummary(entries, ctx.paused)}</span>
       </header>
-      <div className="jobs-rail-filters">
-        {filters.map(({ id, label }) => (
-          <Button
-            key={id}
-            type="button"
-            variant="ghost"
-            className="jobs-filter"
-            aria-pressed={filter === id}
-            onClick={() => {
-              onFilter(id);
-            }}
-          >
-            {label} <b>{visibleFor(id).length}</b>
-          </Button>
-        ))}
-      </div>
+      {!reskin && (
+        <div className="jobs-rail-filters">
+          {filters.map(({ id, label }) => (
+            <Button
+              key={id}
+              type="button"
+              variant="ghost"
+              className="jobs-filter"
+              aria-pressed={filter === id}
+              onClick={() => {
+                onFilter(id);
+              }}
+            >
+              {label} <b>{visibleFor(id).length}</b>
+            </Button>
+          ))}
+        </div>
+      )}
       {outside && (
         <output className="jobs-rail-empty" aria-label="Selected job filter">
           {shortJobId(selected.job)} is outside {filterLabel}. View it in All.

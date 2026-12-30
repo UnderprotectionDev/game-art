@@ -3,7 +3,7 @@
 use gameartcraft_core::assets::Candidate;
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
-    editing::{self, ApplyHdResizeInput, HdFit},
+    editing::{self, ApplyHdResizeInput, CleanupInput, CleanupPoint, HdFit, SaveCleanupInput},
     generation::TargetSize,
     jobs::{
         AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, SlotStatus, StartJob,
@@ -230,7 +230,7 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
         }
         serde_json::from_value::<StartJob>(input).unwrap()
     };
-    let finish = |projects: &Projects, jobs: &Jobs, job_id| {
+    let finish = |projects: &Projects, jobs: &Jobs, job_id, slot: usize| {
         assert!(jobs.wait_for_project(project_id, Duration::from_secs(30)));
         let saved = jobs
             .list(projects)
@@ -238,12 +238,12 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
             .into_iter()
             .find(|saved| saved.id == job_id)
             .unwrap();
-        assert_eq!(saved.slots[0].status(), SlotStatus::Succeeded);
-        saved.slots[0].attempts[0].candidate.clone().unwrap()
+        assert_eq!(saved.slots[slot].status(), SlotStatus::Succeeded);
+        saved.slots[slot].attempts[0].candidate.clone().unwrap()
     };
     let submit = |projects: &Projects, jobs: &Jobs, request: StartJob| {
         let job = jobs.start(projects, request, provider.clone()).unwrap();
-        finish(projects, jobs, job.id)
+        finish(projects, jobs, job.id, 0)
     };
     let approve = |projects: &Projects, candidate: Candidate, name: &str| {
         assets::approve(
@@ -264,10 +264,32 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
 
     submit(&projects, &jobs, request("frame", None));
     submit(&projects, &jobs, request("other", None));
+    let mut ready_request = request("ready", None);
+    ready_request.candidate_count = 2;
+    let ready_job = jobs
+        .start(&projects, ready_request, provider.clone())
+        .unwrap();
     let ready = approve(
         &projects,
-        submit(&projects, &jobs, request("ready", None)),
+        finish(&projects, &jobs, ready_job.id, 0),
         "Spell button ready",
+    );
+    let alternate = finish(&projects, &jobs, ready_job.id, 1);
+    assert_eq!(
+        assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id,
+                result_id: alternate.result_id,
+                expected_sha256: alternate.sha256,
+                prepared: None,
+                correction_parent: None,
+                name: Some("A second Ready Asset".into()),
+                tags: vec![],
+                operation_id: None,
+            },
+        ),
+        Err(assets::ApprovalError::UiKitPieceApproved)
     );
     let mut wrong_kit = request("waiting", Some(ready.revision_id));
     wrong_kit.ui_kit.as_mut().unwrap().kit_id = uuid::Uuid::new_v4();
@@ -339,7 +361,7 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
     drop(provider_gate);
     assert_eq!(replay.unwrap().id, job.id);
     assert_eq!(duplicate, Err(JobError::InvalidRequest));
-    let candidate = finish(&projects, &jobs, job.id);
+    let candidate = finish(&projects, &jobs, job.id, 0);
     let ready_revision = projects
         .current()
         .unwrap()
@@ -356,7 +378,7 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
                 result_id: candidate.result_id,
                 expected_sha256: candidate.sha256.clone(),
                 prepared: None,
-                correction_parent: Some(ready_revision),
+                correction_parent: Some(ready_revision.clone()),
                 name: None,
                 tags: vec![],
                 operation_id: None,
@@ -393,17 +415,58 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
         fs::read(&provider.image).unwrap()
     );
 
+    let cleanup = CleanupInput {
+        project_id,
+        result_id: ready.revision.result_id,
+        strokes: vec![vec![vec![CleanupPoint { x: 1, y: 1 }]].into()],
+    };
+    let preview = editing::preview_cleanup(&projects, cleanup.clone()).unwrap();
+    let cleaned = editing::apply_cleanup(
+        &projects,
+        SaveCleanupInput {
+            input: cleanup,
+            expected_sha256: preview.metadata.sha256,
+        },
+    )
+    .unwrap();
+    let corrected = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: cleaned.result_id,
+            expected_sha256: cleaned.sha256,
+            prepared: None,
+            correction_parent: Some(ready_revision),
+            name: None,
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(corrected.asset_id, ready.asset_id);
+    assert_ne!(corrected.revision_id, ready.revision_id);
+    let corrected_snapshot = approved(&projects.current_snapshot().unwrap().unwrap());
+    assert!(corrected_snapshot.iter().any(|revision| {
+        revision["approvedRevision"]["revisionId"] == json!(corrected.revision_id)
+            && revision["activeRevision"] == true
+            && revision["uiKit"]["piece"] == "ready"
+    }));
+
     let drawings = provider.drawings.lock().unwrap();
-    assert_eq!(drawings.len(), 5);
-    for (direction, images) in [
-        ("decorative game UI frame", 0),
-        ("one game UI graphic", 0),
-        ("Ready state", 0),
-        ("Waiting state of the attached game button", 1),
-        ("Unavailable state of the attached game button", 1),
+    assert_eq!(drawings.len(), 6);
+    for (direction, images, expected) in [
+        ("decorative game UI frame", 0, 1),
+        ("one game UI graphic", 0, 1),
+        ("Ready state", 0, 2),
+        ("Waiting state of the attached game button", 1, 1),
+        ("Unavailable state of the attached game button", 1, 1),
     ] {
-        assert!(drawings.iter().any(|(prompt, count)| {
-            prompt.contains(direction) && prompt.contains("No text") && *count == images
-        }));
+        let actual = drawings
+            .iter()
+            .filter(|(prompt, count)| {
+                prompt.contains(direction) && prompt.contains("No text") && *count == images
+            })
+            .count();
+        assert_eq!(actual, expected, "{direction}");
     }
 }

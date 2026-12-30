@@ -53,6 +53,7 @@ export const approvalErrorSchema = z.enum([
   "STALE_PREVIEW",
   "PREPARATION_REQUIRED",
   "ALREADY_APPROVED",
+  "UI_KIT_PIECE_APPROVED",
   "CORRECTION_PARENT_INVALID",
   "WRITE_FAILED",
   "NAME_REQUIRED",
@@ -76,6 +77,9 @@ export const approvalErrors = {
   ALREADY_APPROVED: {
     message:
       "This Candidate has already been approved with different prepared pixels.",
+  },
+  UI_KIT_PIECE_APPROVED: {
+    message: "This UI kit piece already has an approved Asset.",
   },
   CORRECTION_PARENT_INVALID: {
     message:

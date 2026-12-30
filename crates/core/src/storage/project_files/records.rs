@@ -2946,13 +2946,15 @@ impl<'a> RecordLookup<'a> {
 
     fn project_entry(&self, record: &GenerationRecord) -> GenerationRecordEntry {
         let mut entry = named_entry(self.folder, record);
-        if let Some(index) = self.index.get() {
-            entry.ui_kit =
-                index
-                    .ui_kits
-                    .get(record.source_id, &record.source_path, &record.source_sha256);
-        }
+        entry.ui_kit = self.ui_kit(record);
         entry
+    }
+
+    fn ui_kit(&self, record: &GenerationRecord) -> Option<ui_kits::UiKitIntent> {
+        self.index
+            .get()?
+            .ui_kits
+            .get(record.source_id, &record.source_path, &record.source_sha256)
     }
 
     pub(crate) fn origin_art_type(
@@ -5390,6 +5392,10 @@ pub(crate) fn prepare_approval_content(
 }
 
 impl ApprovalContent {
+    pub(crate) fn ui_kit(&self, records: &RecordLookup<'_>) -> Option<ui_kits::UiKitIntent> {
+        records.ui_kit(&self.record)
+    }
+
     pub(crate) fn with_asset_name(mut self, name: Option<String>) -> Self {
         self.asset_name = name;
         self

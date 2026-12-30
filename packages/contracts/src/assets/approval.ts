@@ -7,12 +7,14 @@ import {
 } from "../editing/pixel-grid";
 import { assetTagsSchema } from "../library/tags";
 import { approvedRevisionSchema } from "../projects/project";
-import { trimUnicodeWhitespace } from "../text";
 import { resultMetadataSchema } from "./candidate";
 import {
   importedSourceInputSchema,
   projectAssetsInputSchema,
 } from "./import-png";
+import { assetNameSchema } from "./name";
+
+export { ASSET_NAME_MAX_LENGTH, assetNameSchema } from "./name";
 
 const approvedRevisionPreviewInputSchema = projectAssetsInputSchema.extend({
   revisionId: z.uuid(),
@@ -20,15 +22,6 @@ const approvedRevisionPreviewInputSchema = projectAssetsInputSchema.extend({
 export type ApprovedRevisionPreviewInput = z.infer<
   typeof approvedRevisionPreviewInputSchema
 >;
-
-export const ASSET_NAME_MAX_LENGTH = 80;
-/** Trimmed, 1 to 80 characters, no control characters. */
-export const assetNameSchema = z
-  .string()
-  .overwrite(trimUnicodeWhitespace)
-  .min(1)
-  .max(ASSET_NAME_MAX_LENGTH)
-  .refine((name) => !/\p{Cc}/u.test(name), "No control characters");
 
 export const approvalInputSchema = importedSourceInputSchema.extend({
   /** Required for a new Asset or separate variant; corrections keep the name. */

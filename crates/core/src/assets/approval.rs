@@ -337,9 +337,9 @@ impl ApprovalOperation {
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if !lineage.matches_approval_parent(
             parent.as_ref(),
-            parent
-                .as_ref()
-                .is_some_and(|parent| selected.references_revision(parent)),
+            parent.as_ref().is_some_and(|parent| {
+                selected.ui_kit().is_none() && selected.references_revision(parent)
+            }),
         ) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }

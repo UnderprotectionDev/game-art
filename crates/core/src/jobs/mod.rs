@@ -10,6 +10,7 @@ pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     animations::{self, Motion},
+    assets::usable_approvals,
     characters::{self, Facing, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
@@ -19,7 +20,7 @@ use crate::{
         project_files,
     },
     tilesets::TilesetIntent,
-    ui_kits::UiKitIntent,
+    ui_kits::{UiKitIntent, UiKitPiece},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -121,6 +122,12 @@ impl StartJob {
                 && self.view.is_none()
                 && self.edit_revision_id.is_none()
         })
+    }
+
+    fn targeted_ui_kit(&self) -> Option<&UiKitIntent> {
+        self.ui_kit
+            .as_ref()
+            .filter(|intent| intent.piece.uses_ready())
     }
 
     fn sent_pictures(&self) -> usize {
@@ -975,6 +982,7 @@ struct ActiveEntry {
     queued: usize,
     finish_close: bool,
     direction: Option<DrawnDirection>,
+    ui_kit_target: Option<(Uuid, UiKitPiece)>,
     request_id: Uuid,
     retrying: bool,
 }
@@ -1092,6 +1100,7 @@ impl ProjectJobs<'_> {
         {
             return Err(JobError::InvalidRequest);
         }
+        let _kit_approval = self.lock_approval(input.targeted_ui_kit().is_some())?;
         if let Some(job) = self
             .jobs
             .journal
@@ -1115,6 +1124,7 @@ impl ProjectJobs<'_> {
         {
             return Err(JobError::InvalidRequest);
         }
+        self.check_ui_kit_target(&input)?;
         let sent_pictures = input.sent_pictures();
         if sent_pictures > REFERENCE_LIMIT {
             return Err(JobError::ReferenceLimitExceeded);
@@ -1176,7 +1186,7 @@ impl ProjectJobs<'_> {
         if sent_pictures > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_direction_approval(&job.request)?;
+        let _approval = self.lock_approval(job.request.drawn_direction().is_some())?;
         self.check_direction_queue(&job.request)?;
         if let Some(view) = &job.request.view {
             characters::check_request(project, view, &job.request)?;
@@ -1230,17 +1240,50 @@ impl ProjectJobs<'_> {
         Ok(pictures)
     }
 
-    /// A request and an approval of the same direction wait for each other.
-    /// Both take this lock before the queue.
-    fn lock_direction_approval(
+    /// Admissions that depend on approved Revisions take the approval lock
+    /// before the queue, so the eligibility check and enqueue are serialized.
+    fn lock_approval(
         &self,
-        request: &StartJob,
+        needed: bool,
     ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
-        request
-            .drawn_direction()
-            .map(|_| self.project.approval.lock())
+        needed
+            .then(|| self.project.approval.lock())
             .transpose()
             .map_err(|_| JobError::ArtifactUnavailable)
+    }
+
+    fn check_ui_kit_target(&self, request: &StartJob) -> Result<(), JobError> {
+        let Some(target) = request.targeted_ui_kit() else {
+            return Ok(());
+        };
+        let project = &self.project.project;
+        if self.lock_entries()?.values().any(|entry| {
+            entry.scope.0 == project.id
+                && entry.scope.1 == project.folder
+                && entry.ui_kit_target == Some((target.kit_id, target.piece))
+        }) {
+            return Err(JobError::InvalidRequest);
+        }
+        let approvals =
+            usable_approvals(&self.project).map_err(|_| JobError::ArtifactUnavailable)?;
+        let mut has_ready = false;
+        for entry in approvals.entries {
+            let (Some(intent), Some(revision)) = (entry.ui_kit, entry.approved_revision) else {
+                continue;
+            };
+            if intent.kit_id != target.kit_id {
+                continue;
+            }
+            if intent.piece == target.piece {
+                return Err(JobError::InvalidRequest);
+            }
+            has_ready |= intent.piece == UiKitPiece::Ready
+                && Some(revision.revision_id) == request.reference_revision_id
+                && intent
+                    .planned_pieces
+                    .is_none_or(|pieces| pieces.contains(&target.piece));
+        }
+        has_ready.then_some(()).ok_or(JobError::InvalidRequest)
     }
 
     /// Called under the approval lock before reading candidate records. A
@@ -1970,6 +2013,10 @@ impl Jobs {
             queued: 0,
             finish_close: false,
             direction: job.request.drawn_direction(),
+            ui_kit_target: job
+                .request
+                .targeted_ui_kit()
+                .map(|intent| (intent.kit_id, intent.piece)),
             request_id: job.request.request_id,
             retrying: false,
         });

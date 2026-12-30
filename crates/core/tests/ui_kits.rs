@@ -193,7 +193,7 @@ fn invalid_ui_kit_requests_are_refused_without_enqueuing_or_opening_the_provider
 }
 
 #[test]
-fn frame_button_and_other_pieces_generate_and_a_waiting_button_can_be_a_new_asset() {
+fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     fs::create_dir(&folder).unwrap();
@@ -203,36 +203,43 @@ fn frame_button_and_other_pieces_generate_and_a_waiting_button_can_be_a_new_asse
     pixels.save(&image).unwrap();
     let mut projects = Projects::default();
     let project_id = projects.create(&folder, "Project").unwrap().id;
-    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let journal = root.path().join("jobs.sqlite3");
+    let jobs = Jobs::new(&journal).unwrap();
     let provider = Arc::new(Provider {
         image,
         drawings: Mutex::default(),
     });
 
-    let submit = |piece: &str, ready_revision| {
+    let request = |piece: &str, ready_revision| {
         let mut input = fixture()["panel"].clone();
         input["projectId"] = json!(project_id);
         input["requestId"] = json!(uuid::Uuid::new_v4());
         input["uiKit"]["piece"] = json!(piece);
-        input["uiKit"]["plannedPieces"] = json!(["frame", "ready", "waiting", "other"]);
+        input["uiKit"]["plannedPieces"] =
+            json!(["frame", "ready", "waiting", "unavailable", "other"]);
         if let Some(id) = ready_revision {
             input["referenceRevisionId"] = json!(id);
         }
-        let request = serde_json::from_value(input).unwrap();
-        let job = jobs.start(&projects, request, provider.clone()).unwrap();
+        serde_json::from_value::<StartJob>(input).unwrap()
+    };
+    let finish = |projects: &Projects, jobs: &Jobs, job_id| {
         assert!(jobs.wait_for_project(project_id, Duration::from_secs(30)));
         let saved = jobs
-            .list(&projects)
+            .list(projects)
             .unwrap()
             .into_iter()
-            .find(|saved| saved.id == job.id)
+            .find(|saved| saved.id == job_id)
             .unwrap();
         assert_eq!(saved.slots[0].status(), SlotStatus::Succeeded);
         saved.slots[0].attempts[0].candidate.clone().unwrap()
     };
-    let approve = |candidate: Candidate, name: &str| {
+    let submit = |projects: &Projects, jobs: &Jobs, request: StartJob| {
+        let job = jobs.start(projects, request, provider.clone()).unwrap();
+        finish(projects, jobs, job.id)
+    };
+    let approve = |projects: &Projects, candidate: Candidate, name: &str| {
         assets::approve(
-            &projects,
+            projects,
             ApprovalInput {
                 project_id,
                 result_id: candidate.result_id,
@@ -247,26 +254,145 @@ fn frame_button_and_other_pieces_generate_and_a_waiting_button_can_be_a_new_asse
         .unwrap()
     };
 
-    submit("frame", None);
-    submit("other", None);
-    let ready = approve(submit("ready", None), "Spell button ready");
+    submit(&projects, &jobs, request("frame", None));
+    submit(&projects, &jobs, request("other", None));
+    let ready = approve(
+        &projects,
+        submit(&projects, &jobs, request("ready", None)),
+        "Spell button ready",
+    );
+    let mut wrong_kit = request("waiting", Some(ready.revision_id));
+    wrong_kit.ui_kit.as_mut().unwrap().kit_id = uuid::Uuid::new_v4();
+    assert_eq!(
+        jobs.start_with_provider(&projects, wrong_kit, || panic!(
+            "no provider for another kit"
+        )),
+        Err(JobError::InvalidRequest)
+    );
     let waiting = approve(
-        submit("waiting", Some(ready.revision_id)),
+        &projects,
+        submit(
+            &projects,
+            &jobs,
+            request("waiting", Some(ready.revision_id)),
+        ),
         "Spell button waiting",
     );
     assert_ne!(ready.asset_id, waiting.asset_id);
+
+    drop(jobs);
+    projects.close();
+    let reopened = projects.open(&folder).unwrap();
+    let approved = |project: &gameartcraft_core::projects::Project| {
+        project
+            .generation_records
+            .iter()
+            .filter(|entry| entry.approved_revision.is_some())
+            .map(|entry| serde_json::to_value(entry).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let before = approved(&reopened);
+    assert_eq!(before.len(), 2);
+    for (piece, state) in [("ready", &ready), ("waiting", &waiting)] {
+        let revision = before
+            .iter()
+            .find(|revision| revision["approvedRevision"]["revisionId"] == json!(state.revision_id))
+            .unwrap();
+        assert_eq!(revision["uiKit"]["piece"], json!(piece));
+        assert_eq!(
+            revision["uiKit"]["plannedPieces"],
+            json!(["frame", "ready", "waiting", "unavailable", "other"])
+        );
+    }
+
+    let jobs = Jobs::new(&journal).unwrap();
+    assert_eq!(
+        jobs.start_with_provider(
+            &projects,
+            request("unavailable", Some(waiting.revision_id)),
+            || panic!("a Waiting approval is not a Ready Reference"),
+        ),
+        Err(JobError::InvalidRequest)
+    );
+    // Hold the fake provider before its drawing so a second submission races
+    // with the first job while the target is still missing.
+    let provider_gate = provider.drawings.lock().unwrap();
+    let targeted = request("unavailable", Some(ready.revision_id));
+    let job = jobs
+        .start(&projects, targeted.clone(), provider.clone())
+        .unwrap();
+    let replay =
+        jobs.start_with_provider(&projects, targeted.clone(), || panic!("idempotent replay"));
+    let duplicate = jobs.start(
+        &projects,
+        request("unavailable", Some(ready.revision_id)),
+        provider.clone(),
+    );
+    drop(provider_gate);
+    assert_eq!(replay.unwrap().id, job.id);
+    assert_eq!(duplicate, Err(JobError::InvalidRequest));
+    let candidate = finish(&projects, &jobs, job.id);
+    let ready_revision = projects
+        .current()
+        .unwrap()
+        .generation_records
+        .iter()
+        .filter_map(|entry| entry.approved_revision.clone())
+        .find(|revision| revision.revision_id == ready.revision_id)
+        .unwrap();
+    assert_eq!(
+        assets::approve(
+            &projects,
+            ApprovalInput {
+                project_id,
+                result_id: candidate.result_id,
+                expected_sha256: candidate.sha256.clone(),
+                prepared: None,
+                correction_parent: Some(ready_revision),
+                name: None,
+                tags: vec![],
+                operation_id: None,
+            },
+        ),
+        Err(assets::ApprovalError::CorrectionParentInvalid)
+    );
+    let unavailable = approve(&projects, candidate, "Spell button unavailable");
+    assert_ne!(unavailable.asset_id, ready.asset_id);
+    assert_ne!(unavailable.asset_id, waiting.asset_id);
+    let after = approved(&projects.current_snapshot().unwrap().unwrap());
+    assert_eq!(after.len(), 3);
+    assert!(before.iter().all(|state| after.contains(state)));
+    assert!(after.iter().any(|revision| {
+        revision["approvedRevision"]["revisionId"] == json!(unavailable.revision_id)
+            && revision["uiKit"]["piece"] == "unavailable"
+    }));
+    assert_eq!(
+        jobs.start_with_provider(&projects, targeted, || panic!("idempotent replay"))
+            .unwrap()
+            .id,
+        job.id
+    );
+    assert_eq!(
+        jobs.start_with_provider(
+            &projects,
+            request("unavailable", Some(ready.revision_id)),
+            || panic!("no provider for an already approved state"),
+        ),
+        Err(JobError::InvalidRequest)
+    );
     assert_eq!(
         fs::read(folder.join(&ready.revision.image_path)).unwrap(),
         fs::read(&provider.image).unwrap()
     );
 
     let drawings = provider.drawings.lock().unwrap();
-    assert_eq!(drawings.len(), 4);
+    assert_eq!(drawings.len(), 5);
     for (direction, images) in [
         ("decorative game UI frame", 0),
         ("one game UI graphic", 0),
         ("Ready state", 0),
         ("Waiting state of the attached game button", 1),
+        ("Unavailable state of the attached game button", 1),
     ] {
         assert!(drawings.iter().any(|(prompt, count)| {
             prompt.contains(direction) && prompt.contains("No text") && *count == images

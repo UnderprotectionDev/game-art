@@ -109,7 +109,11 @@ export function promptTitle(prompt: string) {
 }
 
 export function jobTitle(job: GenerationJob) {
-  const { tileset, view } = job.request;
+  const { tileset, uiKit, view } = job.request;
+  if (uiKit !== undefined) {
+    const piece = uiKit.piece[0]?.toUpperCase() + uiKit.piece.slice(1);
+    return `${uiKit.name} · ${piece}`;
+  }
   if (tileset !== undefined) {
     return tileset.name;
   }

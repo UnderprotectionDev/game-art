@@ -133,6 +133,7 @@ type LibraryBrowserProps = Pick<
   onJobs?: () => void;
   detailActions?: LibraryDetailActions;
   referenceSets?: ReferenceSetsModel;
+  libraryCollections?: ReactNode;
 };
 
 function editorSelection(selected: LibraryItem): EditorSelection {
@@ -166,9 +167,10 @@ function LibrarySidebar({
   loading,
   onSelect,
   referenceSets,
+  libraryCollections,
   showFolder,
   reveal,
-}: Pick<LibraryBrowserProps, "showFolder" | "reveal"> & {
+}: Pick<LibraryBrowserProps, "showFolder" | "reveal" | "libraryCollections"> & {
   referenceSets: ReactNode;
   filters: { id: string; name: string; count: number }[];
   filter: string;
@@ -216,6 +218,7 @@ function LibrarySidebar({
         )}
       </nav>
       {referenceSets}
+      {libraryCollections}
       {tags.length > 0 && (
         <nav className="library-sidebar-group" aria-label="Shelves">
           <div className="library-sidebar-heading">
@@ -1813,6 +1816,7 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
           referenceSets={
             <SetsSidebar props={props} openId={openSetId} onShow={show} />
           }
+          libraryCollections={props.libraryCollections}
           showFolder={showFolder}
           reveal={reveal}
         />

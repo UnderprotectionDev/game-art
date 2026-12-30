@@ -96,6 +96,8 @@ pub enum ApprovalError {
     PreparationRequired,
     #[error("The Candidate has already been approved")]
     AlreadyApproved,
+    #[error("This UI kit piece already has an approved Asset")]
+    UiKitPieceApproved,
     #[error("The correction must belong to the active parent Revision")]
     CorrectionParentInvalid,
     #[error("Could not save the approved Revision")]
@@ -337,9 +339,9 @@ impl ApprovalOperation {
             .map_err(|_| ApprovalError::ArtifactUnavailable)?;
         if !lineage.matches_approval_parent(
             parent.as_ref(),
-            parent
-                .as_ref()
-                .is_some_and(|parent| selected.references_revision(parent)),
+            parent.as_ref().is_some_and(|parent| {
+                selected.ui_kit().is_none() && selected.references_revision(parent)
+            }),
         ) {
             return Err(ApprovalError::CorrectionParentInvalid);
         }
@@ -494,6 +496,15 @@ fn commit_content(
         };
         (parent.asset_id, entry.asset_name.clone(), vec![])
     } else {
+        if content.ui_kit(&records).is_some_and(|intent| {
+            entries.iter().any(|entry| {
+                entry.ui_kit.as_ref().is_some_and(|approved| {
+                    approved.kit_id == intent.kit_id && approved.piece == intent.piece
+                })
+            })
+        }) {
+            return Err(ApprovalError::UiKitPieceApproved.into());
+        }
         (
             Uuid::new_v4(),
             Some(valid_asset_name(name)?),

@@ -6,7 +6,7 @@ import type {
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
@@ -150,6 +150,38 @@ function DirectionRequest({
   );
 }
 
+function GeneratePane({
+  view,
+  direction,
+  kitComposer,
+  alternate,
+  gate,
+  children,
+}: {
+  view: "generate" | "jobs";
+  direction: boolean;
+  kitComposer: boolean;
+  alternate?: (gate: GenerationGate) => ReactNode;
+  gate: GenerationGate;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <div
+        className="composer-surface"
+        hidden={view === "jobs" || direction || kitComposer}
+      >
+        {children}
+      </div>
+      {kitComposer && (
+        <div className="composer-surface" hidden={view !== "generate"}>
+          {alternate?.(gate)}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function JobQueue({
   jobs,
   catalog,
@@ -187,6 +219,9 @@ export function JobQueue({
   clipRequest,
   openViews,
   openCharacter,
+  renderKitComposer,
+  kitComposer = false,
+  formatChoice,
 }: Pick<
   JobsContext,
   | "characters"
@@ -229,6 +264,9 @@ export function JobQueue({
     changeSetAside?: ChangeSetAside;
     renderCandidateTools?: RenderCandidateTools;
     renderCandidateApproval?: RenderCandidateApproval;
+    kitComposer?: boolean;
+    renderKitComposer?: (gate: GenerationGate) => ReactNode;
+    formatChoice?: ReactNode;
   }) {
   const [reuse, setReuse] = useState<{ job: GenerationJob }>();
   const launchId = useLaunchId({ viewLaunch, clipRequest });
@@ -244,7 +282,9 @@ export function JobQueue({
   const listingState = listingStateOf(journal);
   const jobList = listing.data ?? [];
   // Tilesets and direction views have their own forms.
-  const images = jobList.filter((job) => !isTilesetJob(job) && !isViewJob(job));
+  const images = jobList.filter(
+    (job) => !isTilesetJob(job) && !isViewJob(job) && !job.request.uiKit
+  );
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});
   const revisions = new Map(
@@ -316,11 +356,15 @@ export function JobQueue({
           openViews={openViews}
         />
       )}
-      <div
-        className="composer-surface"
-        hidden={view === "jobs" || requestsDirections}
+      <GeneratePane
+        view={view}
+        direction={requestsDirections}
+        kitComposer={kitComposer}
+        alternate={renderKitComposer}
+        gate={gate}
       >
         <GenerateForm
+          formatChoice={formatChoice}
           shown={view !== "jobs"}
           editLaunch={editLaunch}
           references={references}
@@ -368,7 +412,7 @@ export function JobQueue({
             />
           )}
         />
-      </div>
+      </GeneratePane>
       <div className="jobs-surface flex-col" hidden={view !== "jobs"}>
         {!canGenerate && availability !== "checking" && (
           <output className="text-caption border-pixel-edge text-workbench-muted-text border-b px-4 py-2">

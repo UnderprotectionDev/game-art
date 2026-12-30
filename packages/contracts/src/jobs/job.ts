@@ -26,6 +26,7 @@ import {
   tilesetIntentSchema,
   tilesetPrompt,
 } from "../tilesets/intent";
+import { uiKitIntentSchema } from "../ui-kits/intent";
 import { artTypeSchema } from "./art-type";
 import { journalSetAsideSchema, journalStatusSchema } from "./journal";
 import { usageLimitSchema } from "./usage-limit";
@@ -78,6 +79,7 @@ const startJobFields = z.strictObject({
   references: jobReferencesSchema.optional(),
   motion: motionSchema.optional(),
   tileset: tilesetIntentSchema.optional(),
+  uiKit: uiKitIntentSchema.optional(),
   view: viewIntentSchema.optional(),
   editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
@@ -224,19 +226,52 @@ const viewIntentError = {
   message:
     "A direction view requires one approved character and one square pixel art picture.",
 };
+function validUiKitIntent({
+  uiKit,
+  settings,
+  referenceRevisionId,
+  references,
+  motion,
+  tileset,
+  view,
+  editRevisionId,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  if (uiKit === undefined) {
+    return true;
+  }
+  const usesReady = uiKit.piece === "waiting" || uiKit.piece === "unavailable";
+  return (
+    settings?.transparentBackground === true &&
+    [references, motion, tileset, view, editRevisionId].every(
+      (other) => other === undefined
+    ) &&
+    (usesReady
+      ? referenceRevisionId !== undefined &&
+        referenceRevisionId !== "00000000-0000-0000-0000-000000000000"
+      : referenceRevisionId === undefined)
+  );
+}
+
+const uiKitIntentError = {
+  message:
+    "UI kit pieces need a transparent background. Waiting and Unavailable need the approved Ready image.",
+};
+
 export const startJobDraftSchema = startJobFields
   .omit({ projectId: true, requestId: true })
   .refine(validEditIntent, editIntentError)
   .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
-  .refine(validViewIntent, viewIntentError);
+  .refine(validViewIntent, viewIntentError)
+  .refine(validUiKitIntent, uiKitIntentError);
 export const startJobInputSchema = startJobFields
   .refine(validEditIntent, editIntentError)
   .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
-  .refine(validViewIntent, viewIntentError);
+  .refine(validViewIntent, viewIntentError)
+  .refine(validUiKitIntent, uiKitIntentError);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -302,7 +337,8 @@ export const jobSchema = z.strictObject({
     .refine(validReferences, referencesError)
     .refine(validMotionIntent, motionIntentError)
     .refine(validTilesetIntent, tilesetIntentError)
-    .refine(validViewIntent, viewIntentError),
+    .refine(validViewIntent, viewIntentError)
+    .refine(validUiKitIntent, uiKitIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),

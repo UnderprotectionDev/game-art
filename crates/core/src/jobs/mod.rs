@@ -10,6 +10,7 @@ pub use usage_limit::{AccountScope, RateLimitReading, UsageLimitStatus};
 
 use crate::{
     animations::{self, Motion},
+    assets::usable_approvals,
     characters::{self, Facing, ViewIntent},
     generation::{GenerationSettings, ResolvedReference, RevisionReference},
     projects::{OwnedProject, Project, ProjectError, Projects},
@@ -19,6 +20,7 @@ use crate::{
         project_files,
     },
     tilesets::TilesetIntent,
+    ui_kits::{UiKitIntent, UiKitPiece},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -57,6 +59,8 @@ pub struct StartJob {
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tileset: Option<TilesetIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_kit: Option<UiKitIntent>,
     /// One direction of an approved character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewIntent>,
@@ -104,6 +108,26 @@ impl StartJob {
                 && self.edit_revision_id.is_none()
                 && (tileset.replaces.is_none() || self.candidate_count == 1)
         })
+    }
+
+    fn valid_ui_kit_intent(&self) -> bool {
+        self.ui_kit.as_ref().is_none_or(|intent| {
+            intent.admits(self.reference_revision_id)
+                && self
+                    .settings
+                    .is_some_and(|settings| settings.transparent_background)
+                && self.references.is_none()
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.view.is_none()
+                && self.edit_revision_id.is_none()
+        })
+    }
+
+    fn targeted_ui_kit(&self) -> Option<&UiKitIntent> {
+        self.ui_kit
+            .as_ref()
+            .filter(|intent| intent.piece.uses_ready())
     }
 
     fn sent_pictures(&self) -> usize {
@@ -419,6 +443,7 @@ impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
+            && self.request.valid_ui_kit_intent()
             && self.request.valid_references()
             && self
                 .pictures
@@ -625,6 +650,7 @@ pub struct AttemptRequest {
     pub prompt: String,
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
+    pub ui_kit: Option<UiKitIntent>,
     pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
@@ -741,7 +767,12 @@ impl AttemptRequest {
             format!(
                 "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
             )
-        } else if self.reference.is_some() {
+        } else if self.reference.is_some()
+            && !self
+                .ui_kit
+                .as_ref()
+                .is_some_and(|intent| intent.piece.uses_ready())
+        {
             format!(
                 "{prefix} Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image."
             )
@@ -783,7 +814,12 @@ impl AttemptRequest {
                 .map_or(0, |size| size.width);
             prompt.push_str(&format!("\n\n{}", view.direction(size)));
         } else if let Some(settings) = self.settings {
-            prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
+            let direction = self
+                .ui_kit
+                .as_ref()
+                .and_then(|intent| intent.pixel_direction(settings))
+                .unwrap_or_else(|| settings.prompt_direction(self.edit));
+            prompt.push_str(&format!("\n\n{direction}"));
         }
         if let Some(profile) = profile {
             prompt.push_str(&format!(
@@ -809,6 +845,9 @@ impl AttemptRequest {
         // A tileset's direction already holds its description.
         if self.tileset.is_none() {
             prompt.push_str(&format!("\n\n{}", self.prompt));
+        }
+        if let Some(intent) = &self.ui_kit {
+            intent.append_direction(&mut prompt);
         }
         prompt
     }
@@ -948,6 +987,7 @@ struct ActiveEntry {
     queued: usize,
     finish_close: bool,
     direction: Option<DrawnDirection>,
+    ui_kit_target: Option<(Uuid, UiKitPiece)>,
     request_id: Uuid,
     retrying: bool,
 }
@@ -1065,6 +1105,7 @@ impl ProjectJobs<'_> {
         {
             return Err(JobError::InvalidRequest);
         }
+        let _kit_approval = self.lock_approval(input.targeted_ui_kit().is_some())?;
         if let Some(job) = self
             .jobs
             .journal
@@ -1082,11 +1123,13 @@ impl ProjectJobs<'_> {
         }
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
+            || !input.valid_ui_kit_intent()
             || !input.valid_references()
             || !input.valid_view_intent()
         {
             return Err(JobError::InvalidRequest);
         }
+        self.check_ui_kit_target(&input)?;
         let sent_pictures = input.sent_pictures();
         if sent_pictures > REFERENCE_LIMIT {
             return Err(JobError::ReferenceLimitExceeded);
@@ -1148,7 +1191,7 @@ impl ProjectJobs<'_> {
         if sent_pictures > provider.reference_limit() {
             return Err(JobError::ReferenceLimitExceeded);
         }
-        let _approval = self.lock_direction_approval(&job.request)?;
+        let _approval = self.lock_approval(job.request.drawn_direction().is_some())?;
         self.check_direction_queue(&job.request)?;
         if let Some(view) = &job.request.view {
             characters::check_request(project, view, &job.request)?;
@@ -1202,17 +1245,51 @@ impl ProjectJobs<'_> {
         Ok(pictures)
     }
 
-    /// A request and an approval of the same direction wait for each other.
-    /// Both take this lock before the queue.
-    fn lock_direction_approval(
+    /// Admissions that depend on approved Revisions take the approval lock
+    /// before the queue, so the eligibility check and enqueue are serialized.
+    fn lock_approval(
         &self,
-        request: &StartJob,
+        needed: bool,
     ) -> Result<Option<std::sync::MutexGuard<'_, ()>>, JobError> {
-        request
-            .drawn_direction()
-            .map(|_| self.project.approval.lock())
+        needed
+            .then(|| self.project.approval.lock())
             .transpose()
             .map_err(|_| JobError::ArtifactUnavailable)
+    }
+
+    fn check_ui_kit_target(&self, request: &StartJob) -> Result<(), JobError> {
+        let Some(target) = request.targeted_ui_kit() else {
+            return Ok(());
+        };
+        let project = &self.project.project;
+        if self.lock_entries()?.values().any(|entry| {
+            entry.scope.0 == project.id
+                && entry.scope.1 == project.folder
+                && entry.ui_kit_target == Some((target.kit_id, target.piece))
+                && entry.request_id != request.request_id
+        }) {
+            return Err(JobError::InvalidRequest);
+        }
+        let approvals =
+            usable_approvals(&self.project).map_err(|_| JobError::ArtifactUnavailable)?;
+        let mut has_ready = false;
+        for entry in approvals.entries {
+            let (Some(intent), Some(revision)) = (entry.ui_kit, entry.approved_revision) else {
+                continue;
+            };
+            if intent.kit_id != target.kit_id {
+                continue;
+            }
+            if intent.piece == target.piece {
+                return Err(JobError::InvalidRequest);
+            }
+            has_ready |= intent.piece == UiKitPiece::Ready
+                && Some(revision.revision_id) == request.reference_revision_id
+                && intent
+                    .planned_pieces
+                    .is_none_or(|pieces| pieces.contains(&target.piece));
+        }
+        has_ready.then_some(()).ok_or(JobError::InvalidRequest)
     }
 
     /// Called under the approval lock before reading candidate records. A
@@ -1942,6 +2019,10 @@ impl Jobs {
             queued: 0,
             finish_close: false,
             direction: job.request.drawn_direction(),
+            ui_kit_target: job
+                .request
+                .targeted_ui_kit()
+                .map(|intent| (intent.kit_id, intent.piece)),
             request_id: job.request.request_id,
             retrying: false,
         });
@@ -2113,6 +2194,7 @@ impl Jobs {
                     ordinal: job.slots[index].ordinal,
                     guide: intent.guide(),
                 }),
+                ui_kit: job.request.ui_kit.clone(),
                 view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,

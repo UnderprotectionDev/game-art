@@ -107,6 +107,7 @@ fn capture_animation_strategy() {
             .start(
                 &projects,
                 StartJob {
+                    ui_kit: None,
                     tileset: None,
                     view: None,
                     project_id: project.id,

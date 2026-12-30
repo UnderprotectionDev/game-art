@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
+import { uiKitIntentSchema } from "../ui-kits/intent";
 
 export const createProjectInputSchema = z.strictObject({
   name: z.string().trim().min(1),
@@ -14,6 +15,7 @@ export const approvedRevisionSchema = z.strictObject({
 });
 export const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
+  uiKit: uiKitIntentSchema.optional(),
   clip: z
     .strictObject({
       jobId: z.uuid(),

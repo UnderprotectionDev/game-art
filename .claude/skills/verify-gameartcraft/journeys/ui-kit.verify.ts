@@ -217,6 +217,31 @@ test("reviews a text-free panel, then completes only the missing spell button st
     ).toBeVisible();
     await expect(rail.getByText("5 of 5 approved")).toBeVisible();
     await s.capture("08-library-complete");
+
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await activate(button(page, "UI kit"));
+    await page.getByLabel("Describe the look").fill("Engraved stone divider");
+    await page.getByLabel("Kit name").fill("Stone divider");
+    await activate(button(page, "Panel"));
+    await activate(button(page, "Frame"));
+    await activate(button(page, "Button"));
+    await activate(button(page, "Add other graphic"));
+    const count = button(page, "Fewer candidates");
+    await count.click();
+    await count.click();
+    await count.click();
+    s.plan(18, "ok", art("frame"));
+    await activate(button(page, "Generate other"));
+    await expect(
+      page.getByRole("heading", { name: "Review Other" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("img", { name: "State candidate" })
+    ).toBeVisible();
+    expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
+      "18"
+    );
+
     s.note(
       "Only Waiting and then Unavailable were queued after the three initial pieces. The four Unavailable candidates did not change any earlier approved PNG. The fifth approval kept the selected Unavailable PNG."
     );

@@ -1,3 +1,4 @@
+import { uiKitPieceSchema } from "@gameartcraft/contracts";
 import type {
   GenerationJob,
   Project,
@@ -6,6 +7,7 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQueries } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 import { isRevisionEntry } from "../../candidates/ui/import-session";
@@ -209,6 +211,52 @@ function latestPieceJobs(jobs: readonly GenerationJob[], kitId: string) {
   return pieces;
 }
 
+/** A UI kit on its way to the Godot project. */
+export interface KitPlace {
+  kitId: string;
+  name: string;
+  /** The Asset of the kit's first approved picture. */
+  assetId: string;
+  /** Changes with every approval of one of its pictures. */
+  approved: string;
+  /** Back to the whole Library. */
+  onLeave: () => void;
+  /** Back to the kit. */
+  onBack: () => void;
+  /** What brings a picture without an approval further. */
+  missing: (
+    piece: UiKitPiece
+  ) => { label: string; handleOpen: () => void } | undefined;
+}
+
+/** In the order of the contract, whichever was approved first. */
+const firstApprovedOf = ({ approved }: SavedKit) =>
+  uiKitPieceSchema.options.flatMap((piece) => approved.get(piece) ?? []).at(0);
+
+/** The way from a missing picture to its approval. */
+function nextStep(
+  piece: UiKitPiece,
+  job: GenerationJob | undefined,
+  onReview: (id: string) => void,
+  generate: (piece: KitTarget["piece"]) => (() => void) | undefined
+): ReturnType<KitPlace["missing"]> {
+  const { status } = pieceStatus(false, job);
+  const name = kitPieces[piece];
+  if (job && status !== "Missing") {
+    return {
+      label: status === "To review" ? `Review ${name}` : `Open ${name} in Jobs`,
+      handleOpen: () => {
+        onReview(job.id);
+      },
+    };
+  }
+  const handleOpen =
+    piece === "waiting" || piece === "unavailable"
+      ? generate(piece)
+      : undefined;
+  return handleOpen && { label: `Generate ${name}`, handleOpen };
+}
+
 interface KitInspectorProps {
   label: string;
   complete: boolean;
@@ -218,6 +266,7 @@ interface KitInspectorProps {
   handleGenerate?: () => void;
   handleOpenAsset?: () => void;
   handleReview?: () => void;
+  handleGodot: () => void;
 }
 
 function KitInspector({
@@ -229,6 +278,7 @@ function KitInspector({
   handleGenerate,
   handleOpenAsset,
   handleReview,
+  handleGodot,
 }: KitInspectorProps) {
   let title = `${label} is missing`;
   let note = "Open Jobs to check the candidates for this piece.";
@@ -262,6 +312,11 @@ function KitInspector({
   } else if (handleReview) {
     action = <Button onClick={handleReview}>Review in Jobs</Button>;
   }
+  const godotAction = (
+    <Button variant={complete ? "default" : "secondary"} onClick={handleGodot}>
+      {complete ? "Go to Godot export" : "Asset manifest"}
+    </Button>
+  );
 
   return (
     <>
@@ -290,9 +345,26 @@ function KitInspector({
       {previewFailed && (
         <p role="alert">An approved Revision preview could not be read.</p>
       )}
-      <footer className="kit-inspector-footer">{action}</footer>
+      <footer className="kit-inspector-footer">
+        {complete && godotAction}
+        {complete && <p data-tone="warning">Not tried in Godot yet.</p>}
+        {action}
+        {!complete && godotAction}
+      </footer>
     </>
   );
+}
+
+function kitHeading(
+  name: string,
+  label: string,
+  complete: boolean,
+  approved: boolean
+) {
+  if (complete) {
+    return `${name} is complete`;
+  }
+  return approved ? `${name} · ${label}` : `${label} is still missing`;
 }
 
 export function UiKitLibrary({
@@ -304,6 +376,9 @@ export function UiKitLibrary({
   onReview,
   onGenerate,
   onAsset,
+  godotOpen,
+  onGodot,
+  renderGodot,
 }: {
   kit: SavedKit;
   assets: Pick<CoreQueryUtils["assets"], "approvedRevisionPreview">;
@@ -313,6 +388,10 @@ export function UiKitLibrary({
   onReview: (id: string) => void;
   onGenerate: (target: KitTarget) => void;
   onAsset: (entry: RevisionEntry) => void;
+  /** Shows the kit's Godot delivery in place of the kit. */
+  godotOpen: boolean;
+  onGodot: (open: boolean) => void;
+  renderGodot: (place: KitPlace) => ReactNode;
 }) {
   const entries = [...kit.approved];
   const urls = useQueries({
@@ -379,18 +458,39 @@ export function UiKitLibrary({
     stateTarget && ready && !picked
       ? { revision: ready, picture: readyPicture }
       : undefined;
-  let heading = `${label} is still missing`;
-  if (complete) {
-    heading = `${kit.name} is complete`;
-  } else if (picked) {
-    heading = `${kit.name} · ${label}`;
+  const firstApproved = firstApprovedOf(kit);
+  if (godotOpen && firstApproved) {
+    return (
+      <>
+        {renderGodot({
+          kitId: kit.id,
+          name: kit.name,
+          assetId: firstApproved.approvedRevision.assetId,
+          approved: entries
+            .map(([, { approvedRevision }]) => approvedRevision.revisionId)
+            .join(" "),
+          onLeave: onBack,
+          onBack: () => {
+            onGodot(false);
+          },
+          missing: (piece) =>
+            nextStep(piece, jobsByPiece.get(piece), onReview, (target) =>
+              ready
+                ? () => {
+                    generate(target, ready);
+                  }
+                : undefined
+            ),
+        })}
+      </>
+    );
   }
   return (
     <KitLayout
       name={kit.name}
       place="library"
       crumb={`Library › ${kit.name}`}
-      heading={heading}
+      heading={kitHeading(kit.name, label, complete, picked !== undefined)}
       rows={rows}
       selected={complete ? selected : current}
       back={onBack}
@@ -451,6 +551,9 @@ export function UiKitLibrary({
                 }
               : undefined
           }
+          handleGodot={() => {
+            onGodot(true);
+          }}
         />
       }
     />

@@ -26,6 +26,7 @@ import { godotClipScene } from "./scenes/godot-clip";
 import { godotClipSetScene } from "./scenes/godot-clip-set";
 import { godotTargetScene } from "./scenes/godot-target";
 import { godotTilesetScene } from "./scenes/godot-tileset";
+import { godotUiKitScene } from "./scenes/godot-ui-kit";
 import { jobDetailScene } from "./scenes/job-detail";
 import { jobsRailScene } from "./scenes/jobs-rail";
 import { referenceSetsScene } from "./scenes/reference-sets";
@@ -69,6 +70,7 @@ const scenes: Scene[] = [
   godotClipScene,
   godotClipSetScene,
   godotTilesetScene,
+  godotUiKitScene,
   godotTargetScene,
   tilesetsScene,
   terrainScene,

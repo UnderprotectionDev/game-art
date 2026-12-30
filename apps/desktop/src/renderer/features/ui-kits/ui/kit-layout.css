@@ -365,6 +365,10 @@
   margin: 0;
 }
 
+.kit-inspector-footer p[data-tone="warning"] {
+  color: var(--color-workbench-warning);
+}
+
 .kit-rail-image:empty::after {
   content: "";
   width: 72px;

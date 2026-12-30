@@ -11,7 +11,7 @@ function focusHeading(heading: HTMLHeadingElement | null) {
   heading?.focus({ preventScroll: true });
 }
 
-const fileName = /(?<name>[\w./-]+\.(?:png|tres))(?!\w)/u;
+const fileName = /(?<name>[\w./-]+\.(?:png|tres|json))(?!\w)/u;
 
 /** Text with its file names set apart. The UI font pulls the dot of
  * "walk.tres" into the "k". */
@@ -234,8 +234,12 @@ function LedgerRowCells({
         <bdi>{name}</bdi>
       </th>
       {cells.map((cell, index) => (
-        <td key={columns[index + 1]} title={cell}>
-          {cell}
+        <td
+          key={columns[index + 1]}
+          title={cell}
+          data-path={cell.startsWith("res://") || undefined}
+        >
+          {cell.startsWith("res://") ? <bdi>{cell}</bdi> : cell}
         </td>
       ))}
       <td>{choice ?? <ResultBadge kind={kind} label={label} />}</td>
@@ -275,6 +279,7 @@ export function DeliveryLedger({
   columns,
   nameWidth = 230,
   secondWidth,
+  thirdWidth,
   resultWidth = 160,
   rows,
   more,
@@ -289,6 +294,8 @@ export function DeliveryLedger({
   nameWidth?: number;
   /** Fixes the column after the name; the columns share the room without. */
   secondWidth?: number;
+  /** Fixes the column after that one. */
+  thirdWidth?: number;
   resultWidth?: number;
   rows: readonly LedgerRow[];
   /** Sums up the files that don't fit. */
@@ -325,16 +332,17 @@ export function DeliveryLedger({
         <table>
           <colgroup>
             <col style={{ width: 16 + nameWidth + 12 }} />
-            {columns.slice(1, -1).map((column, index) => (
-              <col
-                key={column}
-                style={
-                  index === 0 && secondWidth !== undefined
-                    ? { width: secondWidth + 12 }
-                    : undefined
-                }
-              />
-            ))}
+            {columns.slice(1, -1).map((column, index) => {
+              const width = [secondWidth, thirdWidth].at(index);
+              return (
+                <col
+                  key={column}
+                  style={
+                    width === undefined ? undefined : { width: width + 12 }
+                  }
+                />
+              );
+            })}
             <col style={{ width: resultWidth + 16 }} />
           </colgroup>
           <thead>

@@ -31,12 +31,16 @@ import {
   revisionName,
   whenText,
 } from "./delivery-words";
+import { kitName, kitSource } from "./ui-kit-words";
 import { godotErrorMessage, isTargetError } from "./use-godot-delivery";
 
 /** "A-08/R2", or "8 approved clips" */
 export function useRevisionLabel() {
   const { asset } = useDelivery();
   return (content: Content) => {
+    if ("renews" in content) {
+      return kitSource(content);
+    }
     if (!("revision" in content)) {
       return clipSetSource(content);
     }
@@ -46,11 +50,16 @@ export function useRevisionLabel() {
   };
 }
 
-/** "Warden Walk", or "Warden Walks" for several directions */
+/** "Warden Walk", "Warden Walks" for several directions, or one picture of a
+ * UI kit */
 export function useContentName() {
   const { name } = useDelivery();
-  return (content: Content) =>
-    "facings" in content ? clipSetName(content) : name;
+  return (content: Content) => {
+    if ("renews" in content) {
+      return kitName(content);
+    }
+    return "facings" in content ? clipSetName(content) : name;
+  };
 }
 
 /** What a delivery left alone besides the files it writes. */
@@ -147,6 +156,25 @@ function ProblemNote() {
   );
 }
 
+/** Names what the screen is about, from its owner down. */
+function useTrail(of: Delivery | undefined): readonly string[] {
+  const { view, name, asset } = useDelivery();
+  const label = useRevisionLabel();
+  const nameOf = useContentName();
+  if ("renews" in view.content) {
+    // One picture is a part of its kit.
+    return of !== undefined &&
+      "renews" in of.content &&
+      of.content.renews.length === 1
+      ? [name, nameOf(of.content), label(of.content)]
+      : [name, asset];
+  }
+  // The trail of one clip starts at the Revision the user came with.
+  const content =
+    of !== undefined && "facings" in of.content ? of.content : view.content;
+  return [nameOf(content), label(content)];
+}
+
 /** The screen's frame: trail, bench and rail, as every state has them. */
 export function DeliveryFrame({
   title,
@@ -178,17 +206,12 @@ export function DeliveryFrame({
   actions: ReactNode;
   note?: string;
 }) {
-  const { place, view } = useDelivery();
-  const { from, onLeave, onBack } = place;
-  const label = useRevisionLabel();
-  const nameOf = useContentName();
-  // The trail of one clip starts at the Revision the user came with.
-  const content =
-    of !== undefined && "facings" in of.content ? of.content : view.content;
+  const { from, onLeave, onBack } = useDelivery().place;
+  const trail = useTrail(of);
   return (
     <DeliveryScreen
       label="Godot delivery"
-      trail={[from, nameOf(content), label(content), last]}
+      trail={[from, ...trail, last]}
       {...{ onLeave, onBack }}
       {...{ title, summary, viewer, evidence, ledger }}
       rail={
@@ -251,8 +274,8 @@ export function GodotOpenNote({ tone }: { tone: "info" | "warning" }) {
 function historyText(
   delivery: Delivery,
   disk: Disk,
-  /** What it delivered. */
-  what: string,
+  /** What it delivered, given how many files. */
+  what: (files: string) => string,
   since?: string
 ): readonly [kind: string, what: string] {
   const files = changedFiles(delivery).length;
@@ -268,15 +291,21 @@ function historyText(
   if (delivery.status === "returned") {
     return ["past", "stopped by you"];
   }
-  return ["past", since ?? `${what} · ${count(files, "file")}`];
+  return ["past", since ?? what(count(files, "file"))];
 }
 
 /** Every delivery to this path. `next` adds the one that would follow. */
 export function DeliveryHistory({
   next = false,
+  open,
+  shown,
   children,
 }: {
   next?: boolean;
+  /** Shows a delivery again, when there is something to see. */
+  open?: (delivery: Delivery) => (() => void) | undefined;
+  /** The delivery on screen. */
+  shown?: string;
   children?: ReactNode;
 }) {
   const { view, kind, nextFiles } = useDelivery();
@@ -285,12 +314,12 @@ export function DeliveryHistory({
   const named = (of: Content) => kind.words(of).history ?? revision(of);
   let current: string | null = null;
   if (disk.kind === "open") {
-    const open = deliveryOf(view, disk.deliveryId);
-    const stays = filesOf(open).some(
+    const unfinished = deliveryOf(view, disk.deliveryId);
+    const stays = filesOf(unfinished).some(
       ({ name, before }) =>
         disk.files.get(name) === "before" && before === "delivered"
     );
-    current = stays ? open.replaces : null;
+    current = stays ? unfinished.replaces : null;
   } else if (disk.kind !== "new") {
     current = disk.deliveryId;
   }
@@ -321,9 +350,12 @@ export function DeliveryHistory({
           const [state, what] = historyText(
             delivery,
             disk,
-            named(delivery.content),
+            (files) =>
+              kind.words(delivery.content).past?.(files) ??
+              `${named(delivery.content)} · ${files}`,
             onDisk ? since : undefined
           );
+          const handleOpen = open?.(delivery);
           return (
             <li
               key={deliveryId}
@@ -334,6 +366,15 @@ export function DeliveryHistory({
               <b>{deliveryName(delivery)}</b>
               <span title={what}>{what}</span>
               <time dateTime={updatedAt}>{whenText(updatedAt)}</time>
+              {handleOpen && (
+                <Button
+                  variant="ghost"
+                  size={null}
+                  aria-label={`Show ${deliveryName(delivery)}, ${what}`}
+                  aria-pressed={deliveryId === shown}
+                  onClick={handleOpen}
+                />
+              )}
             </li>
           );
         })}

@@ -1,0 +1,394 @@
+import type { GodotUiKitPieceView } from "@gameartcraft/contracts";
+import { Button } from "@gameartcraft/ui/components/button";
+
+import { replacedBy, useDelivery } from "./delivery-env";
+import { CopyButton } from "./delivery-evidence";
+import {
+  DeliveryFrame,
+  DeliveryHistory,
+  ShowFilesButton,
+} from "./delivery-frame";
+import type { Delivery } from "./delivery-kind";
+import {
+  DeliveryLedger,
+  EvidenceTile,
+  FileText,
+  PathWell,
+  RailNote,
+  ResultBadge,
+} from "./delivery-parts";
+import type { LedgerRow, RailTone } from "./delivery-parts";
+import {
+  atText,
+  count,
+  deliveryName,
+  fileNames,
+  folderPath,
+  stampText,
+} from "./delivery-words";
+import { useUiKit } from "./ui-kit-env";
+import { CheckKitTile, ManifestTile } from "./ui-kit-evidence";
+import { KitReceiptViewer, StatesViewer } from "./ui-kit-views";
+import {
+  heldText,
+  inOrder,
+  kitOf,
+  manifestHeading,
+  manifestSummary,
+  missingText,
+  pieceName,
+  pieceState,
+  sortPieces,
+  updatesOf,
+} from "./ui-kit-words";
+import type { PieceState, SortedPieces } from "./ui-kit-words";
+
+/** Redeliveries can be looked at again. */
+function KitHistory({ shown }: { shown?: string }) {
+  const { view } = useDelivery();
+  const { show } = useUiKit();
+  return (
+    <DeliveryHistory
+      shown={shown}
+      open={(delivery) =>
+        updatesOf(delivery, replacedBy(view, delivery)).length === 0
+          ? undefined
+          : () => {
+              show(delivery.deliveryId);
+            }
+      }
+    />
+  );
+}
+
+const badges = {
+  unapproved: { kind: "pending", label: "Not approved" },
+  undelivered: { kind: "pending", label: "Not delivered" },
+  missing: { kind: "old", label: "Missing" },
+  edited: { kind: "old", label: "Edited" },
+  changed: { kind: "changes", label: "Changed" },
+  found: { kind: "pass", label: "Found" },
+} as const satisfies Record<PieceState, Pick<LedgerRow, "kind" | "label">>;
+
+const stateRow = (piece: GodotUiKitPieceView): LedgerRow => ({
+  name: pieceName(piece),
+  cells: [piece.delivered?.resPath ?? "No file yet", "Your game"],
+  ...badges[pieceState(piece)],
+});
+
+const columnsWidths = { nameWidth: 180, resultWidth: 140 } as const;
+/** Paper gives this column 250. A kit's own folder makes the paths longer than
+ * Paper's, so they get the difference. */
+const thirdWidth = 190;
+
+/** What a delivery does to files that someone else changed. */
+function EditedNote({ sorted }: { sorted: SortedPieces }) {
+  const { manifest } = useUiKit().view;
+  const files = [
+    ...sorted.due.filter(({ before }) => before === "edited"),
+    ...(manifest.before === "edited" ? [manifest] : []),
+  ];
+  if (files.length === 0) {
+    return null;
+  }
+  const one = files.length === 1;
+  return (
+    <RailNote
+      tone="warning"
+      title={`A delivery replaces ${one ? files[0].name : `${files.length} edited files`}`}
+    >
+      {`${fileNames(files)} ${one ? "was" : "were"} edited outside this app. We keep a copy of ${one ? "the edited file" : "the edited files"} in the GameArtCraft project, then write ours.`}
+    </RailNote>
+  );
+}
+
+function deliverLabel({ due }: SortedPieces) {
+  const [first] = due;
+  if (due.length > 1) {
+    return `Deliver ${due.length} pictures`;
+  }
+  return first.before === "edited"
+    ? `Replace edited ${pieceName(first)}`
+    : `Deliver ${pieceName(first)}`;
+}
+
+function ManifestActions({ sorted }: { sorted: SortedPieces }) {
+  const { view: kit, place, deliver } = useUiKit();
+  const { manifest, disk, pieces } = kit;
+  const { due, unapproved, complete } = sorted;
+  if (complete && disk.kind !== "new") {
+    return (
+      <>
+        <ShowFilesButton main deliveryId={disk.deliveryId} />
+        <CopyButton text={manifest.resPath} label="Copy manifest path" />
+      </>
+    );
+  }
+  const approved = pieces.filter((piece) => piece.approved !== null);
+  let main;
+  if (due.length > 0) {
+    main = (
+      <Button
+        onClick={() => {
+          deliver(due.map(({ piece }) => piece));
+        }}
+      >
+        {deliverLabel(sorted)}
+      </Button>
+    );
+  } else if (sorted.manifest !== null && approved.length > 0) {
+    // The pictures are right, so only the manifest is written.
+    main = (
+      <Button
+        onClick={() => {
+          deliver(approved.map(({ piece }) => piece));
+        }}
+      >
+        <span>
+          <FileText
+            text={`${sorted.manifest === "edited" ? "Replace edited" : "Deliver"} ${manifest.name}`}
+          />
+        </span>
+      </Button>
+    );
+  }
+  const [step] = unapproved.flatMap(({ piece }) => place.missing(piece) ?? []);
+  const next = step ?? {
+    label: `Back to ${place.name}`,
+    handleOpen: place.onBack,
+  };
+  return (
+    <>
+      {main}
+      <Button
+        variant={main === undefined ? "default" : "secondary"}
+        onClick={next.handleOpen}
+      >
+        {next.label}
+      </Button>
+    </>
+  );
+}
+
+/** Which approved picture is in which file, and what is still missing. */
+export function AssetManifest() {
+  const { godot } = useDelivery();
+  const { view } = useUiKit();
+  const { manifest, folder, disk } = view;
+  const sorted = sortPieces(view);
+  const { all, listed, found, noun, complete } = sorted;
+  const heading =
+    complete && disk.kind !== "new"
+      ? `${deliveryName(disk)} delivered`
+      : manifestHeading(sorted, manifest);
+  const listedText = `${listed.length} of ${count(all.length, noun)} listed`;
+  const holes = listed.length < all.length || sorted.missing.length > 0;
+  let status: { status: string; tone: RailTone } | undefined;
+  if (manifest.onDisk === null) {
+    status = { status: "Not written yet", tone: "neutral" };
+  } else if (manifest.onDisk !== "same") {
+    status = {
+      status:
+        manifest.onDisk === "edited"
+          ? "Edited outside this app"
+          : "Not there any more",
+      tone: "warning",
+    };
+  }
+  return (
+    <DeliveryFrame
+      title="Asset manifest"
+      summary={manifestSummary(sorted, manifest)}
+      last="Asset manifest"
+      viewer={<StatesViewer />}
+      evidence={
+        <>
+          <ManifestTile />
+          {complete ? (
+            <EvidenceTile title="We cannot see">
+              <p>
+                Whether your game reads the manifest, or which picture it shows.
+              </p>
+            </EvidenceTile>
+          ) : (
+            <EvidenceTile title={holes ? "What is missing" : "What changed"}>
+              <p>
+                <FileText text={missingText(sorted, manifest)} />
+              </p>
+            </EvidenceTile>
+          )}
+        </>
+      }
+      ledger={
+        <DeliveryLedger
+          title="What the manifest lists"
+          description={
+            listed.length === 0
+              ? "Nothing written yet"
+              : `Read back from disk ${atText(new Date(godot.look.dataUpdatedAt).toISOString())}`
+          }
+          count={
+            complete
+              ? `${count(all.length, "picture")} · ${count(found.length, "file")} found`
+              : listedText
+          }
+          columns={[
+            complete || noun === "picture" ? "Picture" : "State",
+            "File",
+            "Used by",
+            "On disk",
+          ]}
+          {...columnsWidths}
+          thirdWidth={thirdWidth}
+          rows={all.map(stateRow)}
+        />
+      }
+      heading={heading}
+      state={
+        <>
+          {complete ? (
+            <ResultBadge kind="pass" label="Written and verified on disk" />
+          ) : (
+            <ResultBadge
+              kind="old"
+              label={
+                listed.length < all.length
+                  ? listedText
+                  : `${found.length} of ${all.length} up to date`
+              }
+            />
+          )}
+          <PathWell
+            file={manifest.name}
+            folder={folderPath(folder.resPath)}
+            {...status}
+          />
+          <EditedNote sorted={sorted} />
+        </>
+      }
+      list={<KitHistory />}
+      actions={<ManifestActions sorted={sorted} />}
+    />
+  );
+}
+
+/** One redelivery: what it replaced, and everything it left alone. */
+export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
+  const { view } = useDelivery();
+  const { view: kit, show } = useUiKit();
+  const before = replacedBy(view, delivery);
+  const updates = updatesOf(delivery, before);
+  const { deliveryId, updatedAt, resFolder, resource } = delivery;
+  const { pictures, renews } = kitOf(delivery.content);
+  const newest = kit.disk.kind !== "new" && kit.disk.deliveryId === deliveryId;
+  const written = new Set(
+    delivery.pictures.flatMap(({ piece, before: was }) =>
+      piece && was !== "same" ? [piece] : []
+    )
+  );
+  const rows = inOrder(pictures).map((picture) => {
+    const { piece } = picture;
+    const updated = updates.some((update) => update.piece === piece);
+    const wrote = renews.includes(piece) && written.has(piece);
+    const onDisk = kit.pieces.find((each) => each.piece === piece)?.onDisk;
+    const row = (
+      kind: LedgerRow["kind"],
+      label: string,
+      quiet = false
+    ): LedgerRow => ({
+      name: pieceName(picture),
+      cells: [picture.resPath, heldText(picture)],
+      kind,
+      label,
+      quiet,
+    });
+    // Only the last delivery says what is on the disk now.
+    if (newest && (onDisk === "edited" || onDisk === "missing")) {
+      return { wrote, row: row("old", badges[onDisk].label) };
+    }
+    if (!wrote) {
+      return { wrote, row: row("same", "Same", true) };
+    }
+    return {
+      wrote,
+      row: updated ? row("pass", "Updated") : row("new", "Added"),
+    };
+  });
+  const [first] = updates;
+  const one = updates.length === 1;
+  const added = written.size - updates.length;
+  const same = pictures.length - written.size;
+  const later = updates.some(({ piece }) => {
+    const now = kit.pieces.find((each) => each.piece === piece);
+    return now?.delivered?.deliveryId !== deliveryId;
+  });
+  const line = one ? "its manifest line" : "their manifest lines";
+  return (
+    <DeliveryFrame
+      of={delivery}
+      title={
+        one
+          ? `${pieceName(first)} updated`
+          : `${updates.length} pictures updated`
+      }
+      summary={`${count(updates.length, "picture")}${resource.before === "same" ? "" : ` and ${line}`} · ${stampText(updatedAt)}`}
+      last={`Delivery ${deliveryName(delivery)}`}
+      viewer={<KitReceiptViewer {...{ delivery, before }} />}
+      evidence={<CheckKitTile delivery={delivery} />}
+      ledger={
+        <DeliveryLedger
+          title={
+            newest ? "What the manifest lists" : "What the manifest listed then"
+          }
+          description={`Read back from disk ${atText(updatedAt)}`}
+          count={[
+            `${updates.length} updated`,
+            ...(added === 0 ? [] : [`${added} added`]),
+            `${same} same`,
+          ].join(" · ")}
+          columns={[
+            "Picture",
+            "File",
+            newest ? "Now holds" : "Held then",
+            newest ? "On disk" : "Result",
+          ]}
+          {...columnsWidths}
+          thirdWidth={thirdWidth}
+          rows={[
+            ...rows.filter(({ wrote }) => wrote),
+            ...rows.filter(({ wrote }) => !wrote),
+          ].map(({ row }) => row)}
+        />
+      }
+      heading={`${deliveryName(delivery)} delivered`}
+      state={
+        <>
+          <ResultBadge kind="pass" label="Written and verified on disk" />
+          <PathWell
+            file={one ? first.file.name : `${updates.length} PNGs`}
+            folder={folderPath(resFolder)}
+            status={later ? "A later delivery replaced this" : undefined}
+          />
+        </>
+      }
+      list={<KitHistory shown={deliveryId} />}
+      actions={
+        <>
+          <ShowFilesButton main deliveryId={deliveryId} />
+          <CopyButton
+            text={one ? first.file.resPath : resource.resPath}
+            label={one ? "Copy res:// path" : "Copy manifest path"}
+          />
+          <Button
+            variant="secondary"
+            onClick={() => {
+              show(null);
+            }}
+          >
+            Back to asset manifest
+          </Button>
+        </>
+      }
+    />
+  );
+}

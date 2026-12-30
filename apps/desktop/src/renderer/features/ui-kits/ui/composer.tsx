@@ -13,6 +13,7 @@ import {
   KitPiecePicker,
   KitReference,
   KitRequestDetails,
+  KitResolutionPicker,
   KitTargetCard,
   UiKitGenerateMode,
 } from "./composer-controls";
@@ -161,6 +162,7 @@ function ComposerForm({
             </>
           ) : (
             <KitPiecePicker
+              available={plan.available}
               disabled={submitting}
               initial={draft.initial}
               later={draft.later}
@@ -188,6 +190,15 @@ function ComposerForm({
                   value={draft.name}
                 />
               </div>
+            )}
+            {!target && (
+              <KitResolutionPicker
+                disabled={submitting}
+                value={draft.resolution}
+                onChange={(value) => {
+                  form.setFieldValue("resolution", value);
+                }}
+              />
             )}
             <KitCandidateCount
               label={target ? "Candidates" : "Candidates for each"}

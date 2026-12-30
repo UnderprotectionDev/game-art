@@ -16,6 +16,6 @@
 - [x] Manuel kanıt: Seçilen Codex yoluyla üretilen panelde yazı veya harf kalıntısı olup olmadığı incelenir ve sonuç kaydedilir.
 
 
-**Kabul kanıtı (30 Aralık 2026).** Paketlenmiş macOS uygulamasındaki `ui-kit.verify.ts` koşusu Panel, Frame, Ready ve Other adaylarını çizdirdi. Gerçek yerel Codex oturumu 48 × 48 hedef için 1254 × 1254 kaynak PNG üretti. Turn tamamlandı. Kaynakta görünür harf ve harf kalıntısı bulunmadı. PNG ve inceleme ekranı teslim raporunun yanında saklandı.
+**Kabul kanıtı (30 Aralık 2026).** Paketlenmiş macOS uygulamasındaki `ui-kit.verify.ts` koşusu Panel, Frame, Ready ve Other adaylarını çizdirdi. Gerçek yerel Codex oturumu (0.179.0) güncel prompt ve uygulamanın piksel sanatı ayarlarıyla 96 × 96 hedef için 1254 × 1254 kaynak PNG üretti. Turn tamamlandı. Kaynakta ve koyu tonları açılmış kopyasında görünür harf ve harf kalıntısı bulunmadı. PNG, açılmış kopya ve gönderilen prompt, teslim çalışma ağacında `test-results/ui-kit-real-2026-12-30/` altındadır (Git dışında).
 
 [Phase Specification](../spec.md)

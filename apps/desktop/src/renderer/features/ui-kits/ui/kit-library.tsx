@@ -93,6 +93,25 @@ function revisionLabel(entry: RevisionEntry) {
   return `${shortId("A", entry.approvedRevision.assetId)} · ${shortId("R", entry.approvedRevision.revisionId)}`;
 }
 
+/** The largest whole-number zoom, up to `zoom`, that stays inside the box. */
+function fitZoom(
+  picture: KitPicture | undefined,
+  zoom: number,
+  width: number,
+  height: number
+) {
+  return picture
+    ? Math.max(
+        1,
+        Math.min(
+          zoom,
+          Math.floor(width / picture.width),
+          Math.floor(height / picture.height)
+        )
+      )
+    : zoom;
+}
+
 function KitScene({
   pictures,
   rows,
@@ -106,21 +125,31 @@ function KitScene({
   return (
     <div className="kit-library-scene" data-complete={complete}>
       <img src={scene} alt="" className="kit-library-backdrop" />
-      <div className="kit-library-scene-note">Sample scene</div>
+      {!complete && (
+        <div className="kit-library-scene-note">
+          Proposal · Seen in a sample scene
+        </div>
+      )}
       <div className="kit-library-panels">
         {complete && panel && (
           <div className="kit-library-panel">
-            <KitImage picture={panel} zoom={3} />
+            <KitImage picture={panel} zoom={fitZoom(panel, 4, 192, 192)} />
             <span>Eşyalar</span>
           </div>
         )}
         {panel && (
           <div className="kit-library-panel">
-            <KitImage picture={panel} zoom={3} />
+            <KitImage
+              picture={panel}
+              zoom={fitZoom(panel, complete ? 4 : 3, 192, 192)}
+            />
             {complete && <span>Görev eşyaları</span>}
           </div>
         )}
-        <KitImage picture={pictures.get("frame")} zoom={3} />
+        <KitImage
+          picture={pictures.get("frame")}
+          zoom={fitZoom(pictures.get("frame"), 3, 144, 144)}
+        />
       </div>
       <div className="kit-library-states">
         {states.map((piece) => {
@@ -137,7 +166,7 @@ function KitScene({
               {pictures.has(piece) ? (
                 <KitImage
                   picture={pictures.get(piece)}
-                  zoom={3}
+                  zoom={fitZoom(pictures.get(piece), 3, 240, 80)}
                   alt={`Approved ${kitPieces[piece]}`}
                 />
               ) : (
@@ -236,7 +265,13 @@ function KitInspector({
 
   return (
     <>
-      <KitInspectorSection title={title}>
+      <KitInspectorSection
+        title={title}
+        detail={
+          reference &&
+          `${reference.revision.revisionResult.width} × ${reference.revision.revisionResult.height} px`
+        }
+      >
         <p>{note}</p>
       </KitInspectorSection>
       {reference && (
@@ -360,7 +395,7 @@ export function UiKitLibrary({
       selected={complete ? selected : current}
       back={onBack}
       stage={<KitScene pictures={pictures} rows={rows} complete={complete} />}
-      trayTitle="Spell button"
+      trayTitle="Button states"
       trayNote="Each picture is approved on its own"
       tray={states.map((piece) => {
         const row = rows.find((item) => item.piece === piece);

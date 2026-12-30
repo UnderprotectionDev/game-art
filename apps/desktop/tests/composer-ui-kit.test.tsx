@@ -26,6 +26,19 @@ describe("UI kit composer", () => {
     );
     await user.click(screen.getByRole("button", { name: "Frame" }));
     await user.click(screen.getByRole("button", { name: "Add other graphic" }));
+    expect(
+      screen.getByRole("button", { name: "Detailed", pressed: true })
+    ).toBeTruthy();
+    expect([
+      screen.getByRole("button", { name: "Panel" }).textContent,
+      screen.getByRole("button", { name: "Button" }).textContent,
+    ]).toStrictEqual(["Panel96 × 96 px", "Button120 × 40 px"]);
+    await user.click(screen.getByRole("button", { name: "Compact" }));
+    expect([
+      screen.getByRole("button", { name: "Other" }).textContent,
+      screen.getByRole("button", { name: "Button" }).textContent,
+    ]).toStrictEqual(["Other48 × 48 px", "Button72 × 24 px"]);
+    await user.click(screen.getByRole("button", { name: "Detailed" }));
     await user.click(screen.getByRole("button", { name: "Waiting" }));
     await user.click(screen.getByRole("button", { name: "Fewer candidates" }));
 
@@ -40,9 +53,9 @@ describe("UI kit composer", () => {
       prompt: "Brass and leather",
       candidateCount: 3,
       pieces: [
-        { piece: "panel", width: 48, height: 48 },
-        { piece: "ready", width: 72, height: 24 },
-        { piece: "other", width: 48, height: 48 },
+        { piece: "panel", width: 96, height: 96 },
+        { piece: "ready", width: 120, height: 40 },
+        { piece: "other", width: 96, height: 96 },
       ],
       later: ["unavailable"],
     });

@@ -14,8 +14,13 @@ import {
 import { Check, ChevronRight } from "lucide-react";
 import { useId } from "react";
 
-import { initialPieces, laterPieces, pieceLabel } from "./composer-model";
-import type { defaultDraft, UiKitComposerTarget } from "./composer-model";
+import { laterPieces, pieceLabel } from "./composer-model";
+import type {
+  composerPlan,
+  defaultDraft,
+  KitResolution,
+  UiKitComposerTarget,
+} from "./composer-model";
 
 type GenerateModeProps =
   | { mode: "single"; onUiKit: () => void }
@@ -43,12 +48,14 @@ export function UiKitGenerateMode(props: GenerateModeProps) {
 }
 
 export function KitPiecePicker({
+  available,
   disabled,
   initial,
   later,
   onInitialChange,
   onLaterChange,
 }: Pick<typeof defaultDraft, "initial" | "later"> & {
+  available: ReturnType<typeof composerPlan>["available"];
   disabled: boolean;
   onInitialChange: (value: typeof defaultDraft.initial) => void;
   onLaterChange: (value: typeof defaultDraft.later) => void;
@@ -73,7 +80,7 @@ export function KitPiecePicker({
         )}
       </div>
       <fieldset className="ui-kit-compose-piece-picks" aria-label="Pieces">
-        {initialPieces
+        {available
           .filter(({ piece }) => piece !== "other" || initial.includes(piece))
           .map(({ piece, label, width, height }) => (
             <Toggle
@@ -99,7 +106,7 @@ export function KitPiecePicker({
               </span>
               <strong>{label}</strong>
               <span className="ui-kit-compose-dimensions">
-                {width} × {height}
+                {width} × {height} px
               </span>
             </Toggle>
           ))}
@@ -137,6 +144,36 @@ export function KitPiecePicker({
         })}
       </fieldset>
     </section>
+  );
+}
+
+export function KitResolutionPicker({
+  disabled,
+  value,
+  onChange,
+}: {
+  disabled: boolean;
+  value: KitResolution;
+  onChange: (value: KitResolution) => void;
+}) {
+  return (
+    <div className="ui-kit-compose-row">
+      <span>Resolution</span>
+      <ToggleGroup
+        aria-label="Resolution"
+        className="ui-kit-compose-resolution"
+        disabled={disabled}
+        value={[value]}
+        onValueChange={([next]) => {
+          if (next === "compact" || next === "detailed") {
+            onChange(next);
+          }
+        }}
+      >
+        <ToggleGroupItem value="compact">Compact</ToggleGroupItem>
+        <ToggleGroupItem value="detailed">Detailed</ToggleGroupItem>
+      </ToggleGroup>
+    </div>
   );
 }
 
@@ -211,7 +248,7 @@ export function KitTargetCard({
       <div>
         <strong>Only {pieceLabel[target.piece]}</strong>
         <span className="ui-kit-compose-small">
-          {target.name} · Button · {width} × {height}
+          {target.name} · Button · {width} × {height} px
         </span>
       </div>
       {onChangeTarget && (
@@ -254,10 +291,7 @@ export function KitRequestDetails({
   count,
 }: {
   target?: UiKitComposerTarget;
-  plan: {
-    pieces: readonly (typeof initialPieces)[number][];
-    later: readonly (typeof laterPieces)[number][];
-  };
+  plan: ReturnType<typeof composerPlan>;
   count: number;
 }) {
   const pieces = target

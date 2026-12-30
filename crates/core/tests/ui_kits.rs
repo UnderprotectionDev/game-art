@@ -4,28 +4,90 @@ use gameartcraft_core::assets::Candidate;
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
     editing::{self, ApplyHdResizeInput, CleanupInput, CleanupPoint, HdFit, SaveCleanupInput},
-    generation::{RevisionReference, TargetSize},
+    generation::{GenerationSettings, RevisionReference, TargetSize},
     jobs::{
-        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, SlotStatus, StartJob,
-        TerminalOutcome,
+        AttemptRequest, GenerationProvider, JobError, Jobs, ProviderEvent, RetrySlot, SlotStatus,
+        StartJob, TerminalOutcome,
     },
     library::{GalleryPreviewInput, Library},
     projects::Projects,
+    ui_kits::{UiKitIntent, UiKitPiece},
 };
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
 use std::{
     fs,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{Receiver, SyncSender, sync_channel},
+    },
     time::Duration,
 };
+use uuid::Uuid;
 
 fn fixture() -> Value {
     serde_json::from_str::<Value>(include_str!(
         "../../../packages/contracts/tests/fixtures/ui-kit-generation.json"
     ))
     .unwrap()
+}
+
+#[test]
+fn detailed_ui_kit_pieces_request_crisp_art_at_the_prepared_grid_size() {
+    for (piece, width, height, expected_direction) in [
+        (UiKitPiece::Panel, 96, 96, "consistent weight"),
+        (UiKitPiece::Frame, 96, 96, "transparent opening"),
+        (UiKitPiece::Ready, 120, 40, "label area blank"),
+        (UiKitPiece::Waiting, 120, 40, "Dim the face"),
+        (UiKitPiece::Unavailable, 120, 40, "Mute the face colors"),
+        (UiKitPiece::Other, 96, 96, "one game UI graphic"),
+    ] {
+        let request = AttemptRequest {
+            job_id: Uuid::new_v4(),
+            slot_id: Uuid::new_v4(),
+            attempt_id: Uuid::new_v4(),
+            prompt: "Carved brass and plum leather".into(),
+            motion: None,
+            tileset: None,
+            ui_kit: Some(UiKitIntent {
+                kit_id: Uuid::new_v4(),
+                name: "Brass".into(),
+                piece,
+                planned_pieces: None,
+            }),
+            view: None,
+            candidate_count: 1,
+            settings: Some(GenerationSettings {
+                target_size: Some(TargetSize { width, height }),
+                ..GenerationSettings::default()
+            }),
+            reference: None,
+            references: None,
+            step: None,
+            art_direction: None,
+            edit: false,
+            cancellation: Default::default(),
+        };
+        let prompt = request.provider_prompt();
+        assert!(prompt.contains(&format!("{width} x {height}")), "{prompt}");
+        assert!(prompt.contains("stepped shades"), "{prompt}");
+        assert!(prompt.contains("Carved brass and plum leather"), "{prompt}");
+        assert!(prompt.contains(expected_direction), "{prompt}");
+        assert!(prompt.contains("No text, letters, numbers"), "{prompt}");
+        assert!(!prompt.contains("Design a sprite"), "{prompt}");
+        assert_eq!(
+            prompt.contains("transparent inset and alignment exactly"),
+            piece.uses_ready(),
+            "{prompt}"
+        );
+        assert_eq!(
+            prompt.contains("Keep the face fully painted wherever it was opaque"),
+            piece.uses_ready(),
+            "{prompt}"
+        );
+    }
 }
 
 struct Provider {
@@ -513,8 +575,8 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
         ("decorative game UI frame", 0, 1),
         ("one game UI graphic", 0, 1),
         ("Ready state", 0, 2),
-        ("Waiting state of the attached game button", 1, 1),
-        ("Unavailable state of the attached game button", 1, 1),
+        ("Waiting state. Dim the face", 1, 1),
+        ("Unavailable state. Mute the face colors", 1, 1),
     ] {
         let actual = drawings
             .iter()
@@ -524,4 +586,119 @@ fn only_the_missing_spell_button_state_is_generated_and_approved_after_reopen() 
             .count();
         assert_eq!(actual, expected, "{direction}");
     }
+}
+
+struct FailThenWait {
+    calls: AtomicUsize,
+    entered: SyncSender<()>,
+    resume: Mutex<Receiver<()>>,
+}
+
+impl GenerationProvider for FailThenWait {
+    fn generate(
+        &self,
+        _: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        assert!(observe(ProviderEvent::BeforeSubmission));
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 1 {
+            self.entered.send(()).unwrap();
+            self.resume.lock().unwrap().recv().unwrap();
+        }
+        TerminalOutcome::Failed
+    }
+}
+
+#[test]
+fn a_failed_button_state_retries_while_its_own_job_is_still_drawing() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    fs::create_dir(&folder).unwrap();
+    let image = root.path().join("ready.png");
+    let mut pixels = RgbaImage::from_pixel(48, 48, Rgba([88, 61, 32, 255]));
+    pixels.put_pixel(0, 0, Rgba([0, 0, 0, 0]));
+    pixels.save(&image).unwrap();
+    let mut projects = Projects::default();
+    let project_id = projects.create(&folder, "Project").unwrap().id;
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let provider = Arc::new(Provider {
+        image,
+        drawings: Mutex::default(),
+    });
+
+    let request = |piece: &str| {
+        let mut input = fixture()["panel"].clone();
+        input["projectId"] = json!(project_id);
+        input["requestId"] = json!(uuid::Uuid::new_v4());
+        input["uiKit"]["piece"] = json!(piece);
+        input["uiKit"]["plannedPieces"] = json!(["ready", "waiting"]);
+        input
+    };
+    let ready = jobs
+        .start(
+            &projects,
+            serde_json::from_value(request("ready")).unwrap(),
+            provider,
+        )
+        .unwrap();
+    assert!(jobs.wait_for_project(project_id, Duration::from_secs(30)));
+    let saved = jobs.list(&projects).unwrap();
+    let candidate = saved.iter().find(|job| job.id == ready.id).unwrap().slots[0].attempts[0]
+        .candidate
+        .clone()
+        .unwrap();
+    let approved = assets::approve(
+        &projects,
+        ApprovalInput {
+            project_id,
+            result_id: candidate.result_id,
+            expected_sha256: candidate.sha256,
+            prepared: None,
+            correction_parent: None,
+            name: Some("Ready".into()),
+            tags: vec![],
+            operation_id: None,
+        },
+    )
+    .unwrap();
+
+    let (entered, drawing) = sync_channel(0);
+    let (resume, waiting) = sync_channel(0);
+    let provider = Arc::new(FailThenWait {
+        calls: AtomicUsize::new(0),
+        entered,
+        resume: Mutex::new(waiting),
+    });
+    let mut input = request("waiting");
+    input["referenceRevisionId"] = json!(approved.revision_id);
+    input["candidateCount"] = json!(2);
+    let job = jobs
+        .start(
+            &projects,
+            serde_json::from_value(input).unwrap(),
+            provider.clone(),
+        )
+        .unwrap();
+    drawing.recv_timeout(Duration::from_secs(30)).unwrap();
+    let failed = jobs
+        .list(&projects)
+        .unwrap()
+        .into_iter()
+        .find(|saved| saved.id == job.id)
+        .unwrap();
+
+    let retried = jobs.retry(
+        &projects,
+        RetrySlot {
+            project_id,
+            job_id: job.id,
+            slot_id: failed.slots[0].id,
+            attempt_id: failed.slots[0].attempts[0].id,
+        },
+        provider.clone(),
+    );
+
+    resume.send(()).unwrap();
+    assert!(jobs.wait_for_project(project_id, Duration::from_secs(30)));
+    assert!(retried.is_ok(), "{:?}", retried.err());
 }

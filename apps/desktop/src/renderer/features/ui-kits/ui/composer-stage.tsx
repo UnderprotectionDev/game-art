@@ -1,4 +1,4 @@
-import { initialPieces, laterPieces, pieceLabel } from "./composer-model";
+import { laterPieces, pieceLabel } from "./composer-model";
 import type { composerPlan, UiKitComposerTarget } from "./composer-model";
 import scene from "./composer-scene.png";
 
@@ -14,9 +14,9 @@ function KitScene({
   target?: UiKitComposerTarget;
 }) {
   const stagePieces = [
-    ...initialPieces.map(({ piece, width, height }) => ({
+    ...plan.available.map(({ piece, width, height }) => ({
       piece,
-      detail: `${width} × ${height}`,
+      detail: `${width} × ${height} px`,
       planned: plan.pieces.some((item) => item.piece === piece),
     })),
     ...laterPieces.map((piece) => ({

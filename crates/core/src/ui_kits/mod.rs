@@ -1,4 +1,5 @@
 use crate::assets::{ASSET_NAME_MAX_CHARS, valid_asset_name};
+use crate::generation::{ArtType, GenerationSettings, TargetSize};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -24,8 +25,10 @@ impl UiKitPiece {
         match self {
             Self::Panel => {
                 "Draw one front-on rectangular game UI panel with a continuous decorative border \
-                 and a calm, blank central field. Leave room for the game to overlay its own \
-                 title and content."
+                 and a calm, blank central field. Keep the straight runs even, with consistent \
+                 weight and construction at all four corners. Keep the requested finish or \
+                 ornaments legible at the target size. Leave room for the game to overlay its \
+                 own title and content."
             }
             Self::Frame => {
                 "Draw one front-on decorative game UI frame with a transparent opening and an \
@@ -36,14 +39,13 @@ impl UiKitPiece {
                  leave the label area blank."
             }
             Self::Waiting => {
-                "Draw the Waiting state of the attached game button. Keep its exact shape, \
-                 proportions, corners, border and alignment. Dim the face to signal waiting and \
-                 leave the label area blank."
+                "Recolor the face of the attached approved Ready button in place to draw the \
+                 Waiting state. Dim the face to signal waiting and leave the label area blank."
             }
             Self::Unavailable => {
-                "Draw the Unavailable state of the attached game button. Keep its exact shape, \
-                 proportions, corners, border and alignment. Mute the colors to signal that it \
-                 is disabled and leave the label area blank."
+                "Recolor the face of the attached approved Ready button in place to draw the \
+                 Unavailable state. Mute the face colors to signal that it is disabled and \
+                 leave the label area blank."
             }
             Self::Other => {
                 "Draw one game UI graphic described above, isolated on a transparent canvas."
@@ -63,6 +65,25 @@ pub struct UiKitIntent {
 }
 
 impl UiKitIntent {
+    pub(crate) fn pixel_direction(&self, settings: GenerationSettings) -> Option<String> {
+        let (ArtType::PixelArt, Some(TargetSize { width, height })) =
+            (settings.art_type, settings.target_size)
+        else {
+            return None;
+        };
+        let placement = if self.piece.uses_ready() {
+            "Match the approved Ready image's transparent inset and alignment exactly."
+        } else {
+            "Fill the canvas with the full piece and leave a small, even transparent inset."
+        };
+        Some(format!(
+            "Create production-ready game UI pixel art designed on a single {width} x {height} \
+             logical pixel grid. Use crisp, hard pixel edges and stepped shades to describe the \
+             requested materials. Keep subtle accents and highlights legible at this size, with \
+             a clear silhouette and restrained detail. Use clean alpha transparency. {placement}"
+        ))
+    }
+
     pub(crate) fn admits(&self, reference_revision_id: Option<Uuid>) -> bool {
         let valid_reference = match reference_revision_id {
             Some(id) => self.piece.uses_ready() && !id.is_nil(),
@@ -85,6 +106,14 @@ impl UiKitIntent {
     pub(crate) fn append_direction(&self, prompt: &mut String) {
         prompt.push_str("\n\n");
         prompt.push_str(self.piece.direction());
+        if self.piece.uses_ready() {
+            prompt.push_str(
+                " Preserve the Ready image's shape, scale, position, corners, border and alpha \
+                 mask. Leave all pixels of the frame and corner details intact. Keep the face \
+                 fully painted wherever it was opaque. Keep the same transparent margins. \
+                 Do not add a shadow, outline or extra padding.",
+            );
+        }
         prompt.push_str(
             " Return only that piece, with transparent pixels around it. No text, letters, numbers, \
              labels, logos, watermarks, glyphs, pseudo-writing or marks that resemble lettering \

@@ -3,17 +3,11 @@ import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import { ApprovalPlacement } from "../../candidates/ui/approval-placement";
+import { pieceLabel } from "./composer-model";
 
 import "./kit-layout.css";
 
-export const kitPieces = {
-  panel: "Panel",
-  frame: "Frame",
-  ready: "Ready",
-  waiting: "Waiting",
-  unavailable: "Unavailable",
-  other: "Other",
-} as const;
+export const kitPieces = pieceLabel;
 
 export type KitPiece = keyof typeof kitPieces;
 export interface KitPicture {

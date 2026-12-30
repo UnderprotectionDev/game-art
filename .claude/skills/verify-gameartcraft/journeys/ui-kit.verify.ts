@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
@@ -36,6 +37,10 @@ function pngHash(png: Buffer) {
   return createHash("sha256").update(png).digest("hex");
 }
 
+function pngSize(png: Buffer) {
+  return [png.readUInt32BE(16), png.readUInt32BE(20)];
+}
+
 function approvedPngs(s: Session) {
   const assets = resolve(s.projectFolder, "assets");
   return readdirSync(assets)
@@ -43,7 +48,11 @@ function approvedPngs(s: Session) {
     .map((name) => pngHash(readFileSync(resolve(assets, name, "result.png"))));
 }
 
-async function approveCurrent(page: Page, capture?: () => Promise<string>) {
+async function approveCurrent(
+  page: Page,
+  size: [width: number, height: number],
+  capture?: () => Promise<string>
+) {
   await activate(button(page, /^Keep C-/u));
   const dialog = page.getByRole("dialog", { name: "Approve new Asset" });
   await expect(dialog).toBeVisible();
@@ -51,18 +60,34 @@ async function approveCurrent(page: Page, capture?: () => Promise<string>) {
   await expect(picture).toBeVisible();
   const png = await picture.getAttribute("src");
   expect(png).toMatch(/^data:image\/png;base64,/u);
+  const bytes = Buffer.from(png?.split(",")[1] ?? "", "base64");
+  expect(pngSize(bytes)).toEqual(size);
   await capture?.();
   await activate(
     dialog.getByRole("button", { name: "Approve new Asset", exact: true })
   );
-  return pngHash(Buffer.from(png?.split(",")[1] ?? "", "base64"));
+  return pngHash(bytes);
 }
 
-test("reviews a text-free panel, then completes only the missing spell button state", async () => {
+async function verifyKit(resolution: "Compact" | "Detailed") {
   const s = await launchApp({ codex: "fake", fakeImage: art("panel") });
   try {
     const { page } = s;
     await createKitProject(s);
+    await expect(button(page, "Detailed")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    if (resolution === "Compact") {
+      await activate(button(page, "Compact"));
+    }
+    const square: [number, number] =
+      resolution === "Compact" ? [48, 48] : [96, 96];
+    const wide: [number, number] =
+      resolution === "Compact" ? [72, 24] : [120, 40];
+    await expect(button(page, "Panel")).toContainText(square.join(" × "));
+    await expect(button(page, "Frame")).toContainText(square.join(" × "));
+    await expect(button(page, "Button")).toContainText(wide.join(" × "));
     const initial = [
       "panel",
       "residue",
@@ -104,7 +129,10 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("img", { name: "Panel candidate" })
     ).toBeVisible();
-    await page.getByRole("switch", { name: "Bring out faint marks" }).click();
+    const faintMarks = page.getByRole("switch", {
+      name: "Bring out faint marks",
+    });
+    await faintMarks.click();
     await expect(page.getByText("Real size", { exact: true })).toBeVisible();
     await s.capture("02-review-residue");
 
@@ -112,19 +140,19 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("img", { name: "Panel candidate" })
     ).toBeVisible();
-    await page.getByRole("switch", { name: "Bring out faint marks" }).click();
+    await expect(faintMarks).toBeChecked();
     await expect(page.getByText("Real size", { exact: true })).toBeVisible();
     await s.capture("03-review-panel");
-    const panel = await approveCurrent(page);
+    const panel = await approveCurrent(page, square);
     await expect.poll(() => approvedPngs(s).length).toBe(1);
 
     const rail = page.getByRole("complementary", { name: "Kit pieces" });
     await activate(rail.getByRole("button", { name: /^Frame/u }));
-    const frame = await approveCurrent(page);
+    const frame = await approveCurrent(page, square);
     await expect.poll(() => approvedPngs(s).length).toBe(2);
 
     await activate(rail.getByRole("button", { name: /^Ready/u }));
-    const ready = await approveCurrent(page);
+    const ready = await approveCurrent(page, wide);
     await expect.poll(() => approvedPngs(s).length).toBe(3);
     expect(approvedPngs(s).toSorted()).toEqual(
       [panel, frame, ready].toSorted()
@@ -159,8 +187,9 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("heading", { name: "Is it still the same button?" })
     ).toBeVisible({ timeout: 30_000 });
-    await approveCurrent(page);
+    const waiting = await approveCurrent(page, wide);
     await expect.poll(() => approvedPngs(s).length).toBe(4);
+    expect(approvedPngs(s)).toContain(waiting);
     expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
       "13"
     );
@@ -168,6 +197,11 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await openKit();
     await expect(
       page.getByRole("heading", { name: "Unavailable is still missing" })
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("complementary", { name: "Kit inspector" })
+        .getByText(`${wide.join(" × ")} px`, { exact: true })
     ).toBeVisible();
     await expect(rail.getByText("4 of 5 approved")).toBeVisible();
     const partialRevisions = approvedPngs(s);
@@ -201,10 +235,15 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("img", { name: "State candidate" })
     ).toBeVisible();
+    const zoom = resolution === "Compact" ? 6 : 3;
+    await expect(
+      page.getByRole("img", { name: "State candidate" })
+    ).toHaveAttribute("width", String(wide[0] * zoom));
     await s.capture("06-review-unavailable");
     await activate(button(page, "Review S1"));
     const unavailable = await approveCurrent(
       page,
+      wide,
       async () => await s.capture("07-approval-unavailable")
     );
     await expect.poll(() => approvedPngs(s).length).toBe(5);
@@ -216,6 +255,13 @@ test("reviews a text-free panel, then completes only the missing spell button st
       page.getByRole("heading", { name: "Brass UI is complete" })
     ).toBeVisible();
     await expect(rail.getByText("5 of 5 approved")).toBeVisible();
+    const itemsTitle = page.getByText("Eşyalar", { exact: true });
+    const questsTitle = page.getByText("Görev eşyaları", { exact: true });
+    await expect(itemsTitle).toBeVisible();
+    await expect(questsTitle).toBeVisible();
+    const itemsBox = await itemsTitle.boundingBox();
+    const questsBox = await questsTitle.boundingBox();
+    expect(itemsBox?.y).toBe(questsBox?.y);
     await s.capture("08-library-complete");
 
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
@@ -238,9 +284,47 @@ test("reviews a text-free panel, then completes only the missing spell button st
     await expect(
       page.getByRole("img", { name: "State candidate" })
     ).toBeVisible();
+    const other = await approveCurrent(page, [96, 96]);
+    await expect.poll(() => approvedPngs(s)).toContain(other);
     expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
       "18"
     );
+
+    if (resolution === "Detailed") {
+      await page.getByRole("tab", { name: "Library", exact: true }).click();
+      await button(page, "‹ All Assets").click();
+      await button(page, /^All assets/u).click();
+      // oxlint-disable eslint/no-await-in-loop -- One Library selection and native save dialog can be open at a time.
+      for (const [name, expectedHash, size, centerAlpha] of [
+        ["Brass UI · Panel", panel, square, 255],
+        ["Brass UI · Frame", frame, square, 0],
+        ["Brass UI · Ready", ready, wide, 255],
+        ["Brass UI · Waiting", waiting, wide, 255],
+        ["Brass UI · Unavailable", unavailable, wide, 255],
+        ["Stone divider · Other", other, square, 0],
+      ] as const) {
+        await button(page, name).press("Space");
+        const revision = page
+          .getByRole("complementary", { name: "Selected result" })
+          .getByRole("article", { name: /^Revision /u });
+        const output = resolve(s.root, `${name}.png`);
+        await s.saveTo(output);
+        await activate(revision.getByRole("button", { name: "Export PNG…" }));
+        await expect
+          .poll(() =>
+            existsSync(output) ? pngHash(readFileSync(output)) : undefined
+          )
+          .toBe(expectedHash);
+        const { width, height, data } = PNG.sync.read(readFileSync(output));
+        expect([width, height]).toEqual(size);
+        const center =
+          (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+        expect([data[3], data[center + 3]]).toEqual([0, centerAlpha]);
+        const proof = await s.capture(`export-${name.split(/[ ·,]+/u).at(-1)}`);
+        copyFileSync(output, resolve(dirname(proof), `${name}.png`));
+      }
+      // oxlint-enable eslint/no-await-in-loop
+    }
 
     s.note(
       "Only Waiting and then Unavailable were queued after the three initial pieces. The four Unavailable candidates did not change any earlier approved PNG. The fifth approval kept the selected Unavailable PNG."
@@ -251,4 +335,12 @@ test("reviews a text-free panel, then completes only the missing spell button st
   } finally {
     await s.close();
   }
+}
+
+test("reviews and approves the compact kit at Paper's original dimensions", async () => {
+  await verifyKit("Compact");
+});
+
+test("reviews and approves all detailed pieces at their target dimensions", async () => {
+  await verifyKit("Detailed");
 });

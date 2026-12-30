@@ -62,6 +62,7 @@ function PanelStage({
   const store = useCreateStore({ contrast: false });
   const contrast = useSelector(store, (state) => state.contrast);
   const contrastId = useId();
+  const filterId = useId();
   const zoom = Math.floor(384 / Math.max(picture.width, picture.height));
   return (
     <div className="kit-panel-stage">
@@ -83,7 +84,59 @@ function PanelStage({
             />
           </label>
         </header>
-        <div className="kit-panel-large" data-contrast={contrast}>
+        <div
+          className="kit-panel-large"
+          style={{ filter: contrast ? `url("#${filterId}")` : undefined }}
+        >
+          <svg className="kit-contrast-definition" aria-hidden="true">
+            <filter id={filterId} colorInterpolationFilters="sRGB">
+              {/* Lift dark detail and keep bright trim subdued. The filter only affects this preview. */}
+              <feColorMatrix
+                in="SourceGraphic"
+                values="2.3386 7.8672 0.7942 0 -0.69
+                        2.3386 7.8672 0.7942 0 -0.69
+                        2.3386 7.8672 0.7942 0 -0.66
+                        0 0 0 1 0"
+                result="lifted"
+              />
+              <feColorMatrix
+                in="SourceGraphic"
+                values="0 0 0 0 0
+                        0 0 0 0 0
+                        0 0 0 0 0
+                        -4.252 -14.304 -1.444 0 4.2"
+                result="shadows"
+              />
+              <feMorphology
+                in="SourceAlpha"
+                operator="erode"
+                radius={4 * Math.max(1, zoom)}
+                result="interior"
+              />
+              <feComposite
+                in="shadows"
+                in2="interior"
+                operator="in"
+                result="detailMask"
+              />
+              <feColorMatrix
+                in="SourceGraphic"
+                values=".4 0 0 0 0
+                        0 .4 0 0 0
+                        0 0 .4 0 0
+                        0 0 0 1 0"
+                result="dimmed"
+              />
+              <feComposite
+                in="lifted"
+                in2="detailMask"
+                operator="in"
+                result="detail"
+              />
+              <feComposite in="dimmed" in2="detailMask" operator="out" />
+              <feComposite in2="detail" operator="arithmetic" k2={1} k3={1} />
+            </filter>
+          </svg>
           <KitImage picture={picture} zoom={zoom || 1} alt="Panel candidate" />
         </div>
       </section>
@@ -293,43 +346,67 @@ function SiblingStage({
   picture: KitPicture;
   revisions: readonly RevisionEntry[];
 }) {
+  const selected = job.request.uiKit?.piece;
+  const siblings = (["ready", "waiting"] as const).flatMap((piece) => {
+    if (
+      (selected !== "waiting" && selected !== "unavailable") ||
+      selected === piece
+    ) {
+      return [];
+    }
+    const revision = revisions.find(
+      (entry) =>
+        entry.uiKit?.piece === piece &&
+        (piece === "ready" && job.request.referenceRevisionId !== undefined
+          ? entry.approvedRevision.revisionId ===
+            job.request.referenceRevisionId
+          : entry.activeRevision !== false)
+    );
+    return revision ? [{ piece, revision }] : [];
+  });
+  const sizes = [
+    picture,
+    ...siblings.map(({ revision }) => revision.revisionResult),
+  ];
+  const maxHeight = siblings.length > 0 ? 144 : 384;
+  const zoom = Math.max(
+    1,
+    Math.floor(
+      Math.min(
+        6,
+        ...sizes.map(({ width, height }) =>
+          Math.min(432 / width, maxHeight / height)
+        )
+      )
+    )
+  );
   return (
     <div className="kit-sibling-stage kit-stage-well">
       <header>
         <code>
-          {picture.width} × {picture.height} PNGs, shown 6×
+          {picture.width} × {picture.height} PNGs, shown {zoom}×
         </code>
       </header>
-      {(["ready", "waiting"] as const).map((piece) => {
-        const sibling = revisions.find(
-          (entry) =>
-            entry.uiKit?.piece === piece &&
-            (piece === "ready" && job.request.referenceRevisionId !== undefined
-              ? entry.approvedRevision.revisionId ===
-                job.request.referenceRevisionId
-              : entry.activeRevision !== false)
-        );
-        return sibling && job.request.uiKit?.piece !== piece ? (
-          <section key={piece}>
-            <header>
-              <strong>{kitPieces[piece]}</strong>
-              <span data-tone="approved">Approved</span>
-            </header>
-            <ApprovedPicture
-              ctx={ctx}
-              revision={sibling}
-              zoom={6}
-              alt={kitPieces[piece]}
-            />
-          </section>
-        ) : null;
-      })}
+      {siblings.map(({ piece, revision }) => (
+        <section key={piece}>
+          <header>
+            <strong>{kitPieces[piece]}</strong>
+            <span data-tone="approved">Approved</span>
+          </header>
+          <ApprovedPicture
+            ctx={ctx}
+            revision={revision}
+            zoom={zoom}
+            alt={kitPieces[piece]}
+          />
+        </section>
+      ))}
       <section className="kit-compared-candidate">
         <header>
           <strong>{shortCandidateId(candidate)}</strong>
           <span>{kitPieces[job.request.uiKit?.piece ?? "other"]}</span>
         </header>
-        <KitImage picture={picture} zoom={6} alt="State candidate" />
+        <KitImage picture={picture} zoom={zoom} alt="State candidate" />
       </section>
     </div>
   );
@@ -570,10 +647,7 @@ export function UiKitReview({
     mode = "state";
     heading = "Is it still the same button?";
   }
-  const name =
-    derived || kit.piece === "ready"
-      ? `Spell button, ${label}`
-      : `${kit.name} · ${label}`;
+  const name = `${kit.name} · ${label}`;
   const plans = kit.plannedPieces ?? [
     ...new Set(
       siblings.flatMap(({ request }) =>
@@ -593,7 +667,7 @@ export function UiKitReview({
       stage={
         panel ? (
           <PanelStage
-            key={candidate.resultId}
+            key={job.id}
             picture={picture}
             prepared={preview !== undefined}
           />

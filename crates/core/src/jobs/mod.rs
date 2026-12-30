@@ -814,7 +814,12 @@ impl AttemptRequest {
                 .map_or(0, |size| size.width);
             prompt.push_str(&format!("\n\n{}", view.direction(size)));
         } else if let Some(settings) = self.settings {
-            prompt.push_str(&format!("\n\n{}", settings.prompt_direction(self.edit)));
+            let direction = self
+                .ui_kit
+                .as_ref()
+                .and_then(|intent| intent.pixel_direction(settings))
+                .unwrap_or_else(|| settings.prompt_direction(self.edit));
+            prompt.push_str(&format!("\n\n{direction}"));
         }
         if let Some(profile) = profile {
             prompt.push_str(&format!(
@@ -1261,6 +1266,7 @@ impl ProjectJobs<'_> {
             entry.scope.0 == project.id
                 && entry.scope.1 == project.folder
                 && entry.ui_kit_target == Some((target.kit_id, target.piece))
+                && entry.request_id != request.request_id
         }) {
             return Err(JobError::InvalidRequest);
         }

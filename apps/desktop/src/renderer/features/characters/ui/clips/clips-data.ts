@@ -5,12 +5,7 @@ import type {
   GenerationJob,
   OpenedClip,
 } from "@gameartcraft/contracts";
-import {
-  clipDirectionErrors,
-  motionClipOptions,
-  REFERENCE_LIMIT,
-} from "@gameartcraft/contracts";
-import { ORPCError } from "@orpc/client";
+import { motionClipOptions, REFERENCE_LIMIT } from "@gameartcraft/contracts";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
 
@@ -23,6 +18,7 @@ import { facingRing, straightFacings } from "../views/view-words";
 import type { DirectionCount } from "../views/view-words";
 import { jobsProgress, useCharacterViews } from "../views/views-data";
 import type { ViewsCore, ViewsState } from "../views/views-data";
+import { directionErrorCode, directionErrorMessage } from "./clip-errors";
 import { clipTarget, clipTile } from "./clip-tiles";
 import type { ClipTiles } from "./clip-tiles";
 
@@ -95,13 +91,6 @@ function directedActions(
     });
 }
 
-function clipDirectionMessage(error: unknown, fallback: string) {
-  const known = Object.entries(clipDirectionErrors).find(
-    ([code]) => error instanceof ORPCError && error.code === code
-  );
-  return known?.[1].message ?? fallback;
-}
-
 type ReadyViews = Extract<ViewsState, { state: "ready" }>;
 export type ClipsState =
   | Exclude<ViewsState, ReadyViews>
@@ -144,12 +133,11 @@ export function useCharacterClips(
   }, [active, progress, refetch]);
 
   if (clips.isError) {
-    const message = clipDirectionMessage(
+    const message = directionErrorMessage(
       clips.error,
       "Could not read the clips of this character."
     );
-    return clips.error instanceof ORPCError &&
-      clips.error.code === "CHARACTER_UNSUPPORTED"
+    return directionErrorCode(clips.error) === "CHARACTER_UNSUPPORTED"
       ? { state: "unsupported", message }
       : {
           state: "error",

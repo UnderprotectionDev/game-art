@@ -11,6 +11,10 @@ import {
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import { clipTitle, clipWords } from "../clips/clip-direction";
 import {
+  directionErrorCode,
+  directionErrorMessage,
+} from "../clips/clip-errors";
+import {
   approvalHint,
   Inspector,
   QuestionInspector,
@@ -19,13 +23,7 @@ import { allYes, viewQuestions } from "../views/view-review-model";
 import { ApprovedMark } from "../views/view-review-pictures";
 import type { Crop } from "../views/view-review-questions";
 import { rejectionWords } from "../views/view-words";
-import {
-  clipReviewErrorCode,
-  clipReviewErrorMessage,
-  drawingJob,
-  othersWords,
-  replacedWords,
-} from "./direction-model";
+import { drawingJob, othersWords, replacedWords } from "./direction-model";
 import type { DirectionReviewProps } from "./direction-review";
 import type { DirectionReviewModel } from "./use-direction-review";
 
@@ -122,7 +120,7 @@ function nextStep(
   const { changeSetAside, openClip, openCharacter } = ctx;
   const { jobId, resultId, direction } = clip;
   const { characterName, characterAssetId } = direction.view;
-  const code = clipReviewErrorCode(error);
+  const code = directionErrorCode(error);
   if (code === "CLIP_OUTDATED" && changeSetAside) {
     return {
       label: "Set aside",
@@ -173,7 +171,7 @@ function DecisionFailure({
   return (
     <>
       <p role="alert">
-        {clipReviewErrorMessage(
+        {directionErrorMessage(
           error,
           "Could not confirm the change. Try again."
         )}

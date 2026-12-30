@@ -1,6 +1,7 @@
 import { clipMaterialNameLength } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
+import { Input } from "@gameartcraft/ui/components/input";
 import { ArrowRightIcon, CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 
@@ -28,7 +29,7 @@ function GroupCard({
   return (
     <li className="clip-match-group" data-selected={selected}>
       <div>
-        <input
+        <Input
           id={nameId}
           aria-label={`Name of the ${family} colours`}
           title="Rename"
@@ -122,7 +123,7 @@ function SeedRow({
     <div className="clip-match-seed">
       <div>
         <label htmlFor={id}>Local Seed</label>
-        <input
+        <Input
           id={id}
           inputMode="numeric"
           autoComplete="off"
@@ -194,11 +195,7 @@ export function MatchSide({ work }: { work: ClipMatchWork }) {
                 holds={match.checks.transparency}
                 word="Same"
               />
-              <CheckRow
-                label="Other directions"
-                holds={match.checks.references}
-                word="Untouched"
-              />
+              <CheckRow label="Other directions" holds word="Untouched" />
             </dl>
             <SeedRow work={work} />
           </>

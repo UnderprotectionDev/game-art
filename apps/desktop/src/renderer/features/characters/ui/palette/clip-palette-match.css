@@ -178,7 +178,9 @@
   text-overflow: ellipsis;
   background: none;
   border: 0;
+  border-radius: 0;
   outline: none;
+  box-shadow: none;
 }
 .clip-match-group input[maxlength]::placeholder {
   color: inherit;
@@ -285,7 +287,9 @@
   text-align: right;
   background: none;
   border: 0;
+  border-radius: 0;
   outline: none;
+  box-shadow: none;
 }
 .clip-match-seed input:is(:hover, :focus) {
   box-shadow: 0 1px 0 var(--color-workbench-border-strong);

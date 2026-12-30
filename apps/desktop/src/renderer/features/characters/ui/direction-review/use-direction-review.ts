@@ -15,17 +15,14 @@ import {
 import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import { jobListOptions } from "../../../jobs/ui/job-queries";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
+import { directionErrorCode } from "../clips/clip-errors";
 import { useAnswers } from "../views/view-review-inspector";
 import {
   refreshAfterDecision,
   viewQuestions,
 } from "../views/view-review-model";
 import type { ReviewState } from "../views/view-review-pictures";
-import {
-  clipItems,
-  clipReviewErrorCode,
-  reviewedSubject,
-} from "./direction-model";
+import { clipItems, reviewedSubject } from "./direction-model";
 
 export interface ReviewedClip {
   jobId: string;
@@ -82,7 +79,7 @@ function useDecision(
     retry: false,
     onSuccess: refresh,
     onError: async (error: Error) => {
-      const code = clipReviewErrorCode(error);
+      const code = directionErrorCode(error);
       if (code === "CLIP_CHANGED" || code === "REVIEW_INCOMPLETE") {
         onChanged();
       }
@@ -115,7 +112,7 @@ function useDecision(
       const last = approve.variables;
       const again =
         last?.version === seen.version &&
-        clipReviewErrorCode(approve.error) !== "ACTION_CONFLICT";
+        directionErrorCode(approve.error) !== "ACTION_CONFLICT";
       reject.reset();
       approve.mutate({
         ...seen,

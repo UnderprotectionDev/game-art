@@ -1,12 +1,11 @@
 import type { ColorFamily } from "@gameartcraft/contracts";
 
+import { plural } from "../clips/clip-direction";
+
 const counts = ["no", "one", "two", "three", "four", "five", "six", "seven"];
 
 export const sentence = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1);
-
-const plural = (word: string) =>
-  /(?:s|x|z|ch|sh)$/u.test(word) ? `${word}es` : `${word}s`;
 
 /** "Colours come from these seven approved walks" */
 export function sourceTitle(count: number, action: string) {

@@ -189,7 +189,14 @@ fn equally_good<T>(mut scored: Vec<(f32, T)>, tie: f32) -> Vec<T> {
         .collect()
 }
 
-pub(crate) fn match_colors(own: &ColorCounts, approved: &[ColorCounts], seed: u64) -> ColorMatch {
+/// `decided` holds the colors an approved match of the same action replaced.
+/// They go the same way in every direction, however much each direction shows.
+pub(crate) fn match_colors(
+    own: &ColorCounts,
+    approved: &[ColorCounts],
+    decided: &[ColorMapping],
+    seed: u64,
+) -> ColorMatch {
     let approved = approved_shades(approved);
     let pixels: u32 = own.values().sum();
     let own_share = |color| {
@@ -221,6 +228,11 @@ pub(crate) fn match_colors(own: &ColorCounts, approved: &[ColorCounts], seed: u6
     let (_, targets): (Vec<_>, Vec<_>) = approved
         .into_iter()
         .partition(|target| differing.iter().any(|shade| shade.color == target.color));
+    let decided: BTreeMap<_, _> = decided
+        .iter()
+        .filter(|mapping| targets.iter().any(|shade| shade.color == mapping.target))
+        .map(|mapping| (mapping.source, mapping.target))
+        .collect();
     // A color the clip has enough of is not the one it lacks.
     let lacking: Vec<_> = targets
         .iter()
@@ -273,18 +285,22 @@ pub(crate) fn match_colors(own: &ColorCounts, approved: &[ColorCounts], seed: u6
                 })
                 .map(|(place, (_, to))| (place, *to))
                 .collect();
-            let (place, to) = options[pick(format!("{family:?}"), options.len())];
-            taken[index] = place;
             let shades = &differing[&family];
+            let known = shades.iter().find_map(|shade| decided.get(&shade.color));
+            let (place, to) = match known {
+                Some(&color) => (taken[index], ColorFamily::of(color)),
+                None => options[pick(format!("{family:?}"), options.len())],
+            };
+            taken[index] = place;
             let targets = if to == family {
                 &approved[&to]
             } else {
-                &lacking[&to]
+                lacking.get(&to).unwrap_or(&approved[&to])
             };
             Some(ColorGroup {
                 family,
                 to,
-                mappings: shade_mappings(shades, targets, to == family, &mut pick),
+                mappings: shade_mappings(shades, targets, to == family, &decided, &mut pick),
                 shared: shared.contains(&family),
             })
         })
@@ -329,6 +345,7 @@ fn shade_mappings(
     shades: &[Shade],
     targets: &[Shade],
     same_family: bool,
+    decided: &BTreeMap<[u8; 3], [u8; 3]>,
     pick: &mut impl FnMut(String, usize) -> usize,
 ) -> Vec<ColorMapping> {
     let shift = mean(targets)[0] - mean(shades)[0];
@@ -337,6 +354,12 @@ fn shade_mappings(
     order
         .into_iter()
         .map(|shade| {
+            if let Some(&target) = decided.get(&shade.color) {
+                return ColorMapping {
+                    source: shade.color,
+                    target,
+                };
+            }
             let scored = targets
                 .iter()
                 .map(|target| {
@@ -409,7 +432,7 @@ mod tests {
         let own = counts(&[(TEAL, 90), (DARK_TEAL, 30), (RED, 100)]);
         // The gem is nearer to teal, but far too small to be the cloak.
         let approved = counts(&[(BLUE, 95), (DARK_BLUE, 28), (RED, 100), (GEM, 1)]);
-        let found = match_colors(&own, &[approved.clone(), approved], 41);
+        let found = match_colors(&own, &[approved.clone(), approved], &[], 41);
         assert_eq!(found.matching, [ColorFamily::Red]);
         let [group] = found.groups.as_slice() else {
             panic!("{found:?}")
@@ -425,7 +448,7 @@ mod tests {
     #[test]
     fn a_near_miss_snaps_to_the_same_approved_color() {
         let own = counts(&[([38, 72, 198], 50), (RED, 50)]);
-        let found = match_colors(&own, &[counts(&[(BLUE, 50), (RED, 50)])], 1);
+        let found = match_colors(&own, &[counts(&[(BLUE, 50), (RED, 50)])], &[], 1);
         assert_eq!(pairs(&found.groups[0]), [([38, 72, 198], BLUE)]);
     }
 
@@ -434,7 +457,7 @@ mod tests {
         let own = counts(&[(TEAL, 50)]);
         // Two approved blues of the same lightness fit equally well.
         let approved = [counts(&[(BLUE, 50), ([37, 71, 199], 50)])];
-        let result = |seed| match_colors(&own, &approved, seed);
+        let result = |seed| match_colors(&own, &approved, &[], seed);
         assert!(result(1).seed_matters);
         assert_eq!(result(7), result(7));
         assert!((0..20).any(|seed| result(seed) != result(0)));
@@ -445,11 +468,11 @@ mod tests {
         // Purple alone would take blue too, and the plume would match the cloak.
         let purple = [110, 70, 180];
         let own = counts(&[(purple, 60), (TEAL, 40)]);
-        let found = match_colors(&own, &[counts(&[(RED, 60), (BLUE, 40)])], 1);
+        let found = match_colors(&own, &[counts(&[(RED, 60), (BLUE, 40)])], &[], 1);
         let pairs: Vec<_> = found.groups.iter().flat_map(pairs).collect();
         assert_eq!(pairs, [(purple, RED), (TEAL, BLUE)]);
         // With one right color left, both take it.
-        let found = match_colors(&own, &[counts(&[(BLUE, 40)])], 1);
+        let found = match_colors(&own, &[counts(&[(BLUE, 40)])], &[], 1);
         assert!(
             found
                 .groups
@@ -463,20 +486,43 @@ mod tests {
         // North-west has a teal cloak and blue gem, the others the reverse.
         let own = counts(&[(TEAL, 90), (RED, 100), (BLUE, 2)]);
         let approved = counts(&[(BLUE, 95), (RED, 100), (TEAL, 2)]);
-        let found = match_colors(&own, &[approved], 41);
+        let found = match_colors(&own, &[approved], &[], 41);
         assert_eq!(pairs(&found.groups[0]), [(TEAL, BLUE)]);
         assert!(found.groups[0].shared);
         // A side view shows less of the same cloak than a back view.
         let less = counts(&[(BLUE, 30), (RED, 100), (TEAL, 1)]);
         let more = counts(&[(BLUE, 95), (RED, 100), (TEAL, 2)]);
-        assert!(match_colors(&more, &[less], 41).groups.is_empty());
+        assert!(match_colors(&more, &[less], &[], 41).groups.is_empty());
     }
 
     #[test]
     fn nothing_differs_when_every_color_is_approved() {
         let own = counts(&[(BLUE, 5)]);
-        let found = match_colors(&own, &[counts(&[(BLUE, 5), (RED, 5)])], 1);
+        let found = match_colors(&own, &[counts(&[(BLUE, 5), (RED, 5)])], &[], 1);
         assert!(found.groups.is_empty());
         assert_eq!(found.matching, [ColorFamily::Blue]);
+    }
+
+    #[test]
+    fn an_approved_match_colors_the_other_directions_the_same() {
+        let approved = [counts(&[(BLUE, 95), (DARK_BLUE, 28), (RED, 100)])];
+        let first = match_colors(
+            &counts(&[(TEAL, 90), (DARK_TEAL, 30), (RED, 100)]),
+            &approved,
+            &[],
+            41,
+        );
+        let decided = first.groups[0].mappings.clone();
+        // This direction shows mostly the dark side of the cloak.
+        let own = counts(&[(TEAL, 10), (DARK_TEAL, 110), (RED, 100)]);
+        let second = match_colors(&own, &approved, &decided, 41);
+        assert_eq!(
+            pairs(&second.groups[0]),
+            [(DARK_TEAL, DARK_BLUE), (TEAL, BLUE)]
+        );
+        assert_ne!(
+            pairs(&match_colors(&own, &approved, &[], 41).groups[0]),
+            pairs(&second.groups[0])
+        );
     }
 }

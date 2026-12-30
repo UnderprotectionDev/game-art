@@ -42,6 +42,7 @@ const walk: StageSubject & { kind: "clip" } = {
     },
     edited: false,
     editUnreadable: false,
+    approvedResultIds: [],
   } satisfies ClipAsset,
 };
 const goblin = {

@@ -173,6 +173,7 @@ export const listedClip = (
   separate: false,
   edited: false,
   editUnreadable: false,
+  approvedResultIds: [],
   active: {
     revisionId: facing ? clipRevisionId(facing) : uuid(`d1e${number}`),
     number: 1,

@@ -29,7 +29,7 @@ use crate::{
     },
 };
 use GodotClipFailure::{ClipUnavailable, DeliveryChanged, FilesChanged};
-use picture::{DirectionPicture, Frame};
+use picture::{CellBox, DirectionPicture};
 use record::DeliveredPicture;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -261,7 +261,7 @@ struct Plan {
     files: Vec<GodotClipSetFile>,
     uid: Option<String>,
     seen: String,
-    first: Frame,
+    first: CellBox,
     directions: Vec<GodotDirectionPlan>,
     approved: BTreeMap<Facing, Vec<GodotClipFrame>>,
     /// Directions that stay with an edited animation.
@@ -440,8 +440,8 @@ impl GodotExports {
             .map(|facing| Ok((*facing, approvals.sheet(*facing)?)))
             .collect::<Result<BTreeMap<_, _>, GodotClipError>>()?;
         let first = place.known().map_or_else(
-            || Frame::around(sheets.values()),
-            |known| Frame {
+            || CellBox::around(sheets.values()),
+            |known| CellBox {
                 cell: known.delivery.cell,
                 pivot: known.delivery.pivot,
             },
@@ -519,8 +519,8 @@ impl GodotExports {
                         .filter(|frame| frame.hidden)
                         .map(|frame| frame.id)
                         .collect(),
-                    cell: picture.frame.cell,
-                    pivot: picture.frame.pivot,
+                    cell: picture.cell_box.cell,
+                    pivot: picture.cell_box.pivot,
                     hard_edges: sheet.raster.hard_edges,
                 });
                 pictures.insert(facing, picture);

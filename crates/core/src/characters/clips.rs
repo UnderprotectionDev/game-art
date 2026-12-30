@@ -341,8 +341,7 @@ pub(crate) fn resolve_step(
         .find(|revision| revision.revision_id == step.revision_id)
         .filter(|revision| {
             revision.direction.as_ref().is_some_and(|other| {
-                other.action == direction.action
-                    && other.view.character_asset_id == direction.view.character_asset_id
+                other.is_of(direction.view.character_asset_id, &direction.action)
                     && other.view.facing != direction.view.facing
             })
         })
@@ -435,9 +434,7 @@ impl ProjectCharacters {
         let actions = names
             .into_iter()
             .map(|action| {
-                let of_action = |direction: &ClipDirection| {
-                    direction.view.character_asset_id == asset_id && direction.action == action
-                };
+                let of_action = |direction: &ClipDirection| direction.is_of(asset_id, action);
                 let clips = Facing::RING
                     .into_iter()
                     .filter_map(|facing| direction_clip(&set, facing, of_action))

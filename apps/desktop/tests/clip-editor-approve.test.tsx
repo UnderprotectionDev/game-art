@@ -280,6 +280,7 @@ describe("approving", () => {
       },
       edited: false,
       editUnreadable: false,
+      approvedResultIds: [],
     };
     const asked: ApproveClipInput[] = [];
     await openReview(original, {
@@ -308,6 +309,7 @@ describe("approving", () => {
             active: rest.active,
             edited: rest.edited,
             editUnreadable: false,
+            approvedResultIds: [],
           })),
           damaged: 0,
         }),

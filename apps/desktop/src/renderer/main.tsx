@@ -359,7 +359,6 @@ function sameSize(
   return a.width === b.width && a.height === b.height;
 }
 
-/** The action of a character that is delivered to Godot in one file. */
 interface EditLaunch {
   revisionId: string;
   mode?: "reference" | "motion";
@@ -372,6 +371,7 @@ const launches = (launch: DirectionLaunch | undefined) => ({
   viewLaunch: launch?.form === "views" ? launch.with : undefined,
   clipLaunch: launch?.form === "clips" ? launch.with : undefined,
 });
+/** The action of a character that is delivered to Godot in one file. */
 type GodotSetPage = ViewsPage & { action: string };
 
 function godotSetPlace(

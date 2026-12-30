@@ -67,7 +67,11 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
       s.plan(
         index + 9,
         "ok",
-        clipSheet(picture(facing), resolve(s.root, `walk-${facing}.png`))
+        clipSheet(
+          // The first north-west walk holds the sword in the other hand.
+          picture(facing === "nw" ? "nw-wrong-hand" : facing),
+          resolve(s.root, `walk-${facing}.png`)
+        )
       );
     }
     await activate(page.getByRole("button", { name: /^Make 8 clips/u }));
@@ -156,7 +160,11 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await s.capture("generate-redo");
     expect(requests(s)).toBe("17");
     const kept = approvedClips(s);
-    s.plan(18, "ok", resolve(s.root, "walk-nw.png"));
+    s.plan(
+      18,
+      "ok",
+      clipSheet(picture("nw"), resolve(s.root, "walk-nw-redo.png"))
+    );
     await activate(
       page.getByRole("button", { name: /^Redo north-west walk/u })
     );
@@ -172,6 +180,18 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     s.note(
       "Request 18 asked for the north-west walk alone, with its view and the third frame of the north walk. The seven approved walks and the jump kept their bytes."
     );
+
+    await pick(page, "North-west");
+    await activate(button(page, "Review north-west in Jobs"));
+    await decide(page, {
+      heading: "Knight walk, north-west only",
+      subject: "north-west walk",
+    });
+    await activate(button(page, "Open Knight"));
+    await expect(
+      compass(page).getByRole("button", { name: "North-west, approved" })
+    ).toBeVisible();
+    await s.capture("animations-redo-approved");
 
     await activate(button(page, /^Jump/u));
     await expect(page.getByText("One direction so far")).toBeVisible();

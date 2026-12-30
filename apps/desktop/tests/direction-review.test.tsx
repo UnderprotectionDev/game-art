@@ -139,7 +139,10 @@ const currentFrames = () =>
     );
 
 /** The approved north-west walk in the project's clip list. */
-const northWestAsset = (resultId: string): ClipAsset => ({
+const northWestAsset = (
+  resultId: string,
+  earlier: string[] = []
+): ClipAsset => ({
   assetId: uuid("a017"),
   name: "Knight, north-west walk",
   origin: {
@@ -157,6 +160,7 @@ const northWestAsset = (resultId: string): ClipAsset => ({
   },
   edited: false,
   editUnreadable: false,
+  approvedResultIds: [...earlier, resultId],
 });
 
 /** The answer of the core to the approval of the north-west walk. */
@@ -636,9 +640,9 @@ describe("reviewing one direction of a walk", () => {
     expect([...first.setAside]).toStrictEqual([uuid("c322")]);
 
     const saved = reviewDecisions([newer, older, south], [], new Set(), [
-      northWestAsset(uuid("c400")),
+      northWestAsset(uuid("c400"), [uuid("c322")]),
     ]);
-    expect([...saved.approved]).toStrictEqual([uuid("c400"), uuid("c322")]);
+    expect([...saved.approved]).toStrictEqual([uuid("c322"), uuid("c400")]);
     expect([...saved.setAside]).toStrictEqual([]);
   });
 

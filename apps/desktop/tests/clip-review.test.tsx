@@ -778,6 +778,7 @@ const march: ClipAsset = {
   separate: false,
   edited: true,
   editUnreadable: false,
+  approvedResultIds: [],
   active: {
     revisionId: "77777777-7777-4777-8777-777777777777",
     number: 1,
@@ -864,6 +865,7 @@ describe("Ways into the clip editor", () => {
       separate: true,
       edited: false,
       editUnreadable: false,
+      approvedResultIds: [],
     };
     renderReview({
       openClip,

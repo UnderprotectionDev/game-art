@@ -300,6 +300,8 @@ export const clipAssetSchema = z.strictObject({
   }),
   edited: z.boolean(),
   editUnreadable: z.boolean(),
+  /** The generated results approved as a Revision of this clip. */
+  approvedResultIds: z.array(z.uuid()),
 });
 export type ClipAsset = z.infer<typeof clipAssetSchema>;
 

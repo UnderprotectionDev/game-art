@@ -17,6 +17,7 @@ import { shortId } from "../../editor/ui/workspace/editor-env";
 import { assetRevisions, revisionLabel } from "../../exports/ui/export-data";
 import { jobTitle, slotCandidate } from "../../jobs/ui/job-view-model";
 import { assetDisplayName } from "../../library/ui/asset-name";
+import { walkFirst } from "./clips/clip-direction";
 import { facingRing, facingWords } from "./views/view-words";
 
 type Records = Project["generationRecords"];
@@ -141,10 +142,7 @@ function directedAnimations(clips: readonly ClipAsset[]) {
     }
   }
   return [...actions]
-    .toSorted(
-      ([a], [b]) =>
-        Number(b === "Walk") - Number(a === "Walk") || a.localeCompare(b)
-    )
+    .toSorted(([a], [b]) => walkFirst(a, b))
     .map(([name, action]) => ({ name, ...action }));
 }
 

@@ -25,7 +25,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     sync::{Arc, PoisonError},
 };
 use time::OffsetDateTime;
@@ -456,6 +456,12 @@ impl ClipEditor {
             separate: active.separate,
             active: active.into(),
             edit_unreadable: state.is_err(),
+            approved_result_ids: clip
+                .revisions()
+                .map(|revision| revision.origin.result_id)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
             edited: self.differs(
                 active,
                 &state.ok().flatten().unwrap_or(active.state.clone()),

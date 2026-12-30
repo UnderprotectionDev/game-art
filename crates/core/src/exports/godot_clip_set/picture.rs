@@ -22,12 +22,12 @@ use std::{collections::BTreeMap, sync::Arc};
 
 /// A cell size and the foot point inside it.
 #[derive(Clone, Copy)]
-pub(super) struct Frame {
+pub(super) struct CellBox {
     pub(super) cell: Canvas,
     pub(super) pivot: Point,
 }
 
-impl Frame {
+impl CellBox {
     /// The smallest one that holds every sheet around one foot point.
     pub(super) fn around<'a>(sheets: impl Iterator<Item = &'a ApprovedSheet>) -> Self {
         let (mut left, mut top, mut right, mut bottom) = (0, 0, 0, 0);
@@ -76,7 +76,7 @@ impl Frame {
 
 /// What a delivery writes for one direction.
 pub(super) struct DirectionPicture {
-    pub(super) frame: Frame,
+    pub(super) cell_box: CellBox,
     /// One for each visible frame.
     pub(super) cells: Vec<Cell>,
     pub(super) facts: GodotClipSetPicture,
@@ -85,13 +85,13 @@ pub(super) struct DirectionPicture {
 
 impl DirectionPicture {
     pub(super) fn draw(
-        first: Frame,
+        first: CellBox,
         sheet: &ApprovedSheet,
         frames: &[GodotClipSetFrame],
         res_path: &str,
     ) -> Result<Self, ClipError> {
-        let (frame, offset) = first.holding(sheet);
-        let Canvas { width, height } = frame.cell;
+        let (cell_box, offset) = first.holding(sheet);
+        let Canvas { width, height } = cell_box.cell;
         let picture = Arc::<str>::from(res_path);
         // Each drawing's region by the frame that shows it first, and the
         // sheet's columns they come from.
@@ -154,7 +154,7 @@ impl DirectionPicture {
         let png = encode(&pixels)?;
         verify(&pixels, &png)?;
         Ok(Self {
-            frame,
+            cell_box,
             cells,
             facts,
             png,

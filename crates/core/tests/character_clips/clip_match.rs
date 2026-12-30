@@ -223,6 +223,27 @@ fn a_saved_match_is_the_previewed_clip_and_waits_for_review() {
 }
 
 #[test]
+fn another_direction_takes_the_colors_of_the_approved_match() {
+    let (set, _) = Set::with_teal_north_west();
+    set.approve(set.save_match());
+    // East is drawn again, mostly in the dark shade of the cloak.
+    set.draw_cloaked(Facing::E, [DARK_TEAL, TEAL]);
+    let mut input = set.match_input();
+    input.facing = Facing::E;
+    let found = set.preview(&input).unwrap().clip_match;
+    let mappings: BTreeMap<_, _> = found
+        .groups
+        .iter()
+        .flat_map(|group| &group.mappings)
+        .map(|mapping| (mapping.source, mapping.target))
+        .collect();
+    assert_eq!(
+        mappings,
+        BTreeMap::from([(TEAL, BLUE), (DARK_TEAL, DARK_BLUE)])
+    );
+}
+
+#[test]
 fn a_match_keeps_the_edits_and_recolors_hidden_frames() {
     let (set, teal) = Set::with_teal_north_west();
     set.edit(teal.target(), ClipAction::Move { frame: 1, to: 2 });

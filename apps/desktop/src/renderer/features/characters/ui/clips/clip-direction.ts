@@ -36,3 +36,10 @@ export const actionTitle = ({ action, view }: ClipDirection) =>
 /** "Knight walk, north-west" */
 export const clipTitle = (direction: ClipDirection) =>
   `${actionTitle(direction)}, ${facingWords[direction.view.facing].name.toLowerCase()}`;
+
+/** The walk first, then the other actions by name. */
+export const walkFirst = (a: string, b: string) =>
+  Number(b === "Walk") - Number(a === "Walk") || a.localeCompare(b);
+
+export const plural = (word: string) =>
+  /(?:s|x|z|ch|sh)$/u.test(word) ? `${word}es` : `${word}s`;

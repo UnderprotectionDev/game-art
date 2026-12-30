@@ -29,6 +29,7 @@ const walk: ClipAsset = {
   separate: false,
   edited: false,
   editUnreadable: false,
+  approvedResultIds: [],
   active: {
     revisionId: "77777777-7777-4777-8777-777777777777",
     number: 2,

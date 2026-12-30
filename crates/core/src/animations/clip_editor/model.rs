@@ -40,10 +40,13 @@ pub struct ClipDirection {
 }
 
 impl ClipDirection {
+    pub(crate) fn is_of(&self, character_asset_id: Uuid, action: &str) -> bool {
+        self.view.character_asset_id == character_asset_id && self.action == action
+    }
+
     /// The plan may differ: the camera or equipment can change before a redraw.
     pub(crate) fn same_place(&self, other: &Self) -> bool {
-        self.action == other.action
-            && self.view.character_asset_id == other.view.character_asset_id
+        self.is_of(other.view.character_asset_id, &other.action)
             && self.view.facing == other.view.facing
     }
 }
@@ -317,6 +320,8 @@ pub struct ClipAsset {
     pub active: ActiveClipRevision,
     pub edited: bool,
     pub edit_unreadable: bool,
+    /// The generated results approved as a Revision of this clip.
+    pub approved_result_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

@@ -18,6 +18,7 @@ import { facingRing, straightFacings } from "../views/view-words";
 import type { DirectionCount } from "../views/view-words";
 import { jobsProgress, useCharacterViews } from "../views/views-data";
 import type { ViewsCore, ViewsState } from "../views/views-data";
+import { walkFirst } from "./clip-direction";
 import { directionErrorCode, directionErrorMessage } from "./clip-errors";
 import { clipTarget, clipTile } from "./clip-tiles";
 import type { ClipTiles } from "./clip-tiles";
@@ -64,31 +65,26 @@ function directedActions(
     ...saved.map(({ action }) => action),
     ...jobs.flatMap((job) => jobClip(job)?.name ?? []),
   ]);
-  return [...names]
-    .toSorted(
-      (a, b) =>
-        Number(b === "Walk") - Number(a === "Walk") || a.localeCompare(b)
-    )
-    .map((name) => {
-      const action = saved.find((item) => item.action === name);
-      const own = jobs.filter((job) => jobClip(job)?.name === name);
-      const newest = own.map(jobClip).at(0);
-      return {
-        name,
-        settings: action?.request ?? newest ?? presetSettings(name),
-        tiles: new Map(
-          facingRing.map((facing) => [
+  return [...names].toSorted(walkFirst).map((name) => {
+    const action = saved.find((item) => item.action === name);
+    const own = jobs.filter((job) => jobClip(job)?.name === name);
+    const newest = own.map(jobClip).at(0);
+    return {
+      name,
+      settings: action?.request ?? newest ?? presetSettings(name),
+      tiles: new Map(
+        facingRing.map((facing) => [
+          facing,
+          clipTile(
+            action?.clips ?? [],
+            own.filter((job) => jobClip(job)?.view?.facing === facing),
             facing,
-            clipTile(
-              action?.clips ?? [],
-              own.filter((job) => jobClip(job)?.view?.facing === facing),
-              facing,
-              reading
-            ),
-          ])
-        ),
-      };
-    });
+            reading
+          ),
+        ])
+      ),
+    };
+  });
 }
 
 type ReadyViews = Extract<ViewsState, { state: "ready" }>;

@@ -119,6 +119,7 @@ function clipOf(
     separate: false,
     edited: false,
     editUnreadable: false,
+    approvedResultIds: [],
     active: {
       revisionId: id("30000000", number),
       number: 1,

@@ -273,10 +273,8 @@ impl ProjectCharacters {
         let folder = &self.project.project.folder;
         let records = RecordLookup::disk(folder);
         let set = ClipSet::read(&records, &self.project, input.character_asset_id)?;
-        let here = |direction: &ClipDirection| {
-            direction.action == input.action
-                && direction.view.character_asset_id == input.character_asset_id
-        };
+        let here =
+            |direction: &ClipDirection| direction.is_of(input.character_asset_id, &input.action);
         let place =
             |direction: &ClipDirection| here(direction) && direction.view.facing == input.facing;
         let approved: Vec<_> = set
@@ -350,7 +348,8 @@ impl ProjectCharacters {
         let before = self.decoded(&seen.pictures)?;
         let seed = parse_seed(&input.seed).ok_or(ClipDirectionError::ClipUnavailable)?;
         let own_colors = count_colors(before.iter().map(|(_, image)| image));
-        let found = match_colors(&own_colors, &approved_colors, seed);
+        let decided = self.decided_mappings(approved.iter().map(|(clip, _)| &clip.active))?;
+        let found = match_colors(&own_colors, &approved_colors, &decided, seed);
         let selected: Vec<_> = found
             .groups
             .iter()
@@ -400,6 +399,32 @@ impl ProjectCharacters {
             before,
             after,
         })
+    }
+
+    /// What the approved matches among these clips replaced, the newest last
+    /// so that it wins.
+    fn decided_mappings<'a>(
+        &self,
+        clips: impl Iterator<Item = &'a ClipRevision>,
+    ) -> Result<Vec<ColorMapping>, ClipDirectionError> {
+        let mut matches = Vec::new();
+        for revision in clips {
+            let origin = revision.origin;
+            matches.extend(
+                project_files::read_clip_match(
+                    &self.project.project.folder,
+                    origin.job_id,
+                    origin.result_id,
+                )
+                .map_err(|_| ClipDirectionError::ClipUnavailable)?,
+            );
+        }
+        matches.sort_by_key(|matched| matched.created_at);
+        Ok(matches
+            .into_iter()
+            .flat_map(|matched| matched.recipe.materials)
+            .flat_map(|material| material.mappings)
+            .collect())
     }
 
     fn approved_pictures(&self, revision: &ClipRevision) -> Result<Pictures, ClipDirectionError> {
@@ -537,8 +562,7 @@ impl SaveClipMatchInput {
             .as_ref()
             .is_none_or(|asked| families().all(|family| asked.contains(&family)));
         let place = earlier.motion.clip_direction().is_some_and(|direction| {
-            direction.action == self.input.action
-                && direction.view.character_asset_id == self.input.character_asset_id
+            direction.is_of(self.input.character_asset_id, &self.input.action)
                 && direction.view.facing == self.input.facing
         });
         place && selected && earlier.recipe.local_seed == self.input.seed

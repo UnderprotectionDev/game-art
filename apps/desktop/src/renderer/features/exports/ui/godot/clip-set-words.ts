@@ -7,6 +7,7 @@ import type {
 } from "@gameartcraft/contracts";
 
 import { joinLabels } from "../../../animations/store/join-labels";
+import { plural } from "../../../characters/ui/clips/clip-direction";
 import { straightFacings } from "../../../characters/ui/views/view-words";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { checkRows } from "./clip-words";
@@ -28,10 +29,7 @@ export function clipSetOf(content: Content): ClipSetContent {
 /** "walk" or "walks", as a sentence speaks of the action's clips. */
 export function actionWord(action: string, many: number) {
   const word = action.toLowerCase();
-  if (many === 1) {
-    return word;
-  }
-  return /(?:s|x|z|ch|sh)$/u.test(word) ? `${word}es` : `${word}s`;
+  return many === 1 ? word : plural(word);
 }
 
 /** "8 walks" */

@@ -128,8 +128,7 @@ impl<'a> ApprovedDirections<'a> {
             .into_iter()
             .filter_map(|clip| {
                 let direction = clip.active.direction.as_ref()?;
-                let wanted = direction.action == action
-                    && direction.view.character_asset_id == character_asset_id;
+                let wanted = direction.is_of(character_asset_id, action);
                 wanted.then_some((direction.view.facing, clip))
             })
             .collect();

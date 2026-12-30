@@ -89,39 +89,29 @@ export function tilesetRequest(
   };
 }
 
-/** A direction is drawn again only after its last clip was decided, so an
- * older clip that was not set aside had been approved. */
-function decideDirections(
+/** A newer clip of a direction takes the old one's place, as in a slot. */
+function setAsideRedrawn(
   jobs: readonly GenerationJob[],
-  clips: readonly ClipAsset[],
-  approved: Set<string>,
+  approved: ReadonlySet<string>,
   aside: Set<string>
 ) {
-  const drawn = jobs.flatMap((job) => {
+  // Jobs are newest first, so the first clip of a direction is its latest.
+  const seen = new Set<string>();
+  for (const job of jobs) {
     const direction = jobDirection(job);
-    return direction === undefined
-      ? []
-      : job.slots.flatMap((slot) => {
-          const clip = slotCandidate(slot);
-          return clip === undefined || aside.has(clip.resultId)
-            ? []
-            : [{ resultId: clip.resultId, direction }];
-        });
-  });
-  for (const [place, answers] of Map.groupBy(drawn, ({ direction }) =>
-    directionKey(direction)
-  )) {
-    const asset = clips.find(
-      ({ direction }) =>
-        direction !== undefined && directionKey(direction) === place
-    );
-    // Jobs are newest first.
-    for (const [index, { resultId }] of answers.entries()) {
-      if (asset?.origin.resultId === resultId) {
-        approved.add(resultId);
-      } else if (index > 0) {
-        (asset ? approved : aside).add(resultId);
+    if (direction === undefined) {
+      continue;
+    }
+    for (const slot of job.slots) {
+      const clip = slotCandidate(slot);
+      if (clip === undefined || aside.has(clip.resultId)) {
+        continue;
       }
+      const place = directionKey(direction);
+      if (seen.has(place) && !approved.has(clip.resultId)) {
+        aside.add(clip.resultId);
+      }
+      seen.add(place);
     }
   }
 }
@@ -135,11 +125,12 @@ export function reviewDecisions(
   /** The approved clips; they have no Revision among the records. */
   clips: readonly ClipAsset[] = []
 ) {
-  const approved = new Set(
-    records.flatMap(({ approvedCandidateResultId }) =>
+  const approved = new Set([
+    ...records.flatMap(({ approvedCandidateResultId }) =>
       approvedCandidateResultId === undefined ? [] : [approvedCandidateResultId]
-    )
-  );
+    ),
+    ...clips.flatMap(({ approvedResultIds }) => approvedResultIds),
+  ]);
   const aside = new Set(setAside);
   // A repaired or edited set keeps the Source of the answer it came from.
   const sources = new Set(
@@ -180,7 +171,7 @@ export function reviewDecisions(
       seen.add(slotId);
     }
   }
-  decideDirections(jobs, clips, approved, aside);
+  setAsideRedrawn(jobs, approved, aside);
   return { approved, setAside: aside };
 }
 

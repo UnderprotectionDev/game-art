@@ -20,14 +20,14 @@
 
 ## Doğrulama
 
-Derlenmiş ve paketlenmiş uygulamada [teslim yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-delivery.verify.ts) sahte Codex ile çalıştı. Kuzeybatı yürüyüşü ilk seferde yandan görünerek geldi, "Wrong direction" nedeni ve notla reddedildi. Yalnız kuzeybatı aynı neden ve notla yeniden istendi, doğru gelince onaylandı. [Yön klipleri yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-clips.verify.ts) yanlış eldeki kılıç için aynı yolu izledi: 18. istek yalnız kuzeybatıyı istedi, onaylı kliplerin baytları değişmedi.
+Derlenmiş ve paketlenmiş uygulamada [teslim yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-delivery.verify.ts) sahte Codex ile çalıştı. Kuzeybatı yürüyüşü ilk seferde yandan görünerek geldi, "Wrong direction" nedeni ve notla reddedildi. Yalnız kuzeybatı aynı neden ve notla yeniden istendi, doğru gelince onaylandı. [Yön klipleri yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-clips.verify.ts) yanlış eldeki kılıçla çizilmiş kuzeybatı için aynı yolu izledi: 18. istek yalnız kuzeybatıyı istedi, onaylı kliplerin baytları değişmedi, düzeltilmiş yön onaylandı. [Paketli uygulama koşusu](../evidence/33-packaged-run.md) kayıtlıdır.
 
 Kamera açısı ve kılıç eli düzeltilmiş klibin görüntüsünde ayrıca gözle incelendi: karakter arkadan ve sola dönük, açı komşu yönlerle aynı, kılıç sağ elde.
 
-[Renk eşleme yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-colors.verify.ts) turkuaz pelerini yedi onaylı yürüyüşün mavisine çevirdi ve sonucu yeni aday olarak kaydetti. [Rust testleri](../../../../../crates/core/tests/character_clips/clip_match.rs) aynı seed ile aynı sonucu, alfayı, eşlenen renkler dışındaki pikselleri ve geometriyi sınar.
+[Renk eşleme yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/direction-colors.verify.ts) turkuaz pelerini yedi onaylı yürüyüşün mavisine çevirdi ve sonucu yeni aday olarak kaydetti. [Rust testleri](../../../../../crates/core/tests/character_clips/clip_match.rs) aynı seed ile aynı sonucu, alfayı, eşlenen renkler dışındaki pikselleri ve geometriyi sınar. Onaylanmış bir eşlemenin renkleri aynı hareketin diğer yönlerine aynen uygulanır; o yönde renklerin miktarı farklı olsa da sonuç değişmez.
 
 Sahte Codex, Paper’daki şövalye çizimlerini geri verir. Gerçek Codex ile istek yapılmadı.
 
-[Yandan gelen kuzeybatı](../evidence/33-01-wrong-side-review.png) · [Reddedilen yön](../evidence/33-01-matrix-rejected.png) · [Düzeltilmiş kuzeybatı](../evidence/33-01-corrected-review.png) · [Renk eşleme](../evidence/33-01-colour-match.png)
+[Yandan gelen kuzeybatı](../evidence/33-01-wrong-side-review.png) · [Reddedilen yön](../evidence/33-01-matrix-rejected.png) · [Düzeltilmiş kuzeybatı](../evidence/33-01-corrected-review.png) · [Renk eşleme](../evidence/33-01-colour-match.png) · [Yanlış el reddedildi](../evidence/33-01-wrong-hand-rejected.png) · [Yanlış el düzeltildi](../evidence/33-01-wrong-hand-approved.png)
 
 [Phase Specification](../spec.md)

@@ -27,6 +27,6 @@
 
 Kullanıcının `.tres` dosyasına eklediği fazladan bir animasyon tek yön teslimini durdurur; dosya değişmez.
 
-[İlk teslim](../evidence/33-02-first-delivery.png) · [Yalnız kuzeybatı](../evidence/33-02-redelivery.png) · [Teslim kaydı](../evidence/33-02-redelivery-receipt.png) · [Godot’ta yürüyüşler](../evidence/33-02-godot-walks.png) · [Zıplama](../evidence/33-02-jump-receipt.png) · [Godot’ta zıplamalar](../evidence/33-02-godot-jumps.png)
+[İlk teslim](../evidence/33-02-first-delivery.png) · [Yalnız kuzeybatı](../evidence/33-02-redelivery.png) · [Teslim kaydı](../evidence/33-02-redelivery-receipt.png) · [Godot’ta yürüyüşler](../evidence/33-02-godot-walks.png) · [Zıplama](../evidence/33-02-jump-receipt.png) · [Godot’ta zıplamalar](../evidence/33-02-godot-jumps.png) · [Paketli uygulama koşusu](../evidence/33-packaged-run.md)
 
 [Phase Specification](../spec.md)

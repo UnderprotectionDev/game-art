@@ -104,6 +104,7 @@ function CurrentScreen({
 /** Nothing to show yet, or nothing that could be read. */
 function DeliveryMessage({
   place,
+  title,
   trail,
   errors,
   error,
@@ -112,6 +113,7 @@ function DeliveryMessage({
   onRetry,
 }: {
   place: DeliveryPlace;
+  title: string;
   trail: readonly [string, ...string[]];
   errors: DeliveryKind["errors"];
   error: unknown;
@@ -126,7 +128,7 @@ function DeliveryMessage({
     <DeliveryScreen
       label="Godot delivery"
       {...{ trail, onLeave, onBack }}
-      title="Deliver to Godot"
+      title={title}
       summary={failed ? "The files couldn’t be checked" : "Checking the files…"}
       viewer={
         <div className="godot-viewer godot-message">
@@ -175,6 +177,7 @@ export function DeliveryScreens({
   chooseGodotRoot,
   kind,
   place,
+  title = "Deliver to Godot",
   name,
   asset,
   source,
@@ -187,6 +190,8 @@ export function DeliveryScreens({
   exports: CoreQueryUtils["exports"];
   kind: DeliveryKind;
   place: DeliveryPlace;
+  /** Names the screen before anything is known about the files. */
+  title?: string;
   name: string;
   asset: string;
   /** "A-08/R2" */
@@ -199,7 +204,7 @@ export function DeliveryScreens({
   deliver: () => void;
 }) {
   const queries = useQueryClient();
-  const trail = [place.from, name, source, "Deliver to Godot"] as const;
+  const trail = [place.from, name, source, title] as const;
   const targetOptions = godotTargetQuery(exports, project.id);
   const target = useQuery(targetOptions);
   const checkTarget = () => {
@@ -219,7 +224,7 @@ export function DeliveryScreens({
   if (target.data === undefined || state === undefined || godot.outdated) {
     return (
       <DeliveryMessage
-        {...{ place, trail }}
+        {...{ place, title, trail }}
         errors={kind.errors}
         error={target.error ?? godot.look.error}
         retrying={target.isFetching || retrying}

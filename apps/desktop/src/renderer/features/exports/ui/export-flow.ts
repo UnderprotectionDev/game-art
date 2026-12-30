@@ -25,6 +25,12 @@ import { useState } from "react";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import type { ExportIntent, ExportQueries, Lens } from "./export-data";
 
+/** Leads from one picture of a UI kit to the delivery of the whole kit. */
+export interface KitLink {
+  name: string;
+  handleOpen: () => void;
+}
+
 export interface WorkspaceProps {
   orpc: ExportQueries;
   project: Project;
@@ -37,6 +43,7 @@ export interface WorkspaceProps {
   showInFolder: (input: ExportReceiptInput) => Promise<boolean>;
   onBack: () => void;
   onViewRevision: (entry: RevisionEntry) => void;
+  kit?: KitLink;
 }
 
 type Surface =

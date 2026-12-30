@@ -16,7 +16,12 @@ import {
   useContentName,
   useSceneRows,
 } from "./delivery-frame";
-import type { Delivery, DeliveryFile, Disk } from "./delivery-kind";
+import type {
+  ContentWords,
+  Delivery,
+  DeliveryFile,
+  Disk,
+} from "./delivery-kind";
 import {
   DeliveryLedger,
   EvidenceTile,
@@ -195,7 +200,16 @@ function foreignText(files: readonly OpenFile[]) {
 
 /** What the files on the disk are together. Null when the only picture is new
  * and the resource isn't: that depends on what the resource reads. */
-function pairText(open: OpenFiles, before: Delivery | undefined) {
+function pairText(
+  open: OpenFiles,
+  before: Delivery | undefined,
+  {
+    mixed = {
+      missing: "is not there yet, so Godot has no animation to play.",
+      old: "is still old, so the new pictures would play with the old frames and timing.",
+    },
+  }: ContentWords
+) {
   const { files, pictures, resource, total, done, old, misread, foreign } =
     open;
   const every = everyFile(files.length);
@@ -215,8 +229,8 @@ function pairText(open: OpenFiles, before: Delivery | undefined) {
   if (pictures.length > 1) {
     const rest =
       resource.before === "nothing"
-        ? `${resource.name} is not there yet, so Godot has no animation to play.`
-        : `${resource.name} is still old, so the new pictures would play with the old frames and timing.`;
+        ? `${resource.name} ${mixed.missing}`
+        : `${resource.name} ${mixed.old}`;
     return `${done.length} of ${count(total, "file")} ${done.length === 1 ? "is" : "are"} new. ${rest}`;
   }
   return picture.now === "after" &&
@@ -544,7 +558,7 @@ export function Unfinished({ disk }: { disk: OpenDisk }) {
             kind: rows[index].kind,
             label: rows[index].label,
           }))}
-          text={pairText(files, before)}
+          text={pairText(files, before, words)}
           compare={known ? { now: `Before ${name}`, name } : undefined}
         />
       }

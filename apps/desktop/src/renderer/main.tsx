@@ -97,6 +97,7 @@ import { GodotClipDelivery } from "./features/exports/ui/godot/godot-clip-delive
 import { GodotClipSetDelivery } from "./features/exports/ui/godot/godot-clip-set-delivery";
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import { GodotTilesetDelivery } from "./features/exports/ui/godot/godot-tileset-delivery";
+import { GodotUiKitDelivery } from "./features/exports/ui/godot/godot-ui-kit-delivery";
 import {
   ExportAgainButton,
   QuickExportButton,
@@ -164,6 +165,7 @@ import {
   showExportInFolder,
   showGodotDelivery,
   notifyJobFinished,
+  openGodotUiKitPicture,
   subscribeToAppCommands,
 } from "./ipc/system";
 
@@ -460,6 +462,8 @@ function useUiKitPlace(project: Project, browseVersion: number) {
   const [kitPage, setKitPage] = useState<{
     id: string;
     browseVersion: number;
+    /** The kit's Godot delivery is open. */
+    godot?: boolean;
   }>();
   const kits = useMemo(
     () => savedUiKits(project.generationRecords),
@@ -467,7 +471,14 @@ function useUiKitPlace(project: Project, browseVersion: number) {
   );
   const openKit =
     kitPage?.browseVersion === browseVersion ? kits.get(kitPage.id) : undefined;
-  return { kitDraft, setKitDraft, setKitPage, kits, openKit };
+  return {
+    kitDraft,
+    setKitDraft,
+    setKitPage,
+    kits,
+    openKit,
+    kitGodot: kitPage?.godot === true,
+  };
 }
 
 function OpenWorkspace({
@@ -521,10 +532,25 @@ function OpenWorkspace({
   /** Outlives a request for directions, since the draft behind it does too. */
   const [editLaunch, setEditLaunch] = useState<EditLaunch>();
   const [launch, setLaunch] = useState<DirectionLaunch>();
-  const { kitDraft, setKitDraft, setKitPage, kits, openKit } = useUiKitPlace(
-    openProject,
-    browseVersion
-  );
+  const { kitDraft, setKitDraft, setKitPage, kits, openKit, kitGodot } =
+    useUiKitPlace(openProject, browseVersion);
+  /** From one of its pictures to the delivery of the whole kit. */
+  const kitLink = ({ uiKit }: RevisionEntry) => {
+    const kit = uiKit && kits.get(uiKit.kitId);
+    return (
+      kit && {
+        name: kit.name,
+        handleOpen: () => {
+          setExportRequest(undefined);
+          setKitPage({
+            id: kit.id,
+            browseVersion: library.state.browseVersion,
+            godot: true,
+          });
+        },
+      }
+    );
+  };
   const { viewLaunch, clipLaunch } = launches(launch);
   const setAside = useSetAsideIds(orpc.libraryNotes, openProject.id);
   const changeSetAside = useChangeSetAside(orpc.libraryNotes, openProject.id);
@@ -963,6 +989,7 @@ function OpenWorkspace({
             chooseDestination={chooseExportDestination}
             chooseGodotRoot={chooseGodotRoot}
             showInFolder={showExportInFolder}
+            kit={kitLink(exportSelection.entry)}
             onBack={() => {
               setExportRequest(undefined);
             }}
@@ -995,6 +1022,18 @@ function OpenWorkspace({
           setKitPage(undefined);
           openApproved(entry, "page");
         }}
+        godotOpen={kitGodot}
+        onGodot={(godot) => {
+          setKitPage((open) => open && { ...open, godot });
+        }}
+        renderGodot={(place) => (
+          <GodotUiKitDelivery
+            {...{ orpc, place, chooseGodotRoot }}
+            project={openProject}
+            showDelivery={showGodotDelivery}
+            openPicture={openGodotUiKitPicture}
+          />
+        )}
       />
       <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport

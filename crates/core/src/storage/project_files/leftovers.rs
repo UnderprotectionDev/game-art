@@ -130,6 +130,13 @@ const FOLDER_TEMPS: &[(&str, TempName)] = &[
         },
     ),
     (
+        "godot-ui-kits",
+        TempName {
+            prefix: ".",
+            shape: TempShape::File(&[GODOT_DELIVERY]),
+        },
+    ),
+    (
         "png-exports",
         TempName {
             prefix: ".",

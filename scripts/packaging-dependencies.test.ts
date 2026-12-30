@@ -118,8 +118,8 @@ describe("temporary package-tool security overrides", () => {
   });
 
   it("resolves patched tar and minimatch versions", () => {
-    expect(resolveVersion(builder, "tar")).toBe("8.1.0");
-    expect(resolveVersion(gyp, "tar")).toBe("8.1.0");
+    expect(resolveVersion(builder, "tar")).toBe("8.2.3");
+    expect(resolveVersion(gyp, "tar")).toBe("8.2.3");
     expect(resolveVersion(builder, "minimatch")).toBe("11.0.10");
     expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
   });

@@ -165,6 +165,10 @@ function useScenePanels(
   };
 }
 
+function SceneTag() {
+  return <span className="kit-tag">Proposal · Seen in a sample scene</span>;
+}
+
 function KitScene({
   pictures,
   rows,
@@ -190,7 +194,7 @@ function KitScene({
       <img src={scene} alt="" className="kit-library-backdrop" />
       {!complete && (
         <div className="kit-library-scene-note">
-          Proposal · Seen in a sample scene
+          <SceneTag />
         </div>
       )}
       <div className="kit-library-panels">
@@ -377,7 +381,7 @@ function KitInspector({
   let note = "Open Jobs to check the candidates for this piece.";
   if (complete) {
     title = "Ready to hand over";
-    note = "The titles come from your game and are separate from the PNGs.";
+    note = "The titles come from your game. They are not in the PNGs.";
   } else if (handleOpenAsset) {
     title = `${label} is approved`;
     note = "This picture has its own approved Asset and Revision.";
@@ -543,7 +547,9 @@ export function UiKitLibrary({
       ? { revision: ready, picture: readyPicture }
       : undefined;
   let heading = `${label} is still missing`;
+  let headEnd: ReactNode;
   if (complete) {
+    headEnd = <SceneTag />;
     heading = `${kit.name} is complete`;
   } else if (picked) {
     heading = `${kit.name} · ${label}`;
@@ -554,6 +560,7 @@ export function UiKitLibrary({
       place="library"
       crumb={`Library › ${kit.name}`}
       heading={heading}
+      headEnd={headEnd}
       rows={rows}
       selected={complete ? selected : current}
       back={onBack}

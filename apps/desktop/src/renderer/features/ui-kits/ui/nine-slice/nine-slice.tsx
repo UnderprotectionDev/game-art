@@ -37,7 +37,6 @@ import {
   DockTile,
   pixelTools,
 } from "../../../editor/ui/workspace/editor-frame";
-import { BackIcon } from "../../../editor/ui/workspace/tool-icons";
 import {
   clashes,
   initialNineSlice,
@@ -429,7 +428,7 @@ export function NineSlice({
               leave(onLibrary);
             }}
           >
-            <BackIcon />
+            <span aria-hidden="true">‹ </span>
             Library
           </Button>
           <span aria-hidden="true"> › </span>

@@ -32,7 +32,7 @@ const centres = [
 
 function MarginFields({ clashing }: { clashing: readonly Clash[] }) {
   const { store, piece } = useNineSlice();
-  const { settings, linked, setSide, settle } = useMargins();
+  const { settings, linked, setSide } = useMargins();
   const bad = new Set(clashing.map(({ axis }) => axis));
   return (
     <>
@@ -49,7 +49,6 @@ function MarginFields({ clashing }: { clashing: readonly Clash[] }) {
             onChange={(value) => {
               setSide(side, value);
             }}
-            onSettle={settle}
           >
             <span aria-hidden="true">{name}</span>
           </PixelField>
@@ -76,10 +75,8 @@ function MarginFields({ clashing }: { clashing: readonly Clash[] }) {
 }
 
 function ClashNotice({ clash, first }: { clash: Clash; first: boolean }) {
-  const { store, piece } = useNineSlice();
   const { settings, base, linked, set } = useMargins();
-  const known = store.get().fitting[piece]?.[clash.axis] ?? base;
-  const earlier = goBack(settings, known, clash.axis, linked);
+  const earlier = goBack(settings, base, clash.axis, linked);
   const [a, b] =
     clash.axis === "across"
       ? [earlier.left, earlier.right]
@@ -129,7 +126,7 @@ function ProposalNote() {
   }
   return (
     <div className="nine-slice-proposal">
-      <span className="nine-slice-tag">
+      <span className="kit-tag">
         Proposal ·{" "}
         {from === undefined
           ? "Suggested from the corners"

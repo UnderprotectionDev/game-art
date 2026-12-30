@@ -12,7 +12,6 @@ import { shortId } from "../../../editor/ui/workspace/editor-env";
 import {
   allEqual,
   marginLimit,
-  rememberFitting,
   sameSettings,
   withMargin,
 } from "../../store/nine-slice-store";
@@ -122,20 +121,6 @@ export function useMargins() {
       set(
         withMargin(current(), side, Math.min(most, Math.max(0, value)), linked)
       );
-    },
-    /** A finished change becomes the one a later clash goes back to. */
-    settle: () => {
-      store.setState((state) => ({
-        ...state,
-        fitting: {
-          ...state.fitting,
-          [piece]: rememberFitting(
-            state.fitting[piece] ?? { across: base, down: base },
-            current(),
-            smallest
-          ),
-        },
-      }));
     },
   };
 }

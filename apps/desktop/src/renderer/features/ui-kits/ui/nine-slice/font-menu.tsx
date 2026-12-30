@@ -41,7 +41,7 @@ export function FontMenu() {
     <Popover>
       <PopoverTrigger className="nine-slice-font">
         <small>Font</small> {font.label}, {size} px
-        <ChevronDownIcon aria-hidden="true" size={12} />
+        <ChevronDownIcon aria-hidden="true" size={12} strokeWidth={3} />
       </PopoverTrigger>
       <PopoverContent align="end" className="nine-slice-font-menu">
         <fieldset aria-label="Title font">

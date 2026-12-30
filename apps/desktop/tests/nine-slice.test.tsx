@@ -216,16 +216,16 @@ describe("nine-slice", () => {
     expect(field("Left").getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("holds the preview while margins clash and goes back to the last that fit", async () => {
+  it("holds the preview while margins clash and goes back to where they started", async () => {
     const { user, core } = await openClashing();
     expect(screen.getAllByText("On hold")).toHaveLength(2);
     // The last picture stays.
     expect(screen.getByRole("img", { name: /^Wide panel/u })).toBeTruthy();
 
-    await user.click(button("Go back to 20 and 8"));
-    expect(margins()).toStrictEqual(["20", "8", "8", "8"]);
+    await user.click(button("Go back to 8 and 8"));
+    expect(margins()).toStrictEqual(["8", "8", "8", "8"]);
     await waitFor(() => {
-      expect(core.draws.at(-1)?.settings).toStrictEqual(even(8, { left: 20 }));
+      expect(core.draws.at(-1)?.settings).toStrictEqual(even(8));
     });
     expect(
       core.draws.every(({ settings: { left, right } }) => left + right < 48)
@@ -235,8 +235,8 @@ describe("nine-slice", () => {
   it("keeps titles and widths where the held picture has them", async () => {
     const { user } = await openClashing();
     const held = places();
-    expect(held[1]).toStrictEqual(["112", "60px"]);
-    await user.click(button("Go back to 20 and 8"));
+    expect(held[1]).toStrictEqual(["112", "24px"]);
+    await user.click(button("Go back to 8 and 8"));
     expect(places()).toStrictEqual(held);
   });
 

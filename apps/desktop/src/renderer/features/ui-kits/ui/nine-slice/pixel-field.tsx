@@ -10,7 +10,6 @@ export function PixelField({
   value,
   invalid,
   onChange,
-  onSettle,
   children,
 }: {
   /** Tells the fields of one screen apart. */
@@ -19,17 +18,15 @@ export function PixelField({
   value: number;
   invalid?: boolean;
   onChange: (value: number) => void;
-  onSettle?: () => void;
   children?: ReactNode;
 }) {
   const { store } = useNineSlice();
   const text = useSliceState((state) =>
     state.typing?.field === field ? state.typing.text : `${value}`
   );
-  const settle = () => {
+  const close = () => {
     if (store.get().typing?.field === field) {
       store.setState((state) => ({ ...state, typing: undefined }));
-      onSettle?.();
     }
   };
   return (
@@ -56,15 +53,14 @@ export function PixelField({
               onChange(Number(typed));
             }
           }}
-          onBlur={settle}
+          onBlur={close}
           onKeyDown={(event) => {
             if (event.key === "ArrowUp" || event.key === "ArrowDown") {
               event.preventDefault();
               store.setState((state) => ({ ...state, typing: undefined }));
               onChange(value + (event.key === "ArrowUp" ? 1 : -1));
-              onSettle?.();
             } else if (event.key === "Enter") {
-              settle();
+              close();
             }
           }}
         />

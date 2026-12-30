@@ -39,8 +39,6 @@ export interface NineSliceState {
   edits: Partial<Record<SlicePiece, NineSliceSettings>>;
   /** Set once the user moves the switch. */
   linked: Partial<Record<SlicePiece, boolean>>;
-  /** The settings before the current clash, for each axis. */
-  fitting: Partial<Record<SlicePiece, Record<SliceAxis, NineSliceSettings>>>;
   titles: Record<PanelRow, string>;
   /** Widths the user typed or dragged. */
   widths: Partial<Record<PanelRow | "button", number>>;
@@ -64,7 +62,6 @@ export function initialNineSlice(piece: SlicePiece): NineSliceState {
     piece,
     edits: {},
     linked: {},
-    fitting: {},
     titles: { narrow: "Eşyalar", wide: "Görev eşyaları" },
     widths: {},
     font,
@@ -139,19 +136,8 @@ export function withMargin(
     : { ...settings, [side]: value };
 }
 
-/** Remembers `settings` on every axis where they fit. */
-export function rememberFitting(
-  known: Record<SliceAxis, NineSliceSettings> | undefined,
-  settings: NineSliceSettings,
-  picture: PictureSize
-): Record<SliceAxis, NineSliceSettings> {
-  const clashing = new Set(clashes(settings, picture).map(({ axis }) => axis));
-  const keep = (axis: SliceAxis) =>
-    clashing.has(axis) ? (known?.[axis] ?? settings) : settings;
-  return { across: keep("across"), down: keep("down") };
-}
-
-/** Takes one axis, or all four linked margins, back to `earlier`. */
+/** Takes one axis, or all four linked margins, back to `earlier`: what is
+ * saved, or the proposal. */
 export function goBack(
   settings: NineSliceSettings,
   earlier: NineSliceSettings,
@@ -197,16 +183,16 @@ export function aThirdLarger(size: number) {
   return Math.min(NINE_SLICE_MAX_SIZE, Math.round((size * 4) / 3));
 }
 
-/** The margins the preview holds on to: an axis that clashes keeps the last
- * pair that fitted. */
+/** The margins the preview holds on to: an axis that clashes shows the pair
+ * that Go back returns to. */
 export function heldSettings(
   settings: NineSliceSettings,
-  known: Record<SliceAxis, NineSliceSettings>,
+  base: NineSliceSettings,
   picture: PictureSize
 ) {
   let held = settings;
   for (const { axis } of clashes(settings, picture)) {
-    held = goBack(held, known[axis], axis, false);
+    held = goBack(held, base, axis, false);
   }
   return held;
 }

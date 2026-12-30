@@ -41,7 +41,7 @@ function Guide({
   size: number;
   tone: "proposal" | "set" | "clash";
 }) {
-  const { settings, limit, setSide, settle } = useMargins();
+  const { settings, limit, setSide } = useMargins();
   const follow = useSliceDrag();
   const { name, vertical, sign } = guides[side];
   const value = settings[side];
@@ -53,7 +53,6 @@ function Guide({
         const moved = Math.round(((vertical ? x : y) - from) / zoom);
         setSide(side, value + moved * sign);
       },
-      onEnd: settle,
     });
   };
   const press = (event: KeyboardEvent) => {
@@ -61,7 +60,6 @@ function Guide({
     if (arrow?.vertical === vertical) {
       event.preventDefault();
       setSide(side, value + arrow.step * sign);
-      settle();
     }
   };
   return (

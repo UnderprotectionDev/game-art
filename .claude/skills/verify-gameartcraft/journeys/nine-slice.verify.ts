@@ -299,6 +299,7 @@ test("slices the approved panel and button without changing their PNGs", async (
     await activate(wide.getByRole("button", { name: "Widen to 90 px" }));
     await expect(wide.getByText("Fits, 0 px free")).toBeVisible();
     await expectCorners(wide.getByRole("img"), panel, [90, 64], [8, 8]);
+    await type(field(wide, "Panel width"), "112");
 
     const sides = screen(s.page).getByRole("complementary", {
       name: "Nine-slice settings",
@@ -311,15 +312,15 @@ test("slices the approved panel and button without changing their PNGs", async (
       "aria-disabled",
       "true"
     );
-    // The picture on hold is the last one that fitted.
+    // The picture on hold is the one Go back returns to.
     await expect(
-      narrow.getByRole("img", { name: "Narrow panel, 75 × 64 px" })
+      narrow.getByRole("img", { name: "Narrow panel, 64 × 64 px" })
+    ).toBeVisible();
+    await expect(
+      wide.getByRole("img", { name: "Wide panel, 112 × 64 px" })
     ).toBeVisible();
     await s.capture("06-margins-clash");
-    await activate(sides.getByRole("button", { name: /^Go back to/u }));
-    await expect(status(s.page)).not.toHaveText("Margins do not fit the PNG");
-    await type(field(sides, "Left"), "8");
-    await type(field(sides, "Right"), "8");
+    await activate(sides.getByRole("button", { name: "Go back to 8 and 8" }));
     await expect(status(s.page)).toHaveText("Margins saved");
 
     await screen(s.page)
@@ -346,9 +347,9 @@ test("slices the approved panel and button without changing their PNGs", async (
         [10, 8]
       );
     }
-    await s.capture("07-button-states");
     await activate(button(s.page, "Save margins"));
     await expect(status(s.page)).toHaveText("Margins saved");
+    await s.capture("07-button-states");
     expect(
       savedMargins(s).filter(({ settings: { left } }) => left === 10)
     ).toHaveLength(3);

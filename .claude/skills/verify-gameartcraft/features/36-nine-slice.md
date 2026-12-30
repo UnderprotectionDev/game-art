@@ -6,7 +6,7 @@ In **Library**, open a kit under **UI kits** and select **Open Nine-slice**. An 
 
 **Button** shows every approved state at one width. All states share one set of margins.
 
-Margins move by dragging a line, with the arrow keys on a line, or in the **Left**, **Right**, **Top** and **Bottom** fields. **Move all four together** links them. Margins that leave nothing to stretch cannot be saved, and **Go back to** returns to the last pair that fits.
+Margins move by dragging a line, with the arrow keys on a line, or in the **Left**, **Right**, **Top** and **Bottom** fields. **Move all four together** links them. Margins that leave nothing to stretch cannot be saved, and **Go back to** returns to the saved or suggested pair.
 
 **Save margins** writes one file per approved Revision in the project's `nine-slice` folder. It never changes the PNG. A new Revision is offered the older margins as a proposal and gets its own file after you save. The page works without a connection.
 

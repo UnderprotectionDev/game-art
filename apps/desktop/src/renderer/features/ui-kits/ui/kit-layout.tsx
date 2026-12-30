@@ -97,6 +97,7 @@ export function KitLayout({
   name,
   crumb,
   heading,
+  headEnd,
   place,
   rows,
   selected,
@@ -110,6 +111,8 @@ export function KitLayout({
   name: string;
   crumb: string;
   heading: string;
+  /** Opposite the heading. */
+  headEnd?: ReactNode;
   place: "jobs" | "library";
   rows: readonly KitRow[];
   selected?: KitPiece;
@@ -130,7 +133,9 @@ export function KitLayout({
             variant="ghost"
             size="compact"
             onClick={back}
-            className={place === "jobs" ? "kit-jobs-heading" : undefined}
+            className={
+              place === "jobs" ? "kit-jobs-heading" : "kit-library-back"
+            }
             aria-label={place === "jobs" ? "All Jobs" : undefined}
           >
             {place === "jobs" ? "Jobs" : "‹ All Assets"}
@@ -162,8 +167,11 @@ export function KitLayout({
       </aside>
       <section className="kit-centre">
         <header className="kit-review-heading">
-          <code>{crumb}</code>
-          <h1>{heading}</h1>
+          <div>
+            <code>{crumb}</code>
+            <h1>{heading}</h1>
+          </div>
+          {headEnd}
         </header>
         <div className="kit-stage">{stage}</div>
         <header className="kit-tray-heading">

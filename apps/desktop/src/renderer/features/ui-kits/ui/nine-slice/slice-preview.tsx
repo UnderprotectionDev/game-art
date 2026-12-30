@@ -44,20 +44,12 @@ export interface TitleRow {
   over?: number;
 }
 
-/** Margins that clash are not drawn, so the last ones that fitted stay. */
-function useHeldSettings({
-  store,
-  piece,
-  settings,
-  margins,
-  smallest,
-}: NineSliceEnv) {
-  const fitting = useSelector(store, (state) => state.fitting[piece]);
+/** Margins that clash are not drawn. The ones Go back returns to stay. */
+function useHeldSettings({ settings, margins, smallest }: NineSliceEnv) {
   const base = baseSettings(margins);
   return useMemo(
-    () =>
-      heldSettings(settings, fitting ?? { across: base, down: base }, smallest),
-    [settings, fitting, base, smallest]
+    () => heldSettings(settings, base, smallest),
+    [settings, base, smallest]
   );
 }
 

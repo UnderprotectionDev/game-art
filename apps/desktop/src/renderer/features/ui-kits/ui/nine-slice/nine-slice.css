@@ -51,6 +51,11 @@
   font-size: 12px;
   line-height: 16px;
 }
+.nine-slice .editor-breadcrumb .editor-breadcrumb-root {
+  gap: 0;
+  padding: 0;
+  white-space: pre;
+}
 .nine-slice .editor-breadcrumb .editor-breadcrumb-root:hover {
   color: var(--color-workbench-text);
 }
@@ -74,8 +79,19 @@
   padding: 3px;
 }
 .nine-slice-header [data-slot="toggle"] {
-  height: 28px;
-  padding-inline: 11px;
+  height: 26px;
+  padding: 0 11px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  border: 0;
+  border-radius: 5px;
+}
+.nine-slice-header [data-slot="toggle"][data-pressed] {
+  font-weight: 600;
+}
+.nine-slice-header [data-slot="toggle"]::after {
+  inset-block: -9px;
 }
 .nine-slice-status-lane {
   display: flex;
@@ -297,6 +313,10 @@
 .nine-slice-guide[data-vertical="false"] > span {
   top: -5px;
   left: -21px;
+}
+/* The button's drawn frame reaches its edge, so the values stand further out. */
+[data-piece="button"] .nine-slice-guide[data-vertical="false"] > span {
+  left: -29px;
 }
 .nine-slice :is(.nine-slice-guide > span, .nine-slice-handle) {
   z-index: 1;
@@ -604,7 +624,8 @@
   display: flex;
   gap: 8px;
   align-items: center;
-  height: 18px;
+  height: 20px;
+  margin-top: -2px;
   color: var(--color-workbench-muted-text);
   font-size: 12px;
   line-height: 16px;
@@ -633,15 +654,6 @@
   justify-items: start;
   padding-top: 4px;
   color: var(--color-workbench-review);
-}
-.nine-slice-tag {
-  padding: 2px 7px;
-  color: var(--color-label-violet-text);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 14px;
-  border: 1px dashed var(--color-label-violet);
-  border-radius: var(--radius-tag);
 }
 .nine-slice-clashes {
   display: grid;

@@ -1,13 +1,5 @@
-import {
-  clipDirectionErrors,
-  clipMatchInputSchema,
-} from "@gameartcraft/contracts";
-import type {
-  ColorFamily,
-  Facing,
-  SaveClipMatchInput,
-} from "@gameartcraft/contracts";
-import { ORPCError } from "@orpc/client";
+import { clipMatchInputSchema } from "@gameartcraft/contracts";
+import type { ColorFamily, Facing } from "@gameartcraft/contracts";
 import { useForm, useSelector } from "@tanstack/react-form";
 import {
   keepPreviousData,
@@ -15,9 +7,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useRef } from "react";
 
 import { useCharacter } from "../character-env";
+import {
+  directionErrorCode,
+  directionErrorMessage,
+} from "../clips/clip-errors";
 
 const seedSchema = clipMatchInputSchema.shape.seed;
 
@@ -44,13 +39,9 @@ const emptyDraft: MatchDraft = {
 };
 
 export function matchErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof ORPCError && error.code === "CLIP_CHANGED") {
-    return "The clip changed. Check the new preview, then save again.";
-  }
-  const known = Object.entries(clipDirectionErrors).find(
-    ([code]) => error instanceof ORPCError && error.code === code
-  );
-  return known?.[1].message ?? fallback;
+  return directionErrorCode(error) === "CLIP_CHANGED"
+    ? "The clip changed. Check the new preview, then save again."
+    : directionErrorMessage(error, fallback);
 }
 
 /** The draft, its preview from the core and the save. */
@@ -100,8 +91,6 @@ export function useClipMatch(
     name: draft.names[group.family],
   }));
   const chosen = groups.filter(({ selected }) => selected);
-  /** Of the last try, so a repeated one can't save a second clip. */
-  const tried = useRef<SaveClipMatchInput>(undefined);
   return {
     form,
     seedText: draft.typed ?? draft.seed,
@@ -137,16 +126,16 @@ export function useClipMatch(
           name === undefined ? [] : [{ family, name }]
         ),
       };
-      const { operationId, ...before } = tried.current ?? {};
-      tried.current = {
+      // A repeated try must not save a second clip.
+      const { operationId, ...before } = save.variables ?? {};
+      save.mutate({
         ...request,
         operationId:
           operationId !== undefined &&
           JSON.stringify(before) === JSON.stringify(request)
             ? operationId
             : crypto.randomUUID(),
-      };
-      save.mutate(tried.current);
+      });
     },
   };
 }

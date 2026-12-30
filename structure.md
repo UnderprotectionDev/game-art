@@ -31,9 +31,12 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   ├── animations/
+│   │   │   │   │   │   ├── canvas/
 │   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
-│   │   │   │   │   │       └── components/
+│   │   │   │   │   │       ├── clip-editor/
+│   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       └── sprite-sheet/
 │   │   │   │   │   ├── asset-tasks/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
@@ -48,7 +51,10 @@
 │   │   │   │   │   │   ├── assets/
 │   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── clips/
 │   │   │   │   │   │       ├── components/
+│   │   │   │   │   │       ├── direction-review/
+│   │   │   │   │   │       ├── palette/
 │   │   │   │   │   │       ├── stage/
 │   │   │   │   │   │       └── views/
 │   │   │   │   │   ├── design-documents/
@@ -62,7 +68,8 @@
 │   │   │   │   │   ├── exports/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       ├── components/
-│   │   │   │   │   │       └── forms/
+│   │   │   │   │   │       ├── forms/
+│   │   │   │   │   │       └── godot/
 │   │   │   │   │   ├── fonts/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/

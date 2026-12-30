@@ -31,6 +31,8 @@ On **Character card → Animations**, stop on a direction and choose **Export to
 
 - The first delivery offers **Deliver 9 files** for eight directions. A direction that isn't approved is named and stays out. An action that leaves the ground opens on **Frames** with its root offset, others on **Directions**.
 - Later only the directions that changed are picked, for example **Redeliver walk_nw**. The table says **Left alone** for the files of the others. The cards on **Directions** add or drop a direction.
+- A direction that isn't picked goes back as it is in the file. Its regions, margins, durations, speed and loop stay, also when someone edited them in Godot. If the file can't be read back faithfully, the app doesn't deliver over it.
+- An animation deleted in Godot has the word **Deleted** on its card and stays deleted. The screen says **walk_w is gone from the file**, and **Bring walk_w back** picks it.
 - Timing that was edited in Godot asks for the same two choices as a single clip. Stopping, **Finish**, **Go back**, the receipt and **Record my check** also work the same way.
 - **Back to Knight Walks**, **Cancel** and the second part of the trail go back to the card.
 
@@ -38,8 +40,10 @@ The [direction delivery journey](../journeys/direction-delivery.verify.ts) needs
 
 | Evidence | What it checks |
 | --- | --- |
+| `wrong-side-review`, `matrix-rejected`, `redo-with-reason` | The first north-west walk comes back seen from the side. It is rejected as **Wrong direction**, the seven others stay approved, and Generate opens with the reason as its note. |
+| `corrected-review` | The corrected walk stands between West and North. Its camera and sword hand can be checked by eye. |
 | `first-delivery`, `first-receipt`, `walk-1-godot.*` | Eight views and eight walks are approved and delivered. Godot draws and plays every walk. |
-| `redelivery`, `redelivery-receipt`, `walk-2-godot.*` | North-west is redone and approved. Only `knight_walk.tres` and `walk_nw.png` get new bytes or a new time. The other seven walks have the same records, times and drawn pixels. |
+| `redelivery`, `redelivery-receipt`, `walk-2-godot.*` | North-west is redone once more and approved. Only `knight_walk.tres` and `walk_nw.png` get new bytes or a new time. The other seven walks have the same records, times and drawn pixels. |
 | `jump-delivery`, `jump-receipt`, `jump-godot.*` | Every direction jumps to its own height, set in the clip editor. Five cells play four drawings, and Godot saves and loads them unchanged. |
 
 Godot draws the scene's sprite in a viewport and compares it with the delivered cell. On macOS it runs with `--embedded`, so it has a renderer but no window and never takes the focus. Elsewhere its window is off screen.

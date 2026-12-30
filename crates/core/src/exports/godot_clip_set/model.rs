@@ -156,7 +156,8 @@ pub struct GodotDirectionPlan {
     pub change: GodotDirectionChange,
     pub selected: bool,
     /// The direction in the Godot project, its picture and its animation.
-    /// `Edited` is more than its timing.
+    /// `Edited` is more than its timing. `Missing` without an `after` was
+    /// deleted from the `SpriteFrames` and stays deleted.
     /// None before its first delivery.
     pub on_disk: Option<GodotFileOnDisk>,
     /// Whether Godot plays durations that its Revision does not have.
@@ -256,7 +257,7 @@ pub struct GodotClipSetInput {
     pub character_asset_id: Uuid,
     pub action: String,
     /// The directions to deliver. None for every new or changed one, and every
-    /// one whose picture is gone.
+    /// one whose picture is gone, but none that was deleted in Godot.
     pub facings: Option<Vec<Facing>>,
     pub timing: GodotClipTiming,
 }

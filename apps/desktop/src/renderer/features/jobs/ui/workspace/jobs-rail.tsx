@@ -4,7 +4,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import {
   actionTitle,
   jobDirection,
-} from "../../../animations/ui/clip-direction";
+} from "../../../characters/ui/clips/clip-direction";
 import {
   jobSettled,
   jobStatus,

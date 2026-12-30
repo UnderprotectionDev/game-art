@@ -510,6 +510,68 @@ describe("Godot direction set delivery", () => {
       );
     });
 
+    it("carries an edit it can read over", async () => {
+      const godot = changed();
+      godot.rework("s", { kept: true });
+      mount(godot);
+      await title("Deliver to Godot");
+      expect(screen.getByText("walk_s keeps its edit.")).toBeTruthy();
+      expect(
+        screen.getByText(/can’t show the edit here. It stays as it is/u)
+      ).toBeTruthy();
+      press("Redeliver walk_nw");
+      await title("Delivered to Godot");
+      expect(godot.started[0]?.facings).toStrictEqual(["nw"]);
+    });
+
+    it("leaves a deleted animation deleted", async () => {
+      const godot = changed();
+      godot.remove("w");
+      godot.approve(walkOf("w", 2, 8));
+      mount(godot);
+      await title("Deliver to Godot");
+      expect(screen.getByText("walk_w is gone from the file")).toBeTruthy();
+      expect(ledger()[0]).toBe(
+        `art/warden/warden_walk.tres | ${e1} · 8 names | 7 names · walk_w is gone | Edited`
+      );
+      await openTab("Directions");
+      expect(pickedCards()).toStrictEqual(["North-west, walk_nw, Changes"]);
+      expect(cards()).toContain("West, walk_w, Deleted");
+      press("Redeliver walk_nw");
+      await title("Delivered to Godot");
+      expect(godot.started[0]?.facings).toStrictEqual(["nw"]);
+    });
+
+    it("remembers a deleted animation and brings it back on request", async () => {
+      const godot = changed();
+      godot.remove("w");
+      godot.deliver();
+      godot.approve(walkOf("w", 2, 8));
+      mount(godot);
+      await title("Delivered to Godot");
+      expect(screen.queryByText(/newer approval/u)).toBeNull();
+
+      cleanup();
+      godot.approve(walkOf("nw", 3, 8));
+      mount(godot);
+      await screen.findByRole("button", { name: "Redeliver walk_nw" });
+      expect(screen.getByText("walk_w is gone from the file")).toBeTruthy();
+      press("Bring walk_w back");
+      await waitFor(() => {
+        expect(blocked(button("Redeliver walk_w and walk_nw"))).toBeFalsy();
+      });
+    });
+
+    it("opens when a deleted animation is all that changed", async () => {
+      const godot = fakeGodotSet();
+      godot.deliver();
+      godot.remove("w");
+      mount(godot);
+      await title("Deliver to Godot");
+      expect(screen.getByText("walk_w is gone from the file")).toBeTruthy();
+      expect(blocked(button("Redeliver"))).toBeTruthy();
+    });
+
     it("says when a picture it leaves alone was changed", async () => {
       const godot = changed();
       godot.edit("walk_s.png", "edited");

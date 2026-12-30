@@ -92,8 +92,6 @@ pub struct ClipMatchChecks {
     /// Every pixel outside the matched colors is the same, on the same canvas.
     pub shape: bool,
     pub transparency: bool,
-    /// The approved Revisions still have the pictures they were approved with.
-    pub references: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -202,9 +200,8 @@ impl ProjectCharacters {
         let ClipMatchChecks {
             shape,
             transparency,
-            references,
         } = preview.checks;
-        if !(shape && transparency && references) {
+        if !(shape && transparency) {
             return Err(ClipDirectionError::ClipUnavailable);
         }
         let Matched {
@@ -340,12 +337,12 @@ impl ProjectCharacters {
             .map(|(_, revision)| {
                 let pictures = self.approved_pictures(revision)?;
                 Ok(count_colors(
-                    decoded(&pictures)?.iter().map(|(_, image)| image),
+                    self.decoded(&pictures)?.iter().map(|(_, image)| image),
                 ))
             })
             .collect::<Result<Vec<_>, ClipDirectionError>>()?;
 
-        let before = decoded(&seen.pictures)?;
+        let before = self.decoded(&seen.pictures)?;
         let seed = parse_seed(&input.seed).ok_or(ClipDirectionError::ClipUnavailable)?;
         let own_colors = count_colors(before.iter().map(|(_, image)| image));
         let found = match_colors(&own_colors, &approved_colors, seed);
@@ -367,12 +364,10 @@ impl ProjectCharacters {
         let mut checks = ClipMatchChecks {
             shape: true,
             transparency: true,
-            references: others
-                .iter()
-                .all(|(_, revision)| self.approved_pictures(revision).is_ok()),
         };
         let mut after = Vec::new();
         for (pose, image) in &before {
+            self.ensure_open()?;
             let mut recolored = image.clone();
             recolor(&mappings, &mut recolored);
             let png = if recolored == *image {
@@ -407,19 +402,29 @@ impl ProjectCharacters {
             .map_err(|_| ClipDirectionError::ClipUnavailable)?;
         read_poses(poses).map_err(|_| ClipDirectionError::ClipUnavailable)
     }
-}
 
-fn decoded(pictures: &Pictures) -> Result<Vec<(usize, RgbaImage)>, ClipDirectionError> {
-    pictures
-        .poses
-        .iter()
-        .enumerate()
-        .filter_map(|(pose, picture)| Some((pose, picture.as_ref()?)))
-        .map(|(pose, picture)| {
-            let image = decode(&picture.png).map_err(|_| ClipDirectionError::ClipUnavailable)?;
-            Ok((pose, image))
-        })
-        .collect()
+    fn decoded(&self, pictures: &Pictures) -> Result<Vec<(usize, RgbaImage)>, ClipDirectionError> {
+        pictures
+            .poses
+            .iter()
+            .enumerate()
+            .filter_map(|(pose, picture)| Some((pose, picture.as_ref()?)))
+            .map(|(pose, picture)| {
+                self.ensure_open()?;
+                let image =
+                    decode(&picture.png).map_err(|_| ClipDirectionError::ClipUnavailable)?;
+                Ok((pose, image))
+            })
+            .collect()
+    }
+
+    fn ensure_open(&self) -> Result<(), ClipDirectionError> {
+        if self.project.cancellation.is_cancelled() {
+            Err(ClipDirectionError::ProjectRequired)
+        } else {
+            Ok(())
+        }
+    }
 }
 
 fn same_outside(mappings: &[ColorMapping], before: &RgbaImage, after: &RgbaImage) -> bool {

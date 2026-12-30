@@ -3,8 +3,9 @@ import type { Facing } from "@gameartcraft/contracts";
 import type { DecisionTile, ViewTile } from "../views/view-tiles";
 import { facingsOf } from "../views/view-words";
 import type { DirectionCount } from "../views/view-words";
-import { lower, viewsAction } from "../views/views-action";
+import { againLaunch, lower, viewsAction } from "../views/views-action";
 import type { ViewsAction } from "../views/views-action";
+import type { ClipLaunch } from "./clip-launch";
 import type { ClipTiles } from "./clip-tiles";
 
 export const clipNoun = { one: "clip", many: "clips" };
@@ -12,7 +13,7 @@ export const clipNoun = { one: "clip", many: "clips" };
 export interface ClipsActions {
   action: ViewsAction | { kind: "views"; label: string; caption: string };
   /** The same request for the shown direction alone. */
-  alone?: { label: string; facing: Facing };
+  alone?: { label: string; launch: Pick<ClipLaunch, "facings" | "note"> };
 }
 
 const needsRequest = (state: DecisionTile["state"]) =>
@@ -60,7 +61,10 @@ export function clipsAction(
   if (tile?.state === "approved" && ready(selected)) {
     return {
       action,
-      alone: { label: `Redo ${lower(selected)} in Generate`, facing: selected },
+      alone: {
+        label: `Redo ${lower(selected)} in Generate`,
+        launch: againLaunch(tile),
+      },
     };
   }
   return action.kind === "make" &&
@@ -68,7 +72,10 @@ export function clipsAction(
     action.launch.facings.includes(selected)
     ? {
         action,
-        alone: { label: `Make only ${lower(selected)}`, facing: selected },
+        alone: {
+          label: `Make only ${lower(selected)}`,
+          launch: { facings: [selected] },
+        },
       }
     : { action };
 }

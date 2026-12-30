@@ -1,105 +1,33 @@
 import type { ClipFrame, ClipTrack, OpenedClip } from "@gameartcraft/contracts";
-import { useCreateStore, useSelector } from "@tanstack/react-store";
-import type { Store } from "@tanstack/react-store";
+import { useSelector } from "@tanstack/react-store";
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 import {
-  ownSpeed,
-  previewTimeline,
-  retimed,
-} from "../../../characters/store/preview-speed";
-import type { PreviewSpeed } from "../../../characters/store/preview-speed";
-import { PlayerBar } from "../../../characters/ui/stage/player-bar";
-import { paintClip, pictureImage } from "../../canvas/clip-painter";
-import type { ClipPictures } from "../../canvas/clip-painter";
-import { drawnBox } from "../../canvas/drawn-rows";
-import type { ClipClock } from "../../store/clip-clock-store";
-import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
-import type { SharedCanvas } from "../../store/loop-tracks";
-import { ClipCanvas } from "../clip-editor/clip-stage";
-import { useClipClock } from "../clip-editor/use-clip-clock";
-import { sheetTransport } from "../sprite-sheet/sheet-env";
+  paintClip,
+  pictureImage,
+} from "../../../animations/canvas/clip-painter";
+import type { ClipPictures } from "../../../animations/canvas/clip-painter";
+import { drawnBox } from "../../../animations/canvas/drawn-rows";
+import {
+  placedFrame,
+  sharedCanvas,
+} from "../../../animations/store/loop-tracks";
+import type { SharedCanvas } from "../../../animations/store/loop-tracks";
+import { ClipCanvas } from "../../../animations/ui/clip-editor/clip-stage";
+import type { PreviewPlayer } from "../stage/use-preview-player";
 import { reviewedTrack } from "./direction-model";
 
-/** One clock for every clip on the screen. */
-export interface Playback {
-  clock: Store<ClipClock>;
-  fresh: ClipTrack;
-  speed: PreviewSpeed | undefined;
-}
-
-const reducedMotion = () =>
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-
-/** Plays the new clip, paused at once when the system asks for less motion. */
-export function useDirectionPlayback(fresh: ClipTrack) {
-  const clock = useCreateStore<ClipClock>({
-    playing: !reducedMotion(),
-    ms: 0,
-  });
-  const [speed, setSpeed] = useState<PreviewSpeed>();
-  const [loop, setLoop] = useState(fresh.plays === "loop");
-  const timeline = previewTimeline(fresh.frames, speed);
-  useClipClock(clock, { lengthMs: timeline.lengthMs, loops: loop });
-  const playback: Playback = { clock, fresh, speed };
-  return {
-    playback,
-    transport: sheetTransport(clock, timeline),
-    count: timeline.playing.length,
-    speed: speed ?? ownSpeed(fresh.frames),
-    handleSpeed: (next: PreviewSpeed | undefined) => {
-      clock.setState((state) =>
-        retimed(state, timeline, previewTimeline(fresh.frames, next))
-      );
-      setSpeed(next);
-    },
-    loop,
-    handleLoop: setLoop,
-  };
-}
-export type DirectionPlayer = ReturnType<typeof useDirectionPlayback>;
-
-/** The frame of `track` at the clock's place in the new clip. A clip of
- * another length starts and ends its step together with the new one. */
+/** The frame of `track` at the place of the shared clock. */
 export function useStepFrame(
-  { clock, fresh, speed }: Playback,
+  { clock, timelineOf }: PreviewPlayer,
   track: ClipTrack
 ) {
-  const { lengthMs } = previewTimeline(fresh.frames, speed);
-  const timeline = previewTimeline(track.frames, speed);
+  const timeline = timelineOf(track.frames);
   const place = useSelector(clock, ({ ms }) =>
-    timeline.placeOf(
-      timeline.frameAt((ms / lengthMs) * timeline.lengthMs)?.id ?? 0
-    )
+    timeline.placeOf(timeline.frameAt(ms)?.id ?? 0)
   );
   return { frame: timeline.playing[place - 1], place };
-}
-
-export function DirectionPlayerBar({ player }: { player: DirectionPlayer }) {
-  const { playback, transport, count, speed, loop } = player;
-  const playing = useSelector(playback.clock, (state) => state.playing);
-  const place = useSelector(
-    playback.clock,
-    ({ ms }) => transport.indexAt(ms) + 1
-  );
-  return (
-    <PlayerBar
-      playing={playing}
-      onToggle={() => {
-        transport.toggle();
-      }}
-      onStep={(by) => {
-        transport.step(by);
-      }}
-      place={place}
-      count={count}
-      speed={speed}
-      onSpeed={player.handleSpeed}
-      loop={loop}
-      onLoop={player.handleLoop}
-    />
-  );
 }
 
 /** One clip on the screen, placed so its feet share a ground line. */
@@ -147,15 +75,15 @@ export function ClipPicture({
 
 export function PlayingClip({
   clip,
-  playback,
+  player,
   name,
 }: {
   clip: PlacedClip;
-  playback: Playback;
+  player: PreviewPlayer;
   name: string;
 }) {
   const { track, pictures } = clip;
-  const { frame, place } = useStepFrame(playback, track);
+  const { frame, place } = useStepFrame(player, track);
   // Decoded ahead, so the first round doesn't blink.
   useEffect(() => {
     for (const { picture } of track.frames) {
@@ -211,13 +139,13 @@ function useDrawnColumns({ track, pictures }: PlacedClip) {
 /** The body above the feet, enlarged, so a hand can be told from the other. */
 export function PlayingCrop({
   clip,
-  playback,
+  player,
 }: {
   clip: PlacedClip;
-  playback: Playback;
+  player: PreviewPlayer;
 }) {
   const { track, pictures, shared } = clip;
-  const { frame } = useStepFrame(playback, track);
+  const { frame } = useStepFrame(player, track);
   // A carried item can reach past the closer crop.
   const scale =
     useDrawnColumns(clip) > closeColumns ? cropScale - 1 : cropScale;

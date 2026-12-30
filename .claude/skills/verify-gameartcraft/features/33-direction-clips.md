@@ -8,6 +8,7 @@ Select the character in the Library, then **Character card → Animations**.
 
 - The row on top holds **Views** and one card per action, each with a small compass of what is approved. **Other clips** holds the clips without a direction, with **Edit clip** and **Sprite sheet**.
 - All directions start each round together. Each clip plays its own frames for its own times, and a shorter one waits on its last frame. The counter in the middle follows the longest clip. The bar below has **Pause**, the frame steps, fps and **Loop**.
+- The review of one direction plays by the same rule. Speed, **Loop** and Space work the same on the card, in the review and in the colour match.
 - Arrow keys pick the next direction on the compass. A control that uses arrows itself keeps them.
 - The panel on the right says what the picked direction needs: **Redo north-west in Generate**, **Review west in Jobs**, **Retry east in Generate**, or which view to approve first.
 
@@ -16,7 +17,8 @@ Select the character in the Library, then **Character card → Animations**.
 **Make 8 clips in Generate**, **Redo …** and **New action** (the plus on top) open Generate with the action, the frames and the directions to make. Nothing is sent before the last button.
 
 - Each request sends the approved view of its direction. When another direction of that action is approved, one frame of the nearest one goes along for the step only. **Will go to Codex** lists what is sent. If Codex takes one image, only the view goes.
-- A rejection fills **Note** with its reason and its text.
+- A rejection fills **Note** with its reason and its text. **Retry …** after a failed request keeps them.
+- When a redraw of an approved clip is rejected, the panel says **The redraw was rejected. The approved clip stays in use.** and **Redo …** still sends the reason.
 
 ## Review
 
@@ -35,6 +37,8 @@ Select the character in the Library, then **Character card → Animations**.
 | `animations-rejected`, `animations-approved-direction` | North-west is rejected for the sword. The arrow keys move to North. |
 | `generate-redo`, request count and file hashes | Request 18 asks for north-west alone, with its view and a frame of the north walk. The approved clips keep their bytes. |
 | `animations-jump`, `animations-narrow` | One direction plays alone, also at 760 × 550. |
+
+The [direction delivery journey](../journeys/direction-delivery.verify.ts) rejects a north-west walk seen from the side, redoes it alone and takes all eight to Godot. [26](26-godot-clip.md#the-directions-of-a-character) lists its evidence.
 
 ## Gotchas
 

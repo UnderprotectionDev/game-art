@@ -8,7 +8,10 @@ import type {
   TilesetRevision,
 } from "@gameartcraft/contracts";
 
-import { directionKey, jobDirection } from "../../animations/ui/clip-direction";
+import {
+  directionKey,
+  jobDirection,
+} from "../../characters/ui/clips/clip-direction";
 import { canApprove, slotCandidate } from "../../jobs/ui/job-view-model";
 import type { Slot } from "../../jobs/ui/job-view-model";
 import type { GeneratedTileset } from "./terrain/terrain-models";

@@ -1,6 +1,7 @@
 import type { ViewPlan } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
+import { rejectedIn } from "../views/view-tiles";
 import type { ViewTile } from "../views/view-tiles";
 import {
   cameraWords,
@@ -104,6 +105,28 @@ function Opens({
   );
 }
 
+/** Why the last clip that came back was rejected. */
+function LastRejection({ tile }: { tile: ClipTile }) {
+  const rejected = rejectedIn(tile);
+  if (rejected === undefined) {
+    return null;
+  }
+  return (
+    <>
+      {tile.state === "approved" && (
+        <p className="views-note">
+          The redraw was rejected. The approved clip stays in use.
+        </p>
+      )}
+      <Reason
+        rejection={rejected.rejection}
+        plan={rejected.plan}
+        from="your reason in Review"
+      />
+    </>
+  );
+}
+
 /** A rejected clip is drawn again instead. */
 const hasColours = ({ state, approved }: ClipTile) =>
   state === "inReview" || approved !== undefined;
@@ -195,13 +218,7 @@ export function ClipsInspector({
           </ul>
         )}
         {!compares && <ViewStatus state={state} />}
-        {tile.state === "rejected" && (
-          <Reason
-            rejection={tile.rejection}
-            plan={tile.plan}
-            from="your reason in Review"
-          />
-        )}
+        <LastRejection tile={tile} />
         {asksAgain && approvedView && (
           <>
             <hr />
@@ -241,7 +258,7 @@ export function ClipsInspector({
             variant="secondary"
             disabled={jobsUnread}
             onClick={() => {
-              onMake({ facings: [alone.facing] });
+              onMake(alone.launch);
             }}
           >
             {alone.label}

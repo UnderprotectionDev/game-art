@@ -13,11 +13,11 @@ export interface ClockClip {
   loops: boolean;
 }
 
-export function advanceClock(
-  clock: ClipClock,
+export function advanceClock<Clock extends ClipClock>(
+  clock: Clock,
   elapsedMs: number,
   { lengthMs, loops }: ClockClip
-): ClipClock {
+): Clock {
   const ms = clock.ms + elapsedMs;
   if (ms < lengthMs) {
     return { ...clock, ms };

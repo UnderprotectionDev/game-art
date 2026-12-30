@@ -9,20 +9,21 @@ use std::{collections::BTreeMap, fmt::Write, sync::Arc};
 
 const LONGEST_MS: f64 = 60_000.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// In px. Ours are whole, but an edit in Godot need not be.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::exports) struct Rect {
-    pub(in crate::exports) x: i32,
-    pub(in crate::exports) y: i32,
-    pub(in crate::exports) width: i32,
-    pub(in crate::exports) height: i32,
+    pub(in crate::exports) x: f64,
+    pub(in crate::exports) y: f64,
+    pub(in crate::exports) width: f64,
+    pub(in crate::exports) height: f64,
 }
 
 impl Rect {
     pub(in crate::exports) const ZERO: Self = Self {
-        x: 0,
-        y: 0,
-        width: 0,
-        height: 0,
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
     };
 }
 
@@ -39,7 +40,7 @@ impl std::fmt::Display for Rect {
 }
 
 /// One cell of a picture. The margin adds the clear edges its region lacks.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(in crate::exports) struct Cell {
     /// The picture's `res://` path.
     pub(in crate::exports) picture: Arc<str>,
@@ -103,12 +104,30 @@ pub(in crate::exports) struct SpriteFrames {
     pub(in crate::exports) animations: BTreeMap<String, Animation>,
 }
 
-/// An animation's place in the text, and the ids of its one picture and of each
-/// frame's cell.
+/// An animation's place in the text, and the ids of its picture and of each
+/// frame's cell. Frames with one id show one cell.
 pub(in crate::exports) struct Entry {
     pub(in crate::exports) name: String,
     pub(in crate::exports) picture_id: String,
     pub(in crate::exports) cell_ids: Vec<String>,
+}
+
+impl Entry {
+    /// The pictures its cells show, with an id for each. Only an edit in Godot
+    /// makes them more than one.
+    fn pictures<'a>(&self, animation: &'a Animation) -> Vec<(String, &'a str)> {
+        let mut pictures = Vec::<(String, &str)>::new();
+        for Cell { picture, .. } in &animation.cells {
+            if !pictures.iter().any(|(_, known)| *known == &**picture) {
+                let id = match pictures.len() {
+                    0 => self.picture_id.clone(),
+                    more => format!("{}_picture_{}", self.picture_id, more + 1),
+                };
+                pictures.push((id, picture));
+            }
+        }
+        pictures
+    }
 }
 
 impl SpriteFrames {
@@ -121,22 +140,18 @@ impl SpriteFrames {
                 .filter_map(|entry| Some((entry, self.animations.get(&entry.name)?)))
         };
         // Writing to a String cannot fail.
-        for (Entry { picture_id, .. }, animation) in entries() {
-            if let Some(cell) = animation.cells.first() {
+        for (entry, animation) in entries() {
+            for (id, picture) in entry.pictures(animation) {
                 let _ = writeln!(
                     text,
-                    "[ext_resource type=\"Texture2D\" path=\"{}\" id=\"{picture_id}\"]",
-                    cell.picture
+                    "[ext_resource type=\"Texture2D\" path=\"{picture}\" id=\"{id}\"]"
                 );
             }
         }
         let mut animations = Vec::new();
         for (entry, animation) in entries() {
-            let Entry {
-                name,
-                picture_id,
-                cell_ids,
-            } = entry;
+            let Entry { name, cell_ids, .. } = entry;
+            let pictures = entry.pictures(animation);
             let mut frames = Vec::with_capacity(cell_ids.len());
             let cells = cell_ids.iter().zip(&animation.cells);
             for (index, ((id, cell), duration)) in
@@ -144,6 +159,10 @@ impl SpriteFrames {
             {
                 // A frame repeated in Godot shares its cell.
                 if !cell_ids[..index].contains(id) {
+                    let mut own = pictures.iter();
+                    let picture_id = own
+                        .find(|(_, picture)| *picture == &*cell.picture)
+                        .map_or("", |(id, _)| id);
                     let _ = write!(
                         text,
                         "\n[sub_resource type=\"AtlasTexture\" id=\"{id}\"]\n\
@@ -292,11 +311,15 @@ fn animation(
 }
 
 fn rect(value: &tres::Value) -> Option<Rect> {
-    let [x, y, width, height] = value.numbers("Rect2")?;
-    Some(Rect {
-        x,
-        y,
-        width,
-        height,
-    })
+    let numbers = value.floats("Rect2")?;
+    let [x, y, width, height] = numbers;
+    numbers
+        .iter()
+        .all(|number| number.is_finite())
+        .then_some(Rect {
+            x,
+            y,
+            width,
+            height,
+        })
 }

@@ -40,7 +40,7 @@ export const viewRejectionSchema = z.strictObject({
 });
 export type ViewRejection = z.infer<typeof viewRejectionSchema>;
 
-export const characterPaletteSchema = z.strictObject({
+const characterPaletteSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().min(1),
 });

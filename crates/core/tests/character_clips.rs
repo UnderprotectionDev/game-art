@@ -462,11 +462,6 @@ fn only_the_rejected_direction_of_eight_is_drawn_again() {
     let reviewed = set.only_action();
     assert_eq!(reviewed.action, "Walk");
     assert_eq!(
-        (reviewed.plan.clone(), reviewed.ground_y),
-        (plan(), Some(54))
-    );
-    assert_eq!((reviewed.target_size.width, &reviewed.palette), (64, &None));
-    assert_eq!(
         reviewed
             .clips
             .iter()
@@ -995,7 +990,6 @@ fn a_recolored_character_needs_clips_from_its_new_views() {
     request.palette_id = Some(palette_id);
     let redrawn = set.approve(set.draw(request, STILL));
     assert_eq!(asset_id(&redrawn), north);
-    assert_eq!(set.only_action().palette.unwrap().id, palette_id);
 }
 
 #[test]

@@ -134,12 +134,12 @@ function Comparison({
 }
 
 function Sources({ match, action }: { match: ClipMatch; action: string }) {
-  const { references, checks } = match;
+  const { references } = match;
   return (
     <section className="clip-match-sources" aria-label="Approved directions">
       <header>
         <h3>{sourceTitle(references.length, action)}</h3>
-        {references.length > 0 && checks.references && (
+        {references.length > 0 && (
           <span>
             <LockIcon aria-hidden="true" />
             They stay exactly as they are

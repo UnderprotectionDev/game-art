@@ -16,7 +16,7 @@ use super::{
     file_name::{ascii_stem, reserved_stem},
     godot_clip::{
         keep_edited_timing,
-        sprite_frames::{Animation, Entry, SpriteFrames, Timing},
+        sprite_frames::{Animation, Cell, Entry, SpriteFrames, Timing},
         written,
     },
     godot_files::{OnDisk, distinct},
@@ -109,8 +109,12 @@ struct Held {
 }
 
 impl Held {
-    /// Both together. An edit outweighs a file that is gone.
+    /// Both together. Without its animation the direction is gone. Else an
+    /// edit outweighs a file that is gone.
     fn on_disk(&self) -> GodotFileOnDisk {
+        if self.animation.is_none() {
+            return GodotFileOnDisk::Missing;
+        }
         let both = [self.state, self.picture_state];
         [GodotFileOnDisk::Edited, GodotFileOnDisk::Missing]
             .into_iter()
@@ -123,7 +127,8 @@ impl Held {
         self.unreadable = true;
     }
 
-    /// Takes over an edited animation, if all of its cells are still ours.
+    /// Takes over the animation as the file holds it. False when it holds no
+    /// frame.
     fn adopt(&mut self, found: &Animation) -> bool {
         let Some(ours) = &self.animation else {
             return false;
@@ -131,20 +136,34 @@ impl Held {
         // Repeated drawings have equal cells, so each stands for one frame of
         // its own as long as there are any left.
         let mut used = BTreeSet::new();
-        let frames: Option<Vec<_>> = found
-            .cells
-            .iter()
+        let mut known = Vec::with_capacity(found.cells.len());
+        for cell in &found.cells {
+            let mut same = (0..ours.cells.len()).filter(|index| ours.cells[*index] == *cell);
+            let index = same
+                .clone()
+                .find(|index| !used.contains(index))
+                .or_else(|| same.next());
+            used.extend(index);
+            known.push(index);
+        }
+        // An edited cell stands for the frame it was made from: the one at its
+        // place, else the next that no other cell shows.
+        let frames: Option<Vec<_>> = (0..)
+            .zip(known)
             .zip(found.timing.milliseconds().unwrap_or_default())
-            .map(|(cell, duration_ms)| {
-                let mut same = (0..ours.cells.len()).filter(|index| ours.cells[*index] == *cell);
-                let index = same
-                    .clone()
-                    .find(|index| !used.contains(index))
-                    .or_else(|| same.next())?;
-                used.insert(index);
+            .map(|((place, known), duration_ms)| {
+                let index = known.or_else(|| {
+                    let mut free = (0..ours.cells.len()).filter(|index| !used.contains(index));
+                    free.clone()
+                        .find(|index| *index == place)
+                        .or_else(|| free.next())
+                });
+                used.extend(index);
+                let frame = *self.clip.frames.get(index.unwrap_or(0))?;
                 Some(GodotClipSetFrame {
                     duration_ms,
-                    ..*self.clip.frames.get(index)?
+                    repeats: frame.repeats.filter(|_| known.is_some()),
+                    ..frame
                 })
             })
             .collect();
@@ -157,6 +176,22 @@ impl Held {
         self.animation = Some(found.clone());
         true
     }
+}
+
+/// An id for the cell of each frame. Frames share one only when they show the
+/// same cell, which an edit in Godot may have changed.
+fn cell_ids(name: &str, frames: &[GodotClipSetFrame], cells: &[Cell]) -> Vec<String> {
+    let mut ids = Vec::<String>::with_capacity(frames.len());
+    for (index, (frame, cell)) in frames.iter().zip(cells).enumerate() {
+        let id = format!("{name}_{}", frame.id);
+        let taken = (0..index).any(|other| ids[other] == id && cells[other] != *cell);
+        ids.push(if taken {
+            format!("{id}_{}", index + 1)
+        } else {
+            id
+        });
+    }
+    ids
 }
 
 type HeldSet = BTreeMap<Facing, Held>;
@@ -340,14 +375,21 @@ impl GodotExports {
             None => HeldSet::new(),
         };
 
+        // The user deleted it in Godot, before the last delivery or after it.
+        let deleted = |facing: &Facing| match held.get(facing) {
+            Some(now) => now.animation.is_none(),
+            None => (place.last.as_ref()).is_some_and(|last| last.pictures.contains_key(facing)),
+        };
+        let nothing_left = held.values().all(|now| now.animation.is_none());
         let selected: Vec<_> = DIRECTIONS
             .into_iter()
             .map(|(facing, _)| facing)
             .filter(|facing| match facings {
                 Some(facings) => facings.contains(facing),
+                None if deleted(facing) && !nothing_left => false,
                 None => approvals.approved(*facing).is_some_and(|(_, revision)| {
                     held.get(facing)
-                        .is_none_or(|now| now.clip.revision != revision)
+                        .is_none_or(|now| now.animation.is_none() || now.clip.revision != revision)
                         || matches!(found.pictures[*facing as usize], OnDisk::Missing)
                 }),
             })
@@ -460,12 +502,11 @@ impl GodotExports {
                     change: GodotFileChange::LeftAlone,
                 });
             }
-            if let Some(clip) = &after {
-                let ids = clip.frames.iter();
+            if let Some((clip, animation)) = after.as_ref().zip(resource.animations.get(&name)) {
                 entries.push(Entry {
                     name: name.clone(),
                     picture_id: name.clone(),
-                    cell_ids: ids.map(|frame| format!("{name}_{}", frame.id)).collect(),
+                    cell_ids: cell_ids(&name, &clip.frames, &animation.cells),
                 });
             }
             let selected = sheets.contains_key(&facing);
@@ -484,7 +525,9 @@ impl GodotExports {
                     },
                 },
                 selected,
-                on_disk: now.map(Held::on_disk),
+                on_disk: now
+                    .map(Held::on_disk)
+                    .or_else(|| deleted(&facing).then_some(GodotFileOnDisk::Missing)),
                 timing_edited: now.zip(delivered).is_some_and(|(now, delivered)| {
                     let frames = timed(&now.clip.frames);
                     !frames.iter().all(|frame| delivered.contains(frame))

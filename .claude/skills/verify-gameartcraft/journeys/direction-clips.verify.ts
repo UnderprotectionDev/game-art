@@ -106,14 +106,14 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
       // oxlint-disable-next-line no-await-in-loop -- one review at a time
       await activate(button(page, `Review ${name.toLowerCase()} in Jobs`));
       // oxlint-disable-next-line no-await-in-loop -- one review at a time
-      await decide(
-        page,
-        {
-          heading: `Knight walk, ${facing} only`,
-          subject: `${facing} walk`,
-        },
-        name === "North-west" ? note : undefined
-      );
+      await decide(page, {
+        heading: `Knight walk, ${facing} only`,
+        subject: `${facing} walk`,
+        rejection:
+          name === "North-west"
+            ? { asked: "3/3", note, reason: "Sword in wrong hand" }
+            : undefined,
+      });
       // oxlint-disable-next-line no-await-in-loop -- one review at a time
       await activate(button(page, "Open Knight"));
     }

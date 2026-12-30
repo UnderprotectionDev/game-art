@@ -76,7 +76,9 @@ const directionPlan = z.strictObject({
   ]),
   selected: z.boolean(),
   /** The direction in the Godot project, its picture and its animation.
-   * `edited` is more than its timing. Null before its first delivery. */
+   * `edited` is more than its timing. `missing` without an `after` was
+   * deleted from the SpriteFrames and stays deleted. Null before its first
+   * delivery. */
   onDisk: fileOnDisk.nullable(),
   /** Whether Godot plays durations that its Revision doesn't have. */
   timingEdited: z.boolean(),
@@ -209,7 +211,7 @@ export const godotClipSetInputSchema = z.strictObject({
   /** The name the clips of all directions share, such as "Walk". */
   action,
   /** The directions to deliver. Null for every new or changed one, and every
-   * one whose picture is gone. */
+   * one whose picture is gone, but none that was deleted in Godot. */
   facings: z.array(facingSchema).max(8).nullable(),
   timing,
 });

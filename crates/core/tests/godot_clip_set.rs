@@ -285,6 +285,36 @@ impl Game {
         fs::write(self.tres_path(), text.replacen(from, to, 1)).unwrap();
     }
 
+    /// Changes the text of one direction only.
+    fn edit_direction(&self, facing: Facing, from: &str, to: &str) {
+        let name = self.name(facing);
+        let text = self.tres();
+        let cell = text.find(&format!("id=\"{name}_1\"]")).unwrap();
+        let at = cell + text[cell..].find(from).expect(from);
+        let text = [&text[..at], to, &text[at + from.len()..]].concat();
+        fs::write(self.tres_path(), text).unwrap();
+    }
+
+    /// Deletes an animation, as Godot does. Its cells go when Godot saves.
+    fn delete_direction(&self, facing: Facing) {
+        let name = format!("\"name\": &\"{}\"", self.name(facing));
+        let text = self.tres();
+        let (head, list) = text.split_once("animations = [{").unwrap();
+        let (list, tail) = list.split_once("}]\nmetadata").unwrap();
+        let kept: Vec<_> = list
+            .split("}, {\n\"frames\"")
+            .enumerate()
+            .filter(|(_, entry)| !entry.contains(&name))
+            .map(|(index, entry)| match index {
+                0 => entry.to_owned(),
+                _ => format!("\n\"frames\"{entry}"),
+            })
+            .collect();
+        let list = kept.join("}, {");
+        let text = format!("{head}animations = [{{{list}}}]\nmetadata{tail}");
+        fs::write(self.tres_path(), text).unwrap();
+    }
+
     fn picture(&self, facing: Facing) -> RgbaImage {
         image::open(self.picture_path(facing)).unwrap().into_rgba8()
     }
@@ -413,6 +443,35 @@ fn blocks(tres: &str) -> BTreeMap<String, String> {
         blocks.insert(name, text);
     }
     blocks
+}
+
+/// An animation as Godot reads it: each frame with the cell it shows, and its
+/// rhythm. The ids of the cells mean nothing.
+fn cells(tres: &str, name: &str) -> (Vec<String>, String) {
+    let entry = &blocks(tres)[name];
+    let frames = entry
+        .split("SubResource(\"")
+        .skip(1)
+        .map(|frame| {
+            let id = frame.split_once('"').unwrap().0;
+            let (_, cell) = tres.split_once(&format!("id=\"{id}\"]\n")).unwrap();
+            let cell = cell.split_once("\n\n").unwrap().0;
+            let (atlas, areas) = cell.split_once('\n').unwrap();
+            let picture = atlas.split('"').nth(1).unwrap();
+            let picture = tres
+                .lines()
+                .find(|line| line.ends_with(&format!(" id=\"{picture}\"]")))
+                .and_then(|line| line.split_once("path=\""))
+                .and_then(|(_, path)| path.split_once('"'));
+            format!("{} {areas}", picture.unwrap().0)
+        })
+        .collect();
+    let (_, entry) = entry.split_once("\"duration\"").unwrap();
+    let rhythm: Vec<_> = entry
+        .lines()
+        .filter(|line| !line.contains("SubResource"))
+        .collect();
+    (frames, rhythm.join("\n"))
 }
 
 /// Milliseconds of each frame of an animation, the way Godot plays them.
@@ -954,6 +1013,112 @@ fn an_edit_beyond_timing_is_reported_and_never_replaced_silently() {
 }
 
 #[test]
+fn cells_edited_in_godot_stay_on_the_directions_not_renewed() {
+    let game = jumps();
+    game.deliver(&ALL);
+    let regions =
+        |game: &Game, facing| numbers(&blocks(&game.tres())[&game.name(facing)], "region");
+    // South: a cell cut smaller, another one moved, and its own rhythm.
+    let [_, second, third, ..] = &regions(&game, Facing::S)[..] else {
+        panic!("a jump has five cells")
+    };
+    let rect = |numbers: &[i32]| {
+        numbers
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    game.edit_direction(
+        Facing::S,
+        &format!("region = Rect2({})", rect(second)),
+        "region = Rect2(70.5, 9, 40, 44)",
+    );
+    let margins = numbers(&blocks(&game.tres())["jump_s"], "margin");
+    game.edit_direction(
+        Facing::S,
+        &format!(
+            "region = Rect2({})\nmargin = Rect2({})",
+            rect(third),
+            rect(&margins[2])
+        ),
+        &format!(
+            "region = Rect2({})\nmargin = Rect2(3, 4, 20, 20)",
+            rect(third)
+        ),
+    );
+    game.edit_tres(
+        "\"loop\": false,\n\"name\": &\"jump_s\",\n\"speed\": 12.5",
+        "\"loop\": true,\n\"name\": &\"jump_s\",\n\"speed\": 7.0",
+    );
+    // East: its first cell twice, then a cell of another direction's picture.
+    game.edit_tres("SubResource(\"jump_e_2\")", "SubResource(\"jump_e_1\")");
+    game.edit_tres("SubResource(\"jump_e_3\")", "SubResource(\"jump_n_3\")");
+
+    for height in [3, 5] {
+        game.correct(Facing::Nw, &[lift(2, height)]);
+        let before = game.tres();
+        let view = game.view(Some(&[Facing::Nw]));
+        for facing in ALL {
+            let edited = matches!(facing, Facing::S | Facing::E);
+            let plan = plan(&view, facing);
+            assert_eq!(plan.on_disk == Some(OnDisk::Edited), edited);
+            assert!(!plan.loses_edit, "{facing:?}");
+        }
+        game.deliver(&[Facing::Nw]);
+        for facing in ALL.into_iter().filter(|facing| *facing != Facing::Nw) {
+            let name = game.name(facing);
+            assert_eq!(cells(&game.tres(), &name), cells(&before, &name), "{name}");
+        }
+        assert_eq!(game.drawn(Facing::Nw), game.approved(Facing::Nw));
+    }
+
+    // Only picking the direction replaces its edit.
+    let view = game.view(Some(&[Facing::S]));
+    assert!(plan(&view, Facing::S).loses_edit);
+    game.deliver(&[Facing::S]);
+    assert_eq!(game.drawn(Facing::S), game.approved(Facing::S));
+
+    // A property we don't know would be lost, so nothing is written.
+    game.edit_direction(Facing::W, "\nregion", "\nfilter_clip = true\nregion");
+    game.correct(Facing::Nw, &[lift(2, 8)]);
+    let view = game.view(Some(&[Facing::Nw]));
+    assert!(plan(&view, Facing::W).loses_edit);
+    let refused = game.start_seen(&view, &[Facing::Nw], GodotClipTiming::Clip);
+    assert_eq!(refused, Err(GodotClipFailure::FilesChanged.into()));
+}
+
+#[test]
+fn a_direction_deleted_in_godot_only_comes_back_when_it_is_picked() {
+    let game = Game::walks(&ALL);
+    game.deliver(&ALL);
+    game.delete_direction(Facing::W);
+    fs::remove_file(game.picture_path(Facing::W)).unwrap();
+    for (time, longer) in [200, 300, 400].into_iter().enumerate() {
+        game.correct(Facing::Nw, &[duration(2, longer)]);
+        if time == 1 {
+            // Not even a newer approval brings it back.
+            game.correct(Facing::W, &[duration(2, longer)]);
+        }
+        let view = game.view(None);
+        let selected = view.directions.iter().filter(|plan| plan.selected);
+        let selected: Vec<_> = selected.map(|plan| plan.facing).collect();
+        assert_eq!(selected, [Facing::Nw]);
+        let west = plan(&view, Facing::W);
+        assert_eq!((west.on_disk, &west.after), (Some(OnDisk::Missing), &None));
+        game.deliver(&[Facing::Nw]);
+        assert!(!blocks(&game.tres()).contains_key("walk_w"));
+        assert!(!game.picture_path(Facing::W).exists());
+    }
+    game.deliver(&[Facing::W]);
+    assert_eq!(game.drawn(Facing::W), game.approved(Facing::W));
+    assert_eq!(
+        plan(&game.view(None), Facing::W).on_disk,
+        Some(OnDisk::Same)
+    );
+}
+
+#[test]
 fn edits_to_a_picture_only_concern_its_own_direction() {
     let game = Game::walks(&ALL);
     let first = game.deliver(&ALL);
@@ -1387,6 +1552,19 @@ fn godot_plays_every_direction_and_a_redelivery_changes_only_north_west() {
     let view = game.view(None);
     assert!(matches!(view.disk, GodotClipSetDisk::Delivered { .. }));
 
+    // Someone moves a cell of south by half a pixel.
+    let x = numbers(&blocks(&game.tres())["walk_s"], "region")[0][0];
+    game.edit_direction(
+        Facing::S,
+        &format!("region = Rect2({x},"),
+        &format!("region = Rect2({x}.5,"),
+    );
+    let first = play_in_godot(&game, &godot, &evidence, "walk-2-south-edited", true);
+    let south = &first["animations"]["walk_s"]["frames"][0]["region"];
+    assert!(south.as_str().unwrap().contains(".5"), "{south}");
+
+    let saved = game.tres();
+
     // Godot's own files for each picture are in the folder as well now.
     let files = game.files();
     game.redraw_north_west();
@@ -1397,7 +1575,7 @@ fn godot_plays_every_direction_and_a_redelivery_changes_only_north_west() {
     );
     let uid = |text: &str| text.split_once("uid=\"").unwrap().1[..20].to_owned();
     assert_eq!(uid(&game.tres()), uid(&saved));
-    let second = play_in_godot(&game, &godot, &evidence, "walk-2-north-west-renewed", false);
+    let second = play_in_godot(&game, &godot, &evidence, "walk-3-north-west-renewed", false);
     assert_eq!(first["pivot"], second["pivot"]);
     for facing in ALL {
         let name = game.name(facing);

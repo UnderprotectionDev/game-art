@@ -2,7 +2,7 @@
 //! records, and the review of each one.
 
 use super::{
-    CharacterPalette, Facing, ProjectCharacters, ViewAnswers, ViewError, ViewPlan, ViewRejection,
+    Facing, ProjectCharacters, ViewAnswers, ViewError, ViewPlan, ViewRejection,
     views::{Character, character},
 };
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
             ClipError, ClipTarget,
         },
     },
-    generation::{ResolvedReference, RevisionReference, TargetSize},
+    generation::{ResolvedReference, RevisionReference},
     jobs::{DrawnDirection, GenerationJob, JobError, Jobs},
     projects::OwnedProject,
     storage::project_files::{self, ClipCandidate, RecordLookup, ViewSet},
@@ -21,7 +21,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     path::Path,
 };
 use uuid::Uuid;
@@ -118,7 +118,6 @@ pub struct RejectDirectionClipInput {
 pub struct ApprovedClip {
     pub asset_id: Uuid,
     pub revision: ActiveClipRevision,
-    pub ground_y: i32,
 }
 
 /// The clip a direction was drawn again after.
@@ -181,13 +180,6 @@ pub struct ActionClips {
     pub action: String,
     /// How the newest clip was asked for; `None` when its record is gone.
     pub request: Option<ClipRequest>,
-    /// What the next clip must follow: the plan of the approved views, or the
-    /// newest clip's while no approved view fits the character.
-    pub plan: ViewPlan,
-    pub target_size: TargetSize,
-    pub palette: Option<CharacterPalette>,
-    /// The ground line of the direction approved first.
-    pub ground_y: Option<i32>,
     /// In the order of the compass. A facing without a clip is left out.
     pub clips: Vec<DirectionClip>,
 }
@@ -427,28 +419,22 @@ impl ProjectCharacters {
     fn read_clips(&self, asset_id: Uuid) -> Result<CharacterClips, ClipDirectionError> {
         let project = &self.project;
         let records = RecordLookup::disk(&project.project.folder);
-        let character = character(project, asset_id)?;
-        let view_plan = view_set(&character, &records, project)?
-            .approved
-            .first()
-            .map(|approved| approved.view.plan.clone());
+        character(project, asset_id)?;
         let set = ClipSet::read(&records, project, asset_id)?;
 
-        // The newest clip of an action comes last and gives its plan.
         let approved = set
             .catalog
             .clips
             .iter()
             .filter_map(|clip| clip.active.direction.as_ref());
-        let mut plans: BTreeMap<&str, &ViewPlan> = BTreeMap::new();
-        for direction in approved.chain(set.candidates.iter().map(|clip| &clip.direction)) {
-            if direction.view.character_asset_id == asset_id {
-                plans.insert(&direction.action, &direction.view.plan);
-            }
-        }
-        let actions = plans
+        let names: BTreeSet<_> = approved
+            .chain(set.candidates.iter().map(|clip| &clip.direction))
+            .filter(|direction| direction.view.character_asset_id == asset_id)
+            .map(|direction| direction.action.as_str())
+            .collect();
+        let actions = names
             .into_iter()
-            .map(|(action, newest_plan)| {
+            .map(|action| {
                 let of_action = |direction: &ClipDirection| {
                     direction.view.character_asset_id == asset_id && direction.action == action
                 };
@@ -468,18 +454,6 @@ impl ProjectCharacters {
                             frames: options.frames,
                             plays: options.plays,
                         }),
-                    plan: view_plan.as_ref().unwrap_or(newest_plan).clone(),
-                    target_size: Motion::TARGET_SIZE,
-                    palette: character.palette.clone().map(CharacterPalette::from),
-                    ground_y: set
-                        .catalog
-                        .clips
-                        .iter()
-                        .filter(|clip| clip.active.direction.as_ref().is_some_and(of_action))
-                        .min_by_key(|clip| {
-                            clip.revisions().next().map(|revision| revision.created_at)
-                        })
-                        .map(|clip| clip.active.state.ground_y),
                     clips,
                 }
             })
@@ -675,7 +649,6 @@ fn direction_clip(
         .map(|clip| ApprovedClip {
             asset_id: clip.asset_id,
             revision: (&clip.active).into(),
-            ground_y: clip.active.state.ground_y,
         });
     let mut newest_first = set
         .candidates

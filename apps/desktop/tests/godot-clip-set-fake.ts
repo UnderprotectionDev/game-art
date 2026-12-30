@@ -216,8 +216,12 @@ export function fakeGodotSet({
   let lastId: string | null = null;
   /** Files that aren't the ones we wrote. */
   const changed: Files = new Map();
-  /** Directions edited beyond their timing. */
+  /** Directions edited beyond their timing, in a way the core can't keep. */
   const broken = new Set<Facing>();
+  /** The same, in a way it carries over. */
+  const reworked = new Set<Facing>();
+  /** Directions deleted from the SpriteFrames. */
+  const deleted = new Set<Facing>();
   let found = new Map<string, GodotClipOpenFile>();
   const failures = new Map<string, GodotClipError>();
   const refusals = new Map<string, string>();
@@ -265,6 +269,21 @@ export function fakeGodotSet({
   };
   const animationOf = (facing: Facing) => `${action.toLowerCase()}_${facing}`;
 
+  const stateOf = (
+    facing: Facing,
+    file: "edited" | "missing" | undefined
+  ): GodotDirectionPlan["onDisk"] => {
+    if (deleted.has(facing)) {
+      return "missing";
+    }
+    if (!onDisk.has(facing)) {
+      return null;
+    }
+    return broken.has(facing) || reworked.has(facing)
+      ? "edited"
+      : (file ?? "same");
+  };
+
   const planOf = (
     facing: Facing,
     { facings, timing }: Pick<GodotClipSetInput, "facings" | "timing">
@@ -290,24 +309,24 @@ export function fakeGodotSet({
     const selected =
       current !== undefined &&
       (facings?.includes(facing) ??
-        (change.kind !== "same" || file === "missing"));
+        (!deleted.has(facing) &&
+          (change.kind !== "same" || file === "missing")));
     const timingEdited = was !== null && wasRetimed(was);
-    let after = was;
+    let after = deleted.has(facing) ? null : was;
     if (selected && current !== undefined) {
       after =
         timing === "godot" && was !== null && timingEdited
           ? keepTiming(current, was)
           : current;
     }
-    const state = broken.has(facing) ? "edited" : (file ?? "same");
     return {
       facing,
       animation,
       change,
       selected,
-      onDisk: was === null ? null : state,
+      onDisk: stateOf(facing, file),
       timingEdited,
-      losesEdit: broken.has(facing),
+      losesEdit: broken.has(facing) || (selected && reworked.has(facing)),
       before: was,
       after,
     };
@@ -334,7 +353,8 @@ export function fakeGodotSet({
     const plans = ring.map((facing) => planOf(facing, input));
     const resource = resourceBefore(plans);
     const pictures = plans.flatMap((plan): GodotClipSetFile[] => {
-      const { after, before, selected, facing } = plan;
+      const { before, selected, facing } = plan;
+      const after = plan.after ?? before;
       if (after === null) {
         return [];
       }
@@ -505,6 +525,10 @@ export function fakeGodotSet({
       onDisk = new Map(delivery.directions.map((clip) => [clip.facing, clip]));
       lastId = deliveryId;
       broken.clear();
+      for (const facing of delivery.facings) {
+        reworked.delete(facing);
+        deleted.delete(facing);
+      }
     }
     return put({
       ...delivery,
@@ -624,11 +648,18 @@ export function fakeGodotSet({
         )
       );
     },
-    /** Someone changed more than the timing of a direction. */
-    rework: (facing: Facing) => {
+    /** Someone changed more than the timing of a direction. An edit that isn't
+     * `kept` can't be carried over. */
+    rework: (facing: Facing, { kept: keeps = false } = {}) => {
       seen += 1;
       changed.set(resourceName, "edited");
-      broken.add(facing);
+      (keeps ? reworked : broken).add(facing);
+    },
+    /** Someone deleted the animation of a direction. */
+    remove: (facing: Facing) => {
+      seen += 1;
+      changed.set(resourceName, "edited");
+      deleted.add(facing);
     },
     find: (files: Readonly<Record<string, GodotClipOpenFile>>) => {
       found = new Map(Object.entries(files));

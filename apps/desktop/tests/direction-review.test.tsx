@@ -238,10 +238,12 @@ describe("reviewing one direction of a walk", () => {
     await user.click(button("Next frame"));
     await user.click(button("Next frame"));
     expect(screen.getByText("4 / 6")).toBeTruthy();
-    // Half of the walk, in both clips.
-    expect(currentFrames()).toStrictEqual([3, 2]);
-    await user.click(button("Previous frame"));
-    expect(currentFrames()).toStrictEqual([2, 1]);
+    expect(currentFrames()).toStrictEqual([3, 3]);
+    // The shorter clip waits on its last frame.
+    await user.click(button("Next frame"));
+    expect(currentFrames()).toStrictEqual([4, 3]);
+    await user.click(button("Next frame"));
+    expect(currentFrames()).toStrictEqual([5, 3]);
   });
 
   it("plays and pauses with the space key", async () => {

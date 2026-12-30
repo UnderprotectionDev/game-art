@@ -1,7 +1,3 @@
-import {
-  clipDirectionErrors,
-  clipDirectionErrorSchema,
-} from "@gameartcraft/contracts";
 import type {
   ActionClips,
   ClipDirection,
@@ -10,14 +6,13 @@ import type {
   ViewPlan,
   ViewRejection,
 } from "@gameartcraft/contracts";
-import { ORPCError } from "@orpc/client";
 
-import type { ViewJobs } from "../../../characters/ui/views/view-tiles";
-import { carriedLabel } from "../../../characters/ui/views/view-words";
-import { countWord } from "../../../characters/ui/views/views-action";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
-import { directionKey, jobDirection } from "../clip-direction";
+import { directionKey, jobDirection } from "../clips/clip-direction";
+import type { ViewJobs } from "../views/view-tiles";
+import { carriedLabel } from "../views/view-words";
+import { countWord } from "../views/views-action";
 
 type DirectionClip = ActionClips["clips"][number];
 type Approved = NonNullable<DirectionClip["approved"]>;
@@ -110,14 +105,3 @@ export const reviewedSubject = (document: ClipDocument) =>
     document.version,
     ...reviewedTrack(document).frames.map(({ picture }) => picture),
   ].join(" ");
-
-export function clipReviewErrorCode(error: unknown) {
-  return clipDirectionErrorSchema.safeParse(
-    error instanceof ORPCError ? error.code : undefined
-  ).data;
-}
-
-export function clipReviewErrorMessage(error: unknown, fallback: string) {
-  const code = clipReviewErrorCode(error);
-  return code === undefined ? fallback : clipDirectionErrors[code].message;
-}

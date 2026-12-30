@@ -10,7 +10,7 @@ Open the character card, go to **Animations** and pick a direction. **Match colo
 - Each group on the right shows its colours before and after. The name field is free, for example "Cloak".
 - With several groups, each has a checkbox. A group starts unchecked when the approved walks use its colour too, but far less of it.
 - **Local Seed** picks another mix of the same colours. The page says so when every number gives the same result.
-- **Save as new candidate** opens the review. The clip, its Revisions and the other directions keep their files.
+- **Save as new candidate** opens the review. The clip, its Revisions and the other directions keep their files. After a failed save the same button tries that save again and can't make a second candidate.
 
 ## Journey
 

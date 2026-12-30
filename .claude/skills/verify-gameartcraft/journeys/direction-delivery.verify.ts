@@ -28,6 +28,7 @@ import {
   smallView,
   sortByName,
 } from "./direction-clips.steps";
+import type { Review } from "./direction-clips.steps";
 import { checkGodotSet } from "./godot-clip-set.engine";
 import { godotClipFixture } from "./godot-clip.engine";
 import { requests, sha256 } from "./mvp-journey-helpers";
@@ -99,7 +100,11 @@ async function sendEight(
   await activate(button(page, "Back to animations").last());
 }
 
-async function reviewWalk(s: Session, name: string) {
+async function reviewWalk(
+  s: Session,
+  name: string,
+  review?: Pick<Review, "look" | "rejection">
+) {
   const { page } = s;
   const facing = name.toLowerCase();
   await pick(page, name);
@@ -107,11 +112,12 @@ async function reviewWalk(s: Session, name: string) {
   await decide(page, {
     heading: `Knight walk, ${facing} only`,
     subject: `${facing} walk`,
+    ...review,
   });
   await activate(button(page, "Open Knight"));
 }
 
-test("eight walks go to Godot in one file, and a redo changes only north-west", async () => {
+test("a walk seen from the wrong side is redone alone, and eight go to Godot in one file", async () => {
   test.skip(
     godot === "",
     "Set GAC_VERIFY_GODOT to the Godot 4.8 console binary."
@@ -158,16 +164,76 @@ test("eight walks go to Godot in one file, and a redo changes only north-west", 
     await sortByName(page);
     await openAnimations(s);
     await activate(button(page, "Make 8 clips in Generate"));
+    // Codex draws north-west from the side, as it drew west.
     await sendEight(s, 9, (facing) =>
-      clipSheet(picture(facing), resolve(s.root, `walk-${facing}.png`))
+      clipSheet(
+        picture(facing === "nw" ? "w" : facing),
+        resolve(s.root, `walk-${facing}.png`)
+      )
     );
     await expect(
       compass(page).getByRole("button", { name: /in review$/u })
     ).toHaveCount(8, { timeout: 60_000 });
-    for (const name of names) {
+    for (const name of names.filter((item) => item !== "North-west")) {
       // oxlint-disable-next-line no-await-in-loop -- one review at a time
       await reviewWalk(s, name);
     }
+    const note = "He is seen from the side. Show his back, turned left.";
+    await reviewWalk(s, "North-west", {
+      rejection: {
+        asked: "1/3",
+        note,
+        reason: "Wrong direction",
+        look: async () => await s.capture("wrong-side-review"),
+      },
+    });
+    const northWest = (state: string) =>
+      compass(page).getByRole("button", { name: `North-west, ${state}` });
+    await expect(northWest("rejected")).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      compass(page).getByRole("button", { name: /approved$/u })
+    ).toHaveCount(7);
+    await expect(
+      page.getByRole("complementary", { name: "Clip details" }).getByText(note)
+    ).toBeVisible();
+    await s.capture("matrix-rejected");
+
+    // Only north-west is asked for again, with that reason.
+    const redoNorthWest = async (request: number, dip?: number) => {
+      await activate(button(page, "Redo north-west in Generate"));
+      expect(requests(s)).toBe(String(request - 1));
+      s.plan(
+        request,
+        "ok",
+        clipSheet(picture("nw"), resolve(s.root, `walk-nw-${request}.png`), dip)
+      );
+      return async () => {
+        await activate(
+          page.getByRole("button", { name: /^Redo north-west walk/u })
+        );
+        await activate(button(page, "Back to animations").last());
+        await expect(northWest("in review")).toBeVisible({ timeout: 30_000 });
+        expect(requests(s)).toBe(String(request));
+      };
+    };
+    const sendCorrection = await redoNorthWest(17);
+    await expect(page.getByRole("textbox", { name: "Note" })).toHaveValue(
+      `Wrong direction. ${note}`
+    );
+    await s.capture("redo-with-reason");
+    await sendCorrection();
+    await reviewWalk(s, "North-west", {
+      look: {
+        asked: "3/3",
+        at: async () => {
+          await activate(button(page, "Pause"));
+          await s.capture("corrected-review");
+        },
+      },
+    });
+    await expect(
+      compass(page).getByRole("button", { name: /approved$/u })
+    ).toHaveCount(8);
 
     // The first delivery makes the folder and nine files.
     await activate(button(page, "Export to Godot"));
@@ -187,23 +253,9 @@ test("eight walks go to Godot in one file, and a redo changes only north-west", 
 
     // Back on the card, only north-west is asked for again and approved.
     await activate(page.getByRole("button", { name: /^Back to Knight/u }));
-    await compass(page)
-      .getByRole("button", { name: "North-west, approved" })
-      .click();
-    await activate(button(page, "Redo north-west in Generate"));
-    expect(requests(s)).toBe("16");
-    s.plan(
-      17,
-      "ok",
-      clipSheet(picture("nw"), resolve(s.root, "walk-nw-2.png"), 3)
-    );
-    await activate(
-      page.getByRole("button", { name: /^Redo north-west walk/u })
-    );
-    await activate(button(page, "Back to animations").last());
-    await expect(
-      compass(page).getByRole("button", { name: "North-west, in review" })
-    ).toBeVisible({ timeout: 30_000 });
+    await northWest("approved").click();
+    const sendAgain = await redoNorthWest(18, 3);
+    await sendAgain();
     await reviewWalk(s, "North-west");
 
     await activate(button(page, "Export to Godot"));
@@ -248,7 +300,7 @@ test("eight walks go to Godot in one file, and a redo changes only north-west", 
       .getByRole("group", { name: "Frames" })
       .getByRole("button", { name: "4" })
       .click();
-    await sendEight(s, 18, (facing) =>
+    await sendEight(s, 19, (facing) =>
       clipSheet(
         smallView(picture(facing), resolve(s.root, `small-${facing}.png`)),
         resolve(s.root, `jump-${facing}.png`),
@@ -307,7 +359,7 @@ test("eight walks go to Godot in one file, and a redo changes only north-west", 
       expect(new Set(frames).size).toBe(4);
     }
     s.note(
-      "Godot 4.8 drew and played eight walks. After the redo of north-west only knight_walk.tres and walk_nw.png had new bytes or times, and the other seven walks drew the same pixels. Eight jumps of five cells played and were the same after Godot saved them."
+      "The first north-west walk came back seen from the side. It was rejected as Wrong direction, asked for alone with that reason, and approved. Godot 4.8 drew and played eight walks. After the redo of north-west only knight_walk.tres and walk_nw.png had new bytes or times, and the other seven walks drew the same pixels. Eight jumps of five cells played and were the same after Godot saved them."
     );
   } finally {
     await s.close({ keepRoot: process.env.GAC_KEEP === "1" });

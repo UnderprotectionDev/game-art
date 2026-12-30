@@ -102,24 +102,46 @@ export async function openAnimations(s: Session) {
   );
 }
 
+const questions = ["1/3", "2/3", "3/3"] as const;
+type Question = (typeof questions)[number];
+
+export interface Review {
+  heading: string;
+  subject: string;
+  /** Looks at the review while this question is open. */
+  look?: { asked: Question; at: () => Promise<unknown> };
+  /** Answers No here. Every question gets a Yes without it. */
+  rejection?: {
+    asked: Question;
+    note: string;
+    /** The reason the review shows. */
+    reason: string;
+    /** Looks at the filled form before it is sent. */
+    look?: () => Promise<unknown>;
+  };
+}
+
 /** Decides the open review; views and clips ask the same way. */
 export async function decide(
   page: Page,
-  { heading, subject }: { heading: string; subject: string },
-  rejection?: string
+  { heading, subject, look, rejection }: Review
 ) {
   const inspector = page.getByRole("complementary", {
     name: /^(?:View|Clip) review$/u,
   });
   await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-  for (const asked of ["1/3", "2/3", "3/3"]) {
-    // oxlint-disable-next-line no-await-in-loop -- the questions open one after another
+  /* oxlint-disable no-await-in-loop -- the questions open one after another */
+  for (const asked of questions) {
     await expect(inspector.getByText(asked)).toBeVisible({ timeout: 15_000 });
-    if (asked !== "3/3" || rejection === undefined) {
-      // oxlint-disable-next-line no-await-in-loop -- the questions open one after another
-      await page.keyboard.press("y");
+    if (look?.asked === asked) {
+      await look.at();
     }
+    if (rejection?.asked === asked) {
+      break;
+    }
+    await page.keyboard.press("y");
   }
+  /* oxlint-enable no-await-in-loop */
   if (rejection === undefined) {
     await activate(button(page, `Approve ${subject}`));
     await expect(
@@ -130,9 +152,10 @@ export async function decide(
   await page.keyboard.press("n");
   await page
     .getByRole("textbox", { name: /What should change/u })
-    .fill(rejection);
+    .fill(rejection.note);
+  await rejection.look?.();
   await activate(button(page, `Reject ${subject}`));
-  await expect(inspector.getByText("Sword in wrong hand")).toBeVisible();
+  await expect(inspector.getByText(rejection.reason)).toBeVisible();
 }
 
 /** A new project with the Knight as its only approved Asset. */

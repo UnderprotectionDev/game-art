@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { assetNameSchema } from "../assets/approval";
+import { assetNameSchema } from "../assets/name";
 
 export const uiKitPieceSchema = z.enum([
   "panel",

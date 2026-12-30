@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { jobErrorSchema, jobSchema, startJobInputSchema } from "../src";
+import {
+  jobErrorSchema,
+  jobSchema,
+  projectSchema,
+  startJobInputSchema,
+} from "../src";
 import jobs from "./fixtures/jobs.json";
 import fixture from "./fixtures/ui-kit-generation.json";
 
@@ -21,6 +26,24 @@ describe("UI Kit generation on the Jobs route", () => {
       uiKit: { ...panel.uiKit, piece: "waiting" },
     };
     expect(startJobInputSchema.parse(waiting)).toStrictEqual(waiting);
+  });
+
+  it("carries portable kit intent on project records", () => {
+    const { projectId, requestId, uiKit } = fixture.panel;
+    const entry = {
+      resultId: requestId,
+      sourceId: jobs.referenceInput.referenceRevisionId,
+      imagePath: "sources/panel.png",
+      recordPath: "sources/panel.generation.json",
+      uiKit,
+    };
+    const project = {
+      id: projectId,
+      name: "Inventory",
+      folder: "/project",
+      generationRecords: [entry],
+    };
+    expect(projectSchema.parse(project)).toStrictEqual(project);
   });
 
   it("rejects incompatible panel inputs before they reach the worker", () => {

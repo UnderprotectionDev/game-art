@@ -4990,6 +4990,19 @@ impl AiGeneration {
             .then_some(())?;
         serde_json::from_value(self.requested_settings.get("motion")?.clone()).ok()
     }
+
+    fn ui_kit(&self) -> Option<crate::ui_kits::UiKitIntent> {
+        let intent = crate::ui_kits::UiKitIntent::deserialize(
+            self.requested_settings.get(crate::ui_kits::INTENT)?,
+        )
+        .ok()?;
+        let reference = if intent.piece.uses_ready() {
+            self.references.first()?.revision_id
+        } else {
+            None
+        };
+        intent.admits(reference).then_some(intent)
+    }
 }
 
 /// The entry with the Asset's current name. The approval record keeps the
@@ -5007,6 +5020,7 @@ fn named_entry(folder: &Path, record: &GenerationRecord) -> GenerationRecordEntr
 fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     let revision = approved_revision(record);
     GenerationRecordEntry {
+        ui_kit: record.generation.as_ref().and_then(AiGeneration::ui_kit),
         revision_result: revision.as_ref().map(|_| result_metadata(record)),
         active_revision: None,
         correction_parent: record.correction_parent.clone(),
@@ -5136,6 +5150,12 @@ impl ApprovalCandidate {
             .generation
             .as_ref()
             .is_some_and(|ai| ai.references.contains(&Reference::sent(parent, false)))
+    }
+    pub(crate) fn ui_kit(&self) -> Option<crate::ui_kits::UiKitIntent> {
+        self.record
+            .generation
+            .as_ref()
+            .and_then(AiGeneration::ui_kit)
     }
     pub(crate) fn identity(&self) -> Candidate {
         result_metadata(&self.record)

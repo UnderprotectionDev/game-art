@@ -74,6 +74,8 @@ pub enum DamageReason {
 pub struct GenerationRecordEntry {
     pub result_id: Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_kit: Option<crate::ui_kits::UiKitIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<crate::animations::SavedClip>,
     pub source_id: Uuid,
     pub image_path: PathBuf,

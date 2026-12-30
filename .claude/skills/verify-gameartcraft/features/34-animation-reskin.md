@@ -20,3 +20,7 @@ Choose **No** and mark the motion problems. **Reject and redo in Generate** carr
 | `paper-review-identity-motion` | Both tracks play and seek together. Approving identity leaves clip approval disabled until motion is also approved. |
 | `paper-review-motion-mismatch`, `request-3.generation.json` | Two checked reasons carry into the redo. The redo needs both approval answers and preserves both approved inputs. |
 | `paper-generate-one-reference`, `request-4.generation.json` | Recheck reads an image limit of one. Generate waits for a choice and sends the motion frame after the user switches from Goblin to the step. |
+
+## Character consistency and Godot delivery
+
+The [34.02 journey](../journeys/direction-delivery.verify.ts) uses the same scratch project for the approved Knight source, the approved Goblin reskin, the Knight’s eight views and directional walks, and Godot delivery. It keeps the actual sent PNGs and receipt, the approved result, character card screenshots and both Godot 4.8 reports. The delivery comparison covers the seven unchanged approved Clip Revisions, atlases, and SpriteFrames animations.

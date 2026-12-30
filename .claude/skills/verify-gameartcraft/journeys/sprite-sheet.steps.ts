@@ -22,6 +22,7 @@ const revisionRecord = z.object({
   assetId: z.uuid(),
   revisionId: z.uuid(),
   number: z.number(),
+  name: z.string(),
   state: z.object({
     groundY: z.number(),
     frames: z.array(
@@ -41,7 +42,11 @@ const revisionRecord = z.object({
 
 const sheetName = "knight_walk.png";
 
-export function approvedRevision(project: string, number: number) {
+export function approvedRevision(
+  project: string,
+  number: number,
+  name?: string
+) {
   const clips = resolve(project, "clips");
   const approved = readdirSync(clips, { withFileTypes: true })
     .filter(
@@ -56,7 +61,11 @@ export function approvedRevision(project: string, number: number) {
         )
       )
     )
-    .filter((revision) => revision.number === number);
+    .filter(
+      (revision) =>
+        revision.number === number &&
+        (name === undefined || revision.name === name)
+    );
   expect(approved).toHaveLength(1);
   const [revision] = approved;
   if (revision === undefined) {

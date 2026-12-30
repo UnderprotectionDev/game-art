@@ -182,7 +182,7 @@ export async function importCharacter(s: Session) {
 }
 
 /** Makes and approves the eight views from the open Views page. */
-export async function approveEightViews(s: Session) {
+export async function approveEightViews(s: Session, first = 1) {
   const { page } = s;
   await page
     .getByRole("group", { name: "Camera angle" })
@@ -192,7 +192,7 @@ export async function approveEightViews(s: Session) {
   await page.getByRole("textbox", { name: "Item 1 name" }).fill("Sword");
   await button(page, "8 directions").click();
   for (const [index, facing] of ring.entries()) {
-    s.plan(index + 1, "ok", picture(facing));
+    s.plan(first + index, "ok", picture(facing));
   }
   await activate(button(page, "Make 8 views in Generate"));
   await activate(page.getByRole("button", { name: /^Make 8 views/u }));

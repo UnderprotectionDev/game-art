@@ -100,6 +100,7 @@ fn capture_tileset_strategy() {
             .start(
                 &projects,
                 StartJob {
+                    ui_kit: None,
                     tileset: None,
                     references: None,
                     view: None,

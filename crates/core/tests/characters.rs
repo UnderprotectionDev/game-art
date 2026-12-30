@@ -199,6 +199,7 @@ impl Views for Studio {
             reference_revision_id: Some(KNIGHT_REVISION.parse().unwrap()),
             references: None,
             motion: None,
+            ui_kit: None,
             tileset: None,
             view: Some(ViewIntent {
                 character_asset_id: KNIGHT_ASSET,

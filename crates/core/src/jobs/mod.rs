@@ -19,6 +19,7 @@ use crate::{
         project_files,
     },
     tilesets::TilesetIntent,
+    ui_kits::UiKitIntent,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -57,6 +58,8 @@ pub struct StartJob {
     pub motion: Option<Motion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tileset: Option<TilesetIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_kit: Option<UiKitIntent>,
     /// One direction of an approved character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewIntent>,
@@ -103,6 +106,20 @@ impl StartJob {
                 && self.reference_revision_id.is_none()
                 && self.edit_revision_id.is_none()
                 && (tileset.replaces.is_none() || self.candidate_count == 1)
+        })
+    }
+
+    fn valid_ui_kit_intent(&self) -> bool {
+        self.ui_kit.as_ref().is_none_or(|intent| {
+            intent.admits(self.reference_revision_id)
+                && self
+                    .settings
+                    .is_some_and(|settings| settings.transparent_background)
+                && self.references.is_none()
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.view.is_none()
+                && self.edit_revision_id.is_none()
         })
     }
 
@@ -419,6 +436,7 @@ impl GenerationJob {
     pub(crate) fn art_direction_matches_request(&self) -> bool {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
+            && self.request.valid_ui_kit_intent()
             && self.request.valid_references()
             && self
                 .pictures
@@ -625,6 +643,7 @@ pub struct AttemptRequest {
     pub prompt: String,
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
+    pub ui_kit: Option<UiKitIntent>,
     pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
@@ -741,7 +760,12 @@ impl AttemptRequest {
             format!(
                 "{prefix} Use the attached Reference for visual style; create a new independent image following the requested subject."
             )
-        } else if self.reference.is_some() {
+        } else if self.reference.is_some()
+            && !self
+                .ui_kit
+                .as_ref()
+                .is_some_and(|intent| intent.piece.uses_ready())
+        {
             format!(
                 "{prefix} Use the attached Reference to preserve the subject identity while following the requested pose or other changes. Create a new independent image."
             )
@@ -809,6 +833,9 @@ impl AttemptRequest {
         // A tileset's direction already holds its description.
         if self.tileset.is_none() {
             prompt.push_str(&format!("\n\n{}", self.prompt));
+        }
+        if let Some(intent) = &self.ui_kit {
+            intent.append_direction(&mut prompt);
         }
         prompt
     }
@@ -1082,6 +1109,7 @@ impl ProjectJobs<'_> {
         }
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
+            || !input.valid_ui_kit_intent()
             || !input.valid_references()
             || !input.valid_view_intent()
         {
@@ -2113,6 +2141,7 @@ impl Jobs {
                     ordinal: job.slots[index].ordinal,
                     guide: intent.guide(),
                 }),
+                ui_kit: job.request.ui_kit.clone(),
                 view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,

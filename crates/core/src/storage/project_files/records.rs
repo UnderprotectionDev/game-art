@@ -56,6 +56,7 @@ use crate::{
     references::{JobReferences, PictureIdentity, ReferencePurpose, ResolvedPicture},
     styles::Palette,
     tilesets::TilesetRecipe,
+    ui_kits,
 };
 use image::{
     DynamicImage, ImageDecoder, ImageError, Limits,
@@ -3928,6 +3929,9 @@ pub(crate) fn publish_candidate(
             if let Some(view) = &request.view {
                 requested_settings.insert(views::INTENT.into(), serde_json::json!(view));
             }
+            if let Some(intent) = &request.ui_kit {
+                requested_settings.insert(ui_kits::INTENT.into(), serde_json::json!(intent));
+            }
             let mut sent_settings = BTreeMap::from([(
                 "prompt".into(),
                 serde_json::Value::String(request.provider_prompt()),
@@ -4743,6 +4747,13 @@ pub(crate) fn recover_candidate(
                 .as_ref()
         || ai.requested_settings.get(tilesets::INTENT)
             != tileset.map(|tileset| serde_json::json!(tileset)).as_ref()
+        || ai.requested_settings.get(ui_kits::INTENT)
+            != job
+                .request
+                .ui_kit
+                .as_ref()
+                .map(|intent| serde_json::json!(intent))
+                .as_ref()
         || ai.requested_settings.get(views::INTENT)
             != job
                 .request

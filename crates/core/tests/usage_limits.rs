@@ -55,6 +55,7 @@ fn input(projects: &Projects, count: u32) -> StartJob {
         reference_revision_id: None,
         references: None,
         edit_revision_id: None,
+        ui_kit: None,
         tileset: None,
         view: None,
         motion: None,

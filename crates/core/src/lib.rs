@@ -15,6 +15,7 @@ pub mod references;
 mod storage;
 pub mod styles;
 pub mod tilesets;
+pub mod ui_kits;
 
 /// Version of the compiled, provider-independent core.
 pub const fn version() -> &'static str {

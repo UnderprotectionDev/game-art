@@ -18,6 +18,7 @@ import type {
   ClipEditorStore,
 } from "../../store/clip-editor-store";
 import { clipTimeline } from "../../store/clip-timeline";
+import type { ClipTimeline } from "../../store/clip-timeline";
 import { loopScale, sharedCanvas } from "../../store/loop-tracks";
 import type { SheetRevision } from "../../store/sheet-store";
 import type { ClipNames } from "./clip-names";
@@ -93,11 +94,7 @@ function useClipTimeline() {
 /** Where a clip at rest stands: on the paused moment while it lies inside
  * the selected frame, otherwise on that frame's start. A clip that played
  * once rests on its end. */
-function restingMs(
-  timeline: ReturnType<typeof clipTimeline>,
-  ms: number,
-  selected: number
-) {
+function restingMs(timeline: ClipTimeline, ms: number, selected: number) {
   const { lengthMs } = timeline;
   const inside =
     ms === lengthMs

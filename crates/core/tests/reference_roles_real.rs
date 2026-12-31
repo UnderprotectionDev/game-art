@@ -124,6 +124,7 @@ fn capture_reference_roles() {
                     }),
                     motion: None,
                     ui_kit: None,
+                    vfx: None,
                     tileset: None,
                     edit_revision_id: None,
                     style_profile_id: None,

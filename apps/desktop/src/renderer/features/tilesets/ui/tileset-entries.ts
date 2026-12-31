@@ -172,6 +172,14 @@ export function reviewDecisions(
     }
   }
   setAsideRedrawn(jobs, approved, aside);
+  // Approving a copy made on this Mac decides the Candidate it came from.
+  for (const resultId of clips.flatMap(
+    ({ madeFromResultIds }) => madeFromResultIds ?? []
+  )) {
+    if (!approved.has(resultId)) {
+      aside.add(resultId);
+    }
+  }
   return { approved, setAside: aside };
 }
 

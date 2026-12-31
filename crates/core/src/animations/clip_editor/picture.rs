@@ -10,6 +10,10 @@ use crate::{
 };
 use std::{ops::Range, sync::Arc};
 
+/// A clip shows at most this many different pictures: the frames of an effect.
+/// A motion has four.
+pub(crate) const MAX_PICTURES: usize = 8;
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Bounds {
     pub(super) left: i32,
@@ -71,11 +75,18 @@ fn span(values: impl Iterator<Item = i32>) -> Range<i32> {
 impl Picture {
     pub(crate) fn read(png: Vec<u8>) -> Result<Arc<Self>, JobError> {
         let image = decode(&png)?;
-        let opaque: Vec<_> = image
-            .enumerate_pixels()
-            .filter(|(_, _, pixel)| pixel[3] >= FOREGROUND_ALPHA)
-            .map(|(x, y, _)| (x.cast_signed(), y.cast_signed()))
-            .collect();
+        let drawn = |least: u8| -> Vec<_> {
+            image
+                .enumerate_pixels()
+                .filter(|(_, _, pixel)| pixel[3] >= least)
+                .map(|(x, y, _)| (x.cast_signed(), y.cast_signed()))
+                .collect()
+        };
+        let mut opaque = drawn(FOREGROUND_ALPHA);
+        if opaque.is_empty() {
+            // A fading glow has only soft pixels, and they are its body.
+            opaque = drawn(1);
+        }
         let columns = || opaque.iter().map(|(x, _)| *x);
         let rows = || opaque.iter().map(|(_, y)| *y);
         let (Some(left), Some(right), Some(top), Some(bottom)) =
@@ -165,11 +176,11 @@ impl Picture {
 #[derive(Clone, Debug)]
 pub(crate) struct Pictures {
     pub size: u32,
-    pub poses: [Option<Arc<Picture>>; 4],
+    pub poses: [Option<Arc<Picture>>; MAX_PICTURES],
 }
 
 impl Pictures {
-    pub(crate) fn new(poses: [Option<Arc<Picture>>; 4]) -> Result<Self, JobError> {
+    pub(crate) fn new(poses: [Option<Arc<Picture>>; MAX_PICTURES]) -> Result<Self, JobError> {
         let mut sizes = poses.iter().flatten().map(|picture| picture.size);
         let size = sizes.next().ok_or(JobError::ArtifactUnavailable)?;
         if sizes.any(|other| other != size) {

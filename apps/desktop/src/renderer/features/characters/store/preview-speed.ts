@@ -2,6 +2,7 @@ import type { ClipFrame } from "@gameartcraft/contracts";
 
 import type { ClipClock } from "../../animations/store/clip-clock-store";
 import { clipTimeline } from "../../animations/store/clip-timeline";
+import type { ClipTimeline } from "../../animations/store/clip-timeline";
 
 export const previewSpeeds = [8, 10, 12] as const;
 export type PreviewSpeed = (typeof previewSpeeds)[number];
@@ -35,7 +36,7 @@ export function previewTimeline(
       : frames.map((frame) => ({ ...frame, durationMs: frameMs(speed) }))
   );
 }
-export type PreviewTimeline = ReturnType<typeof clipTimeline>;
+export type PreviewTimeline = ClipTimeline;
 
 /** Moves the clock to another timing without leaving the frame it shows. */
 export function retimed<Clock extends ClipClock>(

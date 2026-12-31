@@ -27,6 +27,11 @@ import {
   nativeSpriteSheetResultSchema,
   nativeTerrainPictureResultSchema,
   nativeNineSliceDrawingResultSchema,
+  nativeVfxEditResultSchema,
+  nativeVfxEffectResultSchema,
+  nativeVfxSendPreviewResultSchema,
+  saveVfxEditResultSchema,
+  vfxCandidatesResultSchema,
   nineSliceMarginsResultSchema,
   nativeTilesetInspectionResultSchema,
   tilesetApprovalResultSchema,
@@ -155,6 +160,11 @@ import type {
   NineSliceDrawingResult,
   NineSliceMarginsInput,
   SaveNineSliceInput,
+  SaveVfxEditInput,
+  VfxCandidatesInput,
+  VfxEditInput,
+  VfxEffectInput,
+  VfxSendPreviewInput,
   ApplyPaletteLockInput,
   PaletteRemapInput,
   ApplyPaletteRemapInput,
@@ -208,6 +218,7 @@ import type {
   CancelJobInput,
   RetrySlot,
 } from "@gameartcraft/contracts";
+import type { z } from "zod";
 
 const isCallable = (value: unknown): value is (...args: unknown[]) => unknown =>
   typeof value === "function";
@@ -305,6 +316,38 @@ function decodeClipPreview(result: unknown) {
   };
 }
 
+/** The metadata names each picture in the order of the PNGs. */
+function decodePictures(names: readonly string[], result: object) {
+  const pngs: unknown = Reflect.get(result, "pngs");
+  if (!Array.isArray(pngs) || pngs.length !== names.length) {
+    throw new TypeError("Invalid clip pictures");
+  }
+  return Object.fromEntries(
+    names.map((name, index) => {
+      const png = pngDataUrl(pngs[index]);
+      if (png === null) {
+        throw new TypeError("Missing clip picture");
+      }
+      return [name, png];
+    })
+  );
+}
+
+function decodePictured<Ok extends { pictures: string[] }, Err>(
+  schema: z.ZodType<{ Ok: Ok } | { Err: Err }>,
+  result: unknown
+) {
+  if (typeof result !== "object" || result === null) {
+    throw new TypeError("Invalid effect result");
+  }
+  const answer = schema.parse(decode(Reflect.get(result, "metadata")));
+  if ("Err" in answer) {
+    return answer;
+  }
+  const pictures = decodePictures(answer.Ok.pictures, result);
+  return { Ok: { ...answer.Ok, pictures } };
+}
+
 function decodeOpenedClip(result: unknown) {
   if (typeof result !== "object" || result === null) {
     throw new TypeError("Invalid clip result");
@@ -315,19 +358,7 @@ function decodeOpenedClip(result: unknown) {
   if ("Err" in opened) {
     return opened;
   }
-  const pngs: unknown = Reflect.get(result, "pngs");
-  if (!Array.isArray(pngs) || pngs.length !== opened.Ok.pictures.length) {
-    throw new TypeError("Invalid clip pictures");
-  }
-  const pictures = Object.fromEntries(
-    opened.Ok.pictures.map((picture, index) => {
-      const png = pngDataUrl(pngs[index]);
-      if (png === null) {
-        throw new TypeError("Missing clip picture");
-      }
-      return [picture, png];
-    })
-  );
+  const pictures = decodePictures(opened.Ok.pictures, result);
   return { Ok: { document: opened.Ok.document, pictures } };
 }
 
@@ -651,6 +682,11 @@ export const loadCore = (directory: string, appData: string) => {
       "readNineSliceMargins",
       "saveNineSliceMargins",
       "drawNineSlice",
+      "previewVfxSend",
+      "listVfxCandidates",
+      "openVfxEffect",
+      "previewVfxEdit",
+      "saveVfxEdit",
       "listImports",
       "importedSourcePreview",
       "createProject",
@@ -805,6 +841,11 @@ export const loadCore = (directory: string, appData: string) => {
     readNineSliceMargins,
     saveNineSliceMargins,
     drawNineSlice,
+    previewVfxSend,
+    listVfxCandidates,
+    openVfxEffect,
+    previewVfxEdit,
+    saveVfxEdit,
     listImports,
     catalogNeedsRebuild,
     listGallery,
@@ -1209,6 +1250,34 @@ export const loadCore = (directory: string, appData: string) => {
     },
     async drawNineSlice(input: DrawNineSliceInput) {
       return decodeNineSliceDrawing(await drawNineSlice(JSON.stringify(input)));
+    },
+    async previewVfxSend(input: VfxSendPreviewInput) {
+      return decodePictured(
+        nativeVfxSendPreviewResultSchema,
+        await previewVfxSend(JSON.stringify(input))
+      );
+    },
+    async listVfxCandidates(input: VfxCandidatesInput) {
+      return vfxCandidatesResultSchema.parse(
+        decode(await listVfxCandidates(JSON.stringify(input)))
+      );
+    },
+    async openVfxEffect(input: VfxEffectInput) {
+      return decodePictured(
+        nativeVfxEffectResultSchema,
+        await openVfxEffect(JSON.stringify(input))
+      );
+    },
+    async previewVfxEdit(input: VfxEditInput) {
+      return decodePictured(
+        nativeVfxEditResultSchema,
+        await previewVfxEdit(JSON.stringify(input))
+      );
+    },
+    async saveVfxEdit(input: SaveVfxEditInput) {
+      return saveVfxEditResultSchema.parse(
+        decode(await saveVfxEdit(JSON.stringify(input)))
+      );
     },
     async inspectExportPng(
       input: ProjectAssetsInput,

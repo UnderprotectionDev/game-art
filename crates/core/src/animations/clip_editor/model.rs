@@ -26,7 +26,9 @@ pub enum ClipTarget {
 pub struct ClipOrigin {
     pub job_id: Uuid,
     pub result_id: Uuid,
-    pub reference_revision_id: Uuid,
+    /// Absent for an effect, which no character is drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
 }
 
 /// The place of a clip among the directions of one character's action. A redraw
@@ -333,6 +335,9 @@ pub struct ClipAsset {
     pub edit_unreadable: bool,
     /// The generated results approved as a Revision of this clip.
     pub approved_result_ids: Vec<Uuid>,
+    /// The AI results those were made from on this Mac.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_from_result_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -364,7 +369,9 @@ pub struct SpriteSheetFile {
 pub struct SpriteSheet {
     pub asset_id: Uuid,
     pub name: String,
-    pub reference_revision_id: Uuid,
+    /// Absent for an effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
     /// Oldest first. The last one is active.
     pub revisions: Vec<ClipRevisionId>,
     /// The packed Revision. Its canvas is one cell, and its visible Frames

@@ -1,0 +1,107 @@
+{
+  "effectInput": {
+    "projectId": "00000001-0000-4000-8000-000000000001",
+    "jobId": "00000002-0000-4000-8000-000000000001",
+    "resultId": "00000003-0000-4000-8000-000000000001"
+  },
+  "openResult": {
+    "Ok": {
+      "jobId": "00000002-0000-4000-8000-000000000001",
+      "resultId": "00000003-0000-4000-8000-000000000001",
+      "lineage": [
+        {
+          "resultId": "00000003-0000-4000-8000-000000000001",
+          "parentResultId": null,
+          "recipe": null
+        }
+      ],
+      "pictureSize": 96,
+      "plays": "loop",
+      "frames": [
+        {
+          "durationMs": 80,
+          "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "rim": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "rimBox": {
+            "x": 31,
+            "y": 12,
+            "width": 34,
+            "height": 6
+          },
+          "alpha": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "cutoff": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "measure": {
+            "visible": 5560,
+            "soft": 5108,
+            "rim": 681,
+            "ownColourLost": 0,
+            "transparencyChanged": 0,
+            "cutoffErases": 3935,
+            "touchesEdge": false,
+            "brokenLines": 0
+          }
+        },
+        {
+          "durationMs": 80,
+          "picture": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "rim": null,
+          "rimBox": null,
+          "alpha": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "cutoff": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "measure": {
+            "visible": 5560,
+            "soft": 5108,
+            "rim": 0,
+            "ownColourLost": 0,
+            "transparencyChanged": 0,
+            "cutoffErases": 3935,
+            "touchesEdge": false,
+            "brokenLines": 0
+          }
+        }
+      ],
+      "loopJump": false,
+      "source": {
+        "resultId": "00000003-0000-4000-8000-000000000001",
+        "width": 192,
+        "height": 96,
+        "background": "#00B140"
+      },
+      "edge": {
+        "suggested": 60,
+        "ownColours": [
+          {
+            "colour": "#FFD66E",
+            "part": {
+              "resultId": "00000004-0000-4000-8000-000000000001",
+              "role": "sparks"
+            }
+          },
+          {
+            "colour": "#70ECB0",
+            "part": null
+          }
+        ],
+        "nearestOwnColour": 1
+      },
+      "pictures": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      ]
+    }
+  },
+  "errors": [
+    "PROJECT_REQUIRED",
+    "PART_UNAVAILABLE",
+    "EFFECT_UNAVAILABLE",
+    "SHEET_INVALID",
+    "EDIT_INVALID",
+    "ACTION_CONFLICT",
+    "WRITE_FAILED"
+  ]
+}

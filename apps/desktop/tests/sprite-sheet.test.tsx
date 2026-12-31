@@ -389,6 +389,21 @@ describe("Sprite sheet", () => {
     expect(surface().querySelector(".sheet-pivot")).toBeNull();
   });
 
+  it("shows no line for feet in an effect", async () => {
+    const clip = paperSheet();
+    mount(clip, {
+      // oxlint-disable-next-line require-await -- The client answers with a promise.
+      spriteSheet: async (input) => ({
+        ...clip.spriteSheet(input),
+        referenceRevisionId: undefined,
+      }),
+    });
+    await screen.findByRole("heading", { name: "The PNG" });
+    expect(surface().textContent).not.toContain("ground line");
+    expect(surface().querySelector(".sheet-ground-line")).toBeNull();
+    expect(surface().querySelectorAll(".sheet-pivot")).toHaveLength(2);
+  });
+
   it("keeps the ground line on the pivot when a jump makes the cells taller", async () => {
     const clip = paperSheet();
     mount(clip, {

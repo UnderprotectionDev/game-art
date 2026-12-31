@@ -620,7 +620,7 @@ function CompareToggle({ resized }: { resized: boolean }) {
   );
 }
 
-function StatusCapsule({
+export function StatusCapsule({
   history,
   status,
 }: {
@@ -977,7 +977,7 @@ function aiEditBlock(
       };
 }
 
-function AiEditTile({
+export function AiEditTile({
   disabled,
   block,
   onClick,

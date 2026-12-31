@@ -205,7 +205,7 @@ export function characterModel({
             (ofCharacter(clip) ||
               // A direction clip of another character stays with that one.
               (clip.direction === undefined &&
-                references.has(clip.origin.referenceRevisionId)))
+                references.has(clip.origin.referenceRevisionId ?? "")))
         )
         .map((clip) => ({ clip, name: clipDisplayName(clip.name) })),
     ]

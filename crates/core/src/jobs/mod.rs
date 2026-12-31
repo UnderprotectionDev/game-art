@@ -21,6 +21,7 @@ use crate::{
     },
     tilesets::TilesetIntent,
     ui_kits::{UiKitIntent, UiKitPiece},
+    vfx::{VfxIntent, VfxRequest},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -61,6 +62,8 @@ pub struct StartJob {
     pub tileset: Option<TilesetIntent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_kit: Option<UiKitIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vfx: Option<VfxIntent>,
     /// One direction of an approved character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewIntent>,
@@ -128,6 +131,22 @@ impl StartJob {
         })
     }
 
+    fn valid_vfx_intent(&self) -> bool {
+        self.vfx.as_ref().is_none_or(|intent| {
+            intent.admits(self.settings)
+                && self.reference_revision_id.is_none()
+                && self.references.is_none()
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.ui_kit.is_none()
+                && self.view.is_none()
+                && self.edit_revision_id.is_none()
+                && self.style_profile_id.is_none()
+                && self.palette_id.is_none()
+                && !self.palette_lock
+        })
+    }
+
     fn targeted_ui_kit(&self) -> Option<&UiKitIntent> {
         self.ui_kit
             .as_ref()
@@ -141,9 +160,21 @@ impl StartJob {
         if self.motion.as_ref().and_then(Motion::step).is_some() {
             return 2;
         }
+        if let Some(vfx) = &self.vfx {
+            // Its parts are joined into one picture.
+            return usize::from(!vfx.parts.is_empty());
+        }
         self.references
             .as_ref()
             .map_or(0, |references| references.sent.len())
+    }
+
+    /// The saved pictures this request is made from, in order.
+    fn picked_results(&self) -> impl Iterator<Item = Uuid> {
+        let sent = self.references.iter().flat_map(|picked| &picked.sent);
+        let parts = self.vfx.iter().flat_map(|vfx| &vfx.parts);
+        sent.map(|item| item.result_id)
+            .chain(parts.map(|part| part.result_id))
     }
 
     fn valid_references(&self) -> bool {
@@ -381,7 +412,8 @@ pub struct GenerationJob {
     pub request: StartJob,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<RevisionReference>,
-    /// The exact pictures of `request.references.sent`, in its order.
+    /// The exact pictures of `request.references.sent` or `request.vfx.parts`,
+    /// in its order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<PictureIdentity>,
     /// The exact frame of the request's `StepFrame`.
@@ -452,17 +484,13 @@ impl GenerationJob {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
             && self.request.valid_ui_kit_intent()
+            && self.request.valid_vfx_intent()
             && self.request.valid_references()
             && self
                 .pictures
                 .iter()
                 .map(|picture| picture.result_id)
-                .eq(self
-                    .request
-                    .references
-                    .iter()
-                    .flat_map(|references| &references.sent)
-                    .map(|item| item.result_id))
+                .eq(self.request.picked_results())
             && self
                 .step
                 .as_ref()
@@ -509,33 +537,33 @@ impl GenerationJob {
                 )
             })
             .transpose()?;
-        let references = self
-            .request
-            .references
-            .as_ref()
-            .map(|request| {
-                let pictures = self
-                    .pictures
-                    .iter()
-                    .map(|expected| {
-                        let picture = project_files::resolve_picture(
-                            project,
-                            expected.result_id,
-                            cancellation,
-                        )?;
-                        if &picture.identity == expected {
-                            Ok(picture)
-                        } else {
-                            Err(ProjectError::RecordInvalid)
-                        }
-                    })
-                    .collect::<Result<_, _>>()?;
-                Ok(ResolvedReferences {
-                    request: request.clone(),
-                    pictures,
-                })
+        let pictures = self
+            .pictures
+            .iter()
+            .map(|expected| {
+                let picture =
+                    project_files::resolve_picture(project, expected.result_id, cancellation)?;
+                if &picture.identity == expected {
+                    Ok(picture)
+                } else {
+                    Err(ProjectError::RecordInvalid)
+                }
             })
-            .transpose()?;
+            .collect::<Result<_, _>>()?;
+        let (references, vfx) = if let Some(intent) = &self.request.vfx {
+            let size = self
+                .request
+                .settings
+                .and_then(|settings| settings.target_size)
+                .ok_or(ProjectError::RecordInvalid)?
+                .width;
+            let vfx = VfxRequest::new(intent.clone(), pictures, &self.request.prompt, size)?;
+            (None, Some(vfx))
+        } else {
+            let request = self.request.references.clone();
+            let references = request.map(|request| ResolvedReferences { request, pictures });
+            (references, None)
+        };
         let step = characters::resolve_clip_reference(
             project,
             self.request.motion.as_ref(),
@@ -549,6 +577,7 @@ impl GenerationJob {
             reference,
             references,
             step,
+            vfx,
         })
     }
 
@@ -643,6 +672,7 @@ struct ResolvedInputs {
     reference: Option<ResolvedReference>,
     references: Option<ResolvedReferences>,
     step: Option<ResolvedReference>,
+    vfx: Option<VfxRequest>,
 }
 
 /// The tileset one attempt draws.
@@ -663,6 +693,7 @@ pub struct AttemptRequest {
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
     pub ui_kit: Option<UiKitIntent>,
+    pub vfx: Option<VfxRequest>,
     pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
@@ -748,6 +779,9 @@ impl AttemptRequest {
         if let Some(guide) = guide {
             return vec![guide];
         }
+        if let Some(vfx) = &self.vfx {
+            return vfx.image.iter().map(|image| &*image.png).collect();
+        }
         let reference = self.attached_revisions().map(|reference| &reference.bytes);
         let pictures = self
             .references
@@ -760,6 +794,9 @@ impl AttemptRequest {
     /// SHA-256 of each attached Reference, in the order of `attached_pngs`. A
     /// layout guide is not a Reference.
     pub(crate) fn sent_hashes(&self) -> Vec<&str> {
+        if let Some(vfx) = &self.vfx {
+            return vfx.image.iter().map(|image| &*image.sha256).collect();
+        }
         let reference = self
             .attached_revisions()
             .map(|reference| &reference.identity.sha256);
@@ -772,6 +809,9 @@ impl AttemptRequest {
     }
 
     pub fn provider_prompt(&self) -> String {
+        if let Some(vfx) = &self.vfx {
+            return vfx.text.join("\n\n");
+        }
         let prefix = "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.";
         let profile = self
             .art_direction
@@ -1152,6 +1192,7 @@ impl ProjectJobs<'_> {
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
             || !input.valid_ui_kit_intent()
+            || !input.valid_vfx_intent()
             || !input.valid_references()
             || !input.valid_view_intent()
         {
@@ -1247,19 +1288,26 @@ impl ProjectJobs<'_> {
     fn admit_pictures(&self, input: &StartJob) -> Result<Vec<PictureIdentity>, JobError> {
         let project = &self.project;
         let mut pictures: Vec<PictureIdentity> = Vec::new();
+        let resolve = |result_id| {
+            project_files::resolve_picture(&project.project, result_id, &project.cancellation)
+                .map_err(|_| {
+                    if project.cancellation.is_cancelled() {
+                        JobError::ProjectRequired
+                    } else {
+                        JobError::ArtifactUnavailable
+                    }
+                })
+        };
+        if let Some(vfx) = &input.vfx {
+            // Joined into one picture, so two copies cannot be confused.
+            return vfx
+                .parts
+                .iter()
+                .map(|part| Ok(resolve(part.result_id)?.identity))
+                .collect();
+        }
         for item in input.references.iter().flat_map(|picked| &picked.sent) {
-            let picture = project_files::resolve_picture(
-                &project.project,
-                item.result_id,
-                &project.cancellation,
-            )
-            .map_err(|_| {
-                if project.cancellation.is_cancelled() {
-                    JobError::ProjectRequired
-                } else {
-                    JobError::ArtifactUnavailable
-                }
-            })?;
+            let picture = resolve(item.result_id)?;
             if item
                 .expected_sha256
                 .as_ref()
@@ -2208,6 +2256,7 @@ impl Jobs {
                 reference,
                 references,
                 step,
+                vfx,
             } = match job.resolve_inputs(project, cancellation) {
                 _ if cancellation.is_cancelled() => {
                     job.slots[index].attempts.pop();
@@ -2234,6 +2283,7 @@ impl Jobs {
                     guide: intent.guide(),
                 }),
                 ui_kit: job.request.ui_kit.clone(),
+                vfx,
                 view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,

@@ -49,7 +49,7 @@ function RepeatChoice() {
   );
 }
 
-interface TransportStep {
+export interface TransportStep {
   label: string;
   run: () => void;
 }
@@ -60,12 +60,18 @@ export function TransportButtons({
   back,
   toggle,
   forward,
+  outlined = false,
 }: {
   playing: boolean;
   back: TransportStep;
   toggle: () => void;
   forward: TransportStep;
+  /** Play and Pause drawn as lines, like the steps beside them. */
+  outlined?: boolean;
 }) {
+  const shapes = outlined
+    ? { play: "M7 5l12 7-12 7z", pause: "M8 5v14M16 5v14" }
+    : { play: "M7 4v16l13-8z", pause: "M6 4h4v16H6zM14 4h4v16h-4z" };
   return (
     <>
       <Button
@@ -90,8 +96,8 @@ export function TransportButtons({
       >
         <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
           <path
-            data-filled
-            d={playing ? "M6 4h4v16H6zM14 4h4v16h-4z" : "M7 4v16l13-8z"}
+            data-filled={outlined ? undefined : true}
+            d={playing ? shapes.pause : shapes.play}
           />
         </svg>
       </Button>

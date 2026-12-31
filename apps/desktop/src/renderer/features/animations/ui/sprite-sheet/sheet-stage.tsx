@@ -1,3 +1,4 @@
+import type { SpriteSheet } from "@gameartcraft/contracts";
 import { useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
@@ -17,6 +18,10 @@ import { useStageMeasure } from "../clip-editor/clip-stage";
 import { PivotMark } from "../clip-editor/pivot-mark";
 import { useClipClock } from "../clip-editor/use-clip-clock";
 import { sheetTransport, useCurrentCell, useSheet } from "./sheet-env";
+
+/** An effect is drawn from no character, so no line for feet is shown. */
+const sheetHasFeet = ({ referenceRevisionId }: SpriteSheet) =>
+  referenceRevisionId !== undefined;
 
 /** One cell's box with the line the feet stand on and the pivot. */
 function CellBox({
@@ -39,10 +44,12 @@ function CellBox({
       {children}
       {groundOutside(sheet.track) === undefined && (
         <>
-          <span
-            className="sheet-ground-line"
-            style={{ top: share(root.y, canvas.height) }}
-          />
+          {sheetHasFeet(sheet) && (
+            <span
+              className="sheet-ground-line"
+              style={{ top: share(root.y, canvas.height) }}
+            />
+          )}
           <span
             className="sheet-pivot"
             style={{
@@ -186,9 +193,11 @@ function StackLegend() {
     <p className="sheet-legend">
       <span data-line="current">cell {index}</span>
       {grid.count > 1 && <span data-line="other">other {grid.count - 1}</span>}
-      <span data-line="ground">
-        {outside === undefined ? "ground line" : `ground line, ${outside}`}
-      </span>
+      {sheetHasFeet(sheet) && (
+        <span data-line="ground">
+          {outside === undefined ? "ground line" : `ground line, ${outside}`}
+        </span>
+      )}
     </p>
   );
 }

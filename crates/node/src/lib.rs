@@ -1666,6 +1666,118 @@ pub fn draw_nine_slice(input: String) -> Result<AsyncTask<DrawNineSlice>> {
     Ok(AsyncTask::new(DrawNineSlice(input)))
 }
 
+use gameartcraft_core::vfx::{
+    Pictured, SaveVfxEditInput, VfxCandidate, VfxCandidatesInput, VfxEdit, VfxEditInput, VfxEffect,
+    VfxEffectInput, VfxError, VfxSendPreview, VfxSendPreviewInput, prepare_vfx,
+};
+
+fn vfx_pictures<T>(
+    metadata: serde_json::Result<String>,
+    output: std::result::Result<Pictured<T>, VfxError>,
+) -> Result<NativeClipPreview> {
+    Ok(NativeClipPreview {
+        metadata: metadata.map_err(|_| Error::from_reason("Effect encoding failed"))?,
+        pngs: output
+            .map(|output| output.pictures.into_values().map(display_png).collect())
+            .unwrap_or_default(),
+    })
+}
+
+pub struct PreviewVfxSend(VfxSendPreviewInput);
+impl Task for PreviewVfxSend {
+    type Output = std::result::Result<Pictured<VfxSendPreview>, VfxError>;
+    type JsValue = NativeClipPreview;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_vfx(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.send_preview(self.0.clone())))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        vfx_pictures(serde_json::to_string(&output), output)
+    }
+}
+#[napi]
+pub fn preview_vfx_send(input: String) -> Result<AsyncTask<PreviewVfxSend>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid effect request input"))?;
+    Ok(AsyncTask::new(PreviewVfxSend(input)))
+}
+
+pub struct ListVfxCandidates(VfxCandidatesInput);
+impl Task for ListVfxCandidates {
+    type Output = std::result::Result<Vec<VfxCandidate>, VfxError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_vfx(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.candidates(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Effect encoding failed"))
+    }
+}
+#[napi]
+pub fn list_vfx_candidates(input: String) -> Result<AsyncTask<ListVfxCandidates>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid effect list input"))?;
+    Ok(AsyncTask::new(ListVfxCandidates(input)))
+}
+
+pub struct OpenVfxEffect(VfxEffectInput);
+impl Task for OpenVfxEffect {
+    type Output = std::result::Result<Pictured<VfxEffect>, VfxError>;
+    type JsValue = NativeClipPreview;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_vfx(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.open(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        vfx_pictures(serde_json::to_string(&output), output)
+    }
+}
+#[napi]
+pub fn open_vfx_effect(input: String) -> Result<AsyncTask<OpenVfxEffect>> {
+    let input =
+        serde_json::from_str(&input).map_err(|_| Error::from_reason("Invalid effect input"))?;
+    Ok(AsyncTask::new(OpenVfxEffect(input)))
+}
+
+pub struct PreviewVfxEdit(VfxEditInput);
+impl Task for PreviewVfxEdit {
+    type Output = std::result::Result<Pictured<VfxEdit>, VfxError>;
+    type JsValue = NativeClipPreview;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_vfx(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.preview_edit(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        vfx_pictures(serde_json::to_string(&output), output)
+    }
+}
+#[napi]
+pub fn preview_vfx_edit(input: String) -> Result<AsyncTask<PreviewVfxEdit>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid effect edit input"))?;
+    Ok(AsyncTask::new(PreviewVfxEdit(input)))
+}
+
+pub struct SaveVfxEdit(SaveVfxEditInput);
+impl Task for SaveVfxEdit {
+    type Output = std::result::Result<VfxCandidate, VfxError>;
+    type JsValue = String;
+    fn compute(&mut self) -> Result<Self::Output> {
+        let project = with_projects(|projects| prepare_vfx(projects, self.0.project_id))?;
+        Ok(project.and_then(|project| project.save_edit(self.0)))
+    }
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        serde_json::to_string(&output).map_err(|_| Error::from_reason("Effect encoding failed"))
+    }
+}
+#[napi]
+pub fn save_vfx_edit(input: String) -> Result<AsyncTask<SaveVfxEdit>> {
+    let input = serde_json::from_str(&input)
+        .map_err(|_| Error::from_reason("Invalid effect save input"))?;
+    Ok(AsyncTask::new(SaveVfxEdit(input)))
+}
+
 use gameartcraft_core::styles::{
     GetStyleProfileInput, SaveStyleProfileInput, StyleProfile, StyleProfileError,
 };

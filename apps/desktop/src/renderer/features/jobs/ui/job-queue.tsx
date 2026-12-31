@@ -208,7 +208,9 @@ export function JobQueue({
   setAside = nothingSetAside,
   changeSetAside,
   clips,
+  vfx,
   openClip,
+  approveClip,
   openClipSheet,
   compareClips,
   tilesets,
@@ -230,7 +232,9 @@ export function JobQueue({
   | "referenceReview"
   | "tilesets"
   | "clips"
+  | "vfx"
   | "openClip"
+  | "approveClip"
   | "openClipSheet"
   | "compareClips"
 > &
@@ -284,9 +288,13 @@ export function JobQueue({
   const { listing, usage, usageError } = journal;
   const listingState = listingStateOf(journal);
   const jobList = listing.data ?? [];
-  // Tilesets and direction views have their own forms.
+  // Tilesets, direction views, UI kits and effects have their own forms.
   const images = jobList.filter(
-    (job) => !isTilesetJob(job) && !isViewJob(job) && !job.request.uiKit
+    (job) =>
+      !isTilesetJob(job) &&
+      !isViewJob(job) &&
+      !job.request.uiKit &&
+      !job.request.vfx
   );
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});
@@ -452,7 +460,9 @@ export function JobQueue({
             renderCandidateTools,
             renderCandidateApproval,
             clips,
+            vfx,
             openClip,
+            approveClip,
             openClipSheet,
             compareClips,
           }}

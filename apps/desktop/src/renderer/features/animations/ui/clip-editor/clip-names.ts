@@ -6,7 +6,7 @@ import { clipDisplayName } from "../motion-presets";
 
 /** How this clip and its states are called on screen. */
 export interface ClipNames {
-  /** The character, as its approved Asset is named. */
+  /** The character, as its approved Asset is named. An effect has none. */
   character: string;
   clip: string;
   /** "Warden · Walk" */
@@ -28,7 +28,10 @@ export function clipNames(
   records: Project["generationRecords"] | undefined
 ): ClipNames {
   const character =
-    clipReference(records, origin.referenceRevisionId)?.name ?? "Character";
+    origin.referenceRevisionId === undefined
+      ? "Effect"
+      : (clipReference(records, origin.referenceRevisionId)?.name ??
+        "Character");
   const name = clipDisplayName(saved);
   const number = base.revision?.number;
   const candidate = shortId("C", origin.resultId);

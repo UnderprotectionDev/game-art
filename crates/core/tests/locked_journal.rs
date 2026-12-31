@@ -141,6 +141,7 @@ impl Desk {
                     references: None,
                     edit_revision_id: None,
                     ui_kit: None,
+                    vfx: None,
                     tileset: None,
                     view: None,
                     motion: None,

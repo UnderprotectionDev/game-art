@@ -7,7 +7,7 @@ import type { ClipPictures } from "../../canvas/clip-painter";
 import { onPicture } from "../../canvas/feet-view";
 import type { SheetGrid } from "../../canvas/sheet-painter";
 import type { ClipClock } from "../../store/clip-clock-store";
-import type { clipTimeline } from "../../store/clip-timeline";
+import type { ClipTimeline } from "../../store/clip-timeline";
 import type { SheetState } from "../../store/sheet-store";
 
 const picture = "sheet";
@@ -19,7 +19,7 @@ interface SheetEnv {
   pictures: ClipPictures;
   store: Store<SheetState>;
   clock: Store<ClipClock>;
-  timeline: ReturnType<typeof clipTimeline>;
+  timeline: ClipTimeline;
   grid: SheetGrid;
 }
 
@@ -52,7 +52,7 @@ export function useSheet() {
 /** Which cell is on the stage and how to reach another one. */
 export function sheetTransport<Clock extends ClipClock>(
   clock: Store<Clock>,
-  timeline: ReturnType<typeof clipTimeline>
+  timeline: ClipTimeline
 ) {
   const { playing: cells, lengthMs, frameAt, placeOf, startOf } = timeline;
   const indexAt = (ms: number) => placeOf(frameAt(ms)?.id ?? 0) - 1;

@@ -2,7 +2,7 @@
 //! alpha kept.
 use crate::storage::project_files::bounded_png_decoder;
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A background this close to the asked one, per channel, is the asked one.
 const SAME_BACKGROUND: u8 = 32;
@@ -18,7 +18,8 @@ const SAME_MIX: f64 = 1.0;
 const NEAR_MIX_ERROR: f64 = 4.0;
 /// RGB distance from the background at which an unknown colour is solid.
 const SOLID_DISTANCE: f64 = 140.0;
-/// A pixel this close to solid is solid.
+/// A pixel this close to solid is solid, unless it is exactly a mix of a sent
+/// colour.
 const SOLID_ALPHA: f64 = 0.95;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,9 +87,11 @@ pub(crate) fn prepare_sheet(
     })
 }
 
-/// Square cells side by side, in the rows that hold the effect.
+/// Cells side by side, in the rows that hold the effect. Together they hold
+/// every column once, so in an uneven sheet some are a pixel wider.
 struct Cells {
     count: u32,
+    /// Their height.
     side: u32,
     /// Above the picture when it is lower than a cell.
     top: i64,
@@ -119,9 +122,10 @@ impl Cells {
     fn cut(&self, image: &RgbaImage, size: u32) -> Vec<RgbaImage> {
         (0..self.count)
             .map(|index| {
-                let left = i64::from(index) * i64::from(image.width()) / i64::from(self.count);
-                let mut cell = RgbaImage::new(self.side, self.side);
-                imageops::replace(&mut cell, image, -left, -self.top);
+                let start = |cell: u32| cell * image.width() / self.count;
+                let left = start(index);
+                let mut cell = RgbaImage::new(start(index + 1) - left, self.side);
+                imageops::replace(&mut cell, image, -i64::from(left), -self.top);
                 imageops::resize(&cell, size, size, imageops::FilterType::Nearest)
             })
             .collect()
@@ -204,7 +208,7 @@ impl Background {
         }
         let offset = self.toward(seen);
         let share = match self.nearest_mix(offset, known) {
-            Some(mix) if mix.error <= SAME_MIX && mix.share < SOLID_ALPHA => {
+            Some(mix) if mix.error <= SAME_MIX && alpha_of(mix.share) < u8::MAX => {
                 let [red, green, blue] = mix.own;
                 return Rgba([red, green, blue, alpha_of(mix.share).max(1)]);
             }
@@ -319,7 +323,8 @@ fn length(offset: [f64; 3]) -> f64 {
 /// The most common colour of every small step in RGB, so a painted picture
 /// does not leave thousands to compare with.
 fn distinct(colours: impl Iterator<Item = ([u8; 3], usize)>) -> Vec<[u8; 3]> {
-    let mut steps: HashMap<[u8; 3], ([u8; 3], usize)> = HashMap::new();
+    // In colour order, so of two equal mixes the same one always counts.
+    let mut steps: BTreeMap<[u8; 3], ([u8; 3], usize)> = BTreeMap::new();
     for (colour, count) in colours {
         let kept = steps
             .entry(colour.map(|channel| channel >> 4))

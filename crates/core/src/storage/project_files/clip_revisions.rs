@@ -106,7 +106,7 @@ pub(super) fn named_revision(name: &str) -> Option<(Uuid, Uuid)> {
     ))
 }
 
-pub(super) fn picture_name(pose: usize) -> String {
+fn picture_name(pose: usize) -> String {
     format!("pose-{}.png", pose + 1)
 }
 
@@ -236,17 +236,23 @@ fn read_revision(
         })
 }
 
+/// One saved PNG, checked against its hash.
+pub(super) fn read_picture(directory: &Path, picture: &SavedPicture) -> io::Result<Vec<u8>> {
+    let bytes = read_file(&directory.join(picture_name(picture.pose)), MAX_PNG_BYTES)?;
+    if png_hash(&bytes) == picture.sha256 {
+        Ok(bytes)
+    } else {
+        Err(io::ErrorKind::InvalidData.into())
+    }
+}
+
 pub(super) fn read_pictures(
     directory: &Path,
     pictures: &[SavedPicture],
 ) -> io::Result<[Option<Vec<u8>>; MAX_PICTURES]> {
     let mut poses = [const { None }; MAX_PICTURES];
     for picture in pictures {
-        let bytes = read_file(&directory.join(picture_name(picture.pose)), MAX_PNG_BYTES)?;
-        if png_hash(&bytes) != picture.sha256 {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        poses[picture.pose] = Some(bytes);
+        poses[picture.pose] = Some(read_picture(directory, picture)?);
     }
     Ok(poses)
 }

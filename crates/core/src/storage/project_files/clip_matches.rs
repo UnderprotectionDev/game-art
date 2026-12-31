@@ -4,7 +4,7 @@
 //! stays its Job; no request was made for the match.
 use super::{
     ClipWriteError, MAX_JSON_BYTES,
-    clip_edits::{existing_directory, writable_directory},
+    clip_edits::{existing_directory, result_directory, writable_directory},
     clip_revisions::{SavedPicture, publish_clip_folder, read_file, read_pictures},
     leftovers,
 };
@@ -18,10 +18,7 @@ use crate::{
     styles::Palette,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -148,7 +145,7 @@ pub(crate) fn read_clip_match(
     job_id: Uuid,
     result_id: Uuid,
 ) -> io::Result<Option<ClipMatchRecord>> {
-    let Some(directory) = match_directory(folder, result_id)? else {
+    let Some(directory) = result_directory(folder, DIRECTORY, result_id)? else {
         return Ok(None);
     };
     let matched = read_match(&directory, result_id)?;
@@ -159,17 +156,12 @@ pub(crate) fn read_clip_match(
     }
 }
 
-fn match_directory(folder: &Path, result_id: Uuid) -> io::Result<Option<PathBuf>> {
-    Ok(existing_directory(folder, DIRECTORY)?
-        .map(|directory| directory.join(result_id.to_string()))
-        .filter(|directory| fs::symlink_metadata(directory).is_ok_and(|entry| entry.is_dir())))
-}
-
 pub(crate) fn read_match_pictures(
     folder: &Path,
     matched: &ClipMatchRecord,
 ) -> io::Result<[Option<Vec<u8>>; MAX_PICTURES]> {
-    let directory = match_directory(folder, matched.result_id)?.ok_or(io::ErrorKind::NotFound)?;
+    let directory =
+        result_directory(folder, DIRECTORY, matched.result_id)?.ok_or(io::ErrorKind::NotFound)?;
     read_pictures(&directory, &matched.pictures)
 }
 

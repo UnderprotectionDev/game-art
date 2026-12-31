@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ORPCError } from "@orpc/client";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -233,6 +234,48 @@ describe("effect review", () => {
     expect(
       within(failed).getByRole("button", { name: "Retry slot 3" })
     ).toBeTruthy();
+  });
+
+  it("says why a sheet has no frames and never counts it as ready", async () => {
+    holdClock();
+    const fake = fakeVfx();
+    const { open } = fake.handlers;
+    fake.handlers.open = async (input) => {
+      if (input.resultId === vfxIds.c2) {
+        throw new ORPCError("SHEET_INVALID");
+      }
+      return await open(input);
+    };
+    renderEffect(fake);
+    await within(await card("C-4010")).findAllByRole("img");
+    const alert = await within(await card("C-4020")).findByRole("alert");
+    expect(alert.textContent).toBe(
+      "C-4020 can’t be cut into framesA frame is empty, the art is taller than a frame, or the background isn’t one flat colour.The PNG is saved unchanged. The other Candidates still play."
+    );
+    expect(
+      within(alert).queryByRole("button", { name: "Try again" })
+    ).toBeNull();
+    screen.getByText("2 of 3 ready");
+    fireEvent.click(
+      within(await card("C-4020")).getByRole("button", { name: "C-4020" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Approve C-4020" })
+    ).toHaveProperty("disabled", true);
+  });
+
+  it("never marks a sheet without frames as ready while others are drawn", async () => {
+    holdClock();
+    renderEffect(fakeVfx({ fails: { open: "SHEET_INVALID" } }), {
+      job: vfxJob(["ready", "running", "queued"]),
+    });
+    const first = await card("C-4010");
+    const alert = await within(first).findByRole("alert");
+    expect(alert.textContent).not.toContain("other Candidates");
+    expect(first.textContent).not.toContain("ready");
+    screen.getByText("0 of 3 ready");
+    // It is drawn, so there are only two left to stop.
+    screen.getByRole("button", { name: "Stop the other 2" });
   });
 
   it("offers approval first when no rim is left", async () => {

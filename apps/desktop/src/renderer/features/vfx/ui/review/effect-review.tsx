@@ -3,12 +3,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useRef } from "react";
 
-import {
-  acceptsShortcuts,
-  clipShortcuts,
-  editorShortcuts,
-} from "../../../../shortcuts";
-import { keepsSpace } from "../../../animations/ui/clip-editor/clip-keys";
+import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
 import {
   jobTitle,
   shortCandidateId,
@@ -17,7 +12,7 @@ import {
 } from "../../../jobs/ui/job-view-model";
 import { JobBanners } from "../../../jobs/ui/workspace/job-detail";
 import type { DetailProps } from "../../../jobs/ui/workspace/job-detail";
-import { showFrame, stepFrame, togglePlay } from "../../store/clock";
+import { showFrame } from "../../store/clock";
 import type { EffectClockStore } from "../../store/clock";
 import {
   cellPx,
@@ -33,6 +28,7 @@ import {
   Choice,
   EffectTransport,
   FrameStrip,
+  useClockHotkeys,
   useEffectClock,
   usePlayedFrame,
 } from "../effect-controls";
@@ -137,43 +133,17 @@ export function EffectReview({
     chosen?.query.data?.frames ?? playing[0]?.query.data?.frames ?? noFrames;
   const loops = job.request.vfx?.plays !== "once";
   const clock = useEffectClock(root, frames, loops);
-  const ready = job.slots.flatMap(
-    (slot) => slotCandidate(slot)?.resultId ?? []
-  );
+  const drawn = effects.filter(({ recipe }) => recipe === undefined);
+  const ready = drawn.filter(({ query }) => !query.isError);
   const complete = ready.length === job.slots.length;
-  useHotkeys(
-    [
-      {
-        hotkey: clipShortcuts.play,
-        callback: (event) => {
-          if (!keepsSpace(event)) {
-            event.preventDefault();
-            togglePlay(clock, frames);
-          }
-        },
-      },
-      {
-        hotkey: clipShortcuts.previousCell,
-        callback: () => {
-          stepFrame(clock, frames, -1);
-        },
-      },
-      {
-        hotkey: clipShortcuts.nextCell,
-        callback: () => {
-          stepFrame(clock, frames, 1);
-        },
-      },
-      { hotkey: editorShortcuts.back, callback: back },
-    ],
-    {
-      enabled: () => acceptsShortcuts(root.current),
-      ignoreInputs: true,
-      ignoreDefaultPrevented: true,
-      preventDefault: false,
-      conflictBehavior: "allow",
-    }
-  );
+  useClockHotkeys(clock, frames, root);
+  useHotkeys([{ hotkey: editorShortcuts.back, callback: back }], {
+    enabled: () => acceptsShortcuts(root.current),
+    ignoreInputs: true,
+    ignoreDefaultPrevented: true,
+    preventDefault: false,
+    conflictBehavior: "allow",
+  });
   const open = (tool: Opening["tool"]) => () => {
     if (chosen) {
       onOpen({ resultId: chosen.resultId, tool });
@@ -245,7 +215,8 @@ export function EffectReview({
               <CandidateCard
                 key={slot.id}
                 effect={effect}
-                note={live ? "ready" : undefined}
+                note={live && !effect.query.isError ? "ready" : undefined}
+                others={playing.length > 0}
                 chosen={effect === chosen}
                 marked={marked}
                 store={store}
@@ -268,6 +239,7 @@ export function EffectReview({
                 key={effect.resultId}
                 effect={effect}
                 note={effect.recipe && recipeResult(effect.recipe)}
+                others={playing.length > 0}
                 chosen={effect === chosen}
                 marked={marked}
                 store={store}
@@ -292,7 +264,12 @@ export function EffectReview({
         {chosen && <ChosenFrames effect={chosen} clock={clock} />}
       </div>
       {live || !chosen ? (
-        <SentSide ctx={ctx} vfx={vfx} job={job} ready={ready} />
+        <SentSide
+          ctx={ctx}
+          vfx={vfx}
+          job={job}
+          drawn={drawn.map(({ resultId }) => resultId)}
+        />
       ) : (
         <ChoiceSide
           ctx={ctx}

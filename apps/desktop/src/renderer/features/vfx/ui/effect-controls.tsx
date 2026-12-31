@@ -1,8 +1,12 @@
+import type { VfxEffect } from "@gameartcraft/contracts";
 import { Toggle } from "@gameartcraft/ui/components/toggle";
 import { ToggleGroup } from "@gameartcraft/ui/components/toggle-group";
+import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { ReactNode, RefObject } from "react";
 
+import { acceptsShortcuts, clipShortcuts } from "../../../shortcuts";
+import { keepsSpace } from "../../animations/ui/clip-editor/clip-keys";
 import { TransportButtons } from "../../animations/ui/clip-editor/clip-playback-bar";
 import { usePlaybackTicks } from "../../animations/ui/clip-editor/use-clip-clock";
 import type { Tone } from "../../editor/ui/workspace/inspector-kit";
@@ -14,7 +18,8 @@ import {
   togglePlay,
 } from "../store/clock";
 import type { EffectClock, EffectClockStore } from "../store/clock";
-import { clipLength, frameAt } from "../store/effect";
+import { effectTimeline, frameRange, framesWith } from "../store/effect";
+import type { Timed } from "../store/effect";
 
 /** One pick from a few, in the recessed well of the Paper screens. */
 export function Choice<Value extends string>({
@@ -52,12 +57,10 @@ export function Choice<Value extends string>({
   );
 }
 
-type Frames = readonly { durationMs: number }[];
-
 /** Plays by itself unless motion is unwanted. */
 export function useEffectClock(
   surface: RefObject<HTMLElement | null>,
-  frames: Frames,
+  frames: Timed,
   loops: boolean
 ) {
   const clock = useCreateStore<EffectClock>(
@@ -68,21 +71,63 @@ export function useEffectClock(
     )
   );
   const playing = useSelector(clock, (state) => state.playing);
+  const { lengthMs } = effectTimeline(frames);
   usePlaybackTicks(playing && frames.length > 0, (elapsed) => {
     // Another tab hides this one and keeps it mounted.
     if (surface.current?.closest("[hidden]")) {
       return;
     }
     clock.setState((state) =>
-      advanceEffect(state, elapsed, { lengthMs: clipLength(frames), loops })
+      advanceEffect(state, elapsed, { lengthMs, loops })
     );
   });
   return clock;
 }
 
 /** The index of the frame on screen. Renders again only when it changes. */
-export function usePlayedFrame(clock: EffectClockStore, frames: Frames) {
-  return useSelector(clock, ({ ms }) => frameAt(frames, ms).index);
+export function usePlayedFrame(clock: EffectClockStore, frames: Timed) {
+  const { indexAt } = effectTimeline(frames);
+  return useSelector(clock, ({ ms }) => indexAt(ms));
+}
+
+/** Space plays and pauses, the arrow keys step. */
+export function useClockHotkeys(
+  clock: EffectClockStore,
+  frames: Timed,
+  surface: RefObject<HTMLElement | null>
+) {
+  useHotkeys(
+    [
+      {
+        hotkey: clipShortcuts.play,
+        callback: (event) => {
+          if (!keepsSpace(event)) {
+            event.preventDefault();
+            togglePlay(clock, frames);
+          }
+        },
+      },
+      {
+        hotkey: clipShortcuts.previousCell,
+        callback: () => {
+          stepFrame(clock, frames, -1);
+        },
+      },
+      {
+        hotkey: clipShortcuts.nextCell,
+        callback: () => {
+          stepFrame(clock, frames, 1);
+        },
+      },
+    ],
+    {
+      enabled: () => acceptsShortcuts(surface.current),
+      ignoreInputs: true,
+      ignoreDefaultPrevented: true,
+      preventDefault: false,
+      conflictBehavior: "allow",
+    }
+  );
 }
 
 export function EffectTransport({
@@ -91,12 +136,13 @@ export function EffectTransport({
   note,
 }: {
   clock: EffectClockStore;
-  frames: Frames;
+  frames: Timed;
   note: string;
 }) {
   const playing = useSelector(clock, (state) => state.playing);
   const speed = useSelector(clock, (state) => state.speed);
-  const endMs = useSelector(clock, ({ ms }) => frameAt(frames, ms).endMs);
+  const { lengthMs, endAt } = effectTimeline(frames);
+  const endMs = useSelector(clock, ({ ms }) => endAt(ms));
   return (
     <fieldset className="clip-playback vfx-transport" aria-label="Playback">
       <TransportButtons
@@ -118,7 +164,7 @@ export function EffectTransport({
         }}
       />
       <output className="clip-position" aria-live="off" aria-label="Position">
-        {endMs} / {clipLength(frames)} ms
+        {endMs} / {lengthMs} ms
       </output>
       <span className="clip-playback-note">{note}</span>
       <Choice
@@ -191,17 +237,44 @@ export function FrameStrip({
   );
 }
 
+interface MeasuredRow {
+  name: string;
+  value: string;
+  fine: boolean;
+}
+
+/** What to look for before the effect goes into a game: art cut by the frame,
+ * and a jump where a loop starts again. */
+export function playbackRows({
+  frames,
+  loopJump,
+}: Pick<VfxEffect, "frames" | "loopJump">) {
+  const cut = framesWith(frames, ({ touchesEdge }) => touchesEdge);
+  const edge: MeasuredRow = {
+    name: "Art touching the frame edge",
+    value: cut.length === 0 ? "none" : frameRange(cut),
+    fine: cut.length === 0,
+  };
+  const jump: MeasuredRow[] =
+    loopJump === null
+      ? []
+      : [
+          {
+            name: `Jump from F${frames.length} to F1`,
+            value: loopJump ? "visible" : "in step",
+            fine: !loopJump,
+          },
+        ];
+  return { edge, jump };
+}
+
 /** One measured fact: a check mark when it is fine, else a warning. */
 export function Measured({
   label,
   rows,
 }: {
   label: string;
-  rows: readonly {
-    name: string;
-    value: string;
-    fine: boolean;
-  }[];
+  rows: readonly MeasuredRow[];
 }) {
   return (
     <dl className="vfx-measured" aria-label={label}>

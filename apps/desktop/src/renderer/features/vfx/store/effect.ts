@@ -1,5 +1,7 @@
 import type { VfxEffect, VfxMeasure, VfxRecipe } from "@gameartcraft/contracts";
 
+import { clipTimeline } from "../../animations/store/clip-timeline";
+
 export type VfxFrame = VfxEffect["frames"][number];
 type Counted = Exclude<
   {
@@ -134,31 +136,32 @@ export function recipeResult({ edgeColour, opacity, scale }: VfxRecipe) {
 export const isVariant = ({ opacity, scale }: VfxRecipe) =>
   opacity < 100 || scale < 100;
 
-export function clipLength(frames: readonly { durationMs: number }[]) {
-  let ms = 0;
-  for (const { durationMs } of frames) {
-    ms += durationMs;
-  }
-  return ms;
-}
+export type Timed = readonly { durationMs: number }[];
 
-/** The frame on screen at `ms`, and when it ends. */
-export function frameAt(frames: readonly { durationMs: number }[], ms: number) {
-  let endMs = 0;
-  for (const [index, { durationMs }] of frames.entries()) {
-    endMs += durationMs;
-    if (ms < endMs) {
-      return { index, endMs };
-    }
-  }
-  return { index: Math.max(0, frames.length - 1), endMs };
+/** What plays when, by the index of each frame. */
+export function effectTimeline(frames: Timed) {
+  const timeline = clipTimeline(
+    frames.map(({ durationMs }, id) => ({ id, hidden: false, durationMs }))
+  );
+  const { lengthMs, startOf } = timeline;
+  const indexAt = (ms: number) => timeline.frameAt(ms)?.id ?? 0;
+  return {
+    lengthMs,
+    startOf,
+    indexAt,
+    /** When the frame on screen at `ms` ends. */
+    endAt: (ms: number) => {
+      const index = indexAt(ms);
+      return startOf(index) + (frames[index]?.durationMs ?? 0);
+    },
+  };
 }
 
 /** "8 × 80 ms", or the length when the frames differ. */
-export function timing(frames: readonly { durationMs: number }[]) {
+export function timing(frames: Timed) {
   const [first] = frames;
   return first !== undefined &&
     frames.every(({ durationMs }) => durationMs === first.durationMs)
     ? `${frames.length} × ${first.durationMs} ms`
-    : `${plural(frames.length, "frame")} · ${clipLength(frames)} ms`;
+    : `${plural(frames.length, "frame")} · ${effectTimeline(frames).lengthMs} ms`;
 }

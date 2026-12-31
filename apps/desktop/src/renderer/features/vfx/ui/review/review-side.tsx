@@ -1,10 +1,11 @@
+import { vfxTargetSizes } from "@gameartcraft/contracts";
 import type {
   GenerationJob,
   VfxEffect,
   VfxIntent,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { clockTime, jobStartedAt } from "../../../animations/ui/clip-clock";
 import { Facts } from "../../../editor/ui/workspace/inspector-kit";
@@ -20,7 +21,8 @@ import {
   framesWith,
   plural,
 } from "../../store/effect";
-import { Measured } from "../effect-controls";
+import { Measured, playbackRows } from "../effect-controls";
+import { sendPreviewOptions } from "../effect-queries";
 import type { VfxQueryUtils } from "../effect-queries";
 
 const listed = (names: readonly string[]) =>
@@ -59,31 +61,30 @@ export function SentSide({
   ctx,
   vfx,
   job,
-  ready,
+  drawn,
 }: {
   ctx: JobsContext;
   vfx: VfxQueryUtils;
   job: GenerationJob;
-  ready: readonly string[];
+  /** The results that came, whether they can play or not. */
+  drawn: readonly string[];
 }) {
   const { vfx: intent, prompt, settings } = job.request;
   const size = settings?.targetSize?.width;
-  const targetSize = ([64, 96, 128] as const).find((side) => side === size);
-  const sent = useQuery(
-    vfx.sendPreview.queryOptions({
-      input:
-        intent && targetSize && intent.parts.length > 0
-          ? { projectId: ctx.projectId, prompt, targetSize, vfx: intent }
-          : skipToken,
-      networkMode: "always",
-      retry: false,
-      staleTime: Number.POSITIVE_INFINITY,
-    })
-  );
+  const targetSize = vfxTargetSizes.find((side) => side === size);
+  const sent = useQuery({
+    ...sendPreviewOptions(
+      vfx,
+      intent && targetSize && intent.parts.length > 0
+        ? { projectId: ctx.projectId, prompt, targetSize, vfx: intent }
+        : undefined
+    ),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
   const { image, pictures } = sent.data ?? {};
   const startedAt = jobStartedAt(job);
-  const others = job.slots.length - ready.length;
-  const names = ready.map((resultId) => shortCandidateId({ resultId }));
+  const others = job.slots.length - drawn.length;
+  const names = drawn.map((resultId) => shortCandidateId({ resultId }));
   const stay =
     names.length === 0
       ? ""
@@ -124,7 +125,7 @@ export function SentSide({
           projectId={ctx.projectId}
           job={job}
           label={
-            ready.length === 0 ? "Stop drawing" : `Stop the other ${others}`
+            drawn.length === 0 ? "Stop drawing" : `Stop the other ${others}`
           }
         />
         <p>{stay}Requests already sent may still count.</p>
@@ -133,9 +134,10 @@ export function SentSide({
   );
 }
 
-function measuredRows({ frames, loopJump, source, edge }: VfxEffect) {
+function measuredRows(effect: VfxEffect) {
+  const { frames, source, edge } = effect;
+  const { edge: cut, jump } = playbackRows(effect);
   const visible = framesWith(frames, (measure) => measure.visible > 0);
-  const cut = framesWith(frames, (measure) => measure.touchesEdge);
   const rim = framesWith(frames, (measure) => measure.rim > 0);
   return [
     {
@@ -143,20 +145,8 @@ function measuredRows({ frames, loopJump, source, edge }: VfxEffect) {
       value: `${visible.length} of ${frames.length}`,
       fine: visible.length === frames.length,
     },
-    {
-      name: "Art touching the frame edge",
-      value: cut.length === 0 ? "none" : frameRange(cut),
-      fine: cut.length === 0,
-    },
-    ...(loopJump === null
-      ? []
-      : [
-          {
-            name: `Jump from F${frames.length} to F1`,
-            value: loopJump ? "visible" : "in step",
-            fine: !loopJump,
-          },
-        ]),
+    cut,
+    ...jump,
     ...(source.background === null || edge === null
       ? []
       : [

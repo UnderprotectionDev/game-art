@@ -16,17 +16,63 @@ import {
 import { RetrySlotAction } from "../../../jobs/ui/retry-slot";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
 import type { EffectClockStore } from "../../store/clock";
-import { frameAt } from "../../store/effect";
+import type { Timed } from "../../store/effect";
 import type { ReviewStore } from "../../store/review";
+import { usePlayedFrame } from "../effect-controls";
+import { sheetInvalid } from "../effect-queries";
 import { GroundPane, groundNames } from "../ground-pane";
 import type { ReviewedEffect } from "./use-effects";
 
 type Slot = GenerationJob["slots"][number];
+const noFrames: Timed = [];
 const noRoom = { width: 0, height: 0 };
+
+/** Why a drawn Candidate has nothing to play, and what is left. */
+function Unplayable({
+  name,
+  query,
+  others,
+}: {
+  name: string;
+  query: ReviewedEffect["query"];
+  others: boolean;
+}) {
+  if (sheetInvalid(query.error)) {
+    return (
+      <div role="alert">
+        <b>{name} can’t be cut into frames</b>
+        <p>
+          A frame is empty, the art is taller than a frame, or the background
+          isn’t one flat colour.
+        </p>
+        <p>
+          The PNG is saved unchanged.
+          {others && " The other Candidates still play."}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div role="alert">
+      <b>{name} can’t be read</b>
+      <p>{query.error?.message}</p>
+      <Button
+        size="compact"
+        variant="secondary"
+        onClick={() => {
+          void query.refetch();
+        }}
+      >
+        Try again
+      </Button>
+    </div>
+  );
+}
 
 export function CandidateCard({
   effect: { resultId, query },
   note,
+  others,
   chosen,
   marked,
   store,
@@ -35,6 +81,8 @@ export function CandidateCard({
 }: {
   effect: ReviewedEffect;
   note?: string;
+  /** Another Candidate plays. */
+  others: boolean;
   chosen: boolean;
   /** Shows the choice; off while there is only one to choose. */
   marked: boolean;
@@ -49,9 +97,7 @@ export function CandidateCard({
   const measure = useStageMeasure(store);
   const dpr = usePixelRatio();
   const { data } = query;
-  const index = useSelector(clock, ({ ms }) =>
-    data ? frameAt(data.frames, ms).index : 0
-  );
+  const index = usePlayedFrame(clock, data?.frames ?? noFrames);
   const name = shortCandidateId({ resultId });
   const size = data?.pictureSize ?? 1;
   // A Candidate with the row to itself shows its grounds side by side.
@@ -111,19 +157,7 @@ export function CandidateCard({
       ) : (
         <div className="vfx-card-box">
           {query.isError ? (
-            <div role="alert">
-              <b>{name} can’t be read</b>
-              <p>{query.error.message}</p>
-              <Button
-                size="compact"
-                variant="secondary"
-                onClick={() => {
-                  void query.refetch();
-                }}
-              >
-                Try again
-              </Button>
-            </div>
+            <Unplayable name={name} query={query} others={others} />
           ) : (
             <output>Reading {name}…</output>
           )}

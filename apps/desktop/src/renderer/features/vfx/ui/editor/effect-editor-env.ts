@@ -18,7 +18,7 @@ import { previewOptions } from "../effect-queries";
 import type { VfxQueryUtils } from "../effect-queries";
 import type { Opening } from "../effect-surface";
 
-export interface ShownFrame {
+interface ShownFrame {
   picture: string | undefined;
   taken?: string;
   measure: VfxMeasure;

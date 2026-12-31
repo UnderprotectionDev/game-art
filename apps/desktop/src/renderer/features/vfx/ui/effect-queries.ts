@@ -1,5 +1,10 @@
-import type { VfxEffectInput, VfxRecipe } from "@gameartcraft/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import type {
+  VfxEffectInput,
+  VfxRecipe,
+  VfxSendPreviewInput,
+} from "@gameartcraft/contracts";
+import { ORPCError } from "@orpc/client";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
@@ -12,6 +17,17 @@ export const candidatesOptions = (
   projectId: string,
   jobId: string
 ) => vfx.candidates.queryOptions({ input: { projectId, jobId }, ...local });
+
+/** What a request sends. Nothing is asked without an input. */
+export const sendPreviewOptions = (
+  vfx: Pick<VfxQueryUtils, "sendPreview">,
+  input: VfxSendPreviewInput | undefined
+) => vfx.sendPreview.queryOptions({ input: input ?? skipToken, ...local });
+
+/** True when the AI's picture has no frames to cut. Reading it again gives
+ * the same answer. */
+export const sheetInvalid = (error: unknown) =>
+  error instanceof ORPCError && error.code === "SHEET_INVALID";
 
 /** Saved pixels never change under one id. */
 export const effectOptions = (vfx: VfxQueryUtils, input: VfxEffectInput) =>

@@ -241,7 +241,7 @@ export function FirstKitDelivery() {
 type Pieces = readonly GodotUiKitPieceView[];
 
 const isAdded = ({ delivered }: GodotUiKitPieceView) => delivered === null;
-const isNew = ({ before }: GodotUiKitPieceView) => before !== "same";
+const isWritten = ({ before }: GodotUiKitPieceView) => before !== "same";
 const namesOf = (pieces: Pieces) =>
   pieces.length > 2 ? `${pieces.length} pictures` : pieceNames(pieces);
 
@@ -315,9 +315,9 @@ function useRedelivery(asked: Pieces) {
     pictures: kitOf(view.content).pictures,
     writesTheme: view.pictures.some(isTheme),
     /** Their pictures are written. */
-    fresh: asked.filter(isNew),
+    written: asked.filter(isWritten),
     /** Not only put back: another Revision than the last delivery had. */
-    newer: asked.filter(
+    revised: asked.filter(
       ({ approved, delivered }) =>
         approved?.revision.revisionId !== delivered?.revision.revisionId
     ),
@@ -341,7 +341,7 @@ const leftAlone = (name: string, now: string): LedgerRow => ({
 });
 
 function RedeliveryLedger({ pieces: asked }: AskedPieces) {
-  const { view, kit, pictures, writesTheme, newer, fresh } =
+  const { view, kit, pictures, writesTheme, revised, written } =
     useRedelivery(asked);
   const { theme, manifest } = kit;
   const pictureOf = (piece: GodotUiKitPieceView["piece"]) =>
@@ -390,11 +390,11 @@ function RedeliveryLedger({ pieces: asked }: AskedPieces) {
     {
       ...redeliveryRow(manifest, [
         diskText(manifest.onDisk, count(listed.length, "picture")),
-        newer.length === 0
+        revised.length === 0
           ? `The same ${count(pictures.length, "picture")}`
-          : `${count(pictures.length, "picture")} · ${newer.length === 1 ? `${pieceName(newer[0])} is` : `${newer.length} are`} new`,
+          : `${count(pictures.length, "picture")} · ${revised.length === 1 ? `${pieceName(revised[0])} is` : `${revised.length} are`} new`,
       ]),
-      ...(fresh.length === 0 &&
+      ...(written.length === 0 &&
         manifest.before === "delivered" && { label: "Written again" }),
     },
   ];
@@ -440,12 +440,12 @@ function RedeliveryLedger({ pieces: asked }: AskedPieces) {
 
 /** What only Godot can tell after this delivery. */
 function UnseenTile({ pieces }: AskedPieces) {
-  const { kit, writesTheme, fresh, newer } = useRedelivery(pieces);
+  const { kit, writesTheme, written, revised } = useRedelivery(pieces);
   const told = [
-    ...(fresh.length === 0
+    ...(written.length === 0
       ? []
       : [
-          `Whether your game shows ${newer.length === 0 ? "" : "the new "}${pieceNames(fresh)}. ${fileNames(fresh)} ${fresh.length === 1 ? "keeps its path" : "keep their paths"}.`,
+          `Whether your game shows ${revised.length === 0 ? "" : "the new "}${pieceNames(written)}. ${fileNames(written)} ${written.length === 1 ? "keeps its path" : "keep their paths"}.`,
         ]),
     ...(writesTheme
       ? [
@@ -504,10 +504,10 @@ export function KitRedelivery({ pieces }: AskedPieces) {
   const { deliver, nextFiles } = useDelivery();
   const { show } = useUiKit();
   const asked = inOrder(pieces);
-  const { view, kit, pictures, writesTheme, fresh } = useRedelivery(asked);
+  const { view, kit, pictures, writesTheme, written } = useRedelivery(asked);
   const { act, changes } =
-    fresh.length > 0
-      ? pictureWords(fresh, writesTheme)
+    written.length > 0
+      ? pictureWords(written, writesTheme)
       : repairWords(writesTheme ? kit.theme : undefined, kit.manifest);
   const renewed = renewals(asked, pictures);
   const last = view.disk.kind === "new" ? "" : deliveryName(view.disk);

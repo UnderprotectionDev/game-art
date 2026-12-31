@@ -356,7 +356,7 @@ export function TwoSizesTile({ pictures }: { pictures: Pictures }) {
   if (sample === undefined) {
     return null;
   }
-  const zoom = fittingZoom(together(sampleSizes(sample, true)), tileRoom);
+  const zoom = fittingZoom(together(sizes), tileRoom);
   const { margins, piece } = sample;
   const wide = sizes.at(-1);
   const ready = pictures.find((picture) => picture.piece === "ready");

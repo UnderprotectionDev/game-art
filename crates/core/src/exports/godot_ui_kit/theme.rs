@@ -39,52 +39,8 @@ fn edges(settings: NineSliceSettings) -> [u32; 4] {
     [settings.left, settings.top, settings.right, settings.bottom]
 }
 
-pub(super) fn write(pictures: &[GodotUiKitListedPicture], uid: Option<&str>) -> String {
-    let mut text = r#"[gd_resource type="Theme" format=3"#.to_owned();
-    if let Some(uid) = uid {
-        let _ = write!(text, " uid=\"{uid}\"");
-    }
-    text.push_str("]\n");
-    let styled = || {
-        pictures
-            .iter()
-            .filter_map(|picture| picture.margins.map(|settings| (picture, settings)))
-    };
-    for (picture, _) in styled() {
-        let id = picture.piece as usize;
-        let path = &picture.res_path;
-        let _ = writeln!(
-            text,
-            "\n[ext_resource type=\"Texture2D\" path=\"{path}\" id=\"{id}\"]"
-        );
-    }
-    for (picture, settings) in styled() {
-        let id = picture.piece as usize;
-        let _ = writeln!(
-            text,
-            "\n[sub_resource type=\"StyleBoxTexture\" id=\"{id}_style\"]\ntexture = ExtResource(\"{id}\")"
-        );
-        for (key, edge) in MARGINS.into_iter().zip(edges(settings)) {
-            let _ = writeln!(text, "{key} = {edge}.0");
-        }
-        for (key, axis) in AXES.into_iter().zip([settings.across, settings.down]) {
-            let _ = writeln!(text, "{key} = {}", fill(axis));
-        }
-        if settings.centre == NineSliceCentre::Empty {
-            text.push_str("draw_center = false\n");
-        }
-    }
-    text.push_str("\n[resource]\n");
-    for (picture, _) in styled() {
-        let id = picture.piece as usize;
-        for slot in slots(picture.piece) {
-            let _ = writeln!(text, "{slot} = SubResource(\"{id}_style\")");
-        }
-    }
-    text
-}
-
 pub(super) struct Theme {
+    text: String,
     sections: Vec<Section>,
 }
 
@@ -93,8 +49,15 @@ fn typed(section: &Section, kind: &str, resource_type: &str) -> bool {
 }
 
 impl Theme {
+    pub(super) fn empty(uid: Option<&str>) -> Self {
+        let uid = uid.map_or_else(String::new, |uid| format!(" uid=\"{uid}\""));
+        Self::read(format!("[gd_resource type=\"Theme\" format=3{uid}]\n\n[resource]\n").as_bytes())
+            .expect("An empty Theme is readable")
+    }
+
     pub(super) fn read(bytes: &[u8]) -> Option<Self> {
-        let sections = tres::parse(std::str::from_utf8(bytes).ok()?)?;
+        let text = std::str::from_utf8(bytes).ok()?;
+        let sections = tres::parse(text)?;
         let header = sections.first()?;
         if !typed(header, "gd_resource", "Theme")
             || header.attribute("format")?.number()? != 3.0
@@ -107,7 +70,10 @@ impl Theme {
         {
             return None;
         }
-        Some(Self { sections })
+        Some(Self {
+            text: text.to_owned(),
+            sections,
+        })
     }
 
     fn resource(&self) -> &Section {
@@ -174,29 +140,130 @@ impl Theme {
         })
     }
 
-    pub(super) fn has_additions(&self, pictures: &[GodotUiKitListedPicture]) -> bool {
-        let owned: BTreeSet<_> = pictures
+    /// Whether the user gave our styles more than we write. `drawing` them
+    /// again loses that.
+    pub(super) fn extends_ours(&self, pictures: &[GodotUiKitListedPicture]) -> bool {
+        pictures
             .iter()
             .filter(|picture| picture.margins.is_some())
+            .flat_map(|picture| slots(picture.piece))
+            .filter_map(|slot| self.style(self.resource().property(slot)?))
+            .any(|(_, style, ..)| {
+                style.properties.iter().any(|(key, _)| {
+                    !matches!(key.as_str(), "texture" | "draw_center")
+                        && !MARGINS.contains(&key.as_str())
+                        && !AXES.contains(&key.as_str())
+                })
+            })
+    }
+
+    /// Whether a section is still used once the slots and `dropped` are gone.
+    fn is_used(
+        &self,
+        call: &str,
+        index: usize,
+        slots: &BTreeSet<&str>,
+        dropped: &BTreeSet<usize>,
+    ) -> bool {
+        let Some(id) = self.sections[index].attribute("id").and_then(Value::text) else {
+            return true;
+        };
+        self.sections
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !dropped.contains(at))
+            .flat_map(|(_, section)| section.properties.iter().map(move |held| (section, held)))
+            .any(|(section, (key, value))| {
+                !(section.kind == "resource" && slots.contains(key.as_str()))
+                    && value.refers(call, id)
+            })
+    }
+
+    /// The text with these pictures in their slots. The rest of the file, such
+    /// as another slot or a font of the user, stays as it is.
+    pub(super) fn drawing(&self, pictures: &[&GodotUiKitListedPicture]) -> String {
+        let owned: BTreeSet<_> = pictures
+            .iter()
             .flat_map(|picture| slots(picture.piece).iter().copied())
             .collect();
-        let mut used = BTreeSet::new();
-        for (key, value) in &self.resource().properties {
-            let Some((index, style, texture, _)) =
-                self.style(value).filter(|_| owned.contains(key.as_str()))
-            else {
-                return true;
-            };
-            if style.properties.iter().any(|(key, _)| {
-                !matches!(key.as_str(), "texture" | "draw_center")
-                    && !MARGINS.contains(&key.as_str())
-                    && !AXES.contains(&key.as_str())
+        let resource = self.resource();
+        let (mut dropped, mut textures): (BTreeSet<_>, BTreeSet<_>) = owned
+            .iter()
+            .filter_map(|slot| self.style(resource.property(slot)?))
+            .map(|(style, _, texture, _)| (style, texture))
+            .unzip();
+        dropped.retain(|style| !self.is_used("SubResource", *style, &owned, &BTreeSet::new()));
+        textures.retain(|texture| !self.is_used("ExtResource", *texture, &owned, &dropped));
+        dropped.append(&mut textures);
+
+        let free = |mut id: String| {
+            while self.sections.iter().enumerate().any(|(at, section)| {
+                !dropped.contains(&at) && section.attribute("id").and_then(Value::text) == Some(&id)
             }) {
-                return true;
+                id.push('_');
             }
-            used.extend([index, texture]);
+            id
+        };
+        let [mut links, mut styles, mut filled] = [const { String::new() }; 3];
+        for picture in pictures {
+            let Some(settings) = picture.margins else {
+                continue;
+            };
+            let index = picture.piece as usize;
+            let (texture, style) = (free(index.to_string()), free(format!("{index}_style")));
+            let path = &picture.res_path;
+            let _ = write!(
+                links,
+                "\n\n[ext_resource type=\"Texture2D\" path=\"{path}\" id=\"{texture}\"]"
+            );
+            let _ = writeln!(
+                styles,
+                "[sub_resource type=\"StyleBoxTexture\" id=\"{style}\"]\ntexture = ExtResource(\"{texture}\")"
+            );
+            for (key, edge) in MARGINS.into_iter().zip(edges(settings)) {
+                let _ = writeln!(styles, "{key} = {edge}.0");
+            }
+            for (key, axis) in AXES.into_iter().zip([settings.across, settings.down]) {
+                let _ = writeln!(styles, "{key} = {}", fill(axis));
+            }
+            if settings.centre == NineSliceCentre::Empty {
+                styles.push_str("draw_center = false\n");
+            }
+            styles.push('\n');
+            for slot in slots(picture.piece) {
+                let _ = writeln!(filled, "{slot} = SubResource(\"{style}\")");
+            }
         }
-        used.len() != self.sections.len() - 2 || !self.sections[0].properties.is_empty()
+
+        let header = self.sections[0].end;
+        let mut edits = vec![
+            (header..header, links),
+            (resource.start..resource.start, styles),
+        ];
+        edits.extend(dropped.iter().map(|&at| {
+            let next = self.sections[at + 1].start;
+            (self.sections[at].start..next, String::new())
+        }));
+        edits.extend(
+            resource
+                .properties
+                .iter()
+                .zip(&resource.spans)
+                .filter(|((key, _), _)| owned.contains(key.as_str()))
+                .map(|(_, span)| {
+                    let line = self.text[span.end..].find('\n').map_or(0, |at| at + 1);
+                    (span.start..span.end + line, String::new())
+                }),
+        );
+        edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+        let mut text = self.text.clone();
+        for (range, new) in edits {
+            text.replace_range(range, &new);
+        }
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text + &filled
     }
 }
 

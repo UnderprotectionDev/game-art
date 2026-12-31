@@ -26,9 +26,8 @@ import "./godot-ui-kit-delivery.css";
 
 /** What this visit asked for, and what it looks at. */
 interface Visit {
+  /** What their delivery writes is on screen, before it writes. */
   pieces?: readonly UiKitPiece[];
-  /** What a delivery of `pieces` writes is on screen, before it writes. */
-  asking?: boolean;
   /** The redelivery on screen. Null for the manifest; without it, the
    * redelivery that this visit just finished. */
   shown?: string | null;
@@ -60,7 +59,7 @@ function kitState(
   let prepare = <AssetManifest />;
   if (first) {
     prepare = <FirstKitDelivery />;
-  } else if (visit.asking === true && pieces.length > 0) {
+  } else if (visit.pieces !== undefined && pieces.length > 0) {
     prepare = <KitRedelivery pieces={pieces} />;
   } else if (shown) {
     prepare = <UpdatedReceipt delivery={shown} />;
@@ -130,7 +129,7 @@ export function GodotUiKitDelivery({
     }
     const { disk, seen } = view;
     const replaces = disk.kind === "new" ? null : disk.deliveryId;
-    visiting.setState(() => ({ pieces, asking: true }));
+    visiting.setState(() => ({ pieces }));
     godot.start(async () =>
       uiKitDelivery(
         await exports.startGodotUiKit.call({
@@ -149,7 +148,7 @@ export function GodotUiKitDelivery({
     view,
     openPicture,
     ask: (pieces: readonly UiKitPiece[]) => {
-      visiting.setState(() => ({ pieces, asking: true }));
+      visiting.setState(() => ({ pieces }));
     },
     lookAgain: () => {
       void queries.invalidateQueries({ queryKey: lookKey });

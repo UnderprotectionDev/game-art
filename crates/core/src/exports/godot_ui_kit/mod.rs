@@ -226,7 +226,7 @@ impl Plan {
                     self.place
                         .last
                         .as_ref()
-                        .is_some_and(|last| !theme.has_additions(&last.delivery.pictures))
+                        .is_some_and(|last| !theme.extends_ours(&last.delivery.pictures))
                 }) =>
             {
                 GodotFileBefore::Delivered
@@ -551,7 +551,7 @@ impl GodotExports {
                 .collect();
             let mut files = Vec::new();
             let mut bytes = Vec::new();
-            let mut restyles = false;
+            let mut restyled = BTreeSet::new();
             for piece in &pieces {
                 let ApprovedPicture {
                     facts, image_path, ..
@@ -578,7 +578,9 @@ impl GodotExports {
                     .map_or(delivery_id, |listed| listed.delivery_id);
                 let res_path = place.res_path(name);
                 let margins = plan.margins(*piece).map(|margins| margins.settings);
-                restyles |= plan.restyles(*piece, &res_path, margins);
+                if plan.restyles(*piece, &res_path, margins) {
+                    restyled.insert(*piece);
+                }
                 let picture = GodotUiKitListedPicture {
                     margins,
                     piece: *piece,
@@ -600,9 +602,18 @@ impl GodotExports {
                 });
             }
             let pictures: Vec<_> = listed.into_values().collect();
-            if restyles {
-                let uid = self.uid(place, &plan.theme_file);
-                let text = theme::write(&pictures, uid.as_deref());
+            if !restyled.is_empty() {
+                let text = if let Some(theme) = &plan.theme {
+                    let changed: Vec<_> = pictures
+                        .iter()
+                        .filter(|picture| restyled.contains(&picture.piece))
+                        .collect();
+                    theme.drawing(&changed)
+                } else {
+                    let uid = self.uid(place, &plan.theme_file);
+                    theme::Theme::empty(uid.as_deref())
+                        .drawing(&pictures.iter().collect::<Vec<_>>())
+                };
                 bytes.push(self.keep_file::<GodotUiKitRecord>(
                     &plan.theme_file,
                     text.as_bytes(),

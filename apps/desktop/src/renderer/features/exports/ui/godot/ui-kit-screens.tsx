@@ -108,7 +108,7 @@ export function EditedNote({
       tone="warning"
       title={`A delivery replaces ${one ? files[0].name : `${files.length} edited files`}`}
     >
-      {`${fileNames(files)} ${one ? "was" : "were"} edited outside this app. We keep a copy of ${one ? "the edited file" : "the edited files"} in the GameArtCraft project, then write ours.${files.includes(theme) ? ` What you added to ${theme.name} in Godot is then only in that copy.` : ""}`}
+      {`${fileNames(files)} ${one ? "was" : "were"} edited outside this app. We keep a copy of ${one ? "the edited file" : "the edited files"} in the GameArtCraft project, then write ours.${files.includes(theme) ? ` Your changes to our styles in ${theme.name} are then only in that copy.` : ""}`}
     </RailNote>
   );
 }

@@ -887,7 +887,7 @@ fn a_revision_too_small_for_the_old_margins_is_removed_from_the_theme() {
 }
 
 #[test]
-fn a_godot_resave_counts_as_ours_and_additions_are_preserved_until_a_rewrite() {
+fn a_godot_resave_counts_as_ours_and_a_lost_or_damaged_theme_keeps_its_uid() {
     let mut game = Game::with(&[Ready, Waiting]);
     game.save_margins(&[Ready], MARGINS);
     game.deliver(&[Ready, Waiting]);
@@ -958,6 +958,59 @@ fn a_godot_resave_counts_as_ours_and_additions_are_preserved_until_a_rewrite() {
     assert!(piece(&view, Ready).restyles);
     assert_eq!(game.deliver(&[Ready]).files[1].before, Before::Edited);
     assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("uid=\"uid://btheme123\"")
+    );
+}
+
+#[test]
+fn a_new_ready_style_leaves_the_rest_of_the_theme_to_the_user() {
+    let game = Game::with(&[Ready, Waiting, UiKitPiece::Unavailable]);
+    game.save_margins(&[Ready, UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, Waiting, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let delivered = fs::read_to_string(&path).unwrap();
+    let additions =
+        "Label/font_sizes/font_size = 24\nLabel/colors/font_color = Color(1, 0.5, 0, 1)\n";
+    fs::write(&path, format!("{delivered}{additions}")).unwrap();
+    assert_eq!(game.view().theme.before, Before::Delivered);
+
+    let own = format!("{delivered}{additions}")
+        .replace(
+            "\n\n[resource]",
+            "\n\n[sub_resource type=\"StyleBoxFlat\" id=\"mine\"]\nbg_color = Color(0, 0, 0, 1)\n\n[resource]",
+        )
+        .lines()
+        .map(|line| {
+            if line.starts_with("Button/styles/disabled") {
+                "Button/styles/disabled = SubResource(\"mine\")\n".to_owned()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect::<String>();
+    fs::write(&path, &own).unwrap();
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    let delivery = game.deliver(&[Ready]);
+    assert_eq!(delivery.files[1].before, Before::Edited);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains(additions));
+    assert!(text.contains("Button/styles/disabled = SubResource(\"mine\")"));
+    assert!(text.contains("bg_color = Color(0, 0, 0, 1)"));
+    assert!(text.contains("texture_margin_left = 4.0"));
+    assert_eq!(text.matches("Button/styles/normal").count(), 1);
+    assert_eq!(text.matches("ui_ready.png").count(), 1);
+    assert!(!piece(&game.view(), Ready).restyles);
+
+    game.save_margins(&[Ready], NineSliceSettings { left: 5, ..MARGINS });
+    game.deliver(&[Ready]);
+    let again = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        again,
+        text.replace("texture_margin_left = 4.0", "texture_margin_left = 5.0")
+    );
 }
 
 #[test]

@@ -10,6 +10,7 @@ import type {
   GodotUiKitPicture,
   GodotUiKitPieceView,
   GodotUiKitView,
+  NineSliceSettings,
   StartGodotUiKitInput,
   UiKitPiece,
 } from "@gameartcraft/contracts";
@@ -18,8 +19,8 @@ import { ORPCError } from "@orpc/client";
 import { deliveryIds } from "./godot-clip-fake";
 
 type OnDisk = "same" | "edited" | "missing";
-/** A picture, or the manifest. */
-type FileKey = UiKitPiece | "manifest";
+/** A picture, the Theme or the manifest. */
+type FileKey = UiKitPiece | "theme" | "manifest";
 type OpenFile = Extract<
   GodotUiKitView["disk"],
   { kind: "open" }
@@ -49,6 +50,7 @@ const assets = {
 
 const folder = "res://gameartcraft/brass_ui_kit";
 const manifestName = "ui_manifest.json";
+const themeName = "brass_ui_kit.tres";
 const pathOf = (name: string) => `${folder}/${name}`;
 const nameOf = (piece: UiKitPiece) => `ui_${piece}.png`;
 
@@ -75,10 +77,45 @@ export const buttonStates: readonly UiKitPiece[] = [
   "unavailable",
 ];
 
+/** Equal margins, or others across than down. */
+export const kitMargins = (
+  across: number,
+  down = across
+): NineSliceSettings => ({
+  left: across,
+  top: down,
+  right: across,
+  bottom: down,
+  across: "stretch",
+  down: "stretch",
+  centre: "draw",
+});
+
+/** Godot has a place for these. */
+const slotted: ReadonlySet<UiKitPiece> = new Set([
+  "panel",
+  "ready",
+  "unavailable",
+]);
+
+const sameMargins = (
+  one: NineSliceSettings | null | undefined,
+  other: NineSliceSettings | null | undefined
+) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null);
+
+const keyOf = ({
+  piece,
+  name,
+}: Pick<GodotUiKitDelivery["files"][number], "piece" | "name">): FileKey =>
+  piece ?? (name === themeName ? "theme" : "manifest");
+
 export interface FakeUiKitOptions {
   target?: GodotTarget;
   plan?: readonly UiKitPiece[];
   approved?: readonly UiKitPiece[];
+  /** Approved without saved margins. */
+  unsliced?: readonly UiKitPiece[];
+  nearestFilter?: boolean;
   /** The time of the core's next answer. */
   now?: () => Date;
 }
@@ -94,9 +131,28 @@ export function fakeUiKitGodot({
   },
   plan = buttonStates,
   approved = plan,
+  unsliced = [],
+  nearestFilter = true,
   now = () => new Date(),
 }: FakeUiKitOptions = {}) {
   const numbers = new Map(approved.map((piece) => [piece, 1]));
+  /** Saved margins by Revision. */
+  const saved = new Map(
+    approved.flatMap((piece) =>
+      slotted.has(piece) && !unsliced.includes(piece)
+        ? [
+            [
+              kitPicture(piece, 1).revision.revisionId,
+              piece === "panel" ? kitMargins(8) : kitMargins(10, 8),
+            ] as const,
+          ]
+        : []
+    )
+  );
+  /** What the Theme on the disk draws. Null while there is none. */
+  let themed: ReadonlyMap<UiKitPiece, NineSliceSettings> | null = null;
+  /** Something was added to the Theme in Godot. */
+  let extended = false;
   let deliveries: GodotUiKitDelivery[] = [];
   let onDisk: string | null = null;
   let changed = new Map<FileKey, Exclude<OnDisk, "same">>();
@@ -133,6 +189,22 @@ export function fakeUiKitGodot({
     return number === undefined ? null : kitPicture(piece, number);
   };
 
+  const marginsOf = (
+    piece: UiKitPiece,
+    current: GodotUiKitPicture | null,
+    delivered: GodotUiKitListedPicture | null
+  ): GodotUiKitPieceView["margins"] => {
+    if (current === null || !slotted.has(piece)) {
+      return null;
+    }
+    const own = saved.get(current.revision.revisionId);
+    if (own !== undefined) {
+      return { settings: own, saved: true };
+    }
+    const kept = delivered?.margins ?? null;
+    return kept === null ? null : { settings: kept, saved: false };
+  };
+
   const pieceView = (piece: UiKitPiece): GodotUiKitPieceView => {
     const current = approvedOf(piece);
     const delivered = listed().find((each) => each.piece === piece) ?? null;
@@ -147,6 +219,7 @@ export function fakeUiKitGodot({
     } else if (state === "edited") {
       before = "edited";
     }
+    const margins = marginsOf(piece, current, delivered);
     return {
       piece,
       name: nameOf(piece),
@@ -155,7 +228,17 @@ export function fakeUiKitGodot({
       delivered,
       onDisk: delivered === null ? null : state,
       before,
-      due: current !== null && !right,
+      margins,
+      restyles:
+        current !== null &&
+        slotted.has(piece) &&
+        (margins === null
+          ? themed?.has(piece) === true
+          : changed.has("theme") ||
+            !sameMargins(themed?.get(piece), margins.settings)),
+      due:
+        current !== null &&
+        (!right || !sameMargins(margins?.settings, delivered.margins)),
     };
   };
 
@@ -185,7 +268,7 @@ export function fakeUiKitGodot({
         files: open.files.map(({ name, piece, before, state }) => ({
           name,
           now:
-            found[piece ?? "manifest"] ??
+            found[keyOf({ piece, name })] ??
             (before === "same" || state === "written" ? "after" : "before"),
         })),
       };
@@ -196,6 +279,22 @@ export function fakeUiKitGodot({
     return {
       kind: changed.size > 0 ? "edited" : "delivered",
       deliveryId: onDisk,
+    };
+  };
+
+  const themeView = (): GodotUiKitView["theme"] => {
+    const state = changed.get("theme") ?? "same";
+    let before: GodotUiKitView["theme"]["before"] = "delivered";
+    if (themed === null || state === "missing") {
+      before = "nothing";
+    } else if (state === "edited" || extended) {
+      before = "edited";
+    }
+    return {
+      name: themeName,
+      resPath: pathOf(themeName),
+      onDisk: themed === null ? null : state,
+      before,
     };
   };
 
@@ -214,7 +313,7 @@ export function fakeUiKitGodot({
     return {
       kitId: kitIds.kitId,
       name: "Brass UI Kit",
-      target: { resFolder: "res://gameartcraft", nearestFilter: true },
+      target: { resFolder: "res://gameartcraft", nearestFilter },
       folder: {
         name: "brass_ui_kit",
         resPath: folder,
@@ -227,6 +326,7 @@ export function fakeUiKitGodot({
         before,
         text,
       },
+      theme: themeView(),
       pieces: order.filter((piece) => plan.includes(piece)).map(pieceView),
       seen: `seen-${looks}`,
       disk: diskOf(),
@@ -249,14 +349,18 @@ export function fakeUiKitGodot({
         resPath,
         approved: picture,
         delivered,
-        due,
+        before,
+        margins,
       }): GodotUiKitListedPicture => {
         if (picture === null) {
           throw new ORPCError("KIT_UNAVAILABLE");
         }
-        return delivered !== null && !due
-          ? delivered
-          : { ...picture, piece, resPath, deliveryId };
+        return {
+          ...(delivered !== null && before === "same"
+            ? delivered
+            : { ...picture, piece, resPath, deliveryId }),
+          margins: margins?.settings ?? null,
+        };
       }
     );
     const at = now().toISOString();
@@ -284,13 +388,16 @@ export function fakeUiKitGodot({
           before,
           state: "waiting" as const,
         })),
-        {
+        ...[
+          ...(asked.some(({ restyles }) => restyles) ? [current.theme] : []),
+          manifest,
+        ].map(({ name, resPath, before }) => ({
           piece: null,
-          name: manifest.name,
-          resPath: manifest.resPath,
-          before: manifest.before,
+          name,
+          resPath,
+          before,
           state: "waiting" as const,
-        },
+        })),
       ],
       failure: null,
     };
@@ -306,15 +413,23 @@ export function fakeUiKitGodot({
       throw new ORPCError("DELIVERY_CHANGED");
     }
     const updatedAt = now().toISOString();
-    const failure = failures.get(next.piece ?? "manifest") ?? null;
+    const failure = failures.get(keyOf(next)) ?? null;
     if (failure !== null) {
       return put({ ...delivery, updatedAt, failure });
     }
     looks += 1;
-    const last = next.piece === null;
+    const last = keyOf(next) === "manifest";
     if (last) {
       onDisk = deliveryId;
-      const renewed = new Set<FileKey>([...delivery.pieces, "manifest"]);
+      const renewed = new Set(delivery.files.map(keyOf));
+      if (renewed.has("theme")) {
+        extended = false;
+        themed = new Map(
+          delivery.pictures.flatMap(({ piece, margins }) =>
+            margins === null ? [] : [[piece, margins] as const]
+          )
+        );
+      }
       changed = new Map([...changed].filter(([key]) => !renewed.has(key)));
     }
     return put({
@@ -359,19 +474,32 @@ export function fakeUiKitGodot({
       looks += 1;
       numbers.set(piece, (numbers.get(piece) ?? 0) + 1);
     },
+    /** Saves margins for the approved Revision of a piece. */
+    slice: (piece: UiKitPiece, settings: NineSliceSettings) => {
+      const current = approvedOf(piece);
+      if (current !== null) {
+        looks += 1;
+        saved.set(current.revision.revisionId, settings);
+      }
+    },
+    /** Adds something to the Theme in Godot that we don't look after. */
+    extendTheme: () => {
+      looks += 1;
+      extended = true;
+    },
     /** Delivers pieces as an earlier visit would have. `files` stops it after
      * that many. */
     deliver: (
       pieces: readonly UiKitPiece[] = approved,
-      files = pieces.length + 1
+      files = Number.POSITIVE_INFINITY
     ) => {
-      const { deliveryId } = start({
+      const { deliveryId, files: all } = start({
         ...kitIds,
         pieces: [...pieces],
         replaces: onDisk,
         seen: view().seen,
       });
-      for (let step = 0; step < files; step += 1) {
+      for (let step = 0; step < Math.min(files, all.length); step += 1) {
         advance(deliveryId);
       }
       return deliveryId;

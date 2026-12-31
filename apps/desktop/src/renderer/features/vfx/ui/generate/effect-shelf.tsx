@@ -237,6 +237,7 @@ export function EffectShelf({
       <div className="flex h-5 min-w-0 items-center justify-between gap-4">
         {(list.data?.sets.length ?? 0) > 0 ? (
           <SetMenu
+            small
             sets={list.data?.sets ?? []}
             damaged={list.data?.damaged.length ?? 0}
             current={current}

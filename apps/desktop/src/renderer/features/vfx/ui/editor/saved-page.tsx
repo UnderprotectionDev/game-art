@@ -25,6 +25,7 @@ import {
 import {
   Choice,
   EffectTransport,
+  FactMark,
   FrameStrip,
   Measured,
   playbackRows,
@@ -329,7 +330,10 @@ function EdgesInspector() {
             </h3>
             <ul className="vfx-works">
               {worksOffline.map((what) => (
-                <li key={what}>{what}</li>
+                <li key={what}>
+                  <FactMark />
+                  {what}
+                </li>
               ))}
             </ul>
           </InspectorSection>

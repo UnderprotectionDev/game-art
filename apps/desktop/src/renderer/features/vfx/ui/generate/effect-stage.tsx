@@ -110,7 +110,7 @@ function PartTile({
         disabled={disabled}
         onClick={onRemove}
         className={cn(
-          "text-workbench-text hover:bg-workbench-panel-hover rounded-control absolute top-2.5 right-[7px] flex size-7 items-center justify-center",
+          "text-workbench-text hover:bg-workbench-panel-hover rounded-control absolute top-[15px] right-[7px] flex size-7 items-center justify-center",
           focusRing
         )}
       >

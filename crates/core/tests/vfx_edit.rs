@@ -311,6 +311,7 @@ fn a_fainter_or_smaller_copy_keeps_the_glow_and_the_picture_size() {
                 .all(|away| *away <= 1)
         );
         assert_eq!(faint.measure.broken_lines, 0);
+        assert_eq!(faint.broken_line, None);
     }
     let small = copies(VfxRecipe {
         scale: 80,
@@ -322,7 +323,11 @@ fn a_fainter_or_smaller_copy_keeps_the_glow_and_the_picture_size() {
         let strays = away.iter().filter(|away| **away != 0).count();
         assert!(strays * 200 <= away.len(), "{strays} of {}", away.len());
         assert!(small.measure.broken_lines > 0);
+        assert!(small.broken_line.is_some());
     }
+    // One arm of a spark, seven pixels long and one wide.
+    let arm = small[4].broken_line.unwrap();
+    assert_eq!((arm.x, arm.y, arm.width, arm.height), (58, 49, 1, 7));
 }
 
 #[test]

@@ -1,7 +1,7 @@
 import type { VfxPartRole } from "@gameartcraft/contracts";
+import { Lock } from "lucide-react";
 import type { ReactElement } from "react";
 
-import { LockIcon } from "../../../editor/ui/workspace/tool-icons";
 import { useReferencePicture } from "../../../references/ui/components/reference-review";
 import type { ReferenceReview } from "../../../references/ui/components/reference-review";
 import { turnPage } from "../../store/editor";
@@ -30,7 +30,7 @@ export function AlphaJobs({ cutoff }: { cutoff: boolean }) {
           "cutoff",
           <>
             <b>
-              <LockIcon />
+              <Lock className="size-3" aria-hidden="true" />
               Cutoff
             </b>
             <small>Erases. Off for soft alpha.</small>

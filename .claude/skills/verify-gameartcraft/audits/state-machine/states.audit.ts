@@ -104,6 +104,8 @@ test("state-machine: capture every state", async () => {
   const s = await launchApp();
   try {
     const { app, page } = s;
+    // The harness cuts the network. Here each state says whether it is online.
+    await page.context().setOffline(false);
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
     });

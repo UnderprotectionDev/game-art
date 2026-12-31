@@ -50,6 +50,7 @@ export function SetMenu({
   disabled,
   onSet,
   onLeave,
+  small = false,
 }: {
   sets: readonly ReferenceSet[];
   damaged: number;
@@ -58,6 +59,7 @@ export function SetMenu({
   onSet: (setId: string) => void;
   /** Goes back to one approved Revision, where that is offered. */
   onLeave?: () => void;
+  small?: boolean;
 }) {
   return (
     <DropdownMenu>
@@ -68,13 +70,28 @@ export function SetMenu({
           focusRing
         )}
       >
-        <span className="text-data text-workbench-label-text shrink-0 leading-[19px]">
+        <span
+          className={cn(
+            "text-data shrink-0",
+            small
+              ? "text-workbench-muted-text leading-[18px]"
+              : "text-workbench-label-text leading-[19px]"
+          )}
+        >
           Reference Set
         </span>
-        <span className="text-subhead text-workbench-text leading-doc-body truncate font-semibold">
+        <span
+          className={cn(
+            "text-workbench-text truncate font-semibold",
+            small ? "text-body leading-5" : "text-subhead leading-doc-body"
+          )}
+        >
           {current?.name ?? "Choose a set"}
         </span>
-        <ChevronDown size={15} className="text-workbench-label-text shrink-0" />
+        <ChevronDown
+          size={small ? 12 : 15}
+          className="text-workbench-label-text shrink-0"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-72">
         <DropdownMenuRadioGroup

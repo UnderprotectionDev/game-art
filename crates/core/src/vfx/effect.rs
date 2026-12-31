@@ -247,6 +247,8 @@ pub struct VfxEditFrame {
     pub picture: String,
     /// The colour the edit took away. None without a change.
     pub taken: Option<String>,
+    /// Around the longest line a smaller scale breaks. None without one.
+    pub broken_line: Option<VfxBox>,
     pub measure: VfxMeasure,
 }
 
@@ -520,6 +522,7 @@ impl ProjectVfx {
                         .as_ref()
                         .map(|taken| pictures.add(taken))
                         .transpose()?,
+                    broken_line: frame.broken_line,
                     measure: frame.measure,
                 });
             }

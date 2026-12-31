@@ -109,6 +109,7 @@ function useVariantStage() {
           ],
           columns: 2,
           startScale: broken ? 14 : undefined,
+          startAt: preview.frames[index]?.brokenLine,
           over,
         }
       : {
@@ -151,6 +152,7 @@ export function VariantPage() {
             picture,
             caption:
               preview.state === "updating" ? "—" : cellName(preview.recipe),
+            tone: "text",
           }))}
           selected={index}
           onSelect={select}

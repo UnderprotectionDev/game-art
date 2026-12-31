@@ -146,6 +146,7 @@ export function EffectTransport({
   return (
     <fieldset className="clip-playback vfx-transport" aria-label="Playback">
       <TransportButtons
+        outlined
         playing={playing}
         back={{
           label: "Previous frame",
@@ -185,7 +186,7 @@ export function EffectTransport({
 export interface StripFrame {
   picture: string | undefined;
   caption: string;
-  tone?: Tone;
+  tone?: Tone | "text";
 }
 
 export function FrameStrip({
@@ -268,6 +269,21 @@ export function playbackRows({
   return { edge, jump };
 }
 
+/** A check mark, or an exclamation mark for what needs a look. */
+export function FactMark({ fine = true }: { fine?: boolean }) {
+  return (
+    <svg
+      className="vfx-mark-icon"
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path d={fine ? "M5 12.5l4.5 4.5L19 7.5" : "M12 5v9M12 18.5v.5"} />
+    </svg>
+  );
+}
+
 /** One measured fact: a check mark when it is fine, else a warning. */
 export function Measured({
   label,
@@ -281,11 +297,7 @@ export function Measured({
       {rows.map(({ name, value, fine }) => (
         <div key={name} data-fine={fine}>
           <dt>
-            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d={fine ? "M5 12.5l4.5 4.5L19 7.5" : "M12 5v9M12 18.5v.5"}
-              />
-            </svg>
+            <FactMark fine={fine} />
             {name}
           </dt>
           <dd>{value}</dd>

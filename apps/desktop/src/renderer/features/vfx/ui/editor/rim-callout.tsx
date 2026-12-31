@@ -1,6 +1,8 @@
 import type { VfxFrame } from "../../store/effect";
 
-const room = 6;
+/** The ring sits half over the rim's outer edge, where it shows most. */
+const above = 22;
+const taller = 14;
 
 /** Points at the rim of the frame on screen. */
 export function RimCallout({
@@ -19,13 +21,18 @@ export function RimCallout({
     <span className="vfx-callout" aria-hidden="true">
       <i
         style={{
-          left: box.x * scale - room,
-          top: box.y * scale - room,
-          width: box.width * scale + room * 2,
-          height: box.height * scale + room * 2,
+          left: box.x * scale,
+          top: box.y * scale - above,
+          width: box.width * scale,
+          height: box.height * scale + taller,
         }}
       />
-      <b style={{ left: (box.x + box.width) * scale + room * 2 }}>
+      <b
+        style={{
+          left: (box.x + box.width) * scale + 20,
+          top: box.y * scale - above - 34,
+        }}
+      >
         Background {colour}
       </b>
     </span>

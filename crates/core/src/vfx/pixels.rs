@@ -1,6 +1,6 @@
 //! One edit of one frame, without files or a Project.
 pub use super::edge::{Edge, OwnColour};
-use super::{VfxMeasure, VfxRecipe, measure::measure, variant};
+use super::{VfxBox, VfxMeasure, VfxRecipe, measure::measure, variant};
 use image::{Rgba, RgbaImage};
 use std::collections::BTreeMap;
 
@@ -10,6 +10,8 @@ pub struct EditedFrame {
     /// The pixels whose colour the edit replaced, as they were.
     pub taken: Option<RgbaImage>,
     pub measure: VfxMeasure,
+    /// Around the longest line a smaller scale breaks.
+    pub broken_line: Option<VfxBox>,
     /// Rim pixels by the index of the own colour they took.
     pub recoloured: BTreeMap<usize, u32>,
 }
@@ -37,23 +39,24 @@ pub fn edit_frame(frame: &RgbaImage, edge: Option<&Edge>, recipe: VfxRecipe) -> 
         recoloured = cleaned.recoloured;
         own_colour_lost = cleaned.own_colour_lost;
     }
-    let mut broken_lines = 0;
+    let mut broken = variant::BrokenLines::default();
     if recipe.opacity != 100 {
         variant::faded(&mut picture, recipe.opacity);
     }
     if recipe.scale != 100 {
-        broken_lines = variant::broken_lines(frame, recipe.scale);
+        broken = variant::broken_lines(frame, recipe.scale);
         picture = variant::smaller(&picture, recipe.scale);
     }
     EditedFrame {
         measure: VfxMeasure {
             own_colour_lost,
             transparency_changed,
-            broken_lines,
+            broken_lines: broken.count,
             ..measure(&picture, edge)
         },
         picture,
         taken,
+        broken_line: broken.longest,
         recoloured,
     }
 }

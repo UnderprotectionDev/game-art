@@ -168,6 +168,8 @@ const editSchema = z.strictObject({
       picture,
       /** The colour the edit took away; null without a change. */
       taken: picture.nullable(),
+      /** Around the longest line a smaller scale breaks; null without one. */
+      brokenLine: boxSchema.nullable(),
       measure: measureSchema,
     })
   ),

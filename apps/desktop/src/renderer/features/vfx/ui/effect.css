@@ -122,6 +122,10 @@
   font-weight: 400;
   line-height: 16px;
 }
+/* The border of the pressed one is part of its width in Paper. */
+.vfx-choice:not([data-kind="job"]) [data-slot="toggle"]:not([data-pressed]) {
+  padding: 0 9px;
+}
 .vfx-choice [data-slot="toggle"][data-pressed] {
   font-weight: 600;
 }
@@ -180,8 +184,20 @@
 .vfx-transport > .clip-play {
   width: 42px;
 }
+.vfx-transport svg {
+  width: 14px;
+  height: 14px;
+}
+.vfx-transport > button path,
+.vfx-mark-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .vfx-transport > .clip-position {
-  margin-left: 4px;
+  padding-left: 4px;
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
@@ -304,6 +320,9 @@
   color: var(--color-workbench-label-text);
   text-overflow: ellipsis;
 }
+.vfx-cell-text small[data-tone="text"] {
+  color: var(--color-workbench-text);
+}
 .vfx-cell-text small[data-tone="success"] {
   color: var(--color-workbench-success);
 }
@@ -335,14 +354,15 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.vfx-measured svg {
+.vfx-mark-icon {
   flex-shrink: 0;
-  fill: none;
-  stroke: var(--color-workbench-success);
+  color: var(--color-workbench-success);
+}
+.vfx-mark-icon path {
   stroke-width: 3;
 }
 .vfx-measured [data-fine="false"] svg {
-  stroke: var(--color-workbench-warning);
+  color: var(--color-workbench-warning);
 }
 .vfx-measured [data-fine="false"] dd {
   color: var(--color-workbench-warning);
@@ -524,7 +544,7 @@
 .vfx-card-box b {
   font-family: var(--font-mono);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 18px;
   color: var(--color-workbench-text);
 }
@@ -535,7 +555,7 @@
   color: var(--color-workbench-data);
 }
 .vfx-card-box[data-kind="waiting"] b {
-  color: var(--color-workbench-label-text);
+  color: var(--color-workbench-border-strong);
 }
 .vfx-side {
   display: flex;
@@ -573,6 +593,9 @@
   font-size: 20px;
   line-height: 26px;
 }
+.vfx-side-section:has(> .vfx-measured) {
+  gap: 10px;
+}
 .vfx-side-section h3 {
   font-size: 14px;
   font-weight: 600;
@@ -591,13 +614,13 @@
 }
 .vfx-parts {
   display: flex;
-  gap: 7px;
+  gap: 8px;
 }
 .vfx-parts figure {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 96px;
+  width: 94px;
 }
 .vfx-parts figcaption {
   overflow: hidden;
@@ -610,16 +633,25 @@
 .vfx-part {
   display: grid;
   place-items: center;
-  height: 96px;
+  height: 94px;
   overflow: hidden;
   background: var(--color-canvas-checker-dark);
   border-radius: 5px;
 }
 .vfx-part img {
-  width: 96px;
-  height: 96px;
+  width: 94px;
+  height: 94px;
   object-fit: contain;
   image-rendering: pixelated;
+}
+.vfx-side .editor-facts {
+  gap: 12px;
+}
+.vfx-side .editor-facts > div {
+  line-height: 17px;
+}
+.vfx-side .editor-facts dd {
+  font-weight: 500;
 }
 .vfx-sent {
   display: block;
@@ -646,6 +678,8 @@
   font-size: 15px;
 }
 .vfx-side-foot > p {
+  font-size: 12px;
+  line-height: 17px;
   text-align: center;
 }
 .vfx-side-foot > .vfx-note {
@@ -677,6 +711,9 @@
   font-size: 11px;
   line-height: 14px;
 }
+.vfx-identity .editor-breadcrumb-root {
+  padding: 0;
+}
 .vfx-identity .editor-chip small {
   font-size: 11px;
   line-height: 13px;
@@ -695,14 +732,33 @@
 .vfx-viewbar .editor-capsule {
   width: 440px;
 }
-.vfx-viewbar .editor-capsule button {
-  width: 26px;
+.vfx-viewbar .editor-capsule-history {
+  gap: 0;
+  margin-right: -4px;
+}
+.vfx-viewbar .editor-capsule-history button {
+  width: 25px;
 }
 .vfx-viewbar > .vfx-choice {
   justify-self: start;
 }
 .vfx-viewbar > .clip-zoom {
   justify-self: end;
+  padding: 3px;
+}
+.vfx-viewbar > .clip-zoom > *,
+.vfx-viewbar > .clip-zoom > [aria-label^="Zoom "]:not(output) {
+  width: auto;
+  height: 24px;
+  padding: 0 10px;
+  color: var(--color-workbench-muted-text);
+}
+.vfx-viewbar > .clip-zoom > output {
+  color: var(--color-workbench-text);
+}
+.vfx-viewbar .editor-capsule-history button:disabled {
+  opacity: 1;
+  color: var(--color-workbench-utility-disabled-text);
 }
 .vfx-editor .editor-dot[data-tone="data"] {
   background: var(--color-workbench-info);
@@ -753,6 +809,11 @@
   border: 0;
   border-radius: var(--radius-card);
 }
+/* Three panes stand apart; two share one picture frame. */
+.vfx-stage[data-columns="3"] {
+  gap: 4px;
+  background: none;
+}
 .vfx-stage:active {
   cursor: grabbing;
 }
@@ -786,10 +847,11 @@
   bottom: 12px;
   left: 12px;
   padding: 9px 11px;
+  font-weight: 500;
   line-height: 18px;
   background: var(--color-workbench-sidebar);
   border: 1px solid var(--color-workbench-danger);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
 }
 .vfx-callout {
   --drawn: calc(var(--size) * var(--scale) * 1px);
@@ -811,7 +873,6 @@
 }
 .vfx-callout > b {
   position: absolute;
-  top: -10px;
   padding: 4px 9px;
   font-size: 12px;
   font-weight: 600;
@@ -837,6 +898,9 @@
 .vfx-dock,
 .vfx-dock .editor-dock-group {
   gap: 2px;
+}
+.vfx-dock .editor-dock-separator {
+  margin: 0 4px;
 }
 .vfx-dock .editor-tile {
   width: 70px;
@@ -883,7 +947,9 @@
   gap: 5px;
 }
 .vfx-sheets b {
+  font-size: 14px;
   font-weight: 600;
+  line-height: 18px;
 }
 .vfx-sheets figcaption {
   font-family: var(--font-mono);
@@ -914,7 +980,7 @@
   min-width: 160px;
 }
 .vfx-sheets p {
-  line-height: 18px;
+  line-height: 19px;
   color: var(--color-workbench-muted-text);
 }
 .vfx-both {
@@ -945,11 +1011,13 @@
   gap: 8px;
   align-items: center;
   margin-bottom: 3px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 18px;
 }
 .vfx-kept h3 code {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 18px;
   font-weight: 700;
   color: var(--color-workbench-text);
 }
@@ -989,6 +1057,10 @@
 .vfx-inspector .editor-section {
   padding: 12px 14px;
 }
+.vfx-inspector
+  .editor-section:has(> .vfx-measured, > .vfx-colours, > .vfx-mark) {
+  gap: 10px;
+}
 .vfx-inspector .editor-section-head h3 {
   font-size: 13px;
   font-weight: 600;
@@ -999,6 +1071,7 @@
   gap: 8px;
 }
 .vfx-inspector .editor-facts > div {
+  align-items: center;
   line-height: 17px;
 }
 .vfx-inspector .editor-facts dd {
@@ -1014,6 +1087,7 @@
 }
 .vfx-inspector .editor-section > .vfx-anyway {
   height: 38px;
+  font-size: 13px;
   border: 1px solid var(--color-workbench-border);
   border-radius: var(--radius-button);
 }
@@ -1030,6 +1104,9 @@
 }
 .vfx-inspector .editor-notice[data-tone="danger"] {
   border-color: var(--color-workbench-danger);
+}
+.vfx-inspector .editor-notice[data-tone="danger"] strong {
+  color: var(--color-workbench-danger);
 }
 .vfx-inspector .editor-notice strong {
   font-size: 13px;
@@ -1049,6 +1126,8 @@
 }
 .vfx-swatch-name {
   display: inline-flex;
+  height: 17px;
+  vertical-align: top;
   gap: 8px;
   align-items: center;
 }
@@ -1101,20 +1180,20 @@
 .vfx-works li + li {
   margin-top: 8px;
 }
-.vfx-works li::before {
-  width: 8px;
-  height: 4px;
-  margin: 0 3px 3px 2px;
-  content: "";
-  border: solid var(--color-workbench-success);
-  border-width: 0 0 2px 2px;
-  transform: rotate(-45deg);
-}
 .vfx-hold {
   display: flex;
   gap: 6px;
   align-items: center;
   color: var(--color-workbench-muted-text);
+}
+.vfx-hold kbd {
+  height: 24px;
+  padding: 0 8px;
+  font-weight: 700;
+  color: var(--color-workbench-text);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: 5px;
+  box-shadow: var(--shadow-raised);
 }
 .vfx-slider {
   display: flex;
@@ -1146,12 +1225,17 @@
 }
 .vfx-slider-track {
   position: relative;
-  padding: 1px 0;
+  padding: 2px 0;
 }
 .vfx-slider [data-slot="slider"] {
   padding-inline: 0;
 }
+.vfx-slider [data-slot="slider-track"] {
+  height: 3px;
+}
 .vfx-slider [data-slot="slider-range"] {
+  top: -1px;
+  height: 5px !important;
   background: var(--color-workbench-selection);
 }
 .vfx-slider[data-tone="danger"] [data-slot="slider-range"] {
@@ -1159,16 +1243,23 @@
 }
 .vfx-slider-track > i {
   position: absolute;
-  top: 0;
+  top: 2px;
   left: calc(100% * var(--mark) - 1px);
   z-index: 1;
   width: 2px;
-  height: 18px;
+  height: 17px;
   pointer-events: none;
   background: var(--color-workbench-success);
 }
 .vfx-slider [data-slot="slider-thumb"] {
   z-index: 2;
+}
+.vfx-slider [data-slot="slider-thumb"]:not([data-disabled]) {
+  background: white;
+}
+.vfx-slider
+  [data-slot="slider-thumb"]:not([data-disabled], :has(:focus-visible)) {
+  box-shadow: none;
 }
 .vfx-slider-ends {
   display: flex;

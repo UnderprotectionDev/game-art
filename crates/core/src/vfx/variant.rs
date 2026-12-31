@@ -1,4 +1,5 @@
 //! A fainter or smaller copy of a frame.
+use super::VfxBox;
 use crate::animations::FOREGROUND_ALPHA;
 use image::{Rgba, RgbaImage};
 
@@ -46,19 +47,40 @@ fn stands_out(pixel: Rgba<u8>, beside: Option<&Rgba<u8>>) -> bool {
         || (0..3).any(|channel| pixel[channel].abs_diff(beside[channel]) > 48)
 }
 
+/// The one-pixel lines a smaller copy breaks.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct BrokenLines {
+    pub count: u32,
+    /// Around the longest of them, where the break shows best.
+    pub longest: Option<VfxBox>,
+}
+
+impl BrokenLines {
+    fn add(&mut self, line: VfxBox) {
+        let length = |line: VfxBox| line.width.max(line.height);
+        self.count += 1;
+        if self
+            .longest
+            .is_none_or(|longest| length(line) > length(longest))
+        {
+            self.longest = Some(line);
+        }
+    }
+}
+
 /// The one-pixel lines that lie on a row or column the smaller copy skips.
-pub(super) fn broken_lines(picture: &RgbaImage, scale: u8) -> u32 {
+pub(super) fn broken_lines(picture: &RgbaImage, scale: u8) -> BrokenLines {
     let (width, height) = picture.dimensions();
     let skipped = |across: u32| {
         let (_, shown) = sampled(across, scale);
         move |at: &u32| shown.binary_search(at).is_err()
     };
-    let count = |across: u32, along: u32, at: &dyn Fn(u32, u32) -> (u32, u32)| {
+    let mut broken = BrokenLines::default();
+    let mut look = |across: u32, along: u32, at: &dyn Fn(u32, u32) -> (u32, u32)| {
         let pixel = |line: u32, step: u32| {
             let (x, y) = at(line, step);
             picture.get_pixel_checked(x, y)
         };
-        let mut broken = 0;
         for line in (0..across).filter(skipped(across)) {
             let mut run = 0;
             for step in 0..=along {
@@ -69,14 +91,22 @@ pub(super) fn broken_lines(picture: &RgbaImage, scale: u8) -> u32 {
                 });
                 if thin {
                     run += 1;
-                } else {
-                    broken += u32::from(run >= LINE_LENGTH);
-                    run = 0;
+                    continue;
                 }
+                if run >= LINE_LENGTH {
+                    let ((x, y), (width, height)) = (at(line, step - run), at(1, run));
+                    broken.add(VfxBox {
+                        x,
+                        y,
+                        width,
+                        height,
+                    });
+                }
+                run = 0;
             }
         }
-        broken
     };
-    count(height, width, &|line, step| (step, line))
-        + count(width, height, &|line, step| (line, step))
+    look(height, width, &|line, step| (step, line));
+    look(width, height, &|line, step| (line, step));
+    broken
 }

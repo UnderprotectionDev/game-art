@@ -1,5 +1,6 @@
 import type {
   GenerationJob,
+  VfxEdit,
   VfxEffect,
   VfxMeasure,
   VfxRecipe,
@@ -21,6 +22,7 @@ import type { Opening } from "../effect-surface";
 interface ShownFrame {
   picture: string | undefined;
   taken?: string;
+  brokenLine?: VfxEdit["frames"][number]["brokenLine"];
   measure: VfxMeasure;
 }
 
@@ -77,10 +79,10 @@ export function useEffectPreview(
   const { data } = query;
   const frames = useMemo(
     () =>
-      data?.edit.frames.map(({ picture, taken, measure }): ShownFrame => ({
+      data?.edit.frames.map(({ picture, taken, ...frame }): ShownFrame => ({
+        ...frame,
         picture: data.edit.pictures[picture],
         taken: taken === null ? undefined : data.edit.pictures[taken],
-        measure,
       })),
     [data]
   );

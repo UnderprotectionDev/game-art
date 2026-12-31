@@ -34,6 +34,8 @@ export interface StageView {
   startScale?: number;
   /** Starts with the upper edge of the picture in view. */
   fromTop?: boolean;
+  /** The part of the picture to start on. The centre without one. */
+  startAt?: { x: number; y: number; width: number; height: number } | null;
   /** Over the panes, such as a note about the preview. */
   over?: ReactNode;
 }
@@ -59,6 +61,7 @@ export function useStageView({
   columns,
   startScale,
   fromTop = false,
+  startAt,
 }: StageView) {
   const { store, effect } = useEffectEditor();
   const dpr = usePixelRatio();
@@ -68,10 +71,10 @@ export function useStageView({
   const size = { width: effect.pictureSize, height: effect.pictureSize };
   const rows = Math.ceil(panes.length / columns);
   const pane = { width: stage.width / columns, height: stage.height / rows };
-  const start =
+  const startZoom =
     startScale === undefined ? "fit" : closeUp(startScale, pane.width) * dpr;
   const deviceScale = stageScale(
-    { zoom: zoom ?? start, stage: pane },
+    { zoom: zoom ?? startZoom, stage: pane },
     size,
     dpr,
     noRoom
@@ -82,9 +85,15 @@ export function useStageView({
     fromTop && drawn > pane.height
       ? (topRoom - (pane.height - drawn) / 2) / drawn
       : 0;
-  const place = boundedPan(pan ?? { x: 0, y: top }, size, scale, pane);
+  const start = startAt
+    ? {
+        x: 0.5 - (startAt.x + startAt.width / 2) / size.width,
+        y: 0.5 - (startAt.y + startAt.height / 2) / size.height,
+      }
+    : { x: 0, y: top };
+  const place = boundedPan(pan ?? start, size, scale, pane);
   return {
-    zoom: zoom ?? start,
+    zoom: zoom ?? startZoom,
     deviceScale,
     scale,
     place,
@@ -153,6 +162,7 @@ export function EffectStage({
         ref={attach}
         className="vfx-stage"
         style={columns}
+        data-columns={view.columns}
         aria-label="Canvas"
         aria-description="Scroll to zoom, drag or use arrow keys to pan."
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard pan belongs to this focusable canvas viewport.

@@ -124,13 +124,13 @@ describe("effect editor", () => {
     if (!(mark instanceof HTMLElement)) {
       throw new TypeError("The note has a mark");
     }
-    // One screen pixel for a picture pixel, with 6 px of room around it.
+    // One screen pixel for a picture pixel, half over the rim's outer edge.
     expect([
       mark.style.left,
       mark.style.top,
       mark.style.width,
       mark.style.height,
-    ]).toStrictEqual(["24px", "6px", "48px", "18px"]);
+    ]).toStrictEqual(["30px", "-10px", "36px", "20px"]);
   });
 
   it("shows the rim or the alpha of the frame in place of its picture", async () => {
@@ -490,6 +490,12 @@ describe("effect editor", () => {
       ["C-4050 before on cave, F5", kitPicture("done_5")],
       ["C-4050 after on cave, F5", kitPicture("sml_5")],
     ]);
+    // Up close on the line that breaks, at 58.5, 52.5 of a 96 pixel picture.
+    for (const picture of screen.getAllByAltText(/^C-4050 .* on cave, F5$/u)) {
+      const { style } = picture.closest<HTMLElement>(".vfx-pane") ?? picture;
+      expect(style.getPropertyValue("--shift-x")).toBe("-10px");
+      expect(style.getPropertyValue("--shift-y")).toBe("-4px");
+    }
   });
 
   it("goes back from the saved effect to its edges", async () => {

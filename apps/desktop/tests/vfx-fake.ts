@@ -356,6 +356,10 @@ export function fakeVfx({
             ...frame,
             picture: key(frame.picture),
             taken: frame.taken === null ? null : key(frame.taken),
+            brokenLine:
+              frame.measure.brokenLines > 0
+                ? { x: 58, y: 49, width: 1, height: 7 }
+                : null,
           })),
           recoloured: edges
             ? [

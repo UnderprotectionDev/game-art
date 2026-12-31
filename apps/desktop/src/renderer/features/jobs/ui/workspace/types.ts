@@ -68,6 +68,8 @@ export interface JobsContext {
   jobs: JobsQueryUtils;
   /** Cuts a tileset answer, so its mark shows the ground and not the sheet. */
   tilesets?: CoreQueryUtils["tilesets"];
+  /** Opens, edits and saves generated effects. */
+  vfx?: CoreQueryUtils["vfx"];
   editing: ReviewEditing;
   /** Prepares, approves and rejects direction views. */
   characters?: CoreQueryUtils["characters"];
@@ -95,6 +97,8 @@ export interface JobsContext {
   clips?: ClipsQueryUtils;
   /** Opens a clip in the clip editor. */
   openClip?: (target: ClipTarget) => void;
+  /** Opens a clip with its approval already asked for. */
+  approveClip?: (target: ClipTarget) => void;
   /** Opens an approved clip as its sprite sheet. */
   openClipSheet?: (target: ClipTarget) => void;
   /** Opens up to three clips side by side, the first one being reviewed. */

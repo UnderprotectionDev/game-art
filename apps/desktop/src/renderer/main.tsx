@@ -153,6 +153,7 @@ import {
 } from "./features/ui-kits/ui/kit-library";
 import { slicePieceOf } from "./features/ui-kits/ui/nine-slice/kit-margins";
 import { NineSliceSurface } from "./features/ui-kits/ui/nine-slice/nine-slice";
+import { EffectLibraryLinks } from "./features/vfx/ui/effect-library";
 import { EffectGenerate } from "./features/vfx/ui/generate/effect-generate";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
@@ -1130,17 +1131,26 @@ function OpenWorkspace({
       <div hidden={!showsPage("gallery")} className="library-surface">
         <PngImport
           libraryCollections={
-            <UiKitLibraryLinks
-              kits={kits}
-              open={(id) => {
-                drafts.request(() => {
-                  setKitPage({
-                    id,
-                    browseVersion: library.state.browseVersion,
-                  });
-                }, "library");
-              }}
-            />
+            <>
+              <UiKitLibraryLinks
+                kits={kits}
+                open={(id) => {
+                  drafts.request(() => {
+                    setKitPage({
+                      id,
+                      browseVersion: library.state.browseVersion,
+                    });
+                  }, "library");
+                }}
+              />
+              <EffectLibraryLinks
+                clips={orpc.clips}
+                projectId={openProject.id}
+                open={(target) => {
+                  openClipView({ target });
+                }}
+              />
+            </>
           }
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
@@ -1494,6 +1504,10 @@ function OpenWorkspace({
           }
           openViews={openViews}
           openCharacter={openAnimations}
+          vfx={orpc.vfx}
+          approveClip={(target) => {
+            openClipView({ target, approve: true });
+          }}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });

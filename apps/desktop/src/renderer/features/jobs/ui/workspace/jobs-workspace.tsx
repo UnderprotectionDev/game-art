@@ -29,6 +29,7 @@ import { isViewJob } from "../../../characters/ui/views/view-review-model";
 import { referenceDisplayName } from "../../../styles/ui/profile-reference";
 import { isTilesetJob } from "../../../tilesets/ui/tileset-entries";
 import { UiKitReview } from "../../../ui-kits/ui/kit-review";
+import { EffectSurface } from "../../../vfx/ui/effect-surface";
 import {
   canApprove,
   candidateName,
@@ -755,7 +756,8 @@ function clipJobId(job: GenerationJob) {
   return motionReplacement(job.request.motion)?.clipJobId ?? job.id;
 }
 
-function renderKitReviewSurface(
+/** Effects and UI kits are reviewed on their own surface. */
+function renderOwnSurface(
   detail: DetailProps,
   fallback: ReactNode,
   {
@@ -774,6 +776,9 @@ function renderKitReviewSurface(
 ): ReactNode {
   const { ctx, job, slot, selectSlot, back } = detail;
   const candidate = slotCandidate(slot);
+  if (ctx.vfx && job.request.vfx) {
+    return <EffectSurface key={job.id} vfx={ctx.vfx} detail={detail} />;
+  }
   if (
     job.request.uiKit === undefined ||
     editor !== undefined ||
@@ -1229,7 +1234,7 @@ export function JobsWorkspace({
   );
   return (
     <>
-      {renderKitReviewSurface(detail, standardReview, {
+      {renderOwnSurface(detail, standardReview, {
         listing,
         selected: state,
         editor,

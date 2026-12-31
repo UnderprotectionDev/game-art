@@ -39,6 +39,7 @@ import { sentImagesScene } from "./scenes/sent-images";
 import { spriteSheetScene } from "./scenes/sprite-sheet";
 import { terrainScene } from "./scenes/terrain";
 import { tilesetsScene } from "./scenes/tilesets";
+import { vfxScene, vfxSmallScene } from "./scenes/vfx";
 
 import "./switcher.css";
 
@@ -82,6 +83,8 @@ const scenes: Scene[] = [
   referenceSetsScene,
   effectGenerateScene,
   effectGenerateSmallScene,
+  vfxScene,
+  vfxSmallScene,
 ];
 
 // The audit spec reads the state list from here.

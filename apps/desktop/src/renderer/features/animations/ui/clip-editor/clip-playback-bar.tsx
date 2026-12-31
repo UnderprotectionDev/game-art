@@ -49,7 +49,7 @@ function RepeatChoice() {
   );
 }
 
-interface TransportStep {
+export interface TransportStep {
   label: string;
   run: () => void;
 }

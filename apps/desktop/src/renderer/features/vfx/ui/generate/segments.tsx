@@ -37,8 +37,8 @@ export function Segments<Value extends string | number>({
 }) {
   const reasonId = useId();
   const item = cn(
-    "gap-1.5 px-2.5 pb-0 font-normal data-pressed:font-semibold",
-    wide ? "h-7 min-w-0 flex-auto" : "h-6 font-mono",
+    "gap-1.5 px-[9px] pb-0 font-normal data-pressed:px-2.5 data-pressed:font-semibold",
+    wide ? "h-7 flex-1 shrink" : "h-6 font-mono",
     wide && !small ? "text-label" : "text-caption leading-4"
   );
   return (

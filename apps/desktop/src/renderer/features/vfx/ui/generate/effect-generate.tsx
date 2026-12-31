@@ -1,6 +1,7 @@
 import {
   REFERENCE_LIMIT,
   trimUnicodeWhitespace,
+  vfxErrors,
 } from "@gameartcraft/contracts";
 import type { Project, ReferenceSetItem } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -29,11 +30,19 @@ import { EffectRail } from "./effect-rail";
 import { EffectShelf } from "./effect-shelf";
 import { EffectStage } from "./effect-stage";
 import type { StagePart } from "./effect-stage";
-import { SentDetails, sendPreviewOptions } from "./sent-details";
+import {
+  partUnreadable,
+  SentDetails,
+  sendPreviewOptions,
+} from "./sent-details";
 import { useEffectForm } from "./use-effect-form";
 
 /** What the draft still needs before Generate turns on. */
-function missingInput(draft: EffectDraft, parts: readonly StagePart[]) {
+function missingInput(
+  draft: EffectDraft,
+  parts: readonly StagePart[],
+  unreadable: boolean
+) {
   if (draft.mode === "reference") {
     if (parts.length === 0) {
       return "Add a part, or switch to Text only.";
@@ -43,6 +52,9 @@ function missingInput(draft: EffectDraft, parts: readonly StagePart[]) {
     }
     if (parts.some(({ picture }) => picture.src === undefined)) {
       return "Loading the pictures…";
+    }
+    if (unreadable) {
+      return vfxErrors.PART_UNAVAILABLE.message;
     }
   }
   return trimUnicodeWhitespace(draft.prompt) === ""
@@ -91,7 +103,9 @@ export function EffectGenerate({
   );
   const fallback = background.data?.fallbackBackground;
   const pending = start.isPending;
-  const hint = generationBlocked(gate) ?? missingInput(draft, parts);
+  const hint =
+    generationBlocked(gate) ??
+    missingInput(draft, parts, partUnreadable(background.error));
   const ready = hint === undefined && !pending;
   useHotkey(
     referenceShortcuts.generate,

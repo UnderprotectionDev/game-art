@@ -564,6 +564,11 @@ describe("Generate an effect", () => {
       },
     });
     await user.click(await add("Soft glow"));
+    await waitFor(() => {
+      expect(description(generate())).toBe(
+        "A saved part can't be read. Check the project files."
+      );
+    });
     await user.click(screen.getByRole("button", { name: "What’s sent" }));
     const dialog = await screen.findByRole("dialog", { name: "What’s sent" });
     await alertSays("A saved part can't be read. Check the project files.");

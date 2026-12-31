@@ -117,7 +117,7 @@ export function EffectRail({
     <hr className="border-workbench-border m-0 h-0 border-0 border-t" />
   );
   return (
-    <div className="flex min-h-0 flex-1 [scrollbar-width:thin] flex-col gap-4 overflow-y-auto px-5 py-[18px] max-[850px]:flex-none">
+    <div className="flex min-h-0 flex-1 [scrollbar-width:thin] flex-col gap-4 overflow-y-auto px-5 pt-[18px] pb-2 max-[850px]:flex-none">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-heading-compact text-workbench-text leading-[26px] font-semibold">
           Generate
@@ -126,14 +126,14 @@ export function EffectRail({
           <RecentPrompts
             prompts={prompts}
             disabled={disabled}
-            className="text-label text-workbench-muted-text h-auto gap-2 px-0 pb-0 leading-[17px] font-normal"
+            className="text-label text-workbench-muted-text h-auto gap-2 px-0 pb-0 leading-[17px] font-normal [&_svg:not([class*='size-'])]:size-3"
             onPick={(prompt) => {
               form.setFieldValue("prompt", prompt);
             }}
           />
         )}
       </div>
-      {modes}
+      <div className="-my-1">{modes}</div>
       <div className="flex flex-col gap-[9px]">
         <h3 className={headingClass}>Start from</h3>
         <Segments

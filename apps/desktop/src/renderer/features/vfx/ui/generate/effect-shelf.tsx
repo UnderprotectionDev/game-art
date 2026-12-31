@@ -234,7 +234,7 @@ export function EffectShelf({
       aria-label="Reference Set"
       className="bg-workbench-sidebar border-pixel-edge flex shrink-0 flex-col gap-3 border-t px-7 pt-[18px] pb-[22px]"
     >
-      <div className="flex min-w-0 items-center justify-between gap-4">
+      <div className="flex h-5 min-w-0 items-center justify-between gap-4">
         {(list.data?.sets.length ?? 0) > 0 ? (
           <SetMenu
             sets={list.data?.sets ?? []}

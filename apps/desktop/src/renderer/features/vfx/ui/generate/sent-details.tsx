@@ -27,6 +27,11 @@ export function sendPreviewOptions(
   });
 }
 
+/** True when the core can't read one of the parts it would join. */
+export function partUnreadable(error: unknown) {
+  return error instanceof ORPCError && error.code === "PART_UNAVAILABLE";
+}
+
 function stays(names: readonly string[]) {
   const rest = "the snow and cave scenes, and every edit you make later.";
   if (names.length > 3) {
@@ -55,7 +60,7 @@ function Details({
         role="alert"
         className="text-label text-workbench-danger-soft leading-[18px]"
       >
-        {error instanceof ORPCError && error.code === "PART_UNAVAILABLE"
+        {partUnreadable(error)
           ? vfxErrors.PART_UNAVAILABLE.message
           : "Could not read what would be sent. Close this and try again."}
       </p>
@@ -155,7 +160,7 @@ export function SentDetails({
           </p>
           <PopoverClose
             aria-label="Close"
-            className="text-workbench-muted-text hover:text-workbench-text focus-visible:ring-workbench-focus rounded-control -m-[7px] flex size-7 items-center justify-center outline-none focus-visible:ring-2"
+            className="text-workbench-muted-text hover:text-workbench-text focus-visible:ring-workbench-focus rounded-control -m-[5px] flex size-6 items-center justify-center outline-none focus-visible:ring-2"
           >
             <X size={14} aria-hidden="true" />
           </PopoverClose>

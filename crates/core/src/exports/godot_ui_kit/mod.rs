@@ -333,8 +333,13 @@ impl GodotExports {
             let saved_margins = if theme::slots(intent.piece).is_empty() {
                 None
             } else {
+                // Nine-slice tells the user about a damaged note. The picture can go.
                 read_nine_slice(self.folder(), revision.revision_id)
-                    .map_err(|_| KitUnavailable)?
+                    .unwrap_or_else(|error| {
+                        let revision_id = revision.revision_id;
+                        tracing::warn!(%revision_id, kind = ?error.kind(), "Nine-slice note unavailable");
+                        None
+                    })
                     .filter(|settings| settings.fits_source(result.width, result.height))
             };
             let picture = ApprovedPicture {

@@ -1037,3 +1037,18 @@ fn a_legacy_receipt_loads_and_an_unowned_theme_path_is_reported() {
         "a foreign resource"
     );
 }
+
+#[test]
+fn a_damaged_margin_note_does_not_stop_the_picture() {
+    let game = Game::with(&[Ready]);
+    game.save_margins(&[Ready], MARGINS);
+    let revision = game.approved[&(game.kit, Ready)].revision_id;
+    let note = game
+        .project_folder()
+        .join("nine-slice")
+        .join(format!("{revision}.json"));
+    fs::write(note, "damaged").unwrap();
+    assert_eq!(piece(&game.view(), Ready).margins, None);
+    assert_eq!(game.deliver(&[Ready]).files.len(), 2);
+    assert!(!game.path(THEME).exists());
+}

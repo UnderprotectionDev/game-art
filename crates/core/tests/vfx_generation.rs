@@ -20,6 +20,7 @@ use gameartcraft_core::{
         AttemptRequest, GenerationJob, GenerationProvider, JobError, Jobs, ObservedInputImage,
         ProviderEvent, RetrySlot, SlotStatus, StartJob, TerminalOutcome,
     },
+    library::Library,
     projects::Projects,
     vfx::{
         Pictured, ProjectVfx, VfxError, VfxIntent, VfxKind, VfxPart, VfxPartRole, VfxSendPreview,
@@ -629,6 +630,28 @@ fn an_image_the_journal_missed_is_recovered_as_the_same_effect() {
         result_id: candidate(&job).result_id,
     };
     assert_eq!(drawn(&studio.open(target).unwrap()), kit_frames());
+}
+
+#[test]
+fn the_library_offers_the_parts_but_never_the_sheet_as_one_picture() {
+    let studio = Studio::new();
+    studio.effect(SHEET, 8, 96, studio.all_parts());
+    let gallery = Library::new(&studio.root.path().join("device"))
+        .list(
+            &studio.projects,
+            ProjectAssetsInput {
+                project_id: studio.project_id,
+            },
+        )
+        .unwrap();
+    let shown: BTreeSet<_> = gallery
+        .candidates
+        .iter()
+        .chain(&gallery.imports)
+        .map(|candidate| candidate.result.result_id)
+        .collect();
+    let parts = [&studio.glow, &studio.ring, &studio.sparks];
+    assert_eq!(shown, parts.map(|part| part.result_id).into());
 }
 
 #[test]

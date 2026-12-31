@@ -1341,6 +1341,7 @@ impl GalleryRecordFiles {
         // Entries saved before they told tilesets apart are read again.
         digest.update(b"tilesets");
         digest.update(b"ui-kit-asset-origins");
+        digest.update(b"no-effect-sheets");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;
@@ -1408,6 +1409,14 @@ fn gallery_records(
         if superseded_preparation(folder, &record, |path| {
             read_record_metadata(folder, path).map(Rc::new)
         })? {
+            continue;
+        }
+        // A sheet of effect frames is reviewed as a clip, not as one picture.
+        if record
+            .generation
+            .as_ref()
+            .is_some_and(|ai| ai.requested_settings.contains_key(vfx::INTENT))
+        {
             continue;
         }
         ui_kits.remember(&record);

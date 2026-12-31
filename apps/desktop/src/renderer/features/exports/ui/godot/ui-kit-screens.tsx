@@ -1,6 +1,10 @@
-import type { GodotUiKitPieceView } from "@gameartcraft/contracts";
+import type {
+  GodotUiKitPieceView,
+  GodotUiKitView,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
+import { joinLabels } from "../../../animations/store/join-labels";
 import { replacedBy, useDelivery } from "./delivery-env";
 import { CopyButton } from "./delivery-evidence";
 import {
@@ -24,12 +28,14 @@ import {
   deliveryName,
   fileNames,
   folderPath,
+  isTheme,
   stampText,
 } from "./delivery-words";
 import { useUiKit } from "./ui-kit-env";
-import { CheckKitTile, ManifestTile } from "./ui-kit-evidence";
+import { CheckKitTile, ManifestTile, MarginsTile } from "./ui-kit-evidence";
 import { KitReceiptViewer, StatesViewer } from "./ui-kit-views";
 import {
+  damagedFiles,
   heldText,
   inOrder,
   kitOf,
@@ -40,6 +46,7 @@ import {
   pieceState,
   sortPieces,
   updatesOf,
+  usedBy,
 } from "./ui-kit-words";
 import type { PieceState, SortedPieces } from "./ui-kit-words";
 
@@ -67,14 +74,33 @@ const badges = {
   missing: { kind: "old", label: "Missing" },
   edited: { kind: "old", label: "Edited" },
   changed: { kind: "changes", label: "Changed" },
+  resliced: { kind: "changes", label: "New margins" },
   found: { kind: "pass", label: "Found" },
 } as const satisfies Record<PieceState, Pick<LedgerRow, "kind" | "label">>;
 
-const stateRow = (piece: GodotUiKitPieceView): LedgerRow => ({
+const stateRow = (
+  piece: GodotUiKitPieceView,
+  shown: (path: string) => string,
+  theme: GodotUiKitView["theme"]
+): LedgerRow => ({
   name: pieceName(piece),
-  cells: [piece.delivered?.resPath ?? "No file yet", "Your game"],
+  cells: [
+    piece.delivered ? shown(piece.delivered.resPath) : "No file yet",
+    usedBy(piece, theme),
+  ],
   ...badges[pieceState(piece)],
 });
+
+/** What the file column has room for. */
+const roomForFile = 47;
+
+/** The paths as the ledger names them. When one doesn't fit, all of them leave
+ * out what is before the kit's folder; the rail names that folder in full. */
+function shownPaths(paths: readonly string[]) {
+  const fits = paths.every((path) => path.length <= roomForFile);
+  return (path: string) =>
+    fits ? path : `res://…/${path.split("/").slice(-2).join("/")}`;
+}
 
 const columnsWidths = {
   nameWidth: 180,
@@ -82,13 +108,18 @@ const columnsWidths = {
   resultWidth: 140,
 } as const;
 
-/** What a delivery does to files that someone else changed. */
-function EditedNote({ sorted }: { sorted: SortedPieces }) {
-  const { manifest } = useUiKit().view;
+/** What a delivery of these pieces does to files that someone else changed. */
+export function EditedNote({
+  pieces,
+}: {
+  pieces: readonly GodotUiKitPieceView[];
+}) {
+  const { manifest, theme } = useUiKit().view;
   const files = [
-    ...sorted.due.filter(({ before }) => before === "edited"),
-    ...(manifest.before === "edited" ? [manifest] : []),
-  ];
+    ...pieces,
+    ...(pieces.some(({ restyles }) => restyles) ? [theme] : []),
+    ...(pieces.length === 0 ? [] : [manifest]),
+  ].filter(({ before }) => before === "edited");
   if (files.length === 0) {
     return null;
   }
@@ -98,13 +129,16 @@ function EditedNote({ sorted }: { sorted: SortedPieces }) {
       tone="warning"
       title={`A delivery replaces ${one ? files[0].name : `${files.length} edited files`}`}
     >
-      {`${fileNames(files)} ${one ? "was" : "were"} edited outside this app. We keep a copy of ${one ? "the edited file" : "the edited files"} in the GameArtCraft project, then write ours.`}
+      {`${fileNames(files)} ${one ? "was" : "were"} edited outside this app. We keep a copy of ${one ? "the edited file" : "the edited files"} in the GameArtCraft project, then write ours.${files.includes(theme) ? ` A style that this replaces in ${theme.name} is then only in that copy.` : ""}`}
     </RailNote>
   );
 }
 
-function deliverLabel({ due }: SortedPieces) {
+function deliverLabel({ due, resliced }: SortedPieces) {
   const [first] = due;
+  if (resliced.length === due.length) {
+    return "Deliver new margins";
+  }
   if (due.length > 1) {
     return `Deliver ${due.length} pictures`;
   }
@@ -113,10 +147,16 @@ function deliverLabel({ due }: SortedPieces) {
     : `Deliver ${pieceName(first)}`;
 }
 
+function repairLabel([file, ...more]: SortedPieces["broken"]) {
+  return more.length > 0
+    ? `Repair ${more.length + 1} files`
+    : `${file.onDisk === "edited" ? "Replace edited" : "Deliver"} ${file.name}`;
+}
+
 function ManifestActions({ sorted }: { sorted: SortedPieces }) {
-  const { view: kit, place, deliver } = useUiKit();
-  const { manifest, disk, pieces } = kit;
-  const { due, unapproved, complete } = sorted;
+  const { view: kit, place, ask } = useUiKit();
+  const { manifest, disk } = kit;
+  const { due, unapproved, complete, broken, repairs } = sorted;
   if (complete && disk.kind !== "new") {
     return (
       <>
@@ -125,34 +165,21 @@ function ManifestActions({ sorted }: { sorted: SortedPieces }) {
       </>
     );
   }
-  const approved = pieces.filter((piece) => piece.approved !== null);
-  let main;
-  if (due.length > 0) {
-    main = (
+  const asked = due.length > 0 ? due : repairs;
+  const main =
+    asked.length > 0 ? (
       <Button
         onClick={() => {
-          deliver(due.map(({ piece }) => piece));
-        }}
-      >
-        {deliverLabel(sorted)}
-      </Button>
-    );
-  } else if (sorted.manifest !== null && approved.length > 0) {
-    // The pictures are right, so only the manifest is written.
-    main = (
-      <Button
-        onClick={() => {
-          deliver(approved.map(({ piece }) => piece));
+          ask(asked.map(({ piece }) => piece));
         }}
       >
         <span>
           <FileText
-            text={`${sorted.manifest === "edited" ? "Replace edited" : "Deliver"} ${manifest.name}`}
+            text={due.length > 0 ? deliverLabel(sorted) : repairLabel(broken)}
           />
         </span>
       </Button>
-    );
-  }
+    ) : undefined;
   const [step] = unapproved.flatMap(({ piece }) => place.missing(piece) ?? []);
   const next = step ?? {
     label: `Back to ${place.name}`,
@@ -177,20 +204,24 @@ export function AssetManifest() {
   const { view } = useUiKit();
   const { manifest, folder, disk } = view;
   const sorted = sortPieces(view);
-  const { all, listed, found, noun, complete } = sorted;
+  const { all, listed, found, noun, complete, broken, due } = sorted;
+  const shownPath = shownPaths(
+    listed.flatMap(({ delivered }) => delivered?.resPath ?? [])
+  );
   const heading =
     complete && disk.kind !== "new"
       ? `${deliveryName(disk)} delivered`
-      : manifestHeading(sorted, manifest);
+      : manifestHeading(sorted);
   const listedText = `${listed.length} of ${count(all.length, noun)} listed`;
   const holes = listed.length < all.length || sorted.missing.length > 0;
   let status: { status: string; tone: RailTone } | undefined;
+  const file = broken.at(-1) ?? manifest;
   if (manifest.onDisk === null) {
     status = { status: "Not written yet", tone: "neutral" };
-  } else if (manifest.onDisk !== "same") {
+  } else if (file.onDisk !== "same") {
     status = {
       status:
-        manifest.onDisk === "edited"
+        file.onDisk === "edited"
           ? "Edited outside this app"
           : "Not there any more",
       tone: "warning",
@@ -199,7 +230,7 @@ export function AssetManifest() {
   return (
     <DeliveryFrame
       title="Asset manifest"
-      summary={manifestSummary(sorted, manifest)}
+      summary={manifestSummary(sorted)}
       last="Asset manifest"
       viewer={<StatesViewer />}
       evidence={
@@ -214,10 +245,11 @@ export function AssetManifest() {
           ) : (
             <EvidenceTile title={holes ? "What is missing" : "What changed"}>
               <p>
-                <FileText text={missingText(sorted, manifest)} />
+                <FileText text={missingText(sorted)} />
               </p>
             </EvidenceTile>
           )}
+          <MarginsTile />
         </>
       }
       ledger={
@@ -240,7 +272,7 @@ export function AssetManifest() {
             "On disk",
           ]}
           {...columnsWidths}
-          rows={all.map(stateRow)}
+          rows={all.map((piece) => stateRow(piece, shownPath, view.theme))}
         />
       }
       heading={heading}
@@ -259,11 +291,11 @@ export function AssetManifest() {
             />
           )}
           <PathWell
-            file={manifest.name}
+            file={file.name}
             folder={folderPath(folder.resPath)}
             {...status}
           />
-          <EditedNote sorted={sorted} />
+          <EditedNote pieces={due.length > 0 ? due : sorted.repairs} />
         </>
       }
       list={<KitHistory />}
@@ -286,6 +318,7 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       piece && was !== "same" ? [piece] : []
     )
   );
+  const shownPath = shownPaths(pictures.map(({ resPath }) => resPath));
   const rows = inOrder(pictures).map((picture) => {
     const { piece } = picture;
     const updated = updates.some((update) => update.piece === piece);
@@ -297,7 +330,7 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       quiet = false
     ): LedgerRow => ({
       name: pieceName(picture),
-      cells: [picture.resPath, heldText(picture)],
+      cells: [shownPath(picture.resPath), heldText(picture)],
       kind,
       label,
       quiet,
@@ -315,11 +348,7 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
     };
   });
   /** Files that someone changed after this delivery, while it is the last. */
-  const strange = newest
-    ? [...kit.pieces, kit.manifest].filter(
-        ({ onDisk }) => onDisk === "edited" || onDisk === "missing"
-      )
-    : [];
+  const strange = newest ? damagedFiles(kit) : [];
   const [first] = updates;
   const one = updates.length === 1;
   const added = written.size - updates.length;
@@ -328,7 +357,13 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
     const now = kit.pieces.find((each) => each.piece === piece);
     return now?.delivered?.deliveryId !== deliveryId;
   });
-  const line = one ? "its manifest line" : "their manifest lines";
+  const wrote = [
+    count(updates.length, "picture"),
+    ...(delivery.pictures.some(isTheme) ? ["the Theme"] : []),
+    ...(resource.before === "same"
+      ? []
+      : [one ? "its manifest line" : "their manifest lines"]),
+  ];
   return (
     <DeliveryFrame
       of={delivery}
@@ -337,8 +372,11 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
           ? `${pieceName(first)} updated`
           : `${updates.length} pictures updated`
       }
-      summary={`${count(updates.length, "picture")}${resource.before === "same" ? "" : ` and ${line}`} · ${stampText(updatedAt)}`}
+      summary={`${joinLabels(wrote)} · ${stampText(updatedAt)}`}
       last={`Delivery ${deliveryName(delivery)}`}
+      onBack={() => {
+        show(null);
+      }}
       viewer={<KitReceiptViewer {...{ delivery, before }} />}
       evidence={<CheckKitTile delivery={delivery} />}
       ledger={
@@ -360,8 +398,8 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
           ]}
           {...columnsWidths}
           rows={[
-            ...rows.filter(({ wrote }) => wrote),
-            ...rows.filter(({ wrote }) => !wrote),
+            ...rows.filter((each) => each.wrote),
+            ...rows.filter((each) => !each.wrote),
           ].map(({ row }) => row)}
         />
       }
@@ -395,14 +433,6 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
             text={one ? first.file.resPath : resource.resPath}
             label={one ? "Copy res:// path" : "Copy manifest path"}
           />
-          <Button
-            variant="secondary"
-            onClick={() => {
-              show(null);
-            }}
-          >
-            Back to asset manifest
-          </Button>
         </>
       }
     />

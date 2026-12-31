@@ -11,7 +11,7 @@ import type { KitPlace } from "../../../ui-kits/ui/kit-library";
 
 /** What only the delivery of a UI kit has. */
 interface UiKitEnv {
-  orpc: Pick<CoreQueryUtils, "exports" | "assets">;
+  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits" | "jobs">;
   projectId: string;
   place: KitPlace;
   view: GodotUiKitView;
@@ -19,7 +19,8 @@ interface UiKitEnv {
   openPicture: (input: GodotUiKitFileInput) => Promise<boolean>;
   /** Looks at the files again. */
   lookAgain: () => void;
-  deliver: (pieces: readonly UiKitPiece[]) => void;
+  /** Shows what a delivery of these pieces writes, before it writes. */
+  ask: (pieces: readonly UiKitPiece[]) => void;
   /** Shows one redelivery, or the manifest again. */
   show: (deliveryId: string | null) => void;
 }

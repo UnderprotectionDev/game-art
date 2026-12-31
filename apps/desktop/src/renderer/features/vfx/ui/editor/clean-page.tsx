@@ -12,6 +12,7 @@ import {
 import type { Tone } from "../../../editor/ui/workspace/inspector-kit";
 import { change } from "../../store/draft";
 import {
+  cellPx,
   capitalized,
   frameRange,
   px,
@@ -190,7 +191,7 @@ function CleanFrames() {
       };
     }
     if (measure.rim > 0) {
-      return { caption: px(measure.rim), tone: "warning" };
+      return { caption: cellPx(measure.rim), tone: "warning" };
     }
     return (effect.frames[frame]?.measure.rim ?? 0) > 0
       ? { caption: "clean", tone: "success" }

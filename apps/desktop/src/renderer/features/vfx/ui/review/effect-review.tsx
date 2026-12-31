@@ -20,10 +20,10 @@ import type { DetailProps } from "../../../jobs/ui/workspace/job-detail";
 import { showFrame, stepFrame, togglePlay } from "../../store/clock";
 import type { EffectClockStore } from "../../store/clock";
 import {
+  cellPx,
   capitalized,
   colourName,
   plural,
-  px,
   recipeResult,
   total,
 } from "../../store/effect";
@@ -71,7 +71,7 @@ function ChosenFrames({
       }
       frames={frames.map(({ picture, measure }) => ({
         picture: pictures[picture],
-        caption: measure.rim > 0 ? px(measure.rim) : "no rim",
+        caption: measure.rim > 0 ? cellPx(measure.rim) : "no rim",
         tone: measure.rim > 0 ? "warning" : undefined,
       }))}
       selected={selected}

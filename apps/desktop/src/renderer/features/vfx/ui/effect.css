@@ -419,6 +419,9 @@
   );
   gap: 5px;
 }
+.vfx-cards:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .vfx-card {
   position: relative;
   display: flex;
@@ -496,6 +499,10 @@
   height: calc(var(--pane) * 2 + 2px);
   overflow: hidden;
   border-radius: var(--radius-control);
+}
+.vfx-card-panes[data-beside="true"] {
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
 }
 .vfx-card-box {
   display: flex;

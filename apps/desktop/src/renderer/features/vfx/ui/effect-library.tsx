@@ -25,7 +25,9 @@ export function EffectLibraryLinks({
   }
   return (
     <nav className="library-sidebar-group" aria-label="Effects">
-      <p className="library-sidebar-title">Effects</p>
+      <div className="library-sidebar-heading">
+        <p>Effects</p>
+      </div>
       {effects.map(({ assetId, name, active }) => (
         <Button
           key={assetId}

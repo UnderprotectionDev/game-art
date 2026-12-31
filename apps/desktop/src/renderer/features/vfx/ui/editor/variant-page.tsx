@@ -39,6 +39,10 @@ const shortName = ({ opacity, scale }: Look) =>
     ...(scale < 100 ? [scaleName(scale)] : []),
   ].join(" · ") || "as drawn";
 
+/** A frame's cell has room for one of them. The header chip has both. */
+const cellName = ({ opacity, scale }: Look) =>
+  shortName({ opacity: scale < 100 ? 100 : opacity, scale });
+
 const longName = ({ opacity, scale }: Look) =>
   [
     ...(opacity < 100 ? [`opacity ${opacity}`] : []),
@@ -146,7 +150,7 @@ export function VariantPage() {
           frames={preview.frames.map(({ picture }) => ({
             picture,
             caption:
-              preview.state === "updating" ? "—" : shortName(preview.recipe),
+              preview.state === "updating" ? "—" : cellName(preview.recipe),
           }))}
           selected={index}
           onSelect={select}

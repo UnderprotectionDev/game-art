@@ -11,6 +11,7 @@ import {
 import { change } from "../../store/draft";
 import { turnPage } from "../../store/editor";
 import {
+  cellPx,
   capitalized,
   frameRange,
   framesWith,
@@ -118,7 +119,7 @@ function RimPage() {
           note="rim pixels · click one to look"
           frames={frames.map(({ picture, measure }) => ({
             picture: pictures[picture],
-            caption: measure.rim > 0 ? px(measure.rim) : "no rim",
+            caption: measure.rim > 0 ? cellPx(measure.rim) : "no rim",
             tone: measure.rim > 0 ? "warning" : undefined,
           }))}
           selected={index}

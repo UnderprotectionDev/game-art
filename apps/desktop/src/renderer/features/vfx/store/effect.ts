@@ -35,6 +35,9 @@ export function total(
 
 export const thousands = (count: number) => count.toLocaleString("en-US");
 export const px = (count: number) => `${thousands(count)} px`;
+/** A frame's cell has no room for the unit after four digits. */
+export const cellPx = (count: number) =>
+  count < 1000 ? px(count) : thousands(count);
 export const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
@@ -48,7 +51,7 @@ export function framesWith(
   );
 }
 
-/** "F3 to F7", or "F1, F3 to F5" with a gap. */
+/** "F3 to F7", "F1, F2", or "F1, F3 to F5" with a gap. */
 export function frameRange(numbers: readonly number[]) {
   const runs: [number, number][] = [];
   for (const number of numbers) {
@@ -60,7 +63,12 @@ export function frameRange(numbers: readonly number[]) {
     }
   }
   return runs
-    .map(([from, to]) => (from === to ? `F${from}` : `F${from} to F${to}`))
+    .map(([from, to]) => {
+      if (from === to) {
+        return `F${from}`;
+      }
+      return `F${from}${to === from + 1 ? ", " : " to "}F${to}`;
+    })
     .join(", ");
 }
 

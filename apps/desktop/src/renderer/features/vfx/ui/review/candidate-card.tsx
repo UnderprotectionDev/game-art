@@ -54,11 +54,15 @@ export function CandidateCard({
   );
   const name = shortCandidateId({ resultId });
   const size = data?.pictureSize ?? 1;
+  // A Candidate with the row to itself shows its grounds side by side.
+  const beside = grounds.length > 1 && stage.width > stage.height * 1.5;
+  const columns = beside ? grounds.length : 1;
+  const rows = grounds.length / columns;
   const scale =
     stageScale(
       {
         zoom: "fit",
-        stage: { ...stage, height: stage.height / grounds.length },
+        stage: { width: stage.width / columns, height: stage.height / rows },
       },
       { width: size, height: size },
       dpr,
@@ -91,7 +95,7 @@ export function CandidateCard({
         )}
       </header>
       {data ? (
-        <div className="vfx-card-panes" ref={measure}>
+        <div className="vfx-card-panes" data-beside={beside} ref={measure}>
           {grounds.map((ground) => (
             <GroundPane
               key={ground}

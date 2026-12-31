@@ -36,7 +36,7 @@ export function EffectDock() {
   const variant = [
     ...(opacity < 100 ? [`${opacity}%`] : []),
     ...(scale < 100 ? [scaleName(scale)] : []),
-  ].join(" · ");
+  ].join(" ");
   const hints: Partial<Record<string, string>> = {
     alpha: cutoff ? "off" : edge,
     variant: variant === "" ? undefined : variant,

@@ -13,19 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
+import { sendPreviewOptions } from "../effect-queries";
 import { partCount } from "./effect-draft";
 import { RoleSwatch } from "./part-role";
-
-export function sendPreviewOptions(
-  vfx: Pick<CoreQueryUtils["vfx"], "sendPreview">,
-  input: VfxSendPreviewInput
-) {
-  return vfx.sendPreview.queryOptions({
-    input,
-    networkMode: "always",
-    retry: false,
-  });
-}
 
 /** True when the core can't read one of the parts it would join. */
 export function partUnreadable(error: unknown) {

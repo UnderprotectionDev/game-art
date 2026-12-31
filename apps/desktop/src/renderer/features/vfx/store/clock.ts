@@ -8,7 +8,8 @@ import type {
   ClipClock,
   ClockClip,
 } from "../../animations/store/clip-clock-store";
-import { clipLength, frameAt } from "./effect";
+import { effectTimeline } from "./effect";
+import type { Timed } from "./effect";
 
 export const speeds = [
   [0.25, "¼×"],
@@ -36,30 +37,29 @@ export function advanceEffect(
   return advanceClock(clock, elapsedMs * clock.speed, clip);
 }
 
-type Frames = readonly { durationMs: number }[];
-
 /** Shows one frame and stops there. */
 export function showFrame(
   store: EffectClockStore,
-  frames: Frames,
+  frames: Timed,
   index: number
 ) {
   const from = ((index % frames.length) + frames.length) % frames.length;
   store.setState((clock) => ({
     ...clock,
     playing: false,
-    ms: clipLength(frames.slice(0, from)),
+    ms: effectTimeline(frames).startOf(from),
   }));
 }
 
-export function stepFrame(store: EffectClockStore, frames: Frames, by: 1 | -1) {
-  showFrame(store, frames, frameAt(frames, store.get().ms).index + by);
+export function stepFrame(store: EffectClockStore, frames: Timed, by: 1 | -1) {
+  showFrame(store, frames, effectTimeline(frames).indexAt(store.get().ms) + by);
 }
 
-export function togglePlay(store: EffectClockStore, frames: Frames) {
+export function togglePlay(store: EffectClockStore, frames: Timed) {
+  const { lengthMs } = effectTimeline(frames);
   store.setState((clock) => ({
     ...clock,
     playing: !clock.playing,
-    ms: !clock.playing && clock.ms >= clipLength(frames) ? 0 : clock.ms,
+    ms: !clock.playing && clock.ms >= lengthMs ? 0 : clock.ms,
   }));
 }

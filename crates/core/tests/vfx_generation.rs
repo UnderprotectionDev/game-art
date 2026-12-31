@@ -684,7 +684,7 @@ fn a_flat_green_sheet_keeps_the_glow_soft_and_the_ring_solid() {
         let frames = drawn(&studio.open(target).unwrap());
         let mut levels = BTreeSet::new();
         let mut worst = 0.0_f64;
-        let (mut solid, mut exact, mut soft, mut hardened) = (0, 0, 0, 0);
+        let (mut solid, mut kept, mut soft, mut hardened) = (0, 0, 0, 0);
         for (frame, raw) in frames.iter().zip(kit_frames()) {
             for (clean, raw) in frame.pixels().zip(raw.pixels()) {
                 levels.insert(clean[3]);
@@ -694,7 +694,9 @@ fn a_flat_green_sheet_keeps_the_glow_soft_and_the_ring_solid() {
                 }
                 if raw[3] == 255 {
                     solid += 1;
-                    exact += usize::from(clean == raw);
+                    // A solid colour one step from a part colour is also that
+                    // colour, a little clear.
+                    kept += usize::from(clean == raw || (known && clean[3] >= 242));
                 } else if raw[3] > 0 {
                     soft += 1;
                     hardened += usize::from(clean[3] == 255);
@@ -702,16 +704,93 @@ fn a_flat_green_sheet_keeps_the_glow_soft_and_the_ring_solid() {
             }
         }
         println!(
-            "own colours {known}: recomposed within {worst:.2}, {} alpha levels, {exact} of {solid} solid pixels exact, {hardened} of {soft} soft pixels hardened",
+            "own colours {known}: recomposed within {worst:.2}, {} alpha levels, {kept} of {solid} solid pixels kept, {hardened} of {soft} soft pixels hardened",
             levels.len()
         );
         // Alpha has 256 steps, so an exact own colour can miss by a little.
         assert!(worst < 2.0, "recomposed {worst}");
         assert!(levels.len() > 100, "{} alpha levels", levels.len());
-        assert!(exact * 100 >= solid * 99, "{exact} of {solid}");
+        assert!(kept * 100 >= solid * 99, "{kept} of {solid}");
         // Without own colours a bright glow cannot be told from a solid one.
         assert!(!known || hardened * 100 < soft, "{hardened} of {soft}");
     }
+}
+
+/// Two parts of one colour each, and a sheet of `pixel` blocks on black.
+fn on_black(studio: &Studio, colours: &[[u8; 3]], pixel: [u8; 3]) -> ClipTarget {
+    let parts = colours
+        .iter()
+        .zip([VfxPartRole::Glow, VfxPartRole::Ring])
+        .map(|([red, green, blue], role)| {
+            let path = studio.root.path().join("flat.png");
+            let flat = RgbaImage::from_pixel(96, 96, Rgba([*red, *green, *blue, 255]));
+            fs::write(&path, encode(&flat)).unwrap();
+            let project_id = studio.project_id;
+            let imported = import_png(&studio.projects, ProjectAssetsInput { project_id }, &path);
+            part(&imported.unwrap(), role)
+        })
+        .collect();
+    let [red, green, blue] = pixel;
+    let sheet = RgbaImage::from_fn(384, 96, |x, y| {
+        if (30..60).contains(&(x % 96)) && (30..60).contains(&y) {
+            Rgba([red, green, blue, 255])
+        } else {
+            Rgba([0, 0, 0, 255])
+        }
+    });
+    studio.effect(&encode(&sheet), 4, 96, parts)
+}
+
+#[test]
+fn a_pixel_two_part_colours_explain_equally_is_the_same_every_time() {
+    let studio = Studio::new();
+    let target = on_black(&studio, &[[15, 255, 16], [16, 255, 15]], [8, 128, 8]);
+    let first = drawn(&studio.open(target).unwrap());
+    for _ in 0..24 {
+        assert_eq!(drawn(&studio.open(target).unwrap()), first);
+    }
+}
+
+#[test]
+fn a_nearly_solid_mix_of_a_part_colour_keeps_its_alpha() {
+    let studio = Studio::new();
+    // (15, 255, 16) at alpha 250 over black.
+    let target = on_black(&studio, &[[15, 255, 16]], [15, 250, 16]);
+    for frame in drawn(&studio.open(target).unwrap()) {
+        assert_eq!(*frame.get_pixel(40, 40), Rgba([15, 255, 16, 250]));
+    }
+}
+
+#[test]
+fn every_column_of_an_uneven_sheet_is_in_exactly_one_frame() {
+    let studio = Studio::new();
+    let light = Rgba([90, 170, 255, 255]);
+    let mut sheet = RgbaImage::new(385, 96);
+    for frame in 0..4 {
+        sheet.put_pixel(frame * 96 + 40, 40, light);
+    }
+    sheet.put_pixel(384, 20, light);
+    let target = studio.effect(&encode(&sheet), 4, 96, vec![]);
+    let lit = drawn(&studio.open(target).unwrap())
+        .iter()
+        .map(|frame| frame.pixels().filter(|pixel| pixel[3] > 0).count())
+        .collect::<Vec<_>>();
+    assert_eq!(lit, [1, 1, 1, 2]);
+}
+
+#[test]
+fn a_closed_project_ends_a_preview_of_what_is_sent() {
+    let mut studio = Studio::new();
+    let request = studio.request(vec![]);
+    let vfx = studio.vfx();
+    studio.projects.close();
+    let preview = vfx.send_preview(VfxSendPreviewInput {
+        project_id: studio.project_id,
+        prompt: request.prompt,
+        target_size: 96,
+        vfx: request.vfx.unwrap(),
+    });
+    assert_eq!(preview.err(), Some(VfxError::ProjectRequired));
 }
 
 #[test]

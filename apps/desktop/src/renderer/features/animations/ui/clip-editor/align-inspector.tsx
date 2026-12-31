@@ -8,6 +8,7 @@ import { dims } from "../../../editor/ui/workspace/editor-env";
 import {
   clampPixel,
   edgeNote,
+  hasFeet,
   pixelProblem,
   pixelValue,
   standing,
@@ -154,7 +155,8 @@ function AlignFooter({ frame }: { frame: ClipFrame }) {
   );
 }
 
-/** Pivot and height of the selected frame, ground line of the clip. */
+/** Pivot and height of the selected frame, ground line of the clip. An effect
+ * has only the pivot. */
 export function AlignInspector() {
   const { document, act, pending } = useClipEditor();
   const { timeline, selected: frame } = useClipPlayback();
@@ -162,6 +164,7 @@ export function AlignInspector() {
     return null;
   }
   const { id } = frame;
+  const feet = hasFeet(document);
   const { canvas, frames } = document.edit;
   // A value on its way already shows, so the next step starts from it.
   const ofFrame =
@@ -202,32 +205,42 @@ export function AlignInspector() {
             />
           ))}
         </div>
-        <div className="clip-align-row">
-          <span>Root offset</span>
-          <PixelField
-            key={id}
-            name={`F${id} root offset`}
-            axis="y"
-            value={rootOffset}
-            onApply={(px) => {
-              void act({ type: "setRootOffset", frame: id, rootOffset: px });
-            }}
-          />
-        </div>
-        <p>{rootOffsetHelp(frame)}</p>
+        {feet && (
+          <>
+            <div className="clip-align-row">
+              <span>Root offset</span>
+              <PixelField
+                key={id}
+                name={`F${id} root offset`}
+                axis="y"
+                value={rootOffset}
+                onApply={(px) => {
+                  void act({
+                    type: "setRootOffset",
+                    frame: id,
+                    rootOffset: px,
+                  });
+                }}
+              />
+            </div>
+            <p>{rootOffsetHelp(frame)}</p>
+          </>
+        )}
       </InspectorSection>
       <InspectorSection title="WHOLE CLIP">
-        <div className="clip-align-row">
-          <span>Ground line</span>
-          <PixelField
-            name="Ground line"
-            axis="y"
-            value={groundY}
-            onApply={(y) => {
-              void act({ type: "setGround", y });
-            }}
-          />
-        </div>
+        {feet && (
+          <div className="clip-align-row">
+            <span>Ground line</span>
+            <PixelField
+              name="Ground line"
+              axis="y"
+              value={groundY}
+              onApply={(y) => {
+                void act({ type: "setGround", y });
+              }}
+            />
+          </div>
+        )}
         <InspectorRows
           rows={[
             { label: "Canvas", value: `${dims(canvas)} for every frame` },

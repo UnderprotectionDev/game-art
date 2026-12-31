@@ -6,6 +6,7 @@ import {
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { RefObject } from "react";
 
+import { hasFeet } from "../../store/clip-align";
 import { sideDetail } from "../../store/clip-approval";
 import { placedFrame, sharedCanvas } from "../../store/loop-tracks";
 import type { SharedCanvas } from "../../store/loop-tracks";
@@ -79,6 +80,7 @@ function Side({
 function ReviewStage({ review }: { review: ReviewStore }) {
   const { document, names, store } = useClipEditor();
   const { base, edit } = document;
+  const feet = hasFeet(document);
   const view = useSelector(review, (state) => state.view);
   const { change, frame: id } = useReviewed(review);
   const shared = sharedCanvas([base, edit]);
@@ -103,7 +105,7 @@ function ReviewStage({ review }: { review: ReviewStore }) {
               name={names.base}
               track={base}
               frame={inBase}
-              detail={sideDetail(base, inBase, change)}
+              detail={sideDetail(base, inBase, change, feet)}
               shared={shared}
               scale={scale}
             />
@@ -114,21 +116,23 @@ function ReviewStage({ review }: { review: ReviewStore }) {
               name="Working edit"
               track={edit}
               frame={inEdit}
-              detail={sideDetail(edit, inEdit, change)}
+              detail={sideDetail(edit, inEdit, change, feet)}
               shared={shared}
               scale={scale}
             />
           )}
-          <span className="clip-review-ground">
-            <span
-              className="clip-ground"
-              style={{
-                top: `${(shared.root.y / shared.height) * 100}%`,
-              }}
-            >
-              <small>ground · {ground}</small>
+          {feet && (
+            <span className="clip-review-ground">
+              <span
+                className="clip-ground"
+                style={{
+                  top: `${(shared.root.y / shared.height) * 100}%`,
+                }}
+              >
+                <small>ground · {ground}</small>
+              </span>
             </span>
-          </span>
+          )}
         </div>
       </div>
       <ToggleGroup

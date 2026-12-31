@@ -486,6 +486,14 @@ impl ClipEditor {
                 .saved_edit(clip.asset_id, Some(active.revision_id), catalog)
                 .map(|edit| edit.map(|edit| edit.state)),
         };
+        let approved: BTreeSet<_> = clip
+            .revisions()
+            .map(|revision| revision.origin.result_id)
+            .collect();
+        let made_from: BTreeSet<_> = approved
+            .iter()
+            .filter_map(|result_id| self.made_from(*result_id))
+            .collect();
         ClipAsset {
             asset_id: clip.asset_id,
             name: active.name.clone(),
@@ -494,17 +502,24 @@ impl ClipEditor {
             separate: active.separate,
             active: active.into(),
             edit_unreadable: state.is_err(),
-            approved_result_ids: clip
-                .revisions()
-                .map(|revision| revision.origin.result_id)
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect(),
+            approved_result_ids: approved.into_iter().collect(),
+            made_from_result_ids: made_from.into_iter().collect(),
             edited: self.differs(
                 active,
                 &state.ok().flatten().unwrap_or(active.state.clone()),
             ),
         }
+    }
+
+    /// The effect the AI drew, for one edited on this computer.
+    fn made_from(&self, result_id: Uuid) -> Option<Uuid> {
+        project_files::read_vfx_candidate(&self.project.project.folder, result_id)
+            .inspect_err(|error| {
+                tracing::warn!(%result_id, kind = ?error.kind(), "Edited effect unavailable");
+            })
+            .ok()
+            .flatten()
+            .map(|record| record.source_result_id)
     }
 
     /// Answers without decoding the generated sheet, so a long list stays fast.

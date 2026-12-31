@@ -2,20 +2,17 @@
 //! for every frame, published by a single rename and never changed again. The
 //! Job that drew the first effect stays its Job; no request was made.
 use super::{
-    ClipWriteError, MAX_JSON_BYTES, MAX_PNG_BYTES,
-    clip_edits::{existing_directory, writable_directory},
-    clip_revisions::{SavedPicture, picture_name, publish_clip_folder, read_file},
-    leftovers, png_hash,
+    ClipWriteError, MAX_JSON_BYTES,
+    clip_edits::{existing_directory, result_directory, writable_directory},
+    clip_revisions::{SavedPicture, publish_clip_folder, read_file, read_picture},
+    leftovers,
 };
 use crate::{
     projects::OwnedProject,
     vfx::{VfxCandidate, VfxIntent, VfxRecipe},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{fs, io, path::Path};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -84,12 +81,6 @@ pub(crate) struct SavedVfx {
     pub frames: Vec<Vec<u8>>,
 }
 
-fn candidate_directory(folder: &Path, result_id: Uuid) -> io::Result<Option<PathBuf>> {
-    Ok(existing_directory(folder, DIRECTORY)?
-        .map(|directory| directory.join(result_id.to_string()))
-        .filter(|directory| fs::symlink_metadata(directory).is_ok_and(|entry| entry.is_dir())))
-}
-
 fn read_record(directory: &Path, result_id: Uuid) -> io::Result<VfxCandidateRecord> {
     let bytes = read_file(&directory.join(DOCUMENT), MAX_JSON_BYTES)?;
     serde_json::from_slice::<VfxCandidateRecord>(&bytes)
@@ -103,28 +94,21 @@ pub(crate) fn read_vfx_candidate(
     folder: &Path,
     result_id: Uuid,
 ) -> io::Result<Option<VfxCandidateRecord>> {
-    candidate_directory(folder, result_id)?
+    result_directory(folder, DIRECTORY, result_id)?
         .map(|directory| read_record(&directory, result_id))
         .transpose()
 }
 
 /// `None` for an effect that was not saved by an edit.
 pub(crate) fn saved_frames(folder: &Path, result_id: Uuid) -> io::Result<Option<SavedVfx>> {
-    let Some(directory) = candidate_directory(folder, result_id)? else {
+    let Some(directory) = result_directory(folder, DIRECTORY, result_id)? else {
         return Ok(None);
     };
     let record = read_record(&directory, result_id)?;
     let frames = record
         .pictures
         .iter()
-        .map(|picture| {
-            let bytes = read_file(&directory.join(picture_name(picture.pose)), MAX_PNG_BYTES)?;
-            if png_hash(&bytes) == picture.sha256 {
-                Ok(bytes)
-            } else {
-                Err(io::ErrorKind::InvalidData.into())
-            }
-        })
+        .map(|picture| read_picture(&directory, picture))
         .collect::<io::Result<_>>()?;
     Ok(Some(SavedVfx { record, frames }))
 }

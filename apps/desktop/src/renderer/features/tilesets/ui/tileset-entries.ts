@@ -172,16 +172,12 @@ export function reviewDecisions(
     }
   }
   setAsideRedrawn(jobs, approved, aside);
-  // An effect is often approved as a local copy, which decides its whole job.
-  const decided = new Set(clips.map(({ origin }) => origin.jobId));
-  for (const job of jobs) {
-    if (job.request.vfx && decided.has(job.id)) {
-      for (const slot of job.slots) {
-        const answer = slotCandidate(slot);
-        if (answer && !approved.has(answer.resultId)) {
-          aside.add(answer.resultId);
-        }
-      }
+  // Approving a copy made on this Mac decides the Candidate it came from.
+  for (const resultId of clips.flatMap(
+    ({ madeFromResultIds }) => madeFromResultIds ?? []
+  )) {
+    if (!approved.has(resultId)) {
+      aside.add(resultId);
     }
   }
   return { approved, setAside: aside };

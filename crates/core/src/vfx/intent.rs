@@ -1,5 +1,8 @@
 use super::*;
-use crate::generation::{ArtType, GenerationSettings, Grid};
+use crate::{
+    generation::{ArtType, GenerationSettings, Grid},
+    references::distinct_pictures,
+};
 
 /// Parts are joined into one picture before they are sent.
 pub const VFX_PART_LIMIT: usize = 3;
@@ -76,11 +79,7 @@ impl VfxIntent {
     pub(crate) fn admits(&self, settings: Option<GenerationSettings>) -> bool {
         matches!(self.frames, 4 | 6 | 8)
             && self.parts.len() <= VFX_PART_LIMIT
-            && self.parts.iter().enumerate().all(|(index, part)| {
-                self.parts[..index]
-                    .iter()
-                    .all(|other| other.result_id != part.result_id)
-            })
+            && distinct_pictures(self.parts.iter().map(|part| part.result_id))
             && settings.is_some_and(|settings| {
                 settings.art_type == ArtType::PixelArt
                     && settings.grid == Grid::None

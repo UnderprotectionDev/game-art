@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { jobSchema } from "@gameartcraft/contracts";
+import { jobSchema, vfxErrors } from "@gameartcraft/contracts";
 import type {
   GenerationJob,
   VfxCandidate,
@@ -248,6 +248,7 @@ export function fakeVfx({
   };
   const messages: Record<string, string> = {
     EFFECT_UNAVAILABLE: "This effect can't be read. Check the project files.",
+    SHEET_INVALID: vfxErrors.SHEET_INVALID.message,
     EDIT_INVALID: "This edit would leave nothing to see.",
     WRITE_FAILED:
       "Could not save the Candidate. Check storage and permissions.",
@@ -297,6 +298,8 @@ export function fakeVfx({
               picture: key(frame.picture),
               source: key(frame.source),
               rim: measure.rim > 0 ? key(frame.rim) : null,
+              rimBox:
+                measure.rim > 0 ? { x: 30, y: 12, width: 36, height: 6 } : null,
               alpha: key(frame.alpha),
               cutoff: key(frame.cutoff),
               measure,
@@ -323,6 +326,7 @@ export function fakeVfx({
                     part: { resultId: vfxIds.parts.sparks, role: "sparks" },
                   },
                 ],
+                nearestOwnColour: 0,
               },
           pictures: pictures(names.flatMap((frame) => Object.values(frame))),
         };

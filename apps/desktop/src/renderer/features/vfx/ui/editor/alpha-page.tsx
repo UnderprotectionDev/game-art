@@ -55,10 +55,9 @@ function useLookPanes() {
   const { index, name } = useShownFrame();
   const frame = effect.frames[index];
   const background = backgroundName(effect);
-  const rim = effect.pictures[frame?.rim ?? ""];
   const pictures = {
     image: effect.pictures[frame?.picture ?? ""],
-    rim,
+    rim: effect.pictures[frame?.rim ?? ""],
     alpha: effect.pictures[frame?.alpha ?? ""],
   };
   const subject = {
@@ -73,7 +72,7 @@ function useLookPanes() {
     note: name,
     children: (scale) =>
       look === "alpha" ? null : (
-        <RimCallout rim={rim} colour={background} scale={scale} />
+        <RimCallout box={frame?.rimBox} colour={background} scale={scale} />
       ),
   }));
 }

@@ -27,7 +27,7 @@ export interface PageStatus {
 }
 
 /** Undo and Redo of the draft, for the capsule and the keyboard. */
-export function useDraftHistory() {
+function useDraftHistory() {
   const { store, saving } = useEffectEditor();
   const draft = useSelector(store, (state) => state.draft);
   const names = historyNames(draft);

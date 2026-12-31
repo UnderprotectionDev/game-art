@@ -24,18 +24,15 @@ import type { GenerationGate } from "../../../jobs/ui/generation-gate";
 import { jobErrorMessage, jobListOptions } from "../../../jobs/ui/job-queries";
 import { useReferenceSets } from "../../../references/ui/reference-sets";
 import { useReferencePictures } from "../../../references/ui/use-reference-pictures";
+import { sendPreviewOptions } from "../effect-queries";
 import { previewInput, sentParts, shelfSet, withPart } from "./effect-draft";
 import type { EffectDraft } from "./effect-draft";
 import { EffectRail } from "./effect-rail";
 import { EffectShelf } from "./effect-shelf";
 import { EffectStage } from "./effect-stage";
 import type { StagePart } from "./effect-stage";
-import {
-  partUnreadable,
-  SentDetails,
-  sendPreviewOptions,
-} from "./sent-details";
-import { useEffectForm } from "./use-effect-form";
+import { partUnreadable, SentDetails } from "./sent-details";
+import type { EffectDraftForm } from "./use-effect-form";
 
 /** What the draft still needs before Generate turns on. */
 function missingInput(
@@ -69,7 +66,7 @@ export function EffectGenerate({
   gate,
   referenceLimit = REFERENCE_LIMIT,
   modes,
-  openJob,
+  effectForm: { form, start },
 }: {
   orpc: Pick<CoreQueryUtils, "jobs" | "references" | "library" | "vfx">;
   projectId: string;
@@ -78,11 +75,10 @@ export function EffectGenerate({
   /** Images one request can take. */
   referenceLimit?: number;
   modes: ReactNode;
-  openJob: (jobId: string) => void;
+  effectForm: EffectDraftForm;
 }) {
   const hintId = useId();
   const surface = useRef<HTMLFormElement>(null);
-  const { form, start } = useEffectForm(orpc.jobs, projectId, openJob);
   const draft = useSelector(form.store, ({ values }) => values);
   const { data: jobs = [] } = useQuery(jobListOptions(orpc.jobs, projectId));
   const sets = useReferenceSets(orpc.references, projectId);

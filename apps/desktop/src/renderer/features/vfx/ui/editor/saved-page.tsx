@@ -1,11 +1,8 @@
 import type { VfxRecipe } from "@gameartcraft/contracts";
-import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import type { ReactNode } from "react";
 
-import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
-import { keepsSpace } from "../../../animations/ui/clip-editor/clip-keys";
 import {
   Facts,
   Hint,
@@ -15,13 +12,9 @@ import {
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
 import caveStrip from "../../assets/cave-strip.png";
 import snowStrip from "../../assets/snow-strip.png";
-import { stepFrame, togglePlay } from "../../store/clock";
-import type { EffectClockStore } from "../../store/clock";
 import { turnPage } from "../../store/editor";
 import {
   capitalized,
-  frameRange,
-  framesWith,
   isVariant,
   px,
   recipeResult,
@@ -34,6 +27,8 @@ import {
   EffectTransport,
   FrameStrip,
   Measured,
+  playbackRows,
+  useClockHotkeys,
   useEffectClock,
   usePlayedFrame,
 } from "../effect-controls";
@@ -239,34 +234,18 @@ function useSavedStatus(variant: boolean): PageStatus {
 
 function useSavedRows() {
   const { effect } = useEffectEditor();
-  const { frames, loopJump } = effect;
-  const cut = framesWith(frames, ({ touchesEdge }) => touchesEdge);
   const pixels = (
     name: string,
     key: "rim" | "ownColourLost" | "transparencyChanged"
   ) => {
-    const count = total(frames, key);
+    const count = total(effect.frames, key);
     return { name, value: px(count), fine: count === 0 };
   };
   return {
     rim: pixels("Rim left", "rim"),
     lost: pixels("Own colour lost", "ownColourLost"),
     changed: pixels("Transparency changed", "transparencyChanged"),
-    edge: {
-      name: "Art touching the frame edge",
-      value: cut.length === 0 ? "none" : frameRange(cut),
-      fine: cut.length === 0,
-    },
-    jump:
-      loopJump === null
-        ? []
-        : [
-            {
-              name: `Jump from F${frames.length} to F1`,
-              value: loopJump ? "visible" : "in step",
-              fine: !loopJump,
-            },
-          ],
+    ...playbackRows(effect),
   };
 }
 
@@ -388,46 +367,10 @@ function EdgesInspector() {
   );
 }
 
-function useClockHotkeys(clock: EffectClockStore) {
-  const { effect, surface } = useEffectEditor();
-  useHotkeys(
-    [
-      {
-        hotkey: clipShortcuts.play,
-        callback: (event) => {
-          if (!keepsSpace(event)) {
-            event.preventDefault();
-            togglePlay(clock, effect.frames);
-          }
-        },
-      },
-      {
-        hotkey: clipShortcuts.previousCell,
-        callback: () => {
-          stepFrame(clock, effect.frames, -1);
-        },
-      },
-      {
-        hotkey: clipShortcuts.nextCell,
-        callback: () => {
-          stepFrame(clock, effect.frames, 1);
-        },
-      },
-    ],
-    {
-      enabled: () => acceptsShortcuts(surface.current),
-      ignoreInputs: true,
-      ignoreDefaultPrevented: true,
-      preventDefault: false,
-      conflictBehavior: "allow",
-    }
-  );
-}
-
 function LoopsPage({ recipe }: { recipe: VfxRecipe }) {
   const { ctx, effect, surface, base } = useEffectEditor();
   const clock = useEffectClock(surface, effect.frames, effect.plays === "loop");
-  useClockHotkeys(clock);
+  useClockHotkeys(clock, effect.frames, surface);
   const index = usePlayedFrame(clock, effect.frames);
   const variant = isVariant(recipe);
   const status = useSavedStatus(variant);

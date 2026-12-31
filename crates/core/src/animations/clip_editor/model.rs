@@ -335,6 +335,9 @@ pub struct ClipAsset {
     pub edit_unreadable: bool,
     /// The generated results approved as a Revision of this clip.
     pub approved_result_ids: Vec<Uuid>,
+    /// The AI results those were made from on this Mac.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made_from_result_ids: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]

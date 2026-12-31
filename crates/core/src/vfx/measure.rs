@@ -1,5 +1,5 @@
 //! What is read from an effect's pixels, and the pictures that show it.
-use super::{VfxMeasure, edge::Edge};
+use super::{VfxBox, VfxMeasure, edge::Edge};
 use crate::animations::FOREGROUND_ALPHA;
 use image::{Rgba, RgbaImage};
 
@@ -76,6 +76,30 @@ pub(super) fn rim(picture: &RgbaImage, edge: &Edge) -> RgbaImage {
             if is_rim(edge, pixel) { pixel.0 } else { [0; 4] }
         },
     )
+}
+
+/// How many rows from its top show where the rim is.
+const RIM_BOX_ROWS: u32 = 6;
+
+/// Around the top rows of a rim picture. None without a rim.
+pub(super) fn rim_box(rim: &RgbaImage) -> Option<VfxBox> {
+    let mut held = rim
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel[3] != 0)
+        .map(|(x, y, _)| (x, y));
+    let (first, top) = held.next()?;
+    let height = RIM_BOX_ROWS.min(rim.height() - top);
+    let (left, right) = held
+        .take_while(|(_, y)| *y < top + height)
+        .fold((first, first), |(left, right), (x, _)| {
+            (left.min(x), right.max(x))
+        });
+    Some(VfxBox {
+        x: left,
+        y: top,
+        width: right - left + 1,
+        height,
+    })
 }
 
 pub(super) fn alpha(picture: &RgbaImage) -> RgbaImage {

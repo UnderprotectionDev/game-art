@@ -117,6 +117,22 @@ describe("effect editor", () => {
     expect(editor().textContent).toContain("Draft · 0 steps");
   });
 
+  it("points at the top of the rim where the core found it", async () => {
+    await openAlpha(fakeVfx());
+    const [note] = screen.getAllByText("Background green");
+    const mark = note?.previousElementSibling;
+    if (!(mark instanceof HTMLElement)) {
+      throw new TypeError("The note has a mark");
+    }
+    // One screen pixel for a picture pixel, with 6 px of room around it.
+    expect([
+      mark.style.left,
+      mark.style.top,
+      mark.style.width,
+      mark.style.height,
+    ]).toStrictEqual(["24px", "6px", "48px", "18px"]);
+  });
+
   it("shows the rim or the alpha of the frame in place of its picture", async () => {
     const fake = fakeVfx();
     await openAlpha(fake);

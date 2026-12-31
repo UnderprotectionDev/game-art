@@ -318,6 +318,8 @@ export const clipAssetSchema = z.strictObject({
   editUnreadable: z.boolean(),
   /** The generated results approved as a Revision of this clip. */
   approvedResultIds: z.array(z.uuid()),
+  /** The AI results those were made from on this Mac; absent without one. */
+  madeFromResultIds: z.array(z.uuid()).min(1).optional(),
 });
 export type ClipAsset = z.infer<typeof clipAssetSchema>;
 

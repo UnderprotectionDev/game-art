@@ -27,7 +27,9 @@ pub struct OwnColour {
 pub struct Edge {
     key: Rgb,
     own: Vec<OwnColour>,
-    /// Distance of the first own colour.
+    /// Index of the own colour nearest to the key.
+    nearest: usize,
+    /// Its distance.
     first: f64,
 }
 
@@ -117,15 +119,30 @@ impl Edge {
                     .map(|colour| OwnColour { colour, part: None }),
             );
         }
-        let first = own
+        let reach = |own: &OwnColour| {
+            let away = away(own.colour, key);
+            dot(away, away)
+        };
+        let (nearest, own_colour) = own
             .iter()
-            .map(|own| distance(own.colour, key))
-            .min_by(f64::total_cmp)?;
-        Some(Self { key, own, first })
+            .enumerate()
+            .min_by(|(_, a), (_, b)| reach(a).total_cmp(&reach(b)))?;
+        let first = distance(own_colour.colour, key);
+        Some(Self {
+            key,
+            own,
+            nearest,
+            first,
+        })
     }
 
     pub fn own_colours(&self) -> &[OwnColour] {
         &self.own
+    }
+
+    /// The own colour the background is easiest to mix up with, by its index.
+    pub fn nearest_own_colour(&self) -> usize {
+        self.nearest
     }
 
     /// The lowest limit that reaches the first own colour.

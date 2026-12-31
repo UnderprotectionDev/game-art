@@ -52,7 +52,7 @@ export type VfxEffectInput = z.infer<typeof vfxEffectInputSchema>;
 
 /** What an edit does to every frame. Each edit starts from saved pixels, so
  * the steps never add up. */
-export const vfxRecipeSchema = z.strictObject({
+const vfxRecipeSchema = z.strictObject({
   /** Colours nearer to the removed background than this take the nearest own
    * colour. Never changes alpha. */
   edgeColour: z.number().int().min(0).max(100).nullable(),
@@ -97,6 +97,14 @@ const ownColourSchema = z.strictObject({
     .nullable(),
 });
 
+/** In picture pixels. */
+const boxSchema = z.strictObject({
+  x: count,
+  y: count,
+  width: count.positive(),
+  height: count.positive(),
+});
+
 const effectSchema = z.strictObject({
   jobId: z.uuid(),
   resultId: z.uuid(),
@@ -113,6 +121,9 @@ const effectSchema = z.strictObject({
         source: picture,
         /** Only the rim; null without one. */
         rim: picture.nullable(),
+        /** Around the top of the rim, where the eye finds it first; null
+         * without one. */
+        rimBox: boxSchema.nullable(),
         /** Alpha as grey. */
         alpha: picture,
         /** What a cutoff would leave. An example that is never saved. */
@@ -137,6 +148,8 @@ const effectSchema = z.strictObject({
       /** The lowest limit that reaches the first own colour. */
       suggested: z.number().int().min(0).max(100),
       ownColours: z.array(ownColourSchema).min(1),
+      /** Index of the own colour nearest to the removed background. */
+      nearestOwnColour: count,
     })
     .nullable(),
 });
@@ -192,6 +205,10 @@ export const vfxErrors = {
   EFFECT_UNAVAILABLE: {
     message: "This effect can't be read. Check the project files.",
   },
+  SHEET_INVALID: {
+    message:
+      "The sheet can't be cut into its frames. Look for an empty frame, art taller than a frame or a background that isn't one flat colour.",
+  },
   EDIT_INVALID: { message: "This edit would leave nothing to see." },
   WRITE_FAILED: {
     message: "Could not save the Candidate. Check storage and permissions.",
@@ -202,6 +219,7 @@ const err = z.strictObject({
     "PROJECT_REQUIRED",
     "PART_UNAVAILABLE",
     "EFFECT_UNAVAILABLE",
+    "SHEET_INVALID",
     "EDIT_INVALID",
     "WRITE_FAILED",
   ]),

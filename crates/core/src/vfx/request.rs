@@ -1,15 +1,16 @@
 //! What an effect request sends. The preview, the provider and the Generation
 //! Record all read it from here.
 use super::{
-    sheet::{PreparedSheet, prepare_sheet},
+    sheet::{PreparedSheet, SheetError, prepare_sheet},
     *,
 };
 use crate::{
+    animations::decode,
     editing::encode_verified_png,
     generation::{GenerationSettings, Grid, TargetSize},
     projects::{OwnedProject, ProjectError},
     references::ResolvedPicture,
-    storage::project_files::{self, bounded_png_decoder, png_hash},
+    storage::project_files::{self, png_hash},
 };
 use image::{DynamicImage, RgbaImage, imageops};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +62,8 @@ impl VfxRequest {
         let pictures = parts
             .iter()
             .map(|part| decode(&part.bytes))
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| ProjectError::RecordInvalid)?;
         let fallback_background = hex(farthest_background(&visible_colours(&pictures)));
         Ok(Self {
             image: join(&pictures)?,
@@ -71,16 +73,6 @@ impl VfxRequest {
             parts,
         })
     }
-}
-
-fn decode(png: &[u8]) -> Result<RgbaImage, ProjectError> {
-    DynamicImage::from_decoder(bounded_png_decoder(png)?)
-        .map(DynamicImage::into_rgba8)
-        .map_err(|_| ProjectError::RecordInvalid)
-}
-
-fn hex([red, green, blue]: [u8; 3]) -> String {
-    format!("#{red:02X}{green:02X}{blue:02X}")
 }
 
 fn visible_colours(pictures: &[RgbaImage]) -> Vec<[u8; 3]> {
@@ -228,7 +220,12 @@ pub(crate) fn generated_effect(
     )
     .map_err(|error| {
         tracing::warn!(project_id = %project.project.id, %job_id, %result_id, ?error, "Effect sheet invalid");
-        VfxError::EffectUnavailable
+        match error {
+            SheetError::Unreadable => VfxError::EffectUnavailable,
+            SheetError::BackgroundUnclear | SheetError::EmptyFrame | SheetError::CutArt => {
+                VfxError::SheetInvalid
+            }
+        }
     })?;
     Ok(Some(GeneratedEffect {
         title: artifact.title,
@@ -269,37 +266,39 @@ impl ProjectVfx {
         &self,
         input: VfxSendPreviewInput,
     ) -> Result<Pictured<VfxSendPreview>, VfxError> {
-        let settings = GenerationSettings {
-            target_size: Some(TargetSize {
-                width: input.target_size,
-                height: input.target_size,
-            }),
-            grid: Grid::None,
-            ..GenerationSettings::default()
-        };
-        if !input.vfx.admits(Some(settings)) {
-            return Err(VfxError::PartUnavailable);
-        }
-        let parts = resolve_parts(&self.0, &input.vfx.parts)?;
-        let request = VfxRequest::new(input.vfx, parts, &input.prompt, input.target_size)
-            .map_err(|_| VfxError::PartUnavailable)?;
-        let mut pictures = BTreeMap::new();
-        let image = request.image.map(|image| {
-            pictures.insert(image.sha256.clone(), image.png);
-            VfxSentImage {
-                name: PICTURE_NAME,
-                width: image.width,
-                height: image.height,
-                picture: image.sha256,
+        self.run("send_preview", None, || {
+            let settings = GenerationSettings {
+                target_size: Some(TargetSize {
+                    width: input.target_size,
+                    height: input.target_size,
+                }),
+                grid: Grid::None,
+                ..GenerationSettings::default()
+            };
+            if !input.vfx.admits(Some(settings)) {
+                return Err(VfxError::PartUnavailable);
             }
-        });
-        Ok(Pictured {
-            answer: VfxSendPreview {
-                image,
-                text: request.text,
-                fallback_background: request.fallback_background,
-            },
-            pictures,
+            let parts = resolve_parts(&self.0, &input.vfx.parts)?;
+            let request = VfxRequest::new(input.vfx, parts, &input.prompt, input.target_size)
+                .map_err(|_| VfxError::PartUnavailable)?;
+            let mut pictures = BTreeMap::new();
+            let image = request.image.map(|image| {
+                pictures.insert(image.sha256.clone(), image.png);
+                VfxSentImage {
+                    name: PICTURE_NAME,
+                    width: image.width,
+                    height: image.height,
+                    picture: image.sha256,
+                }
+            });
+            Ok(Pictured {
+                answer: VfxSendPreview {
+                    image,
+                    text: request.text,
+                    fallback_background: request.fallback_background,
+                },
+                pictures,
+            })
         })
     }
 

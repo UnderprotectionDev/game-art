@@ -59,6 +59,17 @@ pub(super) fn existing_directory(folder: &Path, name: &str) -> io::Result<Option
     }
 }
 
+/// The folder of one saved result, when it has one.
+pub(super) fn result_directory(
+    folder: &Path,
+    name: &str,
+    result_id: Uuid,
+) -> io::Result<Option<PathBuf>> {
+    Ok(existing_directory(folder, name)?
+        .map(|directory| directory.join(result_id.to_string()))
+        .filter(|directory| fs::symlink_metadata(directory).is_ok_and(|entry| entry.is_dir())))
+}
+
 pub(super) fn writable_directory(folder: &Path, name: &str) -> io::Result<PathBuf> {
     library_notes::directory(folder, name, true)?.ok_or_else(|| io::ErrorKind::NotFound.into())
 }

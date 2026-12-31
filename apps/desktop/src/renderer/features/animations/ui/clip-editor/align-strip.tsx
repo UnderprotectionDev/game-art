@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
 import {
   cellHeight,
+  hasFeet,
   heightNote,
   heightWords,
   standing,
@@ -29,6 +30,8 @@ function AlignCell({ frame }: { frame: ClipFrame }) {
   );
   const current = shown?.id === frame.id;
   const { id, hidden } = frame;
+  const feet = hasFeet(document);
+  const height = feet ? `, ${heightWords(frame)}` : "";
   let state: "playing" | "selected" | undefined;
   if (current) {
     state = playing ? "playing" : "selected";
@@ -40,7 +43,7 @@ function AlignCell({ frame }: { frame: ClipFrame }) {
       role="option"
       className="clip-align-cell"
       aria-selected={current}
-      aria-label={`F${id}, ${hidden ? "hidden, not checked" : heightWords(frame)}`}
+      aria-label={`F${id}${hidden ? ", hidden, not checked" : height}`}
       tabIndex={current ? 0 : -1}
       data-frame={id}
       data-state={state}
@@ -66,7 +69,7 @@ function AlignCell({ frame }: { frame: ClipFrame }) {
         </span>
         {!hidden && (
           <>
-            <i style={{ top: line }} />
+            {feet && <i style={{ top: line }} />}
             <PivotMark size={13} />
           </>
         )}
@@ -74,7 +77,7 @@ function AlignCell({ frame }: { frame: ClipFrame }) {
       {hidden && <EyeOff aria-hidden="true" size={16} />}
       <span className="clip-align-label">
         <b>F{id}</b>
-        {!hidden && (
+        {feet && !hidden && (
           <span data-off={standing(frame) !== "line" || undefined}>
             {cellHeight(frame)}
           </span>
@@ -84,11 +87,13 @@ function AlignCell({ frame }: { frame: ClipFrame }) {
   );
 }
 
-/** Every frame on one ground line, with the distance of its feet. */
+/** Every frame on one ground line, with the distance of its feet. An effect
+ * shows only its pivots. */
 export function AlignStrip() {
   const { document } = useClipEditor();
   const { showFrame } = useClipPlayback();
   const { frames } = document.edit;
+  const feet = hasFeet(document);
   const walk = (event: KeyboardEvent<HTMLElement>) => {
     const { target, currentTarget } = event;
     const focused = frames.findIndex(
@@ -116,12 +121,14 @@ export function AlignStrip() {
   return (
     <section
       className="clip-panel clip-align-panel"
-      aria-label="Feet of every frame"
+      aria-label={feet ? "Feet of every frame" : "Pivot of every frame"}
     >
-      <ClipPlaybackBar note={heightNote(frames)} repeat={false}>
-        <span className="clip-align-unit">
-          Distance from feet to line, in px
-        </span>
+      <ClipPlaybackBar note={feet ? heightNote(frames) : ""} repeat={false}>
+        {feet && (
+          <span className="clip-align-unit">
+            Distance from feet to line, in px
+          </span>
+        )}
       </ClipPlaybackBar>
       {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- The selected frame holds the tab stop. */}
       <div

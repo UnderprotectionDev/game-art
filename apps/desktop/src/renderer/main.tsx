@@ -155,6 +155,7 @@ import { slicePieceOf } from "./features/ui-kits/ui/nine-slice/kit-margins";
 import { NineSliceSurface } from "./features/ui-kits/ui/nine-slice/nine-slice";
 import { EffectLibraryLinks } from "./features/vfx/ui/effect-library";
 import { EffectGenerate } from "./features/vfx/ui/generate/effect-generate";
+import { useEffectForm } from "./features/vfx/ui/generate/use-effect-form";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -740,6 +741,7 @@ function OpenWorkspace({
     setComposer(undefined);
     onNavigate("jobs", { jobId, mode: "review" });
   };
+  const effectForm = useEffectForm(orpc.jobs, openProject.id, openComposedJob);
   const launchEdit = (edit: EditLaunch) => {
     setComposer(undefined);
     setEditLaunch(edit);
@@ -1437,7 +1439,7 @@ function OpenWorkspace({
                 modes={
                   <UiKitGenerateMode mode="effect" onMode={chooseComposer} />
                 }
-                openJob={openComposedJob}
+                effectForm={effectForm}
               />
             ) : (
               <UiKitGenerate

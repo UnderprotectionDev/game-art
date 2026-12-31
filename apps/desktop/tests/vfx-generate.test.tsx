@@ -35,6 +35,7 @@ import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 import { UiKitGenerateMode } from "../src/renderer/features/ui-kits/ui/composer";
 import { EffectGenerate } from "../src/renderer/features/vfx/ui/generate/effect-generate";
+import { useEffectForm } from "../src/renderer/features/vfx/ui/generate/use-effect-form";
 
 type Client = ContractRouterClient<typeof contract>;
 
@@ -217,8 +218,15 @@ function open({
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The screen calls only the procedures above.
   const orpc = createTanstackQueryUtils(client as unknown as Client);
   const queries = new QueryClient();
-  const element = (view: "generate" | "jobs") => (
-    <QueryClientProvider client={queries}>
+  function Host({
+    view,
+    single,
+  }: {
+    view: "generate" | "jobs";
+    single: boolean;
+  }) {
+    const effectForm = useEffectForm(orpc.jobs, projectId, openJob);
+    return (
       <JobQueue
         view={view}
         jobs={orpc.jobs}
@@ -228,7 +236,7 @@ function open({
         projectId={projectId}
         diagnosis={verified}
         generationRecords={records}
-        kitComposer
+        kitComposer={!single}
         renderKitComposer={(gate) => (
           <EffectGenerate
             orpc={orpc}
@@ -236,10 +244,15 @@ function open({
             records={records}
             gate={gate}
             modes={<p>Modes</p>}
-            openJob={openJob}
+            effectForm={effectForm}
           />
         )}
       />
+    );
+  }
+  const element = (view: "generate" | "jobs", single = false) => (
+    <QueryClientProvider client={queries}>
+      <Host view={view} single={single} />
     </QueryClientProvider>
   );
   const { rerender } = render(element("generate"));
@@ -251,6 +264,10 @@ function open({
     openJob,
     show: (view: "generate" | "jobs") => {
       rerender(element(view));
+    },
+    /** Switches the generation type. */
+    choose: (type: "single" | "effect") => {
+      rerender(element("generate", type === "single"));
     },
   };
 }
@@ -625,6 +642,36 @@ describe("Generate an effect", () => {
     expect(start.mock.calls[1]?.[0].requestId).toBe(
       start.mock.calls[0]?.[0].requestId
     );
+  });
+
+  it("keeps the draft and its request ID while another type is chosen", async () => {
+    const start = vi
+      .fn<Client["jobs"]["start"]>()
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValue(accepted);
+    const { user, choose, openJob } = open({ start });
+    await user.type(prompt(), "A ward");
+    await user.click(generate());
+    await alertSays("Open Jobs to check");
+    choose("single");
+    expect(screen.queryByRole("textbox", { name: "Describe it" })).toBeNull();
+    choose("effect");
+    expect(prompt()).toHaveProperty("value", "A ward");
+    await alertSays("Open Jobs to check");
+    await waitFor(() => {
+      expect(generate()).toHaveProperty("disabled", false);
+    });
+    await user.click(generate());
+    await waitFor(() => {
+      expect(openJob).toHaveBeenCalledOnce();
+    });
+    expect(start.mock.calls[1]?.[0].requestId).toBe(
+      start.mock.calls[0]?.[0].requestId
+    );
+    // The confirmed draft is done; the next effect starts empty.
+    await waitFor(() => {
+      expect(prompt()).toHaveProperty("value", "");
+    });
   });
 
   it("fills the description from a recent effect prompt", async () => {

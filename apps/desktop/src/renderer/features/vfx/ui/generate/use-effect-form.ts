@@ -46,6 +46,8 @@ function useStartEffect(
   });
 }
 
+/** The effect being described. Its owner outlives the form on screen, so the
+ * draft and its request ID stay until the core confirms the submission. */
 export function useEffectForm(
   jobs: EffectJobs,
   projectId: string,
@@ -54,12 +56,16 @@ export function useEffectForm(
   const start = useStartEffect(jobs, projectId, openJob);
   const form = useForm({
     defaultValues: defaultDraft,
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       // The failure shows above the button.
-      await start.mutateAsync(value).catch(() => null);
+      const job = await start.mutateAsync(value).catch(() => null);
+      if (job) {
+        formApi.reset();
+      }
     },
   });
   return { form, start };
 }
 
-export type EffectForm = ReturnType<typeof useEffectForm>["form"];
+export type EffectDraftForm = ReturnType<typeof useEffectForm>;
+export type EffectForm = EffectDraftForm["form"];

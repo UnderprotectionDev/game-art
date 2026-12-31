@@ -8,6 +8,7 @@ import type {
   VfxSendPreviewInput,
 } from "@gameartcraft/contracts";
 import { useQuery } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
 
 import { ConnectionDiagnostics } from "../../ai-connection/ui/connection-diagnostics";
 import { connectionStatus } from "../../ai-connection/ui/connection-status";
@@ -17,6 +18,7 @@ import { JobQueue } from "../../jobs/ui/job-queue";
 import { ProjectCreation } from "../../projects/ui/project-creation";
 import { UiKitGenerateMode } from "../../ui-kits/ui/composer";
 import { EffectGenerate } from "../../vfx/ui/generate/effect-generate";
+import { useEffectForm } from "../../vfx/ui/generate/use-effect-form";
 import {
   diagnosisBase,
   done,
@@ -161,6 +163,16 @@ function preview({ prompt, vfx }: VfxSendPreviewInput) {
   };
 }
 
+function DescribedEffect({
+  openJob,
+  ...props
+}: Omit<ComponentProps<typeof EffectGenerate>, "effectForm"> & {
+  openJob: (jobId: string) => void;
+}) {
+  const effectForm = useEffectForm(props.orpc.jobs, props.projectId, openJob);
+  return <EffectGenerate {...props} effectForm={effectForm} />;
+}
+
 function Shell({
   stateId,
   handlers,
@@ -234,7 +246,7 @@ function Shell({
               generationRecords={open.generationRecords}
               kitComposer
               renderKitComposer={(gate) => (
-                <EffectGenerate
+                <DescribedEffect
                   orpc={core}
                   projectId={open.id}
                   records={open.generationRecords}

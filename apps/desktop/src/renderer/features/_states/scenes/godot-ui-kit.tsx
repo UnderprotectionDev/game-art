@@ -1,12 +1,13 @@
 // Throwaway state workbench: Paper's 13.5 manifest screens of a UI kit,
 // against a stateful fake Godot core.
-import type { UiKitPiece } from "@gameartcraft/contracts";
+import type { DrawNineSliceInput, UiKitPiece } from "@gameartcraft/contracts";
 import { useMemo } from "react";
 
 import {
   buttonStates,
   fakeUiKitGodot,
   kitIds,
+  kitMargins,
   kitPicture,
 } from "../../../../../tests/godot-ui-kit-fake";
 import type {
@@ -30,7 +31,7 @@ const fills = {
 } as const;
 
 /** A brass frame around the colour of its piece, like Paper's pictures. */
-function drawn(revisionId: string) {
+function painted(revisionId: string) {
   const piece = Object.entries(fills).find(([id]) => revisionId.startsWith(id));
   const block = piece?.[0] === "0a30" || piece?.[0] === "0a34";
   const [width, height] = block ? [48, 48] : [72, 24];
@@ -61,7 +62,40 @@ function drawn(revisionId: string) {
       context.fillRect(width / 2 - 4, 15, 8, 2);
     }
   }
-  return canvas.toDataURL("image/png");
+  return canvas;
+}
+
+/** Corners as they are, the rest stretched, like the core draws it. */
+function drawNineSlice({
+  revisionId,
+  width,
+  height,
+  settings: { left, top, right, bottom },
+}: DrawNineSliceInput) {
+  const source = painted(revisionId);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (context) {
+    context.imageSmoothingEnabled = false;
+    const columns = [
+      [0, left, 0, left],
+      [left, source.width - left - right, left, width - left - right],
+      [source.width - right, right, width - right, right],
+    ] as const;
+    const rows = [
+      [0, top, 0, top],
+      [top, source.height - top - bottom, top, height - top - bottom],
+      [source.height - bottom, bottom, height - bottom, bottom],
+    ] as const;
+    for (const [x, w, toX, toW] of columns) {
+      for (const [y, h, toY, toH] of rows) {
+        context.drawImage(source, x, y, w, h, toX, toY, toW, toH);
+      }
+    }
+  }
+  return { width, height, image: canvas.toDataURL("image/png") };
 }
 
 function Delivery({ id, godot }: { id: string; godot: FakeUiKitGodot }) {
@@ -76,7 +110,8 @@ function Delivery({ id, godot }: { id: string; godot: FakeUiKitGodot }) {
             revisionId,
           }: {
             revisionId: string;
-          }) => drawn(revisionId),
+          }) => painted(revisionId).toDataURL("image/png"),
+          "uiKits.drawNineSlice": drawNineSlice,
           ...Object.fromEntries(
             Object.entries(godot.handlers).map(([name, handler]) => [
               `exports.${name}`,
@@ -110,6 +145,8 @@ function Delivery({ id, godot }: { id: string; godot: FakeUiKitGodot }) {
                 approved: "",
                 onLeave: staticAction,
                 onBack: staticAction,
+                onNineSlice: staticAction,
+                candidate: () => null,
                 missing: (piece) => ({
                   label: `Review ${piece[0]?.toUpperCase()}${piece.slice(1)}`,
                   handleOpen: staticAction,
@@ -145,6 +182,18 @@ const changed = (...pieces: readonly UiKitPiece[]) => {
   return godot;
 };
 
+const resliced = () => {
+  const godot = delivered();
+  godot.slice("ready", kitMargins(12, 9));
+  return godot;
+};
+
+const editedTheme = () => {
+  const godot = delivered();
+  godot.edit("theme");
+  return godot;
+};
+
 const state = (
   id: string,
   label: string,
@@ -164,8 +213,18 @@ const state = (
   };
 };
 
+/** Opens the screen that comes before a redelivery. */
+const ask = async (root: HTMLElement) => {
+  await click(
+    root,
+    ".godot-rail-actions button",
+    /^(?:Deliver|Replace|Repair) /u
+  );
+};
+
 const deliver = async (root: HTMLElement) => {
-  await click(root, ".godot-rail-actions button", /^(?:Deliver|Replace) /u);
+  await ask(root);
+  await click(root, ".godot-rail-actions button", /^Redeliver /u);
 };
 
 export const godotUiKitScene: Scene = {
@@ -190,7 +249,63 @@ export const godotUiKitScene: Scene = {
       () => changed("waiting", "panel"),
       deliver
     ),
-    state("first", "First delivery", () => fakeUiKitGodot({ plan: whole })),
+    state("first", "13.5 First delivery", () =>
+      fakeUiKitGodot({ plan: whole })
+    ),
+    state(
+      "first-sizes",
+      "First delivery, panel sizes",
+      () => fakeUiKitGodot({ plan: whole }),
+      async (root) => {
+        await click(root, '[role="tab"]', "Panel sizes");
+      }
+    ),
+    state("first-buttons", "First delivery of a button", () =>
+      fakeUiKitGodot({ nearestFilter: false })
+    ),
+    state("first-frame", "First delivery of a frame", () =>
+      fakeUiKitGodot({ plan: ["frame"] })
+    ),
+    state("missing-margins", "First delivery, panel without margins", () =>
+      fakeUiKitGodot({ plan: whole, unsliced: ["panel"] })
+    ),
+    state(
+      "redeliver",
+      "13.5 Before a redelivery",
+      () => changed("waiting"),
+      ask
+    ),
+    state(
+      "redeliver-two",
+      "Before two redeliveries, one with older margins",
+      () => changed("waiting", "ready"),
+      ask
+    ),
+    state(
+      "redeliver-edited",
+      "Before an edited Waiting is replaced",
+      () => {
+        const godot = delivered();
+        godot.edit("waiting");
+        return godot;
+      },
+      ask
+    ),
+    state("ready-updated", "Ready updated", () => changed("ready"), deliver),
+    state("new-margins", "New margins for Ready", resliced),
+    state(
+      "new-margins-ask",
+      "Before the Theme gets new margins",
+      resliced,
+      ask
+    ),
+    state("theme-edited", "Theme edited outside", editedTheme),
+    state(
+      "theme-edited-ask",
+      "Before an edited Theme is replaced",
+      editedTheme,
+      ask
+    ),
     state("changed", "A newer Waiting is approved", () => changed("waiting")),
     state("edited", "Waiting edited outside", () => {
       const godot = delivered();
@@ -265,7 +380,7 @@ export const godotUiKitScene: Scene = {
         godot.refuse("startGodotUiKit", "FILE_OCCUPIED");
         return godot;
       },
-      deliver
+      ask
     ),
     state("unreadable", "Files can't be checked", () => {
       const godot = delivered();

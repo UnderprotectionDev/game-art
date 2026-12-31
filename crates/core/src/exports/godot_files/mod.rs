@@ -336,22 +336,38 @@ impl GodotExports {
         result
     }
 
-    /// The identity Godot gave the resource. A deleted file gets it back,
-    /// unless Godot moved the file and its identity went along.
+    /// The identity Godot gave the resource. A deleted or damaged file gets it
+    /// back, unless Godot moved the file and its identity went along.
     pub(super) fn uid<R: GodotRecord>(&self, place: &Place<R>, disk: &OnDisk) -> Option<String> {
-        match disk {
+        let kept = match disk {
             OnDisk::File(file) => tres::header_uid(&file.bytes),
-            OnDisk::Unusable => None,
-            OnDisk::Missing => self
-                .delivered_uid(place)
-                .filter(|uid| scenes::uid_is_free(&place.target.root, self.folder(), uid)),
-        }
+            OnDisk::Unusable => return None,
+            OnDisk::Missing => None,
+        };
+        kept.or_else(|| {
+            self.delivered_uid(place)
+                .filter(|uid| scenes::uid_is_free(&place.target.root, self.folder(), uid))
+        })
     }
 
     pub(super) fn delivered_uid<R: GodotRecord>(&self, place: &Place<R>) -> Option<String> {
-        let files = place.known()?.view().files;
-        let known = &files.last()?.bytes.after;
-        let bytes = kept_godot_file::<R>(&self.project, known, "tres").ok()?;
+        let name = place.names.theme.as_ref().unwrap_or(&place.names.resource);
+        let delivered = place
+            .deliveries
+            .iter()
+            .filter(|record| record.view().status == GodotDeliveryStatus::Delivered);
+        let hash = std::iter::once(place.known()?)
+            .chain(delivered)
+            .find_map(|record| {
+                record
+                    .view()
+                    .files
+                    .into_iter()
+                    .rev()
+                    .find(|file| file.name == name)
+                    .map(|file| &file.bytes.after)
+            })?;
+        let bytes = kept_godot_file::<R>(&self.project, hash, "tres").ok()?;
         tres::header_uid(&bytes)
     }
 

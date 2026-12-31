@@ -2,11 +2,13 @@ import type {
   GodotUiKitPicture,
   GodotUiKitPieceView,
   GodotUiKitView,
+  NineSliceSettings,
   UiKitPiece,
 } from "@gameartcraft/contracts";
 
 import { joinLabels } from "../../../animations/store/join-labels";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
+import { allEqual, marginWords } from "../../../ui-kits/store/nine-slice-store";
 import { pieceLabel } from "../../../ui-kits/ui/composer-model";
 import type {
   Content,
@@ -16,7 +18,7 @@ import type {
   KitPicture,
   NextFile,
 } from "./delivery-kind";
-import { count, deliveryName, revisionName } from "./delivery-words";
+import { count, deliveryName, isTheme, revisionName } from "./delivery-words";
 
 export function kitOf(content: Content): KitContent {
   if (!("renews" in content)) {
@@ -43,7 +45,42 @@ export const inOrder = <Item extends { piece: UiKitPiece }>(
       shownOrder.indexOf(one.piece) - shownOrder.indexOf(other.piece)
   );
 
-const buttonStates: ReadonlySet<UiKitPiece> = new Set([
+/** What Godot calls the places of the Theme that a piece fills. */
+const slots: Partial<Record<UiKitPiece, string>> = {
+  ready: "normal",
+  unavailable: "disabled",
+  panel: "panel",
+};
+export const slotOf = (piece: UiKitPiece) => slots[piece];
+
+/** "Button normal", or nothing for a piece Godot has no place for. */
+export function placeOf(piece: UiKitPiece) {
+  const slot = slots[piece];
+  return slot === undefined || piece === "panel" ? slot : `Button ${slot}`;
+}
+
+/** "8 px", "10, 8 px" for across and down, or all four sides. */
+export function marginText(settings: NineSliceSettings) {
+  const { left, top, right, bottom } = settings;
+  if (allEqual(settings)) {
+    return `${left} px`;
+  }
+  return left === right && top === bottom
+    ? `${left}, ${top} px`
+    : `${marginWords(settings)} px`;
+}
+
+/** "Theme · normal, disabled, panel" */
+export function themeText(pictures: readonly KitPicture[]) {
+  const names = inOrder(pictures).flatMap(({ piece, margins }) =>
+    margins === null ? [] : (slotOf(piece) ?? [])
+  );
+  return ["Theme", ...(names.length === 0 ? [] : [names.join(", ")])].join(
+    " · "
+  );
+}
+
+export const buttonStates: ReadonlySet<UiKitPiece> = new Set([
   "ready",
   "waiting",
   "unavailable",
@@ -90,11 +127,24 @@ export function kitName(kit: KitContent) {
   return pictures.length === 1 ? pieceName(pictures[0]) : kit.kit;
 }
 
+/** The same for the narrow history: "Waiting", "2 PNGs" or "Theme". */
+function shortName(kit: KitContent) {
+  if (kit.only !== null) {
+    return kit.only;
+  }
+  const many = renewed(kit).length;
+  return many === 1 ? kitName(kit) : `${many} PNGs`;
+}
+
 export function kitWords(content: Content): ContentWords {
   const kit = kitOf(content);
   const pictures = renewed(kit);
   const [first] = pictures;
-  const text = ({ piece }: NextFile) => {
+  const text = (file: NextFile) => {
+    if (isTheme(file)) {
+      return themeText(kit.pictures);
+    }
+    const { piece } = file;
     const picture = kit.pictures.find((each) => each.piece === piece);
     return picture
       ? `${picture.width} × ${picture.height} · ${pictureSource(picture)}`
@@ -107,10 +157,20 @@ export function kitWords(content: Content): ContentWords {
     resource: listed,
     resourceNew: listed,
     resourceRead: listed,
-    past: (files) =>
-      pictures.length === 1
+    history: shortName(kit),
+    past: (files) => {
+      if (kit.only !== null) {
+        return pictures.length === 1
+          ? `${kit.only} · ${pieceName(first)}`
+          : kit.only;
+      }
+      if (kit.pictures.length === 1 && first.revision.number === 1) {
+        return `${shortId("A", first.assetId)} · ${pieceName(first)}`;
+      }
+      return pictures.length === 1
         ? `${pieceName(first)} · ${revisionName(first)}`
-        : `${shortId("A", first.assetId)} · ${files}`,
+        : `${shortId("A", first.assetId)} · ${files}`;
+    },
     replaced: () => "pictures are",
     mismatch: "the manifest and the pictures would not match",
     mixed: {
@@ -128,6 +188,8 @@ export type PieceState =
   | "missing"
   | "edited"
   | "changed"
+  /** Only its margins are newer. */
+  | "resliced"
   | "found";
 
 export function pieceState({
@@ -142,12 +204,41 @@ export function pieceState({
   if (onDisk === "missing" || onDisk === "edited") {
     return onDisk;
   }
-  return due ? "changed" : "found";
+  if (!due) {
+    return "found";
+  }
+  return approved?.revision.revisionId === delivered.revision.revisionId
+    ? "resliced"
+    : "changed";
 }
 
 type Pieces = readonly GodotUiKitPieceView[];
 
-export function sortPieces({ pieces, manifest }: GodotUiKitView) {
+const damaged = <File extends Pick<GodotUiKitView["theme"], "onDisk">>(
+  file: File
+) => (file.onDisk === "edited" || file.onDisk === "missing" ? [file] : []);
+
+/** The files that aren't the ones we wrote. */
+export const damagedFiles = ({ pieces, theme, manifest }: GodotUiKitView) => [
+  ...pieces.flatMap(damaged),
+  ...damaged(theme),
+  ...damaged(manifest),
+];
+
+/** What a delivery writes when every picture is right and the Theme or the
+ * manifest isn't. */
+function repairs({ pieces, theme, manifest }: GodotUiKitView) {
+  const approved = inOrder(pieces).filter((piece) => piece.approved !== null);
+  if (damaged(manifest).length > 0) {
+    return approved;
+  }
+  return damaged(theme).length > 0
+    ? approved.filter(({ restyles }) => restyles)
+    : [];
+}
+
+export function sortPieces(view: GodotUiKitView) {
+  const { pieces, theme, manifest } = view;
   const ordered = inOrder(pieces);
   const of = (...states: PieceState[]) =>
     ordered.filter((piece) => states.includes(pieceState(piece)));
@@ -160,16 +251,27 @@ export function sortPieces({ pieces, manifest }: GodotUiKitView) {
     missing: of("missing"),
     edited: of("edited"),
     changed: of("changed"),
+    resliced: of("resliced"),
     found: of("found"),
     listed: ordered.filter(({ delivered }) => delivered !== null),
-    /** The manifest itself isn't the one we wrote. */
-    manifest: manifest.onDisk === "same" ? null : manifest.onDisk,
+    /** The Theme and the manifest, when they aren't the ones we wrote. */
+    broken: [...damaged(theme), ...damaged(manifest)],
+    repairs: repairs(view),
   };
+  const states = ordered.filter(({ piece }) => buttonStates.has(piece));
+  const others = ordered.filter(({ piece }) => !buttonStates.has(piece));
+  /** The panel and the frame step back while nothing is left to do with them. */
+  const onlyStates =
+    states.length > 0 && others.every((piece) => groups.found.includes(piece));
   return {
     ...groups,
+    /** What the pictures' side of the manifest shows. */
+    shown: onlyStates
+      ? { noun: "state", pieces: states }
+      : { noun: "picture", pieces: ordered },
     /** Every piece is delivered, approved as it is, and still there. */
     complete:
-      groups.found.length === ordered.length && manifest.onDisk === "same",
+      groups.found.length === ordered.length && groups.broken.length === 0,
   };
 }
 export type SortedPieces = ReturnType<typeof sortPieces>;
@@ -179,13 +281,15 @@ const verb = (many: Pieces, one: string, more: string) =>
 
 const fileList = (pieces: Pieces) => joinLabels(pieces.map(({ name }) => name));
 
-export function manifestSummary(
-  sorted: SortedPieces,
-  { name }: GodotUiKitView["manifest"]
-) {
-  const { all, noun, complete, listed, missing, edited, changed } = sorted;
+const brokenText = ({ name, onDisk }: SortedPieces["broken"][number]) =>
+  `${name} ${onDisk === "edited" ? "was edited" : "is gone"}`;
+
+export function manifestSummary(sorted: SortedPieces) {
+  const { all, noun, complete, listed, missing, edited, changed, resliced } =
+    sorted;
   if (complete) {
-    return `${count(all.length, `approved ${noun}`)} · every path leads to a real file`;
+    const { shown } = sorted;
+    return `${count(shown.pieces.length, `approved ${shown.noun}`)} · every path leads to a real file`;
   }
   const files = listed.length - missing.length;
   const gone = all.length - files;
@@ -194,19 +298,16 @@ export function manifestSummary(
     ...(gone === 0 ? [] : [`${gone} ${gone === 1 ? "is" : "are"} missing`]),
     ...(edited.length === 0 ? [] : [`${edited.length} edited`]),
     ...(changed.length === 0 ? [] : [`${changed.length} changed`]),
-    ...(sorted.manifest === null
-      ? []
-      : [`${name} ${sorted.manifest === "edited" ? "was edited" : "is gone"}`]),
+    ...(resliced.length === 0 ? [] : [`${resliced.length} with new margins`]),
+    ...sorted.broken.map(brokenText),
   ].join(" · ");
 }
 
 /** What keeps the manifest from being complete, in sentences. */
-export function missingText(
-  sorted: SortedPieces,
-  { name }: GodotUiKitView["manifest"]
-) {
+export function missingText(sorted: SortedPieces) {
   const { all, noun, undelivered, unapproved, missing, edited, changed } =
     sorted;
+  const { resliced } = sorted;
   const told: string[] = [];
   if (undelivered.length > 0) {
     told.push(
@@ -233,10 +334,15 @@ export function missingText(
       `You approved a newer ${pieceNames(changed)} after the last delivery. ${verb(changed, "The file still holds", "The files still hold")} the old ${verb(changed, "picture", "pictures")}.`
     );
   }
-  if (sorted.manifest !== null) {
+  if (resliced.length > 0) {
     told.push(
-      sorted.manifest === "edited"
-        ? `${name} was edited outside this app.`
+      `The Theme does not have the saved margins of ${pieceNames(resliced)} yet. The ${verb(resliced, "picture stays as it is", "pictures stay as they are")}.`
+    );
+  }
+  for (const { name, onDisk } of sorted.broken) {
+    told.push(
+      onDisk === "edited"
+        ? `${name} was edited outside this app${name.endsWith(".tres") ? ", so it no longer draws every piece as we wrote it" : ""}.`
         : `${name} is not there any more.`
     );
   }
@@ -247,27 +353,72 @@ export function missingText(
 }
 
 /** Names the state in the rail. */
-export function manifestHeading(
-  sorted: SortedPieces,
-  { name }: GodotUiKitView["manifest"]
-) {
-  const { all, listed, missing, edited, changed } = sorted;
+export function manifestHeading(sorted: SortedPieces) {
+  const { all, listed, missing, edited, changed, resliced, broken } = sorted;
   if (listed.length < all.length) {
     return "Manifest is not complete";
   }
-  if (sorted.manifest !== null) {
-    return `${name} ${sorted.manifest === "edited" ? "was edited" : "is missing"}`;
-  }
-  const strange = [...edited, ...missing];
+  const strange = [...edited, ...missing, ...broken];
   if (strange.length > 1) {
     return `${strange.length} files changed`;
   }
-  if (strange.length === 1) {
-    return `${strange[0].name} ${edited.length === 1 ? "was edited" : "is missing"}`;
+  const [file] = strange;
+  if (file !== undefined) {
+    return `${file.name} ${file.onDisk === "edited" ? "was edited" : "is missing"}`;
+  }
+  if (changed.length === 0) {
+    return `${resliced.length === 1 ? pieceName(resliced[0]) : resliced.length} ${verb(resliced, "has", "pieces have")} new margins`;
   }
   return changed.length === 1
     ? `${pieceName(changed[0])} has a newer picture`
     : `${changed.length} newer pictures`;
+}
+
+/** "Theme · Button normal", or the game itself. */
+export function usedBy(
+  { piece, delivered }: GodotUiKitPieceView,
+  theme: GodotUiKitView["theme"]
+) {
+  const place = placeOf(piece);
+  if (place === undefined || delivered === null || delivered.margins === null) {
+    return "Your game";
+  }
+  const state = theme.onDisk;
+  if (state === null) {
+    return "Your game";
+  }
+  return {
+    same: `Theme · ${place}`,
+    edited: "Check Theme",
+    missing: "Theme missing",
+  }[state];
+}
+
+const stretchesWhole = ({ piece, margins }: GodotUiKitPieceView) => {
+  if (piece === "panel" || margins === null) {
+    return false;
+  }
+  const { left, top, right, bottom, across, down, centre } = margins.settings;
+  return (
+    left + top + right + bottom === 0 &&
+    across === "stretch" &&
+    down === "stretch" &&
+    centre === "draw"
+  );
+};
+
+/** The pieces Godot has a place for whose approved picture has no margins of
+ * its own. */
+export function unslicedPieces({ pieces }: GodotUiKitView) {
+  const approved = inOrder(pieces).filter(
+    (piece) => piece.approved !== null && slotOf(piece.piece) !== undefined
+  );
+  const unsaved = approved.filter(({ margins }) => margins?.saved === false);
+  return {
+    out: approved.filter(({ margins }) => margins === null),
+    kept: unsaved.filter((piece) => !stretchesWhole(piece)),
+    stretch: unsaved.filter(stretchesWhole),
+  };
 }
 
 /** What a redelivery replaced: the pictures that the delivery before it

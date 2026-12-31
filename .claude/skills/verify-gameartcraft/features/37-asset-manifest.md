@@ -4,13 +4,14 @@ Open a UI kit in **Library**. A complete kit offers **Go to Godot export**. A ki
 
 For the first delivery, **Choose folder…**, select the Godot project, then **Use this project**. The kit gets its own folder, such as `res://gameartcraft/brass_ui_kit/`. It holds one PNG for each delivered piece and `ui_manifest.json`, which maps each piece to its file.
 
-- **States** (or **Pictures**, when the kit has a panel or frame) shows every piece. **Open file** opens the delivered PNG.
+- **States** shows the button states. It becomes **Pictures** with every piece when the panel or frame needs something, or when the kit has no states. A state that waits for its review shows that picture, faded. **Open file** opens the delivered PNG.
 - **Manifest file** shows the JSON as it is on disk.
-- **Deliver Waiting** or **Deliver 5 pictures** writes what is approved and not up to date, then the manifest.
-- When several pictures wait, **Deliver only this** on a row writes that one.
+- A kit that was never delivered opens **Deliver to Godot**. **Deliver 7 files** writes five pictures, the manifest and the [Theme](38-godot-theme.md).
+- **Deliver Waiting** or **Deliver 2 pictures** first shows what will be written. The main button there, such as **Redeliver Waiting**, writes it.
+- When several pictures wait, **Deliver only this** on a row asks for that one.
 - **Review Waiting** and **Generate Waiting** lead to a piece that has no approval yet.
-- After an approved change of one piece, its delivery opens **Waiting updated** with the old and the new picture. **Back to asset manifest** returns to the list. A row under **Deliveries to this path** opens that comparison again.
-- A file changed outside the app shows **Edited**. **Replace edited Waiting** keeps a copy in the project before it writes.
+- After an approved change of one piece, its delivery opens **Waiting updated** with the old and the new picture. The kit name in the trail returns to the list. A row under **Deliveries to this path** opens that comparison again.
+- A file changed outside the app shows **Edited**. **Replace edited Waiting** leads to the same screen. The delivery keeps a copy in the project before it writes.
 
 ## Journey
 

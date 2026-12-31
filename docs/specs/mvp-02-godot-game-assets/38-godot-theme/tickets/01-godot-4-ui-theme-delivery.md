@@ -8,14 +8,14 @@
 - [37.01 Asset Manifest](../../37-asset-manifest/tickets/01-asset-manifest.md) — durumları güncel teslim yollarıyla eşleyen manifest.
 - [25.01 Deliver to a Fixed Location in the Godot Project](../../25-godot-delivery/tickets/01-deliver-to-a-fixed-location-in-the-godot-project.md) — hedef Godot uyumluluk matrisi; ilgili format kendi gerçek import testinde doğrulanır.
 
-**Status:** ready-for-agent
+**Status:** completed — yerel kabul doğrulandı (31 Aralık 2026, macOS, derlenmiş Electron, sahte Codex, Godot 4.8). [Godot kaydı](../evidence/38-01-godot.md)
 
 **Start condition:** Bu çalışmanın teslim sırasındaki başlangıç koşulu önceki dilimin kabulüdür. [34.02 Verify Character Consistency Across Views and Motion](../../34-animation-reskin/tickets/02-verify-character-consistency-across-views-and-motion.md)
 
-- [ ] Godot 4'te aynı panel görseli ile iki başlık ve genişlik denenir.
-- [ ] Hazır durum düğmenin normal görünümüne, kullanılamaz durum devre dışı görünümüne bağlıdır.
-- [ ] Beklemede görseli aynı res:// yoluna yeniden teslim edilince mevcut üç durum bağlantısı korunur.
-- [ ] Manuel kanıt: Theme içindeki 9-slice kenar payları uygulama önizlemesiyle eşleşir.
-- [ ] Godot’ta Theme yeniden içe alınır, iki genişlikte köşe ölçüsü ve yalnız değiştirilen durumun dosyası doğrulanır.
+- [x] Godot 4'te aynı panel görseli ile iki başlık ve genişlik denenir.
+- [x] Hazır durum düğmenin normal görünümüne, kullanılamaz durum devre dışı görünümüne bağlıdır.
+- [x] Beklemede görseli aynı res:// yoluna yeniden teslim edilince mevcut üç durum bağlantısı korunur.
+- [x] Manuel kanıt: Theme içindeki 9-slice kenar payları uygulama önizlemesiyle eşleşir.
+- [x] Godot’ta Theme yeniden içe alınır, iki genişlikte köşe ölçüsü ve yalnız değiştirilen durumun dosyası doğrulanır.
 
 [Phase Specification](../spec.md)

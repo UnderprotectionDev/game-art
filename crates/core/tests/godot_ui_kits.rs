@@ -15,7 +15,11 @@ use gameartcraft_core::{
     generation::RevisionReference,
     jobs::Jobs,
     projects::Projects,
-    ui_kits::UiKitPiece::{self, Frame, Panel, Ready, Unavailable, Waiting},
+    ui_kits::{
+        NineSliceCentre, NineSliceFill, NineSliceSettings, SaveNineSliceInput,
+        UiKitPiece::{self, Frame, Panel, Ready, Unavailable, Waiting},
+        prepare_nine_slice,
+    },
 };
 use image::{Rgba, RgbaImage};
 use serde::{Serialize, de::DeserializeOwned};
@@ -115,6 +119,11 @@ impl Game {
         if piece.uses_ready() {
             request["referenceRevisionId"] = json!(self.approved[&(self.kit, Ready)].revision_id);
         }
+        let candidate = self.submit(request);
+        self.approve_result(piece, candidate, None);
+    }
+
+    fn submit(&self, request: Value) -> assets::Candidate {
         let provider = Arc::new(Provider(self.temp.path().to_path_buf()));
         let request = serde_json::from_value(request).unwrap();
         let job = self.jobs.start(&self.projects, request, provider).unwrap();
@@ -124,8 +133,7 @@ impl Game {
         );
         let jobs = self.jobs.list(&self.projects).unwrap();
         let job = jobs.iter().find(|saved| saved.id == job.id).unwrap();
-        let candidate = job.slots[0].attempts[0].candidate.clone().unwrap();
-        self.approve_result(piece, candidate, None);
+        job.slots[0].attempts[0].candidate.clone().unwrap()
     }
 
     fn approve_result(
@@ -176,6 +184,20 @@ impl Game {
             sha256: now.revision.sha256,
         };
         self.approve_result(piece, cleaned, Some(parent));
+    }
+
+    fn save_margins(&self, pieces: &[UiKitPiece], settings: NineSliceSettings) {
+        prepare_nine_slice(&self.projects, self.project_id)
+            .unwrap()
+            .save(SaveNineSliceInput {
+                project_id: self.project_id,
+                revision_ids: pieces
+                    .iter()
+                    .map(|piece| self.approved[&(self.kit, *piece)].revision_id)
+                    .collect(),
+                settings,
+            })
+            .unwrap();
     }
 
     fn approved_file(&self, piece: UiKitPiece) -> PathBuf {
@@ -330,9 +352,15 @@ fn the_manifest_leads_to_the_png_of_every_delivered_state() {
         "ui_ready.png",
         "ui_waiting.png",
         "ui_unavailable.png",
+        THEME,
         "ui_manifest.json",
     ];
     assert_eq!(names, expected);
+    let theme = fs::read_to_string(game.path(THEME)).unwrap();
+    assert!(theme.contains("Button/styles/normal"));
+    assert!(theme.contains("Button/styles/disabled"));
+    assert!(!theme.contains("ui_waiting.png"));
+    assert_eq!(theme.matches("texture_margin_left = 0.0").count(), 2);
 
     let manifest = game.manifest();
     assert_eq!(manifest["format"], "gameartcraft-ui-manifest");
@@ -371,7 +399,7 @@ fn the_manifest_leads_to_the_png_of_every_delivered_state() {
     let shown = game.godot().delivery_path(delivery_id).unwrap();
     assert_eq!(shown, Some(game.path("ui_manifest.json")));
     let inspected = game.godot().inspect(GodotFolder::Picked, Some(&game.root));
-    assert_eq!(inspected.unwrap().delivered_files, 4);
+    assert_eq!(inspected.unwrap().delivered_files, 5);
 }
 
 #[test]
@@ -480,7 +508,7 @@ fn only_delivered_states_are_listed_and_only_approved_ones_are_delivered() {
 fn a_delivery_cut_short_before_the_manifest_is_finished_or_put_back() {
     let mut game = Game::with(&STATES);
     let started = game.start(&STATES);
-    for written in 1..=3 {
+    for written in 1..=4 {
         game.advance(&started);
         assert!(!game.path("ui_manifest.json").exists());
         assert_eq!(game.files().len(), written);
@@ -494,12 +522,15 @@ fn a_delivery_cut_short_before_the_manifest_is_finished_or_put_back() {
     assert!(!staged.exists());
     assert_eq!(
         now(&game),
-        [Now::After, Now::After, Now::After, Now::Before]
+        [Now::After, Now::After, Now::After, Now::After, Now::Before]
     );
     let returned = game.put_back(&started);
     assert_eq!(returned.status, Status::Returned);
     let (restored, untouched) = (State::Restored, State::Untouched);
-    assert_eq!(states(&returned), [restored, restored, restored, untouched]);
+    assert_eq!(
+        states(&returned),
+        [restored, restored, restored, restored, untouched]
+    );
     assert!(!game.folder().exists());
     assert_eq!(game.view().disk, GodotUiKitDisk::New);
     assert_eq!(game.shown(Ready), None);
@@ -672,11 +703,11 @@ fn a_kit_keeps_its_folder_and_never_shares_it() {
     assert_eq!(game.view().folder.name, distinct);
     game.deliver(&[Ready]);
     let theirs = files_in(&game.folder().with_file_name(&distinct));
-    assert_eq!(theirs.len(), 2);
+    assert_eq!(theirs.len(), 3);
     let second = game.kit;
     game.kit = first;
     game.finish(&started);
-    assert_eq!(game.files().len(), 2);
+    assert_eq!(game.files().len(), 3);
 
     // The panel leads the kit, so its request renames it.
     let files = game.files();
@@ -727,4 +758,449 @@ fn ui_kit_contract_matches_the_shared_examples() {
     round_trip::<GodotUiKitView>(&examples["views"]);
     round_trip::<GodotUiKitDelivery>(&examples["deliveries"]);
     round_trip::<GodotUiKitError>(&examples["errors"]);
+}
+
+const THEME: &str = "brass_ui.tres";
+const MARGINS: NineSliceSettings = NineSliceSettings {
+    left: 3,
+    top: 5,
+    right: 7,
+    bottom: 9,
+    across: NineSliceFill::TileFit,
+    down: NineSliceFill::Tile,
+    centre: NineSliceCentre::Empty,
+};
+
+#[test]
+fn theme_delivery_keeps_the_other_pictures_when_waiting_changes() {
+    let mut game = Game::with(&[Panel, Frame, Ready, Waiting, Unavailable]);
+    game.save_margins(&[Panel, Ready, Unavailable], MARGINS);
+    let initial = game.deliver(&[Panel, Frame, Ready, Waiting, Unavailable]);
+    assert_eq!(initial.files.len(), 7);
+    assert_eq!(initial.files[5].name, THEME);
+    assert_eq!(initial.files[6].name, "ui_manifest.json");
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    let text = fs::read_to_string(game.path(THEME)).unwrap();
+    for expected in [
+        "Panel/styles/panel",
+        "PanelContainer/styles/panel",
+        "Button/styles/normal",
+        "Button/styles/hover",
+        "Button/styles/pressed",
+        "Button/styles/disabled",
+        "texture_margin_left = 3.0",
+        "texture_margin_top = 5.0",
+        "texture_margin_right = 7.0",
+        "texture_margin_bottom = 9.0",
+        "axis_stretch_horizontal = 2",
+        "axis_stretch_vertical = 1",
+        "draw_center = false",
+    ] {
+        assert!(text.contains(expected), "{expected}");
+    }
+    assert!(!text.contains("ui_waiting.png"));
+    let before = game.files();
+    game.save_margins(&[Panel], NineSliceSettings { left: 4, ..MARGINS });
+    game.correct(Waiting);
+    let waiting = game.deliver(&[Waiting]);
+    assert!(piece(&game.view(), Panel).due);
+    assert_eq!(waiting.files.len(), 2);
+    assert_eq!(
+        touched(&before, &game.files()),
+        ["ui_manifest.json", "ui_waiting.png"]
+    );
+    for picture in initial
+        .pictures
+        .iter()
+        .filter(|picture| picture.piece != Waiting)
+    {
+        assert!(waiting.pictures.contains(picture));
+    }
+}
+
+#[test]
+fn saving_margins_makes_only_that_piece_due_and_the_next_revision_keeps_them() {
+    let mut game = Game::with(&[Ready, Waiting]);
+    game.deliver(&[Ready, Waiting]);
+    assert!(game.path(THEME).exists());
+    let seen = game.view();
+    game.save_margins(&[Ready], MARGINS);
+    assert_eq!(
+        game.start_seen(&seen, &[Ready]),
+        Err(GodotFileFailure::DeliveryChanged.into())
+    );
+    let view = game.view();
+    assert!(piece(&view, Ready).due);
+    assert!(piece(&view, Ready).restyles);
+    assert!(!piece(&view, Waiting).due);
+    assert_eq!(game.deliver(&[Ready]).files.len(), 3);
+    assert!(!piece(&game.view(), Ready).restyles);
+    let before = game.files();
+    game.correct(Ready);
+    let view = game.view();
+    let margins = piece(&view, Ready).margins.unwrap();
+    assert_eq!(margins.settings, MARGINS);
+    assert!(!margins.saved);
+    assert_eq!(game.deliver(&[Ready]).files.len(), 2);
+    assert_eq!(game.files()[THEME], before[THEME]);
+}
+
+#[test]
+fn a_button_too_small_for_the_old_margins_keeps_its_slot() {
+    let mut game = Game::with(&[Panel, Ready]);
+    game.save_margins(&[Panel], MARGINS);
+    game.save_margins(
+        &[Ready],
+        NineSliceSettings {
+            left: 23,
+            right: 23,
+            ..MARGINS
+        },
+    );
+    game.deliver(&[Panel, Ready]);
+    let previous = &game.approved[&(game.kit, Ready)];
+    let smaller = RgbaImage::from_pixel(40, 48, Rgba([34, 61, 32, 255]));
+    fs::write(game.temp.path().join("image.png"), png(&smaller)).unwrap();
+    let examples: Value = serde_json::from_str(REQUEST).unwrap();
+    let mut request = examples["panel"].clone();
+    request.as_object_mut().unwrap().remove("uiKit");
+    request["projectId"] = json!(game.project_id);
+    request["requestId"] = json!(Uuid::new_v4());
+    request["editRevisionId"] = json!(previous.revision_id);
+    request["settings"]["targetSize"]["width"] = json!(40);
+    let smaller = game.submit(request);
+    let parent = RevisionReference {
+        asset_id: previous.asset_id,
+        revision_id: previous.revision_id,
+        source_id: previous.revision.source_id,
+        sha256: previous.revision.sha256.clone(),
+    };
+    game.approve_result(Ready, smaller, Some(parent));
+    let view = game.view();
+    let margins = piece(&view, Ready).margins.unwrap();
+    assert_eq!([margins.settings.left, margins.settings.right], [0, 0]);
+    assert!(piece(&view, Ready).restyles);
+    let delivery = game.deliver(&[Ready]);
+    assert_eq!(delivery.files.len(), 3);
+    assert_eq!(
+        piece(&game.view(), Ready)
+            .delivered
+            .as_ref()
+            .unwrap()
+            .margins,
+        Some(margins.settings)
+    );
+    let text = fs::read_to_string(game.path(THEME)).unwrap();
+    assert!(text.contains("Panel/styles/panel"));
+    assert!(text.contains("Button/styles/normal"));
+    assert!(!piece(&game.view(), Ready).restyles);
+}
+
+/// The identity in the first line of the Theme.
+fn header_uid(game: &Game) -> String {
+    let text = fs::read_to_string(game.path(THEME)).unwrap();
+    let (_, rest) = text.lines().next().unwrap().split_once("uid=\"").unwrap();
+    rest.split_once('"').unwrap().0.to_owned()
+}
+
+/// Godot's Quick Load leaves out a resource without an identity.
+#[test]
+fn a_new_theme_has_an_identity_of_its_own_that_later_deliveries_keep() {
+    let game = Game::with(&[Ready, Waiting]);
+    game.save_margins(&[Ready], MARGINS);
+    game.deliver(&[Ready, Waiting]);
+    let uid = header_uid(&game);
+    let id = uid.strip_prefix("uid://").unwrap();
+    // Godot reads no other characters, and at most 63 bits.
+    assert!(
+        id.bytes()
+            .all(|byte| matches!(byte, b'a'..=b'y' | b'0'..=b'8'))
+    );
+    assert!((1..=13).contains(&id.len()));
+
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    game.deliver(&[Ready]);
+    assert_eq!(header_uid(&game), uid);
+
+    let other = Game::with(&[Ready]);
+    other.save_margins(&[Ready], MARGINS);
+    other.deliver(&[Ready]);
+    assert_ne!(header_uid(&other), uid);
+}
+
+#[test]
+fn a_godot_resave_counts_as_ours_and_a_lost_or_damaged_theme_keeps_its_uid() {
+    let mut game = Game::with(&[Ready, Waiting]);
+    game.save_margins(&[Ready], MARGINS);
+    game.deliver(&[Ready, Waiting]);
+    let path = game.path(THEME);
+    let resaved = fs::read_to_string(&path)
+        .unwrap()
+        .replace(&header_uid(&game), "uid://btheme123")
+        .replace("\"2\"", "\"1_godot\"")
+        .replace("2_style", "StyleBoxTexture_godot");
+    fs::write(&path, &resaved).unwrap();
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Same));
+    assert_eq!(view.theme.before, Before::Delivered);
+    assert!(!piece(&view, Ready).restyles);
+
+    let additions = resaved.replace(
+        "draw_center = false",
+        "draw_center = false\ncontent_margin_left = 12.0",
+    ) + "Label/font_sizes/font_size = 24\n";
+    fs::write(&path, &additions).unwrap();
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Same));
+    assert_eq!(view.theme.before, Before::Edited);
+    assert_eq!(
+        game.start_seen(&game.view(), &[Waiting])
+            .unwrap()
+            .files
+            .len(),
+        2
+    );
+    let open = game.view().deliveries.remove(0);
+    game.finish(&open);
+    assert_eq!(fs::read_to_string(&path).unwrap(), additions);
+
+    game.correct(Waiting);
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    let repair = game.start(&[Ready]);
+    assert_eq!(repair.files[1].before, Before::Edited);
+    game.advance(&repair);
+    game.advance(&repair);
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("uid=\"uid://btheme123\"")
+    );
+    assert_eq!(game.put_back(&repair).status, Status::Returned);
+    assert_eq!(fs::read_to_string(&path).unwrap(), additions);
+    game.deliver(&[Ready]);
+
+    // A later Waiting receipt has no .tres of its own to recover the uid from.
+    game.deliver(&[Waiting]);
+    fs::remove_file(&path).unwrap();
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Missing));
+    assert!(!piece(&view, Ready).due);
+    assert!(piece(&view, Ready).restyles);
+    game.deliver(&[Ready]);
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("uid=\"uid://btheme123\"")
+    );
+
+    fs::write(&path, "damaged Theme").unwrap();
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Edited));
+    assert!(!piece(&view, Ready).due);
+    assert!(piece(&view, Ready).restyles);
+    assert_eq!(game.deliver(&[Ready]).files[1].before, Before::Edited);
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("uid=\"uid://btheme123\"")
+    );
+}
+
+#[test]
+fn a_new_ready_style_leaves_the_rest_of_the_theme_to_the_user() {
+    let game = Game::with(&[Ready, Waiting, UiKitPiece::Unavailable]);
+    game.save_margins(&[Ready, UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, Waiting, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let delivered = fs::read_to_string(&path).unwrap();
+    let additions =
+        "Label/font_sizes/font_size = 24\nLabel/colors/font_color = Color(1, 0.5, 0, 1)\n";
+    fs::write(&path, format!("{delivered}{additions}")).unwrap();
+    assert_eq!(game.view().theme.before, Before::Delivered);
+
+    let own = format!("{delivered}{additions}")
+        .replace(
+            "\n\n[resource]",
+            "\n\n[sub_resource type=\"StyleBoxFlat\" id=\"mine\"]\nbg_color = Color(0, 0, 0, 1)\n\n[resource]",
+        )
+        .lines()
+        .map(|line| {
+            if line.starts_with("Button/styles/disabled") {
+                "Button/styles/disabled = SubResource(\"mine\")\n".to_owned()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect::<String>();
+    fs::write(&path, &own).unwrap();
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    let delivery = game.deliver(&[Ready]);
+    assert_eq!(delivery.files[1].before, Before::Edited);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains(additions));
+    assert!(text.contains("Button/styles/disabled = SubResource(\"mine\")"));
+    assert!(text.contains("bg_color = Color(0, 0, 0, 1)"));
+    assert!(text.contains("texture_margin_left = 4.0"));
+    assert_eq!(text.matches("Button/styles/normal").count(), 1);
+    assert_eq!(text.matches("ui_ready.png").count(), 1);
+    assert!(!piece(&game.view(), Ready).restyles);
+
+    game.save_margins(&[Ready], NineSliceSettings { left: 5, ..MARGINS });
+    game.deliver(&[Ready]);
+    let again = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        again,
+        text.replace("texture_margin_left = 4.0", "texture_margin_left = 5.0")
+    );
+}
+
+#[test]
+fn a_theme_rearranged_by_hand_is_still_updated_in_place() {
+    let game = Game::with(&[Ready, UiKitPiece::Unavailable]);
+    game.save_margins(&[Ready, UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let with_uid = fs::read_to_string(&path)
+        .unwrap()
+        .replace(&header_uid(&game), "uid://btheme123");
+    fs::write(&path, &with_uid).unwrap();
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    game.deliver(&[Ready]);
+
+    let by_hand = fs::read_to_string(&path)
+        .unwrap()
+        .replace(" uid=\"uid://btheme123\"", "")
+        .replace("\nButton/styles/hover", " Button/styles/hover")
+        .replace("Button/styles/pressed", "\"Button/styles/pressed\"")
+        .replace("[sub_resource", "; mine\n[sub_resource");
+    fs::write(&path, by_hand.trim_end()).unwrap();
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Edited));
+    let repaired = game.deliver(&[Ready]);
+    assert!(repaired.files.iter().any(|file| file.name == THEME));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap().trim_end(),
+        by_hand
+            .trim_end()
+            .replacen("format=3]", "format=3 uid=\"uid://btheme123\"]", 1)
+    );
+    game.save_margins(&[Ready], NineSliceSettings { left: 5, ..MARGINS });
+    game.deliver(&[Ready]);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("uid=\"uid://btheme123\"]"));
+    assert_eq!(text.matches("; mine").count(), 2);
+    for slot in ["normal", "hover", "pressed", "disabled"] {
+        assert_eq!(text.matches(&format!("Button/styles/{slot}")).count(), 1);
+    }
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Same));
+    assert!(!piece(&view, Ready).restyles);
+}
+
+#[test]
+fn an_own_style_in_a_slot_we_never_filled_counts_as_edited() {
+    let game = Game::with(&[Ready, UiKitPiece::Unavailable]);
+    game.save_margins(&[UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let own = fs::read_to_string(&path).unwrap() + "Button/styles/normal = null\n";
+    fs::write(&path, own).unwrap();
+    game.save_margins(&[Ready], MARGINS);
+    assert_eq!(game.view().theme.before, Before::Edited);
+}
+
+#[test]
+fn an_interrupted_theme_delivery_can_finish_or_restore_the_prior_files() {
+    let mut game = Game::with(&[Ready]);
+    game.save_margins(&[Ready], MARGINS);
+    game.deliver(&[Ready]);
+    let before = game.files();
+    game.correct(Ready);
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    let started = game.start(&[Ready]);
+    game.advance(&started);
+    let records = game.project_folder().join("godot-ui-kits");
+    let record = records.join(format!("{}.json", started.delivery_id));
+    let after_png = fs::read(&record).unwrap();
+    game.advance(&started);
+    fs::write(&record, after_png).unwrap();
+    game.reopen();
+    assert_eq!(now(&game), [Now::After, Now::After, Now::Before]);
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    assert_eq!(game.put_back(&started).status, Status::Returned);
+    for (name, (bytes, _)) in &before {
+        assert_eq!(fs::read(game.path(name)).unwrap(), *bytes);
+    }
+    let started = game.start(&[Ready]);
+    game.advance(&started);
+    game.reopen();
+    assert_eq!(now(&game), [Now::After, Now::Before, Now::Before]);
+    assert_eq!(game.advance(&started).status, Status::Open);
+    assert_eq!(game.advance(&started).status, Status::Delivered);
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+}
+
+#[test]
+fn a_legacy_receipt_loads_and_an_unowned_theme_path_is_reported() {
+    let mut game = Game::with(&[Ready]);
+    let first = game.deliver(&[Ready]);
+    let record = game
+        .project_folder()
+        .join("godot-ui-kits")
+        .join(format!("{}.json", first.delivery_id));
+    let mut old: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    old["delivery"]["pictures"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("margins");
+    old["delivery"]["files"].as_array_mut().unwrap().remove(1);
+    old["files"].as_array_mut().unwrap().remove(1);
+    fs::remove_file(game.path(THEME)).unwrap();
+    fs::write(&record, serde_json::to_vec(&old).unwrap()).unwrap();
+    game.reopen();
+    assert_eq!(
+        piece(&game.view(), Ready)
+            .delivered
+            .as_ref()
+            .unwrap()
+            .margins,
+        None
+    );
+    let seen = game.view();
+    fs::write(game.path(THEME), "a foreign resource").unwrap();
+    assert_eq!(
+        game.start_seen(&seen, &[Ready]),
+        Err(GodotFileFailure::DeliveryChanged.into())
+    );
+    assert_eq!(game.view().theme.before, Before::Edited);
+    let started = game.start(&[Ready]);
+    assert_eq!(started.files[1].before, Before::Edited);
+    game.advance(&started);
+    game.advance(&started);
+    game.put_back(&started);
+    assert_eq!(
+        fs::read_to_string(game.path(THEME)).unwrap(),
+        "a foreign resource"
+    );
+}
+
+#[test]
+fn a_damaged_margin_note_does_not_stop_the_picture() {
+    let game = Game::with(&[Ready]);
+    game.save_margins(&[Ready], MARGINS);
+    let revision = game.approved[&(game.kit, Ready)].revision_id;
+    let note = game
+        .project_folder()
+        .join("nine-slice")
+        .join(format!("{revision}.json"));
+    fs::write(note, "damaged").unwrap();
+    let margins = piece(&game.view(), Ready).margins.unwrap();
+    assert!(!margins.saved);
+    assert_eq!([margins.settings.left, margins.settings.top], [0, 0]);
+    assert_eq!(game.deliver(&[Ready]).files.len(), 3);
+    assert!(
+        fs::read_to_string(game.path(THEME))
+            .unwrap()
+            .contains("Button/styles/normal")
+    );
 }

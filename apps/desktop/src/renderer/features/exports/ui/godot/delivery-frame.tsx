@@ -189,6 +189,7 @@ export function DeliveryFrame({
   actions,
   note,
   of,
+  onBack,
 }: {
   /** What the screen is about, unless that is the next delivery. */
   of?: Delivery;
@@ -205,14 +206,18 @@ export function DeliveryFrame({
   list?: ReactNode;
   actions: ReactNode;
   note?: string;
+  /** Where the second part of the trail leads, unless that is the place the
+   * user came from. */
+  onBack?: () => void;
 }) {
-  const { from, onLeave, onBack } = useDelivery().place;
+  const { from, onLeave, ...place } = useDelivery().place;
   const trail = useTrail(of);
   return (
     <DeliveryScreen
       label="Godot delivery"
       trail={[from, ...trail, last]}
-      {...{ onLeave, onBack }}
+      onLeave={onLeave}
+      onBack={onBack ?? place.onBack}
       {...{ title, summary, viewer, evidence, ledger }}
       rail={
         <>

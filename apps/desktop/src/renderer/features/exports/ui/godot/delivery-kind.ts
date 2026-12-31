@@ -12,6 +12,7 @@ import type {
   GodotTilesetDelivery,
   GodotUiKitDelivery,
   GodotUiKitPicture,
+  NineSliceSettings,
   UiKitPiece,
 } from "@gameartcraft/contracts";
 import type { ComponentType } from "react";
@@ -43,6 +44,8 @@ export interface KitPicture extends GodotUiKitPicture {
   piece: UiKitPiece;
   resPath: string;
   deliveryId: string | null;
+  /** What the Theme draws it with. Null when the Theme doesn't use it. */
+  margins: NineSliceSettings | null;
 }
 
 /** A UI kit after a delivery, and the pieces that the delivery renews. */
@@ -51,10 +54,13 @@ export interface KitContent {
   kit: string;
   renews: readonly UiKitPiece[];
   pictures: readonly KitPicture[];
+  /** The file that the delivery is for, when it leaves every picture alone. */
+  only: "Theme" | "Manifest" | null;
 }
 
 /** `facing` is the direction that a picture of a clip set shows, `piece` the
- * part of a UI kit. */
+ * part of a UI kit. The Theme of a UI kit goes with the pictures it reads and
+ * has none. */
 export type NextFile = GodotClipView["picture"] & {
   facing?: Facing | null;
   piece?: UiKitPiece | null;

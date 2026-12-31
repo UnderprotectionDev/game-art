@@ -25,9 +25,15 @@ export const sameRevision =
     "revision" in content &&
     content.revision.revisionId === asked.revision.revisionId;
 
-/** A path as the ledger names it. */
-export const ledgerPath = ({ resPath }: { resPath: string }) =>
-  resPath.replace("res://", "");
+/** What the name column of a ledger has room for. */
+const roomForPath = 32;
+
+/** A path as the ledger names it. One that doesn't fit starts at its folder;
+ * the rail names the whole path. */
+export const ledgerPath = ({ resPath }: { resPath: string }) => {
+  const path = resPath.replace("res://", "");
+  return path.length > roomForPath ? path.split("/").slice(-2).join("/") : path;
+};
 
 export const folderPath = (folder: string) => `${folder.replace(/\/$/u, "")}/`;
 
@@ -54,9 +60,16 @@ export const everyFile = (many: number) =>
 
 const stem = (name: string) => name.replace(/\.[^.]+$/u, "");
 
+/** The Theme of a UI kit stands with the pictures that it reads. */
+export const isTheme = ({ name }: { name: string }) => name.endsWith(".tres");
+
 /** The files of a delivery in a few words. A clip's two share their stem. */
 export function filePair({ pictures, resource }: Files<{ name: string }>) {
   const [first] = pictures;
+  const theme = pictures.find(isTheme);
+  if (theme !== undefined) {
+    return `${theme.name} + ${count(pictures.length, "file")}`;
+  }
   if (pictures.length !== 1 || first === undefined) {
     return pictures.length === 0
       ? resource.name

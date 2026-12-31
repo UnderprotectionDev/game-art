@@ -13,7 +13,7 @@ const fillSchema = z.enum(["stretch", "tile", "tileFit"]);
 export type NineSliceFill = z.infer<typeof fillSchema>;
 
 /** Margins in PNG pixels. The four corners they cut keep their pixels. */
-const nineSliceSettingsSchema = z.strictObject({
+export const nineSliceSettingsSchema = z.strictObject({
   left: margin,
   top: margin,
   right: margin,

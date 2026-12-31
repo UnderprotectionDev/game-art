@@ -37,7 +37,10 @@
   background: var(--color-canvas-checker-light);
 }
 
-/* One row for each piece */
+/* One row for each piece. A row cut in half shows that there is more. */
+.godot-stage:has(.godot-kit-rows) {
+  scrollbar-width: none;
+}
 .godot-kit-rows {
   display: flex;
   flex-direction: column;
@@ -50,10 +53,11 @@
   flex: none;
   gap: 20px;
   align-items: center;
+  box-sizing: border-box;
   min-height: 100px;
 }
-.godot-kit-rows > li + li {
-  border-top: 1px solid var(--color-workbench-border);
+.godot-kit-rows > li:not(:last-child) {
+  border-bottom: 1px solid var(--color-workbench-border);
 }
 .godot-kit-box {
   display: grid;
@@ -136,6 +140,12 @@
 .godot-kit-compare figcaption [data-tone="success"] {
   color: var(--color-workbench-success);
 }
+.godot-kit-compare figcaption [data-tone="info"] {
+  color: var(--color-workbench-info);
+}
+.godot-kit-compare figcaption [data-tone="warning"] {
+  color: var(--color-workbench-warning);
+}
 
 /* The manifest as it is on disk */
 .godot-manifest-text {
@@ -154,4 +164,137 @@
   margin: auto;
   font: 13px/18px var(--font-sans);
   color: var(--color-workbench-muted-text);
+}
+
+/* What the Theme does with each picture */
+.godot-kit-mapping {
+  display: flex;
+  gap: 28px;
+  width: max-content;
+  padding: 22px 22px 22px 30px;
+}
+.godot-kit-slices,
+.godot-kit-mapping > section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.godot-kit-slices > div {
+  position: relative;
+  width: max-content;
+}
+.godot-kit-slices i {
+  position: absolute;
+  background: var(--color-canvas-guide);
+}
+.godot-kit-slices i[data-line="down"] {
+  inset-block: 0;
+  width: 1px;
+}
+.godot-kit-slices i[data-line="across"] {
+  inset-inline: 0;
+  height: 1px;
+}
+.godot-kit-slices > p {
+  width: 192px;
+  font: 12px/18px var(--font-sans);
+  color: var(--color-workbench-label-text);
+}
+.godot-kit-mapping > section {
+  width: 364px;
+}
+.godot-kit-mapping ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.godot-kit-mapping li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+}
+.godot-kit-mapping .godot-kit-box {
+  width: auto;
+  min-width: 144px;
+  height: auto;
+}
+:is(.godot-kit-slices, .godot-kit-sizes) figcaption,
+.godot-kit-mapping h3,
+.godot-kit-mapping li > :is(b, span) {
+  font: 700 13px/16px var(--font-mono);
+  color: var(--color-workbench-text);
+  white-space: nowrap;
+}
+.godot-kit-mapping li > b {
+  flex: none;
+  width: 88px;
+}
+.godot-kit-mapping li > svg {
+  flex: none;
+  width: 26px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-workbench-info);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.godot-kit-mapping li > svg[data-none] {
+  stroke: var(--color-workbench-label-text);
+  stroke-dasharray: 3 3;
+}
+.godot-kit-mapping li > span {
+  color: var(--color-workbench-info);
+}
+.godot-kit-mapping li > span[data-none] {
+  font-weight: 400;
+  color: var(--color-workbench-muted-text);
+}
+.godot-kit-mapping > section > p {
+  font: 13px/18px var(--font-sans);
+  color: var(--color-workbench-muted-text);
+}
+.godot-kit-sizes {
+  display: flex;
+  gap: 28px;
+  width: max-content;
+  padding: 22px 30px;
+}
+.godot-kit-sizes > figure {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.godot-kit-two-sizes {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  justify-content: safe center;
+  height: 112px;
+  overflow: hidden;
+  background: var(--color-workbench-preview);
+  border: 1px solid var(--color-pixel-edge);
+  border-radius: var(--radius-control);
+}
+/* The button stands in the middle of the panel. */
+.godot-kit-two-sizes > div {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.godot-kit-two-sizes > div > * {
+  grid-area: 1 / 1;
+}
+.godot-tile > .godot-margins {
+  display: flex;
+  gap: 8px;
 }

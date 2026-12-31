@@ -1,4 +1,7 @@
 //! Reads the sections and values of a Godot text resource.
+use std::ops::Range;
+use uuid::Uuid;
+
 const MAX_DEPTH: usize = 16;
 
 pub(in crate::exports) enum Value {
@@ -17,6 +20,10 @@ pub(in crate::exports) struct Section {
     pub(in crate::exports) kind: String,
     attributes: Vec<(String, Value)>,
     pub(in crate::exports) properties: Vec<(String, Value)>,
+    /// Where each property is in the file.
+    pub(in crate::exports) spans: Vec<Range<usize>>,
+    /// Where its text begins, as a byte of the file.
+    pub(in crate::exports) start: usize,
     /// Where its text ends, as a byte of the file.
     pub(in crate::exports) end: usize,
 }
@@ -91,6 +98,20 @@ impl Value {
         }
     }
 
+    /// Whether this value, or one inside it, is `function("id")`.
+    pub(in crate::exports) fn refers(&self, function: &str, id: &str) -> bool {
+        self.reference(function) == Some(id)
+            || match self {
+                Self::List(values) | Self::Call(_, values) => {
+                    values.iter().any(|value| value.refers(function, id))
+                }
+                Self::Map(entries) => entries
+                    .iter()
+                    .any(|(key, value)| key.refers(function, id) || value.refers(function, id)),
+                _ => false,
+            }
+    }
+
     pub(in crate::exports) fn floats<const N: usize>(&self, function: &str) -> Option<[f64; N]> {
         let numbers: Option<Vec<_>> = self.arguments(function)?.iter().map(Self::number).collect();
         numbers?.try_into().ok()
@@ -123,14 +144,20 @@ pub(in crate::exports) fn parse(text: &str) -> Option<Vec<Section>> {
         if reader.0.is_empty() {
             return Some(sections);
         }
+        let start = text.len() - reader.0.len();
         if reader.take('[') {
-            sections.push(reader.header()?);
+            let mut section = reader.header()?;
+            section.start = start;
+            sections.push(section);
         } else {
             let (key, rest) = reader.0.split_once('=')?;
             reader.0 = rest;
             let value = reader.value(0)?;
-            let key = key.trim().to_owned();
-            sections.last_mut()?.properties.push((key, value));
+            // Godot also reads a key in quotes.
+            let key = key.trim().trim_matches('"').to_owned();
+            let section = sections.last_mut()?;
+            section.properties.push((key, value));
+            section.spans.push(start..text.len() - reader.0.len());
         }
         sections.last_mut()?.end = text.len() - reader.0.len();
     }
@@ -184,6 +211,8 @@ impl<'a> Reader<'a> {
             kind,
             attributes,
             properties: Vec::new(),
+            spans: Vec::new(),
+            start: 0,
             end: 0,
         })
     }
@@ -288,6 +317,19 @@ impl<'a> Reader<'a> {
         }
         None
     }
+}
+
+/// An identity for a resource that Godot hasn't seen yet. Its Quick Load leaves
+/// out a resource without one. Godot writes 63 bits with these characters.
+pub(in crate::exports) fn new_uid() -> String {
+    const DIGITS: &[u8; 34] = b"abcdefghijklmnopqrstuvwxy012345678";
+    let mut id = Uuid::new_v4().as_u64_pair().1 & (u64::MAX >> 1);
+    let mut uid = Vec::new();
+    while id > 0 {
+        uid.push(char::from(DIGITS[(id % 34) as usize]));
+        id /= 34;
+    }
+    format!("uid://{}", uid.iter().rev().collect::<String>())
 }
 
 /// The identity Godot gave the file, which scenes may use instead of its path.

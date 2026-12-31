@@ -252,6 +252,9 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
       "The Waiting redelivery changed ui_waiting.png and ui_manifest.json. The Theme and the other PNGs kept their bytes and modification times. After Godot imported again, the same scene showed the new Waiting; Panel and all Button states stayed the same."
     );
 
+    const theme = resolve(game, "gameartcraft/brass_ui_kit/brass_ui_kit.tres");
+    const own = "Label/colors/font_color = Color(1, 0.85, 0.5, 1)\n";
+    writeFileSync(theme, readFileSync(theme, "utf-8") + own);
     await openKit(s);
     await press(s, "Open Nine-slice");
     await unlinkSides(s);
@@ -274,16 +277,16 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     const third = delivered(game);
     expect(changedNames(second, third)).toContain("brass_ui_kit.tres");
     expect(pngs(changedNames(second, third))).toEqual([]);
+    expect(readFileSync(theme, "utf-8")).toContain(own);
     const wider = shown(s, { ...panelMargins, top: 10, bottom: 10 });
     expect(wider.panels.narrow.texture).toBe(before.panels.narrow.texture);
     keepPicture(wider, "godot-new-margins.png");
     expect(readFileSync(scene)).toEqual(sceneBytes);
     s.note(
-      "Margins changed to 10 down in Nine-slice reached the open scene through the Theme alone. No PNG was written."
+      "Margins changed to 10 down in Nine-slice reached the open scene through the Theme alone. No PNG was written, and the title colour that the user added to the Theme stayed."
     );
 
     await s.close({ keepRoot: true });
-    const theme = resolve(game, "gameartcraft/brass_ui_kit/brass_ui_kit.tres");
     const edited = readFileSync(theme, "utf-8").replace(
       /texture_margin_top = 10\.0/u,
       "texture_margin_top = 3.0"

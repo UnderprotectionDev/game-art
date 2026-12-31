@@ -4,7 +4,7 @@ import type { Store } from "@tanstack/react-store";
 import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import type { StageZoom } from "../../../editor/store/editor-store";
 import type { ClipClock } from "../../store/clip-clock-store";
-import type { clipTimeline } from "../../store/clip-timeline";
+import type { ClipTimeline } from "../../store/clip-timeline";
 import { keepsSpace, zoomHotkeys } from "../clip-editor/clip-keys";
 import { sheetTransport } from "./sheet-env";
 
@@ -21,7 +21,7 @@ export function useSheetShortcuts(
     scale: number;
     onZoom: (zoom: StageZoom) => void;
     /** Missing while nothing is there to play. */
-    timeline?: ReturnType<typeof clipTimeline>;
+    timeline?: ClipTimeline;
   }
 ) {
   const step = (by: 1 | -1) => (event: KeyboardEvent) => {

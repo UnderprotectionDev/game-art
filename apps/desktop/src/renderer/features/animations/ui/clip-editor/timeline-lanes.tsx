@@ -4,6 +4,7 @@ import { dragThreshold } from "@ui-sdk/core";
 import { EyeOff } from "lucide-react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
+import { hasFeet } from "../../store/clip-align";
 import { isApproved } from "../../store/clip-editor-store";
 import {
   dropIndex,
@@ -90,7 +91,9 @@ function CellBody({
         {marked && !frame.hidden && (
           <i className="clip-cell-changed" title="Changed" />
         )}
-        {!frame.hidden && frame.feet !== frame.rootOffset && <NoticeMark />}
+        {hasFeet(document) &&
+          !frame.hidden &&
+          frame.feet !== frame.rootOffset && <NoticeMark />}
         {!frame.hidden && <span>{frame.durationMs}</span>}
       </span>
     </>

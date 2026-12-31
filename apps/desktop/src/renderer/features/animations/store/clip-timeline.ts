@@ -7,7 +7,9 @@ export interface FrameMove {
 }
 
 /** What plays when. Hidden frames keep their place but take no time. */
-export function clipTimeline(frames: readonly ClipFrame[]) {
+export function clipTimeline<
+  Frame extends Pick<ClipFrame, "id" | "hidden" | "durationMs">,
+>(frames: readonly Frame[]) {
   const playing = frames.filter(({ hidden }) => !hidden);
   const starts = new Map<number, number>();
   let lengthMs = 0;
@@ -37,6 +39,8 @@ export function clipTimeline(frames: readonly ClipFrame[]) {
     },
   };
 }
+
+export type ClipTimeline = ReturnType<typeof clipTimeline<ClipFrame>>;
 
 /** The duration most frames share; "2×" and "held" count from it. */
 export function unitDuration(frames: readonly ClipFrame[]) {

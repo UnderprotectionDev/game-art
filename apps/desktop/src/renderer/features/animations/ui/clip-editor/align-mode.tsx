@@ -12,7 +12,7 @@ import {
   feetWell,
   onPicture,
 } from "../../canvas/feet-view";
-import { feetAdvice, heightWords } from "../../store/clip-align";
+import { feetAdvice, hasFeet, heightWords } from "../../store/clip-align";
 import { AlignInspector } from "./align-inspector";
 import { AlignStrip } from "./align-strip";
 import {
@@ -138,7 +138,7 @@ function FeetCloseUp({ frame }: { frame: ClipFrame }) {
 
 /** What the marks mean. Neighbours can be laid under the frame here too. */
 function Legend({ playing }: { playing: boolean }) {
-  const { store } = useClipEditor();
+  const { document, store } = useClipEditor();
   const onion = useClipState((state) => state.alignOnion);
   return (
     <div className="clip-align-legend">
@@ -167,10 +167,12 @@ function Legend({ playing }: { playing: boolean }) {
         <PivotMark size={14} />
         Pivot
       </span>
-      <span>
-        <i />
-        Ground line
-      </span>
+      {hasFeet(document) && (
+        <span>
+          <i />
+          Ground line
+        </span>
+      )}
     </div>
   );
 }
@@ -181,6 +183,7 @@ function AlignStage() {
   const onion = useClipState((state) => state.alignOnion);
   const { canvas, root, groundY, plays } = document.edit;
   const scale = useStageScale();
+  const feet = hasFeet(document);
   if (shown === undefined) {
     return null;
   }
@@ -199,7 +202,7 @@ function AlignStage() {
       title={`F${shown.id}`}
       detail={`${shown.hidden ? "hidden" : `${shown.durationMs} ms`} · ${dims(canvas)} · ${scale}×`}
       tools={<Legend playing={playing} />}
-      overlay={playing ? undefined : <FeetCloseUp frame={shown} />}
+      overlay={feet && !playing ? <FeetCloseUp frame={shown} /> : undefined}
     >
       <ClipCanvas
         layers={layers}
@@ -207,15 +210,19 @@ function AlignStage() {
         pictureSize={document.pictureSize}
         pictures={pictures}
         scale={scale}
-        label={`F${shown.id}, feet ${heightWords(shown)}`}
+        label={
+          feet ? `F${shown.id}, feet ${heightWords(shown)}` : `F${shown.id}`
+        }
       >
-        {!playing && <FeetOutline frame={shown} />}
-        <span
-          className="clip-ground clip-align-ground"
-          style={{ top: share(root.y, canvas.height) }}
-        >
-          <small>ground line · y {groundY}</small>
-        </span>
+        {feet && !playing && <FeetOutline frame={shown} />}
+        {feet && (
+          <span
+            className="clip-ground clip-align-ground"
+            style={{ top: share(root.y, canvas.height) }}
+          >
+            <small>ground line · y {groundY}</small>
+          </span>
+        )}
         <span
           className="clip-pivot"
           style={{

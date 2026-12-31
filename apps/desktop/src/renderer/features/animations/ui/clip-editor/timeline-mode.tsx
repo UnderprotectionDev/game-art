@@ -9,6 +9,7 @@ import { acceptsShortcuts, clipShortcuts } from "../../../../shortcuts";
 import { dims } from "../../../editor/ui/workspace/editor-env";
 import { share } from "../../canvas/clip-painter";
 import type { ClipLayer } from "../../canvas/clip-painter";
+import { hasFeet } from "../../store/clip-align";
 import { movedOrder } from "../../store/clip-timeline";
 import type { FrameMove } from "../../store/clip-timeline";
 import {
@@ -221,7 +222,7 @@ function HeightHint() {
   const frame = document.edit.frames.find(
     ({ hidden, feet, rootOffset }) => !hidden && feet !== rootOffset
   );
-  if (frame === undefined) {
+  if (frame === undefined || !hasFeet(document)) {
     return null;
   }
   const { id, feet } = frame;

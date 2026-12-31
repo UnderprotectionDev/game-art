@@ -5,7 +5,7 @@ import type {
   ClipTrack,
 } from "@gameartcraft/contracts";
 
-import { standing } from "./clip-align";
+import { hasFeet, standing } from "./clip-align";
 import { clipTimeline } from "./clip-timeline";
 import { joinLabels } from "./join-labels";
 
@@ -142,13 +142,14 @@ function feetWords(frame: ClipFrame) {
 export function sideDetail(
   track: ClipTrack,
   frame: ClipFrame | undefined,
-  change: ClipChange | undefined
+  change: ClipChange | undefined,
+  feet = true
 ) {
   if (frame === undefined) {
     return "not in this version";
   }
   const timeline = clipTimeline(track.frames);
-  let words = feetWords(frame);
+  let words = feet ? feetWords(frame) : `${frame.durationMs} ms`;
   // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Every other change is about how the frame stands.
   switch (change?.type) {
     case "duration": {
@@ -180,7 +181,8 @@ export function sideDetail(
 }
 
 /** What the next Revision will hold, read from the edited track. */
-export function approvalFacts({ edit }: Pick<ClipDocument, "edit">) {
+export function approvalFacts(document: Pick<ClipDocument, "edit" | "origin">) {
+  const { edit } = document;
   const playing = edit.frames.filter(({ hidden }) => !hidden);
   const count = playing.length;
   const pivots = [
@@ -210,6 +212,8 @@ export function approvalFacts({ edit }: Pick<ClipDocument, "edit">) {
           ? `${pivot} in all ${count}`
           : `${pivot} in ${same.length} of ${count}`,
     },
-    { label: "Ground", value: `y ${edit.groundY}, ${feet}` },
+    ...(hasFeet(document)
+      ? [{ label: "Ground", value: `y ${edit.groundY}, ${feet}` }]
+      : []),
   ];
 }

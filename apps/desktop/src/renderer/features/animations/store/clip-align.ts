@@ -1,9 +1,13 @@
 import { clipPixelLimit } from "@gameartcraft/contracts";
-import type { ClipFrame } from "@gameartcraft/contracts";
+import type { ClipDocument, ClipFrame } from "@gameartcraft/contracts";
 
 import { joinLabels } from "./join-labels";
 
 type Feet = Pick<ClipFrame, "id" | "hidden" | "feet" | "rootOffset">;
+
+/** An effect is drawn from no character, so no line for feet is shown. */
+export const hasFeet = ({ origin }: Pick<ClipDocument, "origin">) =>
+  origin.referenceRevisionId !== undefined;
 
 /** How a frame stands. "off" waits for a decision; "air" and "below" are one. */
 export function standing({ feet, rootOffset }: Feet) {

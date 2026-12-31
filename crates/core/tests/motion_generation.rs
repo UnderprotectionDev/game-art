@@ -243,6 +243,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         let input = StartJob {
             references: None,
             ui_kit: None,
+            vfx: None,
             tileset: None,
             view: None,
             project_id: project.id,

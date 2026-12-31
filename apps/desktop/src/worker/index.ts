@@ -680,6 +680,16 @@ const handler = new RPCHandler(
           ? { Err: "PROJECT_REQUIRED" }
           : await core.saveNineSliceMargins(input),
       drawNineSlice: async (input) => await core.drawNineSlice(input),
+    },
+    {
+      sendPreview: async (input) => await core.previewVfxSend(input),
+      candidates: async (input) => await core.listVfxCandidates(input),
+      open: async (input) => await core.openVfxEffect(input),
+      previewEdit: async (input) => await core.previewVfxEdit(input),
+      saveEdit: async (input) =>
+        shuttingDown
+          ? { Err: "PROJECT_REQUIRED" }
+          : await core.saveVfxEdit(input),
     }
   )
 );

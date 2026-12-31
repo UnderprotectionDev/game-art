@@ -57,6 +57,7 @@ fn detailed_ui_kit_pieces_request_crisp_art_at_the_prepared_grid_size() {
                 piece,
                 planned_pieces: None,
             }),
+            vfx: None,
             view: None,
             candidate_count: 1,
             settings: Some(GenerationSettings {

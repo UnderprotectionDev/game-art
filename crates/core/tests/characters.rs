@@ -200,6 +200,7 @@ impl Views for Studio {
             references: None,
             motion: None,
             ui_kit: None,
+            vfx: None,
             tileset: None,
             view: Some(ViewIntent {
                 character_asset_id: KNIGHT_ASSET,

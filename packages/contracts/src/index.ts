@@ -35,6 +35,7 @@ import { stylesContract } from "./styles/palette";
 import { styleProfileContract } from "./styles/style-profile";
 import { tilesetsContract } from "./tilesets/tileset";
 import { uiKitsContract } from "./ui-kits/nine-slice";
+import { vfxContract } from "./vfx/effect";
 
 export {
   clipPreviewInputSchema,
@@ -326,6 +327,42 @@ export type {
   SaveNineSliceInput,
 } from "./ui-kits/nine-slice";
 export type { UiKitIntent, UiKitPiece } from "./ui-kits/intent";
+export {
+  VFX_PART_LIMIT,
+  vfxIntentSchema,
+  vfxPartRoleSchema,
+  vfxTargetSizes,
+} from "./vfx/intent";
+export type { VfxIntent, VfxPartRole } from "./vfx/intent";
+export {
+  nativeVfxEditResultSchema,
+  nativeVfxEffectResultSchema,
+  nativeVfxSendPreviewResultSchema,
+  saveVfxEditInputSchema,
+  saveVfxEditResultSchema,
+  vfxCandidatesInputSchema,
+  vfxCandidatesResultSchema,
+  vfxEditInputSchema,
+  vfxEditSchema,
+  vfxEffectInputSchema,
+  vfxEffectSchema,
+  vfxSendPreviewInputSchema,
+  vfxSendPreviewSchema,
+} from "./vfx/effect";
+export type {
+  SaveVfxEditInput,
+  VfxCandidate,
+  VfxCandidatesInput,
+  VfxEdit,
+  VfxEditInput,
+  VfxEffect,
+  VfxEffectInput,
+  VfxMeasure,
+  VfxRecipe,
+  VfxResult,
+  VfxSendPreview,
+  VfxSendPreviewInput,
+} from "./vfx/effect";
 
 export { jobNoticeSchema } from "./jobs/notice";
 export type { JobNotice } from "./jobs/notice";
@@ -624,6 +661,7 @@ export const contract = {
   },
   tilesets: tilesetsContract,
   uiKits: uiKitsContract,
+  vfx: vfxContract,
   codex: {
     enabled: oc.output(z.boolean()),
     setEnabled: oc

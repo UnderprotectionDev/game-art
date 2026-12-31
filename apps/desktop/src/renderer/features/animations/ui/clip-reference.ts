@@ -8,7 +8,7 @@ import { referenceDisplayName } from "../../styles/ui/profile-reference";
 /** How a clip surface names the approved Revision its clip is drawn from. */
 export function clipReference(
   records: Project["generationRecords"] | undefined,
-  revisionId: string
+  revisionId: string | undefined
 ) {
   const entry = records
     ?.filter(isRevisionEntry)
@@ -16,12 +16,12 @@ export function clipReference(
   if (records === undefined || entry === undefined) {
     return null;
   }
-  const { assetId } = entry.approvedRevision;
+  const { assetId, revisionId: id } = entry.approvedRevision;
   const { width, height } = entry.revisionResult;
   return {
     entry,
     name: entry.assetName ?? referenceDisplayName(entry, undefined),
-    revision: `${shortId("A", assetId)}/${revisionLabel(assetRevisions(records, assetId), revisionId)}`,
+    revision: `${shortId("A", assetId)}/${revisionLabel(assetRevisions(records, assetId), id)}`,
     size: `${width} × ${height}`,
   };
 }

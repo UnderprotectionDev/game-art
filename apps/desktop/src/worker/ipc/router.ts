@@ -82,6 +82,16 @@ import type {
   NineSliceMarginsInput,
   NineSliceMarginsResult,
   SaveNineSliceInput,
+  SaveVfxEditInput,
+  VfxCandidate,
+  VfxCandidatesInput,
+  VfxEdit,
+  VfxEditInput,
+  VfxEffect,
+  VfxEffectInput,
+  VfxResult,
+  VfxSendPreview,
+  VfxSendPreviewInput,
   CurrentProjectResult,
   ProjectResult,
   FolderInspectionResult,
@@ -493,6 +503,17 @@ export function createRouter(
     drawNineSlice: (
       input: DrawNineSliceInput
     ) => Promise<NineSliceDrawingResult>;
+  },
+  vfx: {
+    sendPreview: (
+      input: VfxSendPreviewInput
+    ) => Promise<VfxResult<VfxSendPreview>>;
+    candidates: (
+      input: VfxCandidatesInput
+    ) => Promise<VfxResult<VfxCandidate[]>>;
+    open: (input: VfxEffectInput) => Promise<VfxResult<VfxEffect>>;
+    previewEdit: (input: VfxEditInput) => Promise<VfxResult<VfxEdit>>;
+    saveEdit: (input: SaveVfxEditInput) => Promise<VfxResult<VfxCandidate>>;
   }
 ) {
   const os = implement(contract);
@@ -658,6 +679,43 @@ export function createRouter(
           return result.Ok;
         }
       ),
+    },
+    vfx: {
+      sendPreview: os.vfx.sendPreview.handler(async ({ input, errors }) => {
+        const result = await vfx.sendPreview(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      candidates: os.vfx.candidates.handler(async ({ input, errors }) => {
+        const result = await vfx.candidates(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      open: os.vfx.open.handler(async ({ input, errors }) => {
+        const result = await vfx.open(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      previewEdit: os.vfx.previewEdit.handler(async ({ input, errors }) => {
+        const result = await vfx.previewEdit(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
+      saveEdit: os.vfx.saveEdit.handler(async ({ input, errors }) => {
+        const result = await vfx.saveEdit(input);
+        if ("Err" in result) {
+          throw errors[result.Err]();
+        }
+        return result.Ok;
+      }),
     },
     tilesets: {
       list: os.tilesets.list.handler(async ({ input, errors }) => {

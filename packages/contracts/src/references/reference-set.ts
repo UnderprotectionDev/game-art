@@ -6,6 +6,7 @@ import { resultMetadataSchema } from "../assets/candidate";
 import { projectAssetsInputSchema } from "../assets/import-png";
 import { approvedRevisionSchema } from "../projects/project";
 import { trimUnicodeWhitespace } from "../text";
+import { vfxPartRoleSchema } from "../vfx/intent";
 import { pickedReferenceSchema, referencesAreDistinct } from "./picked";
 
 export const REFERENCE_SET_NAME_MAX_LENGTH = 80;
@@ -18,13 +19,18 @@ const nameSchema = z
   .max(REFERENCE_SET_NAME_MAX_LENGTH)
   .refine((name) => !/\p{Cc}/u.test(name), "No control characters");
 
+/** `part` is what the picture gives an effect. Other requests use `purpose`. */
+const setPictureSchema = pickedReferenceSchema.extend({
+  part: vfxPartRoleSchema.optional(),
+});
+
 export const saveReferenceSetInputSchema = projectAssetsInputSchema.extend({
   actionId: optionalActionId,
   /** Replaces the saved set with this ID; a new set has none. */
   editingId: z.uuid().optional(),
   name: nameSchema,
   items: z
-    .array(pickedReferenceSchema)
+    .array(setPictureSchema)
     .max(REFERENCE_SET_MAX_ITEMS)
     .refine(referencesAreDistinct, "A set holds each picture once."),
 });
@@ -33,7 +39,7 @@ export const deleteReferenceSetInputSchema = projectAssetsInputSchema.extend({
 });
 
 /** The exact saved picture an item was added as. */
-const referenceSetItemSchema = pickedReferenceSchema.extend({
+const referenceSetItemSchema = setPictureSchema.extend({
   sourceId: z.uuid(),
   sha256: resultMetadataSchema.shape.sha256,
   width: z.number().int().positive(),

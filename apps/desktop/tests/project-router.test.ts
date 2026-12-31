@@ -375,6 +375,13 @@ function routerWith(
       saveMargins: vi.fn<Parameters<typeof createRouter>[15]["saveMargins"]>(),
       drawNineSlice:
         vi.fn<Parameters<typeof createRouter>[15]["drawNineSlice"]>(),
+    },
+    {
+      sendPreview: vi.fn<Parameters<typeof createRouter>[16]["sendPreview"]>(),
+      candidates: vi.fn<Parameters<typeof createRouter>[16]["candidates"]>(),
+      open: vi.fn<Parameters<typeof createRouter>[16]["open"]>(),
+      previewEdit: vi.fn<Parameters<typeof createRouter>[16]["previewEdit"]>(),
+      saveEdit: vi.fn<Parameters<typeof createRouter>[16]["saveEdit"]>(),
     }
   );
 }

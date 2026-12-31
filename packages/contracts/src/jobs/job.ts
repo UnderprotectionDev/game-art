@@ -28,6 +28,7 @@ import {
   tilesetPrompt,
 } from "../tilesets/intent";
 import { uiKitIntentSchema } from "../ui-kits/intent";
+import { vfxIntentSchema, vfxTargetSizes } from "../vfx/intent";
 import { artTypeSchema } from "./art-type";
 import { journalSetAsideSchema, journalStatusSchema } from "./journal";
 import { usageLimitSchema } from "./usage-limit";
@@ -81,6 +82,7 @@ const startJobFields = z.strictObject({
   motion: motionSchema.optional(),
   tileset: tilesetIntentSchema.optional(),
   uiKit: uiKitIntentSchema.optional(),
+  vfx: vfxIntentSchema.optional(),
   view: viewIntentSchema.optional(),
   editRevisionId: z.uuid().optional(),
   styleProfileId: z.uuid().optional(),
@@ -259,6 +261,46 @@ const uiKitIntentError = {
     "UI kit pieces need a transparent background. Waiting and Unavailable need the approved Ready image.",
 };
 
+function validVfxIntent({
+  vfx,
+  settings,
+  referenceRevisionId,
+  references,
+  motion,
+  tileset,
+  uiKit,
+  view,
+  editRevisionId,
+  paletteLock,
+}: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
+  if (vfx === undefined) {
+    return true;
+  }
+  const size = settings?.targetSize;
+  return (
+    [
+      referenceRevisionId,
+      references,
+      motion,
+      tileset,
+      uiKit,
+      view,
+      editRevisionId,
+    ].every((other) => other === undefined) &&
+    paletteLock !== true &&
+    settings?.artType === "pixelArt" &&
+    settings.grid === "none" &&
+    settings.transparentBackground &&
+    size?.width === size?.height &&
+    vfxTargetSizes.some((side) => side === size?.width)
+  );
+}
+
+const vfxIntentError = {
+  message:
+    "An effect needs one square transparent pixel art size and no other source image.",
+};
+
 export const startJobDraftSchema = startJobFields
   .omit({ projectId: true, requestId: true })
   .refine(validEditIntent, editIntentError)
@@ -266,14 +308,16 @@ export const startJobDraftSchema = startJobFields
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
   .refine(validViewIntent, viewIntentError)
-  .refine(validUiKitIntent, uiKitIntentError);
+  .refine(validUiKitIntent, uiKitIntentError)
+  .refine(validVfxIntent, vfxIntentError);
 export const startJobInputSchema = startJobFields
   .refine(validEditIntent, editIntentError)
   .refine(validReferences, referencesError)
   .refine(validMotionIntent, motionIntentError)
   .refine(validTilesetIntent, tilesetIntentError)
   .refine(validViewIntent, viewIntentError)
-  .refine(validUiKitIntent, uiKitIntentError);
+  .refine(validUiKitIntent, uiKitIntentError)
+  .refine(validVfxIntent, vfxIntentError);
 
 export const retrySlotInputSchema = z.strictObject({
   projectId: z.uuid(),
@@ -341,7 +385,8 @@ export const jobSchema = z.strictObject({
     .refine(validMotionIntent, motionIntentError)
     .refine(validTilesetIntent, tilesetIntentError)
     .refine(validViewIntent, viewIntentError)
-    .refine(validUiKitIntent, uiKitIntentError),
+    .refine(validUiKitIntent, uiKitIntentError)
+    .refine(validVfxIntent, vfxIntentError),
   artDirection: z
     .strictObject({
       profile: styleProfileSchema.nullable(),

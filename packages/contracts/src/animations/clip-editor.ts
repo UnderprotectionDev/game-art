@@ -155,7 +155,8 @@ export const clipDocumentSchema = z.strictObject({
   origin: z.strictObject({
     jobId: z.uuid(),
     resultId: z.uuid(),
-    referenceRevisionId: z.uuid(),
+    /** Absent for an effect, which no character is drawn in. */
+    referenceRevisionId: z.uuid().optional(),
   }),
   /** Only a clip drawn for one direction of a character. */
   direction: clipDirectionSchema.optional(),
@@ -339,8 +340,9 @@ const nativeSpriteSheetSchema = z.strictObject({
   assetId: z.uuid(),
   /** The clip's name. */
   name: z.string().min(1),
-  /** The approved character Revision the clip is drawn from. */
-  referenceRevisionId: z.uuid(),
+  /** The approved character Revision the clip is drawn from. Absent for an
+   * effect. */
+  referenceRevisionId: z.uuid().optional(),
   /** Every Revision of the clip, oldest first. The last one is active. */
   revisions: z.array(revision).min(1),
   /** The packed Revision. Its canvas is one cell, and its visible frames fill

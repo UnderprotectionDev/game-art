@@ -21,6 +21,7 @@ use crate::{
     },
     tilesets::TilesetIntent,
     ui_kits::{UiKitIntent, UiKitPiece},
+    vfx::VfxIntent,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -61,6 +62,8 @@ pub struct StartJob {
     pub tileset: Option<TilesetIntent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_kit: Option<UiKitIntent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vfx: Option<VfxIntent>,
     /// One direction of an approved character.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<ViewIntent>,
@@ -125,6 +128,20 @@ impl StartJob {
                 && self.tileset.is_none()
                 && self.view.is_none()
                 && self.edit_revision_id.is_none()
+        })
+    }
+
+    fn valid_vfx_intent(&self) -> bool {
+        self.vfx.as_ref().is_none_or(|intent| {
+            intent.admits(self.settings)
+                && self.reference_revision_id.is_none()
+                && self.references.is_none()
+                && self.motion.is_none()
+                && self.tileset.is_none()
+                && self.ui_kit.is_none()
+                && self.view.is_none()
+                && self.edit_revision_id.is_none()
+                && !self.palette_lock
         })
     }
 
@@ -452,6 +469,7 @@ impl GenerationJob {
         self.request.valid_motion_intent()
             && self.request.valid_tileset_intent()
             && self.request.valid_ui_kit_intent()
+            && self.request.valid_vfx_intent()
             && self.request.valid_references()
             && self
                 .pictures
@@ -663,6 +681,7 @@ pub struct AttemptRequest {
     pub motion: Option<Motion>,
     pub tileset: Option<TilesetAttempt>,
     pub ui_kit: Option<UiKitIntent>,
+    pub vfx: Option<VfxIntent>,
     pub view: Option<ViewIntent>,
     pub candidate_count: u32,
     pub settings: Option<GenerationSettings>,
@@ -1152,6 +1171,7 @@ impl ProjectJobs<'_> {
         if !input.valid_motion_intent()
             || !input.valid_tileset_intent()
             || !input.valid_ui_kit_intent()
+            || !input.valid_vfx_intent()
             || !input.valid_references()
             || !input.valid_view_intent()
         {
@@ -2234,6 +2254,7 @@ impl Jobs {
                     guide: intent.guide(),
                 }),
                 ui_kit: job.request.ui_kit.clone(),
+                vfx: job.request.vfx.clone(),
                 view: job.request.view.clone(),
                 candidate_count: job.request.candidate_count,
                 settings: job.request.settings,

@@ -211,7 +211,7 @@ export function AssetClips({
   const list = useQuery(clipListQuery(clips, projectId));
   const all = list.data?.clips ?? [];
   const drawn = all.filter(({ origin }) =>
-    revisionIds.includes(origin.referenceRevisionId)
+    revisionIds.some((id) => id === origin.referenceRevisionId)
   );
   const approved = new Set(all.map(({ origin }) => origin.resultId));
   // Until the list is there, nothing tells an approved clip from a new one.

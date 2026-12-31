@@ -1,234 +1,39 @@
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   readFileSync,
-  readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
 
-import { uiManifestSchema } from "../../../../packages/contracts/src/exports/godot-ui-kit";
 import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
 import {
-  activeTool,
-  approve,
-  editor,
-  selectAsset,
-  selectTool,
-  sha256,
-} from "./mvp-journey-helpers";
-
-const godot = process.env.GAC_VERIFY_GODOT ?? "";
-const art = (name: string) =>
-  resolve(import.meta.dirname, "fixtures/ui-kit", `${name}.png`);
-const sample = resolve(
-  import.meta.dirname,
-  "../../../../apps/desktop/tests/fixtures/godot-delivery"
-);
-const piecePictures = {
-  Panel: "panel",
-  Frame: "frame",
-  Ready: "ready",
-  Waiting: "wait",
-  Unavailable: "u1",
-} as const;
-type Piece = keyof typeof piecePictures;
-
-const button = (page: Page, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" });
-const press = async (s: Session, name: string | RegExp) => {
-  await activate(button(s.page, name));
-};
-const heading = (s: Session, name: string) =>
-  s.page.getByRole("heading", { name, exact: true });
-const ledger = (s: Session) =>
-  s.page.getByRole("region", { name: "What the manifest lists" });
-
-async function oneCandidate(s: Session) {
-  const fewer = button(s.page, "Fewer candidates");
-  await fewer.click();
-  await fewer.click();
-  await fewer.click();
-}
-
-async function createKit(s: Session, parts: readonly Piece[]) {
-  const { page } = s;
-  await resize(s.app, page, [1440, 900]);
-  await s.pickPath(s.projectFolder);
-  await press(s, "Create project");
-  await page
-    .getByRole("textbox", { name: "Project name" })
-    .fill("Ormancı Platformer");
-  await press(s, "Choose folder");
-  await press(s, "Create project");
-  await page.getByRole("tab", { name: "Generate", exact: true }).click();
-  await page.getByText("UI kit", { exact: true }).click();
-  await page.getByLabel("Describe the look").fill("Worn brass edges.");
-  await page.getByLabel("Kit name").fill("Brass UI Kit");
-  await press(s, "Compact");
-  for (const part of ["Panel", "Frame"] as const) {
-    if (!parts.includes(part)) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- One form.
-      await press(s, part);
-    }
-  }
-  await oneCandidate(s);
-  for (const [index, part] of parts.entries()) {
-    s.plan(index + 1, "ok", art(piecePictures[part]));
-  }
-  await press(s, /^Generate .*Ready$/u);
-}
-
-const approvedSchema = z.object({ revisionId: z.string(), sha256: z.string() });
-
-function approvedHashes(s: Session) {
-  const assets = resolve(s.projectFolder, "assets");
-  return readdirSync(assets)
-    .filter((name) => name.startsWith("revision-"))
-    .map((name) => {
-      const record: unknown = JSON.parse(
-        readFileSync(resolve(assets, name, "result.generation.json"), "utf-8")
-      );
-      const { sha256: saved } = approvedSchema.parse(record);
-      expect(sha256(readFileSync(resolve(assets, name, "result.png")))).toBe(
-        saved
-      );
-      return saved;
-    });
-}
-
-/** Keeps the only candidate of the piece on screen. */
-async function keep(s: Session) {
-  const keepButton = button(s.page, /^Keep C-/u);
-  await expect(keepButton).toBeVisible({ timeout: 30_000 });
-  const before = approvedHashes(s).length;
-  await activate(keepButton);
-  const dialog = s.page.getByRole("dialog", { name: "Approve new Asset" });
-  await activate(
-    dialog.getByRole("button", { name: "Approve new Asset", exact: true })
-  );
-  await expect
-    .poll(() => approvedHashes(s).length, { timeout: 20_000 })
-    .toBe(before + 1);
-}
-
-async function openKit(s: Session) {
-  await s.page.getByRole("tab", { name: "Library", exact: true }).click();
-  const pieces = s.page.getByRole("complementary", { name: "Kit pieces" });
-  const link = s.page
-    .getByRole("navigation", { name: "UI kits" })
-    .getByRole("button", { name: /^Brass UI Kit/u });
-  // Library comes back to the manifest when the user left from there.
-  const manifest = heading(s, "Asset manifest");
-  await expect(pieces.or(link).or(manifest)).toBeVisible();
-  if (await manifest.isVisible()) {
-    await press(s, "Brass UI Kit");
-  } else if (await link.isVisible()) {
-    await activate(link);
-  }
-  await expect(pieces).toBeVisible();
-}
-
-/** From the kit in Library to a candidate of one state. */
-async function generateState(s: Session, piece: Piece, request: number) {
-  s.plan(request, "ok", art(piecePictures[piece]));
-  const row = s.page
-    .getByRole("complementary", { name: "Kit pieces" })
-    .getByRole("button", { name: new RegExp(`^${piece}`, "u") });
-  // The manifest leads to the missing state itself.
-  if (await row.isVisible()) {
-    await activate(row);
-  }
-  await press(s, `Generate ${piece}`);
-  await s.page.getByLabel("What changes").fill("Another face, same button.");
-  await oneCandidate(s);
-  await press(s, "Generate 1 candidate");
-  await expect(button(s.page, /^Keep C-/u)).toBeVisible({ timeout: 30_000 });
-}
-
-async function addState(s: Session, piece: Piece, request: number) {
-  await generateState(s, piece, request);
-  await keep(s);
-}
-
-/** Approves a Waiting with a hole in its face, at its own size. */
-async function correctWaiting(s: Session) {
-  const { page } = s;
-  await page.getByRole("tab", { name: "Library", exact: true }).click();
-  const back = button(page, "‹ All Assets");
-  if (await back.isVisible()) {
-    await activate(back);
-  }
-  const revision = await selectAsset(page, "Brass UI Kit · Waiting");
-  await activate(
-    revision.getByRole("button", { name: "Edit locally", exact: true })
-  );
-  await selectTool(page, "Eraser");
-  const eraser = activeTool(page);
-  const canvas = eraser.getByRole("img", { name: "Eraser draft canvas" });
-  await expect(canvas).toBeVisible();
-  const box = await canvas.boundingBox();
-  if (box === null) {
-    throw new Error("Missing Eraser canvas");
-  }
-  const y = box.y + box.height / 2;
-  await page.mouse.move(box.x + box.width * 0.3, y);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.7, y, { steps: 12 });
-  await page.mouse.up();
-  await activate(eraser.getByRole("button", { name: "Save as new Candidate" }));
-  await expect(activeTool(page).getByLabel("Lineage")).toContainText(
-    "1 stroke erased · saved"
-  );
-  return await approve(
-    s,
-    editor(page).getByRole("button", { name: /^Keep C-/u })
-  );
-}
-
-function createGame(s: Session) {
-  const game = resolve(s.root, "game");
-  cpSync(sample, game, { recursive: true });
-  return game;
-}
-
-async function chooseGame(s: Session, game: string) {
-  await s.pickPath(game);
-  await press(s, "Choose folder…");
-  await press(s, "Use this project");
-}
-
-/** The manifest from disk, with every path followed to its PNG. */
-function readManifest(game: string) {
-  const folder = resolve(game, "gameartcraft/brass_ui_kit");
-  const path = resolve(folder, "ui_manifest.json");
-  const text = readFileSync(path, "utf-8");
-  const manifest = uiManifestSchema.parse(JSON.parse(text));
-  const files = Object.entries(manifest.pictures).map(([piece, listed]) => {
-    const file = resolve(game, listed.path.replace("res://", ""));
-    const bytes = readFileSync(file);
-    const png = PNG.sync.read(bytes);
-    expect([png.width, png.height]).toEqual([listed.width, listed.height]);
-    expect(sha256(bytes)).toBe(listed.sha256);
-    return {
-      piece,
-      ...listed,
-      file,
-      mtime: statSync(file).mtimeMs,
-    };
-  });
-  return { path, text, files, names: readdirSync(folder).toSorted() };
-}
+  addState,
+  approvedHashes,
+  art,
+  button,
+  chooseGame,
+  correctWaiting,
+  createGame,
+  createKit,
+  generateState,
+  godot,
+  heading,
+  keep,
+  ledger,
+  openKit,
+  press,
+  readManifest,
+  redeliver,
+} from "./godot-kit.steps";
+import { selectAsset, sha256 } from "./mvp-journey-helpers";
 
 /** Records what the app asks the system to open, and opens nothing. */
 async function recordOpened(s: Session) {
@@ -368,12 +173,14 @@ test("lists three approved states and updates one at the same path", async () =>
     await s.capture("kit-with-missing-states");
     await press(s, "Asset manifest");
     await chooseGame(s, game);
-    await expect(heading(s, "Manifest is not complete")).toBeVisible();
+    await expect(heading(s, "Deliver to Godot")).toBeVisible();
     await s.capture("nothing-delivered");
-    await press(s, "Deliver Ready");
+    await press(s, "Deliver 2 files");
     await expect(
       ledger(s).getByText("1 of 3 states listed", { exact: true })
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeVisible({
+      timeout: 20_000,
+    });
     await openKit(s);
     await addState(s, "Unavailable", 2);
     await openKit(s);
@@ -386,10 +193,12 @@ test("lists three approved states and updates one at the same path", async () =>
     await expect(button(s.page, "Review Waiting")).toBeVisible();
     await expect(ledger(s).getByText("No file yet")).toHaveCount(2);
     await s.capture("missing-states");
-    await press(s, "Deliver Unavailable");
+    await redeliver(s, "Deliver Unavailable");
     await expect(
       ledger(s).getByText("2 of 3 states listed", { exact: true })
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeVisible({
+      timeout: 20_000,
+    });
     const partial = readManifest(game);
     expect(partial.names).toEqual([
       "ui_manifest.json",
@@ -411,7 +220,7 @@ test("lists three approved states and updates one at the same path", async () =>
       s.page.getByText(/Waiting is approved but has no file yet/u)
     ).toBeVisible();
     await s.capture("approved-not-delivered");
-    await press(s, "Deliver Waiting");
+    await redeliver(s, "Deliver Waiting");
     await expect(
       s.page.getByText("3 approved states · every path leads to a real file")
     ).toBeVisible({ timeout: 20_000 });
@@ -457,7 +266,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await press(s, "Go to Godot export");
     await expect(s.page.getByText("1 changed", { exact: false })).toBeVisible();
     await s.capture("newer-waiting-approved");
-    await press(s, "Deliver Waiting");
+    await redeliver(s, "Deliver Waiting", "Redeliver Waiting", "before-update");
     await expect(heading(s, "Waiting updated")).toBeVisible({
       timeout: 20_000,
     });
@@ -526,10 +335,12 @@ test("delivers a whole kit of five pictures at once", async () => {
     await press(s, "Go to Godot export");
     await chooseGame(s, game);
     await s.capture("five-pictures-to-deliver");
-    await press(s, "Deliver 5 pictures");
+    await press(s, "Deliver 6 files");
     await expect(
       ledger(s).getByText("5 pictures · 5 files found", { exact: true })
-    ).toBeVisible({ timeout: 20_000 });
+    ).toBeVisible({
+      timeout: 20_000,
+    });
     await s.capture("five-pictures-delivered");
     const { files } = readManifest(game);
     expect(files.map(({ sha256: hash }) => hash).toSorted()).toEqual(

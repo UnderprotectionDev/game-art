@@ -646,7 +646,7 @@ describe("Godot UI kit delivery", () => {
     await press("Replace edited brass_ui_kit.tres");
     await askedTo("Replace edited brass_ui_kit.tres?");
     expect(document.body.textContent).toContain(
-      "Your changes to our styles in brass_ui_kit.tres are then only in that copy."
+      "A style that this replaces in brass_ui_kit.tres is then only in that copy."
     );
     await press("Replace edited brass_ui_kit.tres");
     await screen.findByText(

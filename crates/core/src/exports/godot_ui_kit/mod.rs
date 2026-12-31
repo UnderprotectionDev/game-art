@@ -603,17 +603,17 @@ impl GodotExports {
             }
             let pictures: Vec<_> = listed.into_values().collect();
             if !restyled.is_empty() {
-                let text = if let Some(theme) = &plan.theme {
-                    let changed: Vec<_> = pictures
-                        .iter()
-                        .filter(|picture| restyled.contains(&picture.piece))
-                        .collect();
-                    theme.drawing(&changed)
-                } else {
-                    let uid = self.uid(place, &plan.theme_file);
-                    theme::Theme::empty(uid.as_deref())
-                        .drawing(&pictures.iter().collect::<Vec<_>>())
-                };
+                let changed: Vec<_> = pictures
+                    .iter()
+                    .filter(|picture| plan.theme.is_none() || restyled.contains(&picture.piece))
+                    .collect();
+                let uid = self.uid(place, &plan.theme_file);
+                let empty = theme::Theme::empty();
+                let text = plan
+                    .theme
+                    .as_ref()
+                    .unwrap_or(&empty)
+                    .drawing(&changed, uid.as_deref());
                 bytes.push(self.keep_file::<GodotUiKitRecord>(
                     &plan.theme_file,
                     text.as_bytes(),

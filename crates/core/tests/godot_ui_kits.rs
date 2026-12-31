@@ -1014,6 +1014,52 @@ fn a_new_ready_style_leaves_the_rest_of_the_theme_to_the_user() {
 }
 
 #[test]
+fn a_theme_rearranged_by_hand_is_still_updated_in_place() {
+    let game = Game::with(&[Ready, UiKitPiece::Unavailable]);
+    game.save_margins(&[Ready, UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let with_uid = fs::read_to_string(&path)
+        .unwrap()
+        .replace("format=3", "format=3 uid=\"uid://btheme123\"");
+    fs::write(&path, &with_uid).unwrap();
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    game.deliver(&[Ready]);
+
+    let by_hand = fs::read_to_string(&path)
+        .unwrap()
+        .replace(" uid=\"uid://btheme123\"", "")
+        .replace("\nButton/styles/hover", " Button/styles/hover")
+        .replace("Button/styles/pressed", "\"Button/styles/pressed\"")
+        .replace("[sub_resource", "; mine\n[sub_resource");
+    fs::write(&path, by_hand.trim_end()).unwrap();
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    game.save_margins(&[Ready], NineSliceSettings { left: 5, ..MARGINS });
+    game.deliver(&[Ready]);
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("uid=\"uid://btheme123\"]"));
+    assert_eq!(text.matches("; mine").count(), 2);
+    for slot in ["normal", "hover", "pressed", "disabled"] {
+        assert_eq!(text.matches(&format!("Button/styles/{slot}")).count(), 1);
+    }
+    let view = game.view();
+    assert_eq!(view.theme.on_disk, Some(OnDisk::Same));
+    assert!(!piece(&view, Ready).restyles);
+}
+
+#[test]
+fn an_own_style_in_a_slot_we_never_filled_counts_as_edited() {
+    let game = Game::with(&[Ready, UiKitPiece::Unavailable]);
+    game.save_margins(&[UiKitPiece::Unavailable], MARGINS);
+    game.deliver(&[Ready, UiKitPiece::Unavailable]);
+    let path = game.path(THEME);
+    let own = fs::read_to_string(&path).unwrap() + "Button/styles/normal = null\n";
+    fs::write(&path, own).unwrap();
+    game.save_margins(&[Ready], MARGINS);
+    assert_eq!(game.view().theme.before, Before::Edited);
+}
+
+#[test]
 fn an_interrupted_theme_delivery_can_finish_or_restore_the_prior_files() {
     let mut game = Game::with(&[Ready]);
     game.save_margins(&[Ready], MARGINS);

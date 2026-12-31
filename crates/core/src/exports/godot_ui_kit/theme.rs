@@ -49,9 +49,8 @@ fn typed(section: &Section, kind: &str, resource_type: &str) -> bool {
 }
 
 impl Theme {
-    pub(super) fn empty(uid: Option<&str>) -> Self {
-        let uid = uid.map_or_else(String::new, |uid| format!(" uid=\"{uid}\""));
-        Self::read(format!("[gd_resource type=\"Theme\" format=3{uid}]\n\n[resource]\n").as_bytes())
+    pub(super) fn empty() -> Self {
+        Self::read(b"[gd_resource type=\"Theme\" format=3]\n\n[resource]\n")
             .expect("An empty Theme is readable")
     }
 
@@ -140,21 +139,33 @@ impl Theme {
         })
     }
 
-    /// Whether the user gave our styles more than we write. `drawing` them
-    /// again loses that.
+    /// Whether a slot of ours holds more than we wrote: an own style of the
+    /// user, or additions to our style. Drawing the piece loses that.
     pub(super) fn extends_ours(&self, pictures: &[GodotUiKitListedPicture]) -> bool {
-        pictures
-            .iter()
-            .filter(|picture| picture.margins.is_some())
-            .flat_map(|picture| slots(picture.piece))
-            .filter_map(|slot| self.style(self.resource().property(slot)?))
-            .any(|(_, style, ..)| {
-                style.properties.iter().any(|(key, _)| {
-                    !matches!(key.as_str(), "texture" | "draw_center")
-                        && !MARGINS.contains(&key.as_str())
-                        && !AXES.contains(&key.as_str())
+        [
+            UiKitPiece::Panel,
+            UiKitPiece::Ready,
+            UiKitPiece::Unavailable,
+        ]
+        .into_iter()
+        .any(|piece| {
+            let is_ours = pictures
+                .iter()
+                .any(|picture| picture.piece == piece && picture.margins.is_some());
+            slots(piece)
+                .iter()
+                .filter_map(|slot| self.resource().property(slot))
+                .any(|value| {
+                    !is_ours
+                        || self.style(value).is_none_or(|(_, style, ..)| {
+                            style.properties.iter().any(|(key, _)| {
+                                !matches!(key.as_str(), "texture" | "draw_center")
+                                    && !MARGINS.contains(&key.as_str())
+                                    && !AXES.contains(&key.as_str())
+                            })
+                        })
                 })
-            })
+        })
     }
 
     /// Whether a section is still used once the slots and `dropped` are gone.
@@ -180,8 +191,13 @@ impl Theme {
     }
 
     /// The text with these pictures in their slots. The rest of the file, such
-    /// as another slot or a font of the user, stays as it is.
-    pub(super) fn drawing(&self, pictures: &[&GodotUiKitListedPicture]) -> String {
+    /// as another slot or a font of the user, stays as it is. A file without an
+    /// identity gets `uid`.
+    pub(super) fn drawing(
+        &self,
+        pictures: &[&GodotUiKitListedPicture],
+        uid: Option<&str>,
+    ) -> String {
         let owned: BTreeSet<_> = pictures
             .iter()
             .flat_map(|picture| slots(picture.piece).iter().copied())
@@ -236,13 +252,20 @@ impl Theme {
         }
 
         let header = self.sections[0].end;
+        if let Some(uid) = uid.filter(|_| self.sections[0].attribute("uid").is_none()) {
+            links.insert_str(0, &format!(" uid=\"{uid}\"]"));
+        } else {
+            links.insert(0, ']');
+        }
         let mut edits = vec![
-            (header..header, links),
+            (header - 1..header, links),
             (resource.start..resource.start, styles),
         ];
         edits.extend(dropped.iter().map(|&at| {
-            let next = self.sections[at + 1].start;
-            (self.sections[at].start..next, String::new())
+            let Section { start, end, .. } = self.sections[at];
+            let after = &self.text[end..];
+            let blank = after.len() - after.trim_start().len();
+            (start..end + blank, String::new())
         }));
         edits.extend(
             resource
@@ -251,8 +274,14 @@ impl Theme {
                 .zip(&resource.spans)
                 .filter(|((key, _), _)| owned.contains(key.as_str()))
                 .map(|(_, span)| {
-                    let line = self.text[span.end..].find('\n').map_or(0, |at| at + 1);
-                    (span.start..span.end + line, String::new())
+                    let after = &self.text[span.end..];
+                    let line = after.split_inclusive('\n').next().unwrap_or_default();
+                    let blank = if line.trim().is_empty() {
+                        line.len()
+                    } else {
+                        0
+                    };
+                    (span.start..span.end + blank, String::new())
                 }),
         );
         edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));

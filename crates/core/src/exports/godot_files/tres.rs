@@ -152,7 +152,8 @@ pub(in crate::exports) fn parse(text: &str) -> Option<Vec<Section>> {
             let (key, rest) = reader.0.split_once('=')?;
             reader.0 = rest;
             let value = reader.value(0)?;
-            let key = key.trim().to_owned();
+            // Godot also reads a key in quotes.
+            let key = key.trim().trim_matches('"').to_owned();
             let section = sections.last_mut()?;
             section.properties.push((key, value));
             section.spans.push(start..text.len() - reader.0.len());

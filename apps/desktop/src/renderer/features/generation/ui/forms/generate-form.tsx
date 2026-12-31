@@ -12,12 +12,6 @@ import {
   PROMPT_MAX_UTF16_UNITS as promptLimit,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@gameartcraft/ui/components/dropdown-menu";
 import { Field, FieldLabel } from "@gameartcraft/ui/components/field";
 import { Input } from "@gameartcraft/ui/components/input";
 import {
@@ -28,7 +22,7 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import { Textarea } from "@gameartcraft/ui/components/textarea";
 import { ORPCError } from "@orpc/client";
 import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
-import { ChevronDown, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
@@ -75,6 +69,7 @@ import {
   MotionBanners,
   waitingDraft,
 } from "../components/motion-banners";
+import { RecentPrompts, recentPrompts } from "../components/recent-prompts";
 import type { generationAvailability } from "../generation-availability";
 import {
   reskinClipName,
@@ -449,9 +444,7 @@ function ComposerIntent({
       : request.motion === undefined &&
         (request.editRevisionId !== undefined) === edit
   );
-  const prompts = [
-    ...new Set(sameIntent.map((job) => job.request.prompt)),
-  ].slice(0, 8);
+  const prompts = recentPrompts(sameIntent);
   const profileReference = selection.profile?.reference?.revisionId;
   const options =
     draft.mode === "text" && profileReference !== undefined
@@ -466,38 +459,13 @@ function ComposerIntent({
       <div className="composer-section-heading">
         <h2>{heading}</h2>
         {(draft.mode !== "motion" || reskin) && prompts.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="composer-link"
-                  disabled={disabled}
-                />
-              }
-            >
-              Recent prompts <ChevronDown size={12} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="composer-recent-prompts"
-            >
-              {prompts.map((recent) => (
-                <DropdownMenuItem
-                  key={recent}
-                  onClick={() => {
-                    form.setFieldValue(
-                      reskin ? "motionPrompt" : promptField,
-                      recent
-                    );
-                  }}
-                >
-                  {recent}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <RecentPrompts
+            prompts={prompts}
+            disabled={disabled}
+            onPick={(recent) => {
+              form.setFieldValue(reskin ? "motionPrompt" : promptField, recent);
+            }}
+          />
         )}
       </div>
       <h3>Start from</h3>

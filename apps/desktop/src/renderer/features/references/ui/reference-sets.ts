@@ -10,6 +10,7 @@ import type {
   ReferenceSetItem,
   ReferenceSetList,
   SaveReferenceSetInput,
+  VfxPartRole,
 } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import {
@@ -46,8 +47,12 @@ export function holdsPicture(
   );
 }
 
-function picked({ resultId, purpose }: ReferenceSetItem): PickedReference {
-  return { resultId, purpose };
+type SavedPick = SaveReferenceSetInput["items"][number];
+
+function picked({ resultId, purpose, part }: ReferenceSetItem): SavedPick {
+  return part === undefined
+    ? { resultId, purpose }
+    : { resultId, purpose, part };
 }
 
 export function fitsSet(set: ReferenceSet, added: number) {
@@ -63,13 +68,13 @@ export function fitsSet(set: ReferenceSet, added: number) {
 
 /** The saved items with the picks a running save asks for. An added picture
  * shows once it is saved. */
-function withPicks(set: ReferenceSet, picks: readonly PickedReference[]) {
+function withPicks(set: ReferenceSet, picks: readonly SavedPick[]) {
   const saved = new Map(set.items.map((item) => [item.resultId, item]));
   return {
     ...set,
-    items: picks.flatMap(({ resultId, purpose }) => {
+    items: picks.flatMap(({ resultId, purpose, part }) => {
       const item = saved.get(resultId);
-      return item === undefined ? [] : [{ ...item, purpose }];
+      return item === undefined ? [] : [{ ...item, purpose, part }];
     }),
   };
 }
@@ -168,7 +173,7 @@ export function useReferenceSets(
   };
   const change = (
     setId: string,
-    edit: (items: readonly PickedReference[]) => PickedReference[]
+    edit: (items: readonly SavedPick[]) => SavedPick[]
   ) => {
     const now = latest(setId);
     if (now) {
@@ -217,6 +222,14 @@ export function useReferenceSets(
       change(setId, (items) =>
         items.map((item) =>
           item.resultId === resultId ? { ...item, purpose } : item
+        )
+      );
+    },
+    /** What the picture gives an effect. */
+    setPart: (setId: string, resultId: string, part: VfxPartRole) => {
+      change(setId, (items) =>
+        items.map((item) =>
+          item.resultId === resultId ? { ...item, part } : item
         )
       );
     },

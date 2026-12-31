@@ -4,8 +4,9 @@ use super::{library_notes, read_bounded, sync_directory};
 use crate::{
     projects::{OwnedProject, ProjectError},
     references::{
-        MAX_ITEMS, PickedReference, ReferencePurpose, ReferenceSetError, are_distinct, valid_name,
+        MAX_ITEMS, ReferencePurpose, ReferenceSetError, SetPicture, distinct_pictures, valid_name,
     },
+    vfx::VfxPartRole,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::Path};
@@ -20,6 +21,8 @@ const MAX_SET_BYTES: u64 = 64 * 1024;
 pub(crate) struct StoredItem {
     pub result_id: Uuid,
     pub purpose: ReferencePurpose,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<VfxPartRole>,
     pub source_id: Uuid,
     pub sha256: String,
     pub width: u32,
@@ -35,11 +38,12 @@ pub(crate) struct StoredSet {
 }
 
 impl StoredSet {
-    pub fn picks(&self) -> impl Iterator<Item = PickedReference> {
-        self.items.iter().map(|item| PickedReference {
+    pub fn picks(&self) -> impl Iterator<Item = SetPicture> {
+        self.items.iter().map(|item| SetPicture {
             result_id: item.result_id,
             purpose: item.purpose,
             expected_sha256: None,
+            part: item.part,
         })
     }
 }
@@ -68,13 +72,12 @@ fn read(path: &Path, id: Uuid) -> io::Result<Option<StoredSet>> {
     let bytes = read_bounded(path, MAX_SET_BYTES)?;
     let record: ReadRecord = serde_json::from_slice(&bytes)?;
     let set = record.set;
-    let picks: Vec<_> = set.picks().collect();
     if record.schema_version != 1
         || set.id != id
         || id.is_nil()
         || !valid_name(&set.name)
         || set.items.len() > MAX_ITEMS
-        || !are_distinct(&picks)
+        || !distinct_pictures(set.items.iter().map(|item| item.result_id))
         || set.items.iter().any(|item| {
             item.result_id.is_nil()
                 || item.source_id.is_nil()

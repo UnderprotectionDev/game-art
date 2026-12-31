@@ -63,8 +63,14 @@ pub struct PickedReference {
 }
 
 pub fn are_distinct<'a>(items: impl IntoIterator<Item = &'a PickedReference>) -> bool {
+    distinct_pictures(items.into_iter().map(|item| item.result_id))
+}
+
+pub(crate) fn distinct_pictures(result_ids: impl IntoIterator<Item = Uuid>) -> bool {
     let mut seen = HashSet::new();
-    items.into_iter().all(|item| seen.insert(item.result_id))
+    result_ids
+        .into_iter()
+        .all(|result_id| seen.insert(result_id))
 }
 
 /// `kept` names the pictures the user picked but chose not to send.

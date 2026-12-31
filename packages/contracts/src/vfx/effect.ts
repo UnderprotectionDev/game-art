@@ -184,7 +184,7 @@ export const vfxCandidatesInputSchema = vfxEffectInputSchema.omit({
 export type VfxCandidatesInput = z.infer<typeof vfxCandidatesInputSchema>;
 const candidatesSchema = z.array(candidateSchema);
 
-const vfxErrors = {
+export const vfxErrors = {
   PROJECT_REQUIRED: { message: "Open the project first." },
   PART_UNAVAILABLE: {
     message: "A saved part can't be read. Check the project files.",

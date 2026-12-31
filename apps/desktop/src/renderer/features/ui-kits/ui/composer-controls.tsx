@@ -22,27 +22,37 @@ import type {
   UiKitComposerTarget,
 } from "./composer-model";
 
-type GenerateModeProps =
-  | { mode: "single"; onUiKit: () => void }
-  | { mode: "kit"; onSingleImage: () => void };
+const generationTypes = [
+  { value: "single", label: "Single image" },
+  { value: "kit", label: "UI kit" },
+  { value: "effect", label: "Effect" },
+] as const;
+export type GenerationType = (typeof generationTypes)[number]["value"];
 
-export function UiKitGenerateMode(props: GenerateModeProps) {
+export function UiKitGenerateMode({
+  mode,
+  onMode,
+}: {
+  mode: GenerationType;
+  onMode: (mode: GenerationType) => void;
+}) {
   return (
     <ToggleGroup
       aria-label="Generation type"
       className="ui-kit-compose-modes"
-      value={[props.mode]}
+      value={[mode]}
       onValueChange={([next]) => {
-        if (props.mode === "single" && next === "kit") {
-          props.onUiKit();
-        }
-        if (props.mode === "kit" && next === "single") {
-          props.onSingleImage();
+        const type = generationTypes.find(({ value }) => value === next);
+        if (type && type.value !== mode) {
+          onMode(type.value);
         }
       }}
     >
-      <ToggleGroupItem value="single">Single image</ToggleGroupItem>
-      <ToggleGroupItem value="kit">UI kit</ToggleGroupItem>
+      {generationTypes.map(({ value, label }) => (
+        <ToggleGroupItem key={value} value={value}>
+          {label}
+        </ToggleGroupItem>
+      ))}
     </ToggleGroup>
   );
 }

@@ -13,7 +13,10 @@ describe("UI kit composer", () => {
     const user = userEvent.setup();
     const submit = vi.fn<(draft: UiKitComposerSubmission) => void>();
     render(
-      <UiKitComposer onSingleImage={vi.fn<() => void>()} onSubmit={submit} />
+      <UiKitComposer
+        onMode={vi.fn<(mode: string) => void>()}
+        onSubmit={submit}
+      />
     );
 
     await user.type(
@@ -65,11 +68,11 @@ describe("UI kit composer", () => {
     const user = userEvent.setup();
     const submit = vi.fn<(draft: UiKitComposerSubmission) => void>();
     const change = vi.fn<() => void>();
-    const single = vi.fn<() => void>();
+    const type = vi.fn<(mode: string) => void>();
     render(
       <UiKitComposer
         onChangeTarget={change}
-        onSingleImage={single}
+        onMode={type}
         onSubmit={submit}
         target={{
           kitId: "a-kit",
@@ -111,6 +114,6 @@ describe("UI kit composer", () => {
     });
     screen.getByRole("button", { name: "UI kit", pressed: true }).focus();
     await user.keyboard("{ArrowLeft}{Enter}");
-    expect(single).toHaveBeenCalledOnce();
+    expect(type).toHaveBeenCalledExactlyOnceWith("single");
   });
 });

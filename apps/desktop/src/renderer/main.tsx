@@ -143,6 +143,7 @@ import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries"
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
 import type { SlicePiece } from "./features/ui-kits/store/nine-slice-store";
 import { UiKitGenerateMode } from "./features/ui-kits/ui/composer";
+import type { GenerationType } from "./features/ui-kits/ui/composer";
 import { UiKitGenerate } from "./features/ui-kits/ui/kit-generate";
 import type { KitTarget } from "./features/ui-kits/ui/kit-generate";
 import {
@@ -152,6 +153,7 @@ import {
 } from "./features/ui-kits/ui/kit-library";
 import { slicePieceOf } from "./features/ui-kits/ui/nine-slice/kit-margins";
 import { NineSliceSurface } from "./features/ui-kits/ui/nine-slice/nine-slice";
+import { EffectGenerate } from "./features/vfx/ui/generate/effect-generate";
 import { subscribeToCore } from "./ipc/client";
 import type { CoreQueryUtils } from "./ipc/client";
 import {
@@ -463,8 +465,11 @@ function libraryPage(open: {
   return open.card ? "card" : "gallery";
 }
 
+/** The form that covers the single image one in Generate. */
+type OpenComposer = { type: "effect" } | { type: "kit"; target?: KitTarget };
+
 function useUiKitPlace(project: Project, browseVersion: number) {
-  const [kitDraft, setKitDraft] = useState<{ target?: KitTarget }>();
+  const [composer, setComposer] = useState<OpenComposer>();
   const [kitPage, setKitPage] = useState<{
     id: string;
     browseVersion: number;
@@ -480,8 +485,8 @@ function useUiKitPlace(project: Project, browseVersion: number) {
   const openKit =
     kitPage?.browseVersion === browseVersion ? kits.get(kitPage.id) : undefined;
   return {
-    kitDraft,
-    setKitDraft,
+    composer,
+    setComposer,
     setKitPage,
     kits,
     openKit,
@@ -558,7 +563,7 @@ function OpenWorkspace({
   /** Outlives a request for directions, since the draft behind it does too. */
   const [editLaunch, setEditLaunch] = useState<EditLaunch>();
   const [launch, setLaunch] = useState<DirectionLaunch>();
-  const { kitDraft, setKitDraft, setKitPage, kits, openKit, slice, kitGodot } =
+  const { composer, setComposer, setKitPage, kits, openKit, slice, kitGodot } =
     useUiKitPlace(openProject, browseVersion);
   /** From one of its pictures to the delivery of the whole kit. */
   const kitLink = ({ uiKit }: RevisionEntry) => {
@@ -726,19 +731,27 @@ function OpenWorkspace({
       onNavigate("library");
     }, "library");
   };
+  const chooseComposer = (type: GenerationType) => {
+    setLaunch(undefined);
+    setComposer(type === "single" ? undefined : { type });
+  };
+  const openComposedJob = (jobId: string) => {
+    setComposer(undefined);
+    onNavigate("jobs", { jobId, mode: "review" });
+  };
   const launchEdit = (edit: EditLaunch) => {
-    setKitDraft(undefined);
+    setComposer(undefined);
     setEditLaunch(edit);
     setLaunch(undefined);
     onNavigate("generate");
   };
   const makeViews = (views: ViewLaunch) => {
-    setKitDraft(undefined);
+    setComposer(undefined);
     setLaunch({ form: "views", with: views });
     onNavigate("generate");
   };
   const makeClips = (clips: ClipLaunch) => {
-    setKitDraft(undefined);
+    setComposer(undefined);
     setLaunch({ form: "clips", with: clips });
     onNavigate("generate");
   };
@@ -1077,7 +1090,7 @@ function OpenWorkspace({
         }}
         onGenerate={(target) => {
           setLaunch(undefined);
-          setKitDraft({ target });
+          setComposer({ type: "kit", target });
           onNavigate("generate");
         }}
         onAsset={(entry) => {
@@ -1204,7 +1217,7 @@ function OpenWorkspace({
             onNavigate("generate");
           }}
           onUseReferenceSet={(referenceSetId) => {
-            setKitDraft(undefined);
+            setComposer(undefined);
             setReferenceLaunch({ referenceSetId });
             onNavigate("generate");
           }}
@@ -1400,41 +1413,44 @@ function OpenWorkspace({
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
           formatChoice={
-            <UiKitGenerateMode
-              mode="single"
-              onUiKit={() => {
-                setLaunch(undefined);
-                setKitDraft({});
-              }}
-            />
+            <UiKitGenerateMode mode="single" onMode={chooseComposer} />
           }
-          kitComposer={kitDraft !== undefined}
-          renderKitComposer={(gate) => (
-            <UiKitGenerate
-              key={
-                kitDraft?.target
-                  ? `${kitDraft.target.kitId}:${kitDraft.target.piece}`
-                  : "new"
-              }
-              orpc={orpc}
-              projectId={openProject.id}
-              target={kitDraft?.target}
-              gate={gate}
-              onSingleImage={() => {
-                setKitDraft(undefined);
-              }}
-              onChangeTarget={
-                kitDraft?.target &&
-                (() => {
-                  onNavigate("library");
-                })
-              }
-              openJob={(jobId) => {
-                setKitDraft(undefined);
-                onNavigate("jobs", { jobId, mode: "review" });
-              }}
-            />
-          )}
+          kitComposer={composer !== undefined}
+          renderKitComposer={(gate) =>
+            composer?.type === "effect" ? (
+              <EffectGenerate
+                orpc={orpc}
+                projectId={openProject.id}
+                records={openProject.generationRecords}
+                gate={gate}
+                referenceLimit={diagnosis?.referenceLimit}
+                modes={
+                  <UiKitGenerateMode mode="effect" onMode={chooseComposer} />
+                }
+                openJob={openComposedJob}
+              />
+            ) : (
+              <UiKitGenerate
+                key={
+                  composer?.target
+                    ? `${composer.target.kitId}:${composer.target.piece}`
+                    : "new"
+                }
+                orpc={orpc}
+                projectId={openProject.id}
+                target={composer?.target}
+                gate={gate}
+                onMode={chooseComposer}
+                onChangeTarget={
+                  composer?.target &&
+                  (() => {
+                    onNavigate("library");
+                  })
+                }
+                openJob={openComposedJob}
+              />
+            )
+          }
           reviewRequest={reviewRequest}
           editLaunch={editLaunch}
           references={orpc.references}
@@ -1444,7 +1460,7 @@ function OpenWorkspace({
           }}
           openConnection={openConnection}
           openComposer={() => {
-            setKitDraft(undefined);
+            setComposer(undefined);
             onNavigate("generate");
           }}
           openMotionComposer={(revisionId) => {

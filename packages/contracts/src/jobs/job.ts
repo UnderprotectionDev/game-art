@@ -271,6 +271,8 @@ function validVfxIntent({
   uiKit,
   view,
   editRevisionId,
+  styleProfileId,
+  paletteId,
   paletteLock,
 }: Omit<z.infer<typeof savedJobFields>, "projectId" | "requestId">) {
   if (vfx === undefined) {
@@ -286,6 +288,8 @@ function validVfxIntent({
       uiKit,
       view,
       editRevisionId,
+      styleProfileId,
+      paletteId,
     ].every((other) => other === undefined) &&
     paletteLock !== true &&
     settings?.artType === "pixelArt" &&
@@ -298,7 +302,7 @@ function validVfxIntent({
 
 const vfxIntentError = {
   message:
-    "An effect needs one square transparent pixel art size and no other source image.",
+    "An effect needs one square transparent pixel art size and no other source image, style or palette.",
 };
 
 export const startJobDraftSchema = startJobFields

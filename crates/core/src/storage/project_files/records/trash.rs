@@ -275,6 +275,12 @@ fn record_dependencies(
                 .picked()
                 .any(|item| requested.contains(&item.result_id))
         });
+        uses_result |= ai.vfx().is_some_and(|intent| {
+            intent
+                .parts
+                .iter()
+                .any(|part| requested.contains(&part.result_id))
+        });
     }
     uses_result
 }

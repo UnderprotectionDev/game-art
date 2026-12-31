@@ -13,6 +13,7 @@ import {
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { GenerationGate } from "../../../jobs/ui/generation-gate";
 import { purposes } from "../../../references/ui/components/purpose";
 import type { ReferenceComposer } from "../../../references/ui/use-reference-composer";
 import type { generationAvailability } from "../generation-availability";
@@ -30,6 +31,23 @@ export const sessionMessages: Record<Availability, string> = {
   verified:
     "Image tool verified in this session. Individual turns may still fail.",
 };
+
+/** Why no new AI request can start now. */
+export function generationBlocked(gate: GenerationGate) {
+  let reason: string | undefined;
+  if (!gate.canGenerate) {
+    reason = sessionMessages[gate.availability];
+  } else if (gate.journal.unavailable) {
+    reason = "Generation job journal unavailable.";
+  } else if (!gate.generationAllowed) {
+    const { usage, usageError } = gate.journal;
+    reason =
+      usage === undefined && !usageError
+        ? "Checking the usage limit…"
+        : "Generation is paused.";
+  }
+  return reason;
+}
 
 function CapabilityRow({
   children,

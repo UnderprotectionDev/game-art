@@ -64,7 +64,7 @@
 
 .ui-kit-compose-modes[data-slot="toggle-group"] {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   width: 100%;
   padding: 3px;

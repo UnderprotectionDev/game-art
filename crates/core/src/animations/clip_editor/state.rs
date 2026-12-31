@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
 /// An 8-frame loop takes 640 ms, as in the approved clip editor design.
-const DEFAULT_DURATION_MS: u32 = 80;
+pub(crate) const DEFAULT_DURATION_MS: u32 = 80;
 const DURATION_MS: RangeInclusive<u32> = 1..=60_000;
 const PIXEL: RangeInclusive<i32> = -256..=256;
 /// The pose replacements a clip's pictures include.
@@ -19,7 +19,7 @@ pub(crate) type Replacements = [Option<ApprovedReplacement>; 4];
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct FrameState {
     pub id: u32,
-    /// Which of the clip's four pose pictures this Frame shows.
+    /// Which of the clip's pictures this Frame shows.
     pub pose: usize,
     pub duration_ms: u32,
     pub hidden: bool,
@@ -132,7 +132,6 @@ impl ClipState {
             && PIXEL.contains(&self.ground_y)
             && self.frames.iter().all(|frame| {
                 (1..self.next_frame).contains(&frame.id)
-                    && frame.pose < 4
                     && has_pose(frame.pose)
                     && DURATION_MS.contains(&frame.duration_ms)
                     && frame.placement.valid()

@@ -124,7 +124,10 @@ async function store(input: SaveReferenceSetInput): Promise<ReferenceSet> {
   return await Promise.resolve({
     id: input.editingId ?? newId,
     name: input.name,
-    items: input.items.map(({ resultId, purpose }) => item(resultId, purpose)),
+    items: input.items.map(({ resultId, purpose, part }) => ({
+      ...item(resultId, purpose),
+      part,
+    })),
   });
 }
 
@@ -285,6 +288,31 @@ describe("Reference Sets", () => {
     expect(inspector().textContent).toContain(
       "In other setsNoneRemove from setThe imported PNG stays in your Library."
     );
+  });
+
+  it("keeps the effect role of a picture when its purpose changes", async () => {
+    const { user, saveSet } = open({
+      sets: [
+        {
+          ...forest,
+          items: forest.items.map((entry) => ({ ...entry, part: "glow" })),
+        },
+      ],
+    });
+    await openSet(user);
+    await user.click(
+      screen.getByRole("button", { name: "Purpose of Knight: Character" })
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Pose" })
+    );
+    await waitFor(() => {
+      expect(saveSet).toHaveBeenCalledOnce();
+    });
+    expect(saveSet.mock.calls[0]?.[0].items).toStrictEqual([
+      { resultId: knight.resultId, purpose: "pose", part: "glow" },
+      { resultId: spirit.resultId, purpose: "style", part: "glow" },
+    ]);
   });
 
   it("saves a purpose at once from the card and the inspector", async () => {

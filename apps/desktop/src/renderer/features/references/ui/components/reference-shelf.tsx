@@ -43,7 +43,7 @@ export function damagedSets(count: number) {
   return `${count} ${count === 1 ? "set" : "sets"} can't be read`;
 }
 
-function SetMenu({
+export function SetMenu({
   sets,
   damaged,
   current,
@@ -56,7 +56,8 @@ function SetMenu({
   current?: ReferenceSet;
   disabled: boolean;
   onSet: (setId: string) => void;
-  onLeave: () => void;
+  /** Goes back to one approved Revision, where that is offered. */
+  onLeave?: () => void;
 }) {
   return (
     <DropdownMenu>
@@ -92,10 +93,14 @@ function SetMenu({
         {damaged > 0 && (
           <DropdownMenuItem disabled>{damagedSets(damaged)}</DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onLeave}>
-          Use one approved Revision
-        </DropdownMenuItem>
+        {onLeave && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onLeave}>
+              Use one approved Revision
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

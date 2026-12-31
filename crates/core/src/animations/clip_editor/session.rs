@@ -9,19 +9,23 @@ use super::{
         ClipTarget, OpenedClip, Point, SpriteSheet, SpriteSheetFile, SpriteSheetInput, Unsaved,
         WriteFailure,
     },
-    picture::{Picture, Pictures},
-    sprite_sheet::ApprovedSheet,
+    picture::{MAX_PICTURES, Picture, Pictures},
+    sprite_sheet::{ApprovedSheet, encode},
     state::{ClipState, Replacements},
     track::track,
 };
 use crate::{
+    animations::ClipPlays,
     assets::valid_asset_name,
     jobs::{CandidatePreview, JobError},
     projects::OwnedProject,
     storage::{
         job_journal::JobJournal,
-        project_files::{self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture},
+        project_files::{
+            self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture, SavedVfx,
+        },
     },
+    vfx,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -364,12 +368,45 @@ impl From<ClipWriteError> for ClipError {
     }
 }
 
-pub(crate) fn read_poses(poses: [Option<Vec<u8>>; 4]) -> Result<Pictures, JobError> {
-    let mut read = [const { None }; 4];
+pub(crate) fn read_poses(poses: [Option<Vec<u8>>; MAX_PICTURES]) -> Result<Pictures, JobError> {
+    let mut read = [const { None }; MAX_PICTURES];
     for (slot, png) in read.iter_mut().zip(poses) {
         *slot = png.map(Picture::read).transpose()?;
     }
     Pictures::new(read)
+}
+
+/// Every frame of an effect is its own picture.
+/// An effect has no character it was drawn from.
+fn effect_clip(
+    title: String,
+    (job_id, result_id): (Uuid, Uuid),
+    plays: ClipPlays,
+    frames: Vec<Vec<u8>>,
+) -> Result<Session, ClipError> {
+    let cells: Vec<_> = (0..frames.len()).collect();
+    let mut frames = frames.into_iter();
+    let poses = std::array::from_fn(|_| frames.next());
+    if frames.next().is_some() {
+        return Err(ClipError::ClipUnavailable);
+    }
+    let pictures = read_poses(poses)?;
+    Ok(Session::candidate(
+        title,
+        ClipOrigin {
+            job_id,
+            result_id,
+            reference_revision_id: None,
+        },
+        None,
+        false,
+        Base {
+            revision: None,
+            state: ClipState::generated(&cells, plays, &pictures),
+            pictures,
+            replacements: Replacements::default(),
+        },
+    ))
 }
 
 pub(super) fn revision_id(revision: &ClipRevision) -> ClipRevisionId {
@@ -604,7 +641,10 @@ impl ClipEditor {
                         .map_err(|_| ClipError::ClipUnavailable)?;
                 match matched {
                     Some(matched) => (self.matched_clip(&matched)?, matched.loop_note),
-                    None => (self.generated_clip(job_id, result_id)?, None),
+                    None => match self.saved_effect(job_id, result_id)? {
+                        Some(effect) => (effect, None),
+                        None => (self.generated_clip(job_id, result_id)?, None),
+                    },
                 }
             }
             (None, ClipTarget::Asset { .. }) => return Err(ClipError::ClipUnavailable),
@@ -773,6 +813,22 @@ impl ClipEditor {
     }
 
     fn generated_clip(&self, job_id: Uuid, result_id: Uuid) -> Result<Session, ClipError> {
+        let effect = vfx::generated_effect(&self.project, job_id, result_id)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        if let Some(effect) = effect {
+            let frames = effect
+                .sheet
+                .frames
+                .iter()
+                .map(encode)
+                .collect::<Result<_, _>>()?;
+            return effect_clip(
+                effect.title,
+                (job_id, result_id),
+                effect.intent.plays,
+                frames,
+            );
+        }
         let generated = self.candidate(job_id, result_id).generated_clip()?;
         let clip = generated.clip;
         if clip
@@ -782,11 +838,15 @@ impl ClipEditor {
         {
             return Err(ClipError::ClipUnfinished);
         }
-        let pictures = read_poses(clip.poses.map(|pose| pose.map(|pose| pose.png)))?;
+        let mut poses = [const { None }; MAX_PICTURES];
+        for (place, pose) in poses.iter_mut().zip(clip.poses) {
+            *place = pose.map(|pose| pose.png);
+        }
+        let pictures = read_poses(poses)?;
         let origin = ClipOrigin {
             job_id,
             result_id,
-            reference_revision_id: generated.reference_revision_id,
+            reference_revision_id: Some(generated.reference_revision_id),
         };
         Ok(Session::candidate(
             generated.title,
@@ -818,6 +878,29 @@ impl ClipEditor {
                 replacements: Replacements::default(),
             },
         ))
+    }
+
+    /// `None` for a clip that is not an effect edited on this Mac.
+    fn saved_effect(&self, job_id: Uuid, result_id: Uuid) -> Result<Option<Session>, ClipError> {
+        let saved = project_files::saved_frames(&self.project.project.folder, result_id)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        let Some(SavedVfx { record, frames }) = saved else {
+            return Ok(None);
+        };
+        if record.job_id != job_id {
+            return Err(ClipError::ClipUnavailable);
+        }
+        let drawn = project_files::vfx_artifact(&self.project, job_id, record.source_result_id)
+            .ok()
+            .flatten()
+            .ok_or(ClipError::ClipUnavailable)?;
+        effect_clip(
+            drawn.title,
+            (job_id, result_id),
+            record.intent.plays,
+            frames,
+        )
+        .map(Some)
     }
 
     /// The clip as the user sees it now, with the edits not approved yet.
@@ -1099,7 +1182,7 @@ impl Session {
             origin: self.origin,
             direction: self.direction.clone().filter(|_| !separate),
             state: state.settled(),
-            pictures: (0..4)
+            pictures: (0..MAX_PICTURES)
                 .filter(|pose| shown(*pose))
                 .filter_map(|pose| {
                     let sha256 = pictures.poses[pose].as_ref()?.sha256.clone();

@@ -576,7 +576,8 @@ impl OpenGallery {
             .collect();
         let mut names = ClipNames::new();
         for clip in clips {
-            if let Some(&asset_id) = assets.get(&clip.reference_revision_id) {
+            let character = clip.reference_revision_id;
+            if let Some(&asset_id) = character.and_then(|id| assets.get(&id)) {
                 let name = clip_display_name(&clip.name).to_owned();
                 names.entry(asset_id).or_default().push(name);
             }

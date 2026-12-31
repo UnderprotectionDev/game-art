@@ -1394,7 +1394,7 @@ fn a_sprite_sheet_uses_the_reference_assets_current_ascii_name() {
         )
         .unwrap();
     let (sheet, _) = studio.sprite_sheet(approved.target, None).unwrap();
-    assert_eq!(sheet.reference_revision_id, character.revision_id);
+    assert_eq!(sheet.reference_revision_id, Some(character.revision_id));
     assert_eq!(sheet.file.name, "sovalye_egi_kopru.png");
     let ClipTarget::Asset { asset_id } = approved.target else {
         unreachable!()

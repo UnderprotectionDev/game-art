@@ -26,7 +26,7 @@ tracing-subscriber = { version = "=0.3.23", features = ["json", "env-filter"] }
 tracing-appender = "=0.2.5"
 uuid = { version = "=1.29.3", features = ["v4", "serde"] }
 sha2 = "=0.11.3"
-thiserror = "=2.0.21"
+thiserror = "=2.0.27"
 time = { version = "=0.3.55", features = ["serde", "formatting", "parsing"] }
 
 [dev-dependencies]

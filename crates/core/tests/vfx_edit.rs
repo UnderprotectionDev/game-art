@@ -9,6 +9,7 @@ use gameartcraft_core::{
         clip_editor::{ApproveAs, ClipError, ClipTarget},
     },
     assets::{self, ProjectAssetsInput},
+    exports::{self, GodotClipStatus, GodotClipTiming, StartGodotClipInput},
     generation::{GenerationSettings, Grid, TargetSize},
     jobs::{
         AttemptRequest, GenerationProvider, ProviderEvent, SlotStatus, StartJob, TerminalOutcome,
@@ -26,6 +27,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    process::Command,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering},
@@ -934,4 +936,96 @@ fn a_saved_copy_is_approved_and_packed_in_the_clip_editor() {
     assert_eq!((sheet.width, sheet.height), (8 * 96, 96));
     assert_eq!(cells(&picture(&packed)), expected);
     assert_eq!(effect.requests.load(Ordering::SeqCst), 1);
+}
+
+/// A Godot project that got the cleaned effect through the clip's own delivery.
+fn delivered(effect: &Effect) -> (PathBuf, Vec<RgbaImage>) {
+    let game = effect.studio.root.path().canonicalize().unwrap();
+    let game = game.join("game");
+    fs::create_dir(&game).unwrap();
+    let project = include_bytes!("fixtures/godot-effect/project.godot");
+    fs::write(game.join("project.godot"), project).unwrap();
+    let cleaned = effect.save(effect.result_id, at_edge(100)).result_id;
+    let opened = effect.open(cleaned);
+    let frames = (0..8).map(|index| shown(&opened, index)).collect();
+    let name = "Forest Ward".to_owned();
+    let clip = effect.studio.open(effect.target(cleaned));
+    let approved = effect.studio.approve(&clip, ApproveAs::Asset { name });
+    let ClipTarget::Asset { asset_id } = approved.target else {
+        panic!("an approved effect is an Asset")
+    };
+    let revision_id = approved.base.revision.unwrap().revision_id;
+    let godot = exports::prepare_godot(&effect.studio.projects, effect.studio.project_id).unwrap();
+    godot.save_target(&game).unwrap();
+    let started = godot
+        .start_clip(&StartGodotClipInput {
+            project_id: effect.studio.project_id,
+            asset_id,
+            revision_id,
+            replaces: None,
+            seen: godot.clip(asset_id, revision_id).unwrap().seen,
+            timing: GodotClipTiming::Clip,
+        })
+        .unwrap();
+    godot.advance_clip(started.delivery_id).unwrap();
+    let done = godot.advance_clip(started.delivery_id).unwrap();
+    assert_eq!(done.status, GodotClipStatus::Delivered);
+    (game, frames)
+}
+
+#[test]
+fn a_cleaned_effect_is_delivered_to_godot_with_every_alpha_level() {
+    let effect = stained();
+    let (game, frames) = delivered(&effect);
+    let folder = game.join("gameartcraft");
+    let sheet = picture(&fs::read(folder.join("forest_ward.png")).unwrap());
+    assert_eq!(cells(&sheet), frames);
+    let animation = fs::read_to_string(folder.join("forest_ward.tres")).unwrap();
+    assert_eq!(animation.matches("AtlasTexture\" id=").count(), 8);
+}
+
+/// `GAC_VERIFY_GODOT=<Godot 4.8> cargo test --test vfx_edit godot_plays -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a Godot 4.8 binary"]
+fn godot_plays_the_effect_softly_over_snow_and_cave() {
+    let godot = std::env::var("GAC_VERIFY_GODOT").unwrap();
+    let effect = stained();
+    let (game, _) = delivered(&effect);
+    let check = include_bytes!("fixtures/godot-effect/check.gd");
+    fs::write(game.join("check.gd"), check).unwrap();
+    fs::write(game.join("snow.png"), SNOW).unwrap();
+    fs::write(game.join("cave.png"), CAVE).unwrap();
+    let expected = r#"{"animation": "res://gameartcraft/forest_ward.tres", "picture": "res://gameartcraft/forest_ward.png", "grounds": ["res://snow.png", "res://cave.png"], "frames": 8, "durationMs": 80}"#;
+    fs::write(game.join("expected.json"), expected).unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(&godot)
+            .arg("--path")
+            .arg(&game)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), text, errors)
+    };
+    let (imported, _, errors) = run(&["--headless", "--import"]);
+    assert!(imported, "{errors}");
+    let (played, report, errors) = run(&[
+        "--position",
+        "-10000,-10000",
+        "--fixed-fps",
+        "240",
+        "--script",
+        "res://check.gd",
+    ]);
+    println!("{report}");
+    if let Ok(kept) = std::env::var("GAC_VERIFY_EVIDENCE") {
+        fs::write(Path::new(&kept).join("report.txt"), &report).unwrap();
+        for ground in ["snow", "cave"] {
+            let name = format!("{ground}-proof.png");
+            fs::copy(game.join(".godot").join(&name), Path::new(&kept).join(name)).unwrap();
+        }
+    }
+    assert!(played, "{errors}");
+    assert!(report.contains("\"ok\":true"));
 }

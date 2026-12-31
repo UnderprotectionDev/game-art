@@ -1,15 +1,45 @@
 //! Local edits of a generated effect, checked against the reference pictures
 //! in `fixtures/vfx`: the parts, the prepared frames with their rim, and the
 //! same frames cleaned, faded and scaled by an independent tool.
-use gameartcraft_core::vfx::{
-    VfxPart, VfxPartRole, VfxRecipe,
-    pixels::{Edge, EditedFrame, edit_frame},
+mod support;
+
+use gameartcraft_core::{
+    animations::{
+        ClipPlays,
+        clip_editor::{ApproveAs, ClipError, ClipTarget},
+    },
+    assets::{self, ProjectAssetsInput},
+    generation::{GenerationSettings, Grid, TargetSize},
+    jobs::{
+        AttemptRequest, GenerationProvider, ProviderEvent, SlotStatus, StartJob, TerminalOutcome,
+    },
+    vfx::{
+        Pictured, ProjectVfx, SaveVfxEditInput, VfxCandidate, VfxCandidatesInput, VfxEdit,
+        VfxEditInput, VfxEffect, VfxEffectInput, VfxError, VfxIntent, VfxKind, VfxPart,
+        VfxPartRole, VfxRecipe,
+        pixels::{Edge, EditedFrame, edit_frame},
+        prepare_vfx,
+    },
 };
-use image::{RgbaImage, imageops};
+use image::{Rgba, RgbaImage, imageops};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use support::{Provider, Studio, png};
 use uuid::Uuid;
 
 const RAW: &[u8] = include_bytes!("fixtures/vfx/raw.png");
 const CLEANED: &[u8] = include_bytes!("fixtures/vfx/done.png");
+/// The untouched sheet: the same effect on the flat background colour.
+const SOURCE: &[u8] = include_bytes!("fixtures/vfx/source.png");
 const EDGE_35: &[u8] = include_bytes!("fixtures/vfx/edge-35.png");
 const EDGE_90: &[u8] = include_bytes!("fixtures/vfx/edge-90.png");
 const OPACITY_70: &[u8] = include_bytes!("fixtures/vfx/opacity-70.png");
@@ -296,8 +326,8 @@ fn a_fainter_or_smaller_copy_keeps_the_glow_and_the_picture_size() {
 #[test]
 fn opacity_rounds_half_up() {
     let mut drawn = RgbaImage::new(8, 8);
-    drawn.put_pixel(3, 3, image::Rgba([9, 8, 7, 5]));
-    drawn.put_pixel(4, 3, image::Rgba([9, 8, 7, 255]));
+    drawn.put_pixel(3, 3, Rgba([9, 8, 7, 5]));
+    drawn.put_pixel(4, 3, Rgba([9, 8, 7, 255]));
     let half = VfxRecipe {
         opacity: 50,
         ..AS_DRAWN
@@ -326,4 +356,499 @@ fn own_colours_are_read_from_the_effect_when_no_part_was_sent() {
         assert_eq!(cleaned.measure.own_colour_lost, 0);
         assert_eq!(cleaned.measure.transparency_changed, 0);
     }
+}
+
+struct Counted(Provider, Arc<AtomicU32>);
+
+impl GenerationProvider for Counted {
+    fn generate(
+        &self,
+        request: &AttemptRequest,
+        observe: &mut dyn FnMut(ProviderEvent) -> bool,
+    ) -> TerminalOutcome {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0.generate(request, observe)
+    }
+}
+
+/// A Project with three saved parts and one effect the fake provider drew.
+struct Effect {
+    studio: Studio,
+    requests: Arc<AtomicU32>,
+    job_id: Uuid,
+    result_id: Uuid,
+}
+
+impl Effect {
+    /// `sheet` is one row of `frames` cells in the Target Size.
+    fn new(sheet: &RgbaImage, frames: u8, with_parts: bool) -> Self {
+        let studio = Studio::new();
+        let project = ProjectAssetsInput {
+            project_id: studio.project_id,
+        };
+        let parts = PARTS
+            .iter()
+            .filter(|_| with_parts)
+            .map(|(role, png)| {
+                let file = studio.root.path().join("part.png");
+                fs::write(&file, png).unwrap();
+                let imported = assets::import_png(&studio.projects, project, &file).unwrap();
+                VfxPart {
+                    result_id: imported.result_id,
+                    role: *role,
+                }
+            })
+            .collect();
+        let provider = studio.root.path().join("provider");
+        fs::write(provider.join("image.png"), png(sheet)).unwrap();
+        let requests = Arc::new(AtomicU32::new(0));
+        let size = Some(TargetSize {
+            width: sheet.height(),
+            height: sheet.height(),
+        });
+        let start = StartJob {
+            project_id: studio.project_id,
+            request_id: Uuid::new_v4(),
+            prompt: "Forest Ward".into(),
+            candidate_count: 1,
+            settings: Some(GenerationSettings {
+                target_size: size,
+                grid: Grid::None,
+                ..GenerationSettings::default()
+            }),
+            vfx: Some(VfxIntent {
+                effect: VfxKind::Aura,
+                plays: ClipPlays::Loop,
+                frames,
+                parts,
+            }),
+            reference_revision_id: None,
+            references: None,
+            motion: None,
+            tileset: None,
+            ui_kit: None,
+            view: None,
+            edit_revision_id: None,
+            style_profile_id: None,
+            palette_id: None,
+            palette_lock: false,
+        };
+        let fake = Arc::new(Counted(Provider(provider), requests.clone()));
+        let job_id = studio.jobs.start(&studio.projects, start, fake).unwrap().id;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let result_id = loop {
+            let jobs = studio.jobs.list(&studio.projects).unwrap();
+            let slot = &jobs.iter().find(|job| job.id == job_id).unwrap().slots[0];
+            if slot.status() == SlotStatus::Succeeded {
+                break slot.attempts[0].candidate.as_ref().unwrap().result_id;
+            }
+            assert!(Instant::now() < deadline, "{slot:?}");
+            thread::sleep(Duration::from_millis(5));
+        };
+        Self {
+            studio,
+            requests,
+            job_id,
+            result_id,
+        }
+    }
+
+    /// The kit's spell on its flat background, drawn from the kit's parts.
+    fn keyed() -> Self {
+        Self::new(&picture(SOURCE), 8, true)
+    }
+
+    fn vfx(&self) -> ProjectVfx {
+        prepare_vfx(&self.studio.projects, self.studio.project_id).unwrap()
+    }
+
+    fn candidates(&self) -> Vec<VfxCandidate> {
+        let input = VfxCandidatesInput {
+            project_id: self.studio.project_id,
+            job_id: self.job_id,
+        };
+        self.vfx().candidates(input).unwrap()
+    }
+
+    fn try_open(&self, result_id: Uuid) -> Result<Pictured<VfxEffect>, VfxError> {
+        self.vfx().open(VfxEffectInput {
+            project_id: self.studio.project_id,
+            job_id: self.job_id,
+            result_id,
+        })
+    }
+
+    fn open(&self, result_id: Uuid) -> Pictured<VfxEffect> {
+        self.try_open(result_id).unwrap()
+    }
+
+    fn preview(&self, result_id: Uuid, recipe: VfxRecipe) -> Result<Pictured<VfxEdit>, VfxError> {
+        self.vfx().preview_edit(VfxEditInput {
+            project_id: self.studio.project_id,
+            job_id: self.job_id,
+            result_id,
+            recipe,
+        })
+    }
+
+    fn try_save(
+        &self,
+        result_id: Uuid,
+        recipe: VfxRecipe,
+        operation_id: Uuid,
+    ) -> Result<VfxCandidate, VfxError> {
+        self.vfx().save_edit(SaveVfxEditInput {
+            project_id: self.studio.project_id,
+            job_id: self.job_id,
+            result_id,
+            recipe,
+            operation_id,
+        })
+    }
+
+    fn save(&self, result_id: Uuid, recipe: VfxRecipe) -> VfxCandidate {
+        self.try_save(result_id, recipe, Uuid::new_v4()).unwrap()
+    }
+
+    fn target(&self, result_id: Uuid) -> ClipTarget {
+        ClipTarget::Candidate {
+            job_id: self.job_id,
+            result_id,
+        }
+    }
+
+    fn saved_folder(&self, result_id: Uuid) -> PathBuf {
+        let folder = self.studio.folder().join("vfx-candidates");
+        folder.join(result_id.to_string())
+    }
+}
+
+fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            found.extend(files(&path));
+        } else {
+            found.insert(path.clone(), fs::read(path).unwrap());
+        }
+    }
+    found
+}
+
+fn shown(effect: &Pictured<VfxEffect>, frame: usize) -> RgbaImage {
+    picture(&effect.pictures[&effect.answer.frames[frame].picture])
+}
+
+/// The first `frames` cells of a sheet.
+fn first_cells(sheet: &[u8], frames: u32) -> RgbaImage {
+    let sheet = picture(sheet);
+    imageops::crop_imm(&sheet, 0, 0, frames * sheet.height(), sheet.height()).to_image()
+}
+
+const FADED: VfxRecipe = VfxRecipe {
+    opacity: 70,
+    ..AS_DRAWN
+};
+
+#[test]
+fn a_transparent_sheet_opens_with_its_own_pixels_and_no_edge() {
+    let effect = Effect::new(&picture(RAW), 8, true);
+    let opened = effect.open(effect.result_id);
+    let answer = &opened.answer;
+
+    assert_eq!(answer.picture_size, 96);
+    assert_eq!(answer.plays, ClipPlays::Loop);
+    assert_eq!(answer.loop_jump, Some(false));
+    assert_eq!(answer.edge, None);
+    assert_eq!((answer.source.width, answer.source.height), (768, 96));
+    assert_eq!(answer.source.background, None);
+    assert_eq!(answer.source.result_id, effect.result_id);
+    let soft: u32 = answer.frames.iter().map(|f| f.measure.soft).sum();
+    assert_eq!(soft, 45_258);
+    for (index, source) in frames(RAW).iter().enumerate() {
+        let frame = &answer.frames[index];
+        assert_eq!(shown(&opened, index), *source);
+        assert_eq!(picture(&opened.pictures[&frame.source]), *source);
+        assert_eq!((frame.duration_ms, &frame.rim), (80, &None));
+        let alpha = picture(&opened.pictures[&frame.alpha]);
+        let cutoff = picture(&opened.pictures[&frame.cutoff]);
+        for ((x, y, pixel), alpha) in source.enumerate_pixels().zip(alpha.pixels()) {
+            assert_eq!(alpha.0, [pixel[3], pixel[3], pixel[3], 255]);
+            let left = if pixel[3] < 128 { 0 } else { 255 };
+            assert_eq!(cutoff.get_pixel(x, y)[3], left);
+        }
+    }
+}
+
+#[test]
+fn an_effect_on_a_flat_background_opens_with_its_edge_and_source() {
+    let effect = Effect::keyed();
+    let opened = effect.open(effect.result_id);
+    let answer = &opened.answer;
+
+    assert_eq!(answer.source.background.as_deref(), Some("#00B140"));
+    let edge = answer.edge.as_ref().unwrap();
+    assert_eq!(edge.suggested, 60);
+    let roles: Vec<_> = edge
+        .own_colours
+        .iter()
+        .map(|own| (own.part.unwrap().role, own.colour.as_str()))
+        .collect();
+    assert!(roles.contains(&(VfxPartRole::Glow, "#54D6AA")), "{roles:?}");
+    assert!(roles.contains(&(VfxPartRole::Ring, "#70ECB0")), "{roles:?}");
+    assert!(
+        roles.contains(&(VfxPartRole::Sparks, "#FFD66E")),
+        "{roles:?}"
+    );
+    for (index, source) in frames(SOURCE).iter().enumerate() {
+        let frame = &answer.frames[index];
+        assert_eq!(picture(&opened.pictures[&frame.source]), *source);
+        assert_eq!(frame.rim.is_some(), frame.measure.rim > 0);
+        if let Some(rim) = &frame.rim {
+            let shown = picture(&opened.pictures[rim]);
+            let held = shown.pixels().filter(|pixel| pixel[3] != 0).count();
+            assert_eq!(held, frame.measure.rim as usize);
+        }
+    }
+    assert!(answer.frames.iter().any(|frame| frame.measure.rim > 0));
+    let drawn = VfxCandidate {
+        result_id: effect.result_id,
+        parent_result_id: None,
+        recipe: None,
+    };
+    assert_eq!(answer.lineage, [drawn]);
+    assert_eq!(effect.candidates(), answer.lineage);
+}
+
+#[test]
+fn a_last_frame_far_from_the_first_is_a_loop_jump() {
+    let growing = |sides: [u32; 4]| {
+        let mut sheet = RgbaImage::new(4 * 96, 96);
+        for (cell, side) in (0..).zip(sides) {
+            for (x, y) in (0..side).flat_map(|x| (0..side).map(move |y| (x, y))) {
+                let (x, y) = (cell * 96 + 48 - side / 2 + x, 48 - side / 2 + y);
+                sheet.put_pixel(x, y, Rgba([90, 200, 160, 120]));
+            }
+        }
+        let effect = Effect::new(&sheet, 4, false);
+        effect.open(effect.result_id).answer.loop_jump
+    };
+    // The centre never moves; only the size of the glow tells them apart.
+    assert_eq!(growing([20, 28, 36, 44]), Some(true));
+    assert_eq!(growing([20, 28, 36, 28]), Some(false));
+}
+
+#[test]
+fn a_preview_shows_what_a_save_writes_and_writes_nothing_itself() {
+    let effect = Effect::keyed();
+    let before = files(&effect.studio.folder());
+    let recipe = VfxRecipe {
+        edge_colour: Some(60),
+        opacity: 80,
+        scale: 90,
+    };
+    let preview = effect.preview(effect.result_id, recipe).unwrap();
+    assert_eq!(files(&effect.studio.folder()), before);
+
+    let took: u32 = preview.answer.recoloured.iter().map(|own| own.pixels).sum();
+    assert!(took > 0);
+    for own in &preview.answer.recoloured {
+        assert!(!own.frames.is_empty() && own.frames.iter().all(|f| (1..=8).contains(f)));
+    }
+    let saved = effect.save(effect.result_id, recipe);
+    let opened = effect.open(saved.result_id);
+    for (index, frame) in preview.answer.frames.iter().enumerate() {
+        assert_eq!(frame.measure.rim, 0);
+        assert_eq!(opened.answer.frames[index].measure, frame.measure);
+        assert_eq!(
+            shown(&opened, index),
+            picture(&preview.pictures[&frame.picture])
+        );
+    }
+}
+
+#[test]
+fn a_saved_copy_keeps_its_line_back_to_the_untouched_source() {
+    let mut effect = Effect::keyed();
+    let before = files(&effect.studio.folder());
+    let cleaned = effect.save(effect.result_id, at_edge(60));
+    let fainter = effect.save(cleaned.result_id, FADED);
+    assert_eq!(cleaned.parent_result_id, Some(effect.result_id));
+    assert_eq!(fainter.parent_result_id, Some(cleaned.result_id));
+    assert_eq!(fainter.recipe, Some(FADED));
+    let opened = effect.open(fainter.result_id);
+
+    effect.studio.reopen();
+    let again = effect.open(fainter.result_id);
+    assert_eq!(again.answer, opened.answer);
+    assert_eq!(again.pictures, opened.pictures);
+    assert_eq!(again.answer.lineage.len(), 3);
+    assert_eq!(again.answer.lineage[1..], [cleaned.clone(), fainter]);
+    assert_eq!(again.answer.source.result_id, effect.result_id);
+    assert_eq!(effect.candidates(), again.answer.lineage);
+
+    // The second copy starts from the first one's saved pixels.
+    let first = effect.open(cleaned.result_id);
+    for index in 0..8 {
+        let expected = edit_frame(&shown(&first, index), None, FADED).picture;
+        assert_eq!(shown(&again, index), expected);
+    }
+    assert_eq!(effect.requests.load(Ordering::SeqCst), 1);
+    let after = files(&effect.studio.folder());
+    for (path, bytes) in before {
+        assert_eq!(after[&path], bytes, "{} changed", path.display());
+    }
+}
+
+#[test]
+fn saving_again_with_the_same_id_returns_the_first_candidate() {
+    let mut effect = Effect::keyed();
+    let operation = Uuid::new_v4();
+    let first = effect.try_save(effect.result_id, FADED, operation).unwrap();
+    effect.studio.reopen();
+    let again = effect.try_save(effect.result_id, FADED, operation).unwrap();
+    assert_eq!(first, again);
+    assert_eq!(effect.candidates().len(), 2);
+}
+
+#[test]
+fn an_edit_that_leaves_nothing_or_fits_no_effect_is_refused() {
+    let faint = |alpha| {
+        let mut sheet = RgbaImage::new(4 * 96, 96);
+        for frame in 0..4 {
+            for (x, y) in (40..50).flat_map(|x| (40..50).map(move |y| (x, y))) {
+                sheet.put_pixel(frame * 96 + x, y, Rgba([90, 200, 160, alpha]));
+            }
+        }
+        sheet
+    };
+    let effect = Effect::new(&faint(9), 4, false);
+    let recipe = |edge_colour, opacity, scale| VfxRecipe {
+        edge_colour,
+        opacity,
+        scale,
+    };
+    for refused in [
+        recipe(None, 5, 100),
+        recipe(None, 4, 100),
+        recipe(None, 101, 100),
+        recipe(None, 100, 24),
+        recipe(None, 100, 101),
+        recipe(Some(101), 100, 100),
+        // No background was removed, so there is no edge to clean.
+        recipe(Some(60), 100, 100),
+    ] {
+        let preview = effect.preview(effect.result_id, refused);
+        assert_eq!(preview.err(), Some(VfxError::EditInvalid), "{refused:?}");
+        let saved = effect.try_save(effect.result_id, refused, Uuid::new_v4());
+        assert_eq!(saved, Err(VfxError::EditInvalid));
+    }
+    assert_eq!(effect.candidates().len(), 1);
+}
+
+#[test]
+fn a_damaged_or_missing_file_makes_only_its_effect_unavailable() {
+    let effect = Effect::keyed();
+    let whole = effect.save(effect.result_id, at_edge(60));
+    let damage: [fn(&Path); 4] = [
+        |folder| fs::remove_file(folder.join("pose-8.png")).unwrap(),
+        |folder| {
+            fs::copy(folder.join("pose-2.png"), folder.join("pose-1.png"))
+                .map(|_| ())
+                .unwrap()
+        },
+        |folder| fs::write(folder.join("effect.json"), "{}").unwrap(),
+        |folder| fs::remove_file(folder.join("effect.json")).unwrap(),
+    ];
+    for damage in damage {
+        let broken = effect.save(effect.result_id, FADED).result_id;
+        damage(&effect.saved_folder(broken));
+        assert_eq!(
+            effect.try_open(broken).err(),
+            Some(VfxError::EffectUnavailable)
+        );
+        assert_eq!(
+            effect.preview(broken, AS_DRAWN).err(),
+            Some(VfxError::EffectUnavailable)
+        );
+        let clip = effect.studio.try_open(effect.target(broken));
+        assert_eq!(clip.err(), Some(ClipError::ClipUnavailable));
+    }
+    effect.open(whole.result_id);
+    effect.open(effect.result_id);
+
+    let unknown = effect.try_open(Uuid::new_v4());
+    assert_eq!(unknown.err(), Some(VfxError::EffectUnavailable));
+    let other_job = effect.vfx().open(VfxEffectInput {
+        project_id: effect.studio.project_id,
+        job_id: Uuid::new_v4(),
+        result_id: whole.result_id,
+    });
+    assert_eq!(other_job.err(), Some(VfxError::EffectUnavailable));
+}
+
+#[test]
+fn a_blocked_folder_saves_nothing_and_a_closed_project_ends_the_work() {
+    let mut effect = Effect::keyed();
+    let blocked = effect.studio.folder().join("vfx-candidates");
+    fs::write(&blocked, "a file").unwrap();
+    let saved = effect.try_save(effect.result_id, FADED, Uuid::new_v4());
+    assert_eq!(saved, Err(VfxError::WriteFailed));
+    assert_eq!(effect.candidates().len(), 1);
+
+    let vfx = effect.vfx();
+    effect.studio.projects.close();
+    let input = VfxEffectInput {
+        project_id: effect.studio.project_id,
+        job_id: effect.job_id,
+        result_id: effect.result_id,
+    };
+    assert_eq!(vfx.open(input).err(), Some(VfxError::ProjectRequired));
+}
+
+#[test]
+fn an_interrupted_save_is_cleaned_up_when_the_project_opens() {
+    let mut effect = Effect::keyed();
+    let saved = effect.save(effect.result_id, FADED).result_id;
+    let staging = effect
+        .studio
+        .folder()
+        .join(format!(".gameartcraft-{}.tmp", Uuid::new_v4()));
+    fs::create_dir(&staging).unwrap();
+    for file in ["pose-1.png", "pose-8.png", "effect.json"] {
+        fs::copy(effect.saved_folder(saved).join(file), staging.join(file)).unwrap();
+    }
+    effect.studio.reopen();
+    assert!(!staging.exists());
+    effect.open(saved);
+}
+
+/// The clip editor takes 4 pictures until it is widened to 8.
+#[test]
+fn a_saved_copy_is_approved_and_packed_in_the_clip_editor() {
+    let mut effect = Effect::new(&first_cells(SOURCE, 4), 4, true);
+    // So faint that no pixel is solid.
+    let faint = VfxRecipe {
+        edge_colour: Some(60),
+        opacity: 40,
+        scale: 100,
+    };
+    let saved = effect.save(effect.result_id, faint).result_id;
+    effect.studio.reopen();
+    let expected: Vec<_> = {
+        let opened = effect.open(saved);
+        (0..4).map(|index| shown(&opened, index)).collect()
+    };
+
+    let clip = effect.studio.open(effect.target(saved));
+    assert_eq!(clip.origin.result_id, saved);
+    assert_eq!(clip.edit.frames.len(), 4);
+    assert!(clip.edit.frames.iter().all(|frame| frame.duration_ms == 80));
+    let name = "Forest Ward, fainter".to_owned();
+    let approved = effect.studio.approve(&clip, ApproveAs::Asset { name });
+    let (sheet, packed) = effect.studio.sprite_sheet(approved.target, None).unwrap();
+    assert_eq!((sheet.width, sheet.height), (4 * 96, 96));
+    assert_eq!(cells(&picture(&packed)), expected);
+    assert_eq!(effect.requests.load(Ordering::SeqCst), 1);
 }

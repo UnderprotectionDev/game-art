@@ -27,6 +27,12 @@ pub(crate) use clip_matches::{
     read_clip_matches, read_match_pictures,
 };
 
+mod vfx_candidates;
+pub(crate) use vfx_candidates::{
+    SavedVfx, SavedVfxEdit, VfxCandidateRecord, publish_vfx_candidate, read_vfx_candidate,
+    read_vfx_candidates, saved_frames,
+};
+
 mod clip_review;
 pub(crate) use clip_review::{read_clip_review, save_clip_review};
 
@@ -63,7 +69,7 @@ mod palettes;
 mod records;
 pub(crate) use records::{
     MotionArtifact, PublishError, RecordLookup, motion_artifact, picked_for_source,
-    publish_scale_removal, scale_removal_input, staged_export_source,
+    publish_scale_removal, scale_removal_input, staged_export_source, vfx_answer, vfx_result_ids,
 };
 pub(crate) mod relative_path;
 pub(crate) use palettes::{get_palette, list_palettes, save_palette};

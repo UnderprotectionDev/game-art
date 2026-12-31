@@ -33,6 +33,41 @@ fn each(picture: &RgbaImage, show: impl Fn(&Rgba<u8>) -> [u8; 4]) -> RgbaImage {
     shown
 }
 
+/// The light one frame adds or takes from another, and the light it holds.
+fn light(a: &RgbaImage, b: &RgbaImage) -> (u64, u64) {
+    let (mut changed, mut held) = (0, 0);
+    for (a, b) in a.pixels().zip(b.pixels()) {
+        let lit = |pixel: &Rgba<u8>, channel: usize| {
+            u64::from(pixel[3])
+                * if channel == 3 {
+                    255
+                } else {
+                    pixel[channel].into()
+                }
+        };
+        for channel in 0..4 {
+            changed += lit(a, channel).abs_diff(lit(b, channel));
+            held += lit(b, channel);
+        }
+    }
+    (changed, held)
+}
+
+/// Whether the loop point changes the picture clearly more than any step
+/// inside the effect does. A glow has no body to follow, so this compares
+/// colour and strength instead of position.
+pub(super) fn loop_jump(frames: &[RgbaImage]) -> Option<bool> {
+    let [first, .., last] = frames else {
+        return None;
+    };
+    let (at_loop, held) = light(last, first);
+    let inside = frames
+        .windows(2)
+        .map(|pair| light(&pair[0], &pair[1]).0)
+        .max()?;
+    Some(at_loop * 2 > inside * 3 && at_loop * 10 > held)
+}
+
 /// Only the pixels that still hold the background's colour.
 pub(super) fn rim(picture: &RgbaImage, edge: &Edge) -> RgbaImage {
     each(

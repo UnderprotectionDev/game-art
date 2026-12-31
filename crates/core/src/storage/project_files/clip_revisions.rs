@@ -104,7 +104,7 @@ pub(super) fn named_revision(name: &str) -> Option<(Uuid, Uuid)> {
     ))
 }
 
-fn picture_name(pose: usize) -> String {
+pub(super) fn picture_name(pose: usize) -> String {
     format!("pose-{}.png", pose + 1)
 }
 

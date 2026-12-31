@@ -20,7 +20,9 @@ use crate::{
     projects::OwnedProject,
     storage::{
         job_journal::JobJournal,
-        project_files::{self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture},
+        project_files::{
+            self, ClipMatchRecord, ClipRevision, ClipWriteError, SavedPicture, SavedVfx,
+        },
     },
 };
 use serde::{Deserialize, Serialize};
@@ -604,7 +606,10 @@ impl ClipEditor {
                         .map_err(|_| ClipError::ClipUnavailable)?;
                 match matched {
                     Some(matched) => (self.matched_clip(&matched)?, matched.loop_note),
-                    None => (self.generated_clip(job_id, result_id)?, None),
+                    None => match self.saved_effect(job_id, result_id)? {
+                        Some(effect) => (effect, None),
+                        None => (self.generated_clip(job_id, result_id)?, None),
+                    },
                 }
             }
             (None, ClipTarget::Asset { .. }) => return Err(ClipError::ClipUnavailable),
@@ -818,6 +823,40 @@ impl ClipEditor {
                 replacements: Replacements::default(),
             },
         ))
+    }
+
+    /// `None` for a clip that is not an effect edited on this Mac.
+    fn saved_effect(&self, job_id: Uuid, result_id: Uuid) -> Result<Option<Session>, ClipError> {
+        let saved = project_files::saved_frames(&self.project.project.folder, result_id)
+            .map_err(|_| ClipError::ClipUnavailable)?;
+        let Some(SavedVfx { record, frames }) = saved else {
+            return Ok(None);
+        };
+        let shown: Vec<_> = (0..frames.len()).collect();
+        let mut frames = frames.into_iter();
+        let poses = std::array::from_fn(|_| frames.next());
+        if record.job_id != job_id || frames.next().is_some() {
+            return Err(ClipError::ClipUnavailable);
+        }
+        let pictures = read_poses(poses)?;
+        let origin = ClipOrigin {
+            job_id,
+            result_id,
+            // An effect has no character it was drawn from.
+            reference_revision_id: Uuid::nil(),
+        };
+        Ok(Some(Session::candidate(
+            "Effect".into(),
+            origin,
+            None,
+            false,
+            Base {
+                revision: None,
+                state: ClipState::generated(&shown, record.intent.plays, &pictures),
+                pictures,
+                replacements: Replacements::default(),
+            },
+        )))
     }
 
     /// The clip as the user sees it now, with the edits not approved yet.

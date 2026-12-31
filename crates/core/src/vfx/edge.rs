@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 pub(super) type Rgb = [u8; 3];
 
-/// Makes a limit of 100 reach about as far as the user can tell two colours
-/// of one hue apart.
+/// RGB distance covered by one step of the limit. A limit of 100 reaches a
+/// little over half of the longest distance there is.
 const DISTANCE_STEP: f64 = 2.34;
 const FURTHEST: f64 = 100.0;
 /// A colour this much nearer than the first own colour is clearly rim.

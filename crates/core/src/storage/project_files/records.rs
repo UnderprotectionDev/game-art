@@ -13,6 +13,8 @@ pub(crate) use tilesets::{
     StoredTileset, load_tileset, publish_tileset_result, replaced_tileset_ordinal,
     tileset_approval_content, tileset_facts,
 };
+mod vfx_results;
+pub(crate) use vfx_results::{vfx_answer, vfx_result_ids};
 mod views;
 pub(crate) use views::{
     ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,
@@ -4066,6 +4068,9 @@ pub(crate) fn publish_candidate(
             }
             if let Some(view) = &request.view {
                 requested_settings.insert(views::INTENT.into(), serde_json::json!(view));
+            }
+            if let Some(intent) = &request.vfx {
+                requested_settings.insert(vfx_results::INTENT.into(), serde_json::json!(intent));
             }
             if let Some(intent) = &request.ui_kit {
                 requested_settings.insert(ui_kits::INTENT.into(), serde_json::json!(intent));

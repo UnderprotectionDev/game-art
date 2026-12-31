@@ -71,9 +71,15 @@ fn span(values: impl Iterator<Item = i32>) -> Range<i32> {
 impl Picture {
     pub(crate) fn read(png: Vec<u8>) -> Result<Arc<Self>, JobError> {
         let image = decode(&png)?;
+        // An effect may fade until nothing in the picture is solid.
+        let solid = if image.pixels().any(|pixel| pixel[3] >= FOREGROUND_ALPHA) {
+            FOREGROUND_ALPHA
+        } else {
+            1
+        };
         let opaque: Vec<_> = image
             .enumerate_pixels()
-            .filter(|(_, _, pixel)| pixel[3] >= FOREGROUND_ALPHA)
+            .filter(|(_, _, pixel)| pixel[3] >= solid)
             .map(|(x, y, _)| (x.cast_signed(), y.cast_signed()))
             .collect();
         let columns = || opaque.iter().map(|(x, _)| *x);

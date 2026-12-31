@@ -11,7 +11,7 @@ use super::{
 use crate::{
     animations::{
         Motion,
-        clip_editor::{ClipLoopNote, ClipOrigin, ClipState},
+        clip_editor::{ClipLoopNote, ClipOrigin, ClipState, MAX_PICTURES},
     },
     editing::{ColorFamily, ColorMapping, deserialize_seed},
     projects::OwnedProject,
@@ -89,7 +89,7 @@ impl ClipMatchRecord {
         ClipOrigin {
             job_id: self.job_id,
             result_id: self.result_id,
-            reference_revision_id: self.reference_revision_id,
+            reference_revision_id: Some(self.reference_revision_id),
         }
     }
 
@@ -168,7 +168,7 @@ fn match_directory(folder: &Path, result_id: Uuid) -> io::Result<Option<PathBuf>
 pub(crate) fn read_match_pictures(
     folder: &Path,
     matched: &ClipMatchRecord,
-) -> io::Result<[Option<Vec<u8>>; 4]> {
+) -> io::Result<[Option<Vec<u8>>; MAX_PICTURES]> {
     let directory = match_directory(folder, matched.result_id)?.ok_or(io::ErrorKind::NotFound)?;
     read_pictures(&directory, &matched.pictures)
 }

@@ -1,7 +1,7 @@
 use super::{
     catalog::{Catalog, SavedClip},
     model::{ClipError, ClipRevisionId, ClipTarget, ClipTrack},
-    picture::Pictures,
+    picture::{MAX_PICTURES, Pictures},
     session::{read_poses, revision_id},
     state::ClipState,
     track::track,
@@ -47,7 +47,7 @@ pub(crate) struct ApprovedSheet {
     pub(crate) revision: ClipRevisionId,
     /// Oldest first.
     pub(super) revisions: Vec<ClipRevisionId>,
-    pub(super) reference_revision_id: Uuid,
+    pub(super) reference_revision_id: Option<Uuid>,
     pub(crate) track: ClipTrack,
     pub(crate) raster: Raster,
     pub(crate) png: Vec<u8>,
@@ -97,7 +97,7 @@ impl ApprovedSheet {
         verify(&raster.pixels, &png)?;
         check_open()?;
         let reference_revision_id = revision.origin.reference_revision_id;
-        let character = character_name(project, reference_revision_id);
+        let character = reference_revision_id.and_then(|id| character_name(project, id));
         Ok(Self {
             name: clip_display_name(&revision.name).to_owned(),
             file_name: file_name(character.as_deref().unwrap_or_default(), &revision.name),
@@ -207,7 +207,7 @@ impl Raster {
         bytes.resize(len, 0);
         let mut pixels =
             RgbaImage::from_raw(width, canvas.height, bytes).ok_or(ClipError::ClipUnavailable)?;
-        let mut poses = [const { None }; 4];
+        let mut poses = [const { None }; MAX_PICTURES];
         let mut colours = HashSet::new();
         let mut hard_edges = true;
         let visible = track.frames.iter().filter(|frame| !frame.hidden);

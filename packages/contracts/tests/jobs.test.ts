@@ -60,6 +60,34 @@ describe("Generation Job contract", () => {
     }
   });
 
+  it("carries an effect without another source image, style or palette", () => {
+    const effect = {
+      ...examples.input,
+      settings: {
+        artType: "pixelArt",
+        targetSize: { width: 96, height: 96 },
+        grid: "none",
+        transparentBackground: true,
+      },
+      vfx: {
+        effect: "aura",
+        plays: "loop",
+        frames: 8,
+        parts: [{ resultId: motion.request.referenceRevisionId, role: "glow" }],
+      },
+    };
+    expect(startJobInputSchema.parse(effect)).toStrictEqual(effect);
+    for (const source of [
+      { referenceRevisionId: motion.request.referenceRevisionId },
+      { styleProfileId: motion.request.referenceRevisionId },
+      { paletteId: motion.request.referenceRevisionId },
+    ]) {
+      expect(
+        startJobInputSchema.safeParse({ ...effect, ...source }).success
+      ).toBeFalsy();
+    }
+  });
+
   it("preserves durable IDs, artifact and independent terminal state", () => {
     expect(startJobInputSchema.parse(examples.input)).toStrictEqual(
       examples.input

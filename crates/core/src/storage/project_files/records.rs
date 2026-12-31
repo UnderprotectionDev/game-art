@@ -58,6 +58,7 @@ use crate::{
     styles::{Palette, StyleProfile},
     tilesets::TilesetRecipe,
     ui_kits,
+    vfx::{self, VfxIntent},
 };
 use image::{
     DynamicImage, ImageDecoder, ImageError, Limits,
@@ -156,12 +157,23 @@ struct AiGeneration {
 
 /// The sent References that Codex reports as used, in sent order. Provider
 /// metadata is evidence only when every reported image is a different sent
-/// one. An explicit empty report differs from no report.
+/// one. An explicit empty report differs from no report. Parts that were sent
+/// as one `joined` picture were used together or not at all.
 fn verified_used_references(
     sent: &[Reference],
+    joined: Option<&str>,
     observed: Option<&[ObservedInputImage]>,
 ) -> Option<Vec<Reference>> {
     let observed = observed?;
+    if let Some(joined) = joined {
+        return match observed {
+            [] => Some(vec![]),
+            [image] if image.matches_sent_reference && image.sha256 == joined => {
+                Some(sent.to_vec())
+            }
+            _ => None,
+        };
+    }
     let used = observed
         .iter()
         .map(|image| {
@@ -310,19 +322,55 @@ impl AiGeneration {
         })
     }
 
+    fn vfx(&self) -> Option<VfxIntent> {
+        VfxIntent::deserialize(self.requested_settings.get(vfx::INTENT)?).ok()
+    }
+
+    /// SHA-256 of the one picture an effect's parts were joined into.
+    fn joined_parts(&self) -> Option<&str> {
+        self.sent_settings.get(vfx::JOINED_PARTS)?["sha256"].as_str()
+    }
+
+    /// Each part of the joined picture has its own Reference, in order.
+    fn vfx_evidence_valid(&self) -> bool {
+        if !self.requested_settings.contains_key(vfx::INTENT) {
+            return !self.sent_settings.contains_key(vfx::JOINED_PARTS);
+        }
+        self.vfx().is_some_and(|intent| {
+            intent.parts.len() == self.references.len()
+                && self.joined_parts().is_some_and(valid_png_hash) != intent.parts.is_empty()
+                && intent
+                    .parts
+                    .iter()
+                    .zip(&self.references)
+                    .all(|(part, sent)| {
+                        let version = sent.revision_id.unwrap_or(part.result_id);
+                        sent.role == part.role.role()
+                            && sent.asset_id.is_some() == sent.revision_id.is_some()
+                            && sent.source_version == version.to_string()
+                    })
+        })
+    }
+
     fn reference_evidence_valid(&self) -> bool {
         match &self.sent_references {
             Some(sent) => {
+                let joined = self.joined_parts();
+                let was_sent = |sha256: &str| match joined {
+                    Some(joined) => joined == sha256,
+                    None => sent.iter().any(|reference| reference.sha256 == sha256),
+                };
                 sent == &self.references
                     && self.used_references
-                        == verified_used_references(sent, self.observed_input_images.as_deref())
+                        == verified_used_references(
+                            sent,
+                            joined,
+                            self.observed_input_images.as_deref(),
+                        )
                     && self.observed_input_images.as_ref().is_none_or(|images| {
-                        images.iter().all(|image| {
-                            !image.matches_sent_reference
-                                || sent
-                                    .iter()
-                                    .any(|reference| reference.sha256 == image.sha256)
-                        })
+                        images
+                            .iter()
+                            .all(|image| !image.matches_sent_reference || was_sent(&image.sha256))
                     })
             }
             // Pre-reference records did not persist sent/observed metadata.
@@ -724,6 +772,7 @@ fn parse_record_metadata(
                 && ai.actual_settings_evidence_valid()
                 && ai.reference_evidence_valid()
                 && ai.job_references_valid()
+                && ai.vfx_evidence_valid()
                 && ai.reskin_evidence_valid()
                 && ai.edit_evidence_valid(&record)
                 && ai.palette_lock_evidence_valid(&record)
@@ -3962,10 +4011,10 @@ impl Reference {
         }
     }
 
-    fn picture(purpose: ReferencePurpose, picture: &PictureIdentity) -> Self {
+    fn picture(role: &str, picture: &PictureIdentity) -> Self {
         let revision = picture.revision.as_ref();
         Self {
-            role: purpose.role().into(),
+            role: role.into(),
             asset_id: revision.map(|revision| revision.asset_id),
             revision_id: revision.map(|revision| revision.revision_id),
             source_id: picture.source_id,
@@ -4074,6 +4123,15 @@ pub(crate) fn publish_candidate(
                 "prompt".into(),
                 serde_json::Value::String(request.provider_prompt()),
             )]);
+            if let Some(vfx) = &request.vfx {
+                requested_settings.insert(vfx::INTENT.into(), serde_json::json!(vfx.intent));
+                if let Some(image) = &vfx.image {
+                    sent_settings.insert(
+                        vfx::JOINED_PARTS.into(),
+                        serde_json::json!({ "version": 1, "sha256": image.sha256 }),
+                    );
+                }
+            }
             if let Some(tileset) = &request.tileset {
                 requested_settings
                     .insert(tilesets::INTENT.into(), serde_json::json!(tileset.intent));
@@ -4131,13 +4189,26 @@ pub(crate) fn publish_candidate(
                             .iter()
                             .zip(&references.pictures)
                             .map(|(item, picture)| {
-                                Reference::picture(item.purpose, &picture.identity)
+                                Reference::picture(item.purpose.role(), &picture.identity)
+                            })
+                    }))
+                    .chain(request.vfx.iter().flat_map(|vfx| {
+                        vfx.intent
+                            .parts
+                            .iter()
+                            .zip(&vfx.parts)
+                            .map(|(part, picture)| {
+                                Reference::picture(part.role.role(), &picture.identity)
                             })
                     }))
                     .collect::<Vec<_>>()
             };
-            let used_references =
-                verified_used_references(&references, observed_input_images.as_deref());
+            let joined = request.vfx.as_ref().and_then(|vfx| vfx.image.as_ref());
+            let used_references = verified_used_references(
+                &references,
+                joined.map(|image| image.sha256.as_str()),
+                observed_input_images.as_deref(),
+            );
             Ok(GenerationRecord {
                 schema_version: 1,
                 result_id: candidate.result_id,
@@ -4884,7 +4955,17 @@ pub(crate) fn recover_candidate(
             .sent
             .iter()
             .zip(&job.pictures)
-            .map(|(item, picture)| Reference::picture(item.purpose, picture))
+            .map(|(item, picture)| Reference::picture(item.purpose.role(), picture))
+            .collect();
+        if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
+            return Err(ProjectError::RecordInvalid);
+        }
+    } else if let Some(intent) = &job.request.vfx {
+        let expected: Vec<_> = intent
+            .parts
+            .iter()
+            .zip(&job.pictures)
+            .map(|(part, picture)| Reference::picture(part.role.role(), picture))
             .collect();
         if ai.references != expected || ai.sent_references.as_ref() != Some(&expected) {
             return Err(ProjectError::RecordInvalid);
@@ -4924,6 +5005,13 @@ pub(crate) fn recover_candidate(
             != job
                 .request
                 .ui_kit
+                .as_ref()
+                .map(|intent| serde_json::json!(intent))
+                .as_ref()
+        || ai.requested_settings.get(vfx::INTENT)
+            != job
+                .request
+                .vfx
                 .as_ref()
                 .map(|intent| serde_json::json!(intent))
                 .as_ref()
@@ -5057,6 +5145,42 @@ fn approved_entries_with_media<'a>(
     }
     entries.sort_by(|a, b| a.record_path.cmp(&b.record_path));
     Ok((records, entries))
+}
+
+pub(crate) struct VfxArtifact {
+    pub(crate) intent: VfxIntent,
+    /// What the user asked for.
+    pub(crate) title: String,
+    /// Side of one frame.
+    pub(crate) size: u32,
+    pub(crate) candidate: Candidate,
+}
+
+/// None when the result was not asked for as an effect.
+pub(crate) fn vfx_artifact(
+    project: &OwnedProject,
+    job_id: Uuid,
+    result_id: Uuid,
+) -> Result<Option<VfxArtifact>, ProjectError> {
+    let records = RecordLookup::disk(&project.project.folder);
+    let record = records.index(Some(&project.cancellation))?.get(result_id)?;
+    let Some((ai, intent)) = record
+        .generation
+        .as_ref()
+        .and_then(|ai| Some((ai, ai.vfx()?)))
+    else {
+        return Ok(None);
+    };
+    let size = record.target_size.ok_or(ProjectError::RecordInvalid)?;
+    if ai.job_id != job_id || record.asset_id.is_some() {
+        return Err(ProjectError::RecordInvalid);
+    }
+    Ok(Some(VfxArtifact {
+        intent,
+        title: ai.prompt.clone(),
+        size: size.width,
+        candidate: result_metadata(&record),
+    }))
 }
 
 pub(crate) struct MotionArtifact {

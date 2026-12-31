@@ -11,7 +11,7 @@ mod track;
 
 pub(crate) use catalog::Catalog;
 pub use model::*;
-pub(crate) use picture::Pictures;
+pub(crate) use picture::{MAX_PICTURES, Pictures};
 pub use session::ClipEditor;
 pub(crate) use session::{ClipSessions, SeenClip, WorkingEdit, read_poses};
 pub(crate) use sprite_sheet::{ApprovedDirections, ApprovedSheet};

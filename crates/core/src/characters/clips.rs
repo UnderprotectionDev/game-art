@@ -342,10 +342,14 @@ pub(crate) fn resolve_clip_reference(
         .ok_or(ClipDirectionError::ClipChanged)?;
     let reskin = motion.reskin().is_some();
     let source_fits = if reskin {
-        let source =
-            project_files::resolve_reference(project, revision.origin.reference_revision_id)
-                .map_err(|_| ClipDirectionError::ClipUnavailable)?;
-        target.is_some_and(|target| {
+        // An effect has no character whose motion could be copied.
+        let source = revision
+            .origin
+            .reference_revision_id
+            .map(|id| project_files::resolve_reference(project, id))
+            .transpose()
+            .map_err(|_| ClipDirectionError::ClipUnavailable)?;
+        target.zip(source).is_some_and(|(target, source)| {
             target.asset_id != source.identity.asset_id
                 && revision
                     .direction

@@ -224,7 +224,7 @@ pub struct VfxEdit {
     pub recoloured: Vec<VfxRecoloured>,
 }
 
-pub struct ProjectVfx(#[expect(dead_code, reason = "the slices read it")] Arc<OwnedProject>);
+pub struct ProjectVfx(pub(super) Arc<OwnedProject>);
 
 pub fn prepare_vfx(projects: &Projects, project_id: Uuid) -> Result<ProjectVfx, VfxError> {
     projects

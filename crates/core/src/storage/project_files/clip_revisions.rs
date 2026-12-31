@@ -6,7 +6,9 @@ use super::{
     leftovers, open_directory, png_hash, read_bounded, sync_directory,
 };
 use crate::{
-    animations::clip_editor::{ClipDirection, ClipLoopNote, ClipOrigin, ClipState, Replacements},
+    animations::clip_editor::{
+        ClipDirection, ClipLoopNote, ClipOrigin, ClipState, MAX_PICTURES, Replacements,
+    },
     assets::valid_asset_name,
     projects::OwnedProject,
 };
@@ -73,7 +75,7 @@ impl ClipRevision {
             && self.number >= 1
             && valid_asset_name(Some(&self.name)).ok().as_ref() == Some(&self.name)
             && poses.len() == self.pictures.len()
-            && poses.iter().all(|pose| *pose < 4)
+            && poses.iter().all(|pose| *pose < MAX_PICTURES)
             && self
                 .state
                 .valid(|pose| self.pictures.iter().any(|picture| picture.pose == pose))
@@ -150,8 +152,8 @@ pub(super) fn clip_document_paths(folder: &Path) -> io::Result<Vec<PathBuf>> {
 
 pub(crate) struct ClipName {
     pub name: String,
-    /// The character Revision the clip was drawn from.
-    pub reference_revision_id: Uuid,
+    /// The character Revision the clip was drawn from. None for an effect.
+    pub reference_revision_id: Option<Uuid>,
 }
 
 /// The name each approved clip Asset has now. Like the Library's other rows
@@ -237,8 +239,8 @@ fn read_revision(
 pub(super) fn read_pictures(
     directory: &Path,
     pictures: &[SavedPicture],
-) -> io::Result<[Option<Vec<u8>>; 4]> {
-    let mut poses = [const { None }; 4];
+) -> io::Result<[Option<Vec<u8>>; MAX_PICTURES]> {
+    let mut poses = [const { None }; MAX_PICTURES];
     for picture in pictures {
         let bytes = read_file(&directory.join(picture_name(picture.pose)), MAX_PNG_BYTES)?;
         if png_hash(&bytes) != picture.sha256 {
@@ -252,7 +254,7 @@ pub(super) fn read_pictures(
 pub(crate) fn read_revision_pictures(
     folder: &Path,
     revision: &ClipRevision,
-) -> io::Result<[Option<Vec<u8>>; 4]> {
+) -> io::Result<[Option<Vec<u8>>; MAX_PICTURES]> {
     let directory = revision_directory(
         &folder.join(DIRECTORY),
         revision.asset_id,

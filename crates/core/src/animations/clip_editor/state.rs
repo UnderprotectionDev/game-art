@@ -19,7 +19,7 @@ pub(crate) type Replacements = [Option<ApprovedReplacement>; 4];
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct FrameState {
     pub id: u32,
-    /// Which of the clip's four pose pictures this Frame shows.
+    /// Which of the clip's pictures this Frame shows.
     pub pose: usize,
     pub duration_ms: u32,
     pub hidden: bool,
@@ -132,7 +132,6 @@ impl ClipState {
             && PIXEL.contains(&self.ground_y)
             && self.frames.iter().all(|frame| {
                 (1..self.next_frame).contains(&frame.id)
-                    && frame.pose < 4
                     && has_pose(frame.pose)
                     && DURATION_MS.contains(&frame.duration_ms)
                     && frame.placement.valid()

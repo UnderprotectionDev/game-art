@@ -188,8 +188,10 @@ impl CandidatePreview {
     /// A recolored clip has its finished poses and no answer of its own, so its
     /// sheet is put together from them.
     fn matched_clip(&self, matched: &ClipMatchRecord) -> Result<ClipPreview, JobError> {
-        let poses = project_files::read_match_pictures(&self.project.project.folder, matched)
+        let pictures = project_files::read_match_pictures(&self.project.project.folder, matched)
             .map_err(|_| JobError::ArtifactUnavailable)?;
+        let [first, second, third, fourth, ..] = pictures;
+        let poses = [first, second, third, fourth];
         let size = Motion::TARGET_SIZE.width;
         let mut sheet = RgbaImage::new(size * 2, size * 2);
         for (cell, png) in (0..).zip(&poses) {

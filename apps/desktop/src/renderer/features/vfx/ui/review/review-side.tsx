@@ -281,8 +281,8 @@ export function ChoiceSide({
             Approve {name}
           </Button>
         )}
-        {rim.length === 0 && (
-          <Button variant="secondary" disabled={!effect} onClick={onEdit}>
+        {effect && rim.length === 0 && (
+          <Button variant="secondary" onClick={onEdit}>
             Edit the effect
           </Button>
         )}

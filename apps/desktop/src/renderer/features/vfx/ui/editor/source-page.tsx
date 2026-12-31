@@ -135,6 +135,11 @@ export function SourcePage() {
               ]}
             />
           </InspectorSection>
+          {rim === 0 && sheet.background !== null && (
+            <InspectorSection>
+              <Hint>The {background} background came off without a rim.</Hint>
+            </InspectorSection>
+          )}
           {rim > 0 && (
             <InspectorSection>
               <Hint>

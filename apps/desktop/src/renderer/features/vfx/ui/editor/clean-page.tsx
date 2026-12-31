@@ -261,8 +261,10 @@ export function CleanPage({ edge }: { edge: Edge }) {
             />
             <p className="vfx-mark">
               <i aria-hidden="true" />
-              {suggested} suggested. Your own{" "}
-              {own ? backgroundName(effect) : "colour"} starts there.
+              {suggested} suggested.{" "}
+              {suggested === 100
+                ? "Your own colours are out of reach."
+                : `Your own ${own ? backgroundName(effect) : "colour"} starts there.`}
             </p>
           </InspectorSection>
           <InspectorSection label="WHOLE SHEET">

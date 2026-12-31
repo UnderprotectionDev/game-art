@@ -137,6 +137,27 @@ describe("effect editor", () => {
     expect(fake.calls("previewEdit")).toStrictEqual([]);
   });
 
+  it("has nothing to clean when the background came off without a rim", async () => {
+    renderEffect(fakeVfx({ rimless: true }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit the effect" })
+    );
+    await screen.findByText("The green background came off without a rim.");
+    expect(facts("Prepared on this Mac")).toContain("Green rim left: 0 px");
+    press("See it on snow and cave");
+    expect(status()).toBe(
+      "No frame has a green rimF5 on both grounds · nothing to clean"
+    );
+    expect(facts("Whole sheet")).toStrictEqual([
+      "Rim pixels: 0 px",
+      "Frames with a rim: none",
+      "Soft pixels to keep: 45,258 px",
+    ]);
+    expect(
+      screen.queryByRole("button", { name: "Clean the green rim" })
+    ).toBeNull();
+  });
+
   it("compares the untouched sheet with what was prepared from it", async () => {
     await openAlpha();
     press("Inspect");

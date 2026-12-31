@@ -288,9 +288,13 @@ export function JobQueue({
   const { listing, usage, usageError } = journal;
   const listingState = listingStateOf(journal);
   const jobList = listing.data ?? [];
-  // Tilesets and direction views have their own forms.
+  // Tilesets, direction views, UI kits and effects have their own forms.
   const images = jobList.filter(
-    (job) => !isTilesetJob(job) && !isViewJob(job) && !job.request.uiKit
+    (job) =>
+      !isTilesetJob(job) &&
+      !isViewJob(job) &&
+      !job.request.uiKit &&
+      !job.request.vfx
   );
   const reviewJob = openJob ?? ignoreOpenJob;
   const reviewed = useCreateStore<ReviewedRequests>({});

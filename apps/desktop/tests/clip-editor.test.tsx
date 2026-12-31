@@ -190,6 +190,14 @@ describe("Clip editor", () => {
   });
 
   describe("Clip editor order", () => {
+    it("names a clip without a character as an effect", async () => {
+      const { jobId, resultId } = clipIds;
+      await openEditor(paperClip({ origin: { jobId, resultId } }));
+      expect(
+        screen.getByRole("region", { name: "Clip editor, Effect · Walk" })
+      ).toBeTruthy();
+    });
+
     it("drops a dragged frame where the pointer lets go", async () => {
       const { clip } = await openEditor();
       const release = drag(cell(7), 700, 1);

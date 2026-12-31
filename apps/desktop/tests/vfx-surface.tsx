@@ -48,10 +48,12 @@ export function renderEffect(
     job = vfxJob(),
     connected = true,
     approvedResultIds = [],
+    view: shown = "jobs",
   }: {
     job?: GenerationJob;
     connected?: boolean;
     approvedResultIds?: string[];
+    view?: "generate" | "jobs";
   } = {}
 ) {
   const openClip = vi.fn<(target: unknown) => void>();
@@ -112,7 +114,7 @@ export function renderEffect(
   const view = render(
     <QueryClientProvider client={queries}>
       <JobQueue
-        view="jobs"
+        view={shown}
         jobs={utils.jobs}
         clips={utils.clips}
         styles={utils.styles}

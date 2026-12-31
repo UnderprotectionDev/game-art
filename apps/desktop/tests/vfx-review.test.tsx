@@ -276,4 +276,15 @@ describe("effect review", () => {
       within(side).getByRole("button", { name: "Open the approved clip" })
     ).toBeTruthy();
   });
+
+  it("keeps effects out of the single image form", async () => {
+    holdClock();
+    renderEffect(fakeVfx(), { view: "generate" });
+    await screen.findByRole("button", { name: "Text only" });
+    // The queue has loaded once the hidden review shows its Candidates.
+    await screen.findByRole("group", { name: "C-4010", hidden: true });
+    expect(
+      screen.queryByRole("button", { name: /Recent prompts/u })
+    ).toBeNull();
+  });
 });

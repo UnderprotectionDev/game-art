@@ -182,6 +182,8 @@ export interface FakeVfxOptions {
   plays?: VfxEffect["plays"];
   /** The effect came with real transparency. */
   transparent?: boolean;
+  /** Its background came off without a rim. */
+  rimless?: boolean;
   saved?: readonly { resultId: string; parent: string; recipe: VfxRecipe }[];
 }
 
@@ -199,6 +201,7 @@ export function fakeVfx({
   fails: initialFails = {},
   plays = "loop",
   transparent = false,
+  rimless = false,
   saved = [],
 }: FakeVfxOptions = {}) {
   let fails: Record<string, string | undefined> = { ...initialFails };
@@ -219,7 +222,7 @@ export function fakeVfx({
   for (const { resultId, parent, recipe } of saved) {
     add(resultId, parent, recipe);
   }
-  const clean: Look = transparent ? "done" : "raw";
+  const clean: Look = transparent || rimless ? "done" : "raw";
   const lookFor = (resultId: string): Look => {
     const { parentResultId, recipe } = candidates.get(resultId) ?? {};
     return typeof parentResultId === "string" && recipe

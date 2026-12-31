@@ -1013,7 +1013,8 @@
         },
         "edited": true,
         "editUnreadable": false,
-        "approvedResultIds": ["33333333-3333-4333-8333-333333333333"]
+        "approvedResultIds": ["33333333-3333-4333-8333-333333333333"],
+        "madeFromResultIds": ["34343434-3434-4434-8434-343434343434"]
       }
     ],
     "damaged": 0

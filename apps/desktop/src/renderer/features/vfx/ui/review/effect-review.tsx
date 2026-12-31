@@ -127,7 +127,9 @@ export function EffectReview({
       status === "candidateAwaitingTurn"
   );
   const chosen =
-    effects.find(({ resultId }) => resultId === picked) ?? effects.at(0);
+    effects.find(({ resultId }) => resultId === picked) ??
+    effects.find(({ query }) => !query.isError) ??
+    effects.at(0);
   const playing = effects.filter(({ query }) => query.data !== undefined);
   const frames =
     chosen?.query.data?.frames ?? playing[0]?.query.data?.frames ?? noFrames;

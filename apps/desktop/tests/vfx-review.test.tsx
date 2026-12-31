@@ -264,6 +264,23 @@ describe("effect review", () => {
     ).toHaveProperty("disabled", true);
   });
 
+  it("offers the first Candidate that plays when the first sheet has no frames", async () => {
+    holdClock();
+    const fake = fakeVfx();
+    const { open } = fake.handlers;
+    fake.handlers.open = async (input) => {
+      if (input.resultId === vfxIds.c1) {
+        throw new ORPCError("SHEET_INVALID");
+      }
+      return await open(input);
+    };
+    renderEffect(fake);
+    await within(await card("C-4010")).findByRole("alert");
+    await expect(
+      screen.findByRole("button", { name: "Approve C-4020" })
+    ).resolves.toHaveProperty("disabled", false);
+  });
+
   it("never marks a sheet without frames as ready while others are drawn", async () => {
     holdClock();
     renderEffect(fakeVfx({ fails: { open: "SHEET_INVALID" } }), {

@@ -75,6 +75,10 @@ impl Theme {
         })
     }
 
+    pub(super) fn has_uid(&self) -> bool {
+        self.sections[0].attribute("uid").is_some()
+    }
+
     fn resource(&self) -> &Section {
         &self.sections[self.sections.len() - 1]
     }

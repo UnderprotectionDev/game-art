@@ -126,6 +126,14 @@ func _init() -> void:
 	for piece in manifest.pictures:
 		found["manifest " + piece] = pixels(load(manifest.pictures[piece].path))
 		found["scene " + piece] = pixels(scene.get_node(piece).texture)
+	var theme: Theme = load("res://gameartcraft/brass_ui_kit/brass_ui_kit.tres")
+	var button_slots := {"ready": "normal", "unavailable": "disabled"}
+	for piece in button_slots:
+		if not manifest.pictures.has(piece) or theme == null:
+			continue
+		var style := theme.get_stylebox(button_slots[piece], "Button") as StyleBoxTexture
+		if style != null and style.texture != null:
+			found["theme " + piece] = pixels(style.texture)
 	scene.free()
 	print("MANIFEST " + JSON.stringify(found))
 	quit()
@@ -151,6 +159,9 @@ func _init() -> void:
         return [
           [`manifest ${piece}`, shown],
           [`scene ${piece}`, shown],
+          ...(piece === "ready" || piece === "unavailable"
+            ? [[`theme ${piece}`, shown]]
+            : []),
         ];
       })
     )
@@ -175,7 +186,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await chooseGame(s, game);
     await expect(heading(s, "Deliver to Godot")).toBeVisible();
     await s.capture("nothing-delivered");
-    await press(s, "Deliver 2 files");
+    await press(s, "Deliver 3 files");
     await expect(
       ledger(s).getByText("1 of 3 states listed", { exact: true })
     ).toBeVisible({
@@ -201,10 +212,18 @@ test("lists three approved states and updates one at the same path", async () =>
     });
     const partial = readManifest(game);
     expect(partial.names).toEqual([
+      "brass_ui_kit.tres",
       "ui_manifest.json",
       "ui_ready.png",
       "ui_unavailable.png",
     ]);
+    const theme = readFileSync(
+      resolve(game, "gameartcraft/brass_ui_kit/brass_ui_kit.tres"),
+      "utf-8"
+    );
+    expect(theme).toContain("Button/styles/normal");
+    expect(theme).toContain("Button/styles/disabled");
+    expect(theme.match(/texture_margin_left = 0\.0/gu)).toHaveLength(2);
     expect(partial.files.map(({ piece }) => piece)).toEqual([
       "ready",
       "unavailable",
@@ -335,7 +354,7 @@ test("delivers a whole kit of five pictures at once", async () => {
     await press(s, "Go to Godot export");
     await chooseGame(s, game);
     await s.capture("five-pictures-to-deliver");
-    await press(s, "Deliver 6 files");
+    await press(s, "Deliver 7 files");
     await expect(
       ledger(s).getByText("5 pictures · 5 files found", { exact: true })
     ).toBeVisible({

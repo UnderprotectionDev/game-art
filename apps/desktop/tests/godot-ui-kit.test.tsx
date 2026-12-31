@@ -365,7 +365,7 @@ describe("Godot UI kit delivery", () => {
       "Unavailable is approved but has no file yet. Waiting needs your approval first. The manifest lists a state only after it is delivered."
     );
     expect(["Unavailable", "Waiting"].map(row)).toStrictEqual([
-      ["No file yet", "Theme · Button disabled", "Not delivered"],
+      ["No file yet", "Your game", "Not delivered"],
       ["No file yet", "Your game", "Not approved"],
     ]);
     expect(screen.getAllByRole("button", { name: /^Open file/u })).toHaveLength(
@@ -733,6 +733,8 @@ describe("Godot UI kit delivery", () => {
     godot.edit("theme", "missing");
     mount(godot);
     await manifest();
+    expect(row("Ready")[1]).toBe("Theme missing");
+    expect(row("Unavailable")[1]).toBe("Theme missing");
     await press("Deliver brass_ui_kit.tres");
     await askedTo("Deliver brass_ui_kit.tres?");
     await press("Deliver brass_ui_kit.tres");

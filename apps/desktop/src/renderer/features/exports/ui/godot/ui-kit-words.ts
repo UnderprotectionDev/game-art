@@ -375,22 +375,37 @@ export function manifestHeading(sorted: SortedPieces) {
 }
 
 /** "Theme · Button normal", or the game itself. */
-export function usedBy({
-  piece,
-  approved,
-  delivered,
-  margins,
-}: GodotUiKitPieceView) {
+export function usedBy(
+  { piece, delivered }: GodotUiKitPieceView,
+  theme: GodotUiKitView["theme"]
+) {
   const place = placeOf(piece);
-  let inTheme = margins !== null;
-  if (delivered !== null) {
-    inTheme = delivered.margins !== null;
-  } else if (approved === null) {
-    // Its margins come after its approval.
-    inTheme = true;
+  if (place === undefined || delivered === null || delivered.margins === null) {
+    return "Your game";
   }
-  return place !== undefined && inTheme ? `Theme · ${place}` : "Your game";
+  const state = theme.onDisk;
+  if (state === null) {
+    return "Your game";
+  }
+  return {
+    same: `Theme · ${place}`,
+    edited: "Check Theme",
+    missing: "Theme missing",
+  }[state];
 }
+
+const stretchesWhole = ({ piece, margins }: GodotUiKitPieceView) => {
+  if (piece === "panel" || margins === null) {
+    return false;
+  }
+  const { left, top, right, bottom, across, down, centre } = margins.settings;
+  return (
+    left + top + right + bottom === 0 &&
+    across === "stretch" &&
+    down === "stretch" &&
+    centre === "draw"
+  );
+};
 
 /** The pieces Godot has a place for whose approved picture has no margins of
  * its own. */
@@ -398,10 +413,11 @@ export function unslicedPieces({ pieces }: GodotUiKitView) {
   const approved = inOrder(pieces).filter(
     (piece) => piece.approved !== null && slotOf(piece.piece) !== undefined
   );
+  const unsaved = approved.filter(({ margins }) => margins?.saved === false);
   return {
     out: approved.filter(({ margins }) => margins === null),
-    /** The Theme uses the margins of an earlier Revision. */
-    kept: approved.filter(({ margins }) => margins?.saved === false),
+    kept: unsaved.filter((piece) => !stretchesWhole(piece)),
+    stretch: unsaved.filter(stretchesWhole),
   };
 }
 

@@ -6,7 +6,7 @@ For the first delivery, **Choose folder…**, select the Godot project, then **U
 
 - **States** shows the button states. It becomes **Pictures** with every piece when the panel or frame needs something, or when the kit has no states. A state that waits for its review shows that picture, faded. **Open file** opens the delivered PNG.
 - **Manifest file** shows the JSON as it is on disk.
-- A kit that was never delivered opens **Deliver to Godot**. **Deliver 6 files** writes its pictures and the manifest. With saved margins there is a [Theme](38-godot-theme.md) too.
+- A kit that was never delivered opens **Deliver to Godot**. **Deliver 7 files** writes five pictures, the manifest and the [Theme](38-godot-theme.md).
 - **Deliver Waiting** or **Deliver 2 pictures** first shows what will be written. The main button there, such as **Redeliver Waiting**, writes it.
 - When several pictures wait, **Deliver only this** on a row asks for that one.
 - **Review Waiting** and **Generate Waiting** lead to a piece that has no approval yet.

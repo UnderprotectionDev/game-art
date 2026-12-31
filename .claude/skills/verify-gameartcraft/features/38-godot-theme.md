@@ -4,11 +4,11 @@ Approve the pieces of a UI kit, then save their margins in **Nine-slice**. **Go 
 
 - **State mapping** shows which picture becomes the panel, `normal` and `disabled`. Hover and pressed use Ready. Waiting and Frame have no place in the Theme and stay PNGs that the game shows.
 - **Panel sizes** draws the panel at two widths with the saved margins. A kit without a panel has **Button sizes**.
-- A piece without saved margins stays out of the Theme. **Set panel margins** and **Set button margins** lead to Nine-slice.
+- A panel without saved margins stays out of the Theme. Ready and Unavailable stretch as a whole until you save button margins. **Set panel margins** and **Set button margins** lead to Nine-slice.
 - **Deliver 7 files** writes the pictures, `<kit>.tres` and `ui_manifest.json`.
 - **Deliver Waiting**, then **Redeliver Waiting**, writes its PNG and the manifest. The Theme is **Left alone**.
 - After margins change, **Deliver new margins**, then **Update the Theme**, writes the Theme and the manifest, and no PNG. Fonts, colours and other styles that the user added to the Theme stay.
-- A Theme edited outside the app shows **Replace edited brass_ui_kit.tres**. The delivery keeps a copy in the project before it writes.
+- A missing Theme shows **Theme missing** for its delivered bindings. A Theme edited outside the app shows **Replace edited brass_ui_kit.tres**. The delivery keeps a copy in the project before it writes.
 
 ## Journey
 

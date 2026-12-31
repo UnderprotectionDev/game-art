@@ -131,17 +131,16 @@ const pieceView = z.strictObject({
   /** What a delivery of it finds at its path. */
   before: fileBefore,
   /** What the Theme gets with a delivery of it. Null for a piece that Godot
-   * has no place for, and while the approved Revision has no margins. */
+   * has no place for or a panel without usable margins. */
   margins: z
     .strictObject({
       settings: nineSliceSettingsSchema,
-      /** False while the approved Revision has no saved margins of its own and
-       * the Theme keeps the ones it was delivered with. */
+      /** False when delivery uses earlier margins or the button defaults. */
       saved: z.boolean(),
     })
     .nullable(),
   /** A delivery of it writes the Theme too, because the Theme on the disk
-   * doesn't draw this piece with `margins`. */
+   * doesn't draw this piece with `margins` or is missing its UID. */
   restyles: z.boolean(),
   /** Approved, but the last delivery didn't list the approved picture with
    * these margins, or its path doesn't hold it. */

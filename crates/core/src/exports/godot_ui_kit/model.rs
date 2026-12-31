@@ -95,7 +95,7 @@ pub struct GodotUiKitPieceView {
     /// What a delivery of it finds at its path.
     pub before: GodotFileBefore,
     pub margins: Option<GodotUiKitMargins>,
-    /// Delivering this piece would change its slots in the Theme.
+    /// Delivering this piece would write the Theme to update its slots or restore its UID.
     pub restyles: bool,
     /// The approved picture or its margins differ from the delivery.
     pub due: bool,

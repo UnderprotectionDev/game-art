@@ -16,10 +16,11 @@ use super::{
 use crate::{
     assets::usable_approvals,
     storage::project_files::{
-        GODOT_RECORD_VERSION, GodotFileNames, png_hash, read_godot_records, read_nine_slice,
-        staged_export_source,
+        GODOT_RECORD_VERSION, GodotFileNames, png_hash, read_godot_records, staged_export_source,
     },
-    ui_kits::{NineSliceSettings, UiKitPiece},
+    ui_kits::{
+        NineSliceCentre, NineSliceFill, NineSliceSettings, UiKitPiece, read_saved_nine_slice,
+    },
 };
 use GodotFileFailure::{DeliveryChanged, FileOccupied};
 use GodotUiKitFailure::KitUnavailable;
@@ -33,6 +34,16 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 type Place = super::godot_files::Place<GodotUiKitRecord>;
+
+const BUTTON_MARGINS: NineSliceSettings = NineSliceSettings {
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    across: NineSliceFill::Stretch,
+    down: NineSliceFill::Stretch,
+    centre: NineSliceCentre::Draw,
+};
 
 const MANIFEST: &str = "ui_manifest.json";
 /// Every piece with its file, at its own number in the kit's order.
@@ -162,16 +173,31 @@ impl Plan {
                 saved: true,
             });
         }
-        let settings = self.listed(piece)?.margins?;
-        settings
-            .fits_source(approved.facts.width, approved.facts.height)
-            .then_some(GodotUiKitMargins {
+        let delivered = self
+            .listed(piece)
+            .and_then(|listed| listed.margins)
+            .filter(|settings| settings.fits_source(approved.facts.width, approved.facts.height));
+        delivered
+            .or_else(|| {
+                matches!(piece, UiKitPiece::Ready | UiKitPiece::Unavailable)
+                    .then_some(BUTTON_MARGINS)
+            })
+            .map(|settings| GodotUiKitMargins {
                 settings,
                 saved: false,
             })
     }
 
-    fn restyles(&self, piece: UiKitPiece, path: &str, margins: Option<NineSliceSettings>) -> bool {
+    fn restores_uid(&self, settings: Option<NineSliceSettings>) -> bool {
+        settings.is_some() && self.theme.as_ref().is_some_and(|theme| !theme.has_uid())
+    }
+
+    fn changes_style(
+        &self,
+        piece: UiKitPiece,
+        path: &str,
+        margins: Option<NineSliceSettings>,
+    ) -> bool {
         if !self.kit.approved.contains_key(&piece)
             || theme::slots(piece).is_empty()
             || (margins.is_none()
@@ -202,12 +228,13 @@ impl Plan {
             .then(|| match &self.theme_file {
                 OnDisk::Missing => GodotFileOnDisk::Missing,
                 _ if self.theme.as_ref().is_some_and(|theme| {
-                    pictures
-                        .iter()
-                        .filter(|picture| picture.margins.is_some())
-                        .all(|picture| {
-                            theme.draws(picture.piece, &picture.res_path, picture.margins)
-                        })
+                    theme.has_uid()
+                        && pictures
+                            .iter()
+                            .filter(|picture| picture.margins.is_some())
+                            .all(|picture| {
+                                theme.draws(picture.piece, &picture.res_path, picture.margins)
+                            })
                 }) =>
                 {
                     GodotFileOnDisk::Same
@@ -254,7 +281,7 @@ impl Plan {
         let settings = margins.map(|margins| margins.settings);
         let res_path = self.place.res_path(name);
         GodotUiKitPieceView {
-            restyles: self.restyles(piece, &res_path, settings),
+            restyles: self.changes_style(piece, &res_path, settings) || self.restores_uid(settings),
             margins,
             piece,
             name: name.clone(),
@@ -333,13 +360,8 @@ impl GodotExports {
             let saved_margins = if theme::slots(intent.piece).is_empty() {
                 None
             } else {
-                // Nine-slice tells the user about a damaged note. The picture can go.
-                read_nine_slice(self.folder(), revision.revision_id)
-                    .unwrap_or_else(|error| {
-                        let revision_id = revision.revision_id;
-                        tracing::warn!(%revision_id, kind = ?error.kind(), "Nine-slice note unavailable");
-                        None
-                    })
+                read_saved_nine_slice(self.folder(), revision.revision_id)
+                    .unwrap_or_default()
                     .filter(|settings| settings.fits_source(result.width, result.height))
             };
             let picture = ApprovedPicture {
@@ -552,6 +574,7 @@ impl GodotExports {
             let mut files = Vec::new();
             let mut bytes = Vec::new();
             let mut restyled = BTreeSet::new();
+            let mut restore_uid = false;
             for piece in &pieces {
                 let ApprovedPicture {
                     facts, image_path, ..
@@ -578,7 +601,8 @@ impl GodotExports {
                     .map_or(delivery_id, |listed| listed.delivery_id);
                 let res_path = place.res_path(name);
                 let margins = plan.margins(*piece).map(|margins| margins.settings);
-                if plan.restyles(*piece, &res_path, margins) {
+                restore_uid |= plan.restores_uid(margins);
+                if plan.changes_style(*piece, &res_path, margins) {
                     restyled.insert(*piece);
                 }
                 let picture = GodotUiKitListedPicture {
@@ -602,7 +626,7 @@ impl GodotExports {
                 });
             }
             let pictures: Vec<_> = listed.into_values().collect();
-            if !restyled.is_empty() {
+            if restore_uid || !restyled.is_empty() {
                 let changed: Vec<_> = pictures
                     .iter()
                     .filter(|picture| plan.theme.is_none() || restyled.contains(&picture.piece))

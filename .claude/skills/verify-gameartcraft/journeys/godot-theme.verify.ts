@@ -315,6 +315,23 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     s.note(
       "A Theme edited outside the app was reported after a restart without a connection. Nothing was written until it was replaced on request."
     );
+    const restored = readFileSync(theme, "utf-8");
+    const withoutUid = restored.replace(/ uid="uid:\/\/[a-y0-8]+"/u, "");
+    expect(withoutUid).not.toBe(restored);
+    rmSync(theme);
+    await openKit(s);
+    await press(s, "Go to Godot export");
+    await expect(
+      s.page.getByText("Theme missing", { exact: true })
+    ).toHaveCount(3);
+    writeFileSync(theme, withoutUid);
+    await openKit(s);
+    await press(s, "Go to Godot export");
+    await redeliver(s, "Replace edited brass_ui_kit.tres");
+    await expect.poll(() => readFileSync(theme, "utf-8")).toBe(restored);
+    s.note(
+      "A deleted Theme was reported as missing. Removing only its UID then offering a repair restored its original identity and contents."
+    );
   } finally {
     await s.close({ keepRoot: true });
     rmSync(root, { recursive: true, force: true });

@@ -7,7 +7,7 @@ use crate::{
     storage::project_files,
 };
 use serde::{Deserialize, Deserializer, Serialize, de};
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashSet, path::Path, sync::Arc};
 use uuid::Uuid;
 
 const MAX_SIZE: u32 = 4096;
@@ -179,6 +179,16 @@ struct Revision {
 
 pub struct ProjectNineSlice(Arc<OwnedProject>);
 
+pub(crate) fn read_saved_nine_slice(
+    folder: &Path,
+    revision_id: Uuid,
+) -> Result<Option<NineSliceSettings>, NineSliceError> {
+    project_files::read_nine_slice(folder, revision_id).map_err(|error| {
+        tracing::warn!(%revision_id, kind = ?error.kind(), "Nine-slice note unavailable");
+        NineSliceError::ReadFailed
+    })
+}
+
 pub fn prepare_nine_slice(
     projects: &Projects,
     project_id: Uuid,
@@ -214,13 +224,6 @@ impl ProjectNineSlice {
         result
     }
 
-    fn read_note(&self, id: Uuid) -> Result<Option<NineSliceSettings>, NineSliceError> {
-        project_files::read_nine_slice(&self.0.project.folder, id).map_err(|error| {
-            tracing::warn!(revision_id = %id, kind = ?error.kind(), "Nine-slice note unavailable");
-            NineSliceError::ReadFailed
-        })
-    }
-
     fn load(&self, id: Uuid) -> Result<(Revision, Vec<u8>), NineSliceError> {
         let verified =
             project_files::resolve_revision_png(&self.0.project, id, &self.0.cancellation)
@@ -247,7 +250,7 @@ impl ProjectNineSlice {
         let mut first_png = Vec::new();
         for &id in ids {
             let (mut revision, png) = self.load(id)?;
-            revision.saved = self.read_note(id)?;
+            revision.saved = read_saved_nine_slice(&self.0.project.folder, id)?;
             if revisions.is_empty() {
                 first_png = png;
             }
@@ -286,8 +289,7 @@ impl ProjectNineSlice {
                     &self.0.cancellation,
                 )
                 .map_err(|_| NineSliceError::RevisionUnavailable)?;
-                if let Some(settings) = self
-                    .read_note(id)?
+                if let Some(settings) = read_saved_nine_slice(&self.0.project.folder, id)?
                     .filter(|settings| settings.fits_pictures(revisions))
                 {
                     return Ok(NineSliceProposal {

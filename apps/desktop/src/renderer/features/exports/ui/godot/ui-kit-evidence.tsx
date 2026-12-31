@@ -61,8 +61,8 @@ export function TogetherTile({ margins }: { margins: string }) {
  * their own. */
 export function MarginsTile() {
   const { view, place } = useUiKit();
-  const { out, kept } = unslicedPieces(view);
-  const lacking = [...out, ...kept];
+  const { out, kept, stretch } = unslicedPieces(view);
+  const lacking = [...out, ...kept, ...stretch];
   if (lacking.length === 0) {
     return null;
   }
@@ -70,8 +70,14 @@ export function MarginsTile() {
   const slices = new Set(
     lacking.flatMap(({ piece }) => slicePieceOf(piece) ?? [])
   );
+  let title = "Button margins";
+  if (out.length > 0) {
+    title = "Not in the Theme";
+  } else if (kept.length > 0) {
+    title = "Older margins";
+  }
   return (
-    <EvidenceTile title={out.length > 0 ? "Not in the Theme" : "Older margins"}>
+    <EvidenceTile title={title}>
       {out.length > 0 && (
         <p>
           {pieceNames(out)} {one ? "has" : "have"} no saved margins, so{" "}
@@ -91,6 +97,12 @@ export function MarginsTile() {
             ),
           ].join(" and ")}
           .
+        </p>
+      )}
+      {stretch.length > 0 && (
+        <p>
+          The Theme stretches {pieceNames(stretch)} as a whole until you save
+          margins.
         </p>
       )}
       <div className="godot-margins">

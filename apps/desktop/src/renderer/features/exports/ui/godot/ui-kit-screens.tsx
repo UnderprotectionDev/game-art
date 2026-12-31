@@ -1,4 +1,7 @@
-import type { GodotUiKitPieceView } from "@gameartcraft/contracts";
+import type {
+  GodotUiKitPieceView,
+  GodotUiKitView,
+} from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
 import { joinLabels } from "../../../animations/store/join-labels";
@@ -77,12 +80,13 @@ const badges = {
 
 const stateRow = (
   piece: GodotUiKitPieceView,
-  shown: (path: string) => string
+  shown: (path: string) => string,
+  theme: GodotUiKitView["theme"]
 ): LedgerRow => ({
   name: pieceName(piece),
   cells: [
     piece.delivered ? shown(piece.delivered.resPath) : "No file yet",
-    usedBy(piece),
+    usedBy(piece, theme),
   ],
   ...badges[pieceState(piece)],
 });
@@ -268,7 +272,7 @@ export function AssetManifest() {
             "On disk",
           ]}
           {...columnsWidths}
-          rows={all.map((piece) => stateRow(piece, shownPath))}
+          rows={all.map((piece) => stateRow(piece, shownPath, view.theme))}
         />
       }
       heading={heading}

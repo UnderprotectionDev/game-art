@@ -352,9 +352,15 @@ fn the_manifest_leads_to_the_png_of_every_delivered_state() {
         "ui_ready.png",
         "ui_waiting.png",
         "ui_unavailable.png",
+        THEME,
         "ui_manifest.json",
     ];
     assert_eq!(names, expected);
+    let theme = fs::read_to_string(game.path(THEME)).unwrap();
+    assert!(theme.contains("Button/styles/normal"));
+    assert!(theme.contains("Button/styles/disabled"));
+    assert!(!theme.contains("ui_waiting.png"));
+    assert_eq!(theme.matches("texture_margin_left = 0.0").count(), 2);
 
     let manifest = game.manifest();
     assert_eq!(manifest["format"], "gameartcraft-ui-manifest");
@@ -393,7 +399,7 @@ fn the_manifest_leads_to_the_png_of_every_delivered_state() {
     let shown = game.godot().delivery_path(delivery_id).unwrap();
     assert_eq!(shown, Some(game.path("ui_manifest.json")));
     let inspected = game.godot().inspect(GodotFolder::Picked, Some(&game.root));
-    assert_eq!(inspected.unwrap().delivered_files, 4);
+    assert_eq!(inspected.unwrap().delivered_files, 5);
 }
 
 #[test]
@@ -502,7 +508,7 @@ fn only_delivered_states_are_listed_and_only_approved_ones_are_delivered() {
 fn a_delivery_cut_short_before_the_manifest_is_finished_or_put_back() {
     let mut game = Game::with(&STATES);
     let started = game.start(&STATES);
-    for written in 1..=3 {
+    for written in 1..=4 {
         game.advance(&started);
         assert!(!game.path("ui_manifest.json").exists());
         assert_eq!(game.files().len(), written);
@@ -516,12 +522,15 @@ fn a_delivery_cut_short_before_the_manifest_is_finished_or_put_back() {
     assert!(!staged.exists());
     assert_eq!(
         now(&game),
-        [Now::After, Now::After, Now::After, Now::Before]
+        [Now::After, Now::After, Now::After, Now::After, Now::Before]
     );
     let returned = game.put_back(&started);
     assert_eq!(returned.status, Status::Returned);
     let (restored, untouched) = (State::Restored, State::Untouched);
-    assert_eq!(states(&returned), [restored, restored, restored, untouched]);
+    assert_eq!(
+        states(&returned),
+        [restored, restored, restored, restored, untouched]
+    );
     assert!(!game.folder().exists());
     assert_eq!(game.view().disk, GodotUiKitDisk::New);
     assert_eq!(game.shown(Ready), None);
@@ -694,11 +703,11 @@ fn a_kit_keeps_its_folder_and_never_shares_it() {
     assert_eq!(game.view().folder.name, distinct);
     game.deliver(&[Ready]);
     let theirs = files_in(&game.folder().with_file_name(&distinct));
-    assert_eq!(theirs.len(), 2);
+    assert_eq!(theirs.len(), 3);
     let second = game.kit;
     game.kit = first;
     game.finish(&started);
-    assert_eq!(game.files().len(), 2);
+    assert_eq!(game.files().len(), 3);
 
     // The panel leads the kit, so its request renames it.
     let files = game.files();
@@ -813,7 +822,7 @@ fn theme_delivery_keeps_the_other_pictures_when_waiting_changes() {
 fn saving_margins_makes_only_that_piece_due_and_the_next_revision_keeps_them() {
     let mut game = Game::with(&[Ready, Waiting]);
     game.deliver(&[Ready, Waiting]);
-    assert!(!game.path(THEME).exists());
+    assert!(game.path(THEME).exists());
     let seen = game.view();
     game.save_margins(&[Ready], MARGINS);
     assert_eq!(
@@ -837,7 +846,7 @@ fn saving_margins_makes_only_that_piece_due_and_the_next_revision_keeps_them() {
 }
 
 #[test]
-fn a_revision_too_small_for_the_old_margins_is_removed_from_the_theme() {
+fn a_button_too_small_for_the_old_margins_keeps_its_slot() {
     let mut game = Game::with(&[Panel, Ready]);
     game.save_margins(&[Panel], MARGINS);
     game.save_margins(
@@ -868,7 +877,8 @@ fn a_revision_too_small_for_the_old_margins_is_removed_from_the_theme() {
     };
     game.approve_result(Ready, smaller, Some(parent));
     let view = game.view();
-    assert_eq!(piece(&view, Ready).margins, None);
+    let margins = piece(&view, Ready).margins.unwrap();
+    assert_eq!([margins.settings.left, margins.settings.right], [0, 0]);
     assert!(piece(&view, Ready).restyles);
     let delivery = game.deliver(&[Ready]);
     assert_eq!(delivery.files.len(), 3);
@@ -878,11 +888,11 @@ fn a_revision_too_small_for_the_old_margins_is_removed_from_the_theme() {
             .as_ref()
             .unwrap()
             .margins,
-        None
+        Some(margins.settings)
     );
     let text = fs::read_to_string(game.path(THEME)).unwrap();
     assert!(text.contains("Panel/styles/panel"));
-    assert!(!text.contains("Button/styles/normal"));
+    assert!(text.contains("Button/styles/normal"));
     assert!(!piece(&game.view(), Ready).restyles);
 }
 
@@ -1065,7 +1075,15 @@ fn a_theme_rearranged_by_hand_is_still_updated_in_place() {
         .replace("Button/styles/pressed", "\"Button/styles/pressed\"")
         .replace("[sub_resource", "; mine\n[sub_resource");
     fs::write(&path, by_hand.trim_end()).unwrap();
-    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Same));
+    assert_eq!(game.view().theme.on_disk, Some(OnDisk::Edited));
+    let repaired = game.deliver(&[Ready]);
+    assert!(repaired.files.iter().any(|file| file.name == THEME));
+    assert_eq!(
+        fs::read_to_string(&path).unwrap().trim_end(),
+        by_hand
+            .trim_end()
+            .replacen("format=3]", "format=3 uid=\"uid://btheme123\"]", 1)
+    );
     game.save_margins(&[Ready], NineSliceSettings { left: 5, ..MARGINS });
     game.deliver(&[Ready]);
     let text = fs::read_to_string(&path).unwrap();
@@ -1135,6 +1153,9 @@ fn a_legacy_receipt_loads_and_an_unowned_theme_path_is_reported() {
         .as_object_mut()
         .unwrap()
         .remove("margins");
+    old["delivery"]["files"].as_array_mut().unwrap().remove(1);
+    old["files"].as_array_mut().unwrap().remove(1);
+    fs::remove_file(game.path(THEME)).unwrap();
     fs::write(&record, serde_json::to_vec(&old).unwrap()).unwrap();
     game.reopen();
     assert_eq!(
@@ -1152,12 +1173,6 @@ fn a_legacy_receipt_loads_and_an_unowned_theme_path_is_reported() {
         Err(GodotFileFailure::DeliveryChanged.into())
     );
     assert_eq!(game.view().theme.before, Before::Edited);
-    assert_eq!(game.deliver(&[Ready]).files.len(), 2);
-    assert_eq!(
-        fs::read_to_string(game.path(THEME)).unwrap(),
-        "a foreign resource"
-    );
-    game.save_margins(&[Ready], MARGINS);
     let started = game.start(&[Ready]);
     assert_eq!(started.files[1].before, Before::Edited);
     game.advance(&started);
@@ -1179,7 +1194,13 @@ fn a_damaged_margin_note_does_not_stop_the_picture() {
         .join("nine-slice")
         .join(format!("{revision}.json"));
     fs::write(note, "damaged").unwrap();
-    assert_eq!(piece(&game.view(), Ready).margins, None);
-    assert_eq!(game.deliver(&[Ready]).files.len(), 2);
-    assert!(!game.path(THEME).exists());
+    let margins = piece(&game.view(), Ready).margins.unwrap();
+    assert!(!margins.saved);
+    assert_eq!([margins.settings.left, margins.settings.top], [0, 0]);
+    assert_eq!(game.deliver(&[Ready]).files.len(), 3);
+    assert!(
+        fs::read_to_string(game.path(THEME))
+            .unwrap()
+            .contains("Button/styles/normal")
+    );
 }

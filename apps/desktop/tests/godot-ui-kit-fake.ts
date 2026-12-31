@@ -201,7 +201,8 @@ export function fakeUiKitGodot({
     if (own !== undefined) {
       return { settings: own, saved: true };
     }
-    const kept = delivered?.margins ?? null;
+    const kept =
+      delivered?.margins ?? (piece === "panel" ? null : kitMargins(0));
     return kept === null ? null : { settings: kept, saved: false };
   };
 

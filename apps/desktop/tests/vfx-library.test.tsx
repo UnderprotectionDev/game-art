@@ -27,6 +27,7 @@ const ward: ClipAsset = {
   edited: false,
   editUnreadable: false,
   approvedResultIds: [vfxIds.cleaned],
+  madeFromResultIds: [vfxIds.c1],
   active: {
     revisionId: "0c200000-0000-4000-8000-000000000000",
     number: 1,
@@ -84,7 +85,7 @@ describe("effects in the Library", () => {
     });
   });
 
-  it("ends the review of a job once a copy of one Candidate is approved", () => {
+  it("decides only the Candidate an approved copy came from", () => {
     const job = vfxJob();
     const left = (clips: ClipAsset[]) => {
       const { approved, setAside } = reviewDecisions(
@@ -93,9 +94,12 @@ describe("effects in the Library", () => {
         new Set(),
         clips
       );
-      return jobCounts(job, approved, setAside).unapproved.length;
+      return jobCounts(job, approved, setAside).unapproved.map(
+        (slot) => slot.attempts.at(-1)?.candidate?.resultId
+      );
     };
-    expect(left([])).toBe(3);
-    expect(left([ward])).toBe(0);
+    const { c1, c2, c3 } = vfxIds;
+    expect(left([])).toStrictEqual([c1, c2, c3]);
+    expect(left([ward])).toStrictEqual([c2, c3]);
   });
 });

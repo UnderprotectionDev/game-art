@@ -80,6 +80,7 @@ export function renderEffect(
             : [
                 {
                   assetId: "0c000000-0000-4000-8000-000000000000",
+                  origin: { jobId: job.id, resultId: approvedResultIds[0] },
                   approvedResultIds,
                 },
               ],

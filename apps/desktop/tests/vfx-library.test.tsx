@@ -12,8 +12,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { jobCounts } from "../src/renderer/features/jobs/ui/job-view-model";
+import { reviewDecisions } from "../src/renderer/features/tilesets/ui/tileset-entries";
 import { EffectLibraryLinks } from "../src/renderer/features/vfx/ui/effect-library";
-import { vfxIds } from "./vfx-fake";
+import { vfxIds, vfxJob } from "./vfx-fake";
 
 type Clips = ContractRouterClient<typeof contract>["clips"];
 
@@ -80,5 +82,20 @@ describe("effects in the Library", () => {
       kind: "asset",
       assetId: ward.assetId,
     });
+  });
+
+  it("ends the review of a job once a copy of one Candidate is approved", () => {
+    const job = vfxJob();
+    const left = (clips: ClipAsset[]) => {
+      const { approved, setAside } = reviewDecisions(
+        [job],
+        [],
+        new Set(),
+        clips
+      );
+      return jobCounts(job, approved, setAside).unapproved.length;
+    };
+    expect(left([])).toBe(3);
+    expect(left([ward])).toBe(0);
   });
 });

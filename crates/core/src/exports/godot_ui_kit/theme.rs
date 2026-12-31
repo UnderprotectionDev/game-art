@@ -193,11 +193,7 @@ impl Theme {
     /// The text with these pictures in their slots. The rest of the file, such
     /// as another slot or a font of the user, stays as it is. A file without an
     /// identity gets `uid`.
-    pub(super) fn drawing(
-        &self,
-        pictures: &[&GodotUiKitListedPicture],
-        uid: Option<&str>,
-    ) -> String {
+    pub(super) fn drawing(&self, pictures: &[&GodotUiKitListedPicture], uid: &str) -> String {
         let owned: BTreeSet<_> = pictures
             .iter()
             .flat_map(|picture| slots(picture.piece).iter().copied())
@@ -252,7 +248,7 @@ impl Theme {
         }
 
         let header = self.sections[0].end;
-        if let Some(uid) = uid.filter(|_| self.sections[0].attribute("uid").is_none()) {
+        if self.sections[0].attribute("uid").is_none() {
             links.insert_str(0, &format!(" uid=\"{uid}\"]"));
         } else {
             links.insert(0, ']');

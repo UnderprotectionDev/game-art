@@ -11,7 +11,7 @@ use super::{
     GodotFileState,
     file_name::{ascii_stem, reserved_stem},
     godot::CheckedTarget,
-    godot_files::{OnDisk, distinct},
+    godot_files::{OnDisk, distinct, tres},
 };
 use crate::{
     assets::usable_approvals,
@@ -607,13 +607,15 @@ impl GodotExports {
                     .iter()
                     .filter(|picture| plan.theme.is_none() || restyled.contains(&picture.piece))
                     .collect();
-                let uid = self.uid(place, &plan.theme_file);
+                let uid = self
+                    .uid(place, &plan.theme_file)
+                    .unwrap_or_else(tres::new_uid);
                 let empty = theme::Theme::empty();
                 let text = plan
                     .theme
                     .as_ref()
                     .unwrap_or(&empty)
-                    .drawing(&changed, uid.as_deref());
+                    .drawing(&changed, &uid);
                 bytes.push(self.keep_file::<GodotUiKitRecord>(
                     &plan.theme_file,
                     text.as_bytes(),

@@ -886,6 +886,38 @@ fn a_revision_too_small_for_the_old_margins_is_removed_from_the_theme() {
     assert!(!piece(&game.view(), Ready).restyles);
 }
 
+/// The identity in the first line of the Theme.
+fn header_uid(game: &Game) -> String {
+    let text = fs::read_to_string(game.path(THEME)).unwrap();
+    let (_, rest) = text.lines().next().unwrap().split_once("uid=\"").unwrap();
+    rest.split_once('"').unwrap().0.to_owned()
+}
+
+/// Godot's Quick Load leaves out a resource without an identity.
+#[test]
+fn a_new_theme_has_an_identity_of_its_own_that_later_deliveries_keep() {
+    let game = Game::with(&[Ready, Waiting]);
+    game.save_margins(&[Ready], MARGINS);
+    game.deliver(&[Ready, Waiting]);
+    let uid = header_uid(&game);
+    let id = uid.strip_prefix("uid://").unwrap();
+    // Godot reads no other characters, and at most 63 bits.
+    assert!(
+        id.bytes()
+            .all(|byte| matches!(byte, b'a'..=b'y' | b'0'..=b'8'))
+    );
+    assert!((1..=13).contains(&id.len()));
+
+    game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
+    game.deliver(&[Ready]);
+    assert_eq!(header_uid(&game), uid);
+
+    let other = Game::with(&[Ready]);
+    other.save_margins(&[Ready], MARGINS);
+    other.deliver(&[Ready]);
+    assert_ne!(header_uid(&other), uid);
+}
+
 #[test]
 fn a_godot_resave_counts_as_ours_and_a_lost_or_damaged_theme_keeps_its_uid() {
     let mut game = Game::with(&[Ready, Waiting]);
@@ -894,7 +926,7 @@ fn a_godot_resave_counts_as_ours_and_a_lost_or_damaged_theme_keeps_its_uid() {
     let path = game.path(THEME);
     let resaved = fs::read_to_string(&path)
         .unwrap()
-        .replace("format=3", "format=3 uid=\"uid://btheme123\"")
+        .replace(&header_uid(&game), "uid://btheme123")
         .replace("\"2\"", "\"1_godot\"")
         .replace("2_style", "StyleBoxTexture_godot");
     fs::write(&path, &resaved).unwrap();
@@ -1021,7 +1053,7 @@ fn a_theme_rearranged_by_hand_is_still_updated_in_place() {
     let path = game.path(THEME);
     let with_uid = fs::read_to_string(&path)
         .unwrap()
-        .replace("format=3", "format=3 uid=\"uid://btheme123\"");
+        .replace(&header_uid(&game), "uid://btheme123");
     fs::write(&path, &with_uid).unwrap();
     game.save_margins(&[Ready], NineSliceSettings { left: 4, ..MARGINS });
     game.deliver(&[Ready]);

@@ -210,6 +210,11 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
       "ui_unavailable.png",
       "ui_waiting.png",
     ]);
+    // Without an identity, Godot's Quick Load doesn't list the Theme.
+    const identity =
+      /^\[gd_resource type="Theme" format=3 uid="uid:\/\/[a-y0-8]+"\]/u;
+    const theme = resolve(game, "gameartcraft/brass_ui_kit/brass_ui_kit.tres");
+    expect(readFileSync(theme, "utf-8")).toMatch(identity);
     const scene = buildThemeScene({ dir: game, godot }, kitOf(panelMargins));
     const sceneBytes = readFileSync(scene);
     const before = shown(s);
@@ -252,7 +257,6 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
       "The Waiting redelivery changed ui_waiting.png and ui_manifest.json. The Theme and the other PNGs kept their bytes and modification times. After Godot imported again, the same scene showed the new Waiting; Panel and all Button states stayed the same."
     );
 
-    const theme = resolve(game, "gameartcraft/brass_ui_kit/brass_ui_kit.tres");
     const own = "Label/colors/font_color = Color(1, 0.85, 0.5, 1)\n";
     writeFileSync(theme, readFileSync(theme, "utf-8") + own);
     await openKit(s);

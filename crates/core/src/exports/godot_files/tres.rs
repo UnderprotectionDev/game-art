@@ -1,5 +1,6 @@
 //! Reads the sections and values of a Godot text resource.
 use std::ops::Range;
+use uuid::Uuid;
 
 const MAX_DEPTH: usize = 16;
 
@@ -316,6 +317,19 @@ impl<'a> Reader<'a> {
         }
         None
     }
+}
+
+/// An identity for a resource that Godot hasn't seen yet. Its Quick Load leaves
+/// out a resource without one. Godot writes 63 bits with these characters.
+pub(in crate::exports) fn new_uid() -> String {
+    const DIGITS: &[u8; 34] = b"abcdefghijklmnopqrstuvwxy012345678";
+    let mut id = Uuid::new_v4().as_u64_pair().1 & (u64::MAX >> 1);
+    let mut uid = Vec::new();
+    while id > 0 {
+        uid.push(char::from(DIGITS[(id % 34) as usize]));
+        id /= 34;
+    }
+    format!("uid://{}", uid.iter().rev().collect::<String>())
 }
 
 /// The identity Godot gave the file, which scenes may use instead of its path.

@@ -27,6 +27,7 @@ import {
   everyFile,
   fileNames,
   filesOf,
+  isTheme,
   ledgerPath,
 } from "./delivery-words";
 
@@ -67,9 +68,14 @@ function writtenThing(
     }
     return [what, "files", "them"];
   }
-  return restored[0] === resource
-    ? [`The new ${noun} was`, noun, "it"]
-    : ["The new picture was", "picture", "it"];
+  const [file] = restored;
+  let thing = "picture";
+  if (file === resource) {
+    thing = noun;
+  } else if (file !== undefined && isTheme(file)) {
+    thing = "Theme";
+  }
+  return [`The new ${thing} was`, thing, "it"];
 }
 
 function tellStop(
@@ -242,9 +248,11 @@ export function Stopped({
   let newThing = "files";
   const one = restored.length === 1 || pictures.length === 1;
   if (one) {
-    newThing = pictures.some((picture) => restored.includes(picture))
-      ? "picture"
-      : kind.resource;
+    const picture = pictures.find((file) => restored.includes(file));
+    newThing = kind.resource;
+    if (picture !== undefined) {
+      newThing = isTheme(picture) ? "Theme" : "picture";
+    }
   }
   let reads = `reads the old ${one ? "one" : "ones"} again`;
   if (restored[0]?.before === "nothing") {

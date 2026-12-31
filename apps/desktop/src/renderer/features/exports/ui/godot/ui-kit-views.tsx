@@ -40,10 +40,10 @@ import type { PieceState, Update } from "./ui-kit-words";
 
 const manifestTab = "Manifest file";
 /** The box of a picture in a row. */
-const rowBox = { width: 144, height: 48 };
+export const rowBox = { width: 144, height: 48 };
 
 /** Whole steps while the picture is smaller than its box. */
-function fitIn(
+export function fitIn(
   { width, height }: Pick<KitPicture, "width" | "height">,
   box: { width: number; height: number }
 ) {
@@ -51,7 +51,7 @@ function fitIn(
   return scale < 1 ? scale : Math.floor(scale);
 }
 
-function ApprovedPicture({
+export function ApprovedPicture({
   picture: { revision, width, height },
   name,
   scale,
@@ -129,12 +129,13 @@ function fileLine({ approved, delivered }: Piece, state: PieceState) {
     {
       missing: `${held} · file is missing`,
       edited: `${held} · edited since`,
+      resliced: `${held} · new margins`,
     }[state as string] ?? held
   );
 }
 
 function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
-  const { projectId, view, openPicture, lookAgain, deliver } = useUiKit();
+  const { projectId, view, openPicture, lookAgain, ask } = useUiKit();
   const name = pieceName(piece);
   const state = pieceState(piece);
   const { approved, delivered } = piece;
@@ -148,7 +149,8 @@ function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
     },
     onError: lookAgain,
   });
-  const there = state === "found" || state === "changed";
+  const there =
+    state === "found" || state === "changed" || state === "resliced";
   return (
     <KitRow
       name={name}
@@ -162,7 +164,7 @@ function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
               size="sm"
               aria-label={`${piece.before === "edited" ? "Replace" : "Deliver"} only ${name}`}
               onClick={() => {
-                deliver([piece.piece]);
+                ask([piece.piece]);
               }}
             >
               {piece.before === "edited" ? "Replace" : "Deliver"} only this
@@ -342,8 +344,100 @@ export function LeftKitViewer(left: LeftOnDisk) {
 }
 
 const grounds = ["checker", "dark", "light"] as const;
+
+/** The ground and the zoom of the pictures under one tab. */
+export function usePictureZoom(
+  /** CSS px for one picture pixel that fits `ratio` times the room. */
+  fit: (ratio: number) => number,
+  active: boolean
+) {
+  const surface = useCreateStore<HTMLElement | null>(null);
+  // Paper's pictures stand on the panel itself, which is the dark ground.
+  const store = useCreateStore<SheetState>({ ...initialSheet, ground: "dark" });
+  const { zoom, stage, ground } = useSelector(store);
+  const dpr = usePixelRatio();
+  const scale =
+    zoom === "fit"
+      ? fit(dpr)
+      : stageScale({ zoom, stage }, { width: 1, height: 1 }, dpr);
+  const setZoom = (next: StageZoom) => {
+    store.setState((state) => ({ ...state, zoom: next }));
+  };
+  useHotkeys(zoomHotkeys(scale, setZoom), {
+    enabled: () => active && acceptsShortcuts(surface.get()),
+    ignoreInputs: true,
+    ignoreDefaultPrevented: true,
+    conflictBehavior: "allow",
+  });
+  return {
+    ref: (node: HTMLElement | null) => {
+      surface.setState(() => node);
+    },
+    ground,
+    scale: scale / dpr,
+    zoomed: zoom !== "fit",
+    controls: active && (
+      <>
+        <GroundChoice store={store} choices={grounds} />
+        <ClipZoom zoom={zoom} scale={scale} onZoom={setZoom} />
+      </>
+    ),
+  };
+}
+
 /** What one of two pictures gets beside the other. */
 const compareBox = { width: 257, height: 240 };
+
+/** One zoom for every picture that is compared. */
+export const compareFit =
+  (pairs: readonly { old: KitPicture; now: KitPicture }[]) => (ratio: number) =>
+    Math.min(
+      ...pairs.flatMap(({ old, now }) =>
+        [old, now].map((picture) =>
+          fitIn(picture, {
+            width: compareBox.width * ratio,
+            height: compareBox.height * ratio,
+          })
+        )
+      )
+    );
+
+interface ComparedPicture {
+  label: string;
+  text: string;
+  tone?: "success" | "info" | "warning";
+  picture: KitPicture;
+}
+
+/** Two pictures of one piece beside each other. */
+export function ComparePair({
+  name,
+  pictures,
+  scale,
+  ground,
+}: {
+  name: string;
+  pictures: readonly [ComparedPicture, ComparedPicture];
+  scale: number;
+  ground: string;
+}) {
+  return (
+    <div>
+      {pictures.map(({ label, text, tone, picture }) => (
+        <figure key={label}>
+          <figcaption>
+            <b>{label}</b>
+            <span data-tone={tone}>{text}</span>
+          </figcaption>
+          <ApprovedPicture
+            {...{ picture, scale, ground }}
+            name={`${name} ${label.toLowerCase()}`}
+          />
+        </figure>
+      ))}
+    </div>
+  );
+}
 
 const oldText = ({ old, file }: Update) => {
   const then = { edited: ", then edited", nothing: ", then deleted" };
@@ -360,35 +454,12 @@ export function KitReceiptViewer({
 }) {
   const { pieces } = useUiKit().view;
   const updates = updatesOf(delivery, before);
-  const surface = useCreateStore<HTMLElement | null>(null);
   const picked = useCreateStore("Compare");
   const tab = useSelector(picked);
-  // Paper's pictures stand on the panel itself, which is the dark ground.
-  const store = useCreateStore<SheetState>({ ...initialSheet, ground: "dark" });
-  const { zoom, stage, ground } = useSelector(store);
-  const dpr = usePixelRatio();
-  const room = {
-    width: compareBox.width * dpr,
-    height: compareBox.height * dpr,
-  };
-  const scale =
-    zoom === "fit"
-      ? Math.min(
-          ...updates.flatMap(({ old, now }) => [
-            fitIn(old, room),
-            fitIn(now, room),
-          ])
-        )
-      : stageScale({ zoom, stage }, { width: 1, height: 1 }, dpr);
-  const setZoom = (next: StageZoom) => {
-    store.setState((state) => ({ ...state, zoom: next }));
-  };
-  useHotkeys(zoomHotkeys(scale, setZoom), {
-    enabled: () => tab === "Compare" && acceptsShortcuts(surface.get()),
-    ignoreInputs: true,
-    ignoreDefaultPrevented: true,
-    conflictBehavior: "allow",
-  });
+  const { ref, controls, scale, ground } = usePictureZoom(
+    compareFit(updates),
+    tab === "Compare"
+  );
   /** Whether the file still holds what this delivery wrote. */
   const holds = ({ piece, now }: Update) =>
     pieces.some(
@@ -399,57 +470,31 @@ export function KitReceiptViewer({
     );
   return (
     <ViewerTabs
-      ref={(node) => {
-        surface.setState(() => node);
-      }}
+      {...{ ref, tab, controls }}
       label="UI kit"
       names={["Compare", manifestTab]}
-      tab={tab}
       onTab={(name) => {
         picked.setState(() => name);
       }}
-      controls={
-        tab === "Compare" && (
-          <>
-            <GroundChoice store={store} choices={grounds} />
-            <ClipZoom zoom={zoom} scale={scale} onZoom={setZoom} />
-          </>
-        )
-      }
     >
       <TabsContent value="Compare" className="godot-kit-view godot-kit-compare">
         {updates.map((update) => {
-          const name = pieceName(update);
           const current = holds(update);
           return (
-            <div key={update.piece}>
-              <figure>
-                <figcaption>
-                  <b>Before</b>
-                  <span>{oldText(update)}</span>
-                </figcaption>
-                <ApprovedPicture
-                  picture={update.old}
-                  name={`${name} before`}
-                  scale={scale / dpr}
-                  ground={ground}
-                />
-              </figure>
-              <figure>
-                <figcaption>
-                  <b>{current ? "On disk now" : "As delivered"}</b>
-                  <span data-tone={current ? "success" : undefined}>
-                    {heldText(update.now)}
-                  </span>
-                </figcaption>
-                <ApprovedPicture
-                  picture={update.now}
-                  name={`${name} ${current ? "on disk now" : "as delivered"}`}
-                  scale={scale / dpr}
-                  ground={ground}
-                />
-              </figure>
-            </div>
+            <ComparePair
+              key={update.piece}
+              name={pieceName(update)}
+              {...{ scale, ground }}
+              pictures={[
+                { label: "Before", text: oldText(update), picture: update.old },
+                {
+                  label: current ? "On disk now" : "As delivered",
+                  text: heldText(update.now),
+                  tone: current ? "success" : undefined,
+                  picture: update.now,
+                },
+              ]}
+            />
           );
         })}
       </TabsContent>

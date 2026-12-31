@@ -359,7 +359,8 @@ export interface KitPlace {
   name: string;
   /** The Asset of the kit's first approved picture. */
   assetId: string;
-  /** Changes with every approval of one of its pictures. */
+  /** Changes with every approval of one of its pictures, and when their
+   * margins are saved. */
   approved: string;
   /** Back to the whole Library. */
   onLeave: () => void;
@@ -369,6 +370,8 @@ export interface KitPlace {
   missing: (
     piece: UiKitPiece
   ) => { label: string; handleOpen: () => void } | undefined;
+  /** Shows the margins of the panel or the button. */
+  onNineSlice: (piece: SlicePiece) => void;
 }
 
 /** In the order of the contract, whichever was approved first. */
@@ -637,12 +640,18 @@ export function UiKitLibrary({
           name: kit.name,
           assetId: firstApproved.approvedRevision.assetId,
           approved: entries
-            .map(([, { approvedRevision }]) => approvedRevision.revisionId)
+            .map(([piece, { approvedRevision }]) =>
+              JSON.stringify([
+                approvedRevision.revisionId,
+                saved.byPiece.get(piece)?.saved,
+              ])
+            )
             .join(" "),
           onLeave: onBack,
           onBack: () => {
             onGodot(false);
           },
+          onNineSlice,
           missing: (piece) =>
             nextStep(piece, jobsByPiece.get(piece), onReview, (target) =>
               ready

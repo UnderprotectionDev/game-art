@@ -17,6 +17,7 @@ import type { DeliveryState, GodotDeliveryProps } from "./delivery-screens";
 import { changedFiles, count } from "./delivery-words";
 import { UiKitProvider } from "./ui-kit-env";
 import { uiKitDelivery, uiKitKind, uiKitView } from "./ui-kit-kind";
+import { FirstKitDelivery, KitRedelivery } from "./ui-kit-prepare-screens";
 import { AssetManifest, UpdatedReceipt } from "./ui-kit-screens";
 import { kitOf, updatesOf } from "./ui-kit-words";
 import { lookAtFiles, useGodotDelivery } from "./use-godot-delivery";
@@ -26,6 +27,8 @@ import "./godot-ui-kit-delivery.css";
 /** What this visit asked for, and what it looks at. */
 interface Visit {
   pieces?: readonly UiKitPiece[];
+  /** What a delivery of `pieces` writes is on screen, before it writes. */
+  asking?: boolean;
   /** The redelivery on screen. Null for the manifest; without it, the
    * redelivery that this visit just finished. */
   shown?: string | null;
@@ -49,17 +52,25 @@ function kitState(
   running: Delivery | undefined
 ): DeliveryState {
   const due = kit.pieces.flatMap(({ piece, due: is }) => (is ? [piece] : []));
-  const view = uiKitView(kit, visit.pieces ?? due);
+  const first = kit.disk.kind === "new" && due.length > 0;
+  const asked = first ? due : (visit.pieces ?? due);
+  const pieces = kit.pieces.filter(({ piece }) => asked.includes(piece));
+  const view = uiKitView(kit, asked);
   const shown = shownDelivery(view, visit, running);
+  let prepare = <AssetManifest />;
+  if (first) {
+    prepare = <FirstKitDelivery />;
+  } else if (visit.asking === true && pieces.length > 0) {
+    prepare = <KitRedelivery pieces={pieces} />;
+  } else if (shown) {
+    prepare = <UpdatedReceipt delivery={shown} />;
+  }
   return {
     view,
     nextFiles: count(changedFiles(view).length, "file"),
-    // The manifest says what a delivery replaces, so it comes first.
-    undecided: kit.pieces.some(
-      ({ piece, before }) =>
-        before === "edited" && (visit.pieces ?? due).includes(piece)
-    ),
-    prepare: shown ? <UpdatedReceipt delivery={shown} /> : <AssetManifest />,
+    // The screen before a delivery says what happens to edited files.
+    undecided: view.pictures.some(({ before }) => before === "edited"),
+    prepare,
     // The manifest is the receipt. Only a delivery that this visit put back
     // has a screen of its own.
     holds: ({ deliveryId, status }) =>
@@ -77,7 +88,7 @@ export function GodotUiKitDelivery({
   showDelivery,
   openPicture,
 }: GodotDeliveryProps & {
-  orpc: Pick<CoreQueryUtils, "exports" | "assets">;
+  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits">;
   place: KitPlace;
   openPicture: (input: GodotUiKitFileInput) => Promise<boolean>;
 }) {
@@ -95,15 +106,23 @@ export function GodotUiKitDelivery({
     })
   );
   const lookKey = useMemo(() => exports.godotUiKit.key(), [exports]);
+  const visiting = useCreateStore<Visit>({});
+  const visit = useSelector(visiting);
   const godot = useGodotDelivery(projectId, look, lookKey, {
-    advance: async (step) =>
-      uiKitDelivery(await exports.advanceGodotUiKit.call(step)),
+    advance: async (step) => {
+      const delivery = uiKitDelivery(
+        await exports.advanceGodotUiKit.call(step)
+      );
+      if (delivery.status === "delivered") {
+        // Its receipt comes next.
+        visiting.setState(() => ({}));
+      }
+      return delivery;
+    },
     giveBack: async (step) =>
       uiKitDelivery(await exports.returnGodotUiKit.call(step)),
     showDelivery,
   });
-  const visiting = useCreateStore<Visit>({});
-  const visit = useSelector(visiting);
   const { data: view } = look;
   const deliver = (pieces: readonly UiKitPiece[]) => {
     if (view === undefined) {
@@ -111,7 +130,7 @@ export function GodotUiKitDelivery({
     }
     const { disk, seen } = view;
     const replaces = disk.kind === "new" ? null : disk.deliveryId;
-    visiting.setState(() => ({ pieces }));
+    visiting.setState(() => ({ pieces, asking: true }));
     godot.start(async () =>
       uiKitDelivery(
         await exports.startGodotUiKit.call({
@@ -129,29 +148,30 @@ export function GodotUiKitDelivery({
     place,
     view,
     openPicture,
-    deliver,
+    ask: (pieces: readonly UiKitPiece[]) => {
+      visiting.setState(() => ({ pieces, asking: true }));
+    },
     lookAgain: () => {
       void queries.invalidateQueries({ queryKey: lookKey });
     },
     show: (shown: string | null) => {
-      visiting.setState((state) => ({ ...state, shown }));
+      visiting.setState(() => ({ shown }));
     },
   };
+  const state = view && kitState(view, visit, godot.running);
   return (
     <UiKitProvider value={env ?? null}>
       <DeliveryScreens
         kind={uiKitKind}
         {...{ exports, project, chooseGodotRoot, lookKey, godot, name }}
         place={{ from: "Library", onLeave, onBack }}
-        title="Asset manifest"
         asset={shortId("A", assetId)}
         source={shortId("A", assetId)}
-        state={view && kitState(view, visit, godot.running)}
+        state={state}
         retrying={look.isFetching}
         deliver={() => {
-          // Again, after the user stopped one.
-          if (godot.running !== undefined) {
-            deliver(kitOf(godot.running.content).renews);
+          if (state !== undefined) {
+            deliver(kitOf(state.view.content).renews);
           }
         }}
       />

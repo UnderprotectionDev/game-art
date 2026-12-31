@@ -54,9 +54,16 @@ export const everyFile = (many: number) =>
 
 const stem = (name: string) => name.replace(/\.[^.]+$/u, "");
 
+/** The Theme of a UI kit stands with the pictures that it reads. */
+export const isTheme = ({ name }: { name: string }) => name.endsWith(".tres");
+
 /** The files of a delivery in a few words. A clip's two share their stem. */
 export function filePair({ pictures, resource }: Files<{ name: string }>) {
   const [first] = pictures;
+  const theme = pictures.find(isTheme);
+  if (theme !== undefined) {
+    return `${theme.name} + ${count(pictures.length, "file")}`;
+  }
   if (pictures.length !== 1 || first === undefined) {
     return pictures.length === 0
       ? resource.name

@@ -14,6 +14,27 @@ pub enum VfxPartRole {
     Smoke,
 }
 
+impl VfxPartRole {
+    /// The role a Generation Record saves.
+    pub(crate) fn role(self) -> &'static str {
+        match self {
+            Self::Glow => "glow",
+            Self::Ring => "ring",
+            Self::Sparks => "sparks",
+            Self::Smoke => "smoke",
+        }
+    }
+
+    pub(super) fn direction(self) -> &'static str {
+        match self {
+            Self::Glow => "the glow. Keep its shape and colour.",
+            Self::Ring => "the ring. Keep its shape and colour.",
+            Self::Sparks => "sparks. Use their colour only.",
+            Self::Smoke => "smoke. Keep its shape and colour.",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VfxPart {
@@ -28,6 +49,17 @@ pub enum VfxKind {
     Cast,
     Impact,
     Projectile,
+}
+
+impl VfxKind {
+    pub(super) fn subject(self) -> &'static str {
+        match self {
+            Self::Aura => "aura",
+            Self::Cast => "spell cast",
+            Self::Impact => "impact",
+            Self::Projectile => "projectile",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

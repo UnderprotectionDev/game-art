@@ -403,7 +403,7 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
             art_type: ArtType::PixelArt,
             palette_id: Some(palette.id),
             palette_lock: true,
-            reference_revision_id: Some(saved.origin.reference_revision_id),
+            reference_revision_id: saved.origin.reference_revision_id,
             reference_names: None,
         },
     )
@@ -488,7 +488,7 @@ fn reskin_sends_the_selected_approved_playback_frame_and_opens_a_new_clip() {
         job_id: job.id,
         result_id: result.result_id,
     });
-    assert_eq!(clip.origin.reference_revision_id, target.revision_id);
+    assert_eq!(clip.origin.reference_revision_id, Some(target.revision_id));
     assert_eq!(clip.edit.frames.len(), 6);
 
     let mut approval = json!({

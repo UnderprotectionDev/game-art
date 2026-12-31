@@ -122,7 +122,7 @@ pub(crate) use records::{
     read_palette_remap_result, read_png_pixels, read_provider_artifact, read_scale_candidate,
     read_verified_candidate_png, recover, recover_candidate, reference_preview, resolve_grid_guide,
     resolve_picture, resolve_reference, resolve_revision_png, scale_result_preview,
-    validate_effective_input, validate_png_stream, verified_candidate_decoder,
+    validate_effective_input, validate_png_stream, verified_candidate_decoder, vfx_artifact,
 };
 pub(crate) use records::{
     ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,

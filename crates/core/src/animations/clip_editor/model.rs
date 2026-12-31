@@ -26,7 +26,9 @@ pub enum ClipTarget {
 pub struct ClipOrigin {
     pub job_id: Uuid,
     pub result_id: Uuid,
-    pub reference_revision_id: Uuid,
+    /// Absent for an effect, which no character is drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
 }
 
 /// The place of a clip among the directions of one character's action. A redraw
@@ -364,7 +366,9 @@ pub struct SpriteSheetFile {
 pub struct SpriteSheet {
     pub asset_id: Uuid,
     pub name: String,
-    pub reference_revision_id: Uuid,
+    /// Absent for an effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_revision_id: Option<Uuid>,
     /// Oldest first. The last one is active.
     pub revisions: Vec<ClipRevisionId>,
     /// The packed Revision. Its canvas is one cell, and its visible Frames

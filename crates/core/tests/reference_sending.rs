@@ -373,6 +373,50 @@ fn two_pictures_are_sent_in_order_and_recorded_with_role_version_and_sha() {
 }
 
 #[test]
+fn an_effect_sends_its_parts_as_one_named_file() {
+    use gameartcraft_core::vfx::{VfxIntent, VfxKind, VfxPart, VfxPartRole};
+    let studio = Studio::new();
+    fs::write(studio.home("report"), "all").unwrap();
+    let part = |picture: &Candidate, role| VfxPart {
+        result_id: picture.result_id,
+        role,
+    };
+    let mut request = studio.request(&[], &[]);
+    request.references = None;
+    request.settings = Some(GenerationSettings {
+        target_size: Some(TargetSize {
+            width: 64,
+            height: 64,
+        }),
+        grid: Grid::None,
+        ..GenerationSettings::default()
+    });
+    request.vfx = Some(VfxIntent {
+        effect: VfxKind::Impact,
+        plays: gameartcraft_core::animations::ClipPlays::Once,
+        frames: 4,
+        parts: vec![
+            part(&studio.pose, VfxPartRole::Smoke),
+            part(&studio.style, VfxPartRole::Glow),
+        ],
+    });
+    let job = studio.run(request);
+    let received = studio.received(1);
+    let [picture] = received.as_slice() else {
+        panic!("two parts are one file")
+    };
+    let turn = fs::read_to_string(studio.home("turn-1.json")).unwrap();
+    assert!(turn.contains("/spell-parts.png\""), "{turn}");
+    let generation = studio.record(&job)["generation"].clone();
+    assert_eq!(
+        generation["sentSettings"]["spellParts"]["sha256"],
+        json!(sha(picture))
+    );
+    assert_eq!(generation["sentReferences"][0]["role"], "smoke");
+    assert_eq!(generation["usedReferences"], generation["sentReferences"]);
+}
+
+#[test]
 fn one_picture_is_sent_with_its_own_purpose() {
     let studio = Studio::new();
     let job = studio.run(studio.request(&[picked(studio.style.result_id, Style)], &[]));

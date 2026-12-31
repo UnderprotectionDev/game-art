@@ -573,7 +573,9 @@ impl CodexProvider {
             vec![json!({"type":"text","text":request.provider_prompt(),"text_elements":[]})];
         let mut attached_paths = Vec::new();
         for (index, png) in pictures.into_iter().enumerate() {
-            let path = scratch.join(if index == 0 {
+            let path = scratch.join(if request.vfx.is_some() {
+                crate::vfx::PICTURE_NAME.to_owned()
+            } else if index == 0 {
                 "reference.png".to_owned()
             } else {
                 format!("reference-{}.png", index + 1)

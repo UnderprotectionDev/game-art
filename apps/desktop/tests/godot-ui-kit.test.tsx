@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GodotUiKitDelivery } from "../src/renderer/features/exports/ui/godot/godot-ui-kit-delivery";
+import type { KitCandidate } from "../src/renderer/features/ui-kits/ui/kit-library";
 import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 import {
   fakeUiKitGodot,
@@ -40,7 +41,13 @@ const answer =
     return run(input);
   };
 
-function mount(godot: FakeUiKitGodot, opens = true) {
+/** The one picture of a piece that waits in Jobs. */
+interface Reviewed {
+  piece: UiKitPiece;
+  candidate: KitCandidate;
+}
+
+function mount(godot: FakeUiKitGodot, opens = true, reviewed?: Reviewed) {
   openPicture.mockResolvedValue(opens);
   draw.mockImplementation(({ width, height }) => ({
     width,
@@ -63,6 +70,12 @@ function mount(godot: FakeUiKitGodot, opens = true) {
       ),
     },
     uiKits: { drawNineSlice: answer(draw) },
+    jobs: {
+      preview: answer(
+        ({ resultId }: { resultId: string }) =>
+          `data:image/png;base64,${resultId}`
+      ),
+    },
   };
   const orpc: CoreQueryUtils = createTanstackQueryUtils(
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- These screens call no other procedure.
@@ -86,6 +99,8 @@ function mount(godot: FakeUiKitGodot, opens = true) {
           onLeave: handleLeave,
           onBack: handleBack,
           onNineSlice: handleNineSlice,
+          candidate: (piece) =>
+            piece === reviewed?.piece ? reviewed.candidate : null,
           missing: (piece) => ({
             label: `Review ${piece}`,
             handleOpen: () => {
@@ -141,6 +156,10 @@ const starts = ({ calls }: FakeUiKitGodot) =>
 const path = (piece: UiKitPiece) =>
   `res://gameartcraft/brass_ui_kit/ui_${piece}.png`;
 
+/** The paths of this kit are too long for the list of the manifest. */
+const listedPath = (piece: UiKitPiece) =>
+  `res://…/brass_ui_kit/ui_${piece}.png`;
+
 /** The ledger has room for the kit's folder and the file. */
 const shortPath = (piece: UiKitPiece) =>
   path(piece).slice("res://gameartcraft/".length);
@@ -172,9 +191,9 @@ describe("Godot UI kit delivery", () => {
       "3 approved states · every path leads to a real file"
     );
     expect(["Ready", "Unavailable", "Waiting"].map(row)).toStrictEqual([
-      [path("ready"), "Theme · Button normal", "Found"],
-      [path("unavailable"), "Theme · Button disabled", "Found"],
-      [path("waiting"), "Your game", "Found"],
+      [listedPath("ready"), "Theme · Button normal", "Found"],
+      [listedPath("unavailable"), "Theme · Button disabled", "Found"],
+      [listedPath("waiting"), "Your game", "Found"],
     ]);
     for (const piece of ["ready", "unavailable", "waiting"] as const) {
       button(`Open file ui_${piece}.png`).focus();
@@ -227,7 +246,7 @@ describe("Godot UI kit delivery", () => {
     expect(starts(godot)).toStrictEqual([]);
     await press("Deliver 7 files");
     await screen.findByText(
-      "5 approved pictures · every path leads to a real file"
+      "3 approved states · every path leads to a real file"
     );
     expect(starts(godot)).toStrictEqual([
       {
@@ -356,6 +375,42 @@ describe("Godot UI kit delivery", () => {
     expect(handleReview).toHaveBeenCalledExactlyOnceWith("waiting");
   });
 
+  it("shows the picture that waits for its review", async () => {
+    const godot = fakeUiKitGodot({ approved: ["ready", "unavailable"] });
+    godot.deliver(["ready"]);
+    const result = { resultId: "a-result", width: 72, height: 24 };
+    mount(godot, true, {
+      piece: "waiting",
+      candidate: {
+        jobId: "a-job",
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the fields a picture needs are there.
+        result: result as KitCandidate["result"],
+      },
+    });
+    await manifest();
+    const waiting = await screen.findByRole("img", {
+      name: "Waiting, not approved yet",
+    });
+    expect(waiting.getAttribute("src")).toContain("a-result");
+    expect(screen.queryByRole("button", { name: /ui_waiting/u })).toBeNull();
+  });
+
+  it("shows only the states until the panel needs something", async () => {
+    const godot = fakeUiKitGodot({ plan: ["panel", "ready", "waiting"] });
+    godot.deliver();
+    const { unmount } = mount(godot);
+    await manifest();
+    expect(screen.getByRole("tab", { name: "States" })).toBeTruthy();
+    expect(rowNames()).toContain("Panel");
+    expect(screen.queryByRole("button", { name: /ui_panel/u })).toBeNull();
+    unmount();
+    godot.approve("panel");
+    mount(godot);
+    await manifest();
+    expect(screen.getByRole("tab", { name: "Pictures" })).toBeTruthy();
+    expect(button("Open file ui_panel.png")).toBeTruthy();
+  });
+
   it("delivers the one approved state that has no file", async () => {
     const godot = fakeUiKitGodot({ approved: ["ready", "unavailable"] });
     const first = godot.deliver(["ready"]);
@@ -418,9 +473,9 @@ describe("Godot UI kit delivery", () => {
     );
     expect(rowNames()).toStrictEqual(["Waiting", "Ready", "Unavailable"]);
     expect(["Waiting", "Ready", "Unavailable"].map(row)).toStrictEqual([
-      [path("waiting"), "E-0E12 · A-0A33/R2", "Updated"],
-      [path("ready"), "E-0E10 · A-0A31/R1", "Same"],
-      [path("unavailable"), "E-0E10 · A-0A32/R1", "Same"],
+      [listedPath("waiting"), "E-0E12 · A-0A33/R2", "Updated"],
+      [listedPath("ready"), "E-0E10 · A-0A31/R1", "Same"],
+      [listedPath("unavailable"), "E-0E10 · A-0A32/R1", "Same"],
     ]);
   });
 
@@ -460,7 +515,11 @@ describe("Godot UI kit delivery", () => {
     expect(
       screen.getByRole("img", { name: "Waiting before" }).getAttribute("src")
     ).toContain(kitPicture("waiting", 1).revision.revisionId);
-    await press("Back to asset manifest");
+    expect(
+      screen.queryByRole("button", { name: /asset manifest/u })
+    ).toBeNull();
+    await press("Brass UI Kit");
+    expect(handleBack).not.toHaveBeenCalled();
     await manifest();
     expect(summary()).toBe(
       "3 approved states · every path leads to a real file"

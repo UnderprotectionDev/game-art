@@ -274,4 +274,33 @@ describe("UI kit library", () => {
     );
     expect(onReview).toHaveBeenCalledExactlyOnceWith("a-job");
   });
+
+  it("gives the manifest a waiting picture only when there is one", () => {
+    const seen: unknown[] = [];
+    for (const results of [["one"], ["one", "two"], []]) {
+      const job = {
+        id: "a-job",
+        canCancel: false,
+        request: { uiKit: { kitId: "a-kit", piece: "unavailable" } },
+        slots: results.map((resultId) => ({
+          attempts: [{ candidate: { resultId } }],
+        })),
+      };
+      mount(records, {
+        godotOpen: true,
+        renderGodot: ({ candidate }) => {
+          seen.push(candidate("unavailable"));
+          return null;
+        },
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the fields the Library reads are there.
+        jobs: [job] as unknown as Props["jobs"],
+      });
+      cleanup();
+    }
+    expect(seen).toStrictEqual([
+      { jobId: "a-job", result: { resultId: "one" } },
+      null,
+      null,
+    ]);
+  });
 });

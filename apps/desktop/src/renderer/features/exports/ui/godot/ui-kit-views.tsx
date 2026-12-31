@@ -13,7 +13,9 @@ import { ClipZoom } from "../../../animations/ui/clip-editor/clip-editor-shell";
 import { zoomHotkeys } from "../../../animations/ui/clip-editor/clip-keys";
 import { GroundChoice } from "../../../animations/ui/sprite-sheet/ground-choice";
 import type { StageZoom } from "../../../editor/store/editor-store";
+import { useCandidateImage } from "../../../generation/ui/components/generation-stage-preview";
 import { usePixelRatio } from "../../../image-viewer/ui/preview-scale";
+import type { KitCandidate } from "../../../ui-kits/ui/kit-library";
 import type {
   Content,
   Delivery,
@@ -77,9 +79,35 @@ export function ApprovedPicture({
   );
 }
 
+/** The picture that waits for the user's review. */
+function CandidatePicture({
+  name,
+  candidate: { jobId, result },
+}: {
+  name: string;
+  candidate: KitCandidate;
+}) {
+  const { orpc, projectId } = useUiKit();
+  const { data } = useCandidateImage(orpc.jobs, projectId, jobId, result);
+  const { width, height } = result;
+  const scale = fitIn(result, rowBox);
+  return data === undefined ? (
+    <i aria-hidden="true" />
+  ) : (
+    <div
+      className="godot-kit-picture"
+      data-smooth={scale < 1 || undefined}
+      style={{ width: width * scale, height: height * scale }}
+    >
+      <img src={data} alt={`${name}, not approved yet`} draggable={false} />
+    </div>
+  );
+}
+
 function KitRow({
   name,
   picture,
+  candidate,
   faded = false,
   children,
   action,
@@ -87,6 +115,8 @@ function KitRow({
   name: string;
   /** None while nothing is approved. */
   picture: Pick<KitPicture, "revision" | "width" | "height"> | null;
+  /** The one that waits for the review then. */
+  candidate?: KitCandidate | null;
   faded?: boolean;
   children: ReactNode;
   action?: ReactNode;
@@ -94,14 +124,16 @@ function KitRow({
   return (
     <li>
       <div className="godot-kit-box" data-faded={faded || undefined}>
-        {picture === null ? (
-          <i aria-hidden="true" />
-        ) : (
+        {picture !== null && (
           <ApprovedPicture
             {...{ name, picture }}
             scale={fitIn(picture, rowBox)}
           />
         )}
+        {picture === null && candidate && (
+          <CandidatePicture {...{ name, candidate }} />
+        )}
+        {picture === null && !candidate && <i aria-hidden="true" />}
       </div>
       <div>
         <strong>{name}</strong>
@@ -135,7 +167,7 @@ function fileLine({ approved, delivered }: Piece, state: PieceState) {
 }
 
 function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
-  const { projectId, view, openPicture, lookAgain, ask } = useUiKit();
+  const { projectId, view, place, openPicture, lookAgain, ask } = useUiKit();
   const name = pieceName(piece);
   const state = pieceState(piece);
   const { approved, delivered } = piece;
@@ -155,6 +187,7 @@ function PieceRow({ piece, choice }: { piece: Piece; choice: boolean }) {
     <KitRow
       name={name}
       picture={delivered ?? approved}
+      candidate={place.candidate(piece.piece)}
       faded={!there}
       action={
         <>
@@ -244,11 +277,11 @@ function KitTabs({ name, children }: { name: string; children: ReactNode }) {
 
 /** Every piece of the kit with its file, or what it still waits for. */
 export function StatesViewer() {
-  const { all, noun, due } = sortPieces(useUiKit().view);
+  const { shown, due } = sortPieces(useUiKit().view);
   return (
-    <KitTabs name={noun === "state" ? "States" : "Pictures"}>
+    <KitTabs name={shown.noun === "state" ? "States" : "Pictures"}>
       <ul className="godot-kit-rows">
-        {all.map((piece) => (
+        {shown.pieces.map((piece) => (
           <PieceRow key={piece.piece} piece={piece} choice={due.length > 1} />
         ))}
       </ul>

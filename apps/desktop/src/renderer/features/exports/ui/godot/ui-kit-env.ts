@@ -11,7 +11,7 @@ import type { KitPlace } from "../../../ui-kits/ui/kit-library";
 
 /** What only the delivery of a UI kit has. */
 interface UiKitEnv {
-  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits">;
+  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits" | "jobs">;
   projectId: string;
   place: KitPlace;
   view: GodotUiKitView;

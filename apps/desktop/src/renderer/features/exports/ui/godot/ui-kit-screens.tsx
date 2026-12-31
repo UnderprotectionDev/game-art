@@ -75,15 +75,32 @@ const badges = {
   found: { kind: "pass", label: "Found" },
 } as const satisfies Record<PieceState, Pick<LedgerRow, "kind" | "label">>;
 
-const stateRow = (piece: GodotUiKitPieceView): LedgerRow => ({
+const stateRow = (
+  piece: GodotUiKitPieceView,
+  shown: (path: string) => string
+): LedgerRow => ({
   name: pieceName(piece),
-  cells: [piece.delivered?.resPath ?? "No file yet", usedBy(piece)],
+  cells: [
+    piece.delivered ? shown(piece.delivered.resPath) : "No file yet",
+    usedBy(piece),
+  ],
   ...badges[pieceState(piece)],
 });
 
+/** What the file column has room for. */
+const roomForFile = 47;
+
+/** The paths as the ledger names them. When one doesn't fit, all of them leave
+ * out what is before the kit's folder; the rail names that folder in full. */
+function shownPaths(paths: readonly string[]) {
+  const fits = paths.every((path) => path.length <= roomForFile);
+  return (path: string) =>
+    fits ? path : `res://…/${path.split("/").slice(-2).join("/")}`;
+}
+
 const columnsWidths = {
   nameWidth: 180,
-  thirdWidth: 226,
+  thirdWidth: 250,
   resultWidth: 140,
 } as const;
 
@@ -184,6 +201,9 @@ export function AssetManifest() {
   const { manifest, folder, disk } = view;
   const sorted = sortPieces(view);
   const { all, listed, found, noun, complete, broken, due } = sorted;
+  const shownPath = shownPaths(
+    listed.flatMap(({ delivered }) => delivered?.resPath ?? [])
+  );
   const heading =
     complete && disk.kind !== "new"
       ? `${deliveryName(disk)} delivered`
@@ -248,7 +268,7 @@ export function AssetManifest() {
             "On disk",
           ]}
           {...columnsWidths}
-          rows={all.map(stateRow)}
+          rows={all.map((piece) => stateRow(piece, shownPath))}
         />
       }
       heading={heading}
@@ -294,6 +314,7 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       piece && was !== "same" ? [piece] : []
     )
   );
+  const shownPath = shownPaths(pictures.map(({ resPath }) => resPath));
   const rows = inOrder(pictures).map((picture) => {
     const { piece } = picture;
     const updated = updates.some((update) => update.piece === piece);
@@ -305,7 +326,7 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       quiet = false
     ): LedgerRow => ({
       name: pieceName(picture),
-      cells: [picture.resPath, heldText(picture)],
+      cells: [shownPath(picture.resPath), heldText(picture)],
       kind,
       label,
       quiet,
@@ -349,6 +370,9 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
       }
       summary={`${joinLabels(wrote)} · ${stampText(updatedAt)}`}
       last={`Delivery ${deliveryName(delivery)}`}
+      onBack={() => {
+        show(null);
+      }}
       viewer={<KitReceiptViewer {...{ delivery, before }} />}
       evidence={<CheckKitTile delivery={delivery} />}
       ledger={
@@ -405,14 +429,6 @@ export function UpdatedReceipt({ delivery }: { delivery: Delivery }) {
             text={one ? first.file.resPath : resource.resPath}
             label={one ? "Copy res:// path" : "Copy manifest path"}
           />
-          <Button
-            variant="secondary"
-            onClick={() => {
-              show(null);
-            }}
-          >
-            Back to asset manifest
-          </Button>
         </>
       }
     />

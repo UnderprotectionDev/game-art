@@ -146,6 +146,7 @@ function Delivery({ id, godot }: { id: string; godot: FakeUiKitGodot }) {
                 onLeave: staticAction,
                 onBack: staticAction,
                 onNineSlice: staticAction,
+                candidate: () => null,
                 missing: (piece) => ({
                   label: `Review ${piece[0]?.toUpperCase()}${piece.slice(1)}`,
                   handleOpen: staticAction,

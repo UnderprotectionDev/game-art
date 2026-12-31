@@ -15,6 +15,7 @@ import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { slotCandidate } from "../../jobs/ui/job-view-model";
+import type { Candidate } from "../../jobs/ui/job-view-model";
 import {
   aThirdLarger,
   defaultPanelWidth,
@@ -353,6 +354,19 @@ function MarginsSection({
   );
 }
 
+/** A picture that waits for its review. */
+export interface KitCandidate {
+  jobId: string;
+  result: Candidate;
+}
+
+/** The picture a review would approve. None while there is a choice. */
+function onlyCandidate(job: GenerationJob | undefined): KitCandidate | null {
+  const results = job?.slots.flatMap((slot) => slotCandidate(slot) ?? []) ?? [];
+  const [result] = results;
+  return job && results.length === 1 ? { jobId: job.id, result } : null;
+}
+
 /** A UI kit on its way to the Godot project. */
 export interface KitPlace {
   kitId: string;
@@ -370,6 +384,8 @@ export interface KitPlace {
   missing: (
     piece: UiKitPiece
   ) => { label: string; handleOpen: () => void } | undefined;
+  /** The picture of a piece that only waits for its review. */
+  candidate: (piece: UiKitPiece) => KitCandidate | null;
   /** Shows the margins of the panel or the button. */
   onNineSlice: (piece: SlicePiece) => void;
 }
@@ -652,6 +668,7 @@ export function UiKitLibrary({
             onGodot(false);
           },
           onNineSlice,
+          candidate: (piece) => onlyCandidate(jobsByPiece.get(piece)),
           missing: (piece) =>
             nextStep(piece, jobsByPiece.get(piece), onReview, (target) =>
               ready

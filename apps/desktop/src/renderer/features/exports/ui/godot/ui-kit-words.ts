@@ -164,6 +164,9 @@ export function kitWords(content: Content): ContentWords {
           ? `${kit.only} · ${pieceName(first)}`
           : kit.only;
       }
+      if (kit.pictures.length === 1 && first.revision.number === 1) {
+        return `${shortId("A", first.assetId)} · ${pieceName(first)}`;
+      }
       return pictures.length === 1
         ? `${pieceName(first)} · ${revisionName(first)}`
         : `${shortId("A", first.assetId)} · ${files}`;
@@ -255,8 +258,17 @@ export function sortPieces(view: GodotUiKitView) {
     broken: [...damaged(theme), ...damaged(manifest)],
     repairs: repairs(view),
   };
+  const states = ordered.filter(({ piece }) => buttonStates.has(piece));
+  const others = ordered.filter(({ piece }) => !buttonStates.has(piece));
+  /** The panel and the frame step back while nothing is left to do with them. */
+  const onlyStates =
+    states.length > 0 && others.every((piece) => groups.found.includes(piece));
   return {
     ...groups,
+    /** What the pictures' side of the manifest shows. */
+    shown: onlyStates
+      ? { noun: "state", pieces: states }
+      : { noun: "picture", pieces: ordered },
     /** Every piece is delivered, approved as it is, and still there. */
     complete:
       groups.found.length === ordered.length && groups.broken.length === 0,
@@ -276,7 +288,8 @@ export function manifestSummary(sorted: SortedPieces) {
   const { all, noun, complete, listed, missing, edited, changed, resliced } =
     sorted;
   if (complete) {
-    return `${count(all.length, `approved ${noun}`)} · every path leads to a real file`;
+    const { shown } = sorted;
+    return `${count(shown.pieces.length, `approved ${shown.noun}`)} · every path leads to a real file`;
   }
   const files = listed.length - missing.length;
   const gone = all.length - files;

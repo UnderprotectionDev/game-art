@@ -87,7 +87,7 @@ export function GodotUiKitDelivery({
   showDelivery,
   openPicture,
 }: GodotDeliveryProps & {
-  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits">;
+  orpc: Pick<CoreQueryUtils, "exports" | "assets" | "uiKits" | "jobs">;
   place: KitPlace;
   openPicture: (input: GodotUiKitFileInput) => Promise<boolean>;
 }) {

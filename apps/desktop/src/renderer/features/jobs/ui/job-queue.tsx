@@ -208,7 +208,9 @@ export function JobQueue({
   setAside = nothingSetAside,
   changeSetAside,
   clips,
+  vfx,
   openClip,
+  approveClip,
   openClipSheet,
   compareClips,
   tilesets,
@@ -230,7 +232,9 @@ export function JobQueue({
   | "referenceReview"
   | "tilesets"
   | "clips"
+  | "vfx"
   | "openClip"
+  | "approveClip"
   | "openClipSheet"
   | "compareClips"
 > &
@@ -452,7 +456,9 @@ export function JobQueue({
             renderCandidateTools,
             renderCandidateApproval,
             clips,
+            vfx,
             openClip,
+            approveClip,
             openClipSheet,
             compareClips,
           }}

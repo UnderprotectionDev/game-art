@@ -69,6 +69,8 @@ export interface ClipEditorProps {
   onReview?: (jobId: string, resultId: string) => void;
   /** Shows the sprite sheet of an approved clip in place of the editor. */
   sheet?: SheetPage;
+  /** Starts with the approval panel open. */
+  approve?: boolean;
   onSheet: (page: SheetPage) => void;
   /** The Godot delivery of the sheet's Revision, in place of the sheet. */
   renderGodot: RenderGodot;
@@ -386,6 +388,7 @@ function OpenClip({
   const active = document.base.revision;
   const store = useCreateStore<ClipEditorState>({
     ...initialClipEditor,
+    approving: props.approve === true,
     // By name, so a move doesn't hand the selection to another frame.
     selected: document.edit.frames[0]?.id,
   });

@@ -1478,6 +1478,10 @@ function OpenWorkspace({
           }
           openViews={openViews}
           openCharacter={openAnimations}
+          vfx={orpc.vfx}
+          approveClip={(target) => {
+            openClipView({ target, approve: true });
+          }}
           clips={orpc.clips}
           openClip={(target) => {
             openClipView({ target });

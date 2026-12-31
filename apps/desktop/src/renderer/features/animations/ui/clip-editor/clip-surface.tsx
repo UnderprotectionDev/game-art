@@ -8,7 +8,12 @@ import type { ClipsQueryUtils } from "./use-clip-document";
 
 /** One clip to edit or to see as its sprite sheet, or up to three to compare. */
 export type ClipRequest =
-  | { target: ClipTarget; sheet?: SheetPage }
+  | {
+      target: ClipTarget;
+      sheet?: SheetPage;
+      /** Starts with the approval, for a clip that was already reviewed. */
+      approve?: boolean;
+    }
   | { compare: readonly ClipTarget[] };
 
 /** The clip page the Library tab shows in place of the gallery. */
@@ -62,6 +67,7 @@ export function ClipSurface({
           onOpenTarget={openTarget}
           onReview={onReview}
           sheet={view.sheet}
+          approve={view.approve}
           onSheet={(sheet) => {
             onView({ ...view, sheet });
           }}

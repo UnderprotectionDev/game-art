@@ -223,7 +223,10 @@ function sampleSizes({ piece, margins, ...picture }: Sample, flat = false) {
     : aThirdLarger(height);
   return (["narrow", "wide"] as const).map((row) => ({
     row,
-    width: defaultPanelWidth(row, picture, margins),
+    width:
+      flat && row === "narrow"
+        ? Math.max(margins.left + margins.right, Math.round((width * 5) / 4))
+        : defaultPanelWidth(row, picture, margins),
     height: tall,
   }));
 }
@@ -429,9 +432,6 @@ export function InYourSceneTile({ pictures }: { pictures: Pictures }) {
       : `Set ${theme.name} as the Theme of your root Control.`,
     ...(inTheme.length > 0 && waiting !== undefined
       ? [`Show ${waiting.name} yourself while the game waits.`]
-      : []),
-    ...(inTheme.some(({ piece }) => piece === "ready")
-      ? ["Hover and pressed show Ready too."]
       : []),
   ].join(" ");
   return (

@@ -10,6 +10,7 @@ import {
   DeliveryFrame,
   DeliveryHistory,
   GodotOpenNote,
+  moreRows,
   PairWell,
 } from "./delivery-frame";
 import type { KitPicture } from "./delivery-kind";
@@ -185,6 +186,10 @@ export function FirstKitDelivery() {
   const { pictures } = kitOf(view.content);
   const theme = files.find(isTheme);
   const many = count(pictures.length, "picture");
+  const names = [
+    ...inOrder(pictures).map((picture) => pieceName(picture).toLowerCase()),
+    "manifest",
+  ];
   return (
     <DeliveryFrame
       title="Deliver to Godot"
@@ -207,6 +212,12 @@ export function FirstKitDelivery() {
           nameWidth={290}
           secondWidth={150}
           resultWidth={140}
+          more={(hidden) => ({
+            name: `… ${joinLabels(names.slice(-hidden.length))}`,
+            cells: ["Nothing", "scroll to see all"],
+            kind: "new",
+            label: `${hidden.length} new`,
+          })}
           rows={[
             ...(theme ? [firstRow(theme, themeText(pictures))] : []),
             ...inOrder(pictures).map((picture) =>
@@ -404,8 +415,9 @@ function RedeliveryLedger({ pieces: asked }: AskedPieces) {
       description="Nothing written yet"
       count={changeText(view)}
       columns={["File", "On disk now", "After this delivery", "Change"]}
-      nameWidth={270}
+      nameWidth={276}
       resultWidth={140}
+      more={moreRows}
       rows={[
         ...rows.filter(({ kind }) => kind !== "same"),
         ...rows.filter(({ kind }) => kind === "same"),
@@ -505,6 +517,11 @@ export function KitRedelivery({ pieces }: AskedPieces) {
   const { show } = useUiKit();
   const asked = inOrder(pieces);
   const { view, kit, pictures, writesTheme, written } = useRedelivery(asked);
+  const kept =
+    kit.pieces.filter(({ delivered }) => delivered !== null).length +
+    (kit.theme.onDisk === null ? 0 : 1) +
+    (kit.manifest.onDisk === null ? 0 : 1) -
+    changedFiles(view).filter(({ before }) => before !== "nothing").length;
   const { act, changes } =
     written.length > 0
       ? pictureWords(written, writesTheme)
@@ -565,7 +582,7 @@ export function KitRedelivery({ pieces }: AskedPieces) {
           </Button>
         </>
       }
-      note={`Writes ${nextFiles}. No other file is opened for writing.`}
+      note={`Writes ${nextFiles}. ${kept === 0 ? "No other file is" : `The other ${kept === 1 ? "file is" : `${kept} are`} not`} opened for writing.`}
     />
   );
 }

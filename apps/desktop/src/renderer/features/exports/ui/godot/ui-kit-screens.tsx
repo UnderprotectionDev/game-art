@@ -83,7 +83,7 @@ const stateRow = (piece: GodotUiKitPieceView): LedgerRow => ({
 
 const columnsWidths = {
   nameWidth: 180,
-  thirdWidth: 250,
+  thirdWidth: 226,
   resultWidth: 140,
 } as const;
 

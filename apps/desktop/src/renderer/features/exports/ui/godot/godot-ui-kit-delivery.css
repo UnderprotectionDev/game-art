@@ -37,7 +37,10 @@
   background: var(--color-canvas-checker-light);
 }
 
-/* One row for each piece */
+/* One row for each piece. A row cut in half shows that there is more. */
+.godot-stage:has(.godot-kit-rows) {
+  scrollbar-width: none;
+}
 .godot-kit-rows {
   display: flex;
   flex-direction: column;
@@ -50,10 +53,11 @@
   flex: none;
   gap: 20px;
   align-items: center;
+  box-sizing: border-box;
   min-height: 100px;
 }
-.godot-kit-rows > li + li {
-  border-top: 1px solid var(--color-workbench-border);
+.godot-kit-rows > li:not(:last-child) {
+  border-bottom: 1px solid var(--color-workbench-border);
 }
 .godot-kit-box {
   display: grid;

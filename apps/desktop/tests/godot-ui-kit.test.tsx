@@ -141,8 +141,9 @@ const starts = ({ calls }: FakeUiKitGodot) =>
 const path = (piece: UiKitPiece) =>
   `res://gameartcraft/brass_ui_kit/ui_${piece}.png`;
 
-/** The ledger leaves out "res://", which every path has. */
-const shortPath = (piece: UiKitPiece) => path(piece).slice("res://".length);
+/** The ledger has room for the kit's folder and the file. */
+const shortPath = (piece: UiKitPiece) =>
+  path(piece).slice("res://gameartcraft/".length);
 
 /** All three states were delivered earlier. */
 function delivered() {
@@ -215,13 +216,13 @@ describe("Godot UI kit delivery", () => {
       "First delivery · Theme and 5 pictures · nothing written yet"
     );
     expect(ledger()).toStrictEqual([
-      "gameartcraft/brass_ui_kit/brass_ui_kit.tres | Nothing | Theme · normal, disabled, panel | New file",
+      "brass_ui_kit/brass_ui_kit.tres | Nothing | Theme · normal, disabled, panel | New file",
       `${shortPath("ready")} | Nothing | Button normal | New file`,
       `${shortPath("unavailable")} | Nothing | Button disabled | New file`,
       `${shortPath("waiting")} | Nothing | Not in the Theme · used by your game | New file`,
       `${shortPath("panel")} | Nothing | Panel and PanelContainer | New file`,
       `${shortPath("frame")} | Nothing | Not in the Theme · used by your game | New file`,
-      "gameartcraft/brass_ui_kit/ui_manifest.json | Nothing | Manifest · 5 pictures | New file",
+      "brass_ui_kit/ui_manifest.json | Nothing | Manifest · 5 pictures | New file",
     ]);
     expect(starts(godot)).toStrictEqual([]);
     await press("Deliver 7 files");
@@ -243,7 +244,7 @@ describe("Godot UI kit delivery", () => {
     await prepare();
     expect(tile("Approved together")).toContain("Panel 8 px · Button 10, 8 px");
     expect(tile("In your scene")).toContain(
-      "Hover and pressed show Ready too."
+      "Set brass_ui_kit.tres as the Theme of your root Control."
     );
     expect(
       screen.getByText(/^Edges stay 8 px\./u, { selector: "p" })
@@ -292,7 +293,7 @@ describe("Godot UI kit delivery", () => {
     expect(screen.queryByRole("tab")).toBeNull();
     expect(rowNames()).toStrictEqual([
       shortPath("frame"),
-      "gameartcraft/brass_ui_kit/ui_manifest.json",
+      "brass_ui_kit/ui_manifest.json",
     ]);
   });
 
@@ -386,8 +387,8 @@ describe("Godot UI kit delivery", () => {
     );
     expect(ledger()).toStrictEqual([
       `${shortPath("waiting")} | E-0E10 · A-0A33/R1 | A-0A33/R2 | Changes`,
-      "gameartcraft/brass_ui_kit/ui_manifest.json | 3 pictures | 3 pictures · Waiting is new | Changes",
-      "gameartcraft/brass_ui_kit/brass_ui_kit.tres | Theme · normal, disabled | Not written | Left alone",
+      "brass_ui_kit/ui_manifest.json | 3 pictures | 3 pictures · Waiting is new | Changes",
+      "brass_ui_kit/brass_ui_kit.tres | Theme · normal, disabled | Not written | Left alone",
       "2 other pictures | As we delivered them | Not written | Left alone",
       "Your game | Not read | Not read | Not seen",
     ]);
@@ -513,9 +514,7 @@ describe("Godot UI kit delivery", () => {
     ).toContain("ui_waiting.png was edited outside this app.");
     expect(row(shortPath("waiting"))[0]).toBe("Edited outside this app");
     // The same Revision is put back, so nothing in the manifest is new.
-    expect(row("gameartcraft/brass_ui_kit/ui_manifest.json")[1]).toBe(
-      "The same 3 pictures"
-    );
+    expect(row("brass_ui_kit/ui_manifest.json")[1]).toBe("The same 3 pictures");
     await press("Redeliver Waiting");
     await title("Waiting updated");
     expect(screen.getByText(/then edited/u)).toBeTruthy();
@@ -617,7 +616,7 @@ describe("Godot UI kit delivery", () => {
     await press("Deliver new margins");
     await askedTo("Update the Theme?");
     expect(screen.queryByRole("tab", { name: "Compare" })).toBeNull();
-    expect(row("gameartcraft/brass_ui_kit/brass_ui_kit.tres")).toStrictEqual([
+    expect(row("brass_ui_kit/brass_ui_kit.tres")).toStrictEqual([
       "Theme · normal, disabled",
       "Ready 12, 9 px",
       "Changes",
@@ -688,7 +687,7 @@ describe("Godot UI kit delivery", () => {
     godot.deliver(["ready", "waiting", "unavailable"], 3);
     mount(godot);
     await title("Delivery not finished");
-    expect(rowNames()).toContain("gameartcraft/brass_ui_kit/brass_ui_kit.tres");
+    expect(rowNames()).toContain("brass_ui_kit/brass_ui_kit.tres");
     await press("Finish: write 2 files");
     await manifest();
   });

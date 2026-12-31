@@ -10,8 +10,8 @@ Karakter ve oyun görseli üretim seçenekleri, yerel düzenleme ve teslimden ö
 
 | Sayfa | Ekran grupları | Grup | Planlanan artboard | Paper |
 | --- | --- | ---: | ---: | --- |
-| [18 · Character Art](18-character-art.md) | Portraits and expressions · Equipment layers · Item composition and variants | 3 | 6 | [Paper](https://app.paper.design/file/01MABXW9V2MJJ9MTJSMKX13SYC/Pa1) |
-| [19 · Production Composer](19-production-composer.md) | Sketch and presets · Prompt and quality controls · Staged generation · Asset pack | 4 | 10 | [Paper](https://app.paper.design/file/01MABXWAMCH2PGPS6VV09XZR22/Pa1) |
+| [18 · Character Art](18-character-art.md) | Portraits and expressions · Equipment layers · Item composition and variants | 3 | 16 | [Paper](https://app.paper.design/file/01MABXW9V2MJJ9MTJSMKX13SYC/Pa1) |
+| [19 · Production Composer](19-production-composer.md) | Sketch and presets · Prompt and quality controls · Staged generation · Asset pack | 4 | 20 | [Paper](https://app.paper.design/file/01MABXWAMCH2PGPS6VV09XZR22/Pa1) |
 | [20 · Motion Tools](20-motion-tools.md) | Equipment and UI playback · Cross-clip alignment and motion packs · Video to sprite sheet | 3 | 7 | [Paper](https://app.paper.design/file/01MABXWC6D5TW1ZSKYR15RK3MT/Pa1) |
 | [21 · World & Game Art](21-world-and-game-art.md) | Concept and environment · Modular pieces and first-person view | 2 | 4 | [Paper](https://app.paper.design/file/01MABXWDT30F9NH1KA7JX2M02G/Pa1) |
 | [22 · Pixel Fonts](22-pixel-fonts.md) | Glyph set and text preview · BMFont delivery | 2 | 5 | [Paper](https://app.paper.design/file/01MABXWFAEK5DFCBXGKF703Q8X/Pa1) |
@@ -20,7 +20,7 @@ Karakter ve oyun görseli üretim seçenekleri, yerel düzenleme ve teslimden ö
 | [25 · Sheet Slicing & Pixel Finishing](25-sheet-slicing-and-pixel-finishing.md) | Irregular sprite sheet slicing · Outlines, shadows and dithering | 2 | 5 | [Paper](https://app.paper.design/file/01MABXWN6MGVFTBPWNS76HPRWM/Pa1) |
 | [26 · Quality Control](26-quality-control.md) | Pre-delivery checks | 1 | 3 | [Paper](https://app.paper.design/file/01MABXWPRDTW5GECZ2P4H2GK62/Pa1) |
 
-Toplam 23 ekran grubu ve 57 planlanan artboard. Adlandırma `NN.M · Surface · Variant · Width` biçimini izler. 1440 px masaüstü çizim tabanı ve dar pencere uyarlaması [ortak çalışma düzeniyle](../../README.md#paper-çalışma-düzeni) ele alınır.
+Toplam 23 ekran grubu ve 77 artboard. Adlandırma `NN.M · Surface · Variant · Width` biçimini izler. 1440 px masaüstü çizim tabanı ve dar pencere uyarlaması [ortak çalışma düzeniyle](../../README.md#paper-çalışma-düzeni) ele alınır.
 
 ## Çizim sırası
 

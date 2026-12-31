@@ -1,8 +1,7 @@
-//! Delivers the approved pictures of a UI kit as PNGs in a folder of the kit,
-//! with a manifest that tells the game which file holds which piece. A delivery
-//! writes the chosen pictures and the manifest. The others stay as they are.
+//! Delivers the chosen pictures of a UI kit and updates its Theme and manifest.
 mod model;
 mod record;
+mod theme;
 
 pub use model::*;
 pub(super) use record::GodotUiKitRecord;
@@ -17,9 +16,10 @@ use super::{
 use crate::{
     assets::usable_approvals,
     storage::project_files::{
-        GODOT_RECORD_VERSION, GodotFileNames, png_hash, read_godot_records, staged_export_source,
+        GODOT_RECORD_VERSION, GodotFileNames, png_hash, read_godot_records, read_nine_slice,
+        staged_export_source,
     },
-    ui_kits::UiKitPiece,
+    ui_kits::{NineSliceSettings, UiKitPiece},
 };
 use GodotFileFailure::{DeliveryChanged, FileOccupied};
 use GodotUiKitFailure::KitUnavailable;
@@ -47,6 +47,7 @@ const PIECES: [(UiKitPiece, &str); 6] = [
 
 fn names_in(folder: String) -> GodotFileNames {
     GodotFileNames {
+        theme: Some(format!("{folder}.tres")),
         folder,
         pictures: PIECES.map(|(_, name)| name.to_owned()).into(),
         resource: MANIFEST.to_owned(),
@@ -98,6 +99,7 @@ fn manifest_text(
 struct ApprovedPicture {
     facts: GodotUiKitPicture,
     image_path: PathBuf,
+    saved_margins: Option<NineSliceSettings>,
 }
 
 /// The kit as its approved Assets describe it.
@@ -113,6 +115,8 @@ struct Plan {
     /// Of every piece, in the kit's order.
     pictures: Vec<OnDisk>,
     manifest: OnDisk,
+    theme_file: OnDisk,
+    theme: Option<theme::Theme>,
     disk: GodotUiKitDisk,
     seen: String,
 }
@@ -140,11 +144,105 @@ impl Plan {
 
     /// The files an open delivery writes count as last delivered. `disk` tells
     /// where they stand.
-    fn is_open(&self, piece: Option<UiKitPiece>) -> bool {
-        self.place.open.as_ref().is_some_and(|open| {
-            let mut files = open.delivery.files.iter();
-            files.any(|file| file.piece == piece)
-        })
+    fn is_open(&self, name: &str) -> bool {
+        self.place
+            .open
+            .as_ref()
+            .is_some_and(|open| open.delivery.files.iter().any(|file| file.name == name))
+    }
+
+    fn margins(&self, piece: UiKitPiece) -> Option<GodotUiKitMargins> {
+        if theme::slots(piece).is_empty() {
+            return None;
+        }
+        let approved = self.kit.approved.get(&piece)?;
+        if let Some(settings) = approved.saved_margins {
+            return Some(GodotUiKitMargins {
+                settings,
+                saved: true,
+            });
+        }
+        let settings = self.listed(piece)?.margins?;
+        settings
+            .fits_source(approved.facts.width, approved.facts.height)
+            .then_some(GodotUiKitMargins {
+                settings,
+                saved: false,
+            })
+    }
+
+    fn restyles(&self, piece: UiKitPiece, path: &str, margins: Option<NineSliceSettings>) -> bool {
+        if !self.kit.approved.contains_key(&piece)
+            || theme::slots(piece).is_empty()
+            || (margins.is_none()
+                && self
+                    .listed(piece)
+                    .is_none_or(|listed| listed.margins.is_none()))
+        {
+            return false;
+        }
+        self.theme
+            .as_ref()
+            .is_none_or(|theme| !theme.draws(piece, path, margins))
+    }
+
+    fn theme_name(&self) -> &str {
+        self.place
+            .names
+            .theme
+            .as_deref()
+            .expect("UI kit Theme name")
+    }
+
+    fn theme_compared(&self) -> Option<GodotFileOnDisk> {
+        let pictures = &self.place.last.as_ref()?.delivery.pictures;
+        pictures
+            .iter()
+            .any(|picture| picture.margins.is_some())
+            .then(|| match &self.theme_file {
+                OnDisk::Missing => GodotFileOnDisk::Missing,
+                _ if self.theme.as_ref().is_some_and(|theme| {
+                    pictures
+                        .iter()
+                        .filter(|picture| picture.margins.is_some())
+                        .all(|picture| {
+                            theme.draws(picture.piece, &picture.res_path, picture.margins)
+                        })
+                }) =>
+                {
+                    GodotFileOnDisk::Same
+                }
+                _ => GodotFileOnDisk::Edited,
+            })
+    }
+
+    fn theme_view(&self) -> GodotUiKitTheme {
+        let name = self.theme_name();
+        let compared = self.theme_compared();
+        let before = match (&self.theme_file, compared) {
+            (OnDisk::Missing, _) => GodotFileBefore::Nothing,
+            (_, Some(GodotFileOnDisk::Same))
+                if self.theme.as_ref().is_some_and(|theme| {
+                    self.place
+                        .last
+                        .as_ref()
+                        .is_some_and(|last| !theme.has_additions(&last.delivery.pictures))
+                }) =>
+            {
+                GodotFileBefore::Delivered
+            }
+            _ => GodotFileBefore::Edited,
+        };
+        GodotUiKitTheme {
+            name: name.to_owned(),
+            res_path: self.place.res_path(name),
+            on_disk: if self.is_open(name) {
+                self.place.last.as_ref().map(|_| GodotFileOnDisk::Same)
+            } else {
+                compared
+            },
+            before,
+        }
     }
 
     fn piece_view(&self, piece: UiKitPiece) -> GodotUiKitPieceView {
@@ -152,14 +250,19 @@ impl Plan {
         let disk = &self.pictures[piece as usize];
         let approved = self.kit.approved.get(&piece).map(|found| &found.facts);
         let delivered = self.listed(piece);
+        let margins = self.margins(piece);
+        let settings = margins.map(|margins| margins.settings);
+        let res_path = self.place.res_path(name);
         GodotUiKitPieceView {
+            restyles: self.restyles(piece, &res_path, settings),
+            margins,
             piece,
             name: name.clone(),
-            res_path: self.place.res_path(name),
+            res_path,
             approved: approved.cloned(),
             delivered: delivered.cloned(),
             on_disk: delivered.map(|delivered| {
-                if self.is_open(Some(piece)) {
+                if self.is_open(name) {
                     GodotFileOnDisk::Same
                 } else {
                     disk.compared(Some(&delivered.sha256))
@@ -167,7 +270,9 @@ impl Plan {
             }),
             before: self.before(piece),
             due: approved.is_some_and(|approved| {
+                let previous = delivered.and_then(|listed| listed.margins);
                 delivered.is_none_or(|delivered| delivered.sha256 != approved.sha256)
+                    || previous != settings
                     || !disk.holds(Some(&approved.sha256))
             }),
         }
@@ -180,7 +285,7 @@ impl Plan {
         GodotUiKitManifest {
             name: name.clone(),
             res_path: self.place.res_path(name),
-            on_disk: if self.is_open(None) {
+            on_disk: if self.is_open(name) {
                 last.map(|_| GodotFileOnDisk::Same)
             } else {
                 compared
@@ -195,16 +300,6 @@ impl Plan {
                 OnDisk::Missing | OnDisk::Unusable => None,
             },
         }
-    }
-}
-
-impl GodotUiKitRecord {
-    fn manifest_hash(&self) -> Option<&String> {
-        self.files.last().map(|bytes| &bytes.after)
-    }
-
-    fn manifest_is_ours(&self, disk: &OnDisk) -> bool {
-        disk.holds(self.manifest_hash())
     }
 }
 
@@ -235,7 +330,20 @@ impl GodotExports {
             if intent.kit_id != kit_id {
                 continue;
             }
+            let saved_margins = if theme::slots(intent.piece).is_empty() {
+                None
+            } else {
+                // Nine-slice tells the user about a damaged note. The picture can go.
+                read_nine_slice(self.folder(), revision.revision_id)
+                    .unwrap_or_else(|error| {
+                        let revision_id = revision.revision_id;
+                        tracing::warn!(%revision_id, kind = ?error.kind(), "Nine-slice note unavailable");
+                        None
+                    })
+                    .filter(|settings| settings.fits_source(result.width, result.height))
+            };
             let picture = ApprovedPicture {
+                saved_margins,
                 facts: GodotUiKitPicture {
                     asset_id: revision.asset_id,
                     revision: GodotUiKitRevision {
@@ -313,31 +421,44 @@ impl GodotExports {
             .map(|name| place.read(name))
             .collect();
         let manifest = place.read(&place.names.resource);
-        let files = place.seen(place.names.iter().zip(pictures.iter().chain([&manifest])));
+        let theme_file = place.read(place.names.theme.as_deref().expect("UI kit Theme name"));
+        let theme = match &theme_file {
+            OnDisk::File(file) => theme::Theme::read(&file.bytes),
+            _ => None,
+        };
+        let files = place.seen(
+            place
+                .names
+                .iter()
+                .zip(pictures.iter().chain([&theme_file, &manifest])),
+        );
         let revisions: String = kit
             .approved
             .iter()
-            .map(|(piece, approved)| format!("{piece:?} {}\n", approved.facts.revision.revision_id))
+            .map(|(piece, approved)| {
+                format!(
+                    "{piece:?} {} {:?}\n",
+                    approved.facts.revision.revision_id, approved.saved_margins
+                )
+            })
             .collect();
         let seen = png_hash(format!("{files}\n{}\n{revisions}", kit.name).as_bytes());
-        let disk = self.look_at_ui_kit(&place, &pictures, &manifest)?;
-        Ok(Plan {
+        let mut plan = Plan {
             kit,
             place,
             pictures,
             manifest,
-            disk,
+            theme_file,
+            theme,
+            disk: GodotUiKitDisk::New,
             seen,
-        })
+        };
+        plan.disk = self.look_at_ui_kit(&plan)?;
+        Ok(plan)
     }
 
-    fn look_at_ui_kit(
-        &self,
-        place: &Place,
-        pictures: &[OnDisk],
-        manifest: &OnDisk,
-    ) -> Result<GodotUiKitDisk, GodotUiKitError> {
-        if let Some(open) = &place.open {
+    fn look_at_ui_kit(&self, plan: &Plan) -> Result<GodotUiKitDisk, GodotUiKitError> {
+        if let Some(open) = &plan.place.open {
             let names = open.delivery.files.iter().map(|file| file.name.clone());
             return Ok(GodotUiKitDisk::Open {
                 delivery_id: open.delivery.delivery_id,
@@ -347,16 +468,19 @@ impl GodotExports {
                     .collect(),
             });
         }
-        let Some(last) = &place.last else {
+        let Some(last) = &plan.place.last else {
             return Ok(GodotUiKitDisk::New);
         };
         let delivery_id = last.delivery.delivery_id;
-        let unchanged = last.manifest_is_ours(manifest)
+        let unchanged = last.manifest_is_ours(&plan.manifest)
+            && plan
+                .theme_compared()
+                .is_none_or(|status| status == GodotFileOnDisk::Same)
             && last
                 .delivery
                 .pictures
                 .iter()
-                .all(|listed| pictures[listed.piece as usize].holds(Some(&listed.sha256)));
+                .all(|listed| plan.pictures[listed.piece as usize].holds(Some(&listed.sha256)));
         Ok(if unchanged {
             GodotUiKitDisk::Delivered { delivery_id }
         } else {
@@ -375,7 +499,7 @@ impl GodotExports {
                     plan.kit.planned.contains(piece)
                         || plan.kit.approved.contains_key(piece)
                         || plan.listed(*piece).is_some()
-                        || plan.is_open(Some(*piece))
+                        || plan.is_open(PIECES[*piece as usize].1)
                 })
                 .map(|piece| plan.piece_view(piece))
                 .collect();
@@ -389,6 +513,7 @@ impl GodotExports {
                     exists: place.folder.is_dir(),
                 },
                 manifest: plan.manifest_view(),
+                theme: plan.theme_view(),
                 pieces,
                 name: plan.kit.name,
                 seen: plan.seen,
@@ -426,9 +551,11 @@ impl GodotExports {
                 .collect();
             let mut files = Vec::new();
             let mut bytes = Vec::new();
+            let mut restyles = false;
             for piece in &pieces {
-                let ApprovedPicture { facts, image_path } =
-                    plan.kit.approved.get(piece).ok_or(KitUnavailable)?;
+                let ApprovedPicture {
+                    facts, image_path, ..
+                } = plan.kit.approved.get(piece).ok_or(KitUnavailable)?;
                 let png = staged_export_source(self.folder(), image_path)
                     .ok()
                     .filter(|png| png_hash(png) == facts.sha256)
@@ -449,14 +576,18 @@ impl GodotExports {
                             && plan.pictures[index].holds(Some(&listed.sha256))
                     })
                     .map_or(delivery_id, |listed| listed.delivery_id);
+                let res_path = place.res_path(name);
+                let margins = plan.margins(*piece).map(|margins| margins.settings);
+                restyles |= plan.restyles(*piece, &res_path, margins);
                 let picture = GodotUiKitListedPicture {
+                    margins,
                     piece: *piece,
                     asset_id: facts.asset_id,
                     revision: facts.revision,
                     width: facts.width,
                     height: facts.height,
                     sha256: facts.sha256,
-                    res_path: place.res_path(name),
+                    res_path,
                     delivery_id: writer,
                 };
                 listed.insert(*piece, picture);
@@ -469,6 +600,23 @@ impl GodotExports {
                 });
             }
             let pictures: Vec<_> = listed.into_values().collect();
+            if restyles {
+                let uid = self.uid(place, &plan.theme_file);
+                let text = theme::write(&pictures, uid.as_deref());
+                bytes.push(self.keep_file::<GodotUiKitRecord>(
+                    &plan.theme_file,
+                    text.as_bytes(),
+                    "tres",
+                )?);
+                let theme = plan.theme_view();
+                files.push(GodotUiKitDeliveryFile {
+                    piece: None,
+                    name: theme.name,
+                    res_path: theme.res_path,
+                    before: theme.before,
+                    state: GodotFileState::Waiting,
+                });
+            }
             let text = manifest_text(&plan.kit.name, &pictures)?;
             let kept =
                 self.keep_file::<GodotUiKitRecord>(&plan.manifest, text.as_bytes(), "json")?;

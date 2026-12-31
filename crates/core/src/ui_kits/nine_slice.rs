@@ -66,7 +66,7 @@ impl NineSliceSettings {
             .all(|value| value <= MAX_SIZE)
     }
 
-    fn fits_source(self, width: u32, height: u32) -> bool {
+    pub(crate) fn fits_source(self, width: u32, height: u32) -> bool {
         self.margins_within_limit()
             && self.left + self.right < width
             && self.top + self.bottom < height

@@ -31,27 +31,10 @@ import {
   openKit,
   press,
   readManifest,
+  recordOpened,
   redeliver,
 } from "./godot-kit.steps";
 import { selectAsset, sha256 } from "./mvp-journey-helpers";
-
-/** Records what the app asks the system to open, and opens nothing. */
-async function recordOpened(s: Session) {
-  const marker = resolve(s.root, "opened.txt");
-  writeFileSync(marker, "");
-  await s.app.evaluate(({ shell }, markerPath) => {
-    shell.openPath = async (path) => {
-      process
-        .getBuiltinModule("node:fs")
-        .appendFileSync(markerPath, `${path}\n`);
-      return await Promise.resolve("");
-    };
-  }, marker);
-  return () =>
-    readFileSync(marker, "utf-8")
-      .split("\n")
-      .filter((line) => line !== "");
-}
 
 const engineSchema = z.record(z.string(), z.string());
 

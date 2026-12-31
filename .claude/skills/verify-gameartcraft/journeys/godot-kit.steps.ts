@@ -1,4 +1,10 @@
-import { cpSync, readFileSync, readdirSync, statSync } from "node:fs";
+import {
+  cpSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -51,16 +57,13 @@ async function oneCandidate(s: Session) {
   await fewer.click();
 }
 
-export async function createKit(s: Session, parts: readonly Piece[]) {
+/** Asks for the first pieces of a kit in the open project. */
+export async function generateKit(
+  s: Session,
+  parts: readonly Piece[],
+  firstRequest = 1
+) {
   const { page } = s;
-  await resize(s.app, page, [1440, 900]);
-  await s.pickPath(s.projectFolder);
-  await press(s, "Create project");
-  await page
-    .getByRole("textbox", { name: "Project name" })
-    .fill("Ormancı Platformer");
-  await press(s, "Choose folder");
-  await press(s, "Create project");
   await page.getByRole("tab", { name: "Generate", exact: true }).click();
   await page.getByText("UI kit", { exact: true }).click();
   await page.getByLabel("Describe the look").fill("Worn brass edges.");
@@ -74,9 +77,22 @@ export async function createKit(s: Session, parts: readonly Piece[]) {
   }
   await oneCandidate(s);
   for (const [index, part] of parts.entries()) {
-    s.plan(index + 1, "ok", art(piecePictures[part]));
+    s.plan(firstRequest + index, "ok", art(piecePictures[part]));
   }
   await press(s, /^Generate .*Ready$/u);
+}
+
+export async function createKit(s: Session, parts: readonly Piece[]) {
+  const { page } = s;
+  await resize(s.app, page, [1440, 900]);
+  await s.pickPath(s.projectFolder);
+  await press(s, "Create project");
+  await page
+    .getByRole("textbox", { name: "Project name" })
+    .fill("Ormancı Platformer");
+  await press(s, "Choose folder");
+  await press(s, "Create project");
+  await generateKit(s, parts);
 }
 
 const approvedSchema = z.object({ revisionId: z.string(), sha256: z.string() });
@@ -196,6 +212,24 @@ export async function chooseGame(s: Session, game: string) {
   await s.pickPath(game);
   await press(s, "Choose folder…");
   await press(s, "Use this project");
+}
+
+/** Records what the app asks the system to open, and opens nothing. */
+export async function recordOpened(s: Session) {
+  const marker = resolve(s.root, "opened.txt");
+  writeFileSync(marker, "");
+  await s.app.evaluate(({ shell }, markerPath) => {
+    shell.openPath = async (path) => {
+      process
+        .getBuiltinModule("node:fs")
+        .appendFileSync(markerPath, `${path}\n`);
+      return await Promise.resolve("");
+    };
+  }, marker);
+  return () =>
+    readFileSync(marker, "utf-8")
+      .split("\n")
+      .filter((line) => line !== "");
 }
 
 /** The manifest from disk, with every path followed to its PNG. */

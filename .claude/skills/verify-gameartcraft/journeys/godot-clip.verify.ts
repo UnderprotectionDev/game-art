@@ -20,16 +20,14 @@ import {
   setClipPixel,
 } from "./clip-editing.steps";
 import { checkGodotWalk, godotClipFixture } from "./godot-clip.engine";
-import type { ExpectedWalk } from "./godot-clip.engine";
 import {
   approvedRevision,
+  approvedWalk,
   approveFirstSliceWalk,
   assertCells,
   button,
-  expectedSheet,
   sheetFromJobs,
   sheetView,
-  verifyPng,
 } from "./sprite-sheet.steps";
 
 const visibleIds = [1, 4, 2];
@@ -58,36 +56,12 @@ async function fromJobs(s: Session) {
   await preview(s, await sheetFromJobs(s));
 }
 
-function approval(s: Session, number: number, durationMs: number[]) {
-  const revision = approvedRevision(s.projectFolder, number);
-  const sheet = expectedSheet(revision, visibleIds);
-  expect(
-    revision.state.frames.filter(({ hidden }) => hidden).map(({ id }) => id)
-  ).toEqual(hiddenIds);
-  expect(
-    revision.state.frames
-      .filter(({ hidden }) => !hidden)
-      .map((frame) => frame.durationMs)
-  ).toEqual(durationMs);
-  const pivotX = 32 - sheet.left;
-  const pivotY = sheet.ground;
-  return {
-    verifiedPng: verifyPng(revision.sheet, sheet),
-    expected: {
-      animation: "walk",
-      loop: true,
-      cellWidth: sheet.width,
-      cellHeight: sheet.height,
-      pivotX,
-      pivotY,
-      anchorX: 2 * pivotX - sheet.width,
-      anchorY: 2 * pivotY - sheet.height,
-      frameIds: visibleIds,
-      hiddenFrameIds: hiddenIds,
-      durationMs,
-    } satisfies ExpectedWalk,
-  };
-}
+const approval = (s: Session, number: number, durationMs: number[]) =>
+  approvedWalk(approvedRevision(s.projectFolder, number), {
+    visibleIds,
+    hiddenIds,
+    durationMs,
+  });
 
 function editGodotTiming(resource: string) {
   const original = readFileSync(resource, "utf-8");

@@ -90,30 +90,15 @@ export function PartName({
   );
 }
 
-const channels = (colour: string) =>
-  [1, 3, 5].map((start) => Number.parseInt(colour.slice(start, start + 2), 16));
-
-function distance(left: string, right: string) {
-  const other = channels(right);
-  return Math.hypot(
-    ...channels(left).map((value, index) => value - (other[index] ?? 0))
-  );
-}
-
-/** The own colour the background is easiest to mix up with. */
+/** The own colour the background is easiest to mix up with, when both have
+ * the same name. */
 export function lookalike({
-  source,
+  source: { background },
   edge,
 }: EffectEditorEnv["effect"]): OwnColour | undefined {
-  const { background } = source;
-  if (background === null || edge === null) {
-    return undefined;
-  }
-  const [nearest] = edge.ownColours.toSorted(
-    (left, right) =>
-      distance(left.colour, background) - distance(right.colour, background)
-  );
+  const nearest = edge?.ownColours[edge.nearestOwnColour];
   return nearest !== undefined &&
+    background !== null &&
     colourName(nearest.colour) === colourName(background)
     ? nearest
     : undefined;

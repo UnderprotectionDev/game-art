@@ -16,8 +16,8 @@ use gameartcraft_core::{
     },
     vfx::{
         Pictured, ProjectVfx, SaveVfxEditInput, VfxCandidate, VfxCandidatesInput, VfxEdit,
-        VfxEditInput, VfxEffect, VfxEffectInput, VfxError, VfxIntent, VfxKind, VfxPart,
-        VfxPartRole, VfxRecipe,
+        VfxEditInput, VfxEffect, VfxEffectInput, VfxError, VfxIntent, VfxKind, VfxOwnColour,
+        VfxPart, VfxPartRole, VfxRecipe,
         pixels::{Edge, EditedFrame, edit_frame},
         prepare_vfx,
     },
@@ -628,6 +628,14 @@ fn an_effect_on_a_flat_background_opens_with_its_edge_and_source() {
         roles.contains(&(VfxPartRole::Sparks, "#FFD66E")),
         "{roles:?}"
     );
+    let nearest = |own: &VfxOwnColour| {
+        let channel = |at: usize| i32::from_str_radix(&own.colour[at..at + 2], 16).unwrap();
+        (0..3)
+            .map(|at| (channel(at * 2 + 1) - i32::from(KEY[at])).pow(2))
+            .sum::<i32>()
+    };
+    let least = edge.own_colours.iter().map(nearest).min().unwrap();
+    assert_eq!(nearest(&edge.own_colours[edge.nearest_own_colour]), least);
     for (index, source) in frames(SOURCE).iter().enumerate() {
         let frame = &answer.frames[index];
         assert_eq!(picture(&opened.pictures[&frame.source]), *source);
@@ -685,10 +693,25 @@ fn a_background_that_stained_the_edge_leaves_a_rim_to_clean() {
     let mut held = 0;
     for frame in &opened.answer.frames {
         assert_eq!(frame.rim.is_some(), frame.measure.rim > 0);
+        assert_eq!(frame.rim_box.is_some(), frame.measure.rim > 0);
         if let Some(rim) = &frame.rim {
             let shown = picture(&opened.pictures[rim]);
             let count = shown.pixels().filter(|pixel| pixel[3] != 0).count();
             assert_eq!(count, frame.measure.rim as usize);
+            let top = shown.enumerate_pixels().find(|(_, _, p)| p[3] != 0);
+            let top = top.unwrap().1;
+            let columns: Vec<_> = shown
+                .enumerate_pixels()
+                .filter(|(_, y, pixel)| pixel[3] != 0 && *y < top + 6)
+                .map(|(x, _, _)| x)
+                .collect();
+            let (left, right) = (
+                *columns.iter().min().unwrap(),
+                *columns.iter().max().unwrap(),
+            );
+            let mark = frame.rim_box.unwrap();
+            assert_eq!((mark.x, mark.y), (left, top));
+            assert_eq!((mark.width, mark.height), (right - left + 1, 6));
             held += count;
         }
     }
@@ -834,6 +857,17 @@ fn an_edit_that_leaves_nothing_or_fits_no_effect_is_refused() {
 }
 
 #[test]
+fn a_sheet_that_cannot_be_cut_is_told_apart_from_one_that_cannot_be_read() {
+    let mut empty = picture(RAW);
+    for (_, _, pixel) in empty.enumerate_pixels_mut().filter(|(x, _, _)| *x >= 672) {
+        *pixel = Rgba([0; 4]);
+    }
+    let effect = Effect::new(&empty, 8, false);
+    let opened = effect.try_open(effect.result_id);
+    assert_eq!(opened.err(), Some(VfxError::SheetInvalid));
+}
+
+#[test]
 fn a_damaged_or_missing_file_makes_only_its_effect_unavailable() {
     let effect = Effect::keyed();
     let whole = effect.save(effect.result_id, at_edge(60));
@@ -932,6 +966,9 @@ fn a_saved_copy_is_approved_and_packed_in_the_clip_editor() {
     assert!(clip.edit.frames.iter().all(|frame| frame.duration_ms == 80));
     let name = "Forest Ward, fainter".to_owned();
     let approved = effect.studio.approve(&clip, ApproveAs::Asset { name });
+    let listed = effect.studio.list().clips;
+    assert_eq!(listed[0].approved_result_ids, [saved]);
+    assert_eq!(listed[0].made_from_result_ids, [effect.result_id]);
     let (sheet, packed) = effect.studio.sprite_sheet(approved.target, None).unwrap();
     assert_eq!((sheet.width, sheet.height), (8 * 96, 96));
     assert_eq!(cells(&picture(&packed)), expected);

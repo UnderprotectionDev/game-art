@@ -19,6 +19,7 @@ use std::{
     sync::Arc,
 };
 use time::OffsetDateTime;
+use tokio_util::sync::CancellationToken;
 
 /// What an edit does to every frame. Each edit starts from saved pixels, so
 /// the steps never add up.
@@ -58,6 +59,8 @@ pub enum VfxError {
     ProjectRequired,
     PartUnavailable,
     EffectUnavailable,
+    /// The AI's picture can't be cut into its frames.
+    SheetInvalid,
     EditInvalid,
     WriteFailed,
 }
@@ -163,6 +166,16 @@ pub struct VfxMeasure {
     pub broken_lines: u32,
 }
 
+/// In picture pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VfxBox {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Pictures are SHA-256 names of PNGs in [`Pictured::pictures`].
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,6 +186,9 @@ pub struct VfxFrame {
     pub source: String,
     /// Only the rim. None without one.
     pub rim: Option<String>,
+    /// Around the top of the rim, where the eye finds it first. None without
+    /// one.
+    pub rim_box: Option<VfxBox>,
     /// Alpha as grey.
     pub alpha: String,
     /// What a cutoff would leave. An example that is never saved.
@@ -204,6 +220,8 @@ pub struct VfxEdge {
     /// The lowest limit that reaches the first own colour.
     pub suggested: u8,
     pub own_colours: Vec<VfxOwnColour>,
+    /// Index of the own colour nearest to the removed background.
+    pub nearest_own_colour: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -273,8 +291,12 @@ impl Pictures {
     }
 }
 
-fn hex([r, g, b]: [u8; 3]) -> String {
-    format!("#{r:02X}{g:02X}{b:02X}")
+fn ensure_open(token: &CancellationToken) -> Result<(), VfxError> {
+    if token.is_cancelled() {
+        Err(VfxError::ProjectRequired)
+    } else {
+        Ok(())
+    }
 }
 
 /// An effect with the pixels every edit of it starts from.
@@ -290,15 +312,22 @@ struct Loaded {
 }
 
 impl Loaded {
-    fn edited(&self, recipe: VfxRecipe) -> Result<Vec<EditedFrame>, VfxError> {
+    fn edited(
+        &self,
+        recipe: VfxRecipe,
+        token: &CancellationToken,
+    ) -> Result<Vec<EditedFrame>, VfxError> {
         if !recipe.valid() || (recipe.edge_colour.is_some() && self.edge.is_none()) {
             return Err(VfxError::EditInvalid);
         }
-        let edited: Vec<_> = self
+        let edited = self
             .frames
             .iter()
-            .map(|frame| edit_frame(frame, self.edge.as_ref(), recipe))
-            .collect();
+            .map(|frame| {
+                ensure_open(token)?;
+                Ok(edit_frame(frame, self.edge.as_ref(), recipe))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         if edited.iter().any(|frame| frame.measure.visible == 0) {
             return Err(VfxError::EditInvalid);
         }
@@ -307,25 +336,17 @@ impl Loaded {
 }
 
 impl ProjectVfx {
-    fn run<T>(
+    /// `job_id` is None before there is a Job.
+    pub(super) fn run<T>(
         &self,
         operation: &'static str,
-        job_id: Uuid,
+        job_id: Option<Uuid>,
         work: impl FnOnce() -> Result<T, VfxError>,
     ) -> Result<T, VfxError> {
-        let closed = || self.0.cancellation.is_cancelled();
-        let result = if closed() {
-            Err(VfxError::ProjectRequired)
-        } else {
-            work()
-        };
-        let result = if closed() {
-            Err(VfxError::ProjectRequired)
-        } else {
-            result
-        };
-        result.inspect_err(|error| {
-            tracing::warn!(project_id = %self.0.project.id, %job_id, operation, ?error, "Effect operation failed");
+        let open = || ensure_open(&self.0.cancellation);
+        let result = open().and_then(|()| work());
+        open().and(result).inspect_err(|error| {
+            tracing::warn!(project_id = %self.0.project.id, ?job_id, operation, ?error, "Effect operation failed");
         })
     }
 
@@ -385,7 +406,7 @@ impl ProjectVfx {
 
     /// The effects the AI drew for a Job, then the ones made from them.
     pub fn candidates(&self, input: VfxCandidatesInput) -> Result<Vec<VfxCandidate>, VfxError> {
-        self.run("candidates", input.job_id, || {
+        self.run("candidates", Some(input.job_id), || {
             let drawn = project_files::vfx_result_ids(&self.0, input.job_id)
                 .map_err(|_| VfxError::EffectUnavailable)?;
             let saved = project_files::read_vfx_candidates(&self.0.project.folder)
@@ -408,7 +429,7 @@ impl ProjectVfx {
     }
 
     pub fn open(&self, input: VfxEffectInput) -> Result<Pictured<VfxEffect>, VfxError> {
-        self.run("open", input.job_id, || {
+        self.run("open", Some(input.job_id), || {
             let loaded = self.load(input.job_id, input.result_id)?;
             let (drawn, edge) = (&loaded.drawn, loaded.edge.as_ref());
             let mut pictures = Pictures::default();
@@ -419,20 +440,22 @@ impl ProjectVfx {
                 .zip(&drawn.sheet.source_cells)
                 .enumerate()
             {
+                ensure_open(&self.0.cancellation)?;
                 let mut measure = measure::measure(frame, edge);
                 if let Some(edit) = loaded.edits.get(index) {
                     measure.own_colour_lost = edit.own_colour_lost;
                     measure.transparency_changed = edit.transparency_changed;
                     measure.broken_lines = edit.broken_lines;
                 }
+                let rim = edge
+                    .filter(|_| measure.rim > 0)
+                    .map(|edge| measure::rim(frame, edge));
                 frames.push(VfxFrame {
                     duration_ms: DEFAULT_DURATION_MS,
                     picture: pictures.add(frame)?,
                     source: pictures.add(source)?,
-                    rim: edge
-                        .filter(|_| measure.rim > 0)
-                        .map(|edge| pictures.add(&measure::rim(frame, edge)))
-                        .transpose()?,
+                    rim: rim.as_ref().map(|rim| pictures.add(rim)).transpose()?,
+                    rim_box: rim.as_ref().and_then(measure::rim_box),
                     alpha: pictures.add(&measure::alpha(frame))?,
                     cutoff: pictures.add(&measure::cutoff(frame))?,
                     measure,
@@ -463,6 +486,7 @@ impl ProjectVfx {
                                 part: own.part,
                             })
                             .collect(),
+                        nearest_own_colour: edge.nearest_own_colour(),
                     }),
                     lineage: loaded.lineage,
                 },
@@ -472,10 +496,10 @@ impl ProjectVfx {
     }
 
     pub fn preview_edit(&self, input: VfxEditInput) -> Result<Pictured<VfxEdit>, VfxError> {
-        self.run("preview_edit", input.job_id, || {
+        self.run("preview_edit", Some(input.job_id), || {
             let edited = self
                 .load(input.job_id, input.result_id)?
-                .edited(input.recipe)?;
+                .edited(input.recipe, &self.0.cancellation)?;
             let mut pictures = Pictures::default();
             let mut recoloured: BTreeMap<usize, VfxRecoloured> = BTreeMap::new();
             let mut frames = Vec::with_capacity(edited.len());
@@ -510,7 +534,7 @@ impl ProjectVfx {
     }
 
     pub fn save_edit(&self, input: SaveVfxEditInput) -> Result<VfxCandidate, VfxError> {
-        self.run("save_edit", input.job_id, || {
+        self.run("save_edit", Some(input.job_id), || {
             // Two saves with one ID must not both find nothing.
             let _saving = self.0.approval.lock().map_err(|_| VfxError::WriteFailed)?;
             let earlier = project_files::read_vfx_candidates(&self.0.project.folder)
@@ -521,7 +545,7 @@ impl ProjectVfx {
                 return Ok(earlier.candidate());
             }
             let loaded = self.load(input.job_id, input.result_id)?;
-            let edited = loaded.edited(input.recipe)?;
+            let edited = loaded.edited(input.recipe, &self.0.cancellation)?;
             let frames = edited
                 .iter()
                 .map(|frame| {
@@ -570,5 +594,53 @@ impl ProjectVfx {
             tracing::info!(job_id = %record.job_id, result_id = %record.result_id, parent_result_id = %record.parent_result_id, operation_id = %record.operation_id, "Edited effect saved");
             Ok(record.candidate())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vfx::sheet::PreparedSheet;
+    use image::Rgba;
+
+    #[test]
+    fn a_closed_project_ends_an_edit_before_its_next_frame() {
+        let frames = vec![RgbaImage::from_pixel(8, 8, Rgba([90, 200, 160, 255])); 4];
+        let loaded = Loaded {
+            drawn: GeneratedEffect {
+                intent: VfxIntent {
+                    effect: VfxKind::Aura,
+                    plays: ClipPlays::Loop,
+                    frames: 4,
+                    parts: Vec::new(),
+                },
+                title: String::new(),
+                parts: Vec::new(),
+                source_result_id: Uuid::nil(),
+                sheet: PreparedSheet {
+                    size: 8,
+                    frames: Vec::new(),
+                    source_cells: Vec::new(),
+                    source_size: (32, 8),
+                    background: None,
+                },
+            },
+            lineage: Vec::new(),
+            frames,
+            edits: Vec::new(),
+            edge: None,
+        };
+        let recipe = VfxRecipe {
+            edge_colour: None,
+            opacity: 70,
+            scale: 100,
+        };
+        let token = CancellationToken::new();
+        assert_eq!(loaded.edited(recipe, &token).unwrap().len(), 4);
+        token.cancel();
+        assert_eq!(
+            loaded.edited(recipe, &token).err(),
+            Some(VfxError::ProjectRequired)
+        );
     }
 }

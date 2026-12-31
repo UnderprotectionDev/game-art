@@ -1,10 +1,6 @@
-import type { VfxRecipe } from "@gameartcraft/contracts";
 import type { Store } from "@tanstack/react-store";
 
 import type { StagePan, StageZoom } from "../../editor/store/editor-store";
-import { emptyDraft } from "./draft";
-import type { Draft } from "./draft";
-import { sameRecipe, untouched } from "./effect";
 
 export type EffectTool = "inspect" | "alpha" | "variant";
 export type Compare = "before" | "after" | "split";
@@ -26,15 +22,11 @@ export interface EffectEditorState {
   stage: { width: number; height: number };
   /** Before is on screen while its key is down. */
   held: boolean;
-  draft: Draft;
   leave?: () => void;
 }
 export type EffectEditorStore = Store<EffectEditorState>;
 
-export function openedEditor(
-  tool: EffectTool,
-  recipe: VfxRecipe | undefined
-): EffectEditorState {
+export function openedEditor(tool: EffectTool): EffectEditorState {
   return {
     tool,
     cutoff: false,
@@ -43,10 +35,6 @@ export function openedEditor(
     loops: true,
     stage: { width: 0, height: 0 },
     held: false,
-    draft:
-      recipe === undefined || sameRecipe(recipe, untouched)
-        ? emptyDraft
-        : { ...emptyDraft, pending: recipe },
   };
 }
 

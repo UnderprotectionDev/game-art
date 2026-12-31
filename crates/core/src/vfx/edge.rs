@@ -1,7 +1,7 @@
 //! The colour a removed background left in an effect's faint edge.
 use super::VfxPart;
 use crate::animations::FOREGROUND_ALPHA;
-use image::RgbaImage;
+use image::{Rgba, RgbaImage};
 use std::collections::BTreeMap;
 
 pub(super) type Rgb = [u8; 3];
@@ -31,6 +31,7 @@ pub struct Edge {
     nearest: usize,
     /// Its distance.
     first: f64,
+    embedded: bool,
 }
 
 pub(super) struct Cleaned {
@@ -85,6 +86,30 @@ impl Edge {
     /// `frames` give the own colours when no part was sent. None for an effect
     /// with nothing to see.
     pub fn new(key: Rgb, parts: &[(VfxPart, RgbaImage)], frames: &[RgbaImage]) -> Option<Self> {
+        Self::from_colours(key, parts, frames, false)
+    }
+
+    /// Looks for the requested matte in RGB channels that already have alpha.
+    /// Require a known part colour or a solid colour from the sheet itself.
+    pub(super) fn embedded(
+        key: Rgb,
+        parts: &[(VfxPart, RgbaImage)],
+        frames: &[RgbaImage],
+    ) -> Option<Self> {
+        let edge = Self::from_colours(key, parts, frames, true)?;
+        frames
+            .iter()
+            .flat_map(visible)
+            .any(|pixel| edge.is_rim(pixel))
+            .then_some(edge)
+    }
+
+    fn from_colours(
+        key: Rgb,
+        parts: &[(VfxPart, RgbaImage)],
+        frames: &[RgbaImage],
+        embedded: bool,
+    ) -> Option<Self> {
         let mut own: Vec<OwnColour> = Vec::new();
         for (part, picture) in parts {
             for colour in shades(visible(picture).map(rgb), key) {
@@ -97,14 +122,15 @@ impl Edge {
             }
         }
         if own.is_empty() {
+            let minimum_alpha = if embedded { 255 } else { FOREGROUND_ALPHA };
             let solid = frames
                 .iter()
                 .flat_map(visible)
-                .filter(|pixel| pixel[3] >= FOREGROUND_ALPHA)
+                .filter(|pixel| pixel[3] >= minimum_alpha)
                 .map(rgb)
                 .filter(|colour| distance(*colour, key) >= AWAY_FROM_KEY);
             let mut colours = shades(solid, key);
-            if colours.is_empty() {
+            if colours.is_empty() && !embedded {
                 colours.extend(
                     frames
                         .iter()
@@ -133,6 +159,7 @@ impl Edge {
             own,
             nearest,
             first,
+            embedded,
         })
     }
 
@@ -155,8 +182,40 @@ impl Edge {
         self.first.ceil() as u8
     }
 
-    pub(super) fn is_rim(&self, colour: Rgb) -> bool {
-        distance(colour, self.key) < CLEARLY_NEARER * self.first
+    pub(super) fn embedded_matte(&self) -> Option<Rgb> {
+        self.embedded.then_some(self.key)
+    }
+
+    pub(super) fn is_rim(&self, pixel: &Rgba<u8>) -> bool {
+        if self.embedded {
+            self.embedded_colour(pixel).is_some()
+        } else {
+            pixel[3] != 0 && distance(rgb(pixel), self.key) < CLEARLY_NEARER * self.first
+        }
+    }
+
+    fn embedded_colour(&self, pixel: &Rgba<u8>) -> Option<usize> {
+        let alpha = pixel[3];
+        let seen = rgb(pixel);
+        if alpha <= super::sheet::HAZE_ALPHA
+            || alpha == 255
+            || distance(seen, self.key) >= CLEARLY_NEARER * self.first
+            || self.own.iter().any(|own| own.colour == seen)
+        {
+            return None;
+        }
+        // A matte left in straight RGB looks like a composite at this alpha.
+        // Require a close fit so existing translucent colours stay untouched.
+        let alpha = u16::from(alpha);
+        self.own.iter().position(|own| {
+            (0..3).all(|at| {
+                let composite = (u16::from(own.colour[at]) * alpha
+                    + u16::from(self.key[at]) * (255 - alpha)
+                    + 127)
+                    / 255;
+                composite.abs_diff(u16::from(seen[at])) <= 4
+            })
+        })
     }
 
     /// A rim colour is an own colour mixed with the key, so it takes the own
@@ -215,6 +274,15 @@ impl Edge {
         let mut known: std::collections::HashMap<Rgb, usize> = std::collections::HashMap::new();
         for pixel in cleaned.picture.pixels_mut().filter(|pixel| pixel[3] != 0) {
             let before = rgb(pixel);
+            if self.embedded {
+                if distance(before, self.key) < limit
+                    && let Some(own) = self.embedded_colour(pixel)
+                {
+                    pixel.0[..3].copy_from_slice(&self.own[own].colour);
+                    *cleaned.recoloured.entry(own).or_default() += 1;
+                }
+                continue;
+            }
             let mut after = before;
             let is_own = distance(before, self.key) >= self.first;
             if !is_own && distance(before, self.key) < limit {

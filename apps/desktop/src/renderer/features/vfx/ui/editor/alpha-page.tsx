@@ -82,10 +82,11 @@ const share = (part: number, whole: number) =>
 
 /** Finds the rim on both grounds before anything changes. */
 function RimPage() {
-  const { store, effect, base } = useEffectEditor();
+  const { store, recipeForm, effect, base } = useEffectEditor();
   const panes = useLookPanes();
   const { index, name, select } = useShownFrame();
   const { frames, pictures, source, edge } = effect;
+  const matte = source.background ?? edge?.embeddedMatte;
   const background = backgroundName(effect);
   const rims = framesWith(frames, ({ rim }) => rim > 0);
   const rim = total(frames, "rim");
@@ -130,14 +131,14 @@ function RimPage() {
           <InspectorSection rule="none">
             <AlphaJobs cutoff={false} />
           </InspectorSection>
-          {rim > 0 && own && source.background !== null && (
+          {rim > 0 && own && matte !== undefined && (
             <InspectorSection>
               <h3 className="vfx-heading">Not the same {background}</h3>
               <div className="vfx-colours">
-                <i style={{ background: source.background }} />
+                <i style={{ background: matte }} />
                 <span>
                   Left from the background
-                  <code>{source.background}</code>
+                  <code>{matte}</code>
                 </span>
               </div>
               <div className="vfx-colours">
@@ -181,13 +182,10 @@ function RimPage() {
             <InspectorSection>
               <Button
                 onClick={() => {
-                  store.setState((state) =>
-                    turnPage(state, {
-                      draft: change(state.draft, {
-                        edgeColour: edge.suggested,
-                      }),
-                    })
+                  recipeForm.setFieldValue("draft", (draft) =>
+                    change(draft, { edgeColour: edge.suggested })
                   );
+                  store.setState((state) => turnPage(state, {}));
                 }}
               >
                 Clean the {background} rim
@@ -210,7 +208,7 @@ function RimPage() {
 
 /** Shows what Cutoff would do here, and why it stays off. */
 function CutoffPage() {
-  const { store, effect, base } = useEffectEditor();
+  const { store, recipeForm, effect, base } = useEffectEditor();
   const look = useSelector(store, (state) => state.look);
   const looked = useLookPanes();
   const { index, name, select } = useShownFrame();
@@ -286,14 +284,10 @@ function CutoffPage() {
             <InspectorSection>
               <Button
                 onClick={() => {
-                  store.setState((state) =>
-                    turnPage(state, {
-                      cutoff: false,
-                      draft: change(state.draft, {
-                        edgeColour: edge.suggested,
-                      }),
-                    })
+                  recipeForm.setFieldValue("draft", (draft) =>
+                    change(draft, { edgeColour: edge.suggested })
                   );
+                  store.setState((state) => turnPage(state, { cutoff: false }));
                 }}
               >
                 Clean the rim with Edge colour

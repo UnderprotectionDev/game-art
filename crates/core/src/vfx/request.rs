@@ -187,6 +187,7 @@ pub(crate) struct GeneratedEffect {
     pub parts: Vec<(VfxPart, RgbaImage)>,
     pub source_result_id: Uuid,
     pub sheet: PreparedSheet,
+    pub fallback_background: [u8; 3],
 }
 
 /// None when the result is not an effect.
@@ -204,23 +205,33 @@ pub(crate) fn generated_effect(
     let source =
         project_files::read_verified_candidate_png(&project.project.folder, &artifact.candidate)
             .map_err(unavailable)?;
+    let cancellation = &project.cancellation;
+    let open = || ensure_open(cancellation);
+    open()?;
     let parts = resolve_parts(project, &artifact.intent.parts)?;
     let pictures = parts
         .iter()
-        .map(|part| decode(&part.bytes))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| VfxError::PartUnavailable)?;
+        .map(|part| {
+            open()?;
+            decode(&part.bytes).map_err(|_| VfxError::PartUnavailable)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    open()?;
     let own_colours = visible_colours(&pictures);
+    open()?;
+    let fallback_background = farthest_background(&own_colours);
     let sheet = prepare_sheet(
         &source,
         artifact.intent.frames,
         artifact.size,
         &own_colours,
-        farthest_background(&own_colours),
+        fallback_background,
+        cancellation,
     )
     .map_err(|error| {
         tracing::warn!(project_id = %project.project.id, %job_id, %result_id, ?error, "Effect sheet invalid");
         match error {
+            SheetError::Cancelled => VfxError::ProjectRequired,
             SheetError::Unreadable => VfxError::EffectUnavailable,
             SheetError::BackgroundUnclear | SheetError::EmptyFrame | SheetError::CutArt => {
                 VfxError::SheetInvalid
@@ -239,6 +250,7 @@ pub(crate) fn generated_effect(
         intent: artifact.intent,
         source_result_id: result_id,
         sheet,
+        fallback_background,
     }))
 }
 

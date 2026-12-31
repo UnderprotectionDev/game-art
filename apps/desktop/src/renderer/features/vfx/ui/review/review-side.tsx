@@ -19,6 +19,7 @@ import {
   colourName,
   frameRange,
   framesWith,
+  matteColour,
   plural,
 } from "../../store/effect";
 import { Measured, playbackRows } from "../effect-controls";
@@ -135,7 +136,8 @@ export function SentSide({
 }
 
 function measuredRows(effect: VfxEffect) {
-  const { frames, source, edge } = effect;
+  const { frames, edge } = effect;
+  const matte = matteColour(effect);
   const { edge: cut, jump } = playbackRows(effect);
   const visible = framesWith(frames, (measure) => measure.visible > 0);
   const rim = framesWith(frames, (measure) => measure.rim > 0);
@@ -147,11 +149,11 @@ function measuredRows(effect: VfxEffect) {
     },
     cut,
     ...jump,
-    ...(source.background === null || edge === null
+    ...(matte === null || edge === null
       ? []
       : [
           {
-            name: `${capitalized(colourName(source.background))} rim`,
+            name: `${capitalized(colourName(matte))} rim`,
             value: rim.length === 0 ? "none" : plural(rim.length, "frame"),
             fine: rim.length === 0,
           },
@@ -185,13 +187,23 @@ function StillYourParts({
 }
 
 function BackgroundNote({
-  background,
+  effect,
   rim,
 }: {
-  background: string | null;
+  effect: VfxEffect;
   rim: readonly number[];
 }) {
-  return background === null ? null : (
+  const { background } = effect.source;
+  const embedded = effect.edge?.embeddedMatte;
+  if (background === null) {
+    return embedded !== undefined && rim.length > 0 ? (
+      <div className="vfx-note" data-tone="warning">
+        <b>{capitalized(colourName(embedded))} rim in the transparent sheet</b>
+        <p>Edge colour can clean {frameRange(rim)} while keeping the alpha.</p>
+      </div>
+    ) : null;
+  }
+  return (
     <div
       className="vfx-note"
       data-tone={rim.length > 0 ? "warning" : undefined}
@@ -248,7 +260,7 @@ export function ChoiceSide({
       )}
       <div className="vfx-side-foot">
         {effect?.lineage.length === 1 && (
-          <BackgroundNote background={effect.source.background} rim={rim} />
+          <BackgroundNote effect={effect} rim={rim} />
         )}
         {rim.length > 0 && <Button onClick={onClean}>Clean the edges</Button>}
         {approved ? (

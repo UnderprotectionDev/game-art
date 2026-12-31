@@ -63,6 +63,7 @@ pub enum VfxError {
     SheetInvalid,
     EditInvalid,
     WriteFailed,
+    ActionConflict,
 }
 
 /// PNGs by SHA-256, beside the answer that names them. Only their names are
@@ -143,7 +144,7 @@ pub struct SaveVfxEditInput {
     pub job_id: Uuid,
     pub result_id: Uuid,
     pub recipe: VfxRecipe,
-    /// A repeated save with the same ID returns the first Candidate.
+    /// An identical retry returns the verified Candidate.
     pub operation_id: Uuid,
 }
 
@@ -222,6 +223,8 @@ pub struct VfxEdge {
     pub own_colours: Vec<VfxOwnColour>,
     /// Index of the own colour nearest to the removed background.
     pub nearest_own_colour: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedded_matte: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -293,7 +296,7 @@ impl Pictures {
     }
 }
 
-fn ensure_open(token: &CancellationToken) -> Result<(), VfxError> {
+pub(super) fn ensure_open(token: &CancellationToken) -> Result<(), VfxError> {
     if token.is_cancelled() {
         Err(VfxError::ProjectRequired)
     } else {
@@ -378,9 +381,24 @@ impl ProjectVfx {
 
         let drawn = self.generated(job_id, drawn_id)?;
         let sheet = &drawn.sheet;
-        let edge = sheet
-            .background
-            .and_then(|key| Edge::new(key, &drawn.parts, &sheet.frames));
+        let edge = match sheet.background {
+            Some(key) => Edge::new(key, &drawn.parts, &sheet.frames),
+            None => {
+                let keys = sheet.embedded_hint.into_iter().chain(
+                    Some(drawn.fallback_background).filter(|key| Some(*key) != sheet.embedded_hint),
+                );
+                let mut edge = None;
+                for key in keys {
+                    ensure_open(&self.0.cancellation)?;
+                    edge = Edge::embedded(key, &drawn.parts, &sheet.frames);
+                    if edge.is_some() {
+                        break;
+                    }
+                }
+                edge
+            }
+        };
+        ensure_open(&self.0.cancellation)?;
         let (frames, edits) = match saved {
             None => (sheet.frames.clone(), Vec::new()),
             Some(saved) => {
@@ -489,6 +507,7 @@ impl ProjectVfx {
                             })
                             .collect(),
                         nearest_own_colour: edge.nearest_own_colour(),
+                        embedded_matte: edge.embedded_matte().map(hex),
                     }),
                     lineage: loaded.lineage,
                 },
@@ -540,12 +559,41 @@ impl ProjectVfx {
         self.run("save_edit", Some(input.job_id), || {
             // Two saves with one ID must not both find nothing.
             let _saving = self.0.approval.lock().map_err(|_| VfxError::WriteFailed)?;
-            let earlier = project_files::read_vfx_candidates(&self.0.project.folder)
-                .map_err(|_| VfxError::EffectUnavailable)?
-                .into_iter()
-                .find(|record| record.operation_id == input.operation_id);
+            if input.operation_id.is_nil() {
+                return Err(VfxError::EditInvalid);
+            }
+            let folder = &self.0.project.folder;
+            let verified = |result_id| {
+                project_files::saved_frames(folder, result_id).map_err(|_| VfxError::ActionConflict)
+            };
+            let mut earlier = verified(input.operation_id)?;
+            if earlier.is_none() {
+                // Older edits used a different UUID for the result folder.
+                let legacy = project_files::read_vfx_candidates(folder)
+                    .map_err(|_| VfxError::WriteFailed)?
+                    .into_iter()
+                    .find(|record| record.operation_id == input.operation_id);
+                if let Some(record) = legacy {
+                    earlier = Some(verified(record.result_id)?.ok_or(VfxError::ActionConflict)?);
+                }
+            }
             if let Some(earlier) = earlier {
-                return Ok(earlier.candidate());
+                let record = earlier.record;
+                if record.operation_id != input.operation_id
+                    || record.job_id != input.job_id
+                    || record.parent_result_id != input.result_id
+                    || record.recipe != input.recipe
+                {
+                    return Err(VfxError::ActionConflict);
+                }
+                return Ok(record.candidate());
+            }
+            let records = project_files::RecordLookup::disk(folder);
+            records
+                .scan_pictures(&self.0.cancellation)
+                .map_err(|_| VfxError::WriteFailed)?;
+            if records.picture_identity(input.operation_id).is_ok() {
+                return Err(VfxError::ActionConflict);
             }
             let loaded = self.load(input.job_id, input.result_id)?;
             let edited = loaded.edited(input.recipe, &self.0.cancellation)?;
@@ -558,7 +606,7 @@ impl ProjectVfx {
                 .collect::<Result<Vec<_>, _>>()?;
             let record = VfxCandidateRecord {
                 schema_version: VfxCandidateRecord::SCHEMA_VERSION,
-                result_id: Uuid::new_v4(),
+                result_id: input.operation_id,
                 job_id: input.job_id,
                 operation_id: input.operation_id,
                 parent_result_id: input.result_id,
@@ -588,6 +636,7 @@ impl ProjectVfx {
             project_files::publish_vfx_candidate(&self.0, &record, &frames).map_err(|error| {
                 match error {
                     ClipWriteError::Closed => VfxError::ProjectRequired,
+                    ClipWriteError::Io(error) if error.kind() == std::io::ErrorKind::AlreadyExists => VfxError::ActionConflict,
                     ClipWriteError::Io(error) => {
                         tracing::warn!(result_id = %record.result_id, kind = ?error.kind(), "Edited effect not saved");
                         VfxError::WriteFailed
@@ -620,12 +669,14 @@ mod tests {
                 title: String::new(),
                 parts: Vec::new(),
                 source_result_id: Uuid::nil(),
+                fallback_background: [0; 3],
                 sheet: PreparedSheet {
                     size: 8,
                     frames: Vec::new(),
                     source_cells: Vec::new(),
                     source_size: (32, 8),
                     background: None,
+                    embedded_hint: None,
                 },
             },
             lineage: Vec::new(),

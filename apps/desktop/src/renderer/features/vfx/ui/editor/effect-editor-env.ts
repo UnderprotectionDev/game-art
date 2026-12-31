@@ -6,18 +6,22 @@ import type {
   VfxRecipe,
 } from "@gameartcraft/contracts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useSelector } from "@tanstack/react-store";
 import { createContext, useContext, useMemo } from "react";
 import type { RefObject } from "react";
 
 import { useSettledPreviewInput } from "../../../editor/ui/workspace/use-settled-preview-input";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
-import { shownRecipe } from "../../store/draft";
 import type { EffectEditorStore } from "../../store/editor";
-import { colourName, sameRecipe, untouched } from "../../store/effect";
+import {
+  colourName,
+  matteColour,
+  sameRecipe,
+  untouched,
+} from "../../store/effect";
 import { previewOptions } from "../effect-queries";
 import type { VfxQueryUtils } from "../effect-queries";
 import type { Opening } from "../effect-surface";
+import type { EffectRecipeForm } from "./effect-recipe-form";
 
 interface ShownFrame {
   picture: string | undefined;
@@ -50,10 +54,9 @@ export function useEffectPreview(
   vfx: VfxQueryUtils,
   projectId: string,
   effect: VfxEffect,
-  store: EffectEditorStore
+  asked: VfxRecipe
 ): EffectPreview {
   const { jobId, resultId, pictures } = effect;
-  const asked = useSelector(store, (state) => shownRecipe(state.draft));
   const changed = !sameRecipe(asked, untouched);
   const input = useMemo(
     () => (changed ? { projectId, jobId, resultId, recipe: asked } : undefined),
@@ -118,6 +121,7 @@ export interface EffectEditorEnv {
   job: GenerationJob;
   effect: VfxEffect;
   store: EffectEditorStore;
+  recipeForm: EffectRecipeForm;
   /** Shortcuts stop while another page covers it. */
   surface: RefObject<HTMLElement | null>;
   preview: EffectPreview;
@@ -139,5 +143,7 @@ export function useEffectEditor() {
   return env;
 }
 
-export const backgroundName = ({ source }: VfxEffect) =>
-  source.background === null ? "clear" : colourName(source.background);
+export function backgroundName(effect: VfxEffect) {
+  const matte = matteColour(effect);
+  return matte === null ? "clear" : colourName(matte);
+}

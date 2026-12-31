@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
+import { actionConflict, optionalActionId } from "../action-id";
 import { projectAssetsInputSchema } from "../assets/import-png";
 import { PROMPT_MAX_UTF16_UNITS } from "../jobs/job";
 import { vfxIntentSchema, vfxPartRoleSchema, vfxTargetSizes } from "./intent";
@@ -52,7 +53,7 @@ export type VfxEffectInput = z.infer<typeof vfxEffectInputSchema>;
 
 /** What an edit does to every frame. Each edit starts from saved pixels, so
  * the steps never add up. */
-const vfxRecipeSchema = z.strictObject({
+export const vfxRecipeSchema = z.strictObject({
   /** Colours nearer to the removed background than this take the nearest own
    * colour. Never changes alpha. */
   edgeColour: z.number().int().min(0).max(100).nullable(),
@@ -142,7 +143,7 @@ const effectSchema = z.strictObject({
     /** The flat colour Codex drew behind the effect, or null for alpha. */
     background: colour.nullable(),
   }),
-  /** Null when no background was removed. */
+  /** Null when there is no identified matte to clean. */
   edge: z
     .strictObject({
       /** The lowest limit that reaches the first own colour. */
@@ -150,6 +151,8 @@ const effectSchema = z.strictObject({
       ownColours: z.array(ownColourSchema).min(1),
       /** Index of the own colour nearest to the removed background. */
       nearestOwnColour: count,
+      /** Matte detected in pixels that already had partial alpha. */
+      embeddedMatte: colour.optional(),
     })
     .nullable(),
 });
@@ -188,8 +191,8 @@ export const vfxEditSchema = editSchema.extend({ pictures });
 export type VfxEdit = z.infer<typeof vfxEditSchema>;
 
 export const saveVfxEditInputSchema = vfxEditInputSchema.extend({
-  /** A repeated save with the same ID returns the first Candidate. */
-  operationId: z.uuid(),
+  /** An identical retry returns the verified Candidate. */
+  operationId: optionalActionId.unwrap(),
 });
 export type SaveVfxEditInput = z.infer<typeof saveVfxEditInputSchema>;
 
@@ -212,6 +215,7 @@ export const vfxErrors = {
       "The sheet can't be cut into its frames. Look for an empty frame, art taller than a frame or a background that isn't one flat colour.",
   },
   EDIT_INVALID: { message: "This edit would leave nothing to see." },
+  ACTION_CONFLICT: actionConflict,
   WRITE_FAILED: {
     message: "Could not save the Candidate. Check storage and permissions.",
   },
@@ -223,6 +227,7 @@ const err = z.strictObject({
     "EFFECT_UNAVAILABLE",
     "SHEET_INVALID",
     "EDIT_INVALID",
+    "ACTION_CONFLICT",
     "WRITE_FAILED",
   ]),
 });

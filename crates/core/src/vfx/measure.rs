@@ -15,15 +15,11 @@ pub(super) fn measure(picture: &RgbaImage, edge: Option<&Edge>) -> VfxMeasure {
         measure.visible += 1;
         measure.soft += u32::from(alpha != u8::MAX);
         measure.cutoff_erases += u32::from(alpha < FOREGROUND_ALPHA);
-        measure.rim += u32::from(edge.is_some_and(|edge| is_rim(edge, pixel)));
+        measure.rim += u32::from(edge.is_some_and(|edge| edge.is_rim(pixel)));
         measure.touches_edge |=
             alpha > HAZE_ALPHA && (x == 0 || y == 0 || x + 1 == width || y + 1 == height);
     }
     measure
-}
-
-fn is_rim(edge: &Edge, pixel: &Rgba<u8>) -> bool {
-    pixel[3] != 0 && edge.is_rim([pixel[0], pixel[1], pixel[2]])
 }
 
 fn each(picture: &RgbaImage, show: impl Fn(&Rgba<u8>) -> [u8; 4]) -> RgbaImage {
@@ -74,7 +70,7 @@ pub(super) fn rim(picture: &RgbaImage, edge: &Edge) -> RgbaImage {
     each(
         picture,
         |pixel| {
-            if is_rim(edge, pixel) { pixel.0 } else { [0; 4] }
+            if edge.is_rim(pixel) { pixel.0 } else { [0; 4] }
         },
     )
 }

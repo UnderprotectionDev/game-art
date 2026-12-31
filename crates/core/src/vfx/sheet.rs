@@ -3,6 +3,7 @@
 use crate::storage::project_files::bounded_png_decoder;
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
 use std::collections::{BTreeMap, HashMap};
+use tokio_util::sync::CancellationToken;
 
 /// A background this close to the asked one, per channel, is the asked one.
 const SAME_BACKGROUND: u8 = 32;
@@ -28,6 +29,7 @@ pub(super) const HAZE_ALPHA: u8 = 3;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetError {
     Unreadable,
+    Cancelled,
     /// An opaque picture without one flat colour around the effect.
     BackgroundUnclear,
     EmptyFrame,
@@ -45,6 +47,15 @@ pub(crate) struct PreparedSheet {
     pub source_size: (u32, u32),
     /// The removed background colour.
     pub background: Option<[u8; 3]>,
+    /// A flat RGB colour still stored in clear border pixels.
+    pub embedded_hint: Option<[u8; 3]>,
+}
+
+fn check_open(cancellation: &CancellationToken) -> Result<(), SheetError> {
+    if cancellation.is_cancelled() {
+        return Err(SheetError::Cancelled);
+    }
+    Ok(())
 }
 
 /// `own_colours` are those of the sent parts. They tell a soft glow from a
@@ -56,16 +67,19 @@ pub(crate) fn prepare_sheet(
     size: u32,
     own_colours: &[[u8; 3]],
     asked: [u8; 3],
+    cancellation: &CancellationToken,
 ) -> Result<PreparedSheet, SheetError> {
+    check_open(cancellation)?;
     let source = bounded_png_decoder(png)
         .ok()
         .and_then(|decoder| DynamicImage::from_decoder(decoder).ok())
         .ok_or(SheetError::Unreadable)?
         .into_rgba8();
+    check_open(cancellation)?;
     let mut art = source.clone();
     let background = if source.pixels().all(|pixel| pixel[3] == 255) {
         let key = Background::of(&source, asked).ok_or(SheetError::BackgroundUnclear)?;
-        key.remove(&mut art, own_colours);
+        key.remove(&mut art, own_colours, cancellation)?;
         Some(key.colour)
     } else {
         for pixel in art.pixels_mut().filter(|pixel| pixel[3] == 0) {
@@ -73,8 +87,13 @@ pub(crate) fn prepare_sheet(
         }
         None
     };
+    let embedded_hint = background
+        .is_none()
+        .then(|| transparent_border(&source))
+        .flatten();
+    check_open(cancellation)?;
     let cells = Cells::around(&art, frames.into())?;
-    let frames = cells.cut(&art, size);
+    let frames = cells.cut(&art, size, cancellation)?;
     if frames
         .iter()
         .any(|frame| frame.pixels().all(|pixel| pixel[3] == 0))
@@ -84,9 +103,10 @@ pub(crate) fn prepare_sheet(
     Ok(PreparedSheet {
         size,
         frames,
-        source_cells: cells.cut(&source, size),
+        source_cells: cells.cut(&source, size, cancellation)?,
         source_size: source.dimensions(),
         background,
+        embedded_hint,
     })
 }
 
@@ -125,9 +145,15 @@ impl Cells {
         Ok(Self { count, side, top })
     }
 
-    fn cut(&self, image: &RgbaImage, size: u32) -> Vec<RgbaImage> {
+    fn cut(
+        &self,
+        image: &RgbaImage,
+        size: u32,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<RgbaImage>, SheetError> {
         (0..self.count)
             .map(|index| {
+                check_open(cancellation)?;
                 let start = |cell: u32| cell * image.width() / self.count;
                 let left = start(index);
                 let width = start(index + 1) - left;
@@ -135,10 +161,35 @@ impl Cells {
                 let mut cell = RgbaImage::new(width.max(self.side), self.side);
                 let x = (cell.width() - width) / 2;
                 imageops::replace(&mut cell, &drawn, x.into(), -self.top);
-                imageops::resize(&cell, size, size, imageops::FilterType::Nearest)
+                Ok(imageops::resize(
+                    &cell,
+                    size,
+                    size,
+                    imageops::FilterType::Nearest,
+                ))
             })
             .collect()
     }
+}
+
+fn border_pixels(image: &RgbaImage) -> impl Iterator<Item = &Rgba<u8>> {
+    let (width, height) = image.dimensions();
+    (0..width)
+        .flat_map(move |x| [(x, 0), (x, height - 1)])
+        .chain((0..height).flat_map(move |y| [(0, y), (width - 1, y)]))
+        .map(|(x, y)| image.get_pixel(x, y))
+}
+
+fn transparent_border(image: &RgbaImage) -> Option<[u8; 3]> {
+    let mut border = border_pixels(image);
+    let first = border.next()?;
+    if first[3] != 0 || rgb(first) == [0; 3] {
+        return None;
+    }
+    let (agree, total) = border.fold((1, 1), |(agree, total), pixel| {
+        (agree + usize::from(pixel == first), total + 1)
+    });
+    (agree * 10 >= total * 9).then(|| rgb(first))
 }
 
 struct Background {
@@ -152,12 +203,7 @@ struct Background {
 impl Background {
     /// The effect may touch a tenth of the border.
     fn of(image: &RgbaImage, asked: [u8; 3]) -> Option<Self> {
-        let (width, height) = image.dimensions();
-        let border: Vec<_> = (0..width)
-            .flat_map(|x| [(x, 0), (x, height - 1)])
-            .chain((0..height).flat_map(|y| [(0, y), (width - 1, y)]))
-            .map(|(x, y)| rgb(image.get_pixel(x, y)))
-            .collect();
+        let border: Vec<_> = border_pixels(image).map(rgb).collect();
         let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
         for colour in &border {
             *counts.entry(*colour).or_default() += 1;
@@ -180,11 +226,17 @@ impl Background {
         })
     }
 
-    fn remove(&self, image: &mut RgbaImage, own_colours: &[[u8; 3]]) {
+    fn remove(
+        &self,
+        image: &mut RgbaImage,
+        own_colours: &[[u8; 3]],
+        cancellation: &CancellationToken,
+    ) -> Result<(), SheetError> {
         let mut counts: HashMap<[u8; 3], usize> = HashMap::new();
         for pixel in image.pixels() {
             *counts.entry(rgb(pixel)).or_default() += 1;
         }
+        check_open(cancellation)?;
         let farthest = counts
             .keys()
             .map(|colour| length(self.toward(*colour)))
@@ -196,14 +248,17 @@ impl Background {
                 .filter(|(colour, _)| length(self.toward(**colour)) >= solid)
                 .map(|(colour, count)| (*colour, *count)),
         );
+        check_open(cancellation)?;
         let known = distinct(own_colours.iter().map(|colour| (*colour, 1)));
         let clean: HashMap<_, _> = counts
             .into_keys()
             .map(|colour| (colour, self.unmix(colour, &known, &drawn, solid)))
             .collect();
+        check_open(cancellation)?;
         for pixel in image.pixels_mut() {
             *pixel = clean[&rgb(pixel)];
         }
+        check_open(cancellation)
     }
 
     fn toward(&self, colour: [u8; 3]) -> [f64; 3] {
@@ -369,14 +424,32 @@ mod tests {
     }
 
     fn error(image: &RgbaImage) -> Option<SheetError> {
-        prepare_sheet(&png(image), 4, 64, &[], KEY).err()
+        prepare_sheet(&png(image), 4, 64, &[], KEY, &CancellationToken::new()).err()
+    }
+
+    #[test]
+    fn a_cancelled_project_stops_before_decoding_the_sheet() {
+        let token = CancellationToken::new();
+        token.cancel();
+        assert_eq!(
+            prepare_sheet(b"not a picture", 4, 64, &[], KEY, &token).err(),
+            Some(SheetError::Cancelled)
+        );
     }
 
     #[test]
     fn the_untouched_cells_match_the_cut_frames() {
         let key = Rgba([KEY[0], KEY[1], KEY[2], 255]);
         let sheet = row(64, 200, key, 120, 140);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[[40, 90, 255]], KEY).unwrap();
+        let prepared = prepare_sheet(
+            &png(&sheet),
+            4,
+            64,
+            &[[40, 90, 255]],
+            KEY,
+            &CancellationToken::new(),
+        )
+        .unwrap();
         assert_eq!(prepared.background, Some(KEY));
         assert_eq!(prepared.source_size, (256, 200));
         assert_eq!((prepared.frames.len(), prepared.source_cells.len()), (4, 4));
@@ -391,7 +464,8 @@ mod tests {
     #[test]
     fn a_transparent_picture_has_no_removed_background() {
         let sheet = row(64, 64, Rgba([9, 9, 9, 0]), 20, 40);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
+        let prepared =
+            prepare_sheet(&png(&sheet), 4, 64, &[], KEY, &CancellationToken::new()).unwrap();
         assert_eq!(prepared.background, None);
         assert_eq!(*prepared.frames[0].get_pixel(0, 0), Rgba([0; 4]));
         assert_eq!(
@@ -403,7 +477,8 @@ mod tests {
     #[test]
     fn a_picture_lower_than_its_cells_is_padded() {
         let sheet = row(64, 32, Rgba([0; 4]), 0, 32);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
+        let prepared =
+            prepare_sheet(&png(&sheet), 4, 64, &[], KEY, &CancellationToken::new()).unwrap();
         for frame in &prepared.frames {
             let rows: Vec<_> = (0..64).filter(|y| frame.get_pixel(10, *y)[3] > 0).collect();
             assert_eq!(rows, (16..48).collect::<Vec<_>>());
@@ -414,7 +489,8 @@ mod tests {
     #[test]
     fn a_glow_a_little_taller_than_its_cell_keeps_every_row() {
         let sheet = row(64, 200, Rgba([0, 127, 127, 3]), 60, 132);
-        let prepared = prepare_sheet(&png(&sheet), 4, 72, &[], KEY).unwrap();
+        let prepared =
+            prepare_sheet(&png(&sheet), 4, 72, &[], KEY, &CancellationToken::new()).unwrap();
         for (frame, source) in prepared.frames.iter().zip(&prepared.source_cells) {
             for (x, y, pixel) in frame.enumerate_pixels() {
                 let drawn = (12..28).contains(&x);
@@ -431,7 +507,8 @@ mod tests {
         for (_, _, pixel) in sheet.enumerate_pixels_mut().filter(|(x, _, _)| *x >= 192) {
             pixel[3] = pixel[3].min(3);
         }
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
+        let prepared =
+            prepare_sheet(&png(&sheet), 4, 64, &[], KEY, &CancellationToken::new()).unwrap();
         assert_eq!(prepared.frames[3].get_pixel(10, 30)[3], 3);
     }
 
@@ -443,7 +520,8 @@ mod tests {
                 pixel[1] -= ((x * 7 + y * 3) % 4) as u8;
             }
         }
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
+        let prepared =
+            prepare_sheet(&png(&sheet), 4, 64, &[], KEY, &CancellationToken::new()).unwrap();
         for frame in &prepared.frames {
             let left = frame.pixels().filter(|pixel| pixel[3] > 0);
             assert_eq!(left.count(), 16 * 20);
@@ -454,7 +532,7 @@ mod tests {
     fn a_sheet_that_cannot_be_cut_is_refused() {
         let clear = Rgba([0; 4]);
         assert_eq!(
-            prepare_sheet(b"not a picture", 4, 64, &[], KEY).err(),
+            prepare_sheet(b"not a picture", 4, 64, &[], KEY, &CancellationToken::new()).err(),
             Some(SheetError::Unreadable)
         );
         assert_eq!(

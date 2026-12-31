@@ -123,7 +123,7 @@ export function SourcePage() {
                   sheet.background === null ? "already clear" : "removed",
                 ],
                 ["Soft pixels kept", px(total(frames, "soft"))],
-                ...(sheet.background === null
+                ...(sheet.background === null && rim === 0
                   ? []
                   : [
                       [

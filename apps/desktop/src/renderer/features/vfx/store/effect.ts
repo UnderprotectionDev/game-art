@@ -10,6 +10,9 @@ type Counted = Exclude<
   undefined
 >;
 
+export const matteColour = ({ source, edge }: VfxEffect) =>
+  source.background ?? edge?.embeddedMatte ?? null;
+
 export const untouched: VfxRecipe = {
   edgeColour: null,
   opacity: 100,

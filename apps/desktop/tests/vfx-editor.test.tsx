@@ -417,6 +417,24 @@ describe("effect editor", () => {
     expect(first).toBe(second);
   });
 
+  it("reuses an unacknowledged action after the editor remounts", async () => {
+    const fake = fakeVfx();
+    const view = await cleanRim(fake);
+    fake.fail("saveEdit", "WRITE_FAILED");
+    press("Save as new Candidate");
+    await screen.findByRole("alert");
+
+    view.unmount();
+    fake.heal();
+    await cleanRim(fake);
+    press("Save as new Candidate");
+    await screen.findByRole("heading", { name: "C-4050" });
+
+    const [first, retried] = fake.calls("saveEdit");
+    expect(first).toBeDefined();
+    expect(retried).toStrictEqual(first);
+  });
+
   it("makes a fainter variant of the clean effect with its own source", async () => {
     const fake = fakeVfx({ saved: [cleaned] });
     renderEffect(fake);

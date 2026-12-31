@@ -338,6 +338,7 @@ export {
   nativeVfxEditResultSchema,
   nativeVfxEffectResultSchema,
   nativeVfxSendPreviewResultSchema,
+  vfxRecipeSchema,
   saveVfxEditInputSchema,
   saveVfxEditResultSchema,
   vfxCandidatesInputSchema,

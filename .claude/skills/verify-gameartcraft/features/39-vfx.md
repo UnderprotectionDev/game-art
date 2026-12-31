@@ -24,4 +24,6 @@ The effect opens in **Jobs** and plays on snow and cave with one clock. **Checke
 - The [Generate journey](../journeys/vfx-generate.verify.ts) checks that the draft survives a visit to Jobs and a switch to **Single image**, that adding a part switches the form, that the chosen role is saved on disk, that **What’s sent** shows the exact words, and that one candidate makes one request.
 - The [full journey](../journeys/vfx.verify.ts) goes from saved parts to an approved clip and reopens both after a restart. On disk it checks one AI request in total, unchanged source PNGs, every partial alpha level in the decoded copies, and the recorded recipes and parents. Its fake sheet, `fixtures/vfx/stained-sheet.png`, leaves a rim. A second test uses plain green, which leaves none.
 
-Both capture 1440 × 900 and the smallest window.
+The full journey also cleans a magenta matte from an already-transparent sheet and verifies that every saved alpha level and the original effect colour are preserved.
+
+The main generation and editing paths capture 1440 × 900 and the smallest window.

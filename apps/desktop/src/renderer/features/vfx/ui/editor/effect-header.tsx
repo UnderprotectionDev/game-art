@@ -48,8 +48,8 @@ function useParentThumb(parent: VfxCandidate | undefined, index: number) {
 
 /** From the AI sheet to what is on screen. */
 function Lineage({ saved }: { saved: boolean }) {
-  const { store, effect, base, source, onOpen } = useEffectEditor();
-  const draft = useSelector(store, (state) => state.draft);
+  const { recipeForm, effect, base, source, onOpen } = useEffectEditor();
+  const draft = useSelector(recipeForm.store, ({ values }) => values.draft);
   const { index } = useShownFrame();
   const { lineage, frames, pictures, source: sheet } = effect;
   const self = lineage.at(-1);
@@ -191,8 +191,8 @@ function SavedActions() {
 }
 
 function DraftButtons() {
-  const { store, preview, saving } = useEffectEditor();
-  const draft = useSelector(store, (state) => state.draft);
+  const { recipeForm, preview, saving } = useEffectEditor();
+  const draft = useSelector(recipeForm.store, ({ values }) => values.draft);
   const unapplied =
     draft.pending !== undefined && total(preview.frames, "ownColourLost") > 0;
   return (
@@ -205,7 +205,7 @@ function DraftButtons() {
           saving.pending
         }
         onClick={() => {
-          store.setState((state) => ({ ...state, draft: emptyDraft }));
+          recipeForm.setFieldValue("draft", emptyDraft);
         }}
       >
         Discard draft

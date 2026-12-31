@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -374,6 +374,71 @@ test("has nothing to clean when the background came off without a rim", async ()
     await activate(button(page, "See it on snow and cave"));
     await expect(button(page, /^Clean the .+ rim$/u)).toHaveCount(0);
     await s.capture("editor-without-a-rim");
+    expect(requests(s)).toBe("1");
+  } finally {
+    await s.close();
+  }
+});
+
+test("cleans a baked-in matte without changing the transparent sheet's alpha", async () => {
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page } = s;
+    const levels = [25, 50, 75, 100, 125, 150];
+    const colour = [20, 220, 90];
+    const matte = [255, 0, 255];
+    const sheet = new PNG({ width: 768, height: 96 });
+    for (let pose = 0; pose < 8; pose += 1) {
+      const at = 4 * (sheet.width * 48 + pose * 96 + 40);
+      sheet.data.set([...colour, 255], at);
+      for (const [index, alpha] of levels.entries()) {
+        const blended = colour.map((channel, i) =>
+          Math.round((channel * alpha + (matte[i] ?? 0) * (255 - alpha)) / 255)
+        );
+        sheet.data.set([...blended, alpha], at + 4 * (index + 1));
+      }
+    }
+    const file = resolve(s.root, "transparent-matte.png");
+    writeFileSync(file, PNG.sync.write(sheet));
+    s.plan(1, "ok", file);
+    await createProject(s);
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await button(page, "Effect").click();
+    await page.getByRole("textbox", { name: "Describe it" }).fill(spell);
+    await activate(
+      page.getByRole("group", { name: "Candidates" }).getByRole("button", {
+        name: "1",
+        exact: true,
+      })
+    );
+    await activate(button(page, "Generate 1 candidate"));
+    await expect(
+      page.getByText("Pink rim in the transparent sheet")
+    ).toBeVisible();
+    await activate(button(page, "Clean the edges"));
+    await activate(button(page, "Clean the pink rim"));
+    await expect(status(page)).toContainText("The rim is gone");
+    await s.capture("cleaned-transparent-matte");
+    await activate(button(page, "Save as new Candidate"));
+    await expect(
+      page.getByLabel("Lineage").getByText("saved Candidate")
+    ).toBeVisible();
+    const saved = savedEffects(s);
+    expect(saved).toHaveLength(1);
+    const frames = saved.flatMap((candidate) => candidate.frames);
+    expect([...alphaLevels(frames)].toSorted((a, b) => a - b)).toEqual([
+      0,
+      ...levels,
+      255,
+    ]);
+    for (const frame of frames) {
+      const { data } = PNG.sync.read(readFileSync(frame));
+      for (let at = 0; at < data.length; at += 4) {
+        if ((data[at + 3] ?? 0) > 0) {
+          expect([...data.subarray(at, at + 3)]).toEqual(colour);
+        }
+      }
+    }
     expect(requests(s)).toBe("1");
   } finally {
     await s.close();

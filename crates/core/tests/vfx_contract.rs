@@ -65,6 +65,7 @@ fn an_opened_effect_matches_the_shared_contract() {
             background: Some("#00B140".into()),
         },
         edge: Some(VfxEdge {
+            embedded_matte: None,
             suggested: 60,
             own_colours: vec![
                 VfxOwnColour {

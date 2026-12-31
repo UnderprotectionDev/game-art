@@ -133,16 +133,13 @@ function useVariantStage() {
 
 /** Opacity and scale of every frame, made on this Mac. */
 export function VariantPage() {
-  const { store, effect, preview, base, source } = useEffectEditor();
+  const { recipeForm, effect, preview, base, source } = useEffectEditor();
   const { index, select } = useShownFrame();
   const status = useVariantStatus(index);
   const { stage, views, broken } = useVariantStage();
   const { opacity, scale } = preview.asked;
   const set = (recipe: Partial<Look>) => {
-    store.setState((state) => ({
-      ...state,
-      draft: change(state.draft, recipe),
-    }));
+    recipeForm.setFieldValue("draft", (draft) => change(draft, recipe));
   };
   const parent = effect.lineage.at(-1)?.recipe;
   return (

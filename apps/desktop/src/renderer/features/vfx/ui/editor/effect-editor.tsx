@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useLayoutEffect, useRef } from "react";
 
+import { submitAction } from "../../../../ipc/action-id";
 import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
 import { useDraftBoundary } from "../../../editor/ui/workspace/draft-guard";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
@@ -31,6 +32,8 @@ import { sceneVariables } from "../ground-pane";
 import { AlphaPage } from "./alpha-page";
 import { EffectEditorProvider, useEffectPreview } from "./effect-editor-env";
 import { EffectHeader } from "./effect-header";
+import { useEffectRecipeForm } from "./effect-recipe-form";
+import type { EffectRecipeForm } from "./effect-recipe-form";
 import { SavedPage } from "./saved-page";
 import { SourcePage } from "./source-page";
 import { VariantPage } from "./variant-page";
@@ -49,19 +52,16 @@ function useSaveEdit(
   { jobId, resultId }: VfxEffect
 ) {
   const queries = useQueryClient();
-  const last = useRef<{ recipe: VfxRecipe; operationId: string }>(undefined);
   const mutation = useMutation({
     networkMode: "always",
     mutationFn: async (recipe: VfxRecipe) => {
-      if (!last.current || !sameRecipe(last.current.recipe, recipe)) {
-        last.current = { recipe, operationId: crypto.randomUUID() };
-      }
-      return await vfx.saveEdit.call({
-        projectId: ctx.projectId,
-        jobId,
-        resultId,
-        ...last.current,
-      });
+      const input = { projectId: ctx.projectId, jobId, resultId, recipe };
+      return await submitAction(
+        ["vfx", "saveEdit"],
+        input,
+        async (operationId) =>
+          await vfx.saveEdit.call({ ...input, operationId })
+      );
     },
     onSuccess: async (candidate) => {
       await queries.invalidateQueries({
@@ -76,13 +76,17 @@ function useSaveEdit(
 /** Asks before edits that were never saved are lost. */
 function LeaveDialog({
   store,
+  recipeForm,
   saving,
 }: {
   store: EffectEditorStore;
+  recipeForm: EffectRecipeForm;
   saving: boolean;
 }) {
   const boundary = useDraftBoundary();
-  const dirty = useSelector(store, (state) => isDirty(state.draft));
+  const dirty = useSelector(recipeForm.store, ({ values }) =>
+    isDirty(values.draft)
+  );
   const leave = useSelector(store, (state) => state.leave);
   useLayoutEffect(
     () =>
@@ -121,8 +125,8 @@ function LeaveDialog({
               store.setState((state) => ({
                 ...state,
                 leave: undefined,
-                draft: emptyDraft,
               }));
+              recipeForm.setFieldValue("draft", emptyDraft);
               leave?.();
             }}
           >
@@ -139,12 +143,16 @@ function OpenEffect({ effect, ...props }: EditorProps & { effect: VfxEffect }) {
   const { ctx, job, back } = detail;
   const surface = useRef<HTMLElement>(null);
   const boundary = useDraftBoundary();
-  const store = useCreateStore<EffectEditorState>(
-    openedEditor(opening.tool, opening.recipe)
-  );
+  const store = useCreateStore<EffectEditorState>(openedEditor(opening.tool));
   const tool = useSelector(store, (state) => state.tool);
-  const preview = useEffectPreview(vfx, ctx.projectId, effect, store);
   const save = useSaveEdit(props, effect);
+  const recipeForm = useEffectRecipeForm(opening.recipe, async (recipe) => {
+    await save.mutateAsync(recipe).catch(() => null);
+  });
+  const asked = useSelector(recipeForm.store, ({ values }) =>
+    shownRecipe(values.draft)
+  );
+  const preview = useEffectPreview(vfx, ctx.projectId, effect, asked);
   const { recipe } = effect.lineage.at(-1) ?? {};
   const leave = (proceed: () => void) => () => {
     if (!save.isPending) {
@@ -157,7 +165,9 @@ function OpenEffect({ effect, ...props }: EditorProps & { effect: VfxEffect }) {
     ignoreDefaultPrevented: true,
     conflictBehavior: "allow",
   });
-  const edited = useSelector(store, (state) => isDirty(state.draft));
+  const edited = useSelector(recipeForm.store, ({ values }) =>
+    isDirty(values.draft)
+  );
   const saved =
     tool === "inspect" && recipe !== null && recipe !== undefined && !edited;
   const pages = {
@@ -173,6 +183,7 @@ function OpenEffect({ effect, ...props }: EditorProps & { effect: VfxEffect }) {
         job,
         effect,
         store,
+        recipeForm,
         surface,
         preview,
         base: shortCandidateId(effect),
@@ -184,7 +195,7 @@ function OpenEffect({ effect, ...props }: EditorProps & { effect: VfxEffect }) {
               ? save.error.message
               : undefined,
           save: () => {
-            save.mutate(shownRecipe(store.get().draft));
+            void recipeForm.handleSubmit();
           },
         },
         onOpen: (next) => {
@@ -206,7 +217,11 @@ function OpenEffect({ effect, ...props }: EditorProps & { effect: VfxEffect }) {
           onReview={leave(onReview)}
         />
         {pages[tool]}
-        <LeaveDialog store={store} saving={save.isPending} />
+        <LeaveDialog
+          store={store}
+          recipeForm={recipeForm}
+          saving={save.isPending}
+        />
       </section>
     </EffectEditorProvider>
   );

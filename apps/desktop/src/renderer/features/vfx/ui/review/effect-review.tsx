@@ -18,6 +18,7 @@ import {
   cellPx,
   capitalized,
   colourName,
+  matteColour,
   plural,
   recipeResult,
   total,
@@ -55,14 +56,15 @@ function ChosenFrames({
   if (!data) {
     return null;
   }
-  const { frames, pictures, source } = data;
+  const { frames, pictures } = data;
+  const matte = matteColour(data);
   const rim = total(frames, "rim");
   return (
     <FrameStrip
       title={`${shortCandidateId({ resultId })} frames`}
       note={
-        rim > 0 && source.background !== null
-          ? `${colourName(source.background)} rim left from the background`
+        rim > 0 && matte !== null
+          ? `${colourName(matte)} rim left from the background`
           : "no rim"
       }
       frames={frames.map(({ picture, measure }) => ({

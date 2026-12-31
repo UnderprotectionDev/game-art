@@ -614,6 +614,52 @@ fn a_transparent_sheet_opens_with_its_own_pixels_and_no_edge() {
 }
 
 #[test]
+fn cleaning_a_matte_baked_into_transparent_pixels_keeps_every_alpha() {
+    let mut sheet = RgbaImage::new(4 * 96, 96);
+    let own = [20_u8, 220, 90];
+    let key = [255_u8, 0, 255]; // Text-only fallback.
+    for pose in 0..4 {
+        let x = 40 + pose * 96;
+        sheet.put_pixel(x, 48, Rgba([own[0], own[1], own[2], 255]));
+        for (offset, alpha) in (25_u8..=150).step_by(25).enumerate() {
+            let mix = |channel: usize| {
+                let weighted = u16::from(own[channel]) * u16::from(alpha)
+                    + u16::from(key[channel]) * u16::from(255 - alpha);
+                u8::try_from((weighted + 127) / 255).unwrap()
+            };
+            sheet.put_pixel(
+                x + u32::try_from(offset).unwrap() + 1,
+                48,
+                Rgba([mix(0), mix(1), mix(2), alpha]),
+            );
+        }
+        // A correctly coloured soft pixel and a deliberately pink solid spark.
+        sheet.put_pixel(x, 47, Rgba([own[0], own[1], own[2], 60]));
+        sheet.put_pixel(x, 49, Rgba([255, 0, 192, 255]));
+    }
+    let effect = Effect::new(&sheet, 4, false);
+    let before = effect.open(effect.result_id);
+    assert_eq!(before.answer.source.background, None);
+    let edge = before.answer.edge.as_ref().unwrap();
+    assert_eq!(edge.embedded_matte.as_deref(), Some("#FF00FF"));
+    let saved = effect.save(effect.result_id, at_edge(edge.suggested));
+    let after = effect.open(saved.result_id);
+    for pose in 0..4 {
+        assert_eq!(before.answer.frames[pose].measure.rim, 6);
+        assert_eq!(after.answer.frames[pose].measure.rim, 0);
+        for (old, new) in shown(&before, pose)
+            .pixels()
+            .zip(shown(&after, pose).pixels())
+        {
+            assert_eq!(old[3], new[3]);
+            if old != new {
+                assert_eq!(new.0[..3], own);
+            }
+        }
+    }
+}
+
+#[test]
 fn an_effect_on_a_flat_background_opens_with_its_edge_and_source() {
     let effect = Effect::keyed();
     let opened = effect.open(effect.result_id);
@@ -824,6 +870,63 @@ fn saving_again_with_the_same_id_returns_the_first_candidate() {
     let again = effect.try_save(effect.result_id, FADED, operation).unwrap();
     assert_eq!(first, again);
     assert_eq!(effect.candidates().len(), 2);
+}
+
+#[test]
+fn a_retry_can_still_find_an_old_effect_saved_under_its_own_result_id() {
+    let effect = Effect::keyed();
+    let action = Uuid::new_v4();
+    let saved = effect.try_save(effect.result_id, FADED, action).unwrap();
+    let legacy_id = Uuid::new_v4();
+    fs::rename(
+        effect.saved_folder(saved.result_id),
+        effect.saved_folder(legacy_id),
+    )
+    .unwrap();
+    let document = effect.saved_folder(legacy_id).join("effect.json");
+    let mut record: serde_json::Value =
+        serde_json::from_slice(&fs::read(&document).unwrap()).unwrap();
+    record["resultId"] = serde_json::json!(legacy_id);
+    fs::write(document, serde_json::to_vec(&record).unwrap()).unwrap();
+
+    let retried = effect.try_save(effect.result_id, FADED, action).unwrap();
+    assert_eq!(retried.result_id, legacy_id);
+    assert_eq!(effect.candidates().len(), 2);
+}
+
+#[test]
+fn an_effect_save_retry_rejects_different_or_damaged_content() {
+    let effect = Effect::keyed();
+    let operation = Uuid::new_v4();
+    assert_eq!(
+        effect.try_save(effect.result_id, FADED, effect.result_id),
+        Err(VfxError::ActionConflict)
+    );
+    let saved = effect.try_save(effect.result_id, FADED, operation).unwrap();
+
+    assert_eq!(
+        effect.try_save(effect.result_id, at_edge(60), operation),
+        Err(VfxError::ActionConflict)
+    );
+    assert_eq!(
+        effect.try_save(saved.result_id, FADED, operation),
+        Err(VfxError::ActionConflict)
+    );
+    assert_eq!(effect.candidates().len(), 2);
+    fs::write(
+        effect.saved_folder(saved.result_id).join("pose-1.png"),
+        b"damaged",
+    )
+    .unwrap();
+    assert_eq!(
+        effect.try_save(effect.result_id, FADED, operation),
+        Err(VfxError::ActionConflict)
+    );
+    fs::remove_file(effect.saved_folder(saved.result_id).join("effect.json")).unwrap();
+    assert_eq!(
+        effect.try_save(effect.result_id, FADED, operation),
+        Err(VfxError::ActionConflict)
+    );
 }
 
 #[test]

@@ -219,7 +219,7 @@ function CleanFrames() {
 
 /** Edge colour: how far the background's colour is taken out. */
 export function CleanPage({ edge }: { edge: Edge }) {
-  const { store, effect, preview, saving } = useEffectEditor();
+  const { recipeForm, effect, preview, saving } = useEffectEditor();
   const status = useCleanStatus(edge);
   const { stage, views } = useCleanStage();
   const { rim, lost, changed, counting, lookalike: own } = useCleaned();
@@ -232,10 +232,7 @@ export function CleanPage({ edge }: { edge: Edge }) {
       ? (["—"] as const)
       : ([px(pixels), pixels > 0 ? bad : "success"] as const);
   const setEdge = (edgeColour: number) => {
-    store.setState((state) => ({
-      ...state,
-      draft: change(state.draft, { edgeColour }),
-    }));
+    recipeForm.setFieldValue("draft", (draft) => change(draft, { edgeColour }));
   };
   const overClean = lost > 0 && !counting;
   return (

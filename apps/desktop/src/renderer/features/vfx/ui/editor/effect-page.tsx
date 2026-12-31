@@ -28,11 +28,11 @@ export interface PageStatus {
 
 /** Undo and Redo of the draft, for the capsule and the keyboard. */
 function useDraftHistory() {
-  const { store, saving } = useEffectEditor();
-  const draft = useSelector(store, (state) => state.draft);
+  const { recipeForm, saving } = useEffectEditor();
+  const draft = useSelector(recipeForm.store, ({ values }) => values.draft);
   const names = historyNames(draft);
   const move = (turn: typeof undoDraft) => () => {
-    store.setState((state) => ({ ...state, draft: turn(state.draft) }));
+    recipeForm.setFieldValue("draft", turn);
   };
   return {
     undo: {

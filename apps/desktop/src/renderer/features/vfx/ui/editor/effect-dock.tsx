@@ -26,11 +26,12 @@ const isTool = (tool: unknown): tool is EffectTool =>
   tool === "inspect" || tool === "alpha" || tool === "variant";
 
 export function EffectDock() {
-  const { store } = useEffectEditor();
+  const { store, recipeForm } = useEffectEditor();
   const tool = useSelector(store, (state) => state.tool);
   const cutoff = useSelector(store, (state) => state.cutoff);
-  const { edgeColour, opacity, scale } = useSelector(store, (state) =>
-    shownRecipe(state.draft)
+  const { edgeColour, opacity, scale } = useSelector(
+    recipeForm.store,
+    ({ values }) => shownRecipe(values.draft)
   );
   const edge = edgeColour === null ? undefined : `edge ${edgeColour}`;
   const variant = [

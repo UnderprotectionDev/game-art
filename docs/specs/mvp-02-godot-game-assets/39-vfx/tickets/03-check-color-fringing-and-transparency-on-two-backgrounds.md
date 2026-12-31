@@ -19,4 +19,6 @@
 
 **Kabul kanıtı (31 Aralık 2026).** `vfx.verify.ts` lekeli sheet’te pembe kenarı iki zeminde gösterdi, **Edge colour** ile temizledi ve kopyayı kaydetti. Diskteki kopya çizimdeki 14 kısmi alfa düzeyinin tamamını en çok bir basamak farkla taşır, silinen piksel sayısı 0’dır. Zeminle aynı tonda yeşil halka `crates/core/tests/vfx_edit.rs` ve `vfx_generation.rs` içinde sınanır. Aynı dosyadaki `--ignored` test paketlenmiş sheet’i gerçek Godot 4.8’de kar ve mağara üzerinde oynattı. Alfası 20 ve üzerindeki piksellerde fark kanal başına en çok 1, kare süresi 79–83 ms oldu. Alfası daha düşük pikselleri Godot’nun Fix Alpha Border ayarı en çok 11 basamak değiştirdi. Lekeli ve düz sheet’ler deney dosyasıdır. Gerçek Codex’in tek sheet’i şeffaf geldi, renkli kenarı 0 pikseldi. Renkli kenar bırakan gerçek bir sheet bu yüzden denenmedi.
 
+Derlenmiş Electron koşusu ayrıca RGB’sine magenta matte karışmış şeffaf bir PNG’yi temizledi. Kaydedilen karelerde altı kısmi alfa düzeyi aynen kaldı ve görünen pikseller efektin kendi rengine döndü. Bu koşuda sahte Codex kullanıldı. [VFX koşusu](../../../../../.claude/skills/verify-gameartcraft/journeys/vfx.verify.ts)
+
 [Phase Specification](../spec.md)

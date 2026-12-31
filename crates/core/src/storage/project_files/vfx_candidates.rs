@@ -101,9 +101,16 @@ pub(crate) fn read_vfx_candidate(
 
 /// `None` for an effect that was not saved by an edit.
 pub(crate) fn saved_frames(folder: &Path, result_id: Uuid) -> io::Result<Option<SavedVfx>> {
-    let Some(directory) = result_directory(folder, DIRECTORY, result_id)? else {
+    let Some(root) = existing_directory(folder, DIRECTORY)? else {
         return Ok(None);
     };
+    let directory = root.join(result_id.to_string());
+    match fs::symlink_metadata(&directory) {
+        Ok(entry) if entry.is_dir() => {}
+        Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    }
     let record = read_record(&directory, result_id)?;
     let frames = record
         .pictures

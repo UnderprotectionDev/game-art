@@ -346,6 +346,7 @@ export {
   vfxEditSchema,
   vfxEffectInputSchema,
   vfxEffectSchema,
+  vfxErrors,
   vfxSendPreviewInputSchema,
   vfxSendPreviewSchema,
 } from "./vfx/effect";

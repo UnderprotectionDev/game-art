@@ -1,0 +1,65 @@
+import type { StartJob } from "@gameartcraft/contracts";
+import { useForm } from "@tanstack/react-form";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
+
+import type { CoreQueryUtils } from "../../../../ipc/client";
+import { jobListOptions } from "../../../jobs/ui/job-queries";
+import { defaultDraft, effectRequest } from "./effect-draft";
+import type { EffectDraft } from "./effect-draft";
+
+type EffectJobs = Pick<CoreQueryUtils["jobs"], "start" | "list">;
+
+/** Starts one job and keeps its request ID until the core confirms it. */
+function useStartEffect(
+  jobs: EffectJobs,
+  projectId: string,
+  openJob: (jobId: string) => void
+) {
+  const queries = useQueryClient();
+  const pending = useRef<{ draft: string; request: StartJob }>(null);
+  const { queryKey } = jobListOptions(jobs, projectId);
+  return useMutation({
+    networkMode: "always",
+    mutationFn: async (draft: EffectDraft) => {
+      const request = effectRequest(projectId, draft);
+      const fingerprint = JSON.stringify(request);
+      if (pending.current?.draft !== fingerprint) {
+        pending.current = {
+          draft: fingerprint,
+          request: { ...request, requestId: crypto.randomUUID() },
+        };
+      }
+      return await jobs.start.call(pending.current.request);
+    },
+    onSuccess: (job) => {
+      pending.current = null;
+      queries.setQueryData(queryKey, (existing) => [
+        job,
+        ...(existing ?? []).filter(({ id }) => id !== job.id),
+      ]);
+      openJob(job.id);
+    },
+    onSettled: () => {
+      void queries.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+export function useEffectForm(
+  jobs: EffectJobs,
+  projectId: string,
+  openJob: (jobId: string) => void
+) {
+  const start = useStartEffect(jobs, projectId, openJob);
+  const form = useForm({
+    defaultValues: defaultDraft,
+    onSubmit: async ({ value }) => {
+      // The failure shows above the button.
+      await start.mutateAsync(value).catch(() => null);
+    },
+  });
+  return { form, start };
+}
+
+export type EffectForm = ReturnType<typeof useEffectForm>["form"];

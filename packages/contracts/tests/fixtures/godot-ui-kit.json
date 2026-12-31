@@ -113,7 +113,15 @@
           "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
           "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
           "height": 48,
-          "margins": null,
+          "margins": {
+            "across": "tileFit",
+            "bottom": 8,
+            "centre": "draw",
+            "down": "stretch",
+            "left": 10,
+            "right": 10,
+            "top": 8
+          },
           "piece": "ready",
           "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
           "revision": {
@@ -192,7 +200,15 @@
           "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
           "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
           "height": 48,
-          "margins": null,
+          "margins": {
+            "across": "tileFit",
+            "bottom": 8,
+            "centre": "draw",
+            "down": "stretch",
+            "left": 10,
+            "right": 10,
+            "top": 8
+          },
           "piece": "ready",
           "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
           "revision": {
@@ -916,7 +932,15 @@
               "assetId": "91bf16eb-4fac-4584-a3e3-9834ae727e52",
               "deliveryId": "e54bb748-830d-46e7-ad8e-57c4baac7c7e",
               "height": 48,
-              "margins": null,
+              "margins": {
+                "across": "tileFit",
+                "bottom": 8,
+                "centre": "draw",
+                "down": "stretch",
+                "left": 10,
+                "right": 10,
+                "top": 8
+              },
               "piece": "ready",
               "resPath": "res://gameartcraft/brass_ui/ui_ready.png",
               "revision": {

@@ -5,7 +5,7 @@ use crate::{
         GodotDeliveryStatus, GodotFileBefore, GodotFileFailure, GodotFileOnDisk, GodotFileState,
         GodotFilesTarget, GodotOpenFile, GodotTargetError,
     },
-    ui_kits::UiKitPiece,
+    ui_kits::{NineSliceSettings, UiKitPiece},
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -42,12 +42,15 @@ pub struct GodotUiKitListedPicture {
     pub res_path: String,
     /// The delivery that wrote it.
     pub delivery_id: Uuid,
+    /// The margins used by the delivered Theme. Older records omit them.
+    #[serde(default)]
+    pub margins: Option<NineSliceSettings>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GodotUiKitDeliveryFile {
-    /// None for the manifest.
+    /// None for the Theme and manifest.
     pub piece: Option<UiKitPiece>,
     pub name: String,
     pub res_path: String,
@@ -72,7 +75,7 @@ pub struct GodotUiKitDelivery {
     pub pictures: Vec<GodotUiKitListedPicture>,
     pub replaces: Option<Uuid>,
     pub res_folder: String,
-    /// One picture for each of `pieces`, then the manifest.
+    /// One picture for each of `pieces`, then the Theme if changed, then the manifest.
     pub files: Vec<GodotUiKitDeliveryFile>,
     pub failure: Option<GodotUiKitError>,
 }
@@ -91,9 +94,27 @@ pub struct GodotUiKitPieceView {
     pub on_disk: Option<GodotFileOnDisk>,
     /// What a delivery of it finds at its path.
     pub before: GodotFileBefore,
-    /// Approved, but the manifest doesn't list the approved picture or its path
-    /// doesn't hold it.
+    pub margins: Option<GodotUiKitMargins>,
+    /// Delivering this piece would change its slots in the Theme.
+    pub restyles: bool,
+    /// The approved picture or its margins differ from the delivery.
     pub due: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GodotUiKitMargins {
+    pub settings: NineSliceSettings,
+    pub saved: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GodotUiKitTheme {
+    pub name: String,
+    pub res_path: String,
+    pub on_disk: Option<GodotFileOnDisk>,
+    pub before: GodotFileBefore,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -133,7 +154,7 @@ pub struct GodotUiKitOpenFile {
 )]
 pub enum GodotUiKitDisk {
     New,
-    /// Every listed picture and the manifest are as they were delivered.
+    /// The pictures, Theme and manifest are as they were delivered.
     Delivered {
         delivery_id: Uuid,
     },
@@ -154,6 +175,7 @@ pub struct GodotUiKitView {
     pub target: GodotFilesTarget,
     pub folder: GodotUiKitFolder,
     pub manifest: GodotUiKitManifest,
+    pub theme: GodotUiKitTheme,
     /// Every planned, approved or delivered piece.
     pub pieces: Vec<GodotUiKitPieceView>,
     /// Stands for the files as they were found and for the approved Revisions.

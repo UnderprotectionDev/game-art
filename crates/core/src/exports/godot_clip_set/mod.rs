@@ -372,6 +372,7 @@ impl GodotExports {
         Ok(folders
             .flat_map(|folder| {
                 stems.each_ref().map(|(resource, picture)| GodotFileNames {
+                    theme: None,
                     folder: folder.clone(),
                     pictures: DIRECTIONS
                         .map(|(_, ending)| format!("{picture}_{ending}.png"))

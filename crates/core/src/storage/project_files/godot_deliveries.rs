@@ -45,6 +45,8 @@ pub(crate) struct GodotFileNames {
     /// Inside the delivery folder. Empty for the delivery folder itself.
     pub(crate) folder: String,
     pub(crate) pictures: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) theme: Option<String>,
     pub(crate) resource: String,
 }
 
@@ -54,12 +56,16 @@ impl GodotFileNames {
         Self {
             folder: String::new(),
             pictures: vec![picture.to_owned()],
+            theme: None,
             resource: resource.to_owned(),
         }
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = &String> {
-        self.pictures.iter().chain([&self.resource])
+        self.pictures
+            .iter()
+            .chain(&self.theme)
+            .chain([&self.resource])
     }
 
     /// Their paths inside the delivery folder.
@@ -79,6 +85,10 @@ impl GodotFileNames {
         };
         plain(&self.folder)
             && self.pictures.iter().all(|name| named(name, ".png"))
+            && self
+                .theme
+                .as_ref()
+                .is_none_or(|name| named(name, ".tres") && *name != self.resource)
             && named(&self.resource, resource_extension)
     }
 }
@@ -175,6 +185,12 @@ fn valid<R: GodotRecord>(record: &R, project_id: Uuid, id: Uuid) -> bool {
             .files
             .split_last()
             .is_some_and(|(resource, pictures)| {
+                let pictures = match pictures.split_last() {
+                    Some((theme, pictures)) if names.theme.as_deref() == Some(theme.name) => {
+                        pictures
+                    }
+                    _ => pictures,
+                };
                 resource.name == names.resource
                     && pictures
                         .iter()

@@ -1,3 +1,4 @@
+use super::super::godot_files::OnDisk;
 use super::{GodotUiKitDelivery, GodotUiKitError, names_in};
 use crate::storage::project_files::{
     GodotFileBytes, GodotFileNames, GodotRecord, GodotRecordChange, GodotRecordFile,
@@ -20,6 +21,16 @@ pub(in crate::exports) struct GodotUiKitRecord {
     /// Of `delivery.files`.
     pub(super) files: Vec<GodotFileBytes>,
     pub(super) delivery: GodotUiKitDelivery,
+}
+
+impl GodotUiKitRecord {
+    pub(super) fn manifest_hash(&self) -> Option<&String> {
+        self.files.last().map(|bytes| &bytes.after)
+    }
+
+    pub(super) fn manifest_is_ours(&self, disk: &OnDisk) -> bool {
+        disk.holds(self.manifest_hash())
+    }
 }
 
 impl GodotRecord for GodotUiKitRecord {

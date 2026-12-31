@@ -30,7 +30,8 @@ export function RimCallout({
       <b
         style={{
           left: (box.x + box.width) * scale + 20,
-          top: box.y * scale - above - 34,
+          // Beside the ring, so it can stay inside a rim near the top.
+          top: Math.max(4, box.y * scale - above - 34),
         }}
       >
         Background {colour}

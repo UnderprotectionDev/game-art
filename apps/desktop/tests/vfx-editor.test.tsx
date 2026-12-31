@@ -498,6 +498,34 @@ describe("effect editor", () => {
     }
   });
 
+  it("shows a frame without a broken line whole and names the ones with one", async () => {
+    const fake = fakeVfx({ saved: [cleaned] });
+    const { previewEdit } = fake.handlers;
+    fake.handlers.previewEdit = async (input) => {
+      const edit = await previewEdit(input);
+      return {
+        ...edit,
+        frames: edit.frames.map((frame, index) =>
+          index === 0
+            ? frame
+            : {
+                ...frame,
+                brokenLine: null,
+                measure: { ...frame.measure, brokenLines: 0 },
+              }
+        ),
+      };
+    };
+    renderEffect(fake);
+    await openSaved("C-4050", "Variant");
+    slide("Scale", 80);
+    await screen.findByText("One-pixel lines break");
+    expect(status()).toMatch(/F1 · \d+ lines? in 8 frames$/u);
+    const picture = screen.getByAltText("C-4050 before on cave, F5");
+    const pane = picture.closest<HTMLElement>(".vfx-pane");
+    expect(pane?.style.getPropertyValue("--shift-x")).toBe("0px");
+  });
+
   it("goes back from the saved effect to its edges", async () => {
     renderEffect(fakeVfx({ saved: [cleaned] }));
     await openSaved("C-4050");

@@ -7,6 +7,8 @@ import {
 import { change } from "../../store/draft";
 import {
   capitalized,
+  frameRange,
+  framesWith,
   isVariant,
   plural,
   scaleName,
@@ -49,14 +51,17 @@ const longName = ({ opacity, scale }: Look) =>
     ...(scale < 100 ? [`scale ${scaleName(scale)}`] : []),
   ].join(" and ");
 
-function useVariantStatus(frame: string): PageStatus {
+function useVariantStatus(index: number): PageStatus {
   const { preview, effect, base } = useEffectEditor();
   const broken = total(preview.frames, "brokenLines");
   if (broken > 0) {
+    const where = preview.frames[index]?.brokenLine
+      ? `F${index + 1} up close`
+      : frameRange(framesWith(preview.frames, (one) => one.brokenLines > 0));
     return {
       tone: "warning",
       title: `Thin lines lose pixels at ${scaleName(preview.recipe.scale)}`,
-      detail: `${frame} up close · ${plural(broken, "line")} in ${effect.frames.length} frames`,
+      detail: `${where} · ${plural(broken, "line")} in ${effect.frames.length} frames`,
     };
   }
   return isVariant(preview.recipe)
@@ -79,6 +84,7 @@ function useVariantStage() {
   const { compare, held, views } = useCompare(broken ? "split" : "after");
   const original = effect.pictures[effect.frames[index]?.picture ?? ""];
   const after = held ? original : preview.frames[index]?.picture;
+  const brokenLine = preview.frames[index]?.brokenLine;
   const over = (
     <PreviewTag
       value={(which) =>
@@ -108,8 +114,8 @@ function useVariantStage() {
             },
           ],
           columns: 2,
-          startScale: broken ? 14 : undefined,
-          startAt: preview.frames[index]?.brokenLine,
+          startScale: brokenLine ? 14 : undefined,
+          startAt: brokenLine,
           over,
         }
       : {
@@ -128,8 +134,8 @@ function useVariantStage() {
 /** Opacity and scale of every frame, made on this Mac. */
 export function VariantPage() {
   const { store, effect, preview, base, source } = useEffectEditor();
-  const { index, name, select } = useShownFrame();
-  const status = useVariantStatus(name);
+  const { index, select } = useShownFrame();
+  const status = useVariantStatus(index);
   const { stage, views, broken } = useVariantStage();
   const { opacity, scale } = preview.asked;
   const set = (recipe: Partial<Look>) => {

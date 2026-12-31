@@ -4,7 +4,7 @@ Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production
 
 **Yüzey sınırı:** 17.1 ortak Composer ve Jobs/Review bağlamında üretim ve parça seçimidir. 17.2 Image Editor alfa aracının iki zeminli inceleme varyantıdır. Oynatma ve paketleme 12, Godot teslimi 13 tarafından taşınır; ayrı efekt oynatıcısı çizilmez.
 
-**Paper çizim durumu (21 Aralık 2026):** [17 · VFX](https://app.paper.design/file/01MABXDKBMW2SC4K06QXVGVJNY/Pa1) hazır; ekran artboard’ları planlandı, henüz çizilmedi.
+**Paper çizim durumu (31 Aralık 2026):** [17 · VFX](https://app.paper.design/file/01MABXDKBMW2SC4K06QXVGVJNY/Pa1) hazır. 17.1 ve 17.2 için sekizer ekran çizildi ve spec 39 ile uygulandı. 17.2’nin yeşil saçaklı örneği uygulamada bu hâliyle oluşmaz: çekirdek parça renklerini bilerek zemini ayırdığı için aynı sheet saçaksız açılır. Saçak, zeminin kenarı karışımla açıklanamayan bir renge boyadığı sheet’lerde görünür.
 
 | Ekran | Ne çizilir |
 | --- | --- |
@@ -15,9 +15,14 @@ Ortak: [DS](../design-system.md) · [Composer](../mvp-01-single-image-production
 
 **Artboard’lar**
 
-- [ ] `17.1 · Generate · Spell description and project effect parts · 1440`
-- [ ] `17.1 · Review · Visible effect frames in playback · 1440`
-- [ ] `17.1 · Effect · Local opacity and scale variant · 1440`
+- [x] `17.1 · Generate · Spell description and project effect parts · 1440`
+- [x] `17.1 · Generate · What’s sent before you spend · 1440`
+- [x] `17.1 · Generate · No project part selected · 1440`
+- [x] `17.1 · Review · Spell being drawn · 1440`
+- [x] `17.1 · Review · Visible effect frames in playback · 1440`
+- [x] `17.1 · Effect · Local opacity and scale variant · 1440`
+- [x] `17.1 · Effect · Smaller scale breaks thin sparks · 1440`
+- [x] `17.1 · Effect · Variant saved with its own source · 1440`
 
 ### İçerik ve eylemler
 
@@ -33,9 +38,14 @@ Proje parçası seçilmemiş veya seçili, AI işi sürüyor, aday incelemede, k
 
 **Artboard’lar**
 
-- [ ] `17.2 · Alpha Review · Same frame over snow and cave · 1440`
-- [ ] `17.2 · Alpha Review · Matte fringe before and after · 1440`
-- [ ] `17.2 · Alpha Review · One transparent sheet in two loops · 1440`
+- [x] `17.2 · Alpha Review · Source sheet and prepared frame · 1440`
+- [x] `17.2 · Alpha Review · Same frame over snow and cave · 1440`
+- [x] `17.2 · Alpha Review · Cutoff would erase the soft glow · 1440`
+- [x] `17.2 · Alpha Review · Matte fringe before and after · 1440`
+- [x] `17.2 · Alpha Review · Local preview updating · 1440`
+- [x] `17.2 · Alpha Review · Cleaned too far, own colour lost · 1440`
+- [x] `17.2 · Alpha Review · One transparent sheet in two loops · 1440`
+- [x] `17.2 · Alpha Review · Offline with saved inputs · 1440`
 
 ### İçerik ve eylemler
 

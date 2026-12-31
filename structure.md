@@ -127,8 +127,12 @@
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   └── vfx/
+│   │   │   │   │       ├── assets/
+│   │   │   │   │       ├── store/
 │   │   │   │   │       └── ui/
-│   │   │   │   │           └── components/
+│   │   │   │   │           ├── editor/
+│   │   │   │   │           ├── generate/
+│   │   │   │   │           └── review/
 │   │   │   │   ├── shared/
 │   │   │   │   ├── ipc/
 │   │   │   │   ├── index.html

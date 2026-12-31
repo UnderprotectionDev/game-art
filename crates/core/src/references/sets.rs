@@ -1,10 +1,11 @@
-use super::{PickedReference, ReferencePurpose, are_distinct};
+use super::{ReferencePurpose, distinct_pictures};
 use crate::{
     ActionId,
     assets::ProjectAssetsInput,
     generation::RevisionReference,
     projects::{OwnedProject, Projects},
     storage::project_files::{self, RecordLookup, StoredItem, StoredSet, resolve_picture},
+    vfx::VfxPartRole,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -13,6 +14,19 @@ use uuid::Uuid;
 const NAME_MAX_LENGTH: usize = 80;
 pub(crate) const MAX_ITEMS: usize = 64;
 
+/// A picture as a set keeps it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetPicture {
+    pub result_id: Uuid,
+    pub purpose: ReferencePurpose,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_sha256: Option<String>,
+    /// What the picture gives an effect. Other requests use `purpose`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<VfxPartRole>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SaveReferenceSetInput {
@@ -20,7 +34,7 @@ pub struct SaveReferenceSetInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editing_id: Option<Uuid>,
     pub name: String,
-    pub items: Vec<PickedReference>,
+    pub items: Vec<SetPicture>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -35,6 +49,8 @@ pub struct DeleteReferenceSetInput {
 pub struct ReferenceSetItem {
     pub result_id: Uuid,
     pub purpose: ReferencePurpose,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<VfxPartRole>,
     pub source_id: Uuid,
     pub sha256: String,
     pub width: u32,
@@ -117,7 +133,7 @@ impl ProjectReferenceSets {
         }
         if input.items.len() > MAX_ITEMS
             || input.items.iter().any(|item| item.result_id.is_nil())
-            || !are_distinct(&input.items)
+            || !distinct_pictures(input.items.iter().map(|item| item.result_id))
         {
             return Err(ReferenceSetError::InvalidItems);
         }
@@ -150,6 +166,7 @@ impl ProjectReferenceSets {
             }) {
                 items.push(StoredItem {
                     purpose: picked.purpose,
+                    part: picked.part,
                     ..item.clone()
                 });
                 continue;
@@ -168,6 +185,7 @@ impl ProjectReferenceSets {
             items.push(StoredItem {
                 result_id: picked.result_id,
                 purpose: picked.purpose,
+                part: picked.part,
                 source_id: picture.identity.source_id,
                 sha256: picture.identity.sha256,
                 width: picture.width,
@@ -244,6 +262,7 @@ fn present(
             ReferenceSetItem {
                 result_id: item.result_id,
                 purpose: item.purpose,
+                part: item.part,
                 source_id: item.source_id,
                 sha256: item.sha256,
                 width: item.width,

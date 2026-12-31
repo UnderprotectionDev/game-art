@@ -3,7 +3,7 @@
 use gameartcraft_core::{
     assets::{self, ProjectAssetsInput},
     projects::Projects,
-    references::{self, PickedReference, ReferencePurpose, SaveReferenceSetInput},
+    references::{self, ReferencePurpose, SaveReferenceSetInput, SetPicture},
 };
 use std::fs;
 
@@ -28,10 +28,11 @@ fn imported_picture_and_purpose_round_trip_after_reopen() {
             project_id: project.id,
             editing_id: None,
             name: "  Knight poses  ".into(),
-            items: vec![PickedReference {
+            items: vec![SetPicture {
                 result_id: picture.result_id,
                 purpose: ReferencePurpose::Pose,
                 expected_sha256: None,
+                part: None,
             }],
         },
     )
@@ -85,7 +86,7 @@ impl Setup {
         .unwrap()
     }
 
-    fn input(&self, name: &str, items: Vec<PickedReference>) -> SaveReferenceSetInput {
+    fn input(&self, name: &str, items: Vec<SetPicture>) -> SaveReferenceSetInput {
         SaveReferenceSetInput {
             project_id: self.scope.project_id,
             editing_id: None,
@@ -108,15 +109,17 @@ use uuid::Uuid;
 #[test]
 fn validates_names_and_duplicates_and_orders_sets_and_items() {
     let setup = Setup::new();
-    let pose = PickedReference {
+    let pose = SetPicture {
         result_id: setup.import().result_id,
         purpose: ReferencePurpose::Pose,
         expected_sha256: None,
+        part: None,
     };
-    let style = PickedReference {
+    let style = SetPicture {
         result_id: setup.import().result_id,
         purpose: ReferencePurpose::Style,
         expected_sha256: None,
+        part: None,
     };
 
     for name in [
@@ -138,9 +141,10 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
                 "Duplicate",
                 vec![
                     pose.clone(),
-                    PickedReference {
+                    SetPicture {
                         purpose: ReferencePurpose::Style,
                         expected_sha256: None,
+                        part: None,
                         ..pose
                     }
                 ]
@@ -149,9 +153,10 @@ fn validates_names_and_duplicates_and_orders_sets_and_items() {
         Err(ReferenceSetError::InvalidItems)
     );
     let oversized = (0..65)
-        .map(|_| PickedReference {
+        .map(|_| SetPicture {
             result_id: Uuid::new_v4(),
             expected_sha256: None,
+            part: None,
             ..pose
         })
         .collect();
@@ -196,15 +201,17 @@ fn replacement_preserves_missing_pins_and_refuses_unavailable_new_pictures() {
     let setup = Setup::new();
     let missing = setup.import();
     let tampered = setup.import();
-    let pose = PickedReference {
+    let pose = SetPicture {
         result_id: missing.result_id,
         purpose: ReferencePurpose::Pose,
         expected_sha256: None,
+        part: None,
     };
-    let style = PickedReference {
+    let style = SetPicture {
         result_id: tampered.result_id,
         purpose: ReferencePurpose::Style,
         expected_sha256: None,
+        part: None,
     };
     let input = setup.input("Original", vec![pose.clone(), style.clone()]);
     let commands = references::prepare_reference_sets(&setup.projects);
@@ -224,9 +231,10 @@ fn replacement_preserves_missing_pins_and_refuses_unavailable_new_pictures() {
     }
     let mut edit = setup.input(
         "Updated",
-        vec![PickedReference {
+        vec![SetPicture {
             purpose: ReferencePurpose::Character,
             expected_sha256: None,
+            part: None,
             ..pose
         }],
     );
@@ -287,15 +295,17 @@ fn deleting_a_set_leaves_images_records_and_the_library_catalog_intact() {
     let before = gallery();
     assert!(before.approved.is_empty());
     let items = vec![
-        PickedReference {
+        SetPicture {
             result_id: candidate.result_id,
             purpose: ReferencePurpose::Style,
             expected_sha256: None,
+            part: None,
         },
-        PickedReference {
+        SetPicture {
             result_id: import.result_id,
             purpose: ReferencePurpose::Pose,
             expected_sha256: None,
+            part: None,
         },
     ];
     let paths = [
@@ -347,10 +357,11 @@ fn reports_damaged_records_without_touching_their_bytes() {
 fn a_discarded_picture_is_unavailable_until_restored() {
     let setup = Setup::new();
     let picture = setup.import();
-    let item = PickedReference {
+    let item = SetPicture {
         result_id: picture.result_id,
         purpose: ReferencePurpose::Character,
         expected_sha256: None,
+        part: None,
     };
     let saved =
         references::save_set(&setup.projects, setup.input("Character", vec![item])).unwrap();
@@ -448,10 +459,11 @@ fn an_approved_picture_reports_its_exact_revision_and_checks_the_source_pin() {
         &setup.projects,
         setup.input(
             "Knight",
-            vec![PickedReference {
+            vec![SetPicture {
                 result_id: approved.result_id,
                 purpose: ReferencePurpose::Character,
                 expected_sha256: None,
+                part: None,
             }],
         ),
     )
@@ -468,10 +480,11 @@ fn an_approved_picture_reports_its_exact_revision_and_checks_the_source_pin() {
         &setup.projects,
         setup.input(
             "New source",
-            vec![PickedReference {
+            vec![SetPicture {
                 result_id: approved.result_id,
                 purpose: ReferencePurpose::Character,
                 expected_sha256: None,
+                part: None,
             }],
         ),
     )
@@ -520,4 +533,33 @@ fn set_paths_do_not_follow_symbolic_links_outside_the_project() {
         Err(ReferenceSetError::ReadFailed)
     );
     assert_eq!(fs::read(target).unwrap(), b"external bytes");
+}
+
+#[test]
+fn a_picture_keeps_its_effect_part_and_a_set_without_one_still_opens() {
+    use gameartcraft_core::vfx::VfxPartRole;
+    let mut setup = Setup::new();
+    let picture = |part| SetPicture {
+        result_id: setup.import().result_id,
+        purpose: ReferencePurpose::Style,
+        expected_sha256: None,
+        part,
+    };
+    let items = vec![picture(Some(VfxPartRole::Ring)), picture(None)];
+    let saved = references::save_set(&setup.projects, setup.input("Spell", items)).unwrap();
+    assert_eq!(saved.items[0].part, Some(VfxPartRole::Ring));
+    assert_eq!(saved.items[1].part, None);
+
+    setup.projects.close();
+    setup.projects.open(&setup.folder).unwrap();
+    assert_eq!(setup.list().sets, vec![saved.clone()]);
+    let file = fs::read_dir(setup.folder.join("reference-sets"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().contains(&saved.id.to_string()))
+        .unwrap();
+    let stored: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    // A picture without a part is written as before parts existed.
+    assert_eq!(stored["set"]["items"][0]["part"], "ring");
+    assert_eq!(stored["set"]["items"][1].get("part"), None);
 }

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { resultMetadataSchema } from "../assets/candidate";
 import { assetNameSchema } from "../assets/name";
 import { uiKitPieceSchema } from "../ui-kits/intent";
+import { nineSliceSettingsSchema } from "../ui-kits/nine-slice";
 import { godotTargetErrorSchema } from "./godot";
 import { godotDeliveryInputSchema } from "./godot-clip";
 import {
@@ -82,6 +83,8 @@ const listedPicture = approvedPicture.extend({
   resPath,
   /** The delivery that wrote it. */
   deliveryId: z.uuid(),
+  /** What the Theme draws it with. Null when the Theme doesn't use it. */
+  margins: nineSliceSettingsSchema.nullable(),
 });
 export type GodotUiKitListedPicture = z.infer<typeof listedPicture>;
 
@@ -102,8 +105,9 @@ export const godotUiKitDeliverySchema = z.strictObject({
   replaces: z.uuid().nullable(),
   /** The kit's own folder. */
   resFolder: resPath,
-  /** Written in this order: one picture for each of `pieces`, then the
-   * manifest, whose `piece` is null. */
+  /** Written in this order: one picture for each of `pieces`, then the Theme
+   * when this delivery changes it, then the manifest. The `piece` of the Theme
+   * and of the manifest is null; the Theme's name ends in `.tres`. */
   files: z
     .array(deliveryFile.extend({ piece: uiKitPieceSchema.nullable() }))
     .min(2),
@@ -126,8 +130,21 @@ const pieceView = z.strictObject({
   onDisk: fileOnDisk.nullable(),
   /** What a delivery of it finds at its path. */
   before: fileBefore,
-  /** Approved, but the manifest doesn't list the approved picture or its path
-   * doesn't hold it. */
+  /** What the Theme gets with a delivery of it. Null for a piece that Godot
+   * has no place for, and while the approved Revision has no margins. */
+  margins: z
+    .strictObject({
+      settings: nineSliceSettingsSchema,
+      /** False while the approved Revision has no saved margins of its own and
+       * the Theme keeps the ones it was delivered with. */
+      saved: z.boolean(),
+    })
+    .nullable(),
+  /** A delivery of it writes the Theme too, because the Theme on the disk
+   * doesn't draw this piece with `margins`. */
+  restyles: z.boolean(),
+  /** Approved, but the last delivery didn't list the approved picture with
+   * these margins, or its path doesn't hold it. */
   due: z.boolean(),
 });
 export type GodotUiKitPieceView = z.infer<typeof pieceView>;
@@ -152,6 +169,19 @@ export const godotUiKitViewSchema = z.strictObject({
      * read as text. */
     text: z.string().nullable(),
   }),
+  /** The `Theme` with the panel, Ready as `normal` and Unavailable as
+   * `disabled`. */
+  theme: z.strictObject({
+    name: z.string().endsWith(".tres"),
+    resPath,
+    /** Whether it still draws every delivered piece as it was delivered. Null
+     * while no delivery put a piece in it. Additions made in Godot don't
+     * count. */
+    onDisk: fileOnDisk.nullable(),
+    /** What a delivery that writes it finds. `edited` also when it only holds
+     * additions, which the delivery replaces. */
+    before: fileBefore,
+  }),
   /** Every planned, approved or delivered piece once, in the order panel,
    * frame, ready, waiting, unavailable, other. */
   pieces: z.array(pieceView).min(1),
@@ -160,7 +190,8 @@ export const godotUiKitViewSchema = z.strictObject({
   seen: z.string().min(1),
   disk: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("new") }),
-    /** Every listed picture and the manifest are as they were delivered. */
+    /** Every listed picture, the Theme and the manifest are as they were
+     * delivered. */
     z.strictObject({ kind: z.literal("delivered"), deliveryId: z.uuid() }),
     /** At least one of them was edited or is gone; `onDisk` tells which. */
     z.strictObject({ kind: z.literal("edited"), deliveryId: z.uuid() }),
@@ -227,7 +258,8 @@ export type GodotUiKitDeliveryResult = z.infer<
   typeof godotUiKitDeliveryResultSchema
 >;
 
-/** The approved pictures of a UI kit and the manifest that names their files.
+/** The approved pictures of a UI kit, the Theme that draws them and the
+ * manifest that names their files.
  * The steps work like the ones of a clip. */
 export const godotUiKitContract = {
   godotUiKit: oc

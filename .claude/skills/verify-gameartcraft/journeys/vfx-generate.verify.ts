@@ -76,6 +76,14 @@ test("describes an effect, adds saved parts and starts one request", async () =>
     await expect(button(page, "Cast")).toHaveAttribute("aria-pressed", "true");
     s.note("The draft is still there after a visit to Jobs.");
 
+    await activate(button(page, "Single image"));
+    await activate(button(page, "Effect"));
+    await expect(
+      page.getByRole("textbox", { name: "Describe it" })
+    ).toHaveValue(spell);
+    await expect(button(page, "Cast")).toHaveAttribute("aria-pressed", "true");
+    s.note("The draft is still there after a switch to Single image.");
+
     const shelf = page.getByRole("region", { name: "Reference Set" });
     await activate(shelf.getByRole("button", { name: /^Add /u }).first());
     await expect(button(page, "From reference")).toHaveAttribute(

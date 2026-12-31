@@ -63,17 +63,23 @@ if (existsSync(main)) {
 }
 
 if (process.env.GAC_VERIFY_PACKAGED === "1") {
-  const app = resolve(desktop, "dist/mac-arm64/GameArtCraft.app");
-  const asar = resolve(app, "Contents/Resources/app.asar");
+  const windows = process.platform === "win32";
+  const asar = resolve(
+    desktop,
+    windows
+      ? "dist/win-unpacked/resources/app.asar"
+      : "dist/mac-arm64/GameArtCraft.app/Contents/Resources/app.asar"
+  );
+  const command = windows ? "package:smoke:win" : "package:smoke";
   if (!existsSync(asar)) {
-    problems.push("Packaged app missing: run `bun run package:smoke`.");
+    problems.push(`Packaged app missing: run \`bun run ${command}\`.`);
   } else if (
     existsSync(main) &&
     statSync(asar).mtimeMs < statSync(main).mtimeMs
   ) {
     // The package bundles out/, so an older package shows an older app.
     problems.push(
-      "Packaged app older than the desktop build: run `bun run package:smoke`."
+      `Packaged app older than the desktop build: run \`bun run ${command}\`.`
     );
   }
 }

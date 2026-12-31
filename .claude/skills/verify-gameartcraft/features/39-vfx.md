@@ -26,4 +26,12 @@ The effect opens in **Jobs** and plays on snow and cave with one clock. **Checke
 
 The full journey also cleans a magenta matte from an already-transparent sheet and verifies that every saved alpha level and the original effect colour are preserved.
 
+**Approve** opens the clip editor also when a UI kit, its manifest or its delivery was left open in the Library. The acceptance journey below covers this.
+
 The main generation and editing paths capture 1440 × 900 and the smallest window.
+
+## MVP 2 acceptance
+
+The [acceptance journey](../journeys/mvp2.verify.ts) makes a walk, a goblin reskin, a terrain, a platform, a UI kit and an effect in one project with 12 fake requests, and delivers to one Godot game. It then closes the app and opens the same project with the renderer offline and Codex replaced by a probe. From the saved inputs it checks onion skin, timeline, pivots, sprite sheet, platform seams, the old atlas and its rebuild, nine-slice at two widths, one changed button state, and the effect on snow and cave. Godot loads each delivery. The job journal must stay the same.
+
+The journey does not switch off the computer's network. On Windows it also checks that the app's processes have no connection outside the computer.

@@ -28,4 +28,13 @@ mac:
   identity: null
   target: dir
   category: public.app-category.developer-tools
+# Local acceptance runs only. Windows is not a published platform.
+win:
+  signExecutable: false
+  target: dir
+  extraResources:
+    - from: ../../crates/node
+      to: native
+      filter:
+        - "gameartcraft-native.win32-${arch}-msvc.node"
 publish: null

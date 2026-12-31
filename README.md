@@ -54,4 +54,4 @@ bun run package:smoke
 bun run test:packaged
 ```
 
-`package:smoke` yalnız yerel imzasız macOS test artefaktı üretir; yayın yapmaz. Audit, coverage, React Doctor, Fallow, Size Limit, Lighthouse ve workflow lint komutları kök manifestte bulunur. İlk audit bulguları scoped kararlı sürüm override’ları ve node-gyp uyumluluk patch’iyle çözüldü. Audit kontrolü zorunlu kalır; upstream güvenlik sürümü geldiğinde geçici override ve patch birlikte kaldırılır.
+`package:smoke` yalnız yerel imzasız macOS test artefaktı üretir; yayın yapmaz. `package:smoke:win` aynı işi yalnız yerel Windows denemeleri için yapar. Audit, coverage, React Doctor, Fallow, Size Limit, Lighthouse ve workflow lint komutları kök manifestte bulunur. İlk audit bulguları scoped kararlı sürüm override’ları ve node-gyp uyumluluk patch’iyle çözüldü. Audit kontrolü zorunlu kalır; upstream güvenlik sürümü geldiğinde geçici override ve patch birlikte kaldırılır.

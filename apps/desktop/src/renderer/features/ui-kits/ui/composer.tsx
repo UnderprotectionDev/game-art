@@ -17,6 +17,7 @@ import {
   KitTargetCard,
   UiKitGenerateMode,
 } from "./composer-controls";
+import type { GenerationType } from "./composer-controls";
 import {
   composerPlan,
   composerSubmission,
@@ -32,13 +33,14 @@ import { KitComposerStage } from "./composer-stage";
 import "./composer-style.css";
 
 export { UiKitGenerateMode } from "./composer-controls";
+export type { GenerationType } from "./composer-controls";
 export type {
   UiKitComposerSubmission,
   UiKitComposerTarget,
 } from "./composer-model";
 
 interface UiKitComposerProps {
-  onSingleImage: () => void;
+  onMode: (mode: GenerationType) => void;
   onSubmit: (draft: UiKitComposerSubmission) => Promise<void> | void;
   blockedReason?: string;
   artDirection?: string;
@@ -66,7 +68,7 @@ function ComposerForm({
   artDirection = "Independent",
   blockedReason,
   onChangeTarget,
-  onSingleImage,
+  onMode,
   onSubmit,
   target,
 }: UiKitComposerProps) {
@@ -148,7 +150,7 @@ function ComposerForm({
         <div className="ui-kit-compose-scroll">
           <div className="ui-kit-compose-section ui-kit-compose-header">
             <h1>Generate</h1>
-            <UiKitGenerateMode mode="kit" onSingleImage={onSingleImage} />
+            <UiKitGenerateMode mode="kit" onMode={onMode} />
             {target ? (
               <KitTargetCard target={target} onChangeTarget={onChangeTarget} />
             ) : (

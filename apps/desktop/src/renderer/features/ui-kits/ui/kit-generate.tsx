@@ -7,11 +7,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { sessionMessages } from "../../generation/ui/components/generation-capabilities";
+import { generationBlocked } from "../../generation/ui/components/generation-capabilities";
 import type { GenerationGate } from "../../jobs/ui/generation-gate";
 import { jobErrorMessage, jobListOptions } from "../../jobs/ui/job-queries";
 import { UiKitComposer } from "./composer";
-import type { UiKitComposerSubmission, UiKitComposerTarget } from "./composer";
+import type {
+  GenerationType,
+  UiKitComposerSubmission,
+  UiKitComposerTarget,
+} from "./composer";
 
 export interface KitTarget extends UiKitComposerTarget {
   plannedPieces: UiKitPiece[];
@@ -27,7 +31,7 @@ export function UiKitGenerate({
   projectId,
   gate,
   target,
-  onSingleImage,
+  onMode,
   onChangeTarget,
   openJob,
 }: {
@@ -35,7 +39,7 @@ export function UiKitGenerate({
   projectId: string;
   gate: GenerationGate;
   target?: KitTarget;
-  onSingleImage: () => void;
+  onMode: (mode: GenerationType) => void;
   onChangeTarget?: () => void;
   openJob: (jobId: string) => void;
 }) {
@@ -48,14 +52,8 @@ export function UiKitGenerate({
       retry: false,
     })
   );
-  let blockedReason: string | undefined;
-  if (!gate.canGenerate) {
-    blockedReason = sessionMessages[gate.availability];
-  } else if (gate.journal.unavailable) {
-    blockedReason = "Generation job journal unavailable.";
-  } else if (!gate.generationAllowed) {
-    blockedReason = "Generation is paused.";
-  } else if (profileFailed && !target) {
+  let blockedReason = generationBlocked(gate);
+  if (blockedReason === undefined && profileFailed && !target) {
     blockedReason = "Art direction could not be read.";
   }
   const submit = async (draft: UiKitComposerSubmission) => {
@@ -122,7 +120,7 @@ export function UiKitGenerate({
   return (
     <UiKitComposer
       target={target}
-      onSingleImage={onSingleImage}
+      onMode={onMode}
       onChangeTarget={onChangeTarget}
       onSubmit={submit}
       blockedReason={blockedReason}

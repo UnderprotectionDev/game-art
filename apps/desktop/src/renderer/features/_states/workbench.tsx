@@ -22,6 +22,10 @@ import { clipEditorAlignScene } from "./scenes/clip-editor-align";
 import { clipEditorLoopScene } from "./scenes/clip-editor-loop";
 import { connectionScene } from "./scenes/connection";
 import { editorScene } from "./scenes/editor";
+import {
+  effectGenerateScene,
+  effectGenerateSmallScene,
+} from "./scenes/effect-generate";
 import { godotClipScene } from "./scenes/godot-clip";
 import { godotClipSetScene } from "./scenes/godot-clip-set";
 import { godotTargetScene } from "./scenes/godot-target";
@@ -76,6 +80,8 @@ const scenes: Scene[] = [
   terrainScene,
   referencesScene,
   referenceSetsScene,
+  effectGenerateScene,
+  effectGenerateSmallScene,
 ];
 
 // The audit spec reads the state list from here.

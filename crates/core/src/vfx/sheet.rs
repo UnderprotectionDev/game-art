@@ -4,11 +4,18 @@ use crate::storage::project_files::bounded_png_decoder;
 use image::{DynamicImage, Rgba, RgbaImage, imageops};
 use std::collections::HashMap;
 
+/// A background this close to the asked one, per channel, is the asked one.
+const SAME_BACKGROUND: u8 = 32;
 /// Most of the border must stay this close to one colour, per channel.
 const FLAT_BORDER: u8 = 8;
 /// RGB distance within which a pixel is a mix of the background and an own
 /// colour.
 const MIX_ERROR: f64 = 12.0;
+/// RGB distance that rounding alone can add to a mix.
+const SAME_MIX: f64 = 1.0;
+/// Replaces [`MIX_ERROR`] between drawn colours over a background that was not
+/// asked for. It may lie near the effect, where a colour and a mix look alike.
+const NEAR_MIX_ERROR: f64 = 4.0;
 /// RGB distance from the background at which an unknown colour is solid.
 const SOLID_DISTANCE: f64 = 140.0;
 /// A pixel this close to solid is solid.
@@ -24,7 +31,6 @@ pub(crate) enum SheetError {
     CutArt,
 }
 
-#[allow(dead_code, reason = "The edge colour and scale edits read all of it")]
 pub(crate) struct PreparedSheet {
     /// Side of one frame.
     pub size: u32,
@@ -38,12 +44,14 @@ pub(crate) struct PreparedSheet {
 }
 
 /// `own_colours` are those of the sent parts. They tell a soft glow from a
-/// solid colour in an opaque picture.
+/// solid colour in an opaque picture. `asked` is the background it was to have,
+/// far from every colour of the effect.
 pub(crate) fn prepare_sheet(
     png: &[u8],
     frames: u8,
     size: u32,
     own_colours: &[[u8; 3]],
+    asked: [u8; 3],
 ) -> Result<PreparedSheet, SheetError> {
     let source = bounded_png_decoder(png)
         .ok()
@@ -52,7 +60,7 @@ pub(crate) fn prepare_sheet(
         .into_rgba8();
     let mut art = source.clone();
     let background = if source.pixels().all(|pixel| pixel[3] == 255) {
-        let key = Background::of(&source).ok_or(SheetError::BackgroundUnclear)?;
+        let key = Background::of(&source, asked).ok_or(SheetError::BackgroundUnclear)?;
         key.remove(&mut art, own_colours);
         Some(key.colour)
     } else {
@@ -124,11 +132,13 @@ struct Background {
     colour: [u8; 3],
     /// How far its own pixels stray from it, per channel.
     noise: u8,
+    /// How far a mix of a drawn colour may miss a pixel.
+    drawn_error: f64,
 }
 
 impl Background {
     /// The effect may touch a tenth of the border.
-    fn of(image: &RgbaImage) -> Option<Self> {
+    fn of(image: &RgbaImage, asked: [u8; 3]) -> Option<Self> {
         let (width, height) = image.dimensions();
         let border: Vec<_> = (0..width)
             .flat_map(|x| [(x, 0), (x, height - 1)])
@@ -149,6 +159,11 @@ impl Background {
             colour,
             // The border shows only some of the noise.
             noise: noise * 2,
+            drawn_error: if stray(colour, asked) <= SAME_BACKGROUND {
+                MIX_ERROR
+            } else {
+                NEAR_MIX_ERROR
+            },
         })
     }
 
@@ -189,9 +204,16 @@ impl Background {
         }
         let offset = self.toward(seen);
         let share = match self.nearest_mix(offset, known) {
-            Some((share, error)) if error <= MIX_ERROR => share,
-            _ if length(offset) >= solid => 1.0,
-            _ => self.nearest_mix(offset, drawn).map_or(1.0, |mix| mix.0),
+            Some(mix) if mix.error <= SAME_MIX && mix.share < SOLID_ALPHA => {
+                let [red, green, blue] = mix.own;
+                return Rgba([red, green, blue, alpha_of(mix.share).max(1)]);
+            }
+            Some(mix) if mix.error <= MIX_ERROR => mix.share,
+            _ => match self.thinnest_mix(offset, drawn) {
+                Some(share) => share,
+                None if length(offset) >= solid => 1.0,
+                None => self.nearest_mix(offset, drawn).map_or(1.0, |mix| mix.share),
+            },
         };
         if share >= SOLID_ALPHA {
             return Rgba([seen[0], seen[1], seen[2], 255]);
@@ -226,27 +248,57 @@ impl Background {
         Rgba([red, green, blue, alpha])
     }
 
-    /// How much of the nearest own colour a pixel holds, and the RGB distance
-    /// that mix misses it by. Of equally near ones the most solid counts.
-    fn nearest_mix(&self, offset: [f64; 3], own: &[[u8; 3]]) -> Option<(f64, f64)> {
-        let mixes: Vec<_> = own
-            .iter()
-            .map(|colour| self.toward(*colour))
-            .filter(|own| length(*own) > 0.0)
-            .map(|own| {
-                let share = ((0..3).map(|at| own[at] * offset[at]).sum::<f64>()
-                    / length(own).powi(2))
-                .clamp(0.0, 1.0);
-                let error = length(std::array::from_fn(|at| offset[at] - share * own[at]));
-                (share, error)
-            })
-            .collect();
-        let least = mixes.iter().map(|mix| mix.1).min_by(f64::total_cmp)?;
-        mixes
-            .into_iter()
-            .filter(|mix| mix.1 <= least + 1.0)
-            .max_by(|a, b| a.0.total_cmp(&b.0))
+    /// The nearest mix. Of equally near ones the most solid counts.
+    fn nearest_mix(&self, offset: [f64; 3], own: &[[u8; 3]]) -> Option<Mix> {
+        let mixes = || self.mixes(offset, own);
+        let least = mixes().map(|mix| mix.error).min_by(f64::total_cmp)?;
+        mixes()
+            .filter(|mix| mix.error <= least + 1.0)
+            .max_by(|a, b| a.share.total_cmp(&b.share))
     }
+
+    /// The share when a drawn colour further from the background explains the
+    /// pixel. A glow holds every step between the two.
+    fn thinnest_mix(&self, offset: [f64; 3], drawn: &[[u8; 3]]) -> Option<f64> {
+        self.mixes(offset, drawn)
+            .filter(|mix| mix.error <= self.drawn_error)
+            .map(|mix| mix.share)
+            .min_by(f64::total_cmp)
+    }
+
+    fn mixes(&self, offset: [f64; 3], own: &[[u8; 3]]) -> impl Iterator<Item = Mix> {
+        own.iter().filter_map(move |own| {
+            let away = self.toward(*own);
+            let far = length(away);
+            (far > 0.0).then(|| {
+                let along = (0..3).map(|at| away[at] * offset[at]).sum::<f64>();
+                let share = (along / far.powi(2)).clamp(0.0, 1.0);
+                let error = length(std::array::from_fn(|at| offset[at] - share * away[at]));
+                Mix {
+                    own: *own,
+                    share,
+                    error,
+                }
+            })
+        })
+    }
+}
+
+/// A pixel read as an own colour over the background.
+struct Mix {
+    own: [u8; 3],
+    share: f64,
+    /// RGB distance the mix misses the pixel by.
+    error: f64,
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "A share is between 0 and 1"
+)]
+fn alpha_of(share: f64) -> u8 {
+    (share * 255.0).round() as u8
 }
 
 fn rgb(pixel: &Rgba<u8>) -> [u8; 3] {
@@ -303,14 +355,14 @@ mod tests {
     }
 
     fn error(image: &RgbaImage) -> Option<SheetError> {
-        prepare_sheet(&png(image), 4, 64, &[]).err()
+        prepare_sheet(&png(image), 4, 64, &[], KEY).err()
     }
 
     #[test]
     fn the_untouched_cells_match_the_cut_frames() {
         let key = Rgba([KEY[0], KEY[1], KEY[2], 255]);
         let sheet = row(64, 200, key, 120, 140);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[[40, 90, 255]]).unwrap();
+        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[[40, 90, 255]], KEY).unwrap();
         assert_eq!(prepared.background, Some(KEY));
         assert_eq!(prepared.source_size, (256, 200));
         assert_eq!((prepared.frames.len(), prepared.source_cells.len()), (4, 4));
@@ -325,7 +377,7 @@ mod tests {
     #[test]
     fn a_transparent_picture_has_no_removed_background() {
         let sheet = row(64, 64, Rgba([9, 9, 9, 0]), 20, 40);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[]).unwrap();
+        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
         assert_eq!(prepared.background, None);
         assert_eq!(*prepared.frames[0].get_pixel(0, 0), Rgba([0; 4]));
         assert_eq!(
@@ -337,7 +389,7 @@ mod tests {
     #[test]
     fn a_picture_lower_than_its_cells_is_padded() {
         let sheet = row(64, 32, Rgba([0; 4]), 0, 32);
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[]).unwrap();
+        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
         for frame in &prepared.frames {
             let rows: Vec<_> = (0..64).filter(|y| frame.get_pixel(10, *y)[3] > 0).collect();
             assert_eq!(rows, (16..48).collect::<Vec<_>>());
@@ -352,7 +404,7 @@ mod tests {
                 pixel[1] -= ((x * 7 + y * 3) % 4) as u8;
             }
         }
-        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[]).unwrap();
+        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
         for frame in &prepared.frames {
             let left = frame.pixels().filter(|pixel| pixel[3] > 0);
             assert_eq!(left.count(), 16 * 20);
@@ -363,7 +415,7 @@ mod tests {
     fn a_sheet_that_cannot_be_cut_is_refused() {
         let clear = Rgba([0; 4]);
         assert_eq!(
-            prepare_sheet(b"not a picture", 4, 64, &[]).err(),
+            prepare_sheet(b"not a picture", 4, 64, &[], KEY).err(),
             Some(SheetError::Unreadable)
         );
         assert_eq!(

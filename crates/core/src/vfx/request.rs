@@ -187,15 +187,13 @@ fn text(intent: &VfxIntent, prompt: &str, size: u32, background: &str) -> Vec<St
 }
 
 /// An effect the AI drew, ready to edit. Its picture on the disk never changes.
-#[allow(dead_code, reason = "The edge colour and scale edits read all of it")]
 pub(crate) struct GeneratedEffect {
     pub intent: VfxIntent,
     /// What the user asked for.
     pub title: String,
     /// In the order of `intent.parts`.
-    pub parts: Vec<ResolvedPicture>,
+    pub parts: Vec<(VfxPart, RgbaImage)>,
     pub source_result_id: Uuid,
-    pub source: Vec<u8>,
     pub sheet: PreparedSheet,
 }
 
@@ -220,22 +218,29 @@ pub(crate) fn generated_effect(
         .map(|part| decode(&part.bytes))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| VfxError::PartUnavailable)?;
+    let own_colours = visible_colours(&pictures);
     let sheet = prepare_sheet(
         &source,
         artifact.intent.frames,
         artifact.size,
-        &visible_colours(&pictures),
+        &own_colours,
+        farthest_background(&own_colours),
     )
     .map_err(|error| {
         tracing::warn!(project_id = %project.project.id, %job_id, %result_id, ?error, "Effect sheet invalid");
         VfxError::EffectUnavailable
     })?;
     Ok(Some(GeneratedEffect {
-        intent: artifact.intent,
         title: artifact.title,
-        parts,
+        parts: artifact
+            .intent
+            .parts
+            .iter()
+            .copied()
+            .zip(pictures)
+            .collect(),
+        intent: artifact.intent,
         source_result_id: result_id,
-        source,
         sheet,
     }))
 }
@@ -298,7 +303,6 @@ impl ProjectVfx {
         })
     }
 
-    #[allow(dead_code, reason = "The edge colour and scale edits start from it")]
     pub(crate) fn generated(
         &self,
         job_id: Uuid,

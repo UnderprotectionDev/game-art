@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 
 /// An 8-frame loop takes 640 ms, as in the approved clip editor design.
-const DEFAULT_DURATION_MS: u32 = 80;
+pub(crate) const DEFAULT_DURATION_MS: u32 = 80;
 const DURATION_MS: RangeInclusive<u32> = 1..=60_000;
 const PIXEL: RangeInclusive<i32> = -256..=256;
 /// The pose replacements a clip's pictures include.

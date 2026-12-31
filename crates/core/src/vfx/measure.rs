@@ -1,5 +1,5 @@
 //! What is read from an effect's pixels, and the pictures that show it.
-use super::{VfxBox, VfxMeasure, edge::Edge};
+use super::{VfxBox, VfxMeasure, edge::Edge, sheet::HAZE_ALPHA};
 use crate::animations::FOREGROUND_ALPHA;
 use image::{Rgba, RgbaImage};
 
@@ -16,7 +16,8 @@ pub(super) fn measure(picture: &RgbaImage, edge: Option<&Edge>) -> VfxMeasure {
         measure.soft += u32::from(alpha != u8::MAX);
         measure.cutoff_erases += u32::from(alpha < FOREGROUND_ALPHA);
         measure.rim += u32::from(edge.is_some_and(|edge| is_rim(edge, pixel)));
-        measure.touches_edge |= x == 0 || y == 0 || x + 1 == width || y + 1 == height;
+        measure.touches_edge |=
+            alpha > HAZE_ALPHA && (x == 0 || y == 0 || x + 1 == width || y + 1 == height);
     }
     measure
 }

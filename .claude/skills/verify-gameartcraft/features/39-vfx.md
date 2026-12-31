@@ -8,7 +8,7 @@ Add up to three saved parts from the **Reference Set** shelf. The first one swit
 
 ## Review
 
-The effect opens in **Jobs** and plays on snow and cave with one clock. **Checker** replaces the scenes, which no file ever gets. The frame strip shows how many rim pixels the background left in each frame. **Clean the edges** opens the editor. Without a rim, **Approve** comes first and **Edit the effect** opens the editor. A sheet that cannot be cut into frames says so on its card and does not count as ready. Its other candidates still work.
+The effect opens in **Jobs** and plays on snow and cave with one clock. **Checker** replaces the scenes, which no file ever gets. The frame strip shows how many rim pixels the background left in each frame. **Clean the edges** opens the editor. Without a rim, **Approve** comes first and **Edit the effect** opens the editor. A glow up to a quarter taller than its cell keeps every row, and its frame grows to hold it. A sheet that cannot be cut into frames says so on its card and does not count as ready. Its other candidates still work.
 
 ## Effect editor
 

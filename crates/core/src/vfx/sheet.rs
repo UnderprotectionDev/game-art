@@ -21,6 +21,9 @@ const SOLID_DISTANCE: f64 = 140.0;
 /// A pixel this close to solid is solid, unless it is exactly a mix of a sent
 /// colour.
 const SOLID_ALPHA: f64 = 0.95;
+/// A transparent picture can hold a haze this faint far from the effect. It
+/// cannot be seen, so it is kept but does not say where the effect is.
+pub(super) const HAZE_ALPHA: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SheetError {
@@ -28,7 +31,7 @@ pub(crate) enum SheetError {
     /// An opaque picture without one flat colour around the effect.
     BackgroundUnclear,
     EmptyFrame,
-    /// The effect is taller than a cell.
+    /// The effect is much taller than a cell.
     CutArt,
 }
 
@@ -88,7 +91,8 @@ pub(crate) fn prepare_sheet(
 }
 
 /// Cells side by side, in the rows that hold the effect. Together they hold
-/// every column once, so in an uneven sheet some are a pixel wider.
+/// every column once, so in an uneven sheet some are a pixel wider. An effect a
+/// little taller than its cell keeps every row, with clear space at its sides.
 struct Cells {
     count: u32,
     /// Their height.
@@ -100,14 +104,16 @@ struct Cells {
 impl Cells {
     fn around(art: &RgbaImage, count: u32) -> Result<Self, SheetError> {
         let (width, height) = art.dimensions();
-        let side = width / count;
+        let drawn = width / count;
         let mut rows = art
             .enumerate_rows()
-            .filter(|(_, row)| row.clone().any(|(_, _, pixel)| pixel[3] != 0))
+            .filter(|(_, row)| row.clone().any(|(_, _, pixel)| pixel[3] > HAZE_ALPHA))
             .map(|(y, _)| y);
         let first = rows.next().ok_or(SheetError::EmptyFrame)?;
         let last = rows.last().unwrap_or(first);
-        if last - first >= side {
+        let side = drawn.max(last - first + 1);
+        // More than a quarter taller is another layout, such as two rows.
+        if side - drawn > drawn / 4 {
             return Err(SheetError::CutArt);
         }
         let room = i64::from(height) - i64::from(side);
@@ -124,8 +130,11 @@ impl Cells {
             .map(|index| {
                 let start = |cell: u32| cell * image.width() / self.count;
                 let left = start(index);
-                let mut cell = RgbaImage::new(start(index + 1) - left, self.side);
-                imageops::replace(&mut cell, image, -i64::from(left), -self.top);
+                let width = start(index + 1) - left;
+                let drawn = imageops::crop_imm(image, left, 0, width, image.height()).to_image();
+                let mut cell = RgbaImage::new(width.max(self.side), self.side);
+                let x = (cell.width() - width) / 2;
+                imageops::replace(&mut cell, &drawn, x.into(), -self.top);
                 imageops::resize(&cell, size, size, imageops::FilterType::Nearest)
             })
             .collect()
@@ -401,6 +410,31 @@ mod tests {
         }
     }
 
+    /// Codex drew a glow of 283 rows in cells of 271, in a haze of alpha 1.
+    #[test]
+    fn a_glow_a_little_taller_than_its_cell_keeps_every_row() {
+        let sheet = row(64, 200, Rgba([0, 127, 127, 3]), 60, 132);
+        let prepared = prepare_sheet(&png(&sheet), 4, 72, &[], KEY).unwrap();
+        for (frame, source) in prepared.frames.iter().zip(&prepared.source_cells) {
+            for (x, y, pixel) in frame.enumerate_pixels() {
+                let drawn = (12..28).contains(&x);
+                let haze = if (4..68).contains(&x) { 3 } else { 0 };
+                assert_eq!(pixel[3], if drawn { 255 } else { haze }, "{x} {y}");
+                assert_eq!(*source.get_pixel(x, y) == BLUE, drawn);
+            }
+        }
+    }
+
+    #[test]
+    fn a_last_frame_faded_to_almost_nothing_is_kept() {
+        let mut sheet = row(64, 64, Rgba([0; 4]), 20, 40);
+        for (_, _, pixel) in sheet.enumerate_pixels_mut().filter(|(x, _, _)| *x >= 192) {
+            pixel[3] = pixel[3].min(3);
+        }
+        let prepared = prepare_sheet(&png(&sheet), 4, 64, &[], KEY).unwrap();
+        assert_eq!(prepared.frames[3].get_pixel(10, 30)[3], 3);
+    }
+
     #[test]
     fn a_noisy_flat_background_leaves_nothing_behind() {
         let mut sheet = row(64, 64, Rgba([0, 177, 64, 255]), 20, 40);
@@ -428,7 +462,7 @@ mod tests {
             Some(SheetError::EmptyFrame)
         );
         assert_eq!(
-            error(&row(64, 200, clear, 10, 90)),
+            error(&row(64, 200, clear, 10, 91)),
             Some(SheetError::CutArt)
         );
         let mut missing = row(64, 64, clear, 20, 40);

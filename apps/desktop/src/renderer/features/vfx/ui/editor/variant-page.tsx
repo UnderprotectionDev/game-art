@@ -43,7 +43,7 @@ const shortName = ({ opacity, scale }: Look) =>
 
 /** A frame's cell has room for one of them. The header chip has both. */
 const cellName = ({ opacity, scale }: Look) =>
-  shortName({ opacity: scale < 100 ? 100 : opacity, scale });
+  scale < 100 ? scaleName(scale) : `${opacity}%`;
 
 const longName = ({ opacity, scale }: Look) =>
   [

@@ -43,7 +43,7 @@ function Unplayable({
         <b>{name} can’t be cut into frames</b>
         <p>
           A frame is empty, the art is taller than a frame, or the background
-          isn’t one flat colour.
+          isn’t one flat color.
         </p>
         <p>
           The PNG is saved unchanged.

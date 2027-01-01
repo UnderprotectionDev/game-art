@@ -11,7 +11,7 @@ use super::{
 use crate::{
     animations::{Motion, clip_editor::ClipDirection},
     assets::ResultMetadata,
-    characters::{ViewIntent, ViewRecipe},
+    characters::{SavedView, ViewIntent, ViewRecipe},
     generation::{ResolvedReference, TargetSize},
     projects::OwnedProject,
     storage::project_files::read_clip_matches,
@@ -56,6 +56,21 @@ impl AiGeneration {
 
 fn view_recipe(record: &GenerationRecord) -> Option<ViewRecipe> {
     ViewRecipe::from_record(record.local.as_ref()?)
+}
+
+/// The direction an approved view was approved as.
+pub(super) fn saved_view(record: &GenerationRecord) -> Option<SavedView> {
+    let ViewIntent {
+        character_asset_id,
+        character_name,
+        facing,
+        ..
+    } = view_recipe(record)?.view;
+    Some(SavedView {
+        character_asset_id,
+        character_name,
+        facing,
+    })
 }
 
 pub(super) fn is_view_step(record: &GenerationRecord) -> bool {

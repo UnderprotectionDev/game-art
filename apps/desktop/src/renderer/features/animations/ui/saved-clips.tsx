@@ -114,7 +114,7 @@ function ClipRows({
   failed?: boolean;
   review: (resultId: string) => void;
 } & ClipOpeners) {
-  const saved = records.flatMap(({ resultId, clip }) =>
+  const generated = records.flatMap(({ resultId, clip }) =>
     clip
       ? [
           {
@@ -128,6 +128,12 @@ function ClipRows({
         ]
       : []
   );
+  // What still waits for the user comes first.
+  const waiting = generated.filter(({ asset }) => asset === undefined);
+  const saved = [
+    ...waiting,
+    ...generated.filter(({ asset }) => asset !== undefined),
+  ];
   const shown = new Set(saved.map(({ asset }) => asset?.assetId));
   const apart = assets.filter(({ assetId }) => !shown.has(assetId));
   if (saved.length + apart.length + damaged === 0 && !failed) {
@@ -135,7 +141,12 @@ function ClipRows({
   }
   return (
     <section className="jobs-focus saved-clips" aria-label="Saved clips">
-      <h2>Saved clips</h2>
+      <h2>
+        Saved clips
+        {!failed && waiting.length > 0 && (
+          <small>{waiting.length} to approve</small>
+        )}
+      </h2>
       <ul>
         {saved.map(({ resultId, title, asset }) => (
           <ClipRow
@@ -190,6 +201,35 @@ function ListedClips({
   );
 }
 
+/** The actions this character has clips of by direction. They are drawn from its
+ * views, so its own Revisions do not lead to them. */
+function actionsOf(
+  clips: readonly ClipAsset[],
+  records: Project["generationRecords"],
+  revisionIds: readonly string[]
+) {
+  const assetIds = new Set(
+    records.flatMap(({ approvedRevision }) =>
+      approvedRevision && revisionIds.includes(approvedRevision.revisionId)
+        ? [approvedRevision.assetId]
+        : []
+    )
+  );
+  return [
+    ...Map.groupBy(
+      clips.flatMap(({ direction }) =>
+        direction && assetIds.has(direction.view.characterAssetId)
+          ? [direction]
+          : []
+      ),
+      ({ action }) => action
+    ),
+  ].map(([action, directions]) => ({
+    action,
+    count: new Set(directions.map(({ view }) => view.facing)).size,
+  }));
+}
+
 /** The clips drawn from one Asset, for its details in the Library: the
  * approved ones, then those that still wait for approval. */
 export function AssetClips({
@@ -224,11 +264,13 @@ export function AssetClips({
           : []
       )
     : [];
-  if (drawn.length + waiting.length === 0 && !list.isError) {
+  const actions = actionsOf(all, records, revisionIds);
+  const made = drawn.length + actions.length;
+  if (made + waiting.length === 0 && !list.isError) {
     return null;
   }
   const counts = [
-    ...(drawn.length > 0 ? [`${drawn.length} approved`] : []),
+    ...(made > 0 ? [`${made} approved`] : []),
     ...(waiting.length > 0 ? [`${waiting.length} to approve`] : []),
   ].join(" · ");
   return (
@@ -246,6 +288,17 @@ export function AssetClips({
             openClip={openClip}
             openSheet={openSheet}
           />
+        ))}
+        {actions.map(({ action, count }) => (
+          <li key={action}>
+            <div>
+              <strong>{action}</strong>
+              <small>
+                {count} {count === 1 ? "direction" : "directions"} · in the
+                Character card
+              </small>
+            </div>
+          </li>
         ))}
         {waiting.map(({ resultId, title, jobId }) => (
           <ClipRow

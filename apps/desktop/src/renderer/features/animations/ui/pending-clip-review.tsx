@@ -293,8 +293,8 @@ export function PendingClipReview({
             <strong>{phase.label}</strong>{" "}
             <span>
               {poses && preset
-                ? `a grey guide plays ${preset.label} until the real frames arrive`
-                : "a grey guide holds the spot until the real frames arrive"}
+                ? `a gray guide plays ${preset.label} until the real frames arrive`
+                : "a gray guide holds the spot until the real frames arrive"}
             </span>
           </output>
         </div>

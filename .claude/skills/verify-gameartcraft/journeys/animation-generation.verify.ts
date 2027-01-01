@@ -117,7 +117,7 @@ async function reviewClip(s: Session, mode: string, title: string) {
     review.getByRole("heading", { name: `${title} · new clip`, exact: true })
   ).toBeVisible();
   await expect(
-    animationRail.getByRole("button", { name: /Walk.*8 frames.*Candidate/u })
+    animationRail.getByRole("button", { name: /Walk.*8 frames.*To approve/u })
   ).toHaveAttribute("aria-current", "true");
   await expect(
     review.getByText("4 source poses · 8 playback cells")
@@ -167,7 +167,7 @@ async function reviewClip(s: Session, mode: string, title: string) {
   await expect(review.getByRole("button", { name: "Play clip" })).toBeVisible();
   const src = await pose.getAttribute("src");
   const png = Buffer.from(src?.split(",")[1] ?? "", "base64");
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([64, 64]);
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([32, 32]);
   writeFileSync(test.info().outputPath(`${mode}-pose-3.png`), png);
   const loop = review.getByText("Compare loop transition");
   await loop.focus();
@@ -188,7 +188,7 @@ async function reviewClip(s: Session, mode: string, title: string) {
   await activate(review.getByRole("button", { name: "Pause clip" }));
   await s.capture(`${mode}-review`);
   s.note(
-    `${title}: four 64 × 64 source poses, eight playback cells, keyboard inspection and actual playback from pose 4 through the loop to poses 1 and 2.`
+    `${title}: four 32 × 32 source poses, eight playback cells, keyboard inspection and actual playback from pose 4 through the loop to poses 1 and 2.`
   );
   return review;
 }
@@ -277,7 +277,11 @@ test("an approved knight yields a Walk and a separately described clip", async (
             )
       )
       .toBe(true);
-    await activate(modes.getByRole("button", { name: "Motion", exact: true }));
+    await activate(
+      page
+        .getByRole("group", { name: "Generation type" })
+        .getByRole("button", { name: "Animation", exact: true })
+    );
     const animations = page.getByRole("region", {
       name: "Animations",
       exact: true,
@@ -294,14 +298,15 @@ test("an approved knight yields a Walk and a separately described clip", async (
     await expect(
       page.getByRole("heading", { name: "Motion preview" })
     ).toBeVisible();
+    // The only character of the project is picked already.
+    await expect(
+      page.getByRole("combobox", { name: "Choose Reference" })
+    ).toHaveValue(revisionId);
     await expect(
       page.getByRole("button", {
         name: /^Generate (?:Walk|clip) · 1 AI request$/u,
       })
-    ).toBeDisabled();
-    await page
-      .getByRole("combobox", { name: "Choose Reference" })
-      .selectOption(revisionId);
+    ).toBeEnabled();
     await expect(
       page.getByRole("region", { name: "Motion reference preview" })
     ).toBeVisible();
@@ -326,7 +331,7 @@ test("an approved knight yields a Walk and a separately described clip", async (
     const motionReference = page.getByRole("region", {
       name: "Motion reference preview",
     });
-    await expect(motionReference.getByText("64 × 64 per pose")).toBeVisible();
+    await expect(motionReference.getByText("32 × 32 per pose")).toBeVisible();
     await expect(motionReference.getByText("Transparent")).toBeVisible();
     await expect(page.getByText(/^One sheet · 4 source poses/u)).toBeVisible();
     await expect(
@@ -494,7 +499,7 @@ test("an approved knight yields a Walk and a separately described clip", async (
       page.getByRole("combobox", { name: "Choose Reference" })
     ).toHaveValue(revisionId);
     await expect(
-      animations.getByRole("button", { name: /Walk.*8 frames.*Candidate/u })
+      animations.getByRole("button", { name: /Walk.*8 frames.*To approve/u })
     ).toBeVisible();
     await activate(page.getByRole("button", { name: "Custom motion" }));
     await expect(
@@ -654,7 +659,11 @@ test("a missing Walk pose can be repaired in the compiled clip review", async ()
       page.getByRole("button", { name: "Open project…", exact: true })
     );
     await activate(page.getByRole("tab", { name: "Generate", exact: true }));
-    await activate(page.getByRole("button", { name: "Motion", exact: true }));
+    await activate(
+      page
+        .getByRole("group", { name: "Generation type" })
+        .getByRole("button", { name: "Animation", exact: true })
+    );
     await page
       .getByRole("combobox", { name: "Choose Reference" })
       .selectOption(revisionId);
@@ -752,9 +761,10 @@ test("a missing Walk pose can be repaired in the compiled clip review", async ()
       .press("Space");
     await activate(review.getByRole("button", { name: "Keep F5–F6 as it is" }));
     await expect(review.getByText("8 of 8 ready")).toBeVisible();
+    // Only the clip waits. Its redraws were decided here.
     await expect(
       page.getByRole("tab", { name: "Jobs", exact: true })
-    ).not.toHaveAttribute("aria-description", /to review/u);
+    ).toHaveAttribute("aria-description", "1 to review");
     expect(readFileSync(resolve(root, "codex-home", "count"), "utf-8")).toBe(
       "3"
     );
@@ -769,6 +779,69 @@ test("a missing Walk pose can be repaired in the compiled clip review", async ()
     s.note(
       "A vacant cell had no image or keyframe control. A failed redraw left the clip unchanged and kept its description. One retry and both approvals restored pose 2 in its original playback position. A frame marked by hand stayed listed until it was kept."
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test("a sheet with no four poses leads back to the same motion", async () => {
+  const root = scratchRoot();
+  const folder = resolve(root, "project");
+  cpSync(knight, folder, { recursive: true });
+  // The fake draws one sprite, not a sheet.
+  const s = await launchApp({ root, codex: "fake" });
+  try {
+    const { page } = s;
+    await s.pickPath(folder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    await activate(page.getByRole("tab", { name: "Generate", exact: true }));
+    await activate(
+      page
+        .getByRole("group", { name: "Generation type" })
+        .getByRole("button", { name: "Animation", exact: true })
+    );
+    await page
+      .getByRole("combobox", { name: "Choose Reference" })
+      .selectOption(revisionId);
+    const generateClip = page.getByRole("button", {
+      name: /^Generate Walk · 1 AI request$/u,
+    });
+    await expect(generateClip).toBeEnabled({ timeout: 15_000 });
+    await activate(generateClip);
+    const review = page.getByRole("region", { name: "Clip candidate review" });
+    await expect(
+      review.getByRole("heading", { name: "Walk · can’t be used" })
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      review.getByRole("img", {
+        name: "Source sheet with four cell boundaries",
+      })
+    ).toBeVisible();
+    const clip = page
+      .getByRole("region", { name: "Animations", exact: true })
+      .getByRole("button", { name: /Walk.*8 frames/u });
+    await expect(clip).toContainText("Can’t use");
+    await s.capture("sheet-cannot-be-used");
+
+    await activate(
+      review.getByRole("button", { name: "Set aside", exact: true })
+    );
+    await expect(
+      review.getByRole("button", { name: "Bring back", exact: true })
+    ).toBeVisible();
+    await activate(review.getByRole("button", { name: "Draw Walk again…" }));
+    await expect(generateClip).toBeEnabled();
+    await expect(
+      page
+        .getByRole("region", { name: "Animations", exact: true })
+        .getByRole("button", { name: /Walk.*8 frames/u })
+    ).toContainText("Set aside");
+    expect(readFileSync(resolve(s.root, "codex-home/count"), "utf-8")).toBe(
+      "1"
+    );
+    await s.capture("same-motion-again");
   } finally {
     await s.close();
   }

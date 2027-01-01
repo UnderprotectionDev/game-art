@@ -15,12 +15,18 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
+import {
+  ariaShortcut,
+  referenceShortcuts,
+  useSubmitShortcut,
+} from "../../../../shortcuts";
 import {
   ComposerRow,
   ComposerSegments,
 } from "../../../generation/ui/components/generation-settings-fields";
+import { SubmitKeys } from "../../../generation/ui/components/submit-keys";
 import buildHills from "../../assets/build-hills.png";
 import buildThin from "../../assets/build-thin.png";
 import { TilesetsButton } from "../components/controls";
@@ -63,6 +69,7 @@ function Material({
       <span>{name}</span>
       <Input
         type="text"
+        aria-required="true"
         value={value}
         placeholder={placeholder}
         disabled={disabled}
@@ -348,15 +355,20 @@ function WhatIsSent({
 function SubmitBlock({
   draft,
   style,
+  unused,
   submit,
   blocked,
   error,
+  onUseStyle,
 }: {
   draft: TilesetDraft;
   style?: StyleOption;
+  /** The saved style while it is off. */
+  unused?: StyleOption;
   submit: SubmitState;
   blocked?: string;
   error?: string;
+  onUseStyle: (id: string) => void;
 }) {
   const noteId = useId();
   const { candidates } = draft.output;
@@ -367,7 +379,26 @@ function SubmitBlock({
     : "Runs in the background. Results appear here to review.";
   return (
     <footer className="tilesets-submit">
-      <p>{draftSummary(draft)}</p>
+      <p>
+        {draftSummary(draft)}
+        {style && ` · Style ${style.label}`}
+        {unused && (
+          <>
+            {" · Style off "}
+            <Button
+              type="button"
+              variant="link"
+              size={null}
+              disabled={sending}
+              onClick={() => {
+                onUseStyle(unused.id);
+              }}
+            >
+              Use {unused.label}
+            </Button>
+          </>
+        )}
+      </p>
       <div>
         <strong>
           {candidates === 1 ? "1 request" : `${candidates} separate requests`}
@@ -380,10 +411,12 @@ function SubmitBlock({
         disabled={blocked !== undefined || sending}
         focusableWhenDisabled
         aria-describedby={noteId}
+        aria-keyshortcuts={ariaShortcut(referenceShortcuts.generate)}
       >
         {sending
           ? "Starting…"
           : `Generate ${counted(candidates, texture ? "texture" : "tileset")}`}
+        <SubmitKeys shown={blocked === undefined && !sending} />
       </Button>
       {error !== undefined && <p role="alert">{error}</p>}
       <p id={noteId} data-blocked={blocked !== undefined || undefined}>
@@ -432,6 +465,21 @@ export function TilesetForm({
   onChange: (draft: TilesetDraft) => void;
   onSubmit: () => void;
 }) {
+  const { kind } = draft;
+  const surface = useRef<HTMLFormElement>(null);
+  useSubmitShortcut(surface);
+  useEffect(() => {
+    // "Make a Texture" and its like are gone after the press that led here.
+    if (document.activeElement === document.body) {
+      surface.current
+        ?.querySelector<HTMLElement>(
+          kind === "terrain"
+            ? "button[type=submit]"
+            : ".tilesets-materials input, .tilesets-describe textarea"
+        )
+        ?.focus({ preventScroll: true });
+    }
+  }, [kind]);
   const groundId = useId();
   const disabled = submit.state === "sending";
   const style = styles.find(({ id }) => id === draft.output.styleId);
@@ -455,6 +503,7 @@ export function TilesetForm({
   );
   return (
     <form
+      ref={surface}
       className="tilesets-form"
       aria-label="New tileset"
       onSubmit={(event) => {
@@ -470,8 +519,8 @@ export function TilesetForm({
           <KindPicker
             value={draft.kind}
             disabled={disabled}
-            onChange={(kind) => {
-              onChange({ ...draft, kind });
+            onChange={(next) => {
+              onChange({ ...draft, kind: next });
             }}
           />
         </div>
@@ -491,8 +540,11 @@ export function TilesetForm({
                 value={platform.surface}
                 placeholder="What you walk on"
                 disabled={disabled}
-                onChange={(surface) => {
-                  onChange({ ...draft, platform: { ...platform, surface } });
+                onChange={(text) => {
+                  onChange({
+                    ...draft,
+                    platform: { ...platform, surface: text },
+                  });
                 }}
               />
               <Material
@@ -521,6 +573,7 @@ export function TilesetForm({
               <label htmlFor={groundId}>Describe the ground</label>
               <Textarea
                 id={groundId}
+                aria-required="true"
                 value={texture.ground}
                 placeholder="Grass, sand, snow, stone floor…"
                 disabled={disabled}
@@ -564,9 +617,19 @@ export function TilesetForm({
         <SubmitBlock
           draft={draft}
           style={sent}
+          unused={
+            sent
+              ? undefined
+              : styles.find(
+                  (each) => each.id !== "" && each.problem === undefined
+                )
+          }
           submit={submit}
           blocked={blocked}
           error={error}
+          onUseStyle={(styleId) => {
+            onChange({ ...draft, output: { ...draft.output, styleId } });
+          }}
         />
       )}
     </form>

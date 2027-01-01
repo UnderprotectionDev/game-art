@@ -1,6 +1,7 @@
 //! User notes on saved results: the current Asset name and the Candidates
 //! set aside after review. Neither changes a saved PNG or its record.
 use super::{GalleryError, Library, OpenGallery};
+use crate::{animations::clip_editor::Catalog, projects::OwnedProject};
 use crate::{assets::valid_asset_name, projects::Projects, storage::project_files};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -66,7 +67,17 @@ impl OpenGallery {
         let result = valid_asset_name(Some(name))
             .map_err(|_| GalleryError::NameInvalid)
             .and_then(|name| {
-                self.with_asset(library, asset_id, GalleryError::NoteWriteFailed, |owned| {
+                let clip = |owned: &OwnedProject| {
+                    let _clips = owned
+                        .clip_edits
+                        .lock()
+                        .map_err(|_| GalleryError::RecordInvalid)?;
+                    let catalog = Catalog::read(&owned.project.folder)
+                        .map_err(|_| GalleryError::RecordInvalid)?;
+                    Ok(catalog.clips.iter().any(|clip| clip.asset_id == asset_id))
+                };
+                let failed = GalleryError::NoteWriteFailed;
+                self.with_asset(library, asset_id, clip, failed, |owned| {
                     project_files::save_asset_name(owned, asset_id, &name)
                 })?;
                 Ok(name)
@@ -109,14 +120,38 @@ impl OpenGallery {
             .approval
             .lock()
             .map_err(|_| GalleryError::RecordInvalid)?;
+        let _clips = owned
+            .clip_edits
+            .lock()
+            .map_err(|_| GalleryError::RecordInvalid)?;
         if set_aside {
             let (records, _) = self.records_and_revisions(self.record_files()?)?;
-            let candidates: HashSet<_> = records
+            let mut candidates: HashSet<_> = records
                 .records
                 .iter()
                 .filter(|record| record.approval.is_none())
                 .map(|record| record.candidate.result.result_id)
                 .collect();
+            if !results.iter().all(|result| candidates.contains(result)) {
+                let effects = project_files::all_vfx_result_ids(owned)
+                    .map_err(|_| GalleryError::RecordInvalid)?;
+                let folder = &owned.project.folder;
+                let saved = project_files::read_vfx_candidates(folder)
+                    .map_err(|_| GalleryError::RecordInvalid)?;
+                let catalog = Catalog::read(folder).map_err(|_| GalleryError::RecordInvalid)?;
+                let approved = catalog.approved_origins();
+                let sources_of_approvals: HashSet<_> = saved
+                    .iter()
+                    .filter(|effect| approved.contains(&effect.result_id))
+                    .map(|effect| effect.source_result_id)
+                    .collect();
+                candidates.extend(
+                    effects
+                        .into_iter()
+                        .chain(saved.into_iter().map(|effect| effect.result_id))
+                        .filter(|id| !approved.contains(id) && !sources_of_approvals.contains(id)),
+                );
+            }
             if !results.iter().all(|result| candidates.contains(result)) {
                 return Err(GalleryError::CandidateRequired);
             }

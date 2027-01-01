@@ -1,3 +1,4 @@
+import { motionReplacement } from "@gameartcraft/contracts";
 import type { GenerationJob, JobNotice } from "@gameartcraft/contracts";
 import { useEffect, useEffectEvent, useRef } from "react";
 
@@ -27,9 +28,11 @@ function noticeTitle(
   const { tileset } = job.request;
   const [noun, nouns] =
     tileset === undefined ? ["image", "images"] : tilesetNouns(tileset);
-  // A motion result has no approval to count, but it has just arrived.
+  // A redrawn pose is not counted for review, but it has just arrived.
   const open =
-    job.request.motion === undefined ? unapproved.length : candidates.length;
+    motionReplacement(job.request.motion) === undefined
+      ? unapproved.length
+      : candidates.length;
   if (waiting.length > 0) {
     return `Generation paused · ${candidates.length} of ${total} ready`;
   }

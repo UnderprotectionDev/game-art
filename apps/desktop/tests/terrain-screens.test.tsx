@@ -128,7 +128,7 @@ const sentAtlas: SentTileset = {
   assetId: plan.lower.revision.assetId,
   deliveryId: uuid("de1"),
   revision: { revisionId: plan.lower.revision.revisionId, number: 1 },
-  resPath: "res://gameartcraft/grass_dirt.tres",
+  resPath: "res://gameartcraft/grass_on_dirt.tres",
   deliveredAt: "2026-12-28T10:00:00Z",
 };
 
@@ -150,7 +150,7 @@ describe("building a terrain", () => {
     expect(core.calls.buildTerrain.mock.calls[0]?.[0]).toMatchObject({
       input: {
         projectId,
-        name: "Grass Dirt",
+        name: "Grass on dirt",
         sources: { upper: { sha256: plan.upper.sha256 } },
       },
     });
@@ -330,7 +330,7 @@ describe("an opened terrain", () => {
       expect(core.calls.approve.mock.calls[0]?.[0]).toMatchObject({
         input: {
           resultId: uuid("c1"),
-          name: "Grass Dirt",
+          name: "Grass on dirt",
           acceptFaults: true,
         },
       });
@@ -476,7 +476,7 @@ describe("an opened terrain", () => {
     await waitFor(() => {
       expect(onEdit.mock.calls[0]?.[0]).toMatchObject({
         input: saved,
-        origin: { title: "Edit Grass Dirt" },
+        origin: { title: "Edit Grass on dirt" },
       });
     });
   });
@@ -506,9 +506,9 @@ describe("an opened terrain", () => {
     const core = terrainCore();
     core.calls.sentTilesets.mockResolvedValue([sentAtlas]);
     const { onSend } = open(core, approvedAtlas());
-    await user.click(await button("Send to Godot"));
+    await user.click(await button("Deliver to Godot…"));
     expect(onSend).toHaveBeenCalledOnce();
-    await seen("You sent this atlas to res://gameartcraft/grass_dirt.tres.");
+    await seen("You sent this atlas to res://gameartcraft/grass_on_dirt.tres.");
   });
 
   it("reads an unreadable atlas again", async () => {
@@ -815,7 +815,7 @@ describe("a terrain whose texture changed", () => {
     const user = userEvent.setup();
     const { onSend } = open(terrainCore(), entry);
     await seen("Approved atlas, out of date");
-    await user.click(await button("Send to Godot"));
+    await user.click(await button("Deliver to Godot…"));
     expect(onSend).toHaveBeenCalledOnce();
   });
 

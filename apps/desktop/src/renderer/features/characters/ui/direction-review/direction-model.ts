@@ -59,7 +59,7 @@ export function replacedWords(clip: DirectionClip | undefined) {
       ? [
           `${shortCandidateId(replaced)}, ${
             replaced.rejection
-              ? `rejected for ${reasonWords(replaced.rejection, replaced.plan)}`
+              ? `set aside for ${reasonWords(replaced.rejection, replaced.plan)}`
               : "set aside"
           }`,
         ]

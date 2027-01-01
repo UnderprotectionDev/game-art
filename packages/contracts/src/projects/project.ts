@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { resultMetadataSchema } from "../assets/candidate";
+import { facingSchema } from "../characters/facing";
 import { uiKitIntentSchema } from "../ui-kits/intent";
 
 export const createProjectInputSchema = z.strictObject({
@@ -16,6 +17,14 @@ export const approvedRevisionSchema = z.strictObject({
 export const generationRecordEntrySchema = z.strictObject({
   resultId: z.uuid(),
   uiKit: uiKitIntentSchema.optional(),
+  /** The character and the side an approved direction view shows. */
+  view: z
+    .strictObject({
+      characterAssetId: z.uuid(),
+      characterName: z.string().min(1),
+      facing: facingSchema,
+    })
+    .optional(),
   clip: z
     .strictObject({
       jobId: z.uuid(),

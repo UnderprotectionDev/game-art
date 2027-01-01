@@ -250,7 +250,7 @@ export const inSentence = (name: string) =>
     : name;
 
 export const terrainName = (upper: TerrainTexture, lower: TerrainTexture) =>
-  fitName(`${upper.name} ${lower.name}`);
+  fitName(`${upper.name} on ${inSentence(lower.name)}`);
 
 export interface TerrainFixes {
   /** An approved texture that fits one of the two. */

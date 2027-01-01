@@ -125,15 +125,15 @@ test("join textures, repair an edge, and rebuild after a file changed", async ()
     await openTilesets(again.page);
     const rail = again.page.getByRole("navigation", { name: "Tilesets" });
     await expect(
-      rail.getByRole("button", { name: /^Grass Dirt/u })
+      rail.getByRole("button", { name: /^Grass on dirt/u })
     ).toContainText("Out of date");
     await expect(
-      rail.getByRole("button", { name: /^Snow Stone/u })
+      rail.getByRole("button", { name: /^Snow on stone/u })
     ).toContainText("Approved");
     // The approved picture stays in the list, also for a terrain out of date.
     await expect(rail.locator(".tilesets-rail-empty")).toHaveCount(0);
     await again.capture("only-one-out-of-date");
-    await activate(rail.getByRole("button", { name: /^Grass Dirt/u }));
+    await activate(rail.getByRole("button", { name: /^Grass on dirt/u }));
     await expect(
       again.page.getByText("Grass changed after this atlas was made")
     ).toBeVisible();

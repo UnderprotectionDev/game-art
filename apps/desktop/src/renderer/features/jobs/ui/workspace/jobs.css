@@ -65,6 +65,7 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden auto;
+  scrollbar-width: thin;
   background: var(--color-workbench-surface-quiet);
   border-right: 1px solid var(--color-pixel-edge);
 }
@@ -163,12 +164,15 @@
   min-width: 0;
 }
 .jobs-rail-title strong {
+  /* A direction stands at the end of the name and has to stay readable. */
+  display: -webkit-box;
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .jobs-rail-row[data-settled="true"] .jobs-rail-title strong {
   color: var(--color-workbench-muted-text);
@@ -382,13 +386,19 @@
   padding: 20px 24px;
   overflow: auto;
 }
+/* The tools wrap before they squeeze the title away. */
+/* Notifications stay clear of the Slots, which hold the next step. */
+body:has(.jobs-surface:not([hidden]) .jobs-tray) [data-sonner-toaster].toaster {
+  --offset-bottom: 174px !important;
+}
 .jobs-focus-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 16px;
+  gap: 10px 16px;
 }
 .jobs-focus-header > div:first-child {
-  flex: 1;
+  flex: 1 1 240px;
   min-width: 0;
 }
 .jobs-focus-meta {
@@ -426,6 +436,9 @@
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.jobs-focus-header h2:focus {
+  outline: none;
 }
 .jobs-focus-counts {
   flex: none;
@@ -1218,12 +1231,12 @@
 .jobs-compare ol {
   display: grid;
   flex: 1;
-  /* Share header, label, image and status rows across all visible slots.
+  /* The prepared PNG is what gets approved, so it gets the larger well.
+   * Share header, label, image and status rows across all visible slots.
    * A scale label wrapping in one card must not resize just its own image. */
-  grid-template-rows: auto auto clamp(80px, 16vh, 148px) auto minmax(
-      clamp(128px, 18vh, 200px),
-      max-content
-    ) auto auto;
+  grid-template-rows:
+    auto auto clamp(80px, 12vh, 148px) auto
+    minmax(clamp(132px, 20vh - 26px, 300px), max-content) max-content;
   align-content: start;
   grid-auto-columns: minmax(152px, 1fr);
   grid-auto-flow: column;
@@ -1332,7 +1345,6 @@
   background: var(--jobs-checker) 0 0 / 8px 8px;
 }
 .jobs-compare-status {
-  margin-top: auto;
   color: var(--color-workbench-muted-text);
   font-size: 13px;
   line-height: 18px;
@@ -1354,7 +1366,9 @@
 .jobs-compare-empty i {
   color: var(--color-workbench-danger);
   font-style: normal;
+  font-size: 28px;
   font-weight: 700;
+  line-height: 1;
 }
 .jobs-compare-empty strong {
   color: var(--color-workbench-text);
@@ -1368,7 +1382,7 @@
     grid-template-rows: auto auto minmax(56px, 1fr) auto minmax(
         min-content,
         1fr
-      ) auto auto;
+      ) auto;
     row-gap: 6px;
   }
   .jobs-compare-card[data-slot="button"],
@@ -1379,6 +1393,92 @@
   .jobs-compare-source,
   .jobs-compare-prepared {
     max-height: 148px;
+  }
+}
+/* Two cards to a page leave width and take height: source and result stand
+ * side by side, so a small sprite keeps whole pixels worth comparing. */
+@media (width <= 1400px) {
+  .jobs-compare ol {
+    grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+  }
+  .jobs-compare-card[data-slot="button"],
+  .jobs-compare-card[data-reference] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+  .jobs-compare-card > .jobs-compare-head,
+  .jobs-compare-card > .jobs-compare-actual {
+    grid-column: 1 / -1;
+  }
+  .jobs-compare-card > .jobs-compare-label {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .jobs-compare-card > .jobs-compare-source {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .jobs-compare-card > .jobs-compare-source ~ .jobs-compare-label {
+    grid-column: 2;
+  }
+  .jobs-compare-card > .jobs-compare-prepared {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .jobs-compare-source,
+  .jobs-compare-prepared {
+    max-height: 260px;
+  }
+  .jobs-compare-source {
+    contain: size;
+  }
+}
+/* One Candidate has the whole stage, so it takes the same shape and all of the
+ * height. */
+.jobs-compare ol[data-count="1"] {
+  grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+  align-content: stretch;
+
+  .jobs-compare-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+  }
+  .jobs-compare-head,
+  .jobs-compare-actual {
+    grid-column: 1 / -1;
+  }
+  .jobs-compare-label {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .jobs-compare-source {
+    grid-row: 3;
+    grid-column: 1;
+    contain: size;
+  }
+  .jobs-compare-source ~ .jobs-compare-label {
+    grid-column: 2;
+  }
+  .jobs-compare-prepared {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  :is(.jobs-compare-source, .jobs-compare-prepared) {
+    max-height: none;
+  }
+}
+@media (height <= 760px) and (width <= 1400px) {
+  .jobs-compare > footer > span:first-child {
+    display: none;
+  }
+}
+/* The room goes to the picture; the inspector beside it keeps the real size. */
+@media (height <= 820px) and (width > 1060px) {
+  .jobs-compare-actual {
+    min-height: 0;
+  }
+  .jobs-compare-actual > :not(.jobs-compare-status) {
+    display: none;
   }
 }
 .jobs-grid-switch {
@@ -1543,11 +1643,11 @@
   padding: 24px;
   color: var(--color-workbench-muted-text);
 }
+/* Saved clips follow it in the same scroll area, so it keeps its height. */
 .jobs-overview {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
-  min-height: 0;
 }
 .jobs-overview-header {
   display: flex;
@@ -1862,4 +1962,17 @@
   .jobs-overview-body {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* A long name keeps one line, so the badge stays above the picture. */
+.jobs-compare-card[data-reference] .jobs-compare-head {
+  flex-wrap: nowrap;
+}
+.jobs-compare-card[data-reference] .jobs-compare-head > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jobs-compare-card[data-reference] .jobs-compare-head > .jobs-badge {
+  flex: none;
 }

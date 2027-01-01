@@ -10,6 +10,8 @@ import {
   DialogTitle,
 } from "@gameartcraft/ui/components/dialog";
 import { useForm, useSelector } from "@tanstack/react-form";
+import { useRef } from "react";
+import type { RefObject } from "react";
 
 import { AssetNameField } from "../../../candidates/ui/asset-name-field";
 import { nameProblem } from "../../../library/ui/asset-name";
@@ -26,12 +28,14 @@ function NameForm({
   error,
   duplicateOf,
   onApprove,
+  nameInput,
 }: {
   request: Request;
   saving: boolean;
   error?: string;
   duplicateOf: (name: string) => string | undefined;
   onApprove: (name: string) => void;
+  nameInput: RefObject<HTMLInputElement | null>;
 }) {
   const form = useForm({
     defaultValues: { name: request.name },
@@ -52,6 +56,7 @@ function NameForm({
       }}
     >
       <AssetNameField
+        inputRef={nameInput}
         value={name}
         disabled={saving}
         error={problem ?? undefined}
@@ -85,11 +90,15 @@ function NameForm({
 export function ApproveTileset({
   request,
   onClose,
+  nextStep,
   ...props
-}: Omit<Parameters<typeof NameForm>[0], "request"> & {
+}: Omit<Parameters<typeof NameForm>[0], "request" | "nameInput"> & {
   request: Request | undefined;
   onClose: () => void;
+  /** Gets the focus after the approval, if it has come up by then. */
+  nextStep?: RefObject<HTMLButtonElement | null>;
 }) {
+  const nameInput = useRef<HTMLInputElement>(null);
   return (
     <Dialog
       open={request !== undefined}
@@ -99,12 +108,22 @@ export function ApproveTileset({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent
+        finalFocus={() => nextStep?.current ?? true}
+        initialFocus={() => {
+          // The suggested name is there to be typed over.
+          nameInput.current?.focus();
+          nameInput.current?.select();
+          return false;
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Name the new Asset</DialogTitle>
           <DialogDescription>{request?.summary}</DialogDescription>
         </DialogHeader>
-        {request && <NameForm request={request} {...props} />}
+        {request && (
+          <NameForm request={request} nameInput={nameInput} {...props} />
+        )}
       </DialogContent>
     </Dialog>
   );

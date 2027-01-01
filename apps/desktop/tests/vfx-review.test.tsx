@@ -168,6 +168,25 @@ describe("effect review", () => {
     ]);
   });
 
+  it("opens on the Candidate that still waits and can set it aside", async () => {
+    holdClock();
+    const { changeSetAside } = renderEffect(fakeVfx(), {
+      approvedResultIds: [vfxIds.c1],
+    });
+    const side = await screen.findByRole("complementary", {
+      name: "C-4020, your choice",
+    });
+    const first = await card("C-4010");
+    expect(first.textContent).toContain("approved");
+    fireEvent.click(
+      within(side).getByRole("button", { name: "Set aside C-4020" })
+    );
+    expect(changeSetAside).toHaveBeenCalledWith([vfxIds.c2], true);
+    await expect(
+      screen.findByRole("complementary", { name: /^(?!C-4020).*your choice$/u })
+    ).resolves.toBeTruthy();
+  });
+
   it("plays what is ready while the others are drawn", async () => {
     holdClock();
     renderEffect(fakeVfx(), {
@@ -257,7 +276,7 @@ describe("effect review", () => {
     await within(await card("C-4010")).findAllByRole("img");
     const alert = await within(await card("C-4020")).findByRole("alert");
     expect(alert.textContent).toBe(
-      "C-4020 can’t be cut into framesA frame is empty, the art is taller than a frame, or the background isn’t one flat colour.The PNG is saved unchanged. The other Candidates still play."
+      "C-4020 can’t be cut into framesA frame is empty, the art is taller than a frame, or the background isn’t one flat color.The PNG is saved unchanged. The other Candidates still play."
     );
     expect(
       within(alert).queryByRole("button", { name: "Try again" })
@@ -266,9 +285,8 @@ describe("effect review", () => {
     fireEvent.click(
       within(await card("C-4020")).getByRole("button", { name: "C-4020" })
     );
-    expect(
-      screen.getByRole("button", { name: "Approve C-4020" })
-    ).toHaveProperty("disabled", true);
+    // It can't be approved, so the side says what to do instead.
+    screen.getByText("Pick a Candidate that plays, or ask for new ones.");
   });
 
   it("offers the first Candidate that plays when the first sheet has no frames", async () => {
@@ -316,6 +334,18 @@ describe("effect review", () => {
     ).toBeNull();
     expect(side.textContent).not.toContain("your part");
     expect(facts("Measured")).toHaveLength(3);
+  });
+
+  it("does not promise a clean edge when no part was sent to compare", async () => {
+    holdClock();
+    renderEffect(fakeVfx({ rimless: true, wordsOnly: true }), {
+      job: vfxJob(["ready"], { intent: { ...vfxIntent, parts: [] } }),
+    });
+    const side = await screen.findByRole("complementary", {
+      name: "C-4010, your choice",
+    });
+    await within(side).findByText("none found");
+    expect(side.textContent).toContain("Look at the edges.");
   });
 
   it("lists what was made on this device, and says what is approved", async () => {

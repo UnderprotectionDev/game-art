@@ -92,6 +92,7 @@
   border-radius: var(--radius-card);
 }
 .godot-viewer {
+  container-type: inline-size;
   background: var(--color-workbench-preview);
   box-shadow: inset 0 2px 3px var(--color-workbench-well-shade-deep);
 }
@@ -173,6 +174,44 @@
   padding: 10px 12px;
   border: 1px dashed var(--color-workbench-border-strong);
   border-radius: var(--radius-control);
+}
+
+/* The notes stand under the pictures where both do not fit side by side. */
+@media (max-width: 1240px) {
+  .godot-inspector {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+  .godot-viewer {
+    height: 410px;
+  }
+  .godot-viewer > header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    height: auto;
+    min-height: 48px;
+    padding-block: 6px;
+  }
+  .godot-evidence {
+    flex-flow: row wrap;
+    gap: 1px;
+    background: var(--color-pixel-edge);
+  }
+  .godot-tile {
+    flex: 1 1 236px;
+    min-width: 0;
+    background: var(--color-workbench-strip);
+  }
+  .godot-tile + .godot-tile {
+    border-top: 0;
+  }
+  .godot-tile p {
+    overflow-wrap: anywhere;
+  }
+  .godot-tile > header {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
 }
 
 /* Results */
@@ -365,6 +404,44 @@
 .godot-ledger tfoot tr:last-child > *,
 .godot-ledger tbody tr:nth-child(5):last-child > * {
   border-bottom: 0;
+}
+
+/* A narrow window has no room for fixed columns: what each file becomes wraps
+   instead of being cut. */
+@media (max-width: 1320px) {
+  .godot-ledger col:first-child {
+    width: 36% !important;
+  }
+  .godot-ledger col:not(:first-child, :last-child) {
+    width: auto !important;
+  }
+  .godot-ledger col:last-child {
+    width: 150px !important;
+  }
+  /* Wrapped rows differ in height, so the page scrolls instead of the list. */
+  .godot-ledger-rows[tabindex] {
+    height: auto;
+  }
+  .godot-ledger-rows[tabindex] tfoot tr[aria-hidden] {
+    display: none;
+  }
+  .godot-ledger td:not(:last-child, [data-path]) {
+    padding-block: 6px;
+    white-space: normal;
+  }
+}
+@media (max-width: 1000px) {
+  .godot-ledger col:first-child {
+    width: 30% !important;
+  }
+  .godot-ledger col:last-child {
+    width: 130px !important;
+  }
+  .godot-ledger thead th,
+  .godot-ledger td:not(:last-child, [data-path]) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Rail */

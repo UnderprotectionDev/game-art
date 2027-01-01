@@ -181,7 +181,7 @@ export const savedItems: RailItem[] = [
   },
   {
     id: "dirt",
-    name: "Grass Dirt",
+    name: "Grass on dirt",
     kind: "terrain",
     tiles: 32,
     thumbnail: { ...map, src: grassDirt },

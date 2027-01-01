@@ -58,6 +58,7 @@ function open(
         setAside={new Set(core.state.setAside.map(uuid))}
         changeSetAside={changeSetAside}
         openConnection={vi.fn<() => void>()}
+        deliverPicture={vi.fn<(revisionId: string) => void>()}
         renderEditor={({ input, origin: { onBack: handleBack } }) => (
           <section aria-label="Image editor">
             {input.imagePath}
@@ -383,7 +384,7 @@ describe("tilesets tab", () => {
     open(core);
     await openMoss(user);
     await expect(screen.findByText("Not sent yet")).resolves.toBeTruthy();
-    await user.click(await button("Send to Godot"));
+    await user.click(await button("Deliver to Godot…"));
     expect(
       screen.getByRole("region", { name: "Godot delivery" }).textContent
     ).toContain("Moss R1 pixel art");
@@ -392,7 +393,7 @@ describe("tilesets tab", () => {
     await expect(
       screen.findByText("res://gameartcraft/moss.tres · R1")
     ).resolves.toBeTruthy();
-    await user.click(await button("Send to Godot"));
+    await user.click(await button("Deliver to Godot…"));
     await user.click(await button("All tilesets"));
     await expect(
       screen.findByRole("heading", { name: "What will you build?" })
@@ -425,7 +426,7 @@ describe("tilesets tab", () => {
     await expect(screen.findByText(line)).resolves.toBeTruthy();
   });
 
-  it("says why a single texture can't go to Godot", async () => {
+  it("starts a terrain from a single approved texture", async () => {
     const user = userEvent.setup();
     open(
       fakeCore({
@@ -434,11 +435,74 @@ describe("tilesets tab", () => {
       })
     );
     await openMoss(user);
-    const send = await button("Send to Godot");
-    expect(send.getAttribute("aria-disabled")).toBe("true");
     expect(
-      screen.getAllByText(/Build a terrain with this texture to send it\./u)
-    ).not.toHaveLength(0);
+      screen.getByText("As a picture that repeats, or as part of a terrain")
+    ).toBeTruthy();
+    await user.click(await button("Build a terrain…"));
+    await expect(
+      screen.findByRole("heading", {
+        name: "A terrain joins two approved textures",
+      })
+    ).resolves.toBeTruthy();
+  });
+
+  it.each(["everySide", "sideways"] as const)(
+    "delivers an approved %s texture to Godot as one picture",
+    async (repeats) => {
+      const user = userEvent.setup();
+      const deliverPicture = vi.fn<TilesetsWorkspaceProps["deliverPicture"]>();
+      const saved = savedTexture("10b1", "4e01", "Moss", { repeats });
+      open(fakeCore({ tilesets: [saved], looks: { "4e01": seamless } }), {
+        deliverPicture,
+      });
+      await openMoss(user);
+      await user.click(await button("Deliver to Godot…"));
+      expect(deliverPicture).toHaveBeenCalledExactlyOnceWith(
+        saved.activeRevisionId
+      );
+      expect(
+        screen.queryByRole("button", { name: "Build a terrain…" }) === null
+      ).toBe(repeats === "sideways");
+    }
+  );
+
+  it("keeps the other candidates within reach of the approved set", async () => {
+    const user = userEvent.setup();
+    const approved = savedTileset("10b1", {
+      revisions: [savedRevision(1, "4e01")],
+      otherCandidates: [savedCandidate(2, "c402")],
+    });
+    const core = fakeCore({
+      jobs: [
+        tilesetJob("10b1", [slots.done(1, "c401"), slots.done(2, "c402")]),
+      ],
+      tilesets: [approved],
+    });
+    const { refresh } = open(core);
+    // An approved set asks for nothing more.
+    await expect(button(/^Moss.*Approved$/u)).resolves.toBeTruthy();
+    await openMoss(user);
+    await user.click(await button("Review S2"));
+    await user.click(await button("Approve C-C402"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox")).toHaveProperty(
+      "value",
+      "Moss 2"
+    );
+    expect(dialog.textContent).not.toContain("swapped");
+    // Approved, it is a tileset of its own, and that one is shown.
+    core.state.tilesets = [
+      { ...approved, otherCandidates: undefined },
+      savedTileset("512", {
+        name: "Moss 2",
+        revisions: [{ ...savedRevision(1, "4e02"), name: "Moss 2" }],
+      }),
+    ];
+    await user.click(within(dialog).getByRole("button", { name: /^Approve/u }));
+    await refresh();
+    await expect(
+      screen.findByRole("heading", { name: "Moss 2" })
+    ).resolves.toBeTruthy();
   });
 
   it("keeps the name dialog open and says why approving failed", async () => {

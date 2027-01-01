@@ -279,7 +279,8 @@ export function connectImageCanvas(
       schedule();
     }
   };
-  window.addEventListener("resize", onResize);
+  // A resized window can drop what a still canvas showed, at any zoom.
+  window.addEventListener("resize", schedule);
   const observer =
     typeof ResizeObserver === "undefined"
       ? undefined
@@ -365,7 +366,7 @@ export function connectImageCanvas(
     subscription.unsubscribe();
     gridSubscription?.unsubscribe();
     stopObservingScale();
-    window.removeEventListener("resize", onResize);
+    window.removeEventListener("resize", schedule);
     observer?.disconnect();
     canvas.removeEventListener("contextrestored", schedule);
     canvas.removeEventListener("pointerdown", pointerDown);

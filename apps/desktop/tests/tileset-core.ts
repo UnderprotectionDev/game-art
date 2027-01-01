@@ -57,12 +57,21 @@ const attempt = (fields: Partial<Slot["attempts"][number]>) => ({
   ...fields,
 });
 export const slots = {
-  done: (ordinal: number, head: string): Slot => ({
+  done: (
+    ordinal: number,
+    head: string,
+    sourceId = result(head).sourceId
+  ): Slot => ({
     id: uuid(`51${ordinal}`),
     ordinal,
     status: "succeeded",
     retryEligible: false,
-    attempts: [attempt({ candidate: result(head), terminal: "completed" })],
+    attempts: [
+      attempt({
+        candidate: { ...result(head), sourceId },
+        terminal: "completed",
+      }),
+    ],
   }),
   running: (ordinal: number): Slot => ({
     id: uuid(`51${ordinal}`),

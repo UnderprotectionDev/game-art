@@ -23,7 +23,7 @@ type Purpose = ReferenceCheck["purpose"];
 type Answer = NonNullable<ReferenceCheck["answer"]>;
 
 const lookAt: Record<Purpose, string> = {
-  character: "face, armour and colours",
+  character: "face, armor and colors",
   pose: "arm and feet",
 };
 

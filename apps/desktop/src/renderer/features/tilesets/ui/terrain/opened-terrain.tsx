@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import exampleOverhang from "../../assets/example-overhang.png";
@@ -564,6 +564,7 @@ function HeaderAction({
   actions,
   onApprove,
   onSend,
+  send,
 }: {
   shown: Shown | Approved;
   breaks: number;
@@ -572,6 +573,8 @@ function HeaderAction({
   actions: Actions;
   onApprove: () => void;
   onSend: () => void;
+  /** The next step once the atlas is approved. */
+  send: RefObject<HTMLButtonElement | null>;
 }) {
   let reason =
     !approving && waiting ? "Wait for the current step to finish." : undefined;
@@ -583,8 +586,8 @@ function HeaderAction({
       <TilesetsButton size="small" {...actions.edit}>
         Open in Editor
       </TilesetsButton>
-      <TilesetsButton size="small" tone="action" onClick={onSend}>
-        Send to Godot
+      <TilesetsButton ref={send} size="small" tone="action" onClick={onSend}>
+        Deliver to Godot…
       </TilesetsButton>
     </>
   ) : (
@@ -699,6 +702,7 @@ function ReadTerrain({
   const { cell, zoom } = useGroundZoom(store, tileSize);
   const showsJoins = useSelector(store, (state) => state.showsJoins);
   const [naming, setNaming] = useState(false);
+  const send = useRef<HTMLButtonElement>(null);
   const { shape, edges, board } = review;
   const { upper, lower } = shown.terrain;
   const state = atlasState(shown, new Set(edges.map(({ tile }) => tile)).size);
@@ -756,6 +760,7 @@ function ReadTerrain({
             actions={actions}
             onApprove={askApproval}
             onSend={props.onSend}
+            send={send}
           />
         }
         views={{
@@ -844,6 +849,7 @@ function ReadTerrain({
           )?.approvedRevision;
           return same && shortId("A", same.assetId);
         }}
+        nextStep={send}
         onApprove={approve}
         onClose={() => {
           setNaming(false);

@@ -1,3 +1,4 @@
+import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useRef } from "react";
 import type { ReactNode } from "react";
@@ -60,9 +61,26 @@ export function KitInspectorSection({
 export interface KitRow {
   piece: KitPiece;
   status: string;
-  tone?: "review" | "approved" | "missing";
+  tone?: "review" | "approved" | "missing" | "failed";
   picture?: ReactNode;
   open?: () => void;
+}
+
+/** Where the job of a piece stands while it has no picture to review. */
+export function unfinishedPiece(
+  job: GenerationJob
+): Pick<KitRow, "status" | "tone"> {
+  if (job.canCancel) {
+    return { status: job.paused ? "Not sent yet" : "Drawing", tone: "missing" };
+  }
+  const has = (...statuses: GenerationJob["slots"][number]["status"][]) =>
+    job.slots.some(({ status }) => statuses.includes(status));
+  if (has("failed", "preparationFailed")) {
+    return { status: "Failed · can be retried", tone: "failed" };
+  }
+  return has("unknown")
+    ? { status: "Outcome unknown", tone: "failed" }
+    : { status: "Cancelled", tone: "missing" };
 }
 
 function KitRailRow({ row, selected }: { row: KitRow; selected: boolean }) {
@@ -133,12 +151,10 @@ export function KitLayout({
             variant="ghost"
             size="compact"
             onClick={back}
-            className={
-              place === "jobs" ? "kit-jobs-heading" : "kit-library-back"
-            }
+            className="kit-library-back"
             aria-label={place === "jobs" ? "All Jobs" : undefined}
           >
-            {place === "jobs" ? "Jobs" : "‹ All Assets"}
+            {place === "jobs" ? "‹ All jobs" : "‹ All Assets"}
           </Button>
           <code>{place === "jobs" ? "1 kit" : "UI kit"}</code>
         </header>

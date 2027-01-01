@@ -1,3 +1,4 @@
+import type { ClipTarget } from "@gameartcraft/contracts";
 import { useSelector } from "@tanstack/react-store";
 
 import { ClipCanvas } from "../../../animations/ui/clip-editor/clip-stage";
@@ -67,21 +68,25 @@ export function ClipTilePicture({
   );
 }
 
-/** The still frame a request sends for its step. */
-export function StepPicture({
+interface StillPlace {
+  core: Pick<ClipsPlace["core"], "clips">;
+  projectId: string;
+}
+
+/** One still frame of a clip. */
+export function ClipStill({
   place: { core, projectId },
-  step: { approved, frame },
+  target,
+  frame,
   box,
 }: {
-  place: { core: Pick<ClipsPlace["core"], "clips">; projectId: string };
-  step: ClipStep;
+  place: StillPlace;
+  target: ClipTarget;
+  frame: number;
   box: number;
 }) {
   const dpr = usePixelRatio();
-  const { data, isError } = useOpenedClip(core.clips, projectId, {
-    kind: "asset",
-    assetId: approved.assetId,
-  });
+  const { data, isError } = useOpenedClip(core.clips, projectId, target);
   const base = data?.document.base;
   const shown = base?.frames.filter(({ hidden }) => !hidden)[frame - 1];
   if (data === undefined || base === undefined || shown === undefined) {
@@ -96,6 +101,26 @@ export function StepPicture({
       pictures={data.pictures}
       scale={fitSourceScale({ width: box, height: box }, base.canvas, dpr)}
       label=""
+    />
+  );
+}
+
+/** The still frame a request sends for its step. */
+export function StepPicture({
+  place,
+  step: { approved, frame },
+  box,
+}: {
+  place: StillPlace;
+  step: ClipStep;
+  box: number;
+}) {
+  return (
+    <ClipStill
+      place={place}
+      target={{ kind: "asset", assetId: approved.assetId }}
+      frame={frame}
+      box={box}
     />
   );
 }

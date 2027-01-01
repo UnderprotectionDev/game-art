@@ -109,6 +109,8 @@ export function revisionTrail(
 
 export type ExportIntent =
   | { kind: "prepare" }
+  /** Prepares the Godot delivery instead of a PNG at a chosen path. */
+  | { kind: "godot" }
   | { kind: "history" }
   | { kind: "receipt"; exportId: string }
   | { kind: "failed"; error: unknown; destination?: ExportDestination };

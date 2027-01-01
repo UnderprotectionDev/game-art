@@ -1,6 +1,7 @@
 import type { PreparedPng, WrittenPng } from "@gameartcraft/contracts";
 import { Badge } from "@gameartcraft/ui/components/badge";
 import { Button } from "@gameartcraft/ui/components/button";
+import { plainPath } from "@gameartcraft/ui/lib/data-format";
 import {
   ArrowUpRightIcon,
   CheckIcon,
@@ -394,7 +395,7 @@ export function ExportLedger({
             Recorded PNG · {shortId("R", receipt.revision.revisionId)} ·{" "}
             {sizeLabel(receipt.actualSize)}
           </strong>
-          <code title={receipt.path}>{receipt.path}</code>
+          <code>{plainPath(receipt.path)}</code>
         </div>
       )}
       {checked && (

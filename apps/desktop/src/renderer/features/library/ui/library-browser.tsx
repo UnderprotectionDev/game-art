@@ -29,6 +29,15 @@ import type { ReactNode } from "react";
 import { useInspectorVariant } from "#ux-audit";
 
 import { fileManager } from "../../../file-manager";
+import type { ClipsQueryUtils } from "../../animations/ui/clip-editor/use-clip-document";
+import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
+import {
+  LibraryClipInspector,
+  LibraryClipShelf,
+} from "../../animations/ui/library-clip-shelf";
+import type { LibraryClipActions } from "../../animations/ui/library-clip-shelf";
+import { clipSources, libraryClips } from "../../animations/ui/library-clips";
+import type { LibraryClip } from "../../animations/ui/library-clips";
 import { activeRevisionOf } from "../../candidates/ui/import-session";
 import type {
   EditorSelection,
@@ -44,9 +53,11 @@ import { ReferenceSetView } from "../../references/ui/components/reference-set-v
 import type { ReferenceSetsModel } from "../../references/ui/reference-sets";
 import { assetDisplayName } from "./asset-name";
 import { useCandidateRemoval } from "./candidate-removal";
+import type { CandidateRemoval } from "./candidate-removal";
 import { DamagedRecordsNotice } from "./damaged-records-notice";
 import { GalleryShelf, shelfSections } from "./gallery-shelf";
 import type { GalleryGroup } from "./gallery-shelf";
+import { RenameAssetButton } from "./item-actions";
 import {
   candidateItems,
   removableResults,
@@ -74,6 +85,7 @@ import type {
   LibraryState,
   LibraryStore,
 } from "./library-state";
+import { navigateTiles } from "./tile-navigation";
 
 function revisionItems(
   records: RevisionEntry[],
@@ -81,10 +93,14 @@ function revisionItems(
 ) {
   // Active first, then newest to oldest. Number each Asset before sorting or filtering.
   const remaining = new Map<string, number>();
+  // A local edit of a view stays with the other views of its character.
+  const views = new Map<string, RevisionEntry["view"]>();
   for (const {
     approvedRevision: { assetId },
+    view,
   } of records) {
     remaining.set(assetId, (remaining.get(assetId) ?? 0) + 1);
+    views.set(assetId, views.get(assetId) ?? view);
   }
   return records.map((entry): Extract<LibraryItem, { kind: "revision" }> => {
     const { assetId } = entry.approvedRevision;
@@ -96,9 +112,16 @@ function revisionItems(
       candidate: entry.revisionResult,
       name: assetDisplayName(entry),
       tags: assetTags?.[assetId],
+      view: views.get(assetId),
       ordinal,
     };
   });
+}
+
+/** The clips the Library lists beside its images. */
+export interface LibraryAnimations extends LibraryClipActions {
+  clips: ClipsQueryUtils;
+  records: Project["generationRecords"];
 }
 
 type LibraryBrowserProps = Pick<
@@ -134,6 +157,7 @@ type LibraryBrowserProps = Pick<
   detailActions?: LibraryDetailActions;
   referenceSets?: ReferenceSetsModel;
   libraryCollections?: ReactNode;
+  animations?: LibraryAnimations;
 };
 
 function editorSelection(selected: LibraryItem): EditorSelection {
@@ -151,10 +175,12 @@ function usesAssetFilter(filter: string) {
   return filter === "all" || filter === "previous";
 }
 
-/** Results that are not Assets always show as cards. */
+/** Results that are not Assets always show as cards, and so do clips. */
 function showsCards(filter: string) {
   return !usesAssetFilter(filter);
 }
+
+const clipsFilter = "animations";
 
 function LibrarySidebar({
   filters,
@@ -336,6 +362,9 @@ function LibraryNotices({
 
 function scopeName(filter: string, count: number) {
   switch (filter) {
+    case clipsFilter: {
+      return count === 1 ? "clip" : "clips";
+    }
     case "candidates": {
       return "awaiting review";
     }
@@ -406,6 +435,7 @@ function LibraryToolbar({
     filter: string;
     update: (state: Partial<LibraryState>) => void;
   }) {
+  const empty = enabled && shelf === undefined && scopeTotal === 0;
   return (
     <header className="library-toolbar">
       <div className="min-w-0">
@@ -439,31 +469,35 @@ function LibraryToolbar({
               )}
         </p>
       </div>
-      {!inspecting && (
+      {/* Nothing here to zoom, sort or lay out. */}
+      {!inspecting && !empty && (
         <>
-          <ToggleGroup
-            className="library-zoom"
-            disabled={!enabled}
-            aria-label="Library zoom"
-            value={[String(zoom)]}
-            onValueChange={(value) => {
-              if (value[0] === "fit") {
-                update({ zoom: "fit" });
-              } else if (value[0] === "2" || value[0] === "3") {
-                update({ zoom: Number(value[0]) });
-              }
-            }}
-          >
-            <ToggleGroupItem value="fit" disabled={!enabled}>
-              Fit
-            </ToggleGroupItem>
-            <ToggleGroupItem value="2" disabled={!enabled}>
-              2×
-            </ToggleGroupItem>
-            <ToggleGroupItem value="3" disabled={!enabled}>
-              3×
-            </ToggleGroupItem>
-          </ToggleGroup>
+          {/* Clip tiles play at one size. */}
+          {filter !== clipsFilter && (
+            <ToggleGroup
+              className="library-zoom"
+              disabled={!enabled}
+              aria-label="Library zoom"
+              value={[String(zoom)]}
+              onValueChange={(value) => {
+                if (value[0] === "fit") {
+                  update({ zoom: "fit" });
+                } else if (value[0] === "2" || value[0] === "3") {
+                  update({ zoom: Number(value[0]) });
+                }
+              }}
+            >
+              <ToggleGroupItem value="fit" disabled={!enabled}>
+                Fit
+              </ToggleGroupItem>
+              <ToggleGroupItem value="2" disabled={!enabled}>
+                2×
+              </ToggleGroupItem>
+              <ToggleGroupItem value="3" disabled={!enabled}>
+                3×
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
           <LibrarySortSelect
             sort={sort}
             disabled={!enabled}
@@ -534,6 +568,25 @@ function jobResultNames(jobs: GenerationJob[] | undefined) {
   );
 }
 
+/** What is left of a UI kit piece once one of its pictures is approved. It can
+ * still be opened in Jobs, but nothing about it waits for a decision. */
+function decidedKitSources(
+  jobs: GenerationJob[] | undefined,
+  approved: ReadonlySet<string>
+) {
+  const kitJobs = jobs?.filter(({ request }) => request.uiKit) ?? [];
+  return new Set(
+    kitJobs.flatMap((job) => {
+      const made = job.slots.flatMap(({ attempts }) =>
+        attempts.flatMap(({ candidate }) => candidate ?? [])
+      );
+      return made.some(({ resultId }) => approved.has(resultId))
+        ? made.map(({ sourceId }) => sourceId)
+        : [];
+    })
+  );
+}
+
 /** The catalog knows the full IDs, not the short codes the tiles show. */
 function shownCode(item: LibraryItem) {
   return item.kind === "revision"
@@ -586,7 +639,12 @@ function galleryView(
   >,
   approvedCandidateIds: ReadonlySet<string> | undefined,
   setAside: ReadonlySet<string> | undefined,
-  jobNames: ReadonlyMap<string, string>
+  jobs: GenerationJob[] | undefined,
+  clips: {
+    approved: LibraryClip[];
+    waiting: LibraryClip[];
+    poses: ReadonlySet<string>;
+  }
 ) {
   const active = saved?.approved ?? [];
   const previous = saved?.previous ?? [];
@@ -601,9 +659,13 @@ function galleryView(
   const { heads, imports, all } = candidateItems(saved, {
     shownId,
     setAside,
-    jobNames,
+    jobNames: jobResultNames(jobs),
   });
-  const candidates = heads.filter((item) => !item.aside);
+  const decided = decidedKitSources(jobs, approvedIds);
+  const candidates = heads.filter(
+    ({ aside: put, candidate: { sourceId } }) =>
+      !put && !clips.poses.has(sourceId) && !decided.has(sourceId)
+  );
   const aside = heads.filter((item) => item.aside);
   const groups: GalleryGroup[] = [
     {
@@ -621,7 +683,10 @@ function galleryView(
     },
   ].map((group) => ({ ...group, items: sortedItems(group.items, sort) }));
   const firstFilter =
-    active.length === 0 && candidates.length > 0 ? "candidates" : "all";
+    active.length + clips.approved.length === 0 &&
+    candidates.length + clips.waiting.length > 0
+      ? "candidates"
+      : "all";
   // The Set aside view goes away with its last result.
   const filter =
     chosenFilter === "set-aside" && aside.length === 0
@@ -650,7 +715,20 @@ function galleryView(
     );
   const selected = picked ?? visible.at(0);
   const filters = [
-    { id: "all", name: "All assets", count: active.length },
+    {
+      id: "all",
+      name: "All assets",
+      count: active.length + clips.approved.length,
+    },
+    ...(clips.approved.length + clips.waiting.length > 0
+      ? [
+          {
+            id: clipsFilter,
+            name: "Animations",
+            count: clips.approved.length,
+          },
+        ]
+      : []),
     ...groups
       .filter(
         (group) =>
@@ -660,7 +738,9 @@ function galleryView(
       .map((group) => ({
         id: group.id,
         name: group.name,
-        count: group.items.length,
+        count:
+          group.items.length +
+          (group.id === "candidates" ? clips.waiting.length : 0),
       })),
   ];
   return {
@@ -852,6 +932,9 @@ function EmptyScope({
   onImport,
 }: Pick<LibraryEmptyProps, "scope" | "approved" | "onScope" | "onImport">) {
   const text = emptyScopes[scope ?? ""] ?? emptyScopes.candidates;
+  // Only an import fills the imported PNGs.
+  const imports = scope === "imported";
+  const away = imports ? "secondary" : "default";
   return (
     <div className="library-empty">
       <h2>{text.title}</h2>
@@ -860,6 +943,7 @@ function EmptyScope({
         {approved > 0 ? (
           <Button
             size="compact"
+            variant={away}
             onClick={() => {
               onScope?.("all");
             }}
@@ -869,6 +953,7 @@ function EmptyScope({
         ) : (
           <Button
             size="compact"
+            variant={away}
             onClick={() => {
               onScope?.("candidates");
             }}
@@ -878,7 +963,7 @@ function EmptyScope({
         )}
         <Button
           size="compact"
-          variant="secondary"
+          variant={imports ? "default" : "secondary"}
           data-import-trigger="empty"
           onClick={onImport}
         >
@@ -979,6 +1064,128 @@ function LibraryEmpty({
   );
 }
 
+interface ClipShelf {
+  /** Two characters can share a name, so a shelf of one is told by its Asset. */
+  id: string;
+  name: string;
+  /** What its clips' names start with and its title says. */
+  said?: readonly string[];
+  items: LibraryClip[];
+}
+
+/** The clip shelves of the current view, narrowed by the search. */
+function clipShelves(
+  { approved, waiting }: { approved: LibraryClip[]; waiting: LibraryClip[] },
+  filter: string,
+  search: string,
+  tag: string | undefined,
+  characterOf: (
+    revisionId: string | undefined
+  ) => { assetId: string; name: string } | undefined
+): ClipShelf[] {
+  const text = search.trim().toLowerCase();
+  const shown = (items: LibraryClip[]) =>
+    items.filter(
+      ({ name, asset, referenceRevisionId }) =>
+        name.toLowerCase().includes(text) ||
+        characterOf(referenceRevisionId)?.name.toLowerCase().includes(text) ===
+          true ||
+        (asset !== undefined &&
+          shortId("A", asset.assetId).toLowerCase() === text)
+    );
+  const moving = shown(approved.filter(({ kind }) => kind === "animation"));
+  // A character with an action in every direction has a shelf of its own. Its
+  // other clips stand there too; single clips of other characters share one.
+  const shelved = new Set(
+    moving.flatMap(({ asset }) => asset?.direction?.view.characterAssetId ?? [])
+  );
+  const directions = Map.groupBy(moving, ({ asset, referenceRevisionId }) => {
+    const character =
+      asset?.direction?.view.characterAssetId ??
+      characterOf(referenceRevisionId)?.assetId;
+    return character !== undefined && shelved.has(character)
+      ? character
+      : undefined;
+  });
+  // Many characters have a "Walk", so a shared shelf says whose each one is.
+  const withCharacter = (items: LibraryClip[]) =>
+    items.map((clip) => ({
+      ...clip,
+      character: characterOf(clip.referenceRevisionId)?.name,
+    }));
+  const kinds = [
+    {
+      id: "animations",
+      name: "Animations",
+      items: withCharacter(directions.get(undefined) ?? []),
+    },
+    ...[...directions].flatMap(([id, items]) => {
+      const name = items.find(({ asset }) => asset?.direction)?.asset?.direction
+        ?.view.characterName;
+      return id === undefined || name === undefined
+        ? []
+        : [
+            {
+              id,
+              name: `${name} · Animations`,
+              said: [`${name}, `, `${name} `],
+              items,
+            },
+          ];
+    }),
+    {
+      id: "effects",
+      name: "Effects",
+      items: shown(approved.filter(({ kind }) => kind === "effect")),
+    },
+  ];
+  const review = {
+    id: "review",
+    name: "Clips to review",
+    items: withCharacter(shown(waiting)),
+  };
+  const shelves: Record<string, ClipShelf[]> = {
+    // Clips carry no tags.
+    all: tag === undefined ? kinds : [],
+    [clipsFilter]: [...kinds, review],
+    candidates: [review],
+  };
+  return (shelves[filter] ?? []).filter(({ items }) => items.length > 0);
+}
+
+/** Without an image to inspect, the first clip is the one on screen. */
+function clipSelection(
+  sections: readonly ClipShelf[],
+  clipId: string | undefined,
+  alone: boolean
+) {
+  const listed = sections.flatMap(({ items }) => items);
+  return (
+    listed.find(({ id }) => id === clipId) ?? (alone ? listed.at(0) : undefined)
+  );
+}
+
+/** The project's clips, approved and waiting. */
+function useLibraryClips(
+  animations: LibraryAnimations | undefined,
+  projectId: string,
+  setAside: ReadonlySet<string> | undefined,
+  jobs: GenerationJob[] | undefined
+) {
+  const list = useQuery(
+    animations
+      ? clipListQuery(animations.clips, projectId)
+      : { queryKey: ["library", "no-clips"], queryFn: skipToken }
+  );
+  return useMemo(() => {
+    const records = animations?.records ?? [];
+    return {
+      ...libraryClips(list.data?.clips, records, setAside),
+      poses: clipSources(records, jobs),
+    };
+  }, [list.data, animations?.records, setAside, jobs]);
+}
+
 function useLibraryBrowser({
   jobs,
   catalog,
@@ -988,10 +1195,16 @@ function useLibraryBrowser({
   approvedCandidateIds,
   exportInspection,
   detailActions,
+  animations,
 }: LibraryBrowserProps) {
   const state = useSelector(library, (current) => current);
   const update = (next: Partial<LibraryState>) => {
-    library.setState((current) => ({ ...current, ...next }));
+    library.setState((current) => ({
+      ...current,
+      // One thing is selected at a time: an image or a clip.
+      ...("selectedId" in next && { clipId: undefined }),
+      ...next,
+    }));
   };
   const { gallery, ready, rebuilding, saved, text } = useLibraryGallery(
     catalog,
@@ -1004,13 +1217,19 @@ function useLibraryBrowser({
       ? jobListOptions(jobs, projectId)
       : { queryKey: ["library", "no-jobs"], queryFn: skipToken }
   );
-  const jobNames = useMemo(() => jobResultNames(journal.data), [journal.data]);
+  const clips = useLibraryClips(
+    animations,
+    projectId,
+    detailActions?.setAside,
+    journal.data
+  );
   const view = galleryView(
     saved,
     { ...state, search: text },
     approvedCandidateIds,
     detailActions?.setAside,
-    jobNames
+    journal.data,
+    clips
   );
   const { detail, pinned, tag } = state;
   const inspecting =
@@ -1033,7 +1252,9 @@ function useLibraryBrowser({
   );
   const shelf = shelves.find(
     ({ key }) =>
-      key.groupId === state.shelf?.groupId && key.tag === state.shelf.tag
+      key.groupId === state.shelf?.groupId &&
+      key.tag === state.shelf.tag &&
+      key.set === state.shelf.set
   );
   const visibleGroups =
     shelf === undefined
@@ -1054,6 +1275,25 @@ function useLibraryBrowser({
       : (shelf.items.find(
           (item) => item.candidate.resultId === state.selectedId
         ) ?? shelf.items[0]);
+  const clipSections =
+    shelf === undefined
+      ? clipShelves(clips, view.filter, text, visibleTag, (revisionId) => {
+          const drawnFrom = view.revisions.find(
+            ({ entry }) => entry.approvedRevision.revisionId === revisionId
+          );
+          return (
+            drawnFrom && {
+              assetId: drawnFrom.entry.approvedRevision.assetId,
+              name: drawnFrom.name,
+            }
+          );
+        })
+      : [];
+  const selectedClip = clipSelection(
+    clipSections,
+    state.clipId,
+    selected === undefined
+  );
   const handleShelfChange = (next: LibraryShelfKey | undefined) => {
     update({ shelf: next, detail: undefined });
     requestAnimationFrame(() => {
@@ -1081,6 +1321,8 @@ function useLibraryBrowser({
     selected,
     shelves,
     shelf,
+    clipSections,
+    selectedClip,
     handleShelfChange,
     state,
     update,
@@ -1138,13 +1380,14 @@ function GalleryResults({
   onImport,
   onGenerate,
   onJobs,
+  animations,
 }: {
   model: LibraryView;
   actions?: LibraryDetailActions;
   onEdit: (item: LibraryItem) => void;
 } & Pick<
   LibraryBrowserProps,
-  "catalog" | "jobs" | "projectId" | "onGenerate" | "onJobs"
+  "catalog" | "jobs" | "projectId" | "onGenerate" | "onJobs" | "animations"
 > & {
     onClear: () => void;
     onImport: () => void;
@@ -1152,8 +1395,30 @@ function GalleryResults({
   const { filter, visibleGroups, filtered, selected, openCard, update } = model;
   const { layout, zoom } = model.state;
   const failedSlots = useFailedSlots(jobs, projectId);
+  const clipRows =
+    animations &&
+    model.clipSections.map(({ id: shelfId, ...section }) => (
+      <LibraryClipShelf
+        key={shelfId}
+        {...section}
+        clips={animations.clips}
+        projectId={projectId}
+        selectedId={model.selectedClip?.id}
+        tabStop={selected === undefined && model.selectedClip === undefined}
+        onTileKeyDown={navigateTiles}
+        onSelect={({ id }) => {
+          update({ clipId: id });
+        }}
+        onOpen={(clip) => {
+          update({ clipId: clip.id });
+          animations.onOpen(clip);
+        }}
+      />
+    ));
   if (visibleGroups.length === 0) {
-    return (
+    return model.clipSections.length > 0 ? (
+      clipRows
+    ) : (
       <LibraryEmpty
         filtered={filtered}
         search={model.text}
@@ -1223,7 +1488,9 @@ function GalleryResults({
             group={group}
             catalog={catalog}
             projectId={projectId}
-            selectedId={selected?.candidate.resultId}
+            selectedId={
+              model.selectedClip ? undefined : selected?.candidate.resultId
+            }
             layout={layout}
             zoom={zoom}
             sections={
@@ -1232,6 +1499,7 @@ function GalleryResults({
                 : model.shelves.filter(({ key }) => key.groupId === group.id)
             }
             showAll={model.shelf !== undefined}
+            shared={model.clipSections.length > 0}
             onOpenShelf={model.handleShelfChange}
             onOpen={(item) => {
               openCard(item);
@@ -1242,6 +1510,7 @@ function GalleryResults({
           />
         ))}
       </LibraryMenu>
+      {clipRows}
       {filter === "candidates" && onJobs && failedSlots > 0 && (
         <div className="library-jobs-note">
           <h2>Failed slots stay in Jobs</h2>
@@ -1418,8 +1687,8 @@ function GalleryContents({
         matches={
           filtered
             ? {
-                count: model.visibleGroups.reduce(
-                  (total, group) => total + group.items.length,
+                count: [...model.visibleGroups, ...model.clipSections].reduce(
+                  (total, { items }) => total + items.length,
                   0
                 ),
                 filters: visibleTag === undefined ? 0 : 1,
@@ -1467,6 +1736,7 @@ function GalleryContents({
           onImport={handleImport}
           onGenerate={onGenerate}
           onJobs={onJobs}
+          animations={props.animations}
         />
       )}
     </div>
@@ -1743,20 +2013,207 @@ function LibraryMain({
   );
 }
 
+/** The selected clip and the character it is drawn from. */
+function SelectedClip({
+  clip,
+  model,
+  animations,
+  projectId,
+  onRename,
+}: {
+  clip: LibraryClip;
+  model: LibraryView;
+  animations: LibraryAnimations;
+  projectId: string;
+  onRename: LibraryDetailActions["onRename"];
+}) {
+  const drawnFrom = model.revisions.find(
+    ({ entry }) =>
+      entry.approvedRevision.revisionId === clip.referenceRevisionId
+  );
+  const character = model.revisions.find(
+    ({ entry }) =>
+      entry.activeRevision === true &&
+      entry.approvedRevision.assetId ===
+        drawnFrom?.entry.approvedRevision.assetId
+  );
+  return (
+    <LibraryClipInspector
+      key={clip.id}
+      clips={animations.clips}
+      projectId={projectId}
+      clip={clip}
+      actions={animations}
+      rename={
+        clip.asset &&
+        onRename && (
+          <RenameAssetButton
+            target={{ assetId: clip.asset.assetId, name: clip.name }}
+            onRename={onRename}
+          />
+        )
+      }
+      character={
+        character && (
+          <Button
+            variant="link"
+            size={null}
+            title={character.name}
+            onClick={() => {
+              model.update({
+                filter: "all",
+                search: "",
+                tag: undefined,
+                shelf: undefined,
+                selectedId: character.candidate.resultId,
+              });
+              focusCard(character.candidate.resultId);
+            }}
+          >
+            <span className="truncate">{character.name}</span>
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** What can be done with the selected image or clip. */
+function LibrarySelection({
+  model,
+  props,
+  removal,
+}: {
+  model: LibraryView;
+  props: LibraryBrowserProps;
+  removal: CandidateRemoval;
+}) {
+  const { selected, selectedClip, records, filter, saved, update, open } =
+    model;
+  const { library, showFolder, reveal } = props;
+  if (selectedClip && props.animations) {
+    return (
+      <SelectedClip
+        clip={selectedClip}
+        model={model}
+        animations={props.animations}
+        projectId={props.projectId}
+        onRename={props.detailActions?.onRename}
+      />
+    );
+  }
+  if (selected === undefined) {
+    return null;
+  }
+  return (
+    <LibraryInspector
+      item={selected}
+      tagOptions={saved?.tagOptions}
+      catalog={props.catalog}
+      projectId={props.projectId}
+      actions={props.detailActions}
+      revisions={model.revisions
+        .filter(({ entry }) =>
+          selected.kind === "revision"
+            ? entry.approvedRevision.assetId ===
+              selected.entry.approvedRevision.assetId
+            : entry.sourceId === selected.candidate.sourceId
+        )
+        .toSorted(
+          (first, second) => (second.ordinal ?? 1) - (first.ordinal ?? 1)
+        )}
+      handlers={{
+        onOpen: () => {
+          model.openCard(selected);
+        },
+        onRecord: () => {
+          model.openCard(selected, "record");
+        },
+        onRevision: (item) => {
+          open(item);
+        },
+        onEdit: (item = selected) => {
+          props.onEdit(editorSelection(item));
+        },
+        renderApproval: props.renderCandidateApproval,
+        renderPrevious: (): ReactNode =>
+          selected.kind === "revision" &&
+          props.renderRevision?.(
+            selected.entry,
+            () => {
+              props.onEdit(editorSelection(selected));
+            },
+            viewActiveRevision(selected, records, library)
+          ),
+        removal,
+        removable: removableResults(selected, model.allCandidates),
+        results: resultsOf(selected, model.heads, model.allCandidates),
+        onSelect: (item) => {
+          update(candidateSelection(item));
+          focusCard(item.candidate.resultId);
+        },
+        onOpenWork: props.onOpenWork,
+        onReveal: showFolder ? reveal.mutate : undefined,
+        approved: model.approvedIds.has(selected.candidate.resultId),
+      }}
+      onInteract={() => {
+        update({
+          selectedId: selected.candidate.resultId,
+          pinned: selected,
+          filter,
+        });
+      }}
+    />
+  );
+}
+
+/** After Enter in the search, a second Enter opens the selected result and
+ * the arrow keys move between the others. */
+function useResultFocus({
+  state,
+  text,
+  selected,
+  selectedClip,
+  gallery: { isPlaceholderData },
+  ready,
+  update,
+}: LibraryView) {
+  const waiting =
+    state.focusResults === true &&
+    ready &&
+    !isPlaceholderData &&
+    text === state.search.trim();
+  const resultId = selected?.candidate.resultId;
+  const clip = selectedClip !== undefined;
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    update({ focusResults: false });
+    if (clip) {
+      document
+        .querySelector<HTMLElement>('.library-clip[aria-pressed="true"]')
+        ?.focus();
+    } else if (resultId !== undefined) {
+      focusCard(resultId);
+    }
+  }, [waiting, clip, resultId, update]);
+}
+
 export function LibraryBrowser(browserProps: LibraryBrowserProps) {
   // __variant seam: without `#__variant=` this returns the model unchanged.
   const { model, variant } = useInspectorVariant(
     useLibraryBrowser(browserProps)
   );
+  useResultFocus(model);
   const props = {
     ...browserProps,
     detailActions: withNextSelection(browserProps.detailActions, model),
   };
-  const { showFolder, reveal, exportInspection, library } = props;
+  const { showFolder, reveal, exportInspection } = props;
   const {
     selected,
     opened,
-    records,
     filter,
     filters,
     ready,
@@ -1764,13 +2221,15 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
     browsing,
     assetScope,
     update,
-    open,
-    openCard,
     saved,
     state,
   } = model;
   const { layout, tag } = state;
   const openSetId = openReferenceSetId(filter);
+  const showsSelection =
+    !inspecting &&
+    openSetId === undefined &&
+    (selected !== undefined || model.selectedClip !== undefined);
   const show = (next: string | undefined) => {
     update({ filter: next, selectedId: undefined, shelf: undefined });
   };
@@ -1791,9 +2250,7 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
         aria-label="Library"
         data-layout={layout}
         data-zoom={state.zoom}
-        data-inspector={
-          variant?.column ?? (selected !== undefined && !inspecting)
-        }
+        data-inspector={variant?.column ?? showsSelection}
         data-variant={variant?.id}
         data-ready={ready}
       >
@@ -1832,66 +2289,8 @@ export function LibraryBrowser(browserProps: LibraryBrowserProps) {
         <LibraryMain model={model} props={props} openSetId={openSetId} />
         {variant?.empty}
         {(variant?.wrap ?? ((node: ReactNode): ReactNode => node))(
-          !inspecting && openSetId === undefined && selected !== undefined && (
-            <LibraryInspector
-              item={selected}
-              tagOptions={saved?.tagOptions}
-              catalog={props.catalog}
-              projectId={props.projectId}
-              actions={props.detailActions}
-              revisions={model.revisions
-                .filter(({ entry }) =>
-                  selected.kind === "revision"
-                    ? entry.approvedRevision.assetId ===
-                      selected.entry.approvedRevision.assetId
-                    : entry.sourceId === selected.candidate.sourceId
-                )
-                .toSorted(
-                  (first, second) =>
-                    (second.ordinal ?? 1) - (first.ordinal ?? 1)
-                )}
-              handlers={{
-                onOpen: () => {
-                  openCard(selected);
-                },
-                onRecord: () => {
-                  openCard(selected, "record");
-                },
-                onRevision: (item) => {
-                  open(item);
-                },
-                onEdit: (item = selected) => {
-                  props.onEdit(editorSelection(item));
-                },
-                renderApproval: props.renderCandidateApproval,
-                renderPrevious: (): ReactNode =>
-                  selected.kind === "revision" &&
-                  props.renderRevision?.(
-                    selected.entry,
-                    () => {
-                      props.onEdit(editorSelection(selected));
-                    },
-                    viewActiveRevision(selected, records, library)
-                  ),
-                removal,
-                removable: removableResults(selected, model.allCandidates),
-                results: resultsOf(selected, model.heads, model.allCandidates),
-                onSelect: (item) => {
-                  update(candidateSelection(item));
-                  focusCard(item.candidate.resultId);
-                },
-                onOpenWork: props.onOpenWork,
-                onReveal: showFolder ? reveal.mutate : undefined,
-                approved: model.approvedIds.has(selected.candidate.resultId),
-              }}
-              onInteract={() => {
-                update({
-                  selectedId: selected.candidate.resultId,
-                  pinned: selected,
-                  filter,
-                });
-              }}
-            />
+          showsSelection && (
+            <LibrarySelection model={model} props={props} removal={removal} />
           )
         )}
       </section>

@@ -77,7 +77,7 @@ impl Jobs {
             return Ok(());
         };
         if cancellation.is_cancelled() {
-            recovery::cancel_waiting(&mut job);
+            recovery::stop_waiting(&mut job, &project);
             return Ok(journal.save(&project.project, &job)?);
         }
         let Ok(index) = input.eligible_index(&job) else {
@@ -106,7 +106,7 @@ impl Jobs {
             return Ok(());
         }
         if cancellation.is_cancelled() {
-            recovery::cancel_waiting(&mut job);
+            recovery::stop_waiting(&mut job, &project);
             journal.save(&project.project, &job)?;
         }
         Ok(())

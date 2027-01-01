@@ -1,5 +1,10 @@
-import { trimUnicodeWhitespace, VFX_PART_LIMIT } from "@gameartcraft/contracts";
+import {
+  trimUnicodeWhitespace,
+  VFX_PART_LIMIT,
+  vfxTargetSizes,
+} from "@gameartcraft/contracts";
 import type {
+  GenerationJob,
   ReferenceSet,
   ReferenceSetItem,
   StartJob,
@@ -12,7 +17,8 @@ import type {
 interface DraftPart {
   resultId: string;
   role: VfxPartRole;
-  setId: string;
+  /** Unknown for a part that came back with an earlier request. */
+  setId?: string;
 }
 
 export interface EffectDraft extends Omit<VfxIntent, "parts"> {
@@ -36,6 +42,20 @@ export const defaultDraft: EffectDraft = {
   size: 96,
   count: 3,
 };
+
+/** The words and settings of an earlier job, to ask for it again. */
+export function earlierDraft({ request }: GenerationJob): EffectDraft {
+  const { vfx } = request;
+  const side = request.settings?.targetSize?.width;
+  return {
+    ...defaultDraft,
+    ...vfx,
+    mode: vfx && vfx.parts.length > 0 ? "reference" : "text",
+    prompt: request.prompt,
+    size: vfxTargetSizes.find((size) => size === side) ?? defaultDraft.size,
+    count: request.candidateCount,
+  };
+}
 
 const roleOrder: readonly VfxPartRole[] = ["glow", "ring", "sparks", "smoke"];
 

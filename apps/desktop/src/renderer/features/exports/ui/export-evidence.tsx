@@ -77,7 +77,7 @@ function TrueSize({ frame }: { frame: ExportFrame }) {
     <section>
       <SectionHeader
         title="True size"
-        aside={frame.hd ? "1:1 · centre crop" : "1 screen px = 1 file px"}
+        aside={frame.hd ? "1:1 · center crop" : "1 screen px = 1 file px"}
       />
       {frame.hd ? (
         <div className="export-hd-size">
@@ -412,7 +412,7 @@ function marginNote(previous: ExportFrame, frame: ExportFrame) {
         : `Margins scaled ${scaleLabel(scale)} with the art`;
   }
   return after.bottom === before.bottom
-    ? `${lead} · bottom stays ${after.bottom} px, so a bottom-centre origin lines up as before`
+    ? `${lead} · bottom stays ${after.bottom} px, so a bottom-center origin lines up as before`
     : lead;
 }
 

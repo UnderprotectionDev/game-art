@@ -123,7 +123,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     }
 
     await expect(
-      compass(page).getByRole("button", { name: "North-west, rejected" })
+      compass(page).getByRole("button", { name: "North-west, set aside" })
     ).toHaveAttribute("aria-pressed", "true");
     await expect(details(page).getByText(note)).toBeVisible();
     await expect(page.getByText("All eight step together")).toBeVisible();
@@ -136,7 +136,7 @@ test("a walk plays in eight directions, and only the wrong one is asked for agai
     await button(page, "Next frame").click();
     await expect(step).not.toHaveText(shown);
     await compass(page)
-      .getByRole("button", { name: "North-west, rejected" })
+      .getByRole("button", { name: "North-west, set aside" })
       .focus();
     await page.keyboard.press("ArrowRight");
     await expect(

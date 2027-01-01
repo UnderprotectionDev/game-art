@@ -14,7 +14,7 @@ pub(crate) use tilesets::{
     tileset_approval_content, tileset_facts,
 };
 mod vfx_results;
-pub(crate) use vfx_results::vfx_result_ids;
+pub(crate) use vfx_results::{all_vfx_result_ids, vfx_result_ids};
 mod views;
 pub(crate) use views::{
     ClipCandidate, StoredCharacter, StoredView, ViewCandidate, ViewSet, clip_candidates,
@@ -5238,6 +5238,8 @@ pub(crate) struct MotionArtifact {
     /// The clip's name, or what the user asked for.
     pub(crate) title: String,
     pub(crate) completed: bool,
+    /// The side of one pose.
+    pub(crate) size: u32,
     pub(crate) reference: RevisionReference,
     pub(crate) direction: Option<ArtDirection>,
     pub(crate) candidate: Candidate,
@@ -5261,9 +5263,10 @@ pub(crate) fn motion_artifact(
             .clone(),
     )
     .map_err(record_error)?;
+    let size = crate::animations::Motion::cell_of(record.target_size)
+        .ok_or(ProjectError::RecordInvalid)?;
     if ai.job_id != job_id
         || record.asset_id.is_some()
-        || record.target_size != crate::animations::Motion::SETTINGS.target_size
         || record.source_path != record.image_path
         || record.source_sha256 != record.sha256
     {
@@ -5339,6 +5342,7 @@ pub(crate) fn motion_artifact(
         motion,
         title,
         completed: ai.terminal_outcome()? == Some(TerminalOutcome::Completed),
+        size,
         reference,
         direction: palette.map(|palette| ArtDirection {
             profile: None,
@@ -5386,6 +5390,7 @@ fn record_entry(record: &GenerationRecord) -> GenerationRecordEntry {
     let revision = approved_revision(record);
     GenerationRecordEntry {
         ui_kit: record.generation.as_ref().and_then(AiGeneration::ui_kit),
+        view: views::saved_view(record),
         revision_result: revision.as_ref().map(|_| result_metadata(record)),
         active_revision: None,
         correction_parent: record.correction_parent.clone(),

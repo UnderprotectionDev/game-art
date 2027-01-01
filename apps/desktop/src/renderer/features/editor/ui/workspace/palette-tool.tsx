@@ -580,7 +580,7 @@ function auditStatus(c: PaletteController): StageStatus {
   }
   const detail = state.lock
     ? "Palette Lock on · saving creates a new Candidate"
-    : "Remap changes colors only when you apply it";
+    : "Colors change only when you apply";
   if (outside === undefined) {
     return {
       tone: "data",
@@ -598,7 +598,7 @@ function auditStatus(c: PaletteController): StageStatus {
   return {
     tone: "success",
     title: "Palette · all colors in palette",
-    detail,
+    detail: state.lock ? detail : "Nothing to remap",
   };
 }
 
@@ -804,7 +804,9 @@ function LockHints({ c }: { c: PaletteController }) {
 function NewPaletteAction() {
   const { onNewPalette } = useEditorEnv();
   return onNewPalette === undefined ? null : (
-    <ActionButton onClick={onNewPalette}>New palette…</ActionButton>
+    <ActionButton variant="secondary" onClick={onNewPalette}>
+      New palette…
+    </ActionButton>
   );
 }
 
@@ -917,6 +919,23 @@ function ColorChanges({ c }: { c: PaletteController }) {
           ["Alpha", changes.alphaChanged === 0 ? "unchanged" : "changed"],
         ]}
       />
+      {remap.changed && (
+        <Hint>
+          Each color takes the nearest one in the palette.{" "}
+          <Button
+            type="button"
+            variant="link"
+            size={null}
+            className="underline"
+            disabled={c.pending}
+            onClick={() => {
+              c.env.store.setState((state) => selectTool(state, "variant"));
+            }}
+          >
+            Choose each color yourself
+          </Button>
+        </Hint>
+      )}
     </>
   );
 }
@@ -998,30 +1017,6 @@ function RemapInspector({ c }: { c: PaletteController }) {
   );
 }
 
-function DraftActions({ c }: { c: PaletteController }) {
-  return (
-    <>
-      <Button
-        size="compact"
-        variant="secondary"
-        disabled={c.pending}
-        onClick={() => {
-          c.set({ view: "audit" });
-        }}
-      >
-        Discard draft
-      </Button>
-      <Button
-        size="compact"
-        disabled={c.remap?.changed !== true || c.pending}
-        onClick={c.handleSaveRemap}
-      >
-        Save remap Candidate
-      </Button>
-    </>
-  );
-}
-
 function trueSize(c: PaletteController): TrueSizeImage | undefined {
   const src = c.remapping ? c.remap?.afterPng : c.current.data;
   if (src === undefined) {
@@ -1071,7 +1066,6 @@ export function PaletteTool() {
           ? { title: "Draft", detail: `Remap preview · ${c.paletteName}` }
           : undefined
       }
-      actions={remapping ? <DraftActions c={c} /> : undefined}
       pending={
         unapplied
           ? {

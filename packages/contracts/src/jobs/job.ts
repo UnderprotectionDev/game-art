@@ -7,7 +7,7 @@ import {
   clipReviewEditInputSchema,
   motionClipOptions,
   motionSchema,
-  motionSettings,
+  isMotionSize,
 } from "../animations/clip";
 import { resultMetadataSchema } from "../assets/candidate";
 import {
@@ -152,17 +152,16 @@ function validMotionIntent({
       (styleProfileId === undefined ||
         motionClipOptions(motion)?.reskin !== undefined) &&
       paletteLock !== true &&
-      settings?.artType === motionSettings.artType &&
-      settings.targetSize?.width === motionSettings.targetSize.width &&
-      settings.targetSize.height === motionSettings.targetSize.height &&
-      settings.grid === motionSettings.grid &&
+      settings?.artType === "pixelArt" &&
+      isMotionSize(settings.targetSize) &&
+      settings.grid === "none" &&
       settings.transparentBackground)
   );
 }
 
 const motionIntentError = {
   message:
-    "Motion requires one approved reference and one transparent 64 × 64 pixel art clip.",
+    "Motion requires one approved reference and one transparent square pixel art clip of 16 to 128 pixels.",
 };
 
 function validTilesetIntent({

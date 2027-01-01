@@ -203,7 +203,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     rmSync(holdPng);
     await expect(factsBehindDialog).toContainText(/Checked · .*Still open/u);
     await page.keyboard.press("Enter");
-    await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
+    await expect(jobStatus(page, "Knight")).toHaveText("1 to review");
     await expect(slotFacts(page)).toContainText(/Checked · /u);
     await expect(slotFacts(page)).not.toContainText("Still open");
     await inSequence([2, 3, 4], async (ordinal) => {
@@ -218,7 +218,7 @@ test("cancellation, timeout and shutdown preserve only checked PNGs without repl
     await page.getByRole("menuitem", { name: "Close Project" }).click();
     await page.getByRole("button", { name: "Open Project" }).click();
     await openJob(page, "Knight");
-    await expect(jobStatus(page, "Knight")).toHaveText("cancelled");
+    await expect(jobStatus(page, "Knight")).toHaveText("1 to review");
     await slotCard(page, 1).click();
     await expect(slotFacts(page)).toContainText(/Checked · /u);
     await expect(slotCard(page, 1).locator("img")).toBeVisible();

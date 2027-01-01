@@ -10,7 +10,7 @@ import { facingSchema } from "./view-intent";
 
 const colorFamilySchema = z.enum([
   "black",
-  "grey",
+  "gray",
   "white",
   "red",
   "orange",

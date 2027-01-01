@@ -1,6 +1,6 @@
 # 34 Animation reskin
 
-Open Goblin’s **Character Card** and choose **Reskin animation**. Select **Knight walk** under **Approved source clip**, pick **Motion frame 3**, and fill in **Motion description**. **Generate Goblin walk** sends the target Character Revision, the selected frame of the approved source Clip Revision, and the description.
+Open Goblin’s **Character Card** and choose **Reskin animation**. **Which clip should Goblin move like?** shows the approved clips of other characters as tiles that play while pointed at. Effects are not offered. Press **Knight walk**, pick **Motion frame 3**, and change **Motion description** if needed. A known motion such as Walk fills the description in; text you wrote yourself stays. **Generate Goblin walk** sends the target Character Revision, the selected frame of the approved source Clip Revision, and the description.
 
 Choose **Alevli** under **Style Profile** to include its rules and palette. **What's sent** shows that selection alongside the two image roles.
 
@@ -8,9 +8,11 @@ When Codex can take one image, choose **Send Goblin** to send the approved Chara
 
 If the capacity falls before submission, **Choose references in Generate** reopens the draft from Jobs with **Send Goblin** selected. That failed attempt sends zero images.
 
+When only the chosen character has clips, **Who should move like Knight?** offers **Choose the other character**, which empties the choice and puts the keyboard on **Choose Reference**. The list names images only: ground, UI pieces and replaced Revisions stay out. Without any clip the page says so and offers **Describe a new animation instead**, which opens the normal animation form for the same character.
+
 ## Review
 
-Play the source and the new clip together. Use **Side by side** or **Overlay** to compare their steps. Choose **Yes** for both **Is this still Goblin?** and **Does it step like Knight?** to enable **Approve new Goblin clip**.
+Play the source and the new clip together. Use **Side by side** or **Overlay** to compare their steps. Choose **Yes** for both **Is this still Goblin?** and **Does it step like Knight?** to enable **Approve new Goblin clip**. **Y** and **N** answer the open question from anywhere on the page. After approval the same place offers **Deliver to Godot…** and **Open clip editor**.
 
 Choose **No** and mark the motion problems. **Reject and redo in Generate** carries those reasons into the description for the next request. The approved Goblin image and Knight clip keep their original files.
 

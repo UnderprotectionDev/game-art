@@ -43,6 +43,7 @@ export {
   clipReviewEditInputSchema,
   motionClipOptions,
   motionReplacement,
+  isMotionSize,
   motionSettings,
   nativeClipPreviewSchema,
 } from "./animations/clip";

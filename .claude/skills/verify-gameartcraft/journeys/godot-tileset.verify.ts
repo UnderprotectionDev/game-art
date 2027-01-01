@@ -231,8 +231,8 @@ test("paint grass and dirt in Godot and redeliver the rebuilt grass", async () =
     await s.pickPath(s.projectFolder);
     await activate(button(s.page, /Ormanci/u).first());
     await openTilesets(s.page);
-    await expect(tilesetItem(s, "Grass Dirt")).toContainText("Out of date");
-    await activate(tilesetItem(s, "Grass Dirt"));
+    await expect(tilesetItem(s, "Grass on dirt")).toContainText("Out of date");
+    await activate(tilesetItem(s, "Grass on dirt"));
     await expect(button(s.page, "Rebuild atlas")).toBeVisible();
     await s.capture("out-of-date");
     await rebuildFromDelivery(s);
@@ -307,7 +307,7 @@ test("extend a platform TileSet and keep the painted map and Godot physics layer
           s.page.getByText(new RegExp(`^R${revision} · from`, "u"))
         ).toBeVisible();
         await s.capture(`r${revision}-approved`);
-        await press(s, "Send to Godot");
+        await press(s, "Deliver to Godot…");
         await expect(button(s.page, "Redeliver 2 files")).toBeVisible();
         await s.capture(`r${revision}-redelivery-preview`);
         await press(s, "Redeliver 2 files");
@@ -365,7 +365,7 @@ test("accept the terrain delivery slice in one project", async () => {
     await press(s, "Build 32 tiles");
     await expectReady(s.page);
     await approveTerrain(s);
-    await press(s, "Send to Godot");
+    await press(s, "Deliver to Godot…");
     const stoneFiles = await deliverNew(s, project, "stone-dirt");
     const [dirtInGrass, dirtInStone] = [grassFiles, stoneFiles].map(
       ({ atlas }) => {
@@ -384,7 +384,7 @@ test("accept the terrain delivery slice in one project", async () => {
       .getByText("Platform", { exact: true })
       .click();
     await approvePlatform(s, 4);
-    await press(s, "Send to Godot");
+    await press(s, "Deliver to Godot…");
     const platformFiles = await deliverNew(s, project, "platform");
 
     const grassSize = [7 * 64, 6 * 64] as const;
@@ -425,9 +425,11 @@ test("accept the terrain delivery slice in one project", async () => {
 
     writeFileSync(grass, await redraw(s.page, grass, { hue: 40 }));
     await allTilesets(s);
-    await expect(tilesetItem(s, "Grass Dirt")).toContainText("Out of date");
-    await expect(tilesetItem(s, "Stone Dirt")).not.toContainText("Out of date");
-    await activate(tilesetItem(s, "Grass Dirt"));
+    await expect(tilesetItem(s, "Grass on dirt")).toContainText("Out of date");
+    await expect(tilesetItem(s, "Stone on dirt")).not.toContainText(
+      "Out of date"
+    );
+    await activate(tilesetItem(s, "Grass on dirt"));
     await expect(button(s.page, "Rebuild atlas")).toBeVisible();
     await s.capture("out-of-date");
     await rebuildFromDelivery(s);

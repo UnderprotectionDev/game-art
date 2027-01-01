@@ -13,6 +13,17 @@ function focusHeading(heading: HTMLHeadingElement | null) {
 
 const fileName = /(?<name>[\w./-]+\.(?:png|tres|json))(?!\w)/u;
 
+/** A name that may break after its joins, not inside a word. */
+export function BreakableName({ name }: { name: string }) {
+  return name.split(/(?<=[_/(])|(?=\.)/u).map((part, index) => (
+    // oxlint-disable-next-line react/no-array-index-key -- The parts of one name never move.
+    <Fragment key={index}>
+      {index > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 /** Text with its file names set apart. The UI font pulls the dot of
  * "walk.tres" into the "k". */
 export function FileText({ text }: { text: string }) {
@@ -20,7 +31,7 @@ export function FileText({ text }: { text: string }) {
     index % 2 === 1 ? (
       // oxlint-disable-next-line react/no-array-index-key -- The parts of one text never move.
       <span key={index} className="godot-file-name">
-        {part}
+        <BreakableName name={part} />
       </span>
     ) : (
       // oxlint-disable-next-line react/no-array-index-key -- The parts of one text never move.
@@ -202,6 +213,17 @@ const roomForRows = 5;
 const rowHeight = 44;
 const headHeight = 35;
 
+/** One character of a path, and the widest the names may get for them. */
+const pathCharacter = 9;
+const widestName = 350;
+
+/** Wide enough for the longest path, which names the file at its end. */
+function widthForNames(rows: readonly LedgerRow[], least: number) {
+  const paths = rows.map(({ name }) => (isPath(name) ? name.length : 0));
+  const longest = Math.ceil(Math.max(0, ...paths) * pathCharacter);
+  return Math.max(least, Math.min(widestName, longest));
+}
+
 /** Scrolls the ledger alone, never the page around it. */
 function keepInView(row: HTMLTableRowElement | null) {
   const rows = row?.closest(".godot-ledger-rows");
@@ -331,7 +353,7 @@ export function DeliveryLedger({
       >
         <table>
           <colgroup>
-            <col style={{ width: 16 + nameWidth + 12 }} />
+            <col style={{ width: 16 + widthForNames(rows, nameWidth) + 12 }} />
             {columns.slice(1, -1).map((column, index) => {
               const width = [secondWidth, thirdWidth].at(index);
               return (

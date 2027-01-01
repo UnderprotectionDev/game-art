@@ -27,6 +27,7 @@ import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 import {
   labelBudget,
   middleEllipsis,
+  suggestedName,
 } from "../src/renderer/features/library/ui/asset-name";
 import type { LibraryDetailActions } from "../src/renderer/features/library/ui/library-detail";
 import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
@@ -212,11 +213,53 @@ describe("Library gallery", () => {
     expect(probe).toHaveBeenCalledOnce();
   });
 
+  it("keeps the direction views of a character on a shelf of their own", async () => {
+    const view = {
+      characterAssetId: approval.approval.assetId,
+      characterName: "Knight",
+      facing: "n",
+    } as const;
+    const [knight] = gallery.approved;
+    const entry = (index: number, extra: object) => ({
+      ...knight,
+      resultId: `view-${index}`,
+      approvedRevision: {
+        ...knight.approvedRevision,
+        assetId: `view-asset-${index}`,
+        revisionId: `view-revision-${index}`,
+      },
+      revisionResult: { ...revision, resultId: `view-${index}` },
+      ...extra,
+    });
+    renderLibrary(
+      vi.fn<Client["library"]["list"]>().mockResolvedValue({
+        ...gallery,
+        approved: [
+          knight,
+          entry(0, { assetName: "Knight, north view", view }),
+          entry(1, {
+            assetName: "Knight, east view",
+            view: { ...view, facing: "e" },
+          }),
+        ],
+      })
+    );
+    const shelf = await screen.findByRole("heading", {
+      name: "Knight · Views 2",
+    });
+    expect(shelf).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Images 1" })).toBeTruthy();
+    // The shelf says whose views they are, so the labels say only which.
+    const east = screen.getByRole("button", { name: /^Knight, east view/u });
+    expect(within(east).getByText("East view")).toBeTruthy();
+  });
+
   it("measures only visible shelf labels until All opens the remaining Assets", async () => {
     const user = userEvent.setup();
     const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
-    // Six 106px tiles fit the 768px fallback viewport, including gaps and insets.
-    const approved = Array.from({ length: 7 }, (_, index) => {
+    // Two rows of six 106px tiles fit the 768px fallback viewport, including
+    // gaps and insets. The tagged Asset makes a second shelf.
+    const approved = Array.from({ length: 14 }, (_, index) => {
       const resultId = `result-${index}`;
       return {
         ...gallery.approved[0],
@@ -230,25 +273,24 @@ describe("Library gallery", () => {
         revisionResult: {
           ...revision,
           resultId,
-          width: index === 6 ? 128 : 32,
+          width: index === 12 ? 128 : 32,
         },
       };
     });
     try {
       renderLibrary(
-        vi
-          .fn<Client["library"]["list"]>()
-          .mockResolvedValue({ ...gallery, approved })
+        vi.fn<Client["library"]["list"]>().mockResolvedValue({
+          ...gallery,
+          approved,
+          assetTags: { "asset-13": ["Hero"] },
+        })
       );
-      const all = await screen.findByRole("button", { name: "All 7 ›" });
-      expect(screen.getAllByRole("button", { name: /^Knight /u })).toHaveLength(
-        6
-      );
-      expect(segment).not.toHaveBeenCalledWith("Knight 6");
+      const all = await screen.findByRole("button", { name: "All 13 ›" });
+      expect(segment).not.toHaveBeenCalledWith("Knight 12");
       await user.click(all);
       expect(
         screen.getByRole("button", {
-          name: "Knight 6",
+          name: "Knight 12",
           description: `128 × ${revision.height} px`,
         })
       ).toBeTruthy();
@@ -346,6 +388,20 @@ describe("Library gallery", () => {
       projectId,
       filter: { text: "knight" },
     });
+  });
+
+  it("hands the keyboard to the found Asset when a search is sent", async () => {
+    const library = renderLibrary();
+    await screen.findByRole("button", { name: /^Asset baaaaaaa/u });
+    act(() => {
+      library.actions.search("a-baaa");
+      library.actions.submitSearch(true);
+    });
+    await screen.findByRole("heading", { name: "Search results" });
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toContain("Asset baaaaaaa");
+    });
+    expect(library.state.focusResults).toBeFalsy();
   });
 
   it("numbers interleaved revisions per Asset before filtering the gallery", async () => {
@@ -872,5 +928,18 @@ describe("Library shelf labels", () => {
     expect(graphemes.length).toBeLessThanOrEqual(labelBudget(76));
     expect(short.endsWith("👩‍🚀")).toBeTruthy();
     expect(short.startsWith("👩‍🚀")).toBeTruthy();
+  });
+});
+
+describe("suggested names", () => {
+  it.each([
+    ["Warm ring of light, small sparks", "Warm ring of light"],
+    [
+      "Fenerden yayılan sıcak turuncu ışık halkası",
+      "Fenerden yayılan sıcak turuncu",
+    ],
+    ["Walk", "Walk"],
+  ])("starts %s from a few whole words", (text, name) => {
+    expect(suggestedName(text)).toBe(name);
   });
 });

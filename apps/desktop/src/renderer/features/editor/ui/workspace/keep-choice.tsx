@@ -53,7 +53,15 @@ export function KeepQuestion({
   };
   return (
     <Popover>
-      <PopoverTrigger render={<Button size="compact" />}>
+      {/* The tool's own Apply is the next step while its preview is unsaved. */}
+      <PopoverTrigger
+        render={
+          <Button
+            size="compact"
+            variant={pending.kind === "preview" ? "secondary" : "default"}
+          />
+        }
+      >
         {approved ? "Keep" : `Keep ${name}`}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[320px]">

@@ -1,4 +1,6 @@
 import type { Facing } from "@gameartcraft/contracts";
+import { useCallback } from "react";
+import type { RefObject } from "react";
 
 import type { ViewTile } from "../views/view-tiles";
 import { compassRows, facingsOf } from "../views/view-words";
@@ -74,20 +76,37 @@ export function ClipCards({
   cards,
   selected,
   count,
+  pressedRef,
 }: {
   cards: readonly ClipCard[];
   selected: string;
+  /** Set by a press. Every action has its own page, so the press takes the
+   * pressed card away and the next page's card gets the focus back. */
+  pressedRef: RefObject<boolean>;
   count: DirectionCount;
 }) {
+  const attach = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (button && pressedRef.current) {
+        pressedRef.current = false;
+        button.focus({ preventScroll: true });
+      }
+      return revealAction(button);
+    },
+    [pressedRef]
+  );
   return (
     <ul className="clips-cards" aria-label="Views and actions">
       {cards.map(({ id, title, detail, tiles, onPick }) => (
         <li key={id}>
           <button
-            ref={id === selected ? revealAction : undefined}
+            ref={id === selected ? attach : undefined}
             type="button"
             aria-pressed={id === selected}
-            onClick={onPick}
+            onClick={() => {
+              pressedRef.current = id !== selected;
+              onPick();
+            }}
           >
             <MiniCompass tiles={tiles} count={count} />
             <span>

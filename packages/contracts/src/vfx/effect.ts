@@ -212,7 +212,7 @@ export const vfxErrors = {
   },
   SHEET_INVALID: {
     message:
-      "The sheet can't be cut into its frames. Look for an empty frame, art taller than a frame or a background that isn't one flat colour.",
+      "The sheet can't be cut into its frames. Look for an empty frame, art taller than a frame or a background that isn't one flat color.",
   },
   EDIT_INVALID: { message: "This edit would leave nothing to see." },
   ACTION_CONFLICT: actionConflict,

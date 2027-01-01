@@ -181,7 +181,7 @@ const handler = new RPCHandler(
     core.coreVersion,
     {
       enabled: () => core.codexEnabled(),
-      setEnabled: (value) => core.setCodexEnabled(value),
+      setEnabled: async (value) => await core.setCodexEnabled(value),
       diagnose: async () => await core.diagnoseCodex(selectedExecutable),
       current: () => core.currentDiagnosis(),
     },

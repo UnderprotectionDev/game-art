@@ -147,7 +147,7 @@ test("AI edit makes a separate reviewable Candidate from an approved Revision", 
     const previous = readdirSync(assets);
     await activate(page.getByRole("button", { name: "Generate 1 edit" }));
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+    await expect(jobStatus(page, prompt)).toHaveText("1 to review");
     await s.capture("edit-job-completed");
     const unavailablePng = `${originalPng}.away`;
     renameSync(originalPng, unavailablePng);

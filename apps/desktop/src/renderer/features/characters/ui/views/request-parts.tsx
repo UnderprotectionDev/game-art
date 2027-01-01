@@ -3,7 +3,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { ariaShortcut } from "../../../../shortcuts";
@@ -11,6 +11,7 @@ import { sessionMessages } from "../../../generation/ui/components/generation-ca
 import type { GenerationGate } from "../../../jobs/ui/generation-gate";
 import type { generationBlock } from "../../../tilesets/ui/use-tileset-requests";
 import type { Outcome } from "./view-request-send";
+import type { OpenJob } from "./view-review-model";
 import type { DecisionTile } from "./view-tiles";
 import {
   cameraWords,
@@ -96,11 +97,97 @@ export function Picture({ png, failed }: { png?: string; failed: boolean }) {
   return <img src={png} alt="" />;
 }
 
-export function slotNote(outcome: Outcome | undefined) {
+/** What became of one direction: its own job tells more than that it went. */
+export function slotNote(
+  outcome: Outcome | undefined,
+  state: DecisionTile["state"] | undefined
+) {
   if (outcome === undefined) {
     return null;
   }
-  return "jobId" in outcome ? "Sent" : "Not sent";
+  if (!("jobId" in outcome)) {
+    return { sent: false, text: "Not sent" };
+  }
+  if (state === "approved" || state === "inReview") {
+    return { sent: true, text: state === "approved" ? "Approved" : "Review" };
+  }
+  if (state === "failed") {
+    return { sent: false, text: "Failed" };
+  }
+  return { sent: true, text: "Sent" };
+}
+
+/** One place for a result. Once its picture is there it opens the review. */
+export function SentSlot({
+  facing,
+  note,
+  review,
+  children,
+}: {
+  facing: Facing;
+  note: ReturnType<typeof slotNote>;
+  /** Left out while there is nothing to look at. */
+  review?: () => void;
+  /** The picture that came back. */
+  children?: ReactNode;
+}) {
+  const { name, short } = facingWords[facing];
+  const words = (
+    <>
+      <b>{short}</b>
+      {note !== null && <span data-sent={note.sent}>{note.text}</span>}
+    </>
+  );
+  return (
+    <li title={name}>
+      {review && note !== null ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size={null}
+          aria-label={`${name}, ${note.text}`}
+          onClick={review}
+        >
+          {children}
+          {words}
+        </Button>
+      ) : (
+        words
+      )}
+    </li>
+  );
+}
+
+/** What follows when everything was sent: the first result, or the jobs. */
+export function SentAction({
+  tiles,
+  firstSent,
+  one,
+  openJob,
+}: {
+  tiles: readonly DecisionTile[];
+  firstSent: string;
+  /** What one request makes. */
+  one: string;
+  openJob: OpenJob;
+}) {
+  const arrived = tiles.flatMap((tile) =>
+    tile.state === "inReview" && "jobId" in tile ? [tile.jobId] : []
+  );
+  const [first] = arrived;
+  return (
+    <Button
+      type="button"
+      data-next-step=""
+      onClick={() => {
+        openJob(first ?? firstSent, first === undefined ? "detail" : "review");
+      }}
+    >
+      {first === undefined
+        ? "Open Jobs"
+        : `Review ${arrived.length} ${one}${arrived.length === 1 ? "" : "s"}`}
+    </Button>
+  );
 }
 
 export function TakenNote({ tiles }: { tiles: readonly DecisionTile[] }) {

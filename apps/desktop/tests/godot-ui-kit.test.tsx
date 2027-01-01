@@ -190,6 +190,7 @@ describe("Godot UI kit delivery", () => {
     expect(summary()).toBe(
       "3 approved states · every path leads to a real file"
     );
+    expect(tile("In your scene")).toContain("ui_waiting.png yourself");
     expect(["Ready", "Unavailable", "Waiting"].map(row)).toStrictEqual([
       [listedPath("ready"), "Theme · Button normal", "Found"],
       [listedPath("unavailable"), "Theme · Button disabled", "Found"],

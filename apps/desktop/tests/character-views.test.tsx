@@ -16,13 +16,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ViewApprovalGate } from "../src/renderer/features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "../src/renderer/features/characters/ui/views/view-launch";
 import { ViewsEntry } from "../src/renderer/features/characters/ui/views/views-entry";
-import { ViewsHost } from "../src/renderer/features/characters/ui/views/views-host";
 import { ViewsSection } from "../src/renderer/features/characters/ui/views/views-section";
 import type { CoreQueryUtils } from "../src/renderer/ipc/client";
 import {
@@ -46,6 +44,7 @@ function mount(fake: ReturnType<typeof viewsCore>) {
   const onMake = vi.fn<(launch: ViewLaunch) => void>();
   const onOpenReview = vi.fn<(jobId: string) => void>();
   const onSetAside = vi.fn<(resultId: string) => void>();
+  const onAnimations = vi.fn<() => void>();
   const queries = new QueryClient();
   render(
     <QueryClientProvider client={queries}>
@@ -56,10 +55,18 @@ function mount(fake: ReturnType<typeof viewsCore>) {
         onMake={onMake}
         onOpenReview={onOpenReview}
         onSetAside={onSetAside}
+        onAnimations={onAnimations}
       />
     </QueryClientProvider>
   );
-  return { onMake, onOpenReview, onSetAside, queries, user: userEvent.setup() };
+  return {
+    onMake,
+    onOpenReview,
+    onSetAside,
+    onAnimations,
+    queries,
+    user: userEvent.setup(),
+  };
 }
 
 async function open(...answer: Parameters<typeof viewsCore>) {
@@ -110,10 +117,8 @@ describe("character views", () => {
         true
       );
       expect(screen.getByText("Name every item or remove it.")).toBeTruthy();
-      await user.type(
-        screen.getByRole("textbox", { name: "Item 1 name" }),
-        "shield "
-      );
+      // The new item waits for its name.
+      await user.keyboard("shield ");
       await user.click(
         within(
           screen.getByRole("group", { name: "Where shield is held" })
@@ -163,7 +168,7 @@ describe("character views", () => {
     it("shows the approved south view and what all views share", async () => {
       await open(character([...three, inReview("w")]));
       expect(
-        screen.getByText("Low top-down camera, 64 × 64, Ember 16")
+        screen.getByText("Low top-down camera, 64 × 64, palette Ember 16")
       ).toBeTruthy();
       expect(screen.getByText("3 of 4 approved")).toBeTruthy();
       expect(tile("South, approved").getAttribute("aria-pressed")).toBe("true");
@@ -184,6 +189,15 @@ describe("character views", () => {
         facings: ["nw", "ne", "sw", "se"],
         plan,
       });
+    });
+
+    it("leads from a full set of views to their animations", async () => {
+      const { user, onAnimations } = await open(
+        character([...three, approved("w")])
+      );
+      await user.click(button("Animate these views"));
+      expect(onAnimations).toHaveBeenCalledOnce();
+      expect(button("Make the 4 diagonals in Generate")).toBeTruthy();
     });
 
     it("opens the review of the view that waits in Jobs", async () => {
@@ -231,6 +245,17 @@ describe("character views", () => {
     });
   });
 
+  it("makes every open direction at once", async () => {
+    const { user, onMake } = await open(
+      character([approved("n"), rejected("e"), rejected("s")])
+    );
+    await user.click(button("Make all 3 in Generate"));
+    expect(onMake.mock.lastCall?.[0]).toMatchObject({
+      facings: ["e", "s", "w"],
+    });
+    expect(onMake.mock.lastCall?.[0]).not.toHaveProperty("note");
+  });
+
   describe("eight directions", () => {
     const seven = all.filter((facing) => facing !== "nw").map(approved);
 
@@ -246,7 +271,7 @@ describe("character views", () => {
       );
       expect(
         compared.getAllByRole("listitem").map(({ textContent }) => textContent)
-      ).toStrictEqual(["NW viewRejected", "N viewApproved"]);
+      ).toStrictEqual(["NW viewSet aside", "N viewApproved"]);
       expect(inspector().getByText("Sword in wrong hand")).toBeTruthy();
     });
 
@@ -280,7 +305,7 @@ describe("character views", () => {
       const { user, onMake } = await open(
         character([...seven, rejected("nw", null)])
       );
-      expect(inspector().getByText("Set aside")).toBeTruthy();
+      expect(inspector().getByText("No reason given")).toBeTruthy();
       await user.click(button("Redo north-west in Generate"));
       expect(onMake.mock.lastCall?.[0]).not.toHaveProperty("note");
     });
@@ -564,65 +589,6 @@ describe("character views", () => {
           hasAlpha: true,
         },
       }) satisfies Project["generationRecords"][number];
-
-    function Library({ core }: Pick<ReturnType<typeof viewsCore>, "core">) {
-      const [shown, setShown] = useState(false);
-      return (
-        <>
-          {shown && (
-            <ViewsHost
-              core={core}
-              projectId={projectId}
-              character={{
-                ...revision,
-                name: "Knight",
-                revision: "R2",
-                width: 64,
-              }}
-              onMake={vi.fn<(launch: ViewLaunch) => void>()}
-              onOpenReview={vi.fn<(jobId: string) => void>()}
-              onBack={() => {
-                setShown(false);
-              }}
-            />
-          )}
-          <div hidden={shown}>
-            <ViewsEntry
-              records={[record(64)]}
-              revisionIds={[revision.revisionId]}
-              onOpen={() => {
-                setShown(true);
-              }}
-            />
-          </div>
-        </>
-      );
-    }
-
-    it("opens from the Asset, closes on Escape and gives the focus back", async () => {
-      const { core } = viewsCore(
-        character([approved("n"), approved("e"), approved("s"), inReview("w")])
-      );
-      const user = userEvent.setup();
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <Library core={core} />
-        </QueryClientProvider>
-      );
-      await user.click(button("Open views"));
-      const rail = screen.getByRole("navigation", { name: "Character" });
-      expect(document.activeElement).toBe(
-        within(rail).getByRole("heading", { name: "Knight" })
-      );
-      await expect(within(rail).findByText("3 of 4")).resolves.toBeTruthy();
-      await user.keyboard("{Escape}");
-      expect(
-        screen.queryByRole("navigation", { name: "Character" })
-      ).toBeNull();
-      await waitFor(() => {
-        expect(document.activeElement).toBe(button("Open views"));
-      });
-    });
 
     it.each([
       ["wide", record(64, 32)],

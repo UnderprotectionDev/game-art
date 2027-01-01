@@ -6,6 +6,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@gameartcraft/ui/components/tabs";
+import { plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
@@ -49,6 +50,7 @@ import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import {
   CharacterCardButton,
+  DeliverToGodotButton,
   RenameButton,
   SetAsideButton,
 } from "./item-actions";
@@ -69,7 +71,22 @@ export interface LibraryDetailActions {
   onAiEdit: (revisionId: string) => void;
   onReference: (revisionId: string) => void;
   onJob: (jobId: string) => void;
-  renderExport: (entry: RevisionItem["entry"]) => ReactNode;
+  /** The review of a generated result beside the others of its job. */
+  jobReview?: (resultId: string) => (() => void) | undefined;
+  /** `secondary` where the Godot delivery leads. */
+  renderExport: (
+    entry: RevisionItem["entry"],
+    secondary?: boolean
+  ) => ReactNode;
+  /** The Godot delivery of an approved picture. */
+  godot?: {
+    /** The project has a Godot folder, so delivery is the next step. */
+    connected: boolean;
+    /** Names what goes there: the picture, its tileset or its UI kit. */
+    label: (entry: RevisionItem["entry"]) => string;
+    available?: (entry: RevisionItem["entry"]) => boolean;
+    onDeliver: (entry: RevisionItem["entry"]) => void;
+  };
   renderExportAgain: (
     entry: RevisionItem["entry"],
     previous: WrittenPng
@@ -1532,7 +1549,7 @@ function ExportSummary({
           : `${ordinal} ${unrecordedExportLabel(unreadable)}`}
       </strong>
       {shown && (
-        <p title={shown.receipt.path}>
+        <p title={plainPath(shown.receipt.path)}>
           {savedExport === undefined &&
             `${shown.orderUnknown ? "Recorded export" : "Last export"} ${shortId("E", shown.receipt.exportId)} · ${exportedOrdinal} → `}
           {shortPath}
@@ -1566,6 +1583,7 @@ function ExportSummary({
                 variant="quiet"
                 size="compact"
                 disabled={src === undefined}
+                title="Check the PNG, its size and its name before it is exported"
                 onClick={() => {
                   actions.onReviewExport(
                     item.entry.approvedRevision.revisionId
@@ -1781,12 +1799,27 @@ function DetailHeaderActions({
       {/* A disabled stand-in keeps Edit locally in place until the image is read. */}
       {actions &&
         (ready ? (
-          actions.renderExport(item.entry)
+          actions.renderExport(item.entry, actions.godot?.connected)
         ) : (
-          <Button size="compact" disabled>
+          <Button
+            size="compact"
+            variant={
+              actions.godot?.connected === true ? "secondary" : "default"
+            }
+            disabled
+          >
             Export PNG…
           </Button>
         ))}
+      {actions?.godot && (
+        <DeliverToGodotButton
+          godot={actions.godot}
+          entry={item.entry}
+          size="compact"
+          variant={actions.godot.connected ? "default" : "secondary"}
+          disabled={!ready}
+        />
+      )}
     </>
   );
 }

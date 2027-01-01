@@ -101,6 +101,7 @@ function open(
         setAside={new Set()}
         changeSetAside={vi.fn<TilesetsWorkspaceProps["changeSetAside"]>()}
         openConnection={vi.fn<() => void>()}
+        deliverPicture={vi.fn<(revisionId: string) => void>()}
         renderGodot={() => null}
         renderEditor={({ input, origin: { onBack: handleBack } }) => (
           <section aria-label="Image editor">
@@ -183,7 +184,7 @@ describe("new terrain", () => {
       expect.stringMatching(/Same art type.*Pixel art/u),
       expect.stringMatching(/Repeat on every side.*Yes/u),
     ]);
-    await expect(button(/^Grass Dirt.*Draft$/u)).resolves.toBeTruthy();
+    await expect(button(/^Grass on dirt.*Draft$/u)).resolves.toBeTruthy();
   });
 
   it("draws all 32 tiles from the two files and draws again after a swap", async () => {
@@ -374,7 +375,7 @@ describe("new terrain", () => {
       await screen.findByText(/^Preview from dirt/u);
       await user.click(await build());
       const building = await screen.findByRole("region", { name: "Building" });
-      expect(building.textContent).toContain("Dirt Grass: Dirt on Grass");
+      expect(building.textContent).toContain("Dirt on grass: Dirt on Grass");
       expect(core.calls.start).not.toHaveBeenCalled();
       await user.click(await button("Stop"));
       await expect(select(/On top.*Dirt/u)).resolves.toBeTruthy();
@@ -385,23 +386,27 @@ describe("new terrain", () => {
       const user = await openTerrain(core);
       await ready();
       await user.click(await build());
-      core.state.tilesets = [savedTerrain("bb01", "Grass Dirt"), grass, dirt];
+      core.state.tilesets = [
+        savedTerrain("bb01", "Grass on dirt"),
+        grass,
+        dirt,
+      ];
       await user.click(await button("Finish"));
       const opened = await screen.findByRole("region", {
         name: "Opened terrain",
       });
-      expect(opened.textContent).toContain("Grass Dirt");
+      expect(opened.textContent).toContain("Grass on dirt");
       expect(screen.queryByRole("button", { name: "New tileset" })).toBeNull();
       await user.click(await button("Close"));
       await expect(
-        button(/^Grass Dirt.*Terrain · 32 tiles.*1 to review$/u)
+        button(/^Grass on dirt.*Terrain · 32 tiles.*1 to review$/u)
       ).resolves.toBeTruthy();
     });
   });
 
   it("opens the form for a platform from a terrain", async () => {
     const user = userEvent.setup();
-    open(coreWith([savedTerrain("bb01", "Grass Dirt")]), {
+    open(coreWith([savedTerrain("bb01", "Grass on dirt")]), {
       request: { tilesetId: uuid("bb01"), screen: "review" },
     });
     await user.click(await button("Make a Platform"));
@@ -442,7 +447,7 @@ describe("new terrain", () => {
     });
 
     it("opens a terrain that another tab asks for", async () => {
-      open(coreWith([savedTerrain("bb01", "Grass Dirt")]), {
+      open(coreWith([savedTerrain("bb01", "Grass on dirt")]), {
         request: { tilesetId: uuid("bb01"), screen: "review" },
       });
       await expect(

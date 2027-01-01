@@ -78,6 +78,13 @@ const assets = {
   },
 } as unknown as Parameters<typeof UiKitLibrary>[0]["assets"];
 
+const unavailableJob = (slot: object) => ({
+  id: "a-job",
+  canCancel: false,
+  request: { uiKit: { kitId: "a-kit", piece: "unavailable" } },
+  slots: [slot],
+});
+
 type Props = Parameters<typeof UiKitLibrary>[0];
 type Records = Project["generationRecords"];
 
@@ -241,7 +248,7 @@ describe("UI kit library", () => {
       screen.getByText("Check it in Godot. We cannot see it there.")
     ).toBeTruthy();
     await userEvent.click(
-      screen.getByRole("button", { name: "Go to Godot export" })
+      screen.getByRole("button", { name: "Deliver to Godot…" })
     );
     expect(onGodot).toHaveBeenCalledExactlyOnceWith(true);
   });
@@ -273,6 +280,34 @@ describe("UI kit library", () => {
       screen.getByRole("button", { name: "Review Unavailable" })
     );
     expect(onReview).toHaveBeenCalledExactlyOnceWith("a-job");
+  });
+
+  it("says where an unfinished piece stands and opens its job", async () => {
+    const onReview = vi.fn<(id: string) => void>();
+    for (const [slot, title, action] of [
+      [
+        { status: "failed", attempts: [] },
+        "Unavailable has no picture yet",
+        "Open Unavailable to retry…",
+      ],
+      [
+        { attempts: [{ candidate: { resultId: "a-result" } }] },
+        "Unavailable is ready to review",
+        "Review Unavailable",
+      ],
+    ] as const) {
+      mount(records, {
+        onReview,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the fields the Library reads are there.
+        jobs: [unavailableJob(slot)] as unknown as Props["jobs"],
+      });
+      expect(screen.getAllByText(title).length).toBeGreaterThan(0);
+      screen.getByRole("button", { name: action }).focus();
+      // oxlint-disable-next-line eslint/no-await-in-loop -- Each kit is opened on its own.
+      await userEvent.keyboard("{Enter}");
+      expect(onReview).toHaveBeenLastCalledWith("a-job");
+      cleanup();
+    }
   });
 
   it("gives the manifest a waiting picture only when there is one", () => {

@@ -29,6 +29,18 @@ export function BackToTileset({
   );
 }
 
+/** The tileset a picture belongs to, when one is saved. */
+export function useTilesetOf(
+  tilesets: CoreQueryUtils["tilesets"],
+  projectId: string
+) {
+  const { data } = useQuery(tilesetListOptions(tilesets, projectId));
+  return (revisionId: string) =>
+    data?.find(({ revisions }) =>
+      revisions.some(({ revision }) => revision.revisionId === revisionId)
+    );
+}
+
 /** For a Revision edited from the Library: the way to the checks of the
  * tileset it belongs to, or nothing for any other picture. */
 export function useCheckInTilesets(

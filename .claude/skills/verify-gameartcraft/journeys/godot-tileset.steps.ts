@@ -23,7 +23,7 @@ export async function receipt(s: Session, label: string, files: 1 | 2) {
 }
 
 export async function chooseGodot(s: Session, project: Project) {
-  await press(s, "Send to Godot");
+  await press(s, "Deliver to Godot…");
   await s.pickPath(project.dir);
   await press(s, "Choose folder…");
   await expect(button(s.page, "Use this project")).toBeVisible();
@@ -60,7 +60,7 @@ export async function approveTerrain(s: Session) {
 
 /** From the approved, outdated atlas on screen to its next Revision. */
 export async function rebuildFromDelivery(s: Session) {
-  await press(s, "Send to Godot");
+  await press(s, "Deliver to Godot…");
   await expect(heading(s, "This atlas is out of date")).toBeVisible();
   await expect(button(s.page, "Rebuild in Terrain")).toBeVisible();
   await s.capture("delivery-out-of-date");
@@ -81,7 +81,7 @@ export async function rebuildFromDelivery(s: Session) {
 }
 
 export async function redeliverAtlas(s: Session, atlas: string) {
-  await press(s, "Send to Godot");
+  await press(s, "Deliver to Godot…");
   const onlyAtlas = button(s.page, `Redeliver ${basename(atlas)}`);
   await expect(onlyAtlas).toBeVisible();
   await s.capture("redelivery-preview");

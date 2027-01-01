@@ -19,6 +19,28 @@ export function jobDirection({
 export const directionKey = ({ action, view }: ClipDirection) =>
   [view.characterAssetId, view.facing, action].join(" ");
 
+/** The direction of a view or a clip job. */
+const drawnPlace = (job: Pick<GenerationJob, "request">) => {
+  const { view } = job.request;
+  if (view) {
+    return [view.characterAssetId, view.facing].join(" ");
+  }
+  const direction = jobDirection(job);
+  return direction && directionKey(direction);
+};
+
+/** A newer job draws the same direction, so a failure here asks for nothing.
+ * `jobs` starts with the newest. */
+export function isRedrawn(job: GenerationJob, jobs: readonly GenerationJob[]) {
+  const place = drawnPlace(job);
+  return (
+    place !== undefined &&
+    jobs
+      .slice(0, Math.max(0, jobs.indexOf(job)))
+      .some((newer) => drawnPlace(newer) === place)
+  );
+}
+
 /** "walk", or "NPC wave" as it was typed. */
 const actionWords = (action: string) =>
   /^\p{Lu}(?!\p{Lu})/u.test(action)

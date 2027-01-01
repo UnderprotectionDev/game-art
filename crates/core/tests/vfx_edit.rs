@@ -15,6 +15,7 @@ use gameartcraft_core::{
     jobs::{
         AttemptRequest, GenerationProvider, ProviderEvent, SlotStatus, StartJob, TerminalOutcome,
     },
+    library::{GalleryError, Library, SaveSetAsideInput},
     vfx::{
         Pictured, ProjectVfx, SaveVfxEditInput, VfxCandidate, VfxCandidatesInput, VfxEdit,
         VfxEditInput, VfxEffect, VfxEffectInput, VfxError, VfxIntent, VfxKind, VfxOwnColour,
@@ -571,6 +572,25 @@ const FADED: VfxRecipe = VfxRecipe {
 };
 
 #[test]
+fn an_effect_can_be_set_aside_and_brought_back() {
+    let effect = Effect::new(&picture(RAW), 8, false);
+    let library = Library::new(&effect.studio.root.path().join("library"));
+    let save = |set_aside| {
+        library.save_set_aside(
+            &effect.studio.projects,
+            SaveSetAsideInput {
+                project_id: effect.studio.project_id,
+                result_ids: vec![effect.result_id],
+                set_aside,
+            },
+        )
+    };
+
+    assert_eq!(save(true).unwrap(), vec![effect.result_id]);
+    assert!(save(false).unwrap().is_empty());
+}
+
+#[test]
 fn a_transparent_sheet_opens_with_its_own_pixels_and_no_edge() {
     let effect = Effect::new(&picture(RAW), 8, true);
     let opened = effect.open(effect.result_id);
@@ -1055,6 +1075,20 @@ fn a_saved_copy_is_approved_and_packed_in_the_clip_editor() {
         (0..8).map(|index| shown(&opened, index)).collect()
     };
 
+    let library = Library::new(&effect.studio.root.path().join("library"));
+    let set_aside = |result_id, set_aside| {
+        library.save_set_aside(
+            &effect.studio.projects,
+            SaveSetAsideInput {
+                project_id: effect.studio.project_id,
+                result_ids: vec![result_id],
+                set_aside,
+            },
+        )
+    };
+    assert_eq!(set_aside(saved, true).unwrap(), vec![saved]);
+    assert!(set_aside(saved, false).unwrap().is_empty());
+
     let clip = effect.studio.open(effect.target(saved));
     assert_eq!(clip.origin.result_id, saved);
     assert_eq!(clip.edit.frames.len(), 8);
@@ -1064,6 +1098,12 @@ fn a_saved_copy_is_approved_and_packed_in_the_clip_editor() {
     let listed = effect.studio.list().clips;
     assert_eq!(listed[0].approved_result_ids, [saved]);
     assert_eq!(listed[0].made_from_result_ids, [effect.result_id]);
+    for result in [saved, effect.result_id] {
+        assert_eq!(
+            set_aside(result, true),
+            Err(GalleryError::CandidateRequired)
+        );
+    }
     let (sheet, packed) = effect.studio.sprite_sheet(approved.target, None).unwrap();
     assert_eq!((sheet.width, sheet.height), (8 * 96, 96));
     assert_eq!(cells(&picture(&packed)), expected);
@@ -1160,4 +1200,25 @@ fn godot_plays_the_effect_softly_over_snow_and_cave() {
     }
     assert!(played, "{errors}");
     assert!(report.contains("\"ok\":true"));
+}
+
+#[test]
+fn without_parts_a_limit_past_the_guess_recolours_instead_of_greying() {
+    let drawn = frames(RAW);
+    let edge = Edge::new(KEY, &[], &drawn).unwrap();
+    let limit = edge.suggested() + 10;
+    let mut recoloured = 0;
+    for frame in &drawn {
+        let edited = edit_frame(frame, Some(&edge), at_edge(limit));
+        assert_eq!(edited.measure.own_colour_lost, 0);
+        assert_eq!(edited.measure.transparency_changed, 0);
+        recoloured += edited.recoloured.values().sum::<u32>();
+        for own in edited.recoloured.keys() {
+            assert!(edge.own_colours()[*own].part.is_none());
+        }
+        // Every pixel the limit reached took a colour that is further away.
+        let again = edit_frame(&edited.picture, Some(&edge), at_edge(limit));
+        assert!(again.recoloured.is_empty(), "{:?}", again.recoloured);
+    }
+    assert!(recoloured > 0);
 }

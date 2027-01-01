@@ -44,6 +44,8 @@ export interface WorkspaceProps {
   onBack: () => void;
   onViewRevision: (entry: RevisionEntry) => void;
   kit?: KitLink;
+  /** The picture is a texture that repeats. */
+  repeats?: boolean;
 }
 
 type Surface =
@@ -159,7 +161,9 @@ function useExportNavigation(
 ) {
   const queryClient = useQueryClient();
   const [surface, setSurface] = useState<Surface>(
-    intent.kind === "failed" ? { kind: "prepare" } : intent
+    intent.kind === "failed" || intent.kind === "godot"
+      ? { kind: "prepare" }
+      : intent
   );
   const [quickFailure, setQuickFailure] = useState(
     intent.kind === "failed" ? intent : undefined

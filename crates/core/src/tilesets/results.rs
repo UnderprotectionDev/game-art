@@ -8,7 +8,7 @@ use super::{
     atlas::{PlatformTiles, seams},
     check_tile_size,
     layout::{RecordedStep, TilesetLayout, TilesetRecipe},
-    listing::{self, Tileset},
+    listing::{self, FactState, Tileset},
     prepare_texture,
     request::set_size,
     terrain::{SharedEdges, TERRAIN_COLUMNS, TerrainArt, arrange, check_texture, take_apart},
@@ -63,7 +63,7 @@ pub enum TilesetWorkError {
     StalePreview,
     #[error("The tileset has already been approved")]
     AlreadyApproved,
-    #[error("Another candidate of this tileset is approved")]
+    #[error("Another version of this candidate is approved")]
     SetDecided,
     #[error("The correction must belong to the active parent Revision")]
     CorrectionParentInvalid,
@@ -634,7 +634,7 @@ impl ProjectTilesets {
             return Err(TilesetWorkError::FaultsNotAccepted);
         }
         let recipe = opened.recipe(RecordedStep::Approve { accepted_faults });
-        let tileset_id = opened.stored.origin.place().tileset_id;
+        let place = opened.stored.origin.place();
         let mut decided = false;
         let approval = commit_approval(
             &self.project,
@@ -653,15 +653,19 @@ impl ProjectTilesets {
                 if content.correction_parent().is_none() {
                     let folder = &self.project.project.folder;
                     let facts = project_files::tileset_facts(folder, cancellation)?;
-                    decided = listing::group(facts).iter().any(|tileset| {
-                        let revisions = &tileset.revisions;
-                        tileset.id == tileset_id
-                            && tileset.active_revision_id.is_some()
-                            // The same approval again returns what it saved.
-                            && !revisions
-                                .iter()
-                                .any(|revision| revision.candidate_result_id == input.result_id)
-                    });
+                    let approved: Vec<_> = facts
+                        .iter()
+                        .filter(|fact| fact.origin.place() == place)
+                        .filter_map(|fact| match &fact.state {
+                            FactState::Revision { revision, .. } => {
+                                Some(revision.candidate_result_id)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    // One slot becomes one Asset. The same approval again
+                    // returns what it saved.
+                    decided = !approved.is_empty() && !approved.contains(&input.result_id);
                     if decided {
                         return Err(ProjectError::RecordInvalid);
                     }

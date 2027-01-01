@@ -31,6 +31,17 @@
 .clip-main > * {
   flex: none;
 }
+.clip-unusable {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.clip-unusable p {
+  color: var(--color-workbench-label-text);
+  font-size: 13px;
+  line-height: 18px;
+}
 .clip-workspace img {
   image-rendering: pixelated;
 }
@@ -617,6 +628,9 @@
   border-inline-start: 1px solid var(--color-pixel-edge);
   background: var(--color-workbench-sidebar);
 }
+.clip-inspector:focus {
+  outline: none;
+}
 .clip-pending .clip-inspector {
   gap: 20px;
 }
@@ -625,6 +639,10 @@
 }
 .clip-inspector > button {
   align-self: start;
+}
+.clip-inspector > .clip-inspector-back {
+  margin-block: -6px -8px;
+  margin-inline-start: -10px;
 }
 .clip-inspector-heading {
   display: flex;
@@ -1081,10 +1099,16 @@
   color: var(--color-workbench-label-text);
 }
 
+/* The next step stays in view while the choices above it scroll. */
 .clip-inspector-footer {
+  position: sticky;
+  bottom: -18px;
+  z-index: 1;
   display: grid;
   gap: 8px;
-  margin-top: auto;
+  margin: auto -20px -18px;
+  padding: 12px 20px 18px;
+  background: var(--color-workbench-sidebar);
 }
 .clip-inspector-footer > div {
   display: grid;
@@ -1290,11 +1314,14 @@
 :is(.jobs-workspace, .generation-composer)
   .composer-motion-history-details
   > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .composer-motion-history-status[data-active="true"] {
   color: var(--color-workbench-info);
+}
+.composer-motion-history-status[data-tone="review"][data-tone] {
+  color: var(--color-workbench-review);
 }
 .composer-motion-history-status[data-tone="warning"][data-tone] {
   color: var(--color-workbench-warning);
@@ -1348,5 +1375,19 @@
   .clip-rail-sections,
   .clip-rail-footer {
     display: none;
+  }
+}
+/* The rail is too narrow here for a long name in large type. */
+@media (1060px < width <= 1300px) {
+  :is(.jobs-workspace, .generation-composer) .composer-motion-identity {
+    align-items: start;
+  }
+  :is(.jobs-workspace, .generation-composer) .composer-motion-identity img {
+    width: 48px;
+    height: 48px;
+  }
+  :is(.jobs-workspace, .generation-composer) .composer-motion-identity strong {
+    font-size: 16px;
+    line-height: 20px;
   }
 }

@@ -719,7 +719,7 @@ fn fake_clock_bounds_the_verified_turn_and_uses_a_separate_normal_turn_budget() 
 
 #[cfg(unix)]
 #[test]
-fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
+fn closing_project_keeps_unsent_slots_and_releases_ownership() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     std::fs::create_dir(&folder).unwrap();
@@ -786,7 +786,7 @@ fn closing_project_cancels_all_queued_jobs_and_releases_ownership() {
     assert_eq!(
         jobs.iter()
             .flat_map(|job| &job.slots)
-            .filter(|slot| slot.status() == SlotStatus::Cancelled)
+            .filter(|slot| slot.status() == SlotStatus::Waiting)
             .count(),
         7
     );
@@ -811,7 +811,7 @@ impl GenerationProvider for FailedProvider {
 
 #[cfg(unix)]
 #[test]
-fn starting_a_job_racing_close_leaves_no_waiting_slots() {
+fn starting_a_job_racing_close_leaves_no_running_slots() {
     use gameartcraft_core::jobs::{JobError, ProjectJobs};
     use std::sync::mpsc;
 
@@ -888,13 +888,9 @@ fn starting_a_job_racing_close_leaves_no_waiting_slots() {
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0].id, job.id);
                 assert_eq!(rows[0].request.request_id, request_id);
-                assert!(!jobs.view(&rows[0]).can_cancel);
-                assert!(
-                    rows[0]
-                        .slots
-                        .iter()
-                        .all(|slot| slot.status() != SlotStatus::Waiting)
-                );
+                // Sent before the close, or kept for the next session.
+                let view = jobs.view(&rows[0]);
+                assert_eq!(view.can_cancel, view.paused);
             }
         }
     }
@@ -1456,7 +1452,7 @@ fn closing_during_quota_preflight_never_sends_the_delayed_generation() {
         jobs.list(&projects).unwrap()[0]
             .slots
             .iter()
-            .all(|slot| slot.status() == SlotStatus::Cancelled)
+            .all(|slot| slot.status() == SlotStatus::Waiting && slot.attempts.is_empty())
     );
     assert_eq!(provider.submissions.load(Ordering::SeqCst), 0);
 }

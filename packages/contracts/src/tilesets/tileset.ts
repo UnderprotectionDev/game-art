@@ -151,7 +151,8 @@ const tilesetRevisionSchema = z.strictObject({
   terrain: terrainOriginSchema.optional(),
 });
 const tilesetSchema = z.strictObject({
-  /** The job that first asked for it, or the first result of a terrain. */
+  /** The job that first asked for it, or the first result of a terrain. A
+   * candidate approved after another one of its job goes by its slot. */
   id: z.uuid(),
   name: z.string().min(1),
   /** A terrain is made here from two approved textures, never by a request. */
@@ -161,9 +162,12 @@ const tilesetSchema = z.strictObject({
   ]),
   tileSize,
   artType: artTypeSchema,
-  /** One per slot at most, in slot order. Approving one decides the set, so
-   * from then on only work on the active Revision is listed. */
+  /** One per slot at most, in slot order. Once one is approved, only work on
+   * the active Revision is listed here. */
   candidates: z.array(tilesetCandidateSchema),
+  /** The candidates of the same request that are still open after an approval.
+   * Approving one of them makes a tileset of its own. */
+  otherCandidates: z.array(tilesetCandidateSchema).optional(),
   /** Oldest first. */
   revisions: z.array(tilesetRevisionSchema),
   /** Missing until a candidate is approved. */
@@ -361,7 +365,7 @@ export const tilesetErrors = {
   ALREADY_APPROVED: { message: "This candidate is already approved." },
   SET_DECIDED: {
     message:
-      "Another candidate of this tileset is already approved. Change the approved tileset instead.",
+      "Another version of this candidate is already approved. Change the approved tileset instead.",
   },
   CORRECTION_PARENT_INVALID: approvalErrors.CORRECTION_PARENT_INVALID,
   NAME_REQUIRED: approvalErrors.NAME_REQUIRED,

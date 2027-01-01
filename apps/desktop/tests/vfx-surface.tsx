@@ -58,6 +58,7 @@ export function renderEffect(
 ) {
   const openClip = vi.fn<(target: unknown) => void>();
   const approveClip = vi.fn<(target: unknown) => void>();
+  const changeSetAside = vi.fn<(ids: string[], aside: boolean) => void>();
   const cancel = vi.fn<Client["jobs"]["cancel"]>();
   const retry = vi.fn<Client["jobs"]["retry"]>();
   const jobs = {
@@ -124,6 +125,7 @@ export function renderEffect(
         vfx={utils.vfx}
         openClip={openClip}
         approveClip={approveClip}
+        changeSetAside={changeSetAside}
         projectId={vfxIds.projectId}
         diagnosis={connected ? verified : undefined}
         generationRecords={[]}
@@ -131,7 +133,7 @@ export function renderEffect(
       />
     </QueryClientProvider>
   );
-  return { ...view, openClip, approveClip, cancel, retry };
+  return { ...view, openClip, approveClip, changeSetAside, cancel, retry };
 }
 
 /** Holds the playback clock and returns the way to let it run for some ms. */

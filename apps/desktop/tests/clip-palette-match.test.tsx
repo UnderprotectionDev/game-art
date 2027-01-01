@@ -164,7 +164,7 @@ describe("Clip palette match", () => {
   it("shows the clip as it is and matched, with what the core compared", async () => {
     mount();
     const heading = await screen.findByRole("heading", {
-      name: "Match the teal colour",
+      name: "Match the teal color",
     });
     expect(document.activeElement).toBe(heading);
     expect(
@@ -172,9 +172,9 @@ describe("Clip palette match", () => {
         .getAllByRole("img", { name: /North-west walk, frame/u })
         .map((picture) => picture.getAttribute("aria-label")?.split(",")[0])
     ).toStrictEqual(["Now", "After"]);
-    const side = screen.getByRole("complementary", { name: "Colour match" });
+    const side = screen.getByRole("complementary", { name: "Color match" });
     expect(side.textContent).toContain("all 8 frames");
-    expect(side.textContent).toContain("Red, greyAlready match");
+    expect(side.textContent).toContain("Red, grayAlready match");
     expect(
       within(side)
         .getAllByRole("definition")
@@ -182,13 +182,13 @@ describe("Clip palette match", () => {
     ).toStrictEqual(["Same", "Same", "Untouched"]);
   });
 
-  it("names the approved directions the colours come from", async () => {
+  it("names the approved directions the colors come from", async () => {
     mount();
     const sources = await screen.findByRole("region", {
       name: "Approved directions",
     });
     expect(sources.textContent).toContain(
-      "Colours come from these two approved walks"
+      "Colors come from these two approved walks"
     );
     expect(
       within(sources)
@@ -200,11 +200,11 @@ describe("Clip palette match", () => {
   it("saves the shown match under the user's name and opens its review", async () => {
     const { user, saveMatch, onReview } = mount();
     await user.type(
-      await screen.findByRole("textbox", { name: "Name of the teal colours" }),
+      await screen.findByRole("textbox", { name: "Name of the teal colors" }),
       "Cloak"
     );
     expect(
-      screen.getByRole("heading", { name: "Match the cloak colour" })
+      screen.getByRole("heading", { name: "Match the cloak color" })
     ).toBeTruthy();
     expect(screen.getByText("Teal cloak")).toBeTruthy();
     await user.click(saveButton());
@@ -218,16 +218,16 @@ describe("Clip palette match", () => {
     expect(onReview).toHaveBeenCalledWith(saved.jobId, saved.resultId);
   });
 
-  it("lets the user pick a colour the other directions share", async () => {
+  it("lets the user pick a color the other directions share", async () => {
     const { user, previewMatch } = mount({ match: teal });
     const tan = await screen.findByRole("checkbox", {
-      name: "Match the tan colours",
+      name: "Match the tan colors",
     });
     expect(tan.getAttribute("aria-checked")).toBe("false");
     tan.focus();
     await user.keyboard(" ");
     const found = await screen.findByRole("heading", {
-      name: "Match two colours",
+      name: "Match two colors",
     });
     expect(found).toBeTruthy();
     expect(previewMatch).toHaveBeenLastCalledWith(
@@ -236,12 +236,12 @@ describe("Clip palette match", () => {
     );
   });
 
-  it("can't save without a picked colour", async () => {
+  it("can't save without a picked color", async () => {
     const { user, saveMatch } = mount();
     await user.click(
-      await screen.findByRole("checkbox", { name: "Match the teal colours" })
+      await screen.findByRole("checkbox", { name: "Match the teal colors" })
     );
-    const found = await screen.findByText("Pick a colour to match.");
+    const found = await screen.findByText("Pick a color to match.");
     expect(found).toBeTruthy();
     expect(disabled(saveButton())).toBeTruthy();
     await user.click(saveButton());
@@ -272,10 +272,10 @@ describe("Clip palette match", () => {
     expect(seedNote("Every number gives this result.")).toBeTruthy();
   });
 
-  it("has nothing to do when every colour is approved already", async () => {
+  it("has nothing to do when every color is approved already", async () => {
     mount({ match: { ...cloak, groups: [] } });
     const found = await screen.findByText(
-      "Nothing to change. The approved directions have all of these colours."
+      "Nothing to change. The approved directions have all of these colors."
     );
     expect(found).toBeTruthy();
     expect(disabled(saveButton())).toBeTruthy();
@@ -369,12 +369,12 @@ describe("Clip palette match", () => {
   it("leaves with Escape, but not out of a field", async () => {
     const { user, onBack } = mount();
     const name = await screen.findByRole("textbox", {
-      name: "Name of the teal colours",
+      name: "Name of the teal colors",
     });
     name.focus();
     await user.keyboard("{Escape}");
     expect(onBack).not.toHaveBeenCalled();
-    screen.getByRole("heading", { name: "Match the teal colour" }).focus();
+    screen.getByRole("heading", { name: "Match the teal color" }).focus();
     await user.keyboard("{Escape}");
     expect(onBack).toHaveBeenCalledOnce();
   });

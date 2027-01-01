@@ -31,6 +31,7 @@ import { useGalleryPreview } from "./gallery-preview";
 import { itemIsPixelArt } from "./gallery-shelf";
 import {
   CharacterCardButton,
+  DeliverToGodotButton,
   RenameButton,
   SetAsideButton,
 } from "./item-actions";
@@ -86,9 +87,9 @@ function InspectorHead({
         {title}
         {id !== undefined && (
           <>
-            {" "}
+            {"\u00A0· "}
             <span className="whitespace-nowrap">
-              · {id}
+              {id}
               {rename}
             </span>
           </>
@@ -505,6 +506,33 @@ function AssetDetails({
   );
 }
 
+/** The delivery that leads, then the other one: Godot leads once connected. */
+function deliveryActions(
+  item: RevisionItem,
+  actions: LibraryDetailActions | undefined,
+  unread: boolean
+) {
+  const godot = actions?.godot;
+  const delivers = godot?.connected === true;
+  const png =
+    actions && !unread ? (
+      actions.renderExport(item.entry, delivers)
+    ) : (
+      <Button variant={delivers ? "quiet" : "default"} disabled>
+        Export PNG…
+      </Button>
+    );
+  const deliver = godot && (
+    <DeliverToGodotButton
+      godot={godot}
+      entry={item.entry}
+      variant={delivers ? "default" : "quiet"}
+      disabled={unread}
+    />
+  );
+  return delivers ? [deliver, png] : [png, deliver];
+}
+
 function AssetFooter({
   item,
   data,
@@ -559,43 +587,46 @@ function AssetFooter({
       </footer>
     );
   }
+  const unread = data.src === undefined;
+  const [lead, other] = deliveryActions(item, actions, unread);
   return (
     <footer className="library-inspector-footer">
-      {actions && data.src !== undefined ? (
-        actions.renderExport(item.entry)
-      ) : (
-        <Button disabled>Export PNG…</Button>
-      )}
-      {data.src !== undefined &&
+      {lead}
+      {actions?.godot?.connected !== true &&
+        !unread &&
         saved?.orderUnknown === false &&
         saved?.replacedByExportId === null &&
         actions?.renderExportAgain(item.entry, saved.receipt)}
       <div>
+        {other}
         <Button
           variant="quiet"
-          disabled={!active || data.src === undefined}
+          disabled={!actions || unread}
+          title="Check the PNG, its size and its name before it is exported"
+          onClick={() => {
+            actions?.onReviewExport(revisionId);
+          }}
+        >
+          Review export
+        </Button>
+      </div>
+      <div>
+        <Button
+          variant="quiet"
+          disabled={!active || unread}
           onClick={handleEdit}
         >
           Edit locally
         </Button>
         <Button
           variant="quiet"
-          disabled={!active || data.src === undefined || aiReason !== undefined}
+          disabled={!active || unread || aiReason !== undefined}
           title={aiReason}
           onClick={() => {
             actions?.onAiEdit(revisionId);
           }}
         >
           AI edit…
-        </Button>
-        <Button
-          variant="quiet"
-          disabled={!actions || data.src === undefined}
-          onClick={() => {
-            actions?.onReviewExport(revisionId);
-          }}
-        >
-          Review export
         </Button>
       </div>
       {receiptAction}
@@ -1108,16 +1139,30 @@ function CandidateFooterRow({
   const handleEdit = () => {
     onEdit(original);
   };
+  const handleReview = item.waiting
+    ? actions?.jobReview?.(item.candidate.resultId)
+    : undefined;
   return (
-    <div>
-      <Button variant="quiet" disabled={disabled} onClick={handleEdit}>
-        {continued || original ? "Edit original" : "Open in Editor"}
-      </Button>
-      <SetAsideButton item={item} actions={actions} variant="quiet" />
-      {removal && removable && (
-        <RemoveCandidate item={item} resultIds={removable} removal={removal} />
+    <>
+      <div>
+        <Button variant="quiet" disabled={disabled} onClick={handleEdit}>
+          {continued || original ? "Edit original" : "Open in Editor"}
+        </Button>
+        <SetAsideButton item={item} actions={actions} variant="quiet" />
+        {removal && removable && (
+          <RemoveCandidate
+            item={item}
+            resultIds={removable}
+            removal={removal}
+          />
+        )}
+      </div>
+      {handleReview && (
+        <Button variant="quiet" onClick={handleReview}>
+          Compare in Jobs
+        </Button>
       )}
-    </div>
+    </>
   );
 }
 

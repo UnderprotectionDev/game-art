@@ -132,7 +132,6 @@ export function ReferenceCard({
         )}
         <span>1:1</span>
       </div>
-      <span className="jobs-compare-status">Approved Revision</span>
     </div>
   );
 }

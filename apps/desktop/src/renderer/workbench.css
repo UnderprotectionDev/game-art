@@ -41,6 +41,9 @@ img {
   background: var(--color-workbench-background);
   color: var(--color-workbench-text);
 }
+[data-focus-placeholder]:focus {
+  outline: none;
+}
 .app-failed h1 {
   font-size: 20px;
   font-weight: 700;
@@ -235,6 +238,11 @@ img {
   height: 25px;
   font-size: 12px;
   padding: 0 4px;
+  color: var(--color-workbench-muted-text);
+}
+/* A connection that needs attention leads to its page. */
+.connection-status-dot:is([data-tone="warning"], [data-tone="blocked"])
+  ~ .workbench-connection-link {
   color: var(--color-workbench-link);
 }
 .workbench-offline-note {
@@ -461,6 +469,9 @@ img {
 .project-folder-identity strong {
   font-size: 20px;
   font-weight: 600;
+}
+.project-folder-identity :is(strong, p) {
+  overflow-wrap: anywhere;
 }
 .project-folder-identity p {
   font-size: 14px;
@@ -1112,13 +1123,15 @@ body,
 /* Out of flow, so the tabs never move when a job starts or finishes. */
 .workbench-navigation [role="tab"]:has(.workbench-job-badge) {
   position: relative;
+  /* Keeps the badge above a selected neighbour. */
+  z-index: 1;
   overflow: visible;
 }
 .workbench-job-badge {
   position: absolute;
   z-index: 1;
-  top: -5px;
-  right: -6px;
+  top: -6px;
+  right: -2px;
   min-width: 18px;
   padding-inline: 4px;
   border-radius: 9px;
@@ -1148,6 +1161,7 @@ body,
   padding: 0;
   font-size: 13px;
   background: transparent;
+  text-overflow: ellipsis;
 }
 .workbench-search kbd {
   flex: none;
@@ -1172,7 +1186,7 @@ body,
     display: none;
   }
   .workbench-activity[data-idle="true"] + search .workbench-search {
-    width: 160px;
+    width: 190px;
   }
   .workbench-activity[data-idle="true"] + search input[data-slot="input"] {
     width: auto;

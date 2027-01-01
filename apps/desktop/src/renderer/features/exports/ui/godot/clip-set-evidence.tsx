@@ -23,7 +23,12 @@ import {
 import { useDelivery } from "./delivery-env";
 import { CopyButton, ToCheckTile } from "./delivery-evidence";
 import type { ClipSetContent, Content, Delivery } from "./delivery-kind";
-import { EvidenceTile, FactRows, RailNote } from "./delivery-parts";
+import {
+  BreakableName,
+  EvidenceTile,
+  FactRows,
+  RailNote,
+} from "./delivery-parts";
 import { count } from "./delivery-words";
 import { posesText } from "./jump-path";
 
@@ -112,7 +117,9 @@ function InYourGameTile({ set }: { set: ClipSetContent }) {
           {`Your code picks a ${actionWord(set.action, 1)} by name. Keep these names when you copy the line.`}
         </p>
         <div className="godot-copy-line">
-          <code title={line}>{line}</code>
+          <code title={line}>
+            <BreakableName name={line} />
+          </code>
           <CopyButton small text={line} label="Copy" />
         </div>
         {soft && (
@@ -211,22 +218,25 @@ export function CheckSetTile({ delivery }: { delivery: Delivery }) {
       ? `${clip.animation} plays ${count(clip.frames.length, "frame")} in the game`
       : `${clips.length > 2 ? `All ${actionCount(set.action, clips.length)}` : animationNames(clips)} play${frames === undefined ? "" : ` ${count(frames, "frame")}`} in the game`;
   return (
-    <ToCheckTile
-      points={[
-        ...(written.length === 0
-          ? []
-          : [
-              `Godot imported the new ${written.length === 1 ? "picture" : "pictures"}`,
-            ]),
-        ...(written.length === 0 && resource.before !== "same"
-          ? ["Godot read the new animation"]
-          : []),
-        ...(replaces === null
-          ? []
-          : [`Your scenes still show the ${set.character}`]),
-        plays,
-      ]}
-    />
+    <>
+      <ToCheckTile
+        points={[
+          ...(written.length === 0
+            ? []
+            : [
+                `Godot imported the new ${written.length === 1 ? "picture" : "pictures"}`,
+              ]),
+          ...(written.length === 0 && resource.before !== "same"
+            ? ["Godot read the new animation"]
+            : []),
+          ...(replaces === null
+            ? []
+            : [`Your scenes still show the ${set.character}`]),
+          plays,
+        ]}
+      />
+      <InYourGameTile set={set} />
+    </>
   );
 }
 

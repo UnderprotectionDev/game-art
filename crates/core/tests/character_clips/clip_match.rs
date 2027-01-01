@@ -25,7 +25,7 @@ fn cloaked([light, dark]: [[u8; 3]; 2]) -> Vec<u8> {
                 8..20 => light,
                 _ => dark,
             };
-            for x in 26..38 + pose {
+            for x in 26..38 + pose * 2 {
                 let place = (pose % 2 * 64 + x, pose / 2 * 64 + y);
                 image.put_pixel(place.0, place.1, Rgba([color[0], color[1], color[2], 255]));
             }

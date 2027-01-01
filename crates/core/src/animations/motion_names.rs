@@ -51,9 +51,32 @@ pub(crate) fn clip_display_name(name: &str) -> &str {
         .map_or(name, |(label, _)| label)
 }
 
+/// The clip's own name where its character is named next to it: "walk" of
+/// "Goblin walk", "east walk" of "Goblin, east walk".
+pub(crate) fn clip_own_name<'a>(name: &'a str, character: Option<&str>) -> &'a str {
+    let name = clip_display_name(name);
+    character
+        .filter(|character| !character.is_empty())
+        .and_then(|character| name.strip_prefix(character))
+        .and_then(|rest| rest.strip_prefix(", ").or_else(|| rest.strip_prefix(' ')))
+        .map(str::trim)
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(name)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::PRESETS;
+    use super::{PRESETS, clip_own_name};
+
+    #[test]
+    fn a_clip_does_not_repeat_the_name_of_its_character() {
+        let own = |name| clip_own_name(name, Some("Goblin"));
+        assert_eq!(own("Goblin walk"), "walk");
+        assert_eq!(own("Goblin, east walk"), "east walk");
+        assert_eq!(own("Goblins march"), "Goblins march");
+        assert_eq!(own("Goblin"), "Goblin");
+        assert_eq!(clip_own_name("Goblin walk", None), "Goblin walk");
+    }
 
     #[derive(serde::Deserialize)]
     struct Preset {

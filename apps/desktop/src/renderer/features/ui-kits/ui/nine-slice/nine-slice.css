@@ -460,6 +460,7 @@
 .nine-slice-drawing-room {
   flex-shrink: 0;
   width: 344px;
+  max-width: 100%;
   overflow: auto hidden;
 }
 /* An edge that follows the pointer can pass the room's own edge. */
@@ -522,6 +523,62 @@
   gap: 10px;
   min-width: 0;
   min-height: 226px;
+}
+/* Both drawings stay in view beside the PNG, with their fields under them. */
+.nine-slice-work {
+  container: nine-slice / inline-size;
+}
+@container nine-slice (max-width: 1066px) {
+  .nine-slice-canvas {
+    grid-template-columns: minmax(484px, 484fr) minmax(384px, 400fr);
+  }
+  .nine-slice-font {
+    flex: none;
+  }
+  .nine-slice-rows,
+  .nine-slice-rows[data-piece="button"] {
+    gap: 24px;
+    padding-top: 20px;
+  }
+  .nine-slice-rows > .nine-slice-row {
+    flex-direction: column;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .nine-slice-rows[data-piece="button"] > .nine-slice-row {
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .nine-slice-row-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 344px;
+    min-height: 0;
+  }
+}
+@container nine-slice (max-width: 900px) {
+  .nine-slice-canvas {
+    grid-template-columns: 452px minmax(300px, 1fr);
+  }
+  .nine-slice-game > header {
+    flex-wrap: wrap;
+    gap: 8px;
+    height: auto;
+    min-height: 82px;
+  }
+  .nine-slice-row-fields {
+    width: 100%;
+  }
+}
+/* The game stands under the PNG where both do not fit side by side. */
+@container nine-slice (max-width: 760px) {
+  .nine-slice-canvas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nine-slice-source {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-workbench-border);
+  }
 }
 .nine-slice-label {
   display: grid;

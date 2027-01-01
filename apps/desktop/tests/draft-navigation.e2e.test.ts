@@ -173,7 +173,7 @@ async function generate(page: Page, prompt: string) {
     .getByRole("button", { name: "Generate 1 candidate", exact: true })
     .click();
   await openJob(page, prompt);
-  await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+  await expect(jobStatus(page, prompt)).toHaveText("1 to review");
 }
 
 test("Jobs keeps an eraser draft when hidden and asks before replacing it", async () => {
@@ -289,7 +289,7 @@ async function replaceDraftedRevision(
   await tab(page, "Generate").click();
   await page.getByRole("button", { name: "Generate 1 edit" }).click();
   await openJob(page, prompt);
-  await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+  await expect(jobStatus(page, prompt)).toHaveText("1 to review");
   await reviewSelected(page);
   await approveButton(page).click();
   const correction = page.getByRole("dialog", {
@@ -302,7 +302,7 @@ async function replaceDraftedRevision(
   return { expectDraft, correction };
 }
 
-const receiptActions = ["Open Asset", "Edit locally", "Export PNG"] as const;
+const receiptActions = ["Open Asset", "Edit locally"] as const;
 for (const action of receiptActions) {
   test(`approval receipt asks before ${action} replaces a Library eraser draft`, async () => {
     test.setTimeout(60_000);
@@ -313,24 +313,6 @@ for (const action of receiptActions) {
         page,
         source
       );
-      const png = test.info().outputPath("cancelled.png");
-      const saveDialog = test.info().outputPath("save-dialog-shown");
-      await app.evaluate(
-        ({ dialog }, paths) => {
-          const fs = process.getBuiltinModule("node:fs");
-          if (fs === undefined) {
-            throw new Error("Node filesystem unavailable");
-          }
-          dialog.showSaveDialog = async () => {
-            fs.writeFileSync(paths.saveDialog, "");
-            return await Promise.resolve({
-              canceled: false,
-              filePath: paths.png,
-            });
-          };
-        },
-        { png, saveDialog }
-      );
       await correction
         .getByRole("button", { name: action, exact: true })
         .click();
@@ -338,8 +320,6 @@ for (const action of receiptActions) {
       await keepEditing(page).click();
       await expect(leave(page)).toBeHidden();
       await expect(tab(page, "Jobs")).toHaveAttribute("aria-selected", "true");
-      expect(existsSync(saveDialog)).toBe(false);
-      expect(existsSync(png)).toBe(false);
 
       await tab(page, "Library").click();
       await expectDraft();
@@ -385,8 +365,6 @@ for (const action of receiptActions) {
         await expect(
           editor(page).getByText("0 strokes", { exact: true })
         ).toBeVisible();
-      } else if (action === "Export PNG") {
-        await expect.poll(() => existsSync(png)).toBe(true);
       } else {
         await expect(editor(page)).toBeHidden();
         await expect(
@@ -398,6 +376,32 @@ for (const action of receiptActions) {
     });
   });
 }
+
+test("approval receipt exports in place and keeps a Library eraser draft", async () => {
+  test.setTimeout(60_000);
+
+  await withProject(async (app, page, source) => {
+    const { expectDraft, correction } = await replaceDraftedRevision(
+      app,
+      page,
+      source
+    );
+    const png = test.info().outputPath("exported.png");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () =>
+        await Promise.resolve({ canceled: false, filePath });
+    }, png);
+    await correction
+      .getByRole("button", { name: "Export PNG", exact: true })
+      .click();
+    await expect.poll(() => existsSync(png)).toBe(true);
+    await expect(leave(page)).toBeHidden();
+    await expect(tab(page, "Jobs")).toHaveAttribute("aria-selected", "true");
+
+    await tab(page, "Library").click();
+    await expectDraft();
+  });
+});
 
 /** The mounted tool that is on screen; hidden tools repeat the same notice. */
 const shownTool = (page: Page) =>

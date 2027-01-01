@@ -18,6 +18,7 @@ describe("Generation Job contract", () => {
   it("represents a missing pose without substituting a PNG", () => {
     const frame = { png: "data:image/png;base64,AAAA", groundRow: 47 };
     const clip = {
+      size: 64,
       poses: [frame, null, frame, frame],
       playbackCells: [0, 0, 1, 1, 2, 2, 3, 3],
       sheet: frame.png,

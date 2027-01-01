@@ -124,6 +124,22 @@ function makeLabel(
     : `Make ${facings.length} ${many} in Generate`;
 }
 
+/** Every direction on show that still needs a picture, when the next step makes
+ * only some of them. */
+export function openFacings(
+  tiles: ReadonlyMap<Facing, DecisionTile>,
+  count: DirectionCount,
+  action: ViewsAction
+): Facing[] {
+  const open = facingsOf(count).filter((facing) => {
+    const state = tiles.get(facing)?.state;
+    return state === "rejected" || state === "failed" || state === "missing";
+  });
+  return action.kind === "make" && open.length > action.launch.facings.length
+    ? open
+    : [];
+}
+
 /** The one thing to do next: first for the shown direction, then the set. */
 export function viewsAction(
   tiles: ReadonlyMap<Facing, DecisionTile>,

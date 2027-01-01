@@ -5,7 +5,7 @@ import type { ViewTile } from "./view-tiles";
 export const stateWords: Record<ViewTile["state"], string> = {
   approved: "Approved",
   inReview: "In review",
-  rejected: "Rejected",
+  rejected: "Set aside",
   failed: "Not made",
   making: "Making",
   missing: "Not made yet",

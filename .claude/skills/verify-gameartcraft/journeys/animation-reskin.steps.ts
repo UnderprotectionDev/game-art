@@ -138,7 +138,7 @@ async function makeStyledGoblin(
   await activate(button(page, "‹ Jobs"));
   const finished = page
     .getByRole("navigation", { name: "Generation jobs" })
-    .getByRole("button", { name: /^Goblin with a red cap.*1\/1 done$/u });
+    .getByRole("button", { name: /^Goblin with a red cap.*1 to review$/u });
   await expect(finished).toBeVisible({ timeout: 30_000 });
   await activate(finished);
   await expect.poll(() => requests(s)).toBe("2");
@@ -258,13 +258,14 @@ async function openGoblinCard(page: Page) {
   return goblinCard;
 }
 
-export async function compose(s: Session, clipAssetId: string) {
+export async function compose(s: Session) {
   const { page } = s;
   await activate(button(await openGoblinCard(page), "Reskin animation"));
-  const clips = page.getByRole("combobox", { name: "Approved source clip" });
-  const walk = clips.getByRole("option", { name: /^Knight walk\b/u });
+  const walk = page
+    .getByRole("group", { name: "Approved source clips" })
+    .getByRole("button", { name: /^Knight walk\b/u });
   await expect(walk).toHaveCount(1);
-  await clips.selectOption(clipAssetId);
+  await activate(walk);
   await activate(button(page, "Motion frame 3"));
   await expect(button(page, "Motion frame 3")).toHaveAttribute(
     "aria-pressed",
@@ -348,7 +349,7 @@ export async function approveSliceReskin(s: Session) {
     s,
     true
   );
-  await compose(s, approved.assetId);
+  await compose(s);
   await expect(s.page.getByText("2 of 2 images")).toBeVisible();
   await s.capture("reskin-inputs");
   const sheet = walkSheet(s, "goblin-walk");

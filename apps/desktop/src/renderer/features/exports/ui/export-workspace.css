@@ -326,11 +326,17 @@
 .export-frame-tag {
   flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font: 12px/16px var(--font-mono);
   color: var(--color-workbench-label-text);
+}
+/* Without room for both, the ID moves under the word instead of being cut. */
+.export-frame-tag > * {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+  white-space: nowrap;
 }
 .export-frame-tag strong {
   color: var(--color-workbench-text);
@@ -746,10 +752,15 @@
   width: 120px;
   height: auto;
   max-height: 80px;
+  position: relative;
   border: 0;
   border-radius: 4px;
 }
+/* Out of the flow: a square or tall picture would stretch the row past the
+ * box's height limit and lose its lower part. */
 .export-hd-size figure img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -793,9 +804,12 @@
   width: 120px;
   height: auto;
   max-height: 80px;
+  position: relative;
   border-radius: 4px;
 }
 .export-evidence[data-hd="true"] .export-alpha .export-silhouette img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
@@ -1904,4 +1918,31 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
+}
+/* The page heading and the rail say the same where there is no room. */
+@container (width < 560px) {
+  .export-frame-tag {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+/* Beside the picture this label would leave the stage and make it scroll. */
+@container (width < 620px) {
+  .export-frame-content {
+    right: 0;
+    bottom: calc(100% + 1px);
+    left: auto;
+  }
+}
+@media (width < 1280px) {
+  .export-revision-select,
+  .export-revision-select b {
+    font-size: 12px;
+  }
+  .export-revision-select {
+    gap: 4px;
+    padding-inline: 10px 6px;
+  }
 }

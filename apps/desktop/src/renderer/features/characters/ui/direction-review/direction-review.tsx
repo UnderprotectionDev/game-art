@@ -1,4 +1,3 @@
-import { motionSettings } from "@gameartcraft/contracts";
 import type { Facing, GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -6,6 +5,7 @@ import { useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
+import { dimensions } from "../../../generation/ui/components/generation-settings-fields";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import { FocusHeader } from "../../../jobs/ui/workspace/job-detail";
@@ -153,8 +153,6 @@ function lengthWords({ track }: PlacedClip) {
   return `${count} ${count === 1 ? "frame" : "frames"}, ${track.lengthMs} ms`;
 }
 
-const { width, height } = motionSettings.targetSize;
-
 interface ReviewParts {
   props: DirectionReviewProps;
   core: ReviewCore;
@@ -173,6 +171,7 @@ function DirectionMain({
   children?: ReactNode;
 }) {
   const { view } = clip.direction;
+  const size = job?.request.settings?.targetSize;
   return (
     <section
       ref={surface}
@@ -182,7 +181,7 @@ function DirectionMain({
     >
       <FocusHeader
         job={job ?? { id: clip.jobId }}
-        meta={`Animation · ${width} × ${height}`}
+        meta={size ? `Animation · ${dimensions(size)}` : "Animation"}
         title={`${actionTitle(clip.direction)}, ${facingWords[view.facing].name.toLowerCase()} only`}
         back={back}
       >

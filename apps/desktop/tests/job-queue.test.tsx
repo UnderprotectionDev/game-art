@@ -231,6 +231,7 @@ describe("Job Queue", () => {
   it("reviews a saved motion candidate offline and inspects a pose by keyboard", async () => {
     onlineManager.setOnline(false);
     const clip: ClipPreview = {
+      size: 64,
       poses: [0, 1, 2, 3].map((index) => ({
         png: `data:image/png;base64,pose${index + 1}`,
         groundRow: 54,
@@ -471,6 +472,7 @@ describe("Job Queue", () => {
     expect(
       within(review).queryByRole("button", { name: "Pause clip" })
     ).toBeNull();
+    expect(screen.getByText("Can’t use")).toBeTruthy();
   });
 
   it("continues every unsent slot of a paused job with one click", async () => {
@@ -679,7 +681,7 @@ describe("Job Queue", () => {
     const scenarios: [CodexDiagnosis | undefined, string, boolean][] = [
       [
         { ...verifiedDiagnosis, imageToolStatus: "unknown" },
-        "First generation will verify the image tool.",
+        "The first request of each session also checks the image tool.",
         false,
       ],
       [
@@ -1622,8 +1624,8 @@ describe("Job Queue", () => {
       );
       const facts = inspector.getByRole("list", { name: "Slot facts" });
       expect(
-        screen.queryAllByRole("button", { name: /S1 saved · interrupted/u })
-      ).toHaveLength(status === "candidateTurnIncomplete" ? 1 : 0);
+        screen.queryAllByRole("button", { name: /1 to review/u }).length > 0
+      ).toBe(hasCandidate && !sourceOnly);
       expect({
         facts: factValues(facts).slice(0, expected.length),
         lockIntent:

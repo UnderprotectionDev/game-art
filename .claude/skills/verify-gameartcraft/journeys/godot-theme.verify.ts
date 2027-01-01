@@ -58,13 +58,13 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     await openKit(s);
     await addState(s, "Unavailable", 5);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await chooseGame(s, game);
     await expect(button(s.page, "Set panel margins")).toBeVisible();
     await s.capture("01-no-margins");
 
     await setMargins(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(heading(s, "Deliver Brass UI Kit")).toBeVisible();
     await expect(
       s.page.getByText("Panel 8 px · Button 10, 8 px")
@@ -77,6 +77,9 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     await s.capture("03-panel-sizes");
     await press(s, "Deliver 7 files");
     await expect(heading(s, "Asset manifest")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      s.page.getByRole("region", { name: "In your scene" })
+    ).toContainText("Set brass_ui_kit.tres as the Theme of your root Control.");
     await s.capture("04-delivered");
     const first = delivered(game);
     expect([...first.keys()]).toEqual([
@@ -103,7 +106,7 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
 
     await correctWaiting(s);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await redeliver(
       s,
       "Deliver Waiting",
@@ -144,7 +147,7 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     await typeMargin(s, "Bottom", "10");
     await saveMargins(s);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await s.capture("07-new-margins");
     await redeliver(
       s,
@@ -165,7 +168,7 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     keepPicture(wider, "godot-new-margins.png");
     expect(readFileSync(scene)).toEqual(sceneBytes);
     s.note(
-      "Margins changed to 10 down in Nine-slice reached the open scene through the Theme alone. No PNG was written, and the title colour that the user added to the Theme stayed."
+      "Margins changed to 10 down in Nine-slice reached the open scene through the Theme alone. No PNG was written, and the title color that the user added to the Theme stayed."
     );
 
     await s.close({ keepRoot: true });
@@ -180,7 +183,7 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     await s.pickPath(s.projectFolder);
     await activate(button(s.page, /Ormanc/u).first());
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(
       button(s.page, "Replace edited brass_ui_kit.tres")
     ).toBeVisible();
@@ -198,13 +201,13 @@ test("delivers a kit as a Godot Theme and later only its Waiting", async () => {
     expect(withoutUid).not.toBe(restored);
     rmSync(theme);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(
       s.page.getByText("Theme missing", { exact: true })
     ).toHaveCount(3);
     writeFileSync(theme, withoutUid);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await redeliver(s, "Replace edited brass_ui_kit.tres");
     await expect.poll(() => readFileSync(theme, "utf-8")).toBe(restored);
     s.note(

@@ -1,6 +1,6 @@
 # 26 Godot clip delivery
 
-In an approved clip, choose **Make sheet**, then **Continue to Godot…**. The first time, use **Choose folder…** and **Use this project**. **Deliver 2 files** writes the approved sprite sheet PNG and its SpriteFrames to `res://gameartcraft/`.
+In an approved clip, choose **Make sheet**, then **Deliver to Godot…**. The first time, use **Choose folder…** and **Use this project**. **Deliver 2 files** writes the approved sprite sheet PNG and its SpriteFrames to `res://gameartcraft/`. The files are named after the character and the clip, `knight_walk`. A clip whose own name already starts with its character, such as the reskin **Goblin walk**, doesn't repeat it: `goblin_walk.tres` with the animation `walk`. The receipt keeps the code for your scene and **Copy**.
 
 **Redeliver walk** replaces both files at the original paths. If durations were edited in Godot, **Deliver, keep edited timing** preserves those changes and **Deliver with our timing** uses the approved clip's durations. GameArtCraft keeps a copy of the edited resource for either choice. A later Revision gets the same two choices while the files hold kept timing. The receipt then says **Kept from Godot**.
 
@@ -27,7 +27,7 @@ The Godot import uses a separate headless process. The rendering check uses its 
 
 ## The directions of a character
 
-On **Character card → Animations**, stop on a direction and choose **Export to Godot**. The approved directions of that action go to one SpriteFrames, with one PNG each, in a folder of the character: `res://gameartcraft/knight/`.
+On **Character card → Animations**, stop on a direction and choose **Deliver to Godot…**. The approved directions of that action go to one SpriteFrames, with one PNG each, in a folder of the character: `res://gameartcraft/knight/`.
 
 - The first delivery offers **Deliver 9 files** for eight directions. A direction that isn't approved is named and stays out. An action that leaves the ground opens on **Frames** with its root offset, others on **Directions**.
 - Later only the directions that changed are picked, for example **Redeliver walk_nw**. The table says **Left alone** for the files of the others. The cards on **Directions** add or drop a direction.

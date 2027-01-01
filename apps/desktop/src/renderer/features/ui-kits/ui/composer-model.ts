@@ -90,6 +90,22 @@ export const defaultDraft = {
   later: [...laterPieces],
 };
 
+/** What sets a later state apart from Ready, as words to start from. */
+const stateWords: Record<LaterPiece, string> = {
+  waiting: "Cooling down: darker face, no glow. Same outline and frame.",
+  unavailable:
+    "Can’t be used: faded, flat face without highlights. Same outline and frame.",
+};
+
+export const startingDraft = (
+  target?: UiKitComposerTarget,
+  candidateCount = defaultDraft.candidateCount
+) => ({
+  ...defaultDraft,
+  candidateCount,
+  prompt: target ? stateWords[target.piece] : "",
+});
+
 const submissionFields = z.object({
   name: assetNameSchema,
   prompt: z

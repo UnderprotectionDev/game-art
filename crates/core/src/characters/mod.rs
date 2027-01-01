@@ -23,7 +23,8 @@ pub use clips::{
     ClipRequest, DirectionClip, PendingClip, RejectDirectionClipInput, ReplacedClip,
 };
 pub(crate) use clips::{check_clip_request, resolve_clip_reference};
-pub use intent::{CameraAngle, CarriedItem, Facing, Held, Side, ViewIntent, ViewPlan};
+pub(crate) use intent::valid_view_size;
+pub use intent::{CameraAngle, CarriedItem, Facing, Held, SavedView, Side, ViewIntent, ViewPlan};
 pub use picture::ViewChecks;
 pub(crate) use recipe::ViewRecipe;
 pub use views::{

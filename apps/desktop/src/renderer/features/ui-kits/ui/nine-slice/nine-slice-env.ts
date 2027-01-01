@@ -44,6 +44,8 @@ export interface NineSliceEnv {
   store: NineSliceStore;
   piece: SlicePiece;
   kitName: string;
+  /** Opens the other piece while it has no margins of its own yet. */
+  next?: { name: string; handleOpen: () => void };
   margins: NineSliceMargins;
   /** The approved pictures that share these margins, the first one on show. */
   pictures: readonly [SlicedPicture, ...SlicedPicture[]];

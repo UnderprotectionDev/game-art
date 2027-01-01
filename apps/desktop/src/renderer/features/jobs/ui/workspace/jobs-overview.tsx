@@ -12,6 +12,7 @@ import {
   targetLabel,
 } from "../job-view-model";
 import type { Slot, Tone } from "../job-view-model";
+import { failures } from "./jobs-rail";
 import type { RailEntry } from "./jobs-rail";
 import { CandidateThumb } from "./slot-thumb";
 import type { JobsContext } from "./types";
@@ -197,10 +198,11 @@ function RunningNow({
   entry?: RailEntry;
   openJob: (jobId: string) => void;
 }) {
+  const title = entry?.job.paused === true ? "Paused" : "Running now";
   return (
-    <section className="jobs-panel" aria-label="Running now">
+    <section className="jobs-panel" aria-label={title}>
       <header>
-        <h3>Running now</h3>
+        <h3>{title}</h3>
         {entry && (
           <span className="jobs-panel-note">
             {jobTitle(entry.job)} · {shortJobId(entry.job)}
@@ -396,10 +398,10 @@ export function JobsOverview({
   const cards = useReviewCards(ready);
   const readyCount = cards.length;
   const decisions = entries.filter(
-    ({ counts }) => counts.failed.length + counts.unknown.length > 0
+    (entry) => failures(entry) + entry.counts.unknown.length > 0
   );
   const decisionSlots = decisions.reduce(
-    (total, { counts }) => total + counts.failed.length + counts.unknown.length,
+    (total, entry) => total + failures(entry) + entry.counts.unknown.length,
     0
   );
   const running = entries.find(({ job }) => job.canCancel);

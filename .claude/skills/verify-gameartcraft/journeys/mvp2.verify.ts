@@ -103,7 +103,7 @@ import {
 
 /** AI requests that make the sample project. Everything after is local. */
 const sent = 12;
-const walkName = "knight_knight_walk";
+const walkName = "knight_walk";
 const walkScene = "walk.tscn";
 const effectName = "forest_ward";
 
@@ -171,12 +171,9 @@ function playWalk(
     resolve(copy, "project.godot")
   );
   copyFileSync(resolve(game, walkScene), resolve(copy, "proof.tscn"));
-  writeFileSync(
-    resolve(copy, "check.gd"),
-    readFileSync(resolve(godotClipFixture, "check.gd"), "utf-8").replaceAll(
-      "knight_walk",
-      walkName
-    )
+  copyFileSync(
+    resolve(godotClipFixture, "check.gd"),
+    resolve(copy, "check.gd")
   );
   for (const type of ["png", "tres"]) {
     const file = `gameartcraft/${walkName}.${type}`;
@@ -188,7 +185,7 @@ function playWalk(
   return checkGodotWalk(
     godot,
     copy,
-    { ...approved.expected, animation: "knight_walk" },
+    { ...approved.expected, animation: "walk" },
     evidence(`walk-${label}-godot.json`)
   );
 }
@@ -292,30 +289,26 @@ async function deliverFirstWalk(s: Session) {
   await editor.press("Make sheet");
   await assertCells(sheetView(s), [1, 2, 3, 4, 5, 6]);
   await activate(
-    sheetView(s).getByRole("button", { name: "Continue to Godot…" })
+    sheetView(s).getByRole("button", { name: "Deliver to Godot…" })
   );
   await press(s, "Deliver 2 files");
   await expect(heading(s, "Delivered to Godot")).toBeVisible();
   await s.capture("walk-first-delivery");
   // The user's own scene shows the clip by its path.
-  writeFileSync(
-    resolve(gameOf(s), walkScene),
-    readFileSync(resolve(godotClipFixture, "proof.tscn"), "utf-8")
-      .replace("gameartcraft/knight_walk.tres", `gameartcraft/${walkName}.tres`)
-      .replace('&"walk"', '&"knight_walk"')
-      .replace('autoplay = "walk"', 'autoplay = "knight_walk"')
+  copyFileSync(
+    resolve(godotClipFixture, "proof.tscn"),
+    resolve(gameOf(s), walkScene)
   );
   await leaveDelivery(s);
 }
 
 async function makeKit(s: Session) {
   const { page } = s;
-  // Generate still holds the reskin, which has no kit choice.
+  // Generate still holds the reskin.
   await page.getByRole("tab", { name: "Generate", exact: true }).click();
   await page
-    .getByRole("group", { name: "Start from" })
-    .getByRole("button")
-    .first()
+    .getByRole("group", { name: "Generation type" })
+    .getByRole("button", { name: "Image", exact: true })
     .click();
   await generateKit(s, ["Panel", "Frame", "Ready"], 7);
   await keep(s);
@@ -329,7 +322,7 @@ async function makeKit(s: Session) {
   await openKit(s);
   await addState(s, "Unavailable", 11);
   await setMargins(s);
-  await press(s, "Go to Godot export");
+  await press(s, "Deliver to Godot…");
   await press(s, "Deliver 7 files");
   await expect(heading(s, "Asset manifest")).toBeVisible({ timeout: 20_000 });
   await s.capture("kit-first-delivery");
@@ -408,7 +401,7 @@ async function editWalkOffline(s: Session) {
   const scene = resolve(gameOf(s), walkScene);
   const sceneBytes = readFileSync(scene);
   await activate(
-    sheetView(s).getByRole("button", { name: "Continue to Godot…" })
+    sheetView(s).getByRole("button", { name: "Deliver to Godot…" })
   );
   await expect(s.page.getByText(walkScene, { exact: true })).toBeVisible();
   await press(s, /^Redeliver /u);
@@ -428,7 +421,7 @@ async function rebuildTerrainOffline(
 ) {
   const { page } = s;
   await openTilesets(page);
-  await expect(tilesetItem(s, "Grass Dirt")).toContainText("Out of date");
+  await expect(tilesetItem(s, "Grass on dirt")).toContainText("Out of date");
   await expect(
     page.getByRole("navigation", { name: "Tilesets" }).getByText("Out of date")
   ).toHaveCount(1);
@@ -443,7 +436,7 @@ async function rebuildTerrainOffline(
   await s.capture("offline-platform-seams");
 
   const old = [files.resource, files.scene, files.atlas].map(hash);
-  await activate(tilesetItem(s, "Grass Dirt"));
+  await activate(tilesetItem(s, "Grass on dirt"));
   await expect(button(page, "Rebuild atlas")).toBeVisible();
   await s.capture("offline-old-and-new-source");
   await rebuildFromDelivery(s);
@@ -489,7 +482,7 @@ async function redeliverWaitingOffline(
   const sceneBytes = readFileSync(scene);
   const correction = await correctWaiting(s);
   await openKit(s);
-  await press(s, "Go to Godot export");
+  await press(s, "Deliver to Godot…");
   await redeliver(
     s,
     "Deliver Waiting",
@@ -588,7 +581,7 @@ async function finishEffectOffline(s: Session) {
   await assertCells(sheetView(s), [1, 2, 3, 4, 5, 6, 7, 8]);
   await s.capture("offline-effect-sheet");
   await activate(
-    sheetView(s).getByRole("button", { name: "Continue to Godot…" })
+    sheetView(s).getByRole("button", { name: "Deliver to Godot…" })
   );
   await press(s, "Deliver 2 files");
   await expect(heading(s, "Delivered to Godot")).toBeVisible();
@@ -615,7 +608,7 @@ async function finishEffectOffline(s: Session) {
   expect(colours.foreign / colours.visible).toBeLessThan(0.005);
   playEffect(s);
   s.note(
-    `Offline: the rim was cleaned without erasing a pixel. The one transparent sheet kept all ${drawnLevels.length} partial alpha levels, and Godot drew it over snow and cave. Pink pixels in the AI sheet, background included, and in the delivery: ${pink.join(", ")}. ${colours.ring} of ${colours.visible} visible pixels have the ring's own colour and ${colours.foreign} are in no part's colour.`
+    `Offline: the rim was cleaned without erasing a pixel. The one transparent sheet kept all ${drawnLevels.length} partial alpha levels, and Godot drew it over snow and cave. Pink pixels in the AI sheet, background included, and in the delivery: ${pink.join(", ")}. ${colours.ring} of ${colours.visible} visible pixels have the ring's own color and ${colours.foreign} are in no part's color.`
   );
 }
 

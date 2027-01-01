@@ -1,21 +1,21 @@
 import type {
   GenerationJob,
   StartJob,
+  StyleProfile,
   UiKitPiece,
 } from "@gameartcraft/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
-import { generationBlocked } from "../../generation/ui/components/generation-capabilities";
+import {
+  ConnectionLink,
+  generationBlocked,
+} from "../../generation/ui/components/generation-capabilities";
 import type { GenerationGate } from "../../jobs/ui/generation-gate";
 import { jobErrorMessage, jobListOptions } from "../../jobs/ui/job-queries";
 import { UiKitComposer } from "./composer";
-import type {
-  GenerationType,
-  UiKitComposerSubmission,
-  UiKitComposerTarget,
-} from "./composer";
+import type { UiKitComposerSubmission, UiKitComposerTarget } from "./composer";
 
 export interface KitTarget extends UiKitComposerTarget {
   plannedPieces: UiKitPiece[];
@@ -26,12 +26,44 @@ interface PendingBatch {
   requests: StartJob[];
 }
 
+/** A button state keeps the colors its Ready was made in: the palette of the
+ * profile that Ready used. */
+function readyPalette(
+  target: KitTarget | undefined,
+  jobs: readonly GenerationJob[],
+  profile: StyleProfile | null | undefined
+) {
+  const sharesProfile = jobs.some(
+    ({ request, artDirection }) =>
+      request.uiKit?.kitId === target?.kitId &&
+      request.uiKit?.piece === "ready" &&
+      artDirection?.profile?.id === profile?.id
+  );
+  const paletteId = profile?.paletteId ?? undefined;
+  return target && profile && sharesProfile && paletteId !== undefined
+    ? { paletteId, paletteLock: profile.paletteLock }
+    : undefined;
+}
+
+/** A later state starts with as many candidates as the kit was made with. A
+ * piece drawn again asks for one, so the largest count is the chosen one. */
+function kitCandidates(
+  target: KitTarget | undefined,
+  jobs: readonly GenerationJob[]
+) {
+  const counts = jobs.flatMap(({ request }) =>
+    target && request.uiKit?.kitId === target.kitId
+      ? [request.candidateCount]
+      : []
+  );
+  return counts.length > 0 ? Math.max(...counts) : undefined;
+}
+
 export function UiKitGenerate({
   orpc,
   projectId,
   gate,
   target,
-  onMode,
   onChangeTarget,
   openJob,
 }: {
@@ -39,7 +71,6 @@ export function UiKitGenerate({
   projectId: string;
   gate: GenerationGate;
   target?: KitTarget;
-  onMode: (mode: GenerationType) => void;
   onChangeTarget?: () => void;
   openJob: (jobId: string) => void;
 }) {
@@ -52,6 +83,14 @@ export function UiKitGenerate({
       retry: false,
     })
   );
+  const { data: made } = useQuery({
+    ...jobListOptions(orpc.jobs, target ? projectId : undefined),
+    select: (jobs) => ({
+      palette: readyPalette(target, jobs, profile),
+      candidates: kitCandidates(target, jobs),
+    }),
+  });
+  const palette = made?.palette;
   let blockedReason = generationBlocked(gate);
   if (blockedReason === undefined && profileFailed && !target) {
     blockedReason = "Art direction could not be read.";
@@ -66,9 +105,9 @@ export function UiKitGenerate({
         draft.kind === "initial"
           ? [...draft.pieces.map(({ piece }) => piece), ...draft.later]
           : target?.plannedPieces;
-      const artDirection =
+      const direction =
         draft.kind === "targeted"
-          ? { referenceRevisionId: draft.referenceRevisionId }
+          ? { referenceRevisionId: draft.referenceRevisionId, ...palette }
           : { styleProfileId: profile?.id };
       pending.current = {
         draft: fingerprint,
@@ -84,7 +123,7 @@ export function UiKitGenerate({
             transparentBackground: true,
           },
           uiKit: { kitId, name: draft.name, piece, plannedPieces },
-          ...artDirection,
+          ...direction,
         })),
       };
     }
@@ -117,18 +156,23 @@ export function UiKitGenerate({
       openJob(first.id);
     }
   };
+  let artDirection: string | undefined;
+  if (target) {
+    artDirection = palette
+      ? `Follows Ready · Palette Lock ${palette.paletteLock ? "on" : "off"}`
+      : "Follows Ready";
+  } else if (profile) {
+    artDirection = `${profile.name} · Palette Lock ${profile.paletteLock ? "on" : "off"}`;
+  }
   return (
     <UiKitComposer
       target={target}
-      onMode={onMode}
+      candidates={made?.candidates}
       onChangeTarget={onChangeTarget}
       onSubmit={submit}
       blockedReason={blockedReason}
-      artDirection={
-        profile && !target
-          ? `${profile.name} · Palette Lock ${profile.paletteLock ? "on" : "off"}`
-          : undefined
-      }
+      connection={<ConnectionLink gate={gate} />}
+      artDirection={artDirection}
     />
   );
 }

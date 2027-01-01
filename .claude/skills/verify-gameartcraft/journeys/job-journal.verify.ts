@@ -101,7 +101,7 @@ async function generate(page: Page, prompt: string) {
   await fillDraft(page, prompt);
   await activate(generateOne(page));
   await openJob(page, prompt);
-  await expect(jobStatus(page, prompt)).toHaveText("1/1 done", {
+  await expect(jobStatus(page, prompt)).toHaveText("1 to review", {
     timeout: 20_000,
   });
 }
@@ -327,7 +327,7 @@ test("one damaged job row is reported while the other job stays usable", async (
       const { page } = s;
       await openProject(s);
       await openJob(page, healthy);
-      await expect(jobStatus(page, healthy)).toHaveText("1/1 done");
+      await expect(jobStatus(page, healthy)).toHaveText("1 to review");
       await expect(slotCard(page, 1).locator("img")).toBeVisible();
       await expect(jobRow(page, broken)).toHaveCount(0);
       const notice = page
@@ -405,7 +405,7 @@ test("a PNG that arrives while the journal is locked is kept and joins its attem
         lock.close();
       }
 
-      await expect(jobStatus(page, prompt)).toHaveText("2/2 done", {
+      await expect(jobStatus(page, prompt)).toHaveText("2 to review", {
         timeout: 20_000,
       });
       await expect(alert).toHaveCount(0);

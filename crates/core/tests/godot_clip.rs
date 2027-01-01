@@ -544,12 +544,16 @@ fn rename_knight(studio: &Studio, name: &str) {
         .approved_revision
         .clone()
         .unwrap();
+    rename(studio, knight.asset_id, name);
+}
+
+fn rename(studio: &Studio, asset_id: Uuid, name: &str) {
     Library::new(&studio.root.path().join("library.sqlite3"))
         .rename_asset(
             &studio.projects,
             RenameAssetInput {
                 project_id: studio.project_id,
-                asset_id: knight.asset_id,
+                asset_id,
                 name: name.into(),
             },
         )
@@ -570,6 +574,25 @@ fn a_new_clip_is_named_after_its_character() {
     assert_eq!(game.view(walk).clip.animation, "kosu");
     let unnamed = game.walk_as("走る", &[]);
     assert_eq!(game.view(unnamed).clip.animation, "clip");
+}
+
+#[test]
+fn a_renamed_clip_frees_a_taken_name_and_keeps_its_delivered_files() {
+    let game = Game::new();
+    let walk = game.walk();
+    rename(&game.studio, walk.asset_id, "Patrol");
+    assert_eq!(game.view(walk).picture.name, "patrol.png");
+    assert_eq!(game.view(walk).clip.animation, "patrol");
+    let delivery = game.deliver(walk, None);
+
+    // A later Revision is approved under the new name, and both share the next.
+    let next = game.correct(walk, &[RAISED]);
+    assert_eq!(game.view(next).clip.animation, "patrol");
+    rename(&game.studio, walk.asset_id, "Guard");
+    assert_eq!(game.view(walk).clip.animation, "guard");
+    let again = game.deliver(next, Some(&delivery));
+    assert_eq!(again.picture.name, "patrol.png");
+    assert_eq!(game.files().len(), 2);
 }
 
 #[test]

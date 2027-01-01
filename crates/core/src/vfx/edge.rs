@@ -167,6 +167,12 @@ impl Edge {
         &self.own
     }
 
+    /// Colours read from the effect itself may be a thick rim. A limit past them
+    /// is the user saying so, and the next own colours take over.
+    fn guessed(&self) -> bool {
+        !self.embedded && self.own.iter().all(|own| own.part.is_none())
+    }
+
     /// The own colour the background is easiest to mix up with, by its index.
     pub fn nearest_own_colour(&self) -> usize {
         self.nearest
@@ -220,10 +226,13 @@ impl Edge {
 
     /// A rim colour is an own colour mixed with the key, so it takes the own
     /// colour that lies in its direction from the key.
-    fn mixed_from(&self, colour: Rgb) -> usize {
+    fn mixed_from(&self, colour: Rgb, furthest_rim: Option<f64>) -> usize {
         let mixed = away(colour, self.key);
         let mut best = (f64::NEG_INFINITY, f64::INFINITY, 0);
         for (index, own) in self.own.iter().enumerate() {
+            if furthest_rim.is_some_and(|limit| distance(own.colour, self.key) < limit) {
+                continue;
+            }
             let own = away(own.colour, self.key);
             let length = dot(own, own).sqrt().max(1.0);
             let along = (dot(mixed, own) / length).max(0.0);
@@ -270,6 +279,14 @@ impl Edge {
         };
         let past_own = limit > self.suggested();
         let limit = f64::from(limit);
+        let widened = (past_own && self.guessed())
+            .then_some(limit)
+            .filter(|limit| {
+                self.own
+                    .iter()
+                    .any(|own| distance(own.colour, self.key) >= *limit)
+            });
+        let first = widened.unwrap_or(self.first);
         // Flat pixel art repeats its colours.
         let mut known: std::collections::HashMap<Rgb, usize> = std::collections::HashMap::new();
         for pixel in cleaned.picture.pixels_mut().filter(|pixel| pixel[3] != 0) {
@@ -284,15 +301,15 @@ impl Edge {
                 continue;
             }
             let mut after = before;
-            let is_own = distance(before, self.key) >= self.first;
+            let is_own = distance(before, self.key) >= first;
             if !is_own && distance(before, self.key) < limit {
                 let own = *known
                     .entry(before)
-                    .or_insert_with(|| self.mixed_from(before));
+                    .or_insert_with(|| self.mixed_from(before, widened));
                 after = self.own[own].colour;
                 *cleaned.recoloured.entry(own).or_default() += 1;
             }
-            if past_own && distance(after, self.key) < limit {
+            if past_own && widened.is_none() && distance(after, self.key) < limit {
                 after = self.greyed(after);
                 cleaned.own_colour_lost += u32::from(is_own && after != before);
             }

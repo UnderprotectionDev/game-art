@@ -49,6 +49,8 @@ export interface TilesetEntry {
   artType: Tileset["artType"];
   slots: TilesetSlot[];
   revision?: TilesetRevision;
+  /** What the first request still offers next to the approved one. */
+  others?: TilesetSlot[];
   /** The job that first asked for it. */
   job?: GenerationJob;
 }
@@ -116,8 +118,8 @@ function setAsideRedrawn(
   }
 }
 
-/** The results that need no review any more. Approving one candidate decides
- * its whole tileset, and a new answer for a slot takes the old one's place. */
+/** A new answer takes the place of older answers in the same slot. Approval
+ * settles that slot and leaves the other slots open. */
 export function reviewDecisions(
   jobs: readonly GenerationJob[],
   records: Project["generationRecords"],
@@ -163,9 +165,10 @@ export function reviewDecisions(
       approved.add(resultId);
     }
     // Jobs are newest first, so the first answer of a slot is its latest.
+    const chosenSlots = new Set(chosen.map(({ slotId }) => slotId));
     const seen = new Set<string>();
     for (const { resultId, slotId } of answers) {
-      if (chosen.length > 0 || seen.has(slotId)) {
+      if (chosenSlots.has(slotId) || seen.has(slotId)) {
         aside.add(resultId);
       }
       seen.add(slotId);
@@ -287,10 +290,24 @@ function entryOf(
   const job = related.find((item) => item.id === id);
   const revision = activeRevision(saved);
   if (revision !== undefined) {
-    // The set is decided: the core lists the changes to it, and what the first
-    // requests still answer is no part of it.
+    // The core lists the changes to the approved one apart from what the first
+    // requests still offer.
     const slots = slotsOf(undefined, saved, [], setAside);
-    return { id, ...facts, slots, revision, job };
+    const open = saved?.otherCandidates ?? [];
+    const others = slotsOf(
+      job,
+      saved && { ...saved, candidates: open },
+      related,
+      setAside
+    ).filter((slot) => open.some(({ slotId }) => slotId === slot.id));
+    return {
+      id,
+      ...facts,
+      slots,
+      revision,
+      others: others.toSorted((a, b) => a.ordinal - b.ordinal),
+      job,
+    };
   }
   const slots = slotsOf(job, saved, related, setAside);
   const open = slots.some(
@@ -308,6 +325,15 @@ function entryOf(
       }
     : undefined;
 }
+
+/** The one a request means: a candidate approved after another one of its job
+ * is a tileset of its own, and goes by its slot. */
+export const openedIn = <Entry extends { id: string }>(
+  entries: readonly Entry[],
+  opened: Pick<TilesetOpenRequest, "tilesetId" | "slotId"> | undefined
+) =>
+  entries.find(({ id }) => id === opened?.slotId) ??
+  entries.find(({ id }) => id === opened?.tilesetId);
 
 /** Every tileset of the project, newest first: jobs know what is being drawn,
  * the list knows what is saved. */

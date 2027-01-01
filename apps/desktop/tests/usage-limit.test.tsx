@@ -135,6 +135,10 @@ describe("Generation usage limit", () => {
       const continueButton = await screen.findByRole("button", {
         name: "Continue generation",
       });
+      // What continuing sends is said before it is pressed.
+      screen.getByText(
+        "Usage limit reopened. No candidate is waiting, so continuing sends nothing."
+      );
       expect(generate).toHaveProperty("disabled", true);
       expect([resume.mock.calls.length, start.mock.calls.length]).toStrictEqual(
         [0, 0]

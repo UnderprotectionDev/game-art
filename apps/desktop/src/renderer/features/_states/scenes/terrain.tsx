@@ -230,7 +230,7 @@ function Shell({
   );
 }
 
-const plan: TerrainPlan = { name: "Grass Dirt", upper: grass, lower: dirt };
+const plan: TerrainPlan = { name: "Grass on dirt", upper: grass, lower: dirt };
 
 /** Stops after some tiles, so the screen holds still. */
 function Building({
@@ -332,12 +332,12 @@ function Opened({
   );
 }
 
-const grassDirt = newTerrain("Grass Dirt", originOf(grass, dirt));
+const grassDirt = newTerrain("Grass on dirt", originOf(grass, dirt));
 const snowStone = newTerrain(
   "Stone Snow",
   originOf(texture("Snow"), texture("Stone"))
 );
-const approvedGrass = approvedTerrain("Grass Dirt", originOf(grass, dirt));
+const approvedGrass = approvedTerrain("Grass on dirt", originOf(grass, dirt));
 
 /** Grass was saved again at 14:02 today; the approved atlas holds the old one. */
 const savedAt = new Date(new Date().setHours(14, 2, 0, 0)).toISOString();
@@ -356,7 +356,7 @@ const missingGrass: TerrainOrigin["upper"] = {
   now: { state: "unusable", reason: "missing" },
 };
 const staleEntry = (upper: TerrainOrigin["upper"], lower = sourceOf(dirt)) =>
-  approvedTerrain("Grass Dirt", { upper, lower });
+  approvedTerrain("Grass on dirt", { upper, lower });
 const staleGrass = staleEntry(changedGrass);
 const approvedSnow = approvedTerrain(
   "Stone Snow",
@@ -368,7 +368,7 @@ const sentGrass: SentTileset = {
   assetId: grass.revision.assetId,
   deliveryId: id("d"),
   revision: { revisionId: grass.revision.revisionId, number: 1 },
-  resPath: "res://gameartcraft/grass_dirt.tres",
+  resPath: "res://gameartcraft/grass_on_dirt.tres",
   deliveredAt: "2026-12-28T11:00:00Z",
 };
 

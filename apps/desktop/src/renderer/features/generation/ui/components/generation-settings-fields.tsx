@@ -105,14 +105,15 @@ export function GenerationSettingsFields({
   settings,
   onChange,
   disabled,
-  fixedArtType = false,
+  artTypeFrom,
   custom,
   onCustomChange,
 }: {
   settings: GenerationSettings;
   onChange: (settings: GenerationSettings) => void;
   disabled: boolean;
-  fixedArtType?: boolean;
+  /** The Style Profile that decides the art type. */
+  artTypeFrom?: string;
   custom: boolean;
   onCustomChange: (custom: boolean) => void;
 }) {
@@ -136,7 +137,7 @@ export function GenerationSettingsFields({
             { value: "hd", label: "HD" },
           ]}
           value={settings.artType}
-          disabled={disabled || fixedArtType}
+          disabled={disabled || artTypeFrom !== undefined}
           onChange={(artType) => {
             const pixelArt = artType === "pixelArt";
             onCustomChange(false);
@@ -149,6 +150,11 @@ export function GenerationSettingsFields({
           }}
         />
       </ComposerRow>
+      {artTypeFrom !== undefined && (
+        <p className="composer-hd-target-note">
+          Set by {artTypeFrom}. Turn the style off to change it.
+        </p>
+      )}
       <ComposerRow label="Target size">
         <ComposerSegments
           label="Target Size"

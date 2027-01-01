@@ -63,6 +63,7 @@ const savedClip: Project["generationRecords"] = [
 
 function clipPreview(change: Partial<ClipPreview> = {}): ClipPreview {
   return {
+    size: 64,
     poses: [0, 1, 2, 3].map((index) => ({
       png: `data:image/png;base64,pose${index + 1}`,
       groundRow: 54,
@@ -139,6 +140,8 @@ function renderReview({
   openComposer,
   changeSetAside,
   openClip,
+  approveClip,
+  openClipGodot,
   compareClips,
   queries = new QueryClient(),
 }: {
@@ -148,6 +151,8 @@ function renderReview({
   openComposer?: () => void;
   changeSetAside?: (resultIds: string[], setAside: boolean) => void;
   openClip?: (target: ClipTarget) => void;
+  approveClip?: (target: ClipTarget) => void;
+  openClipGodot?: (target: ClipTarget) => void;
   compareClips?: (targets: readonly ClipTarget[]) => void;
   clip?: ClipPreview;
   jobs?: GenerationJob[];
@@ -211,6 +216,8 @@ function renderReview({
         view={view}
         clips={utils.clips}
         openClip={openClip}
+        approveClip={approveClip}
+        openClipGodot={openClipGodot}
         compareClips={compareClips}
         jobs={utils.jobs}
         styles={utils.styles}
@@ -278,11 +285,12 @@ describe("Clip review", () => {
     vi.unstubAllGlobals();
   });
 
-  it("plays at the chosen frame rate and starts again at its end", async () => {
+  it("plays in its own timing, at a chosen frame rate, and starts again at its end", async () => {
     const run = holdClock();
     renderReview({});
     const inspector = await openSavedClip();
     const seen = [shownCell()];
+    // 80 ms for each frame, as the approved clip and Godot play it.
     run(250);
     seen.push(shownCell());
     // A new rate keeps the frame; 12 fps then takes 83 ms for each.
@@ -292,7 +300,7 @@ describe("Clip review", () => {
       run(ms);
       seen.push(shownCell());
     }
-    expect(seen).toStrictEqual(["1 / 8", "3 / 8", "3 / 8", "5 / 8", "1 / 8"]);
+    expect(seen).toStrictEqual(["1 / 8", "4 / 8", "4 / 8", "5 / 8", "2 / 8"]);
     expect(
       within(inspector).getByRole("button", { name: "Inspect current frame" })
     ).toBeTruthy();
@@ -309,7 +317,10 @@ describe("Clip review", () => {
       screen
         .getByRole("button", { name: "Inspect playback frame 8" })
         .getAttribute("aria-pressed")
-    ).toBe("true");
+    ).toBe("false");
+    expect(
+      screen.getByRole("button", { name: "Inspect current frame" })
+    ).toBeTruthy();
     pressButton("Play clip");
     expect(shownCell()).toBe("1 / 8");
     pressButton("Next playback frame");
@@ -456,6 +467,46 @@ describe("Clip review", () => {
       pose: 2,
       marked: false,
     });
+  });
+
+  it("marks and keeps a frame without AI, then asks for the clip's approval", async () => {
+    let clip = clipPreview();
+    renderReview({
+      clip,
+      diagnosis: { ...verified, status: "missingExecutable" },
+      openClip: vi.fn<(target: ClipTarget) => void>(),
+      approveClip: vi.fn<(target: ClipTarget) => void>(),
+      client: {
+        editClipReview: async ({ action }) => {
+          const marked = action.type === "setProblem" && action.marked;
+          clip = clipPreview({ problems: [false, marked, false, false] });
+          return await Promise.resolve(clip);
+        },
+      },
+    });
+    const inspector = await openSavedClip();
+    pressButton("Inspect pose 2");
+    fireEvent.click(
+      within(inspector).getByRole("radio", { name: "Mark F3–F4 as a problem" })
+    );
+    pressButton("Mark F3–F4 as a problem");
+    // Redrawing is not possible, so keeping the frame is chosen already.
+    fireEvent.click(
+      await within(inspector).findByRole("button", {
+        name: "Keep F3–F4 as it is",
+      })
+    );
+    await expect(
+      within(inspector).findByRole("button", { name: "Approve clip…" })
+    ).resolves.toBeTruthy();
+    pressButton("Inspect pose 3");
+    expect(
+      within(inspector).queryByRole("button", { name: "Approve clip…" })
+    ).toBeNull();
+    pressButton("‹ Whole clip");
+    expect(
+      within(inspector).getByRole("button", { name: "Approve clip…" })
+    ).toBeTruthy();
   });
 
   it("has an open clip editor read its pictures again after a change", async () => {
@@ -702,12 +753,12 @@ describe("Clip review", () => {
         )
       ),
     });
-    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Animation" }));
     await screen.findByText("This project has no approved image yet");
     // The job list has loaded once the text mode shows its prompts.
-    fireEvent.click(screen.getByRole("button", { name: "Text only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Image" }));
     await screen.findByRole("button", { name: /Recent prompts/u });
-    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
+    fireEvent.click(screen.getByRole("button", { name: "Animation" }));
     expect(
       screen.queryByRole("button", { name: /^Review .* draft$/u })
     ).toBeNull();
@@ -736,8 +787,8 @@ describe("Clip review", () => {
       diagnosis: { ...verified, status: "noSession" },
       openJob,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Motion" }));
-    expect(screen.getByText("Codex is not connected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Animation" }));
+    expect(screen.getByText("Codex is not ready")).toBeTruthy();
     expect(
       screen
         .getByRole("button", { name: "Generate Walk · AI unavailable" })
@@ -805,8 +856,20 @@ describe("Ways into the clip editor", () => {
 
   it("continues to the clip editor once every frame is decided", async () => {
     const openClip = vi.fn<(target: ClipTarget) => void>();
-    renderReview({ openClip });
+    const approveClip = vi.fn<(target: ClipTarget) => void>();
+    renderReview({
+      openClip,
+      approveClip,
+      openClipGodot: vi.fn<(target: ClipTarget) => void>(),
+    });
     const inspector = await openSavedClip();
+    expect(
+      within(inspector).queryByRole("button", { name: "Deliver to Godot…" })
+    ).toBeNull();
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Approve clip…" })
+    );
+    expect(approveClip).toHaveBeenCalledExactlyOnceWith(saved);
     fireEvent.click(
       within(inspector).getByRole("button", { name: "Continue to clip edit" })
     );
@@ -834,8 +897,10 @@ describe("Ways into the clip editor", () => {
 
   it("says that a clip is approved and opens the approved one", async () => {
     const openClip = vi.fn<(target: ClipTarget) => void>();
+    const openClipGodot = vi.fn<(target: ClipTarget) => void>();
     renderReview({
       openClip,
+      openClipGodot,
       clips: async () => await Promise.resolve({ clips: [march], damaged: 0 }),
       records: savedClip.map((record) => ({
         ...record,
@@ -863,10 +928,14 @@ describe("Ways into the clip editor", () => {
       screen.getByRole("button", { name: /^Open A-[0-9A-F]{4}\/R1$/u })
     );
     fireEvent.click(
-      within(inspector).getByRole("button", { name: "Continue to clip edit" })
+      within(inspector).getByRole("button", { name: "Edit clip" })
     );
     const target = { kind: "asset", assetId: march.assetId };
     expect(openClip.mock.calls).toStrictEqual([[target], [target]]);
+    fireEvent.click(
+      within(inspector).getByRole("button", { name: "Deliver to Godot…" })
+    );
+    expect(openClipGodot).toHaveBeenCalledExactlyOnceWith(target);
   });
 
   it("lists approved clips with their Revision and says what can't be read", async () => {

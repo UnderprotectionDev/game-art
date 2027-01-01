@@ -69,6 +69,15 @@ pub struct ViewPlan {
     pub equipment: Vec<CarriedItem>,
 }
 
+/// The character and the side an approved view shows.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedView {
+    pub character_asset_id: Uuid,
+    pub character_name: String,
+    pub facing: Facing,
+}
+
 /// One request draws one facing of one approved character.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -79,7 +88,7 @@ pub struct ViewIntent {
     pub plan: ViewPlan,
 }
 
-pub(super) fn valid_view_size(size: TargetSize) -> bool {
+pub(crate) fn valid_view_size(size: TargetSize) -> bool {
     size.width == size.height && VIEW_SIZES.contains(&size.width)
 }
 
@@ -204,7 +213,7 @@ impl CarriedItem {
 }
 
 impl ViewIntent {
-    pub(super) fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         !self.character_asset_id.is_nil()
             && valid_words(&self.character_name, NAME_MAX_LENGTH)
             && self.plan.equipment.len() <= MAX_EQUIPMENT

@@ -99,9 +99,9 @@ export function QuitConfirmation() {
               "Quitting discards unsaved editor changes. Keep working to save them first. "}
             {request && request.impact.activeJobIds?.length !== 0 && (
               <>
-                {describeImpact(request.impact)} Quitting stops these jobs.
-                Checked PNGs stay. On reopen, unfinished requests are checked
-                against the journal without being sent again.
+                {describeImpact(request.impact)} Quitting stops the request that
+                is running. Checked PNGs stay. Candidates that were not sent yet
+                wait until you reopen the project and choose Continue.
               </>
             )}
           </AlertDialogDescription>

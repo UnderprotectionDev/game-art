@@ -26,7 +26,7 @@ export function clipPrompt(name: string, action: string, facing: Facing) {
 /** The request that draws one direction of an action. */
 export function clipRequest({
   projectId,
-  character: { characterAssetId, name, palette },
+  character: { characterAssetId, name, palette, targetSize },
   viewRevisionId,
   plan,
   action,
@@ -36,7 +36,10 @@ export function clipRequest({
   note,
 }: {
   projectId: string;
-  character: Pick<CharacterViews, "characterAssetId" | "name" | "palette">;
+  character: Pick<
+    CharacterViews,
+    "characterAssetId" | "name" | "palette" | "targetSize"
+  >;
   /** The approved view of this direction. */
   viewRevisionId: string;
   plan: ViewPlan;
@@ -53,7 +56,7 @@ export function clipRequest({
     projectId,
     prompt: words === "" ? title : `${title}${separator}${words}`,
     candidateCount: 1,
-    settings: motionSettings,
+    settings: motionSettings(targetSize),
     referenceRevisionId: viewRevisionId,
     ...(palette === null ? {} : { paletteId: palette.id }),
     motion: {

@@ -1,4 +1,3 @@
-import { motionClipOptions } from "@gameartcraft/contracts";
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 
@@ -10,6 +9,7 @@ import {
   jobSettled,
   jobStatus,
   jobTitle,
+  openFailures,
   shortJobId,
   viewDecision,
 } from "../job-view-model";
@@ -22,7 +22,13 @@ export type JobFilter = "active" | "all" | "reviewable" | "running";
 export interface RailEntry {
   job: GenerationJob;
   counts: JobCounts;
+  /** A newer job draws the same direction. */
+  redrawn?: boolean;
 }
+
+/** How many failures still ask for a retry. */
+export const failures = ({ counts, redrawn = false }: RailEntry) =>
+  redrawn ? 0 : openFailures(counts).length;
 
 function matchesFilter(entry: RailEntry, filter: JobFilter) {
   if (filter === "active") {
@@ -30,7 +36,7 @@ function matchesFilter(entry: RailEntry, filter: JobFilter) {
       entry.job.canCancel ||
       entry.counts.unapproved.length > 0 ||
       entry.counts.unknown.length > 0 ||
-      entry.counts.failed.length > 0
+      failures(entry) > 0
     );
   }
   if (filter === "reviewable") {
@@ -54,11 +60,11 @@ function railSummary(entries: RailEntry[], paused: boolean) {
   );
   const running = paused ? 0 : active.filter(({ job }) => !job.paused).length;
   const decisions = entries.filter(
-    ({ job, counts }) =>
-      counts.failed.length + counts.unknown.length > 0 ||
-      (counts.unapproved.length > 0 &&
-        (jobDirection(job) !== undefined ||
-          motionClipOptions(job.request.motion)?.reskin !== undefined))
+    (entry) =>
+      failures(entry) +
+        entry.counts.unknown.length +
+        entry.counts.unapproved.length >
+      0
   ).length;
   const parts: string[] = [];
   if (stopping > 0) {
@@ -99,7 +105,7 @@ function railTitle(job: GenerationJob, entries: readonly RailEntry[]) {
 const filters: { id: JobFilter; label: string }[] = [
   { id: "active", label: "Active" },
   { id: "all", label: "All" },
-  { id: "reviewable", label: "Reviewable" },
+  { id: "reviewable", label: "Review" },
   { id: "running", label: "Running" },
 ];
 

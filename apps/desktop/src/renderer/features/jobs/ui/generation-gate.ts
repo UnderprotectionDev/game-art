@@ -58,6 +58,8 @@ export interface GenerationGate {
   canGenerate: boolean;
   /** Codex can draw and the usage limit is open. */
   generationAllowed: boolean;
+  /** Goes to the place where Codex is connected. */
+  openConnection?: () => void;
 }
 
 /** Everything that decides whether a new AI request may be sent. */
@@ -68,6 +70,7 @@ export function useGenerationGate({
   codexEnabled,
   codexChecking,
   enabled = true,
+  openConnection,
 }: {
   jobs: GateJobs;
   projectId: string;
@@ -76,6 +79,7 @@ export function useGenerationGate({
   codexChecking?: boolean;
   /** Off while the surface that asks is hidden. */
   enabled?: boolean;
+  openConnection?: () => void;
 }): GenerationGate {
   const online = useOnline();
   const journal = useJournal(jobs, projectId, enabled);
@@ -89,6 +93,7 @@ export function useGenerationGate({
       codexChecking
     ),
     canGenerate,
+    openConnection,
     generationAllowed: canGenerate && journal.usage?.state === "available",
   };
 }

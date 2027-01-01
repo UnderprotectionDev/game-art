@@ -460,7 +460,7 @@ describe("Sprite sheet", () => {
             "Pivot",
             "Name",
             "Size",
-            "Colours",
+            "Colors",
             "Edges",
           ].map((name) => [name, fact(name)])
         )
@@ -471,7 +471,7 @@ describe("Sprite sheet", () => {
         Pivot: "48, 90 in each",
         Name: "warden_walk.png",
         Size: "672 × 96 px",
-        Colours: "28, RGBA",
+        Colors: "28, RGBA",
         Edges: "fully clear or solid",
       });
       expect(screen.getByText("warden_walk.png").title).toBe(
@@ -486,7 +486,7 @@ describe("Sprite sheet", () => {
       await user.click(await screen.findByRole("option", { name: /\/R1$/u }));
       await screen.findByText("Sprite sheet from R1");
       await user.click(
-        await screen.findByRole("button", { name: "Continue to Godot…" })
+        await screen.findByRole("button", { name: "Deliver to Godot…" })
       );
       expect(screen.queryByRole("region", { name: "Sprite sheet" })).toBeNull();
       await user.click(button("Delivery of Walk R1"));
@@ -498,7 +498,7 @@ describe("Sprite sheet", () => {
     it("shows the sheet, not its open delivery, when it is opened again", async () => {
       const user = userEvent.setup();
       await openSheet();
-      await user.click(button("Continue to Godot…"));
+      await user.click(button("Deliver to Godot…"));
       expect(button("Delivery of Walk R2")).toBeTruthy();
       await user.click(button("Sheet from Jobs"));
       expect(surface()).toBeTruthy();
@@ -595,7 +595,7 @@ describe("Sprite sheet", () => {
         "The disk is full. Free up some space, then try again. R2 and your working edit are unchanged."
       );
       expect(fact("PNG")).toBe("not prepared yet");
-      expect(blocked(button(/^Continue to Godot…/u))).toBeTruthy();
+      expect(blocked(button(/^Deliver to Godot…/u))).toBeTruthy();
       expect(screen.queryByRole("heading", { name: "The PNG" })).toBeNull();
       clip.failWrites();
       press("Try again");

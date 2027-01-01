@@ -80,6 +80,12 @@ test("keep one Candidate, set the rest aside and bring one back", async () => {
     await expect(jobs).toHaveAttribute("aria-description", "4 to review", {
       timeout: 20_000,
     });
+    // With results in, reviewing leads and sending again says what it costs.
+    await expect(
+      page.getByText(
+        "These candidates are ready to review. Pressing again sends 4 more requests."
+      )
+    ).toBeVisible();
     await activate(
       page.getByRole("button", { name: "Review candidates", exact: true })
     );
@@ -118,6 +124,14 @@ test("keep one Candidate, set the rest aside and bring one back", async () => {
       .getByRole("button", { name: /^Set aside 3/u })
       .click();
     await s.capture("library-set-aside-view");
+    const tiles = page.locator(".library-tile");
+    await tiles.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tiles.nth(1)).toBeFocused();
+    await expect(tiles.nth(1)).toHaveAttribute("aria-pressed", "true");
+    // The shelves are one Tab stop, so Tab leaves for the inspector.
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".library-tile:focus")).toHaveCount(0);
     await inspector(page).getByRole("button", { name: "Bring back" }).click();
     await expect(
       views(page).getByRole("button", { name: /^Set aside 2/u })
@@ -205,6 +219,7 @@ test("drop a PNG, then rename, sort and reuse it from the tile menu", async () =
       "AI edit…",
       "Use as reference…",
       "Export PNG…",
+      "Deliver to Godot…",
       "Rename…",
       "Open Record",
     ]);

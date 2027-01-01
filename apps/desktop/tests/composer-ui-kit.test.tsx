@@ -12,12 +12,7 @@ describe("UI kit composer", () => {
   it("submits only selected initial pieces and stages the selected later state", async () => {
     const user = userEvent.setup();
     const submit = vi.fn<(draft: UiKitComposerSubmission) => void>();
-    render(
-      <UiKitComposer
-        onMode={vi.fn<(mode: string) => void>()}
-        onSubmit={submit}
-      />
-    );
+    render(<UiKitComposer onSubmit={submit} />);
 
     await user.type(
       screen.getByRole("textbox", { name: "Describe the look" }),
@@ -64,15 +59,43 @@ describe("UI kit composer", () => {
     });
   });
 
+  it("goes to the missing field with the shortcut, then sends the form", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn<(draft: UiKitComposerSubmission) => void>();
+    render(<UiKitComposer onSubmit={submit} />);
+    const send = async () => {
+      await user.keyboard("{Control>}{Enter}{/Control}");
+    };
+
+    // A panel left open in a workspace that is not on screen changes nothing.
+    const hidden = document.createElement("div");
+    hidden.hidden = true;
+    hidden.innerHTML = '<div role="dialog" data-open></div>';
+    document.body.append(hidden);
+
+    await send();
+    hidden.remove();
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Describe the look" })
+    );
+    await user.keyboard("Brass and leather");
+    await send();
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Kit name" })
+    );
+    expect(submit).not.toHaveBeenCalled();
+    await user.keyboard("Inventory");
+    await send();
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
   it("uses the approved Ready reference and submits only the missing state", async () => {
     const user = userEvent.setup();
     const submit = vi.fn<(draft: UiKitComposerSubmission) => void>();
     const change = vi.fn<() => void>();
-    const type = vi.fn<(mode: string) => void>();
     render(
       <UiKitComposer
         onChangeTarget={change}
-        onMode={type}
         onSubmit={submit}
         target={{
           kitId: "a-kit",
@@ -91,13 +114,16 @@ describe("UI kit composer", () => {
     expect(screen.getByText("Ready · R1")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Generate 4 candidates" })
-    ).toHaveProperty("disabled", true);
+    ).toHaveProperty("disabled", false);
     await user.click(screen.getByRole("button", { name: "Change" }));
     expect(change).toHaveBeenCalledOnce();
-    await user.type(
-      screen.getByRole("textbox", { name: "What changes" }),
-      "Dull blue face"
+    const changes = screen.getByRole("textbox", { name: "What changes" });
+    expect(changes).toHaveProperty(
+      "value",
+      "Cooling down: darker face, no glow. Same outline and frame."
     );
+    await user.clear(changes);
+    await user.type(changes, "Dull blue face");
     await user.click(
       screen.getByRole("button", { name: "Generate 4 candidates" })
     );
@@ -112,8 +138,29 @@ describe("UI kit composer", () => {
       width: 80,
       height: 32,
     });
-    screen.getByRole("button", { name: "UI kit", pressed: true }).focus();
-    await user.keyboard("{ArrowLeft}{Enter}");
-    expect(type).toHaveBeenCalledExactlyOnceWith("single");
+  });
+
+  it("starts a later state with as many candidates as the kit was made with", () => {
+    render(
+      <UiKitComposer
+        candidates={2}
+        onSubmit={vi.fn<(draft: UiKitComposerSubmission) => void>()}
+        target={{
+          kitId: "a-kit",
+          name: "Inventory",
+          piece: "waiting",
+          reference: {
+            revisionId: "approved-ready",
+            name: "Ready · R1",
+            width: 80,
+            height: 32,
+          },
+        }}
+      />
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Generate 2 candidates" })
+    ).toHaveProperty("disabled", false);
   });
 });

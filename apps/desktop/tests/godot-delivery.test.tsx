@@ -103,6 +103,7 @@ function setup(
   render(
     <QueryClientProvider client={new QueryClient()}>
       <GodotDeliverySection
+        leads
         orpc={createTanstackQueryUtils({ exports: commands, assets })}
         input={fixture.input}
         revision={planned.state.kind === "new" ? "R1" : "R2"}
@@ -162,7 +163,12 @@ describe("Godot delivery", () => {
     await screen.findByText("knight.png");
     screen.getByText("res://gameartcraft/");
     expect(deliverToGodot).not.toHaveBeenCalled();
-    await press("Deliver R1 to Godot");
+    // Delivering is the next step, so its button takes the focus.
+    const deliver = screen.getByRole("button", { name: "Deliver R1 to Godot" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(deliver);
+    });
+    await userEvent.setup().keyboard("{Enter}");
     await waitFor(() => {
       expect(onDelivered).toHaveBeenCalledWith(fixture.result.exportId);
     });

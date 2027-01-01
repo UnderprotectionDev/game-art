@@ -32,8 +32,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/jobs.json";
+import { GenerationTypes } from "../src/renderer/features/generation/ui/components/generation-types";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
-import { UiKitGenerateMode } from "../src/renderer/features/ui-kits/ui/composer";
 import { EffectGenerate } from "../src/renderer/features/vfx/ui/generate/effect-generate";
 import { useEffectForm } from "../src/renderer/features/vfx/ui/generate/use-effect-form";
 
@@ -236,14 +236,13 @@ function open({
         projectId={projectId}
         diagnosis={verified}
         generationRecords={records}
-        kitComposer={!single}
+        otherFormat={single ? undefined : "effect"}
         renderKitComposer={(gate) => (
           <EffectGenerate
             orpc={orpc}
             projectId={projectId}
             records={records}
             gate={gate}
-            modes={<p>Modes</p>}
             effectForm={effectForm}
           />
         )}
@@ -295,6 +294,11 @@ async function addThree(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await add("Gold sparks"));
 }
 
+const plays = () =>
+  within(screen.getByRole("group", { name: "Plays" })).getByRole("button", {
+    pressed: true,
+  }).textContent;
+
 describe("Generate an effect", () => {
   afterEach(() => {
     cleanup();
@@ -304,9 +308,24 @@ describe("Generate an effect", () => {
 
   it("offers Effect next to the other generation types", async () => {
     const choose = vi.fn<(mode: string) => void>();
-    render(<UiKitGenerateMode mode="single" onMode={choose} />);
+    render(<GenerationTypes type="single" onType={choose} />);
     await userEvent.click(screen.getByRole("button", { name: "Effect" }));
     expect(choose).toHaveBeenCalledExactlyOnceWith("effect");
+    screen.getByRole("button", { name: "Image", pressed: true }).focus();
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    expect(choose).toHaveBeenLastCalledWith("animation");
+  });
+
+  it("plays a hit once unless the user loops it", async () => {
+    const { user } = open();
+    const seen = [plays()];
+    await user.click(screen.getByRole("button", { name: "Impact" }));
+    seen.push(plays());
+    await user.click(screen.getByRole("button", { name: "Loop" }));
+    seen.push(plays());
+    await user.click(screen.getByRole("button", { name: "Projectile" }));
+    seen.push(plays());
+    expect(seen).toStrictEqual(["Loop", "Once", "Loop", "Loop"]);
   });
 
   it("sends only the words when no part is added", async () => {
@@ -560,7 +579,7 @@ describe("Generate an effect", () => {
     });
   });
 
-  it("names the fallback colour the core picked", async () => {
+  it("names the fallback color the core picked", async () => {
     const { user } = open({
       sendPreview: async () =>
         await Promise.resolve({ ...sent, fallbackBackground: "#00FFFF" }),
@@ -568,7 +587,7 @@ describe("Generate an effect", () => {
     await user.click(await add("Soft glow"));
     await expect(
       screen.findByText(
-        "Asks for a transparent background. If Codex can’t, it uses cyan, the colour farthest from your part."
+        "Asks for a transparent background. If Codex can’t, it uses cyan, the color farthest from your part."
       )
     ).resolves.toBeTruthy();
   });

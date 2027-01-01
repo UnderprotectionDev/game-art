@@ -5,7 +5,7 @@ import {
   ToggleGroupItem,
 } from "@gameartcraft/ui/components/toggle-group";
 import { useId } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** The buttons of this area: Paper's two sizes with their 2px bevel. */
 export function TilesetsButton({
@@ -13,6 +13,7 @@ export function TilesetsButton({
   size = "large",
   disabledReason,
   pending = false,
+  ref,
   onClick,
   children,
 }: {
@@ -21,6 +22,7 @@ export function TilesetsButton({
   /** Keeps the button in the Tab order and says why it is off. */
   disabledReason?: string;
   pending?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   onClick?: () => void;
   children: ReactNode;
 }) {
@@ -29,6 +31,7 @@ export function TilesetsButton({
   return (
     <>
       <Button
+        ref={ref}
         type="button"
         variant={tone === "action" ? "default" : "secondary"}
         size={size === "small" ? "sm" : "default"}

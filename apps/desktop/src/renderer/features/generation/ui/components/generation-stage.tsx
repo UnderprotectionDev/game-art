@@ -320,7 +320,11 @@ function JobStageHeader({
   openJob,
   ready,
   previous,
+  toReview,
+  reviewed,
 }: {
+  toReview: boolean;
+  reviewed: boolean;
   job: GenerationJob;
   openJob: (id: string, mode?: JobOpenRequest["mode"]) => void;
   ready: boolean;
@@ -353,13 +357,15 @@ function JobStageHeader({
       </output>
       <Button
         type="button"
-        variant="secondary"
+        variant={toReview ? "default" : "secondary"}
+        data-next={toReview ? true : undefined}
+        data-next-step={toReview ? "" : undefined}
         size="compact"
         onClick={() => {
           openJob(job.id, ready ? "review" : "detail");
         }}
       >
-        {ready ? "Review candidates" : "View job"}
+        {ready && !reviewed ? "Review candidates" : "View job"}
       </Button>
     </header>
   );
@@ -399,9 +405,30 @@ function WaitingStage({ job, target }: { job: GenerationJob; target: string }) {
   );
 }
 
+function decisionOn(
+  { resultId }: { resultId: string },
+  { generationRecords, setAside }: Decisions
+) {
+  if (
+    generationRecords.some(
+      ({ approvedCandidateResultId }) => approvedCandidateResultId === resultId
+    )
+  ) {
+    return "Approved";
+  }
+  return setAside.has(resultId) ? "Set aside" : undefined;
+}
+
+interface Decisions {
+  generationRecords: Project["generationRecords"];
+  setAside: ReadonlySet<string>;
+}
+
 function JobStage({
   job,
   previous,
+  decisions,
+  toReview,
   jobs,
   previewContext,
   projectId,
@@ -413,6 +440,8 @@ function JobStage({
 }: {
   job: GenerationJob;
   previous: boolean;
+  decisions: Decisions;
+  toReview: boolean;
   jobs: Jobs;
   previewContext: PreparedPreviewContext;
   projectId: string;
@@ -451,6 +480,15 @@ function JobStage({
         openJob={openJob}
         ready={candidate !== undefined}
         previous={previous}
+        toReview={toReview && !previous}
+        reviewed={
+          !job.canCancel &&
+          waitingDraft(
+            [job],
+            decisions.generationRecords,
+            decisions.setAside
+          ) === null
+        }
       />
       <ConnectionAlert
         availability={availability}
@@ -468,6 +506,7 @@ function JobStage({
           ordinal={activeSlot.ordinal}
           savedWithLock={savedWithLock}
           canPrepare={canPrepare}
+          decision={decisionOn(candidate, decisions)}
         />
       ) : (
         <>
@@ -562,11 +601,32 @@ function MotionTiming({
         <h4>{preset ? `${preset.label} timing` : "No timing guide"}</h4>
         <p>
           {preset
-            ? "A grey guide plays the preset before you spend a request. Pick another preset to see its timing."
-            : "Custom motions have no grey guide. You check the motion when the clip starts playing."}
+            ? "A gray guide plays the preset before you spend a request. Pick another preset to see its timing."
+            : "Custom motions have no gray guide. You check the motion when the clip starts playing."}
         </p>
       </div>
     </div>
+  );
+}
+
+type PictureSize = ComposerDraftState["settings"]["targetSize"];
+
+/** A clip has the size of its character, unless no clip can be that large. */
+function OtherSize({
+  character,
+  clip,
+}: {
+  character?: PictureSize;
+  clip: PictureSize;
+}) {
+  return (
+    character &&
+    Math.max(character.width, character.height) !== clip?.width && (
+      <p className="composer-motion-size">
+        Your character is {dimensions(character)}. Clips can be 16 to 128 pixels
+        wide, so this one is {dimensions(clip)} and the pixels won’t match.
+      </p>
+    )
   );
 }
 
@@ -639,7 +699,7 @@ function EmptyStage({
               <p className="composer-motion-reference-empty">
                 {unapproved
                   ? "No approved image to draw from yet."
-                  : "Choose an approved Revision."}
+                  : "Pick a character to animate."}
               </p>
             ))
           )}
@@ -657,6 +717,7 @@ function EmptyStage({
               <dd>Transparent</dd>
             </div>
           </dl>
+          <OtherSize character={draft.source?.size} clip={targetSize} />
           <MotionTiming
             preset={draft.motionPreset}
             figure={draft.figure}
@@ -716,24 +777,33 @@ export function GenerationStage({
       />
     );
   }
-  if (job && !draft.pending) {
+  // The list beside a motion form already holds its jobs, and the narrow
+  // inspector has no room for a sheet.
+  const motion = draft.mode === "motion";
+  if (job && !draft.pending && !motion) {
     return (
       <JobStage
         key={job.id}
         job={job}
         previous={draft.submittedJobId !== job.id}
+        toReview={draft.toReview === true}
+        decisions={{ generationRecords, setAside }}
         jobs={jobs}
         previewContext={previewContext}
         projectId={projectId}
         canGenerate={canGenerate}
-        history={listing.filter((entry) => entry.id !== job.id).slice(0, 3)}
+        history={listing
+          .filter(
+            ({ id, request }) => id !== job.id && request.motion === undefined
+          )
+          .slice(0, 3)}
         availability={availability}
         openJob={openJob}
         openConnection={openConnection}
       />
     );
   }
-  if (draft.pending) {
+  if (draft.pending && !motion) {
     return (
       <section className="composer-stage" aria-label="Generation Jobs">
         <header className="composer-stage-header">

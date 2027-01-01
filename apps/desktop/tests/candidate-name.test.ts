@@ -1,3 +1,4 @@
+import type { GenerationJob } from "@gameartcraft/contracts";
 import { assetNameSchema, jobSchema } from "@gameartcraft/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -146,13 +147,15 @@ describe("Job counts", () => {
     expect(ordinals(unapproved)).toStrictEqual([4]);
   });
 
-  it("leaves a motion result to its clip's review", () => {
+  it("counts a clip to approve, and leaves a redrawn pose to its clip's review", () => {
     const job = jobOf(1);
-    const { candidates, unapproved } = jobCounts(
-      { ...job, request: { ...job.request, motion: "walk" } },
-      new Set()
-    );
-    expect(ordinals(candidates)).toStrictEqual([1]);
-    expect(unapproved).toStrictEqual([]);
+    const counts = (motion: GenerationJob["request"]["motion"]) =>
+      jobCounts({ ...job, request: { ...job.request, motion } }, new Set());
+    expect(ordinals(counts("walk").unapproved)).toStrictEqual([1]);
+    const redraw = counts({
+      replacement: { clipJobId: job.id, clipResultId: job.id, pose: 1 },
+    });
+    expect(ordinals(redraw.candidates)).toStrictEqual([1]);
+    expect(redraw.unapproved).toStrictEqual([]);
   });
 });

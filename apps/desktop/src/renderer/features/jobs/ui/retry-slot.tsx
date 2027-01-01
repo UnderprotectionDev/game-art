@@ -30,6 +30,15 @@ export function useRetrySlot(jobs: CoreQueryUtils["jobs"], projectId: string) {
   return { retry, error };
 }
 
+function retryHint(unknown: boolean, compact: boolean) {
+  if (!unknown) {
+    return "Retry sends a new AI request for this slot only.";
+  }
+  return compact
+    ? "Retry may count twice."
+    : "The earlier request may have reached the provider. Retry sends a new AI request.";
+}
+
 export function RetrySlotAction({
   jobs,
   input,
@@ -50,9 +59,7 @@ export function RetrySlotAction({
     <div className={compact ? "composer-retry" : "space-y-1"}>
       {(!compact || slot.status === "unknown") && (
         <p className="text-caption">
-          {slot.status === "unknown"
-            ? "The earlier request may have reached the provider. Retry sends a new AI request."
-            : "Retry sends a new AI request for this slot only."}
+          {retryHint(slot.status === "unknown", compact)}
         </p>
       )}
       <Button
@@ -60,6 +67,9 @@ export function RetrySlotAction({
         variant="secondary"
         size={compact ? "compact" : "default"}
         aria-label={compact ? `Retry slot ${slot.ordinal}` : undefined}
+        title={
+          compact ? retryHint(slot.status === "unknown", false) : undefined
+        }
         disabled={!canGenerate || retry.isPending}
         onClick={() => {
           retry.mutate(input);

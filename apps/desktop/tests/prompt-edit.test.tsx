@@ -5,7 +5,12 @@ import {
   jobSchema,
   libraryRecordResultSchema,
 } from "@gameartcraft/contracts";
-import type { contract, LibraryRecord, Project } from "@gameartcraft/contracts";
+import type {
+  contract,
+  LibraryRecord,
+  Project,
+  StyleProfile,
+} from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -42,7 +47,8 @@ function setup(
   start: Client["jobs"]["start"],
   records = generationRecords,
   editLaunch?: { revisionId: string },
-  hdDelivery?: LibraryRecord["hdDelivery"]
+  hdDelivery?: LibraryRecord["hdDelivery"],
+  profile: StyleProfile | null = null
 ) {
   const record = libraryRecordResultSchema.parse({ Ok: libraryExample.detail });
   if (!("Ok" in record)) {
@@ -62,7 +68,7 @@ function setup(
     styles: {
       getStyleProfile: vi
         .fn<Client["styles"]["getStyleProfile"]>()
-        .mockResolvedValue(null),
+        .mockResolvedValue(profile),
       listPalettes: vi
         .fn<Client["styles"]["listPalettes"]>()
         .mockResolvedValue({ palettes: [], damaged: [] }),
@@ -136,7 +142,7 @@ describe("AI prompt edit", () => {
       );
     setup(start);
     const user = userEvent.setup();
-    screen.getByRole("button", { name: "Motion" }).focus();
+    screen.getByRole("button", { name: "Animation" }).focus();
     await user.keyboard("{Enter}");
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Choose Reference" }),
@@ -298,6 +304,99 @@ describe("AI prompt edit", () => {
         { editRevisionId: active.revisionId, prompt: "Kılıcı mavi yap" },
       ]);
     });
+  });
+
+  it("starts an edit without the saved style and turns it on with one press", async () => {
+    const start = vi
+      .fn<Client["jobs"]["start"]>()
+      .mockImplementation(
+        async (request) => await Promise.resolve({ ...job, request })
+      );
+    const profile: StyleProfile = {
+      id: "3cef3a55-fba9-49a7-bf28-f9e2c57abc19",
+      name: "Alevli",
+      rules: "Warm outlines",
+      artType: "pixelArt",
+      paletteId: null,
+      paletteLock: false,
+      reference: { ...correctionParent, revisionId: crypto.randomUUID() },
+    };
+    setup(start, generationRecords, undefined, undefined, profile);
+    const user = userEvent.setup();
+    const { submit } = await draftEdit(user);
+    const draft = screen.getByLabelText("Draft request");
+    expect(draft.textContent).toContain("Style off");
+    await user.click(within(draft).getByRole("button", { name: "Use Alevli" }));
+    expect(draft.textContent).toContain("Style Alevli, without its picture");
+    await waitFor(() => {
+      expect(submit.hasAttribute("disabled")).toBeFalsy();
+    });
+    await user.click(submit);
+    await waitFor(() => {
+      expect(start.mock.calls[0]?.[0]).toMatchObject({
+        styleProfileId: profile.id,
+        editRevisionId: correctionParent.revisionId,
+      });
+    });
+  });
+
+  it("offers the size of the reference and keeps the chosen one until then", async () => {
+    setup(
+      vi.fn<Client["jobs"]["start"]>(),
+      generationRecords.map((entry) => ({
+        ...entry,
+        revisionResult: {
+          ...correction.approval.revision,
+          width: 48,
+          height: 64,
+        },
+      }))
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "From reference" }));
+    const draft = screen.getByLabelText("Draft request");
+    expect(within(draft).queryByRole("button")).toBeNull();
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Approved Revision Reference (optional)",
+      }),
+      correctionParent.revisionId
+    );
+    expect(draft.textContent).toContain("32 × 32 local");
+    await user.click(
+      within(draft).getByRole("button", { name: "Use 48 × 64" })
+    );
+    expect(draft.textContent).toContain("48 × 64 local");
+    expect(within(draft).queryByRole("button")).toBeNull();
+  });
+
+  it("offers a valid HD reference size without applying it automatically", async () => {
+    setup(
+      vi.fn<Client["jobs"]["start"]>(),
+      generationRecords.map((entry) => ({
+        ...entry,
+        revisionResult: {
+          ...correction.approval.revision,
+          width: 512,
+          height: 512,
+        },
+      }))
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "From reference" }));
+    await user.click(screen.getByRole("button", { name: /^HD$/u }));
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Approved Revision Reference (optional)",
+      }),
+      correctionParent.revisionId
+    );
+    const draft = screen.getByLabelText("Draft request");
+    expect(draft.textContent).not.toContain("512 × 512 local");
+    await user.click(
+      within(draft).getByRole("button", { name: "Use 512 × 512" })
+    );
+    expect(draft.textContent).toContain("512 × 512 local");
   });
 
   it("does not offer a tileset as the source of an edit", async () => {

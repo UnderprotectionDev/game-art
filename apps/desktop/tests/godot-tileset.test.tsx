@@ -151,7 +151,7 @@ describe("Godot tileset delivery", () => {
     await prepared();
     // Godot lists the lower terrain first.
     expect(region("Terrain rules").textContent).toContain("Dirt, Grass");
-    expect(region("Check in Godot").textContent).toContain(
+    expect(region("In your scene").textContent).toContain(
       "Grass on empty cells ends in Dirt. Paint Dirt first, or one cell past the map, to avoid that."
     );
   });
@@ -165,6 +165,9 @@ describe("Godot tileset delivery", () => {
     expect(row("gameartcraft/grass_path.tres").at(-1)).toBe("Verified");
     expect(region("Check in Godot").textContent).toContain(
       "we cannot see this"
+    );
+    expect(region("In your scene").textContent).toContain(
+      "Set grass_path.tres as the Tile Set of a TileMapLayer"
     );
     expect(
       godot.calls.find(({ name }) => name === "startGodotTileset")?.input

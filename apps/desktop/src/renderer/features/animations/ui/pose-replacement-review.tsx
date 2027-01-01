@@ -166,8 +166,13 @@ function ReplacementStage({
   );
 }
 
+/** Without AI, keeping a marked frame is the only answer that works. */
+function firstFix(canGenerate: boolean, marked: boolean) {
+  return !canGenerate && marked ? "decide" : "redraw";
+}
+
 function useRedraw(
-  { ctx, clip, identity, pose, editReview }: PoseInspection,
+  { ctx, clip, identity, pose, editReview, controls }: PoseInspection,
   initialPrompt: string,
   onSubmit: () => void
 ) {
@@ -200,7 +205,7 @@ function useRedraw(
       projectId: ctx.projectId,
       requestId: unconfirmed?.requestId ?? crypto.randomUUID(),
       candidateCount: 1,
-      settings: motionSettings,
+      settings: motionSettings({ width: clip.size, height: clip.size }),
       referenceRevisionId: clip.referenceRevisionId,
       paletteId: clip.paletteId ?? undefined,
       motion: {
@@ -228,7 +233,7 @@ function useRedraw(
   };
   const form = useForm({
     defaultValues: {
-      fix: "redraw" as "redraw" | "decide",
+      fix: firstFix(ctx.canGenerate, clip.problems[pose] ?? false),
       prompt: initialPrompt,
     },
     onSubmit: async ({ value }) => {
@@ -236,12 +241,17 @@ function useRedraw(
         await submit(value.prompt);
         return;
       }
-      await editReview({
+      const marked = !(clip.problems[pose] ?? false);
+      const saved = await editReview({
         type: "setProblem",
         pose,
-        marked: !clip.problems[pose],
+        marked,
       }).catch(() => null);
-      form.setFieldValue("fix", "redraw");
+      const marksNow = saved === null ? !marked : marked;
+      form.setFieldValue("fix", firstFix(ctx.canGenerate, marksNow));
+      if (saved !== null && !marked) {
+        controls.moveOn(pose);
+      }
     },
   });
   return { form, start, unconfirmed: unconfirmed !== undefined };
@@ -367,13 +377,6 @@ function FixOptions({
                 </>
               )}
             </FixOption>
-            <FixOption
-              name={id}
-              title={`Repaint ${label} by hand`}
-              detail="later"
-              selected={false}
-              disabled
-            />
             {!missing && states[pose]?.kind !== "new" && (
               <FixOption
                 name={id}

@@ -46,7 +46,7 @@ import {
   newDraft,
   styleOptions,
 } from "./tileset-draft";
-import { tilesetEntries } from "./tileset-entries";
+import { openedIn, tilesetEntries } from "./tileset-entries";
 import type { TilesetEntry, TilesetOpenRequest } from "./tileset-entries";
 import { buildTiles } from "./tileset-models";
 import type {
@@ -93,6 +93,8 @@ export interface TilesetsWorkspaceProps {
     editing: TilesetEditing & { origin: EditorOrigin }
   ) => ReactNode;
   renderGodot: RenderGodot;
+  /** Delivers an approved texture to Godot as one picture. */
+  deliverPicture: (revisionId: string) => void;
 }
 
 const draftId = "draft";
@@ -170,7 +172,9 @@ function useReads(
   const ids = [
     ...new Set(
       [
-        ...(opened?.slots ?? []).map(({ head }) => head?.resultId),
+        ...[...(opened?.slots ?? []), ...(opened?.others ?? [])].map(
+          ({ head }) => head?.resultId
+        ),
         opened?.revision?.result.resultId,
       ].filter((id) => id !== undefined)
     ),
@@ -269,6 +273,10 @@ function useDraft(
     /** The two textures were used; the next terrain starts fresh. */
     clear: () => {
       change(withoutSentWords(draft));
+    },
+    /** A terrain with this texture on top; the form finds one to go below. */
+    startTerrain: (upper: string) => {
+      change({ ...draft, kind: "terrain", terrain: { upper, lower: "" } });
     },
     startPlatform: () => {
       change({ ...draft, kind: "platform" });
@@ -478,6 +486,7 @@ function Notices({
         jobs={orpc.jobs}
         projectId={projectId}
         status={journal.usage}
+        listing={journal.listing.data}
         canGenerate={canGenerate}
       />
     </>
@@ -543,8 +552,8 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
     sending,
     setSending,
   } = useOpened(request);
-  const entry = entries.find(({ id }) => id === opened?.tilesetId);
-  const terrain = terrains.find(({ id }) => id === opened?.tilesetId);
+  const entry = openedIn(entries, opened);
+  const terrain = openedIn(terrains, opened);
   const reads = useReads(orpc.tilesets, projectId, entry, active);
   const savedRows = useSavedRows(orpc.tilesets, projectId, active, {
     saved: saved.data ?? [],
@@ -683,7 +692,15 @@ export function TilesetsWorkspace(props: TilesetsWorkspaceProps) {
         }}
         onEdit={setEditing}
         onSend={() => {
-          setSending(sentPlace(entry));
+          if (entry.content.kind === "texture" && entry.revision) {
+            props.deliverPicture(entry.revision.revision.revisionId);
+          } else {
+            setSending(sentPlace(entry));
+          }
+        }}
+        onJoin={() => {
+          draft.startTerrain(entry.id);
+          setOpened(undefined);
         }}
       />
     );

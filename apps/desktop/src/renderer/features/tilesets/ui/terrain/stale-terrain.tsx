@@ -185,7 +185,7 @@ export function StaleTerrain({
       action={
         <>
           <TilesetsButton size="small" onClick={onSend}>
-            Send to Godot
+            Deliver to Godot…
           </TilesetsButton>
           <TilesetsButton
             size="small"

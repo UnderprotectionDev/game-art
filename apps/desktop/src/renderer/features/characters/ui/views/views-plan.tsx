@@ -189,7 +189,9 @@ export function EquipmentEditor({
             <Input
               size="compact"
               aria-label={`Item ${index + 1} name`}
-              placeholder="Sword"
+              placeholder="e.g. Sword"
+              // oxlint-disable-next-line jsx-a11y/no-autofocus -- Adding an item opens this field.
+              autoFocus={item === ""}
               maxLength={itemNameLimit}
               value={item}
               onChange={(event) => {

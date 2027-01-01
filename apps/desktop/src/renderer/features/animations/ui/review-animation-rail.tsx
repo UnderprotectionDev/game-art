@@ -1,13 +1,14 @@
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { skipToken, useQuery } from "@tanstack/react-query";
 
+import { clipPreviewReads, sheetUnusable } from "../../jobs/ui/job-queries";
 import { slotCandidate } from "../../jobs/ui/job-view-model";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
 import {
   AnimationRail,
   animationJobEntry,
   animationRailJobs,
-  viewsForReference,
+  characterPages,
 } from "./animation-rail";
 import { useApprovedClips } from "./clip-editor/use-clip-document";
 import { clipStatus, poseStates } from "./clip-frame-state";
@@ -30,10 +31,12 @@ function useOpenClipStatus(
   const clip = useQuery(
     ctx.jobs.clipPreview.queryOptions({
       input: identity ?? skipToken,
-      retry: false,
-      networkMode: "always",
+      ...clipPreviewReads,
     })
   );
+  if (sheetUnusable(clip.error)) {
+    return { label: "Can’t use", tone: "danger" as const };
+  }
   return identity && clip.data
     ? clipStatus(clip.data, poseStates(clip.data, identity, listing))
     : undefined;
@@ -78,9 +81,11 @@ export function ReviewAnimationRail({
             id: resultId,
             name: clipDisplayName(clip.title),
             detail: `${clip.plays ?? "loop"} · ${clip.frames ?? 8} frames`,
-            status: "Saved",
+            status: "To approve",
+            tone: "review" as const,
             ready: true,
             jobId: clip.jobId,
+            resultId,
           },
         ]
       : []
@@ -96,19 +101,27 @@ export function ReviewAnimationRail({
   const entries = [
     ...jobs
       .filter(({ id }) => !savedIds.has(id))
-      .map((job) => ({ ...animationJobEntry(job), jobId: job.id })),
+      .map((job) => ({
+        ...animationJobEntry(job, ctx.setAside),
+        jobId: job.id,
+        resultId: slotCandidate(job.slots[0])?.resultId,
+      })),
     ...saved,
-  ].map(({ jobId, ...entry }) => {
+  ].map(({ jobId, resultId, ...entry }) => {
     if (status && entry.id === (selectedResultId ?? selectedJobId)) {
       return { ...entry, status: status.label, tone: status.tone };
     }
     const asset = approved.get(jobId);
-    return asset
-      ? {
-          ...entry,
-          name: clipDisplayName(asset.name),
-          status: `R${asset.active.number}`,
-        }
+    if (asset) {
+      return {
+        ...entry,
+        name: clipDisplayName(asset.name),
+        status: `R${asset.active.number}`,
+        tone: undefined,
+      };
+    }
+    return resultId !== undefined && ctx.setAside.has(resultId)
+      ? { ...entry, status: "Set aside", ready: false, tone: undefined }
       : entry;
   });
   return (
@@ -119,11 +132,7 @@ export function ReviewAnimationRail({
         data: reference.data,
       }}
       character={{
-        openViews: viewsForReference(
-          ctx.generationRecords,
-          revisionId,
-          ctx.openViews
-        ),
+        ...characterPages(ctx.generationRecords, revisionId, ctx),
         openOverview:
           source && openReference
             ? () => {

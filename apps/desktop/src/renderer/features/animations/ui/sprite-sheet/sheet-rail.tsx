@@ -66,7 +66,7 @@ function fileFacts(sheet: SpriteSheet): Fact[] {
   return [
     { label: "Name", value: sheet.file.name, title: sheet.file.path },
     { label: "Size", value: `${sheet.width} × ${sheet.height} px` },
-    { label: "Colours", value: `${sheet.colours}, RGBA` },
+    { label: "Colors", value: `${sheet.colours}, RGBA` },
     {
       label: "Edges",
       value: sheet.hardEdges
@@ -241,11 +241,11 @@ export function SheetRail({
       )}
       <footer>
         {sheet?.failure === null ? (
-          <Button onClick={onDeliver}>Continue to Godot…</Button>
+          <Button onClick={onDeliver}>Deliver to Godot…</Button>
         ) : (
           <BlockedApprove
             size="default"
-            label="Continue to Godot…"
+            label="Deliver to Godot…"
             reason="The sheet has to be ready first."
           />
         )}

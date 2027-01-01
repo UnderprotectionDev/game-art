@@ -65,14 +65,21 @@ import {
   acceptsShortcuts,
   ariaShortcut,
   workspaceShortcuts,
+  useSaveShortcut,
 } from "../../../shortcuts";
 import type { ConnectionStatus } from "../../ai-connection/ui/connection-status";
 import { useOnline } from "../../ai-connection/ui/use-online";
+import { joinLabels } from "../../animations/store/join-labels";
 import { clipListQuery } from "../../animations/ui/clip-editor/use-clip-document";
 import type { ClipsQueryUtils } from "../../animations/ui/clip-editor/use-clip-document";
+import { isRedrawn } from "../../characters/ui/clips/clip-direction";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { jobListOptions } from "../../jobs/ui/job-queries";
-import { jobCounts, jobTitle, shortJobId } from "../../jobs/ui/job-view-model";
+import {
+  jobCounts,
+  jobTitle,
+  openFailures,
+} from "../../jobs/ui/job-view-model";
 import type { JobOpenRequest } from "../../jobs/ui/job-view-model";
 import {
   showGallery,
@@ -88,6 +95,7 @@ import {
   tilesetRequest,
 } from "../../tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "../../tilesets/ui/tileset-entries";
+import { EffectCover } from "../../vfx/ui/effect-cover";
 import {
   projectError,
   ProjectLauncher,
@@ -142,6 +150,7 @@ interface Props {
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   clips?: ClipsQueryUtils;
   tilesets?: CoreQueryUtils["tilesets"];
+  vfx?: CoreQueryUtils["vfx"];
   libraryNotes?: LibraryNotes;
   renderWorkspace?: (
     project: Project,
@@ -187,22 +196,37 @@ function showWorkspaceNavigation(
   return renderWorkspace !== undefined && !closing;
 }
 
-/** A stopped Job the user still has to act on. */
+/** A stopped Job the user still has to act on. A picture that arrived is for
+ * the review, whatever its turn did afterwards. */
 function needsAttention(job: GenerationJob) {
   return (
     !job.canCancel &&
     (job.persistenceFailure !== null ||
       job.slots.some(
-        (slot) => slot.retryEligible && slot.status !== "cancelled"
+        (slot) =>
+          slot.retryEligible &&
+          slot.status !== "cancelled" &&
+          slot.status !== "candidateTurnIncomplete"
       ))
   );
 }
 
-function titlebarJobs(jobs: GenerationJob[]) {
+function titlebarJobs(
+  jobs: GenerationJob[],
+  /** Jobs whose failures are behind them. */
+  decided: ReadonlySet<string>
+) {
   const activeJobs = jobs.filter((job) => job.canCancel);
   return {
     activeJobs,
-    pillJobs: [...activeJobs, ...jobs.filter(needsAttention)],
+    pillJobs: [
+      ...activeJobs.filter(({ paused }) => !paused),
+      ...activeJobs.filter(({ paused }) => paused),
+      ...jobs.filter(
+        (job) =>
+          needsAttention(job) && !decided.has(job.id) && !isRedrawn(job, jobs)
+      ),
+    ],
   };
 }
 
@@ -236,18 +260,21 @@ function ActivityIcon({
   resultId,
   jobQueries,
   tilesets,
+  vfx,
   children,
 }: {
   job: GenerationJob;
   resultId: string;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   tilesets?: CoreQueryUtils["tilesets"];
+  vfx?: CoreQueryUtils["vfx"];
   children: ReactElement;
 }) {
   const { projectId } = job.request;
   const platform = isPlatformJob(job);
+  const effect = job.request.vfx && vfx;
   const preview = useQuery(
-    jobQueries && !platform
+    jobQueries && !platform && !effect
       ? jobQueries.preview.queryOptions({
           input: { projectId, jobId: job.id, resultId },
           networkMode: "always",
@@ -257,6 +284,18 @@ function ActivityIcon({
   );
   if (preview.isSuccess) {
     return <img src={preview.data} alt="" />;
+  }
+  if (effect) {
+    return (
+      <EffectCover
+        vfx={effect}
+        projectId={projectId}
+        jobId={job.id}
+        resultId={resultId}
+      >
+        {children}
+      </EffectCover>
+    );
   }
   return platform && tilesets ? (
     <ResultCover
@@ -276,6 +315,7 @@ function JobActivity({
   jobs,
   jobQueries,
   tilesets,
+  vfx,
   onClick,
   reviewCount,
   onlyClips,
@@ -283,6 +323,7 @@ function JobActivity({
   jobs: GenerationJob[];
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   tilesets?: CoreQueryUtils["tilesets"];
+  vfx?: CoreQueryUtils["vfx"];
   onClick: () => void;
   reviewCount: number;
   /** Everything to review is a clip. */
@@ -328,6 +369,7 @@ function JobActivity({
             resultId={candidate.resultId}
             jobQueries={jobQueries}
             tilesets={tilesets}
+            vfx={vfx}
           >
             {dot}
           </ActivityIcon>
@@ -358,6 +400,7 @@ function TitlebarTools({
   jobs,
   jobQueries,
   tilesets,
+  vfx,
   library,
   onNavigate,
   view,
@@ -369,6 +412,7 @@ function TitlebarTools({
   onlyClips: boolean;
   jobQueries?: Pick<CoreQueryUtils["jobs"], "preview">;
   tilesets?: CoreQueryUtils["tilesets"];
+  vfx?: CoreQueryUtils["vfx"];
   library: LibraryStore;
   onNavigate: Navigate;
   view: WorkspaceView;
@@ -392,15 +436,16 @@ function TitlebarTools({
         jobs={jobs}
         jobQueries={jobQueries}
         tilesets={tilesets}
+        vfx={vfx}
         reviewCount={reviewCount}
         onlyClips={onlyClips}
         onClick={() => {
           const [job] = jobs;
           onNavigate(
             "jobs",
-            reviewCount > 0 && job !== undefined
-              ? { jobId: job.id, mode: "review" }
-              : undefined
+            job === undefined
+              ? undefined
+              : { jobId: job.id, mode: reviewCount > 0 ? "review" : "detail" }
           );
         }}
       />
@@ -455,29 +500,36 @@ function projectJobIndicators(
   setAside: ReadonlySet<string>,
   approvedClips: readonly ClipAsset[] | undefined
 ) {
-  const { activeJobs, pillJobs } = titlebarJobs(jobs);
   const decisions = reviewDecisions(
     jobs,
     project?.generationRecords ?? [],
     setAside,
     approvedClips
   );
-  const finished = jobs
-    .filter((job) => !job.canCancel)
-    .map((job) => {
-      const { candidates, unapproved } = jobCounts(
-        job,
-        decisions.approved,
-        decisions.setAside
-      );
-      const clip = job.request.motion !== undefined && candidates.length > 0;
-      return { job, count: unapproved.length, clip };
-    });
-  const reviewable = finished.filter(({ count }) => count > 0);
+  const decided = new Set<string>();
+  const results = jobs.map((job) => {
+    const counts = jobCounts(job, decisions.approved, decisions.setAside);
+    const { candidates, unapproved, failed } = counts;
+    if (failed.length > 0 && openFailures(counts).length === 0) {
+      decided.add(job.id);
+    }
+    const clip = job.request.motion !== undefined && candidates.length > 0;
+    // Until the approved clips are known, a clip's review may be over.
+    const known = !clip || approvedClips !== undefined;
+    return { job, count: known ? unapproved.length : 0, clip };
+  });
+  const { activeJobs, pillJobs } = titlebarJobs(jobs, decided);
+  const reviewable = results.filter(({ count }) => count > 0);
   const newest = reviewable[0]?.job;
+  // The Jobs tab keeps the review count, so work in progress goes first here.
+  const drawing = activeJobs.some(({ paused }) => !paused);
+  const showsReview = newest !== undefined && !drawing;
   return {
-    row: newest === undefined ? pillJobs : [newest],
-    announced: finished.filter(({ count, clip }) => clip || count > 0),
+    row: showsReview ? [newest] : pillJobs,
+    showsReview,
+    announced: results.filter(
+      ({ job, count, clip }) => !job.canCancel && (clip || count > 0)
+    ),
     reviewCount: reviewable.reduce((total, { count }) => total + count, 0),
     onlyClips: reviewable.every(({ clip }) => clip),
     activeCount: activeJobs.length,
@@ -527,45 +579,62 @@ function ProjectMessages({ project }: { project: Project | null }) {
   return project && <Toaster offset={clearOfRailAndStatusBar} />;
 }
 
+/** What closing stops, in the words of the jobs it stops. */
+function closeImpact(jobs: GenerationJob[] | null | undefined) {
+  const stop =
+    "Closing stops the request that is running. Checked PNGs stay. Candidates that were not sent yet wait until you reopen the project and choose Continue.";
+  if (jobs === null || jobs === undefined) {
+    return `The current job status could not be verified. ${stop}`;
+  }
+  const names =
+    jobs.length > 3
+      ? `${jobs.length} jobs`
+      : joinLabels(jobs.map((job) => jobTitle(job)));
+  return `${names} ${jobs.length === 1 ? "is" : "are"} still active. ${stop}`;
+}
+
 function CloseProjectDialog({
   project,
   jobs,
   focus,
+  opensNext = false,
   onDismiss,
   onClose,
 }: {
   project: Project | null;
   jobs?: GenerationJob[] | null;
   focus: RefObject<HTMLButtonElement | null>;
+  /** The next screen takes the focus itself. */
+  opensNext?: boolean;
   onDismiss: () => void;
   onClose: () => void;
 }) {
+  const goesOn = useRef(false);
   const handleClose = () => {
+    goesOn.current = opensNext;
     onDismiss();
     onClose();
   };
-  const activeSummary =
-    jobs === null
-      ? "The current job status could not be verified."
-      : `${jobs?.map(shortJobId).join(", ")} ${jobs?.length === 1 ? "is still active." : "are still active."}`;
+  const text = closeImpact(jobs);
   return (
     <AlertDialog
       open={jobs !== undefined}
       onOpenChange={(open) => {
         if (!open) {
+          goesOn.current = false;
           onDismiss();
         }
       }}
     >
-      <AlertDialogContent finalFocus={focus}>
+      <AlertDialogContent
+        finalFocus={() => (goesOn.current ? false : focus.current)}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">
             Close {project?.name ?? "current project"}?
           </AlertDialogTitle>
           <AlertDialogDescription className="wrap-anywhere">
-            {activeSummary} Closing stops any active jobs. Checked PNGs stay.
-            Unfinished requests are checked against the job journal when you
-            reopen. They are never sent again automatically.
+            {text}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="flex-wrap">
@@ -775,7 +844,7 @@ function ProjectSwitcher({
             </strong>
             <span title={project ? plainPath(project.folder) : undefined}>
               {project
-                ? formatPath(project.folder, 22)
+                ? formatPath(project.folder, 20)
                 : "Choose a folder to start"}
             </span>
             <span className="sr-only">Project switcher</span>
@@ -796,7 +865,7 @@ function ProjectSwitcher({
                   </span>
                   <span
                     className="text-caption font-mono font-normal [overflow-wrap:anywhere]"
-                    title={project.folder}
+                    title={plainPath(project.folder)}
                   >
                     {formatPath(project.folder, 60)}
                   </span>
@@ -812,7 +881,7 @@ function ProjectSwitcher({
                 {available.slice(0, 5).map(({ name, folder }) => (
                   <DropdownMenuItem
                     key={folder}
-                    title={folder}
+                    title={plainPath(folder)}
                     onClick={() => {
                       handleOpenRecent(folder);
                     }}
@@ -880,6 +949,7 @@ function ProjectSwitcher({
         project={project}
         jobs={stop?.jobs}
         focus={switcher}
+        opensNext={stop?.next !== undefined}
         onDismiss={dismiss}
         onClose={() => {
           onClose(stop?.next);
@@ -928,6 +998,7 @@ function useWorkspaceCommands({
       library.actions.requestImport(dropped);
     }, "library");
   };
+  useSaveShortcut();
   const enabled = () => open && acceptsShortcuts(titlebar.current);
   useHotkeys(
     [
@@ -1032,6 +1103,7 @@ function ProjectTitlebar({
   jobs,
   clips,
   tilesets,
+  vfx,
   libraryNotes,
   library,
 }: {
@@ -1051,6 +1123,7 @@ function ProjectTitlebar({
   jobs?: Pick<CoreQueryUtils["jobs"], "list" | "preview">;
   clips?: ClipsQueryUtils;
   tilesets?: CoreQueryUtils["tilesets"];
+  vfx?: CoreQueryUtils["vfx"];
   libraryNotes?: LibraryNotes;
   library: LibraryStore;
 }) {
@@ -1068,14 +1141,17 @@ function ProjectTitlebar({
       return [];
     }
     const latest = await listing.refetch();
-    return latest.isSuccess ? titlebarJobs(latest.data).activeJobs : null;
+    // What was never sent waits for the next session, so closing stops nothing.
+    return latest.isSuccess
+      ? latest.data.filter((job) => job.canCancel && !job.paused)
+      : null;
   };
   const approvedClips = useQuery(
     clips && project
       ? clipListQuery(clips, project.id)
       : { queryKey: ["project-titlebar", "no-clips"], queryFn: skipToken }
   );
-  const { row, announced, reviewCount, onlyClips, activeCount } =
+  const { row, showsReview, announced, reviewCount, onlyClips, activeCount } =
     projectJobIndicators(
       listing.data ?? [],
       project,
@@ -1172,10 +1248,11 @@ function ProjectTitlebar({
         <TitlebarTools
           jobs={row}
           view={view}
-          reviewCount={reviewCount}
+          reviewCount={showsReview ? reviewCount : 0}
           onlyClips={onlyClips}
           jobQueries={jobs}
           tilesets={tilesets}
+          vfx={vfx}
           library={library}
           onNavigate={onNavigate}
         />
@@ -1493,6 +1570,7 @@ export function ProjectCreation({
   jobs,
   clips,
   tilesets,
+  vfx,
   libraryNotes,
   coreStatus,
   writeFailed,
@@ -1582,6 +1660,7 @@ export function ProjectCreation({
         jobs={jobs}
         clips={clips}
         tilesets={tilesets}
+        vfx={vfx}
         libraryNotes={libraryNotes}
         library={library}
       />

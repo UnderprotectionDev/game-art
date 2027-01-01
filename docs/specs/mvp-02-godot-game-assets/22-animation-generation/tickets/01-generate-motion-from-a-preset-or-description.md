@@ -26,4 +26,6 @@
 - Rust entegrasyonu aynı isteğin tekrar gönderilmemesini, paleti, hücre sınırı ihlalinin reddini ve proje yeniden açıldığında aynı pozun üretilmesini sınar. [Gizli masaüstü yolculuğu](../../../../../.claude/skills/verify-gameartcraft/features/22-animation-generation.md) sahte App-server ile iki akışı, klavyeyle poz incelemeyi, döngü geçişini ve diskteki kayıtları doğrular.
 - macOS paketli Electron kabulü bu Windows koşusunda açık kaldı.
 
+**Güncel durum (1 Ocak 2027):** Klip boyutu karakteri izler. 32 ve 128 px Rust testinde sınandı, gerçek Codex ile denenmedi. [Ürün kararı](../../../../prd/decisions.md).
+
 [Phase Specification](../spec.md)

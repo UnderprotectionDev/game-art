@@ -4,7 +4,7 @@
 
 ## Make
 
-Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures, see [28 Terrain transitions](28-terrain-transitions.md). **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
+Choose **Platform** or **Texture**, describe the materials and pick the output rows. **Terrain** joins two approved textures, see [28 Terrain transitions](28-terrain-transitions.md). With a saved Style Profile that is off, the summary above the button says **Style off** and **Use <name>** turns it on. **Generate N** sends one request per candidate and opens the progress screen; **Review C-…** opens a ready candidate while others are still drawn, and **Show requests** goes back. The draft stays while other tabs are open. **Try SN again** asks again for a slot that failed or was stopped, also when it never got a picture and after a restart.
 
 ## Review a platform set
 
@@ -18,9 +18,13 @@ Choose **Platform** or **Texture**, describe the materials and pick the output r
 
 **1 tile**, **3 × 3** and **Fill** show the source beside the prepared tile at a whole zoom, which the header names. **Outline one tile** marks a copy. **Sideways only** textures never stack. An edge pixel that is erased counts as a jump; the way out is the same as for a set.
 
+Approving one candidate leaves the others open. The approved tileset lists them, and **Review S2** opens one. Approving it makes another Asset, with the first name and the slot number suggested.
+
+An approved texture has **Deliver to Godot…**, which writes it as a plain PNG. The delivery says which Texture Repeat setting makes it repeat. **Build a terrain…** stays the first choice for a texture that repeats in both directions.
+
 ## Approved
 
-The next approval of a tileset becomes its next Revision. **Add thin pieces** (23 to 47 tiles) and **Add extra tiles** work offline. **Edit locally** on an approved set in the Library ends at **Check in Tilesets**, not at a plain approval. **AI edit** is off there and says to use the Tilesets tab; **Use as reference** stays. An approved set that was accepted with faults reads **N tiles break** in the list. **Send to Godot** opens [Godot TileSet delivery](29-godot-tileset.md) for an approved platform set that passes its checks. Jobs, the title bar and the list show a corner of the ground, never the AI sheet.
+After an approval the keyboard is on **Deliver to Godot…**. The next approval of a tileset becomes its next Revision. **Add thin pieces** (23 to 47 tiles) and **Add extra tiles** work offline. **Edit locally** on an approved set in the Library ends at **Check in Tilesets**, not at a plain approval. **AI edit** is off there and says to use the Tilesets tab; **Use as reference** stays. An approved set that was accepted with faults reads **N tiles break** in the list. **Deliver to Godot…** opens [Godot TileSet delivery](29-godot-tileset.md) for an approved platform set that passes its checks. Jobs, the title bar and the list show a corner of the ground, never the AI sheet.
 
 ## Journey
 

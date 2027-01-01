@@ -26,7 +26,11 @@ export function GodotTargetStatus({
     <output
       className="workbench-status-item"
       aria-label="Godot connection"
-      title={root === undefined ? undefined : plainPath(root)}
+      title={
+        root === undefined
+          ? "Choose the Godot project when you deliver an approved asset"
+          : plainPath(root)
+      }
     >
       <span className={dot} aria-hidden="true" />
       <span>Godot</span> <strong>{label}</strong>

@@ -150,7 +150,7 @@ function PictureOption({
           )}
         </span>
         <span
-          className="text-label truncate leading-[18px] font-medium"
+          className="text-label line-clamp-2 leading-[18px] font-medium whitespace-normal"
           title={item.name}
         >
           {item.name}

@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import examples from "../../../packages/contracts/tests/fixtures/palettes.json";
 import { ArtDirection } from "../src/renderer/features/styles/ui/art-direction";
+import { useSaveShortcut } from "../src/renderer/shortcuts";
 
 type Client = ContractRouterClient<typeof contract>;
 
@@ -80,6 +81,11 @@ function setup(
   return { mounted: renderFeature(), renderFeature, savePalette, listPalettes };
 }
 
+function SaveKeys() {
+  useSaveShortcut();
+  return null;
+}
+
 function paletteNameInput() {
   return screen.getByRole<HTMLInputElement>("textbox", {
     name: "Palette name",
@@ -122,7 +128,7 @@ describe("Saved palettes", () => {
     expect(within(notice).getByText("Files were left unchanged.")).toBeTruthy();
   });
 
-  it("saves a named sixteen-colour palette offline and selects the same colours after reopening", async () => {
+  it("saves a named sixteen-colour palette offline and selects the same colors after reopening", async () => {
     onlineManager.setOnline(false);
     const user = userEvent.setup();
     const { mounted, renderFeature, savePalette } = setup();
@@ -169,14 +175,47 @@ describe("Saved palettes", () => {
     );
   });
 
+  it("saves a named palette with Ctrl+S from its name", async () => {
+    const { savePalette } = setup();
+    render(<SaveKeys />);
+    const user = userEvent.setup();
+    await user.click(
+      within(screen.getByRole("complementary")).getByRole("button", {
+        name: "New palette",
+      })
+    );
+    await user.keyboard("{Control>}s{/Control}");
+    expect(savePalette).not.toHaveBeenCalled();
+    await user.type(paletteNameInput(), "Moss{Control>}s{/Control}");
+    await screen.findByText("Saved to project");
+    expect(savePalette).toHaveBeenCalledOnce();
+  });
+
+  it("says in the profile that an unsaved palette has to be saved first", async () => {
+    setup();
+    const user = userEvent.setup();
+    const sidebar = within(screen.getByRole("complementary"));
+    await user.click(sidebar.getByRole("button", { name: "New palette" }));
+    await user.type(paletteNameInput(), "Moss");
+    await user.click(sidebar.getByRole("button", { name: /No profile/u }));
+    await user.click(screen.getByRole("button", { name: "Create profile" }));
+    expect(
+      screen.getByText("Save “Moss” under Palettes to choose it here")
+    ).toBeTruthy();
+    await user.click(screen.getByRole("combobox", { name: "Profile palette" }));
+    const unsaved = await screen.findByRole("option", {
+      name: "Moss · not saved yet",
+    });
+    expect(unsaved.getAttribute("aria-disabled")).toBe("true");
+  });
+
   it("opens a new palette while a saved palette has unsaved edits", async () => {
     setup([examples.palette]);
     const user = userEvent.setup();
     const sidebar = within(screen.getByRole("complementary"));
     await user.click(await screen.findByRole("button", { name: "Add color" }));
-    const hex = screen.getByRole<HTMLInputElement>("textbox", { name: "Hex" });
-    await user.clear(hex);
-    await user.type(hex, "DEADBE");
+    // The new color's value is ready to be typed over.
+    await user.keyboard("DEADBE");
 
     await user.click(sidebar.getByRole("button", { name: "New palette" }));
     expect(paletteNameInput().value).toBe("");
@@ -213,7 +252,7 @@ describe("Saved palettes", () => {
     ).resolves.toBeDefined();
   });
 
-  it("saves a three-digit hex as the full colour", async () => {
+  it("saves a three-digit hex as the full color", async () => {
     const { savePalette } = setup([examples.palette]);
     const user = userEvent.setup();
     const list = await screen.findByRole("list", {
@@ -236,7 +275,7 @@ describe("Saved palettes", () => {
     expect(savePalette.mock.lastCall?.[0].colors[0]).toBe("#00ff88");
   });
 
-  it("supports individual colour editing, validation, failure recovery and cancellation", async () => {
+  it("supports individual color editing, validation, failure recovery and cancellation", async () => {
     const { savePalette } = setup();
     savePalette.mockRejectedValueOnce(new ORPCError("WRITE_FAILED"));
     const user = userEvent.setup();

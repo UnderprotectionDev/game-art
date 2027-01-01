@@ -84,6 +84,14 @@ function RasterPreview({
   );
 }
 
+/** The largest whole scale the card's frame holds, up to 3×. */
+function frameScale({ width, height }: Raster["size"], dpr: number) {
+  return Math.max(
+    1,
+    Math.floor(Math.min(3 * dpr, (106 * dpr) / Math.max(width, height)))
+  );
+}
+
 function ResultPreview({
   image,
   stale = false,
@@ -96,10 +104,7 @@ function ResultPreview({
   const dpr = usePixelRatio();
   const longest = Math.max(image.size.width, image.size.height);
   const available = image.png !== undefined;
-  const scale = Math.max(
-    1,
-    Math.floor(Math.min(3 * dpr, (106 * dpr) / longest))
-  );
+  const scale = frameScale(image.size, dpr);
   return (
     <div className="approval-result">
       <RasterPreview image={image} alt="Candidate to approve" scale={scale} />
@@ -148,7 +153,7 @@ function CorrectionPreview({
   );
   const sameScale = parentSize !== undefined && longest <= 128 * dpr;
   const scale = sameScale
-    ? Math.max(1, Math.floor(Math.min(2 * dpr, (136 * dpr) / longest)))
+    ? Math.max(1, Math.floor(Math.min(4 * dpr, (130 * dpr) / longest)))
     : 1;
   return (
     <>
@@ -268,8 +273,20 @@ export function ApprovalHeading({
   );
 }
 
+/** A picture that already has its sprite size is kept pixel for pixel. */
+function keepsSize({
+  inputCandidate,
+  settings: { targetSize },
+}: NonNullable<PreparedSelection["preview"]>) {
+  return (
+    inputCandidate.width === targetSize.width &&
+    inputCandidate.height === targetSize.height
+  );
+}
+
 function gridUncertain(preview: NonNullable<PreparedSelection["preview"]>) {
   return (
+    !keepsSize(preview) &&
     !preview.gridDetectionSkipped &&
     preview.settings.detectedGrid === null &&
     preview.settings.manualGrid === null
@@ -322,7 +339,9 @@ function gridDescription(preview: PreparedSelection["preview"]) {
   if (preview.settings.manualGrid !== null) {
     return "Manual";
   }
-  return preview.gridDetectionSkipped ? "Already at target size" : "No warning";
+  return preview.gridDetectionSkipped || keepsSize(preview)
+    ? "Already at target size"
+    : "No warning";
 }
 
 function ReceiptIdentity({
@@ -336,10 +355,15 @@ function ReceiptIdentity({
   assetName?: string;
   tags: string[];
 }) {
+  const dpr = usePixelRatio();
   return (
     <div className="approval-result">
       {image && (
-        <RasterPreview image={image} alt="Approved Revision" scale={3} />
+        <RasterPreview
+          image={image}
+          alt="Approved Revision"
+          scale={frameScale(image.size, dpr)}
+        />
       )}
       <div className="approval-receipt">
         <output className="sr-only">Approval saved</output>

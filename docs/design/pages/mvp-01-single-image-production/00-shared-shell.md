@@ -115,7 +115,7 @@ Bu bölüm MVP 2 konu yüzeylerinin ortak kabuktaki yerini tanımlar. Karakter k
 ### İçerik ve eylemler
 
 - **Başlık:** konu adı ve kimliği, kamera açısı (bakış yönünden ayrı, 32), ortak Target Size ve Palette. Eylemler bölüme göre: Views → `Generate missing views`, Animations → `New animation`; ikisi de Generate'i bağlamla açar. Export seçili bölüm/öğeden.
-- **Views:** sekiz yön pusula düzeninde (N üstte, S altta); her hücre gerçek ölçü önizlemesi, Asset/Revision kimliği ve durum: Approved, In review (Jobs bağlantısı), Rejected (`Regenerate this view`), Missing. Asimetrik ekipman (kalkan hangi kolda) ve ayna çevirmesinin garanti olmadığı uyarısı hücre durumunda görünür.
+- **Views:** sekiz yön pusula düzeninde (N üstte, S altta); her hücre gerçek ölçü önizlemesi, Asset/Revision kimliği ve durum: Approved, In review (Jobs bağlantısı), Set aside (`Regenerate this view`), Missing. Asimetrik ekipman (kalkan hangi kolda) ve ayna çevirmesinin garanti olmadığı uyarısı hücre durumunda görünür.
 - **Animations:** her klip bir satır: ad, kare sayısı, süre/fps, yön kapsamı ve sekiz yön küçük önizlemesi. Satır seçilince inspector klibi seçili yönde oynatır, kare şeridini ve yön durumlarını gösterir; eylemler `Open in clip editor` (3. katman, 23), `Regenerate rejected direction`, `Export SpriteFrames`.
 - **Overview / Portraits / Equipment:** aynı ızgara bileşeniyle bağlı Asset'leri gösterir; yeni poz veya renk varyantı ayrı Asset olarak eklenir (GLOSSARY: Asset, Variant).
 

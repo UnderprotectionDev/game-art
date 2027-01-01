@@ -145,11 +145,7 @@ function DeliveryNote({
   if (recipe !== undefined) {
     return <HdDeliverySummary recipe={recipe} />;
   }
-  return unresized ? (
-    <Hint>
-      The image already has this size. Choose another one to prepare a delivery.
-    </Hint>
-  ) : null;
+  return unresized ? <Hint>Already this size. Choose another.</Hint> : null;
 }
 
 export function HdSizeTool() {

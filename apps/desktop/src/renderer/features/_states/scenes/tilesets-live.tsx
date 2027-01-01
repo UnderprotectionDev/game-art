@@ -278,6 +278,7 @@ export function LiveTilesets({
               openConnection={openConnection}
               renderEditor={() => null}
               renderGodot={() => null}
+              deliverPicture={staticAction}
             />
           </div>
         )}

@@ -36,6 +36,13 @@ const effects = [
   { value: "impact", label: "Impact" },
   { value: "projectile", label: "Projectile" },
 ] as const;
+/** A cast or a hit ends in a game, an aura or a projectile goes on. */
+const usualPlays = {
+  aura: "loop",
+  cast: "once",
+  impact: "once",
+  projectile: "loop",
+} as const;
 const plays = [
   { value: "loop", label: "Loop" },
   { value: "once", label: "Once" },
@@ -78,6 +85,7 @@ function Prompt({
       </label>
       <div className="border-pixel-edge bg-workbench-preview shadow-recessed rounded-card focus-within:ring-workbench-focus flex flex-col gap-2 border px-3 py-2.5 focus-within:ring-2">
         <Textarea
+          aria-required="true"
           id={id}
           value={value}
           disabled={disabled}
@@ -98,15 +106,12 @@ function Prompt({
 }
 
 export function EffectRail({
-  modes,
   form,
   draft,
   prompts,
   fallback,
   disabled,
 }: {
-  /** Switches to the other kinds of generation. */
-  modes: ReactNode;
   form: EffectForm;
   draft: EffectDraft;
   prompts: readonly string[];
@@ -133,7 +138,6 @@ export function EffectRail({
           />
         )}
       </div>
-      <div className="-my-1">{modes}</div>
       <div className="flex flex-col gap-[9px]">
         <h3 className={headingClass}>Start from</h3>
         <Segments
@@ -173,6 +177,7 @@ export function EffectRail({
           disabled={disabled}
           onChange={(effect) => {
             form.setFieldValue("effect", effect);
+            form.setFieldValue("plays", usualPlays[effect]);
           }}
         />
         <Row label="Plays">
@@ -236,7 +241,7 @@ export function EffectRail({
             <PopoverContent align="end" className="gap-1.5">
               <PopoverTitle>Background</PopoverTitle>
               <PopoverDescription>
-                {fallbackText(fallback, sentParts(draft).length)} That colour is
+                {fallbackText(fallback, sentParts(draft).length)} That color is
                 taken out on this device.
               </PopoverDescription>
             </PopoverContent>

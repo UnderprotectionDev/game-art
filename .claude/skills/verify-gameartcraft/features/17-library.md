@@ -12,14 +12,21 @@ Spec folder `docs/specs/mvp-01-single-image-production/17-library/` · Journeys 
 - Land on the new Asset, or on the result last shown, when leaving the editor. After **Undo** that earlier result has its own card.
 - Search by Asset name and filter by a saved tag.
 - In Candidates, search for a missing path and then `assets/knight/source.png`. The populated project shows AI Candidate 33333333 for the second query on Windows and macOS.
+- **Compare in Jobs** opens an unapproved AI Candidate beside the others of its request.
 - Sort every view by **Newest**, **Name** or **Size**.
-- Rename an Asset from the pencil next to its name or from the tile menu. All its Revisions show the new name.
+- Rename an Asset from the pencil next to its name or from the tile menu. All its Revisions show the new name. An approved clip or effect has the same pencil in its inspector; its next Godot delivery offers the new name.
+- Right-click a tile for its menu. It holds the same delivery as the inspector: **Export PNG…** and, where the project can deliver, **Deliver to Godot…**.
+- Move between the tiles of all shelves, clips included, with the arrow keys. The inspector follows. The shelves are one Tab stop, so Tab leaves for the inspector.
 - Right-click a tile for its actions. The tile is selected first.
 - Browse Candidates that were set aside under **Set aside**; the view is listed only while it holds something.
+- **Shelves** groups by kind: **Images**, the views and the animations of each character (**Goblin · Views**, **Goblin · Animations**), each UI kit, **Tilesets**, **Animations** and **Effects**. Every clip of a character that has direction clips stands on that character's shelf; single clips of other characters share **Animations**. A clip tile plays while it is pointed at or selected. Its inspector offers **Deliver to Godot**, **Edit clip** and **Sprite sheet**; a clip that waits for approval offers **Review clip**.
+- On a shelf named after a character or a kit, a tile shows only what the shelf doesn't say: **South-east view**, **Ready**, **East walk**. Its accessible name and its title stay complete.
 - Open a shelf through **All N** when it has hidden Assets, or through the shelf breadcrumb in Asset detail. Use the **Library** breadcrumb to return.
 - Read the approved Asset's prompt, settings and preserved Source.
 - Keep a Record open while its AI turn ends. **Turn** changes from Unknown to the final status without reopening it.
 - Open the selected Candidate or Asset by mouse and keyboard at 1280 and 1440 px, then return to its card.
+- Enter in **Search assets** hands the keyboard to the selected result: a second Enter opens it, the arrow keys move between the results.
+- The **Animations** of a character in the inspector also list its direction clips, one line per action (**Walk · 4 directions · in the Character card**).
 
 ## How to get to it (user POV)
 
@@ -39,6 +46,8 @@ A rename writes `asset-names/<asset-id>.json`; the Generation Record keeps the n
 
 **Remove** acts at once for one result. **Remove…** asks first when earlier steps go too. The **Undo** notification stays for ten seconds. AI Candidates and results an approved Revision uses offer neither. An import with results offers **Remove its N results first**, which selects the newest one in **Candidates**. A Candidate that another result was made from offers the same.
 
+On the shared **Animations** shelf and under **Clips to review**, a clip's tile also names its character. Searching for the character finds its clips too.
+
 Use the Asset name to search the Library. The short code on a tile, such as `C-B019` or `A-5A1A`, finds that result too. Use **Show full prompt** after opening the Record.
 
 Open a tile with Enter. Check the full image in Fit, press 1 for actual pixels, scroll to zoom, drag or use arrows to pan and press 0 to fit. Return with the Library arrow and verify the selected tile is visible and focused. Compare Your description and Sent instructions in Record.
@@ -46,3 +55,5 @@ Open a tile with Enter. Check the full image in Fit, press 1 for actual pixels, 
 In **Candidates**, use **Prepare at …** to open Grid on an import or pixel-art AI Candidate awaiting its sprite size. The selected result shows the saved image dimensions.
 
 Select an import with a saved derivative to see **Approved from this Source** and open its approved Revision. Jobs shows each approved result sharing a Slot’s Source.
+
+An empty project shows only **Import PNG** in the toolbar. Zoom, sort and layout appear with the first item.

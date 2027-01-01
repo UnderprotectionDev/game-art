@@ -32,4 +32,6 @@
 
 **Form taslağı regresyonu:** AI Edit kendi çıktı ve sanat yönü ayarlarını kullanır. Ortak prompt ile normal üretimin gönderilmemiş hedef, Style Profile ve Palette alanları formda korunur. Renderer testi AI Edit sonrasında önceki 128×128 hedefe ve prompt’a dönüşü sınar.
 
+**Güncel durum (1 Ocak 2027):** Referans görselli bir Style Profile düzenlemede de kullanılabilir. Kuralları ve paleti uygulanır, görseli gönderilmez. [Ürün kararı](../../../../prd/decisions.md).
+
 [Phase Specification](../spec.md)

@@ -1,6 +1,6 @@
 import type { RecentProject } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import {
   skipToken,
   useMutation,
@@ -88,7 +88,9 @@ export function RecentProjectList({
                   <span className="truncate">{name}</span>
                   {!available && <span> · Folder not found</span>}
                 </strong>
-                <small title={folder}>{formatPath(folder, 40)}</small>
+                <small title={plainPath(folder)}>
+                  {formatPath(folder, 40)}
+                </small>
               </span>
             </Button>
             <Button

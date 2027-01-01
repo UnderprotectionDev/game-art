@@ -39,7 +39,7 @@ async function startJob(s: Session, prompt: string, count: number) {
 const resume = (page: Page, count: number) =>
   page.getByRole("button", { name: `Continue · send ${count} requests` });
 
-test("a connection lost during a job leaves unsent slots waiting for one Continue", async () => {
+async function closeWithWaitingSlots(disable: boolean) {
   const s = await launchApp({ codex: "fake" });
   const { page } = s;
   const prompt = "Knight on a lost connection";
@@ -68,14 +68,42 @@ test("a connection lost during a job leaves unsent slots waiting for one Continu
     expect(requests(s)).toBe("1");
     await s.capture("three-slots-not-sent");
 
+    // Nothing is lost by closing, so nothing is asked.
+    await activate(page.getByRole("button", { name: "Project switcher" }));
+    await activate(page.getByRole("menuitem", { name: "Close Project" }));
+    await s.pickPath(s.projectFolder);
+    await activate(
+      page.getByRole("button", { name: "Open project…", exact: true })
+    );
+    await expect(page.getByText("Writable", { exact: true })).toBeVisible();
+    await openJob(page, prompt);
+    await expect(page.getByText("3 slots were not sent")).toBeVisible();
+    expect(requests(s)).toBe("1");
+    await s.capture("still-waiting-after-reopening");
+
     signIn("a@example.invalid");
     await activate(
       page.getByRole("button", { name: "AI Connection", exact: true })
     );
+    const connection = page.getByRole("region", {
+      name: "AI Connection",
+      exact: true,
+    });
+    if (disable) {
+      const toggle = connection.getByRole("switch", { name: "Enable Codex" });
+      await activate(toggle);
+      await expect(toggle).toHaveAttribute("aria-checked", "false");
+      await activate(toggle);
+      await expect(toggle).toHaveAttribute("aria-checked", "true");
+      await activate(page.getByRole("button", { name: /^Back to/u }));
+      await expect(page.getByText(/slots were not sent/u)).toHaveCount(0);
+      await expect(resume(page, 3)).toHaveCount(0);
+      expect(requests(s)).toBe("1");
+      await s.capture("unsent-slots-cancelled");
+      return;
+    }
     await activate(
-      page
-        .getByRole("region", { name: "AI Connection", exact: true })
-        .getByRole("button", { name: "Recheck", exact: true })
+      connection.getByRole("button", { name: "Recheck", exact: true })
     );
     await activate(page.getByRole("button", { name: /^Back to/u }));
     await expect(resume(page, 3)).toBeEnabled({ timeout: 20_000 });
@@ -83,7 +111,7 @@ test("a connection lost during a job leaves unsent slots waiting for one Continu
     await s.capture("connection-back-awaits-continue");
 
     await activate(resume(page, 3));
-    await expect(jobStatus(page, prompt)).toHaveText("4/4 done", {
+    await expect(jobStatus(page, prompt)).toHaveText("4 to review", {
       timeout: 30_000,
     });
     await expect(page.getByText(/not sent/u)).toHaveCount(0);
@@ -93,6 +121,14 @@ test("a connection lost during a job leaves unsent slots waiting for one Continu
   } finally {
     await s.close();
   }
+}
+
+test("a connection lost during a job leaves unsent slots waiting for one Continue", async () => {
+  await closeWithWaitingSlots(false);
+});
+
+test("turning Codex off cancels paused slots after reopening", async () => {
+  await closeWithWaitingSlots(true);
 });
 
 test("Continue stays available after another process reopened the usage limit", async () => {

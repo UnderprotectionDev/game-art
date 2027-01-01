@@ -502,6 +502,11 @@
 .character-hero > .character-well {
   position: relative;
 }
+/* The whole character shows in the narrowest windows too. */
+.character-hero > .character-well > img {
+  max-width: 100%;
+  height: auto;
+}
 .character-hero-label {
   position: absolute;
   top: 14px;
@@ -760,11 +765,6 @@
   line-height: 18px;
 }
 
-@media (max-width: 1280px) {
-  .character-hero {
-    width: 220px;
-  }
-}
 @media (max-width: 1120px) {
   .character-card {
     grid-template-rows: auto auto;

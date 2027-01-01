@@ -63,9 +63,9 @@ export function Reason({
     <>
       <div className="views-reason">
         <strong>
-          {rejection ? rejectionWords(rejection, plan) : "Set aside"}
+          {rejection ? rejectionWords(rejection, plan) : "No reason given"}
         </strong>
-        <span>{rejection ? from : "without a reason"}</span>
+        {rejection && <span>{from}</span>}
       </div>
       {rejection !== null && rejection.note !== "" && (
         <p className="views-note">{rejection.note}</p>

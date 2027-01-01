@@ -1,15 +1,15 @@
-# 33 Colour match of one direction
+# 33 Color match of one direction
 
-When the walk of one direction came out with the wrong colours, the app changes them to the colours of the approved directions. It works on the computer, without Codex, and saves a new candidate to review.
+When the walk of one direction came out with the wrong colors, the app changes them to the colors of the approved directions. It works on the computer, without Codex, and saves a new candidate to review.
 
 ## Open and match
 
-Open the character card, go to **Animations** and pick a direction. **Match colours** on the right opens the page. **Animations** in the rail or Escape leaves it.
+Open the character card, go to **Animations** and pick a direction. **Match colors** on the right opens the page. **Animations** in the rail or Escape leaves it.
 
-- The left clip is the walk as it is, the right clip shows the proposed colours. One player moves both.
-- Each group on the right shows its colours before and after. The name field is free, for example "Cloak".
-- With several groups, each has a checkbox. A group starts unchecked when the approved walks use its colour too, but far less of it.
-- **Local Seed** picks another mix of the same colours. The page says so when every number gives the same result.
+- The left clip is the walk as it is, the right clip shows the proposed colors. One player moves both.
+- Each group on the right shows its colors before and after. The name field is free, for example "Cloak".
+- With several groups, each has a checkbox. A group starts unchecked when the approved walks use its color too, but far less of it.
+- **Local Seed** picks another mix of the same colors. The page says so when every number gives the same result.
 - **Save as new candidate** opens the review. The clip, its Revisions and the other directions keep their files. After a failed save the same button tries that save again and can't make a second candidate.
 
 ## Journey
@@ -28,4 +28,4 @@ Open the character card, go to **Animations** and pick a direction. **Match colo
 
 - A saved match keeps the Job id of the clip it came from. Its own id is the result id.
 - The Library shelf draws only the cards in sight. Sort by **Name** before you look for the character.
-- Compare with Paper file 15, the colour match screen, at 1440 × 900.
+- Compare with Paper file 15, the color match screen, at 1440 × 900.

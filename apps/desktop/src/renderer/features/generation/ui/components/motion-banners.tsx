@@ -11,7 +11,7 @@ type Availability = ReturnType<typeof generationAvailability>;
 const connectionTitles: Partial<Record<Availability, string>> = {
   disabled: "Codex is off",
   offline: "You are offline",
-  notVerified: "Codex is not connected",
+  notVerified: "Codex is not ready",
   unavailable: "Image generation is not available",
 };
 

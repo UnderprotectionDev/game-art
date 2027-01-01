@@ -470,7 +470,14 @@ fn commit_content(
         project_files::existing_approval(&records, entries, &content, &project.cancellation)
             .map_err(|_| ApprovalError::ArtifactUnavailable)?
     {
-        return if existing.content == content.revision_content() {
+        let proposed = content.revision_content();
+        let tileset = proposed
+            .local
+            .as_ref()
+            .is_some_and(crate::tilesets::TilesetRecipe::is_operation);
+        let same_action =
+            action_id.is_some_and(|action| action.get() == existing.approval.revision.result_id);
+        return if existing.content == proposed && (!tileset || same_action) {
             Ok(existing.approval)
         } else {
             Err(ApprovalError::AlreadyApproved.into())

@@ -1,5 +1,5 @@
 use crate::{
-    characters::ViewIntent,
+    characters::{ViewIntent, valid_view_size},
     editing::constrain_colors,
     generation::{ArtType, GenerationSettings, Grid, ResolvedReference, TargetSize},
     jobs::JobError,
@@ -8,7 +8,7 @@ use crate::{
 };
 use image::{DynamicImage, RgbaImage, imageops};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -18,9 +18,8 @@ pub mod clip_editor;
 mod head_core;
 mod motion_names;
 
-pub(crate) use motion_names::clip_display_name;
+pub(crate) use motion_names::{clip_display_name, clip_own_name};
 
-const POSE_SIZE: u32 = 64;
 const MAX_FRAMES: usize = 128;
 pub(crate) const FOREGROUND_ALPHA: u8 = 128;
 
@@ -123,10 +122,7 @@ impl ClipOptions {
         !self.name.trim().is_empty()
             && self.name.encode_utf16().count() <= 80
             && matches!(self.frames, 4 | 6 | 8)
-            && self
-                .view
-                .as_ref()
-                .is_none_or(|view| view.admits(Some(Motion::SETTINGS)))
+            && self.view.as_ref().is_none_or(ViewIntent::valid)
             && self
                 .step
                 .as_ref()
@@ -141,19 +137,23 @@ impl ClipOptions {
 }
 
 impl Motion {
-    pub(crate) const TARGET_SIZE: TargetSize = TargetSize {
-        width: POSE_SIZE,
-        height: POSE_SIZE,
-    };
-    pub(crate) const SETTINGS: GenerationSettings = GenerationSettings {
-        art_type: ArtType::PixelArt,
-        target_size: Some(Self::TARGET_SIZE),
-        grid: Grid::None,
-        transparent_background: true,
-    };
+    /// The side of one pose in a clip with these settings. A clip is made at
+    /// the size of its character, in the sizes a direction view has.
+    pub(crate) fn cell(settings: Option<GenerationSettings>) -> Option<u32> {
+        let settings = settings?;
+        (settings.art_type == ArtType::PixelArt
+            && settings.grid == Grid::None
+            && settings.transparent_background)
+            .then(|| Self::cell_of(settings.target_size))?
+    }
 
-    pub(crate) fn direction(&self) -> &'static str {
-        match self {
+    pub(crate) fn cell_of(size: Option<TargetSize>) -> Option<u32> {
+        size.filter(|size| valid_view_size(*size))
+            .map(|size| size.width)
+    }
+
+    pub(crate) fn direction(&self, cell: u32) -> Cow<'static, str> {
+        Cow::Borrowed(match self {
             Self::Walk
             | Self::Clip(ClipOptions {
                 preset: ClipPreset::Walk,
@@ -165,9 +165,11 @@ impl Motion {
                 "Animate the described motion in four successive phases in reading order. Keep any intended vertical or horizontal movement inside the cells."
             }
             Self::Replacement(_) => {
-                "Generate only the requested pose as one complete character on a square transparent canvas, with the logical scale and origin of a 64 by 64 animation cell. Preserve the reference character's identity, facing direction, palette and proportions. Use hard-edged pixels and transparent space around the entire silhouette. No sheet, extra poses, shadows or labels."
+                return Cow::Owned(format!(
+                    "Generate only the requested pose as one complete character on a square transparent canvas, with the logical scale and origin of a {cell} by {cell} animation cell. Preserve the reference character's identity, facing direction, palette and proportions. Use hard-edged pixels and transparent space around the entire silhouette. No sheet, extra poses, shadows or labels."
+                ));
             }
-        }
+        })
     }
 
     pub(crate) fn clip_options(&self) -> Option<&ClipOptions> {
@@ -199,7 +201,12 @@ impl Motion {
     }
 }
 
-pub(crate) const SHEET_DIRECTION: &str = "Make one square 2 by 2 sprite sheet with four equal logical 64 by 64 cells. Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap.";
+pub(crate) fn sheet_direction(cell: u32) -> String {
+    format!(
+        "Make one square 2 by 2 sprite sheet with four equal logical {cell} by {cell} cells. {SHEET_CELLS}"
+    )
+}
+const SHEET_CELLS: &str = "Place one complete pose in each cell, with generous transparent space on all sides. Use a real transparent background, square hard-edged pixels, no labels, grid lines, shadows or overlap.";
 pub(crate) const SHEET_PLACEMENT: &str = " Use the same cell origin, stable horizontal root and consistent ground line near the bottom. Keep every part of the character within each cell.";
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -336,6 +343,8 @@ pub struct ClipPose {
 #[serde(rename_all = "camelCase")]
 pub struct ClipPreview {
     pub poses: [Option<ClipPose>; 4],
+    /// The side of every pose.
+    pub size: u32,
     #[serde(skip)]
     pub sheet: Vec<u8>,
     pub reference_revision_id: Uuid,
@@ -383,6 +392,7 @@ impl ReplacementPreview {
 
 pub(crate) fn extract_clip(
     sheet: &[u8],
+    size: u32,
     reference: &ResolvedReference,
     palette: Option<&Palette>,
     motion: Motion,
@@ -391,7 +401,7 @@ pub(crate) fn extract_clip(
 ) -> Result<(ClipPreview, Option<Placement>), JobError> {
     let sheet = decode(sheet)?;
     let side = sheet.width();
-    if side != sheet.height() || side < POSE_SIZE * 2 || side % 2 != 0 {
+    if side != sheet.height() || side < size * 2 || side % 2 != 0 {
         return Err(JobError::ClipSheetInvalid);
     }
     let cell = side / 2;
@@ -408,12 +418,7 @@ pub(crate) fn extract_clip(
             poses.push(None);
             continue;
         }
-        let pose = imageops::resize(
-            &cell_image,
-            POSE_SIZE,
-            POSE_SIZE,
-            imageops::FilterType::Nearest,
-        );
+        let pose = imageops::resize(&cell_image, size, size, imageops::FilterType::Nearest);
         let placement = check_pose(&pose, rendering).ok_or(JobError::ClipSheetInvalid)?;
         poses.push(Some((pose, placement)));
     }
@@ -472,6 +477,7 @@ pub(crate) fn extract_clip(
     Ok((
         ClipPreview {
             poses: poses.try_into().map_err(|_| JobError::ClipSheetInvalid)?,
+            size,
             sheet: encode_preview(DynamicImage::ImageRgba8(sheet))
                 .map_err(|_| JobError::ArtifactUnavailable)?,
             reference_revision_id: reference.identity.revision_id,
@@ -488,11 +494,18 @@ pub(crate) fn extract_clip(
     ))
 }
 
+/// The pose of a clip that a new picture replaces, and its side in pixels.
+#[derive(Clone, Copy)]
+pub(crate) struct ReplacedCell {
+    pub pose: usize,
+    pub size: u32,
+}
+
 pub(crate) fn replacement_preview(
     source: &[u8],
     reference: &ResolvedReference,
     palette: Option<&Palette>,
-    pose: usize,
+    ReplacedCell { pose, size }: ReplacedCell,
     alignment: Option<Placement>,
     rendering: ClipRendering,
     cancellation: &CancellationToken,
@@ -501,7 +514,7 @@ pub(crate) fn replacement_preview(
     if image.width() != image.height() || !bounds(&image).is_ok_and(|bounds| bounds.is_some()) {
         return Err(JobError::ClipFrameInvalid);
     }
-    let pixels = imageops::resize(&image, POSE_SIZE, POSE_SIZE, imageops::FilterType::Nearest);
+    let pixels = imageops::resize(&image, size, size, imageops::FilterType::Nearest);
     let placement = check_pose(&pixels, rendering).ok_or(JobError::ClipFrameInvalid)?;
     let target = alignment.unwrap_or(placement);
     let pixels = align_pose(pixels, placement, target).ok_or(JobError::ClipFrameInvalid)?;
@@ -602,9 +615,9 @@ fn check_pose(image: &RgbaImage, rendering: ClipRendering) -> Option<Placement> 
     })
 }
 
-/// Needs a picture that passed [`bounds`].
+/// Two figures of a similar size that do not touch.
 pub(crate) fn has_separate_silhouettes(image: &RgbaImage) -> bool {
-    let side = image.width() as usize;
+    let (side, height) = (image.width() as usize, image.height() as usize);
     let mut visible: Vec<_> = image
         .pixels()
         .map(|pixel| pixel[3] >= FOREGROUND_ALPHA)
@@ -621,9 +634,8 @@ pub(crate) fn has_separate_silhouettes(image: &RgbaImage) -> bool {
         while let Some(index) = connected.pop() {
             size += 1;
             let (x, y) = (index % side, index / side);
-            // Boundary validation guarantees foreground cannot touch an edge.
-            for row in y - 1..=y + 1 {
-                for col in x - 1..=x + 1 {
+            for row in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+                for col in x.saturating_sub(1)..=(x + 1).min(side - 1) {
                     let neighbor = row * side + col;
                     if std::mem::take(&mut visible[neighbor]) {
                         connected.push(neighbor);

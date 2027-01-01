@@ -22,6 +22,11 @@
   gap: 12px;
   padding-inline: max(24px, calc((100% - 1020px) / 2));
 }
+.reskin-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .reskin-setup [data-slot="native-select-wrapper"] {
   width: min(100%, 420px);
 }
@@ -149,12 +154,12 @@
 .reskin-output {
   display: grid;
   width: min(90%, 262px);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .reskin-output li {
   display: grid;
-  height: 92px;
+  height: 64px;
   place-items: center;
   border: 1px dashed var(--color-workbench-border-strong);
   border-radius: 8px;
@@ -282,6 +287,10 @@
   .composer-generate[data-slot="button"] {
   min-height: 44px;
 }
+/* The narrow rail needs its width for the clip name. */
+.generation-composer[data-reskin="true"] .composer-generate kbd {
+  display: none;
+}
 @container (width < 690px) {
   .reskin-input .reskin-well,
   .reskin-cards .reskin-join,
@@ -305,4 +314,15 @@
   .generation-composer[data-reskin="true"] {
     grid-template-rows: minmax(240px, 45%) minmax(0, 1fr);
   }
+}
+.reskin-sources {
+  width: 100%;
+  margin-top: 12px;
+  padding-inline: 0;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+/* The direction stands at the end of the name and tells the clips apart. */
+.reskin-sources .library-clip > strong {
+  text-wrap: balance;
+  white-space: normal;
 }

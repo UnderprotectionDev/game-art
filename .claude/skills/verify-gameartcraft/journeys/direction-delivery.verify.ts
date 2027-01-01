@@ -295,7 +295,7 @@ async function runDirectionDelivery(withReskin: boolean) {
       await reviewWalk(s, "North-west");
     } else {
       await rejectWrongAngle();
-      await expect(northWest("rejected")).toHaveAttribute(
+      await expect(northWest("set aside")).toHaveAttribute(
         "aria-pressed",
         "true"
       );
@@ -322,7 +322,7 @@ async function runDirectionDelivery(withReskin: boolean) {
     await s.capture("character-card-eight-clips");
 
     // The first delivery makes the folder and nine files.
-    await activate(button(page, "Export to Godot"));
+    await activate(button(page, "Deliver to Godot…"));
     await s.pickPath(game);
     await activate(button(page, "Choose folder…"));
     await activate(button(page, "Use this project"));
@@ -361,7 +361,7 @@ async function runDirectionDelivery(withReskin: boolean) {
       await rejectWrongAngle();
       await expect(
         page.getByText(
-          "The redraw was rejected. The approved clip stays in use."
+          "The redraw was set aside. The approved clip stays in use."
         )
       ).toBeVisible();
       expect(trackFiles(s)).toStrictEqual(original);
@@ -374,7 +374,7 @@ async function runDirectionDelivery(withReskin: boolean) {
       await reviewWalk(s, "North-west");
     }
 
-    await activate(button(page, "Export to Godot"));
+    await activate(button(page, "Deliver to Godot…"));
     await expect(button(page, "Redeliver walk_nw")).toBeVisible();
     await expect(
       page.getByText("2 replaced · 7 left alone · 0 deleted")
@@ -497,7 +497,7 @@ async function runDirectionDelivery(withReskin: boolean) {
       await activate(button(page, "Open Knight"));
       /* oxlint-enable no-await-in-loop */
     }
-    await activate(button(page, "Export to Godot"));
+    await activate(button(page, "Deliver to Godot…"));
     await expect(button(page, deliverNine)).toBeVisible();
     await s.capture("jump-delivery");
     await activate(button(page, deliverNine));

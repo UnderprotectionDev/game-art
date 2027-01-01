@@ -426,7 +426,11 @@
   white-space: nowrap;
 }
 .vfx-review-title span {
-  flex-shrink: 0;
+  flex-shrink: 9999;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--color-workbench-muted-text);
 }
 .vfx-cards {
@@ -1301,6 +1305,30 @@
 }
 
 /* Smaller windows. The app opens at 760 by 550 at least. */
+@container vfx (width < 1420px) {
+  .vfx-strip {
+    min-height: 0;
+  }
+  /* Eight frames stay in view with their words underneath. */
+  .vfx-cells .vfx-cell[data-slot="toggle"] {
+    flex-direction: column;
+    flex-basis: 92px;
+    gap: 2px;
+    align-items: center;
+    min-width: 84px;
+    height: auto;
+    padding: 4px 0;
+  }
+  .vfx-cells .vfx-cell-picture {
+    width: 52px;
+    height: 52px;
+  }
+  .vfx-cells .vfx-cell-text {
+    flex-direction: row;
+    gap: 6px;
+    align-items: baseline;
+  }
+}
 @container vfx (width < 1240px) {
   .vfx-viewbar .editor-capsule {
     width: 100%;

@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { shortCandidateId } from "../../../jobs/ui/job-view-model";
+import { viewErrorCode, viewPreviewReads } from "./view-review-model";
 import type { Compared, Neighbour } from "./view-review-model";
 import { facingsOf, facingWords } from "./view-words";
 import type { DirectionCount } from "./view-words";
@@ -47,29 +48,39 @@ function useViewPicture(
   );
   const prepared = useQuery(
     characters.viewPreview.queryOptions({
+      ...viewPreviewReads,
       input:
         view?.state === "inReview"
           ? { projectId, resultId: view.resultId }
           : skipToken,
-      networkMode: "always",
-      retry: false,
     })
   );
   return view?.state === "approved"
-    ? { png: approved.data, failed: approved.isError }
-    : { png: prepared.data?.png, failed: prepared.isError };
+    ? { png: approved.data, error: approved.error }
+    : { png: prepared.data?.png, error: prepared.error };
 }
 
-function ViewPicture({
+/** Says why no picture is on show: a figure that is cut off or split is saved,
+ * but it cannot become a view. */
+export function pictureWords(error: Error | null) {
+  if (error === null) {
+    return "Loading…";
+  }
+  return viewErrorCode(error) === "VIEW_FRAME_INVALID"
+    ? "Can’t be used as a view"
+    : "Picture not readable";
+}
+
+export function ViewPicture({
   source,
   view,
 }: {
   source: PictureSource;
   view: CharacterView;
 }) {
-  const { png, failed } = useViewPicture(source, view);
+  const { png, error } = useViewPicture(source, view);
   if (png === undefined) {
-    return <p>{failed ? "Picture not readable" : "Loading…"}</p>;
+    return <p>{pictureWords(error)}</p>;
   }
   return <img src={png} alt={`${facingWords[view.facing].name} view`} />;
 }
@@ -111,7 +122,7 @@ export function NeighbourCard<T extends Compared>({
       {shown === null ? (
         <p>
           {facingWords[facing].name}{" "}
-          {item === undefined ? "is not made yet." : "was rejected."}
+          {item === undefined ? "is not made yet." : "was set aside."}
         </p>
       ) : (
         <>
@@ -142,7 +153,7 @@ export function NewCard({ fresh }: { fresh: NewView }) {
         {fresh.state === "approved" && <ApprovedMark />}
         {fresh.state === "rejected" && (
           <span className="view-review-mark" data-tone="danger">
-            Rejected
+            Set aside
           </span>
         )}
       </header>

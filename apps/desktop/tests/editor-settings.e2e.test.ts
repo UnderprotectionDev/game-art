@@ -298,7 +298,7 @@ test("HD size keeps its target and fit when the eraser saves", async () => {
       page.getByRole("button", { name: "Generate 1 candidate", exact: true })
     );
     await openJob(page, "HD cape");
-    await expect(jobStatus(page, "HD cape")).toHaveText("1/1 done");
+    await expect(jobStatus(page, "HD cape")).toHaveText("1 to review");
     await reviewSelected(page);
     await page.getByRole("button", { name: "Open in Editor" }).click();
 

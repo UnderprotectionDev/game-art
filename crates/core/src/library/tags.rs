@@ -146,30 +146,38 @@ impl OpenGallery {
         tags: &[String],
     ) -> Result<Vec<String>, GalleryError> {
         let tags = normalize_tags(tags)?;
-        self.with_asset(library, asset_id, GalleryError::TagsWriteFailed, |owned| {
-            project_files::save_asset_tags(owned, asset_id, &tags)
-        })?;
+        let failed = GalleryError::TagsWriteFailed;
+        self.with_asset(
+            library,
+            asset_id,
+            |_| Ok(false),
+            failed,
+            |owned| project_files::save_asset_tags(owned, asset_id, &tags),
+        )?;
         Ok(tags)
     }
 
     /// Run one save for an approved Asset. It reads the same approval
     /// lifecycle as the gallery while preventing a concurrent publisher from
     /// changing its projection during this write.
+    /// `other_asset` says whether an Asset that is not an image may be saved.
     pub(super) fn with_asset(
         &self,
         library: &Library,
         asset_id: Uuid,
+        other_asset: impl FnOnce(&OwnedProject) -> Result<bool, GalleryError>,
         failed: GalleryError,
         save: impl FnOnce(&OwnedProject) -> Result<(), ProjectError>,
     ) -> Result<(), GalleryError> {
         let _refresh = library.refresh.lock().map_err(|_| failed)?;
         self.with_approved_revisions(|owned, revisions| {
-            if !revisions.iter().any(|entry| {
+            let image = revisions.iter().any(|entry| {
                 entry
                     .approved_revision
                     .as_ref()
                     .is_some_and(|revision| revision.asset_id == asset_id)
-            }) {
+            });
+            if !image && !other_asset(owned)? {
                 return Err(GalleryError::AssetRequired);
             }
             save(owned).map_err(|error| {

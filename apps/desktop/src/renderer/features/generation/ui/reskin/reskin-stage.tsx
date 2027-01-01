@@ -7,10 +7,6 @@ import {
   DropdownMenuTrigger,
 } from "@gameartcraft/ui/components/dropdown-menu";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@gameartcraft/ui/components/native-select";
-import {
   ArrowRight,
   Check,
   ChevronDown,
@@ -20,7 +16,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { approvedLabel } from "../../../animations/ui/approved-clip";
+import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
+import { ClipTile } from "../../../animations/ui/library-clip-shelf";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import type { ComposerReference } from "../components/generation-reference";
 import { singleImage } from "./reskin-draft";
@@ -210,6 +207,8 @@ function FrameMenu({
 }
 
 interface StageProps {
+  clips?: ClipsQueryUtils;
+  projectId: string;
   draft: ReskinDraft;
   source: ReskinSource;
   target?: ComposerReference;
@@ -221,14 +220,69 @@ interface StageProps {
   onFrame: (frame: number) => void;
   onSend: (role: SingleReskinImage) => void;
   onClearTarget: () => void;
+  /** Asks for another character, which takes a clip of this one. */
+  onOtherTarget: () => void;
+  /** Describes the motion instead of taking it from a clip. */
+  onDescribe: () => void;
+}
+
+/** No clip of another character is there to move like. */
+function NoSource({
+  name,
+  ownCount,
+  disabled,
+  onOtherTarget,
+  onDescribe,
+}: { name: string; ownCount: number } & Pick<
+  StageProps,
+  "disabled" | "onOtherTarget" | "onDescribe"
+>) {
+  const lends = ownCount > 0;
+  return (
+    <>
+      <p>
+        {lends
+          ? `Choose the character that takes a clip of ${name}. ${name} can’t take its own.`
+          : "A reskin takes its steps from a clip of another character. No other character in this project has an approved clip yet."}
+      </p>
+      <div className="reskin-ways">
+        {lends && (
+          <Button type="button" disabled={disabled} onClick={onOtherTarget}>
+            Choose the other character
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant={lends ? "secondary" : "default"}
+          disabled={disabled}
+          onClick={onDescribe}
+        >
+          Describe a new animation instead
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function setupTitle(source: ReskinSource, target?: ComposerReference) {
+  if (source.options.length > 0) {
+    return `Which clip should ${target?.name ?? "the character"} move like?`;
+  }
+  return source.ownCount > 0 && target
+    ? `Who should move like ${target.name}?`
+    : `${target?.name ?? "This character"} can borrow another character’s motion`;
 }
 
 function SourceSetup({
+  clips,
+  projectId,
   draft,
   source,
   target,
   disabled,
   onSource,
+  onOtherTarget,
+  onDescribe,
 }: StageProps) {
   const { retry } = source;
   return (
@@ -236,32 +290,55 @@ function SourceSetup({
       className="reskin-stage reskin-setup"
       aria-label="Animation reskin"
     >
-      <h2>Choose an approved source clip</h2>
-      <p>
-        {target?.name ?? "Choose a character"} will use the motion from this
-        clip.
-      </p>
+      <h2>{setupTitle(source, target)}</h2>
+      {source.options.length > 0 && (
+        <p>
+          The new clip keeps its steps and timing. The original stays as it is.
+        </p>
+      )}
+      {source.empty && (
+        <NoSource
+          name={target?.name ?? "this character"}
+          ownCount={source.ownCount}
+          disabled={disabled}
+          onOtherTarget={onOtherTarget}
+          onDescribe={onDescribe}
+        />
+      )}
       {target?.data === undefined && (
-        <output>Choose an available Character Revision in the sidebar.</output>
+        <output>Choose the character in the sidebar first.</output>
       )}
-      <NativeSelect
-        aria-label="Approved source clip"
-        value={draft.frame?.assetId ?? ""}
-        disabled={disabled}
-        onChange={(event) => {
-          onSource(event.currentTarget.value);
-        }}
-      >
-        <NativeSelectOption value="">Choose a clip</NativeSelectOption>
-        {source.options.map(({ clip, name: clipName }) => (
-          <NativeSelectOption key={clip.assetId} value={clip.assetId}>
-            {clipName} · {approvedLabel(clip)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      {source.problem !== null && (
-        <output role={retry ? "alert" : undefined}>{source.problem}</output>
+      {clips && source.options.length > 0 && (
+        <fieldset
+          className="library-clip-grid reskin-sources"
+          aria-label="Approved source clips"
+        >
+          {source.options.map(({ clip, name }) => (
+            <ClipTile
+              key={clip.assetId}
+              clips={clips}
+              projectId={projectId}
+              clip={{
+                id: clip.assetId,
+                name,
+                kind: "animation",
+                target: { kind: "asset", assetId: clip.assetId },
+                asset: clip,
+              }}
+              selected={clip.assetId === draft.frame?.assetId}
+              disabled={disabled}
+              onSelect={() => {
+                onSource(clip.assetId);
+              }}
+            />
+          ))}
+        </fieldset>
       )}
+      {source.problem !== null &&
+        !source.empty &&
+        (source.options.length === 0 || draft.frame !== undefined) && (
+          <output role={retry ? "alert" : undefined}>{source.problem}</output>
+        )}
       {retry && (
         <Button
           type="button"

@@ -8,6 +8,7 @@ import { submitAction } from "../../../ipc/action-id";
 import { CandidateEditor, RevisionEditor } from "../../editor/ui/import-editor";
 import { useDraftBoundary } from "../../editor/ui/workspace/draft-guard";
 import { LibraryBrowser } from "../../library/ui/library-browser";
+import type { LibraryAnimations } from "../../library/ui/library-browser";
 import {
   candidateItems,
   savedSelection,
@@ -83,9 +84,11 @@ export function PngImport({
   revisionEditorRequest,
   onCloseRequestedRevisionEditor,
   libraryCollections,
+  animations,
 }: PngImportProps & {
   library: LibraryStore;
   libraryCollections?: ReactNode;
+  animations?: LibraryAnimations;
   revisionEditorRequest?: { editor: EditorSelection; browseVersion: number };
   onCloseRequestedRevisionEditor?: () => void;
 }) {
@@ -487,6 +490,7 @@ export function PngImport({
       onJobs={onJobs}
       referenceSets={importSet.sets}
       libraryCollections={libraryCollections}
+      animations={animations}
       onUseReferenceSet={onUseReferenceSet}
       showFolder={showFolder}
       library={library}

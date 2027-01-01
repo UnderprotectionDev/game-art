@@ -1,5 +1,7 @@
 # AI prompt edit
 
+**AI edit…** in the Library opens the form with the cursor in **What should change?**.
+
 Spec folder `docs/specs/mvp-01-single-image-production/19-ai-prompt-edit/` · Journey `journeys/prompt-edit.verify.ts`.
 
 ## Sub-features
@@ -18,4 +20,6 @@ Select an approved Asset in **Library** and choose **AI edit…**. Verify **Sour
 
 ## Gotchas
 
-Wait for **1/1 done** before opening the Candidate. This run proves the app's local workflow with the fake provider. The real-provider visual acceptance remains in ticket 21.03.
+An edit starts with the Style Profile off. **Use <name>** in **Draft request** turns it on. Its rules and palette are sent and its own picture stays behind, because the edited Revision is the one picture of the request.
+
+Wait for **1 to review** before opening the Candidate. This run proves the app's local workflow with the fake provider. The real-provider visual acceptance remains in ticket 21.03.

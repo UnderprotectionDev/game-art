@@ -49,7 +49,7 @@ async function makeSheet(s: Session) {
 async function preview(s: Session, view: Locator) {
   await assertCells(view, visibleIds);
   await expect(view.getByTitle("F3 hidden, no cell")).toBeVisible();
-  await activate(button(view, "Continue to Godot…"));
+  await activate(button(view, "Deliver to Godot…"));
 }
 
 async function fromJobs(s: Session) {

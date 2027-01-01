@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 
 import { idleStatus } from "../tileset-models";
 import type {
@@ -16,10 +17,13 @@ import { SeamTable, TextureStage } from "./texture-review";
 /** The approved texture and where it is. */
 export function ApprovedTexture({
   model,
+  others,
   status = idleStatus,
   onAction,
 }: {
   model: ApprovedTextureModel;
+  /** The other candidates of the same request. */
+  others?: ReactNode;
   status?: ActionStatus<ApprovedAction>;
   onAction: (action: ApprovedAction) => void;
 }) {
@@ -36,7 +40,11 @@ export function ApprovedTexture({
         <WhereItIs
           facts={model}
           what={sizeText(model.size)}
-          godot="Only as part of a terrain"
+          godot={
+            model.repeats === "sideways"
+              ? "As a picture that repeats"
+              : "As a picture that repeats, or as part of a terrain"
+          }
         />
       </section>
       <Inspector
@@ -45,8 +53,13 @@ export function ApprovedTexture({
       >
         <div className="tilesets-inspector-body">
           <SeamTable seams={model.seams} edge={model.size.height} />
+          {others}
         </div>
-        <ApprovedFooter facts={model} status={status} onAction={onAction} />
+        <ApprovedFooter
+          next={model.repeats === "sideways" ? "send" : "join"}
+          status={status}
+          onAction={onAction}
+        />
       </Inspector>
     </div>
   );

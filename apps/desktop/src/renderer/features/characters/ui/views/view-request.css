@@ -327,6 +327,51 @@
   border-radius: 8px;
   font: 14px/19px var(--font-mono);
 }
+.view-request-flow li b {
+  font-weight: 400;
+}
+.view-request-flow li:has(> button) {
+  place-content: stretch;
+  overflow: hidden;
+  border-style: solid;
+}
+.view-request-flow li > button {
+  position: relative;
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  min-height: 0;
+  font: inherit;
+  color: inherit;
+  white-space: normal;
+}
+/* The picture fills its place; the words stand in the corners. */
+.view-request-flow li > button > b {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+}
+.view-request-flow li > button > span[data-sent] {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+}
+.view-request-flow li > button > p {
+  padding: 0 6px;
+  font: 12px/16px var(--font-sans);
+}
+.view-request-flow li > button > img {
+  width: auto;
+  height: 128px;
+  max-height: 100%;
+  object-fit: contain;
+}
+.view-request-flow li:only-child > button > img {
+  height: 256px;
+}
+.view-request-flow ol[data-columns="3"] li > button > img {
+  height: 64px;
+}
 .view-request-flow li span {
   color: var(--color-workbench-warning);
   font: 12px/16px var(--font-sans);

@@ -1,5 +1,6 @@
 import type {
   Candidate,
+  GenerationJob,
   Project,
   CodexDiagnosis,
   UsageLimit,
@@ -28,7 +29,7 @@ import {
 } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { RefreshCwIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { StatesGate } from "#ux-audit";
@@ -67,14 +68,17 @@ import type { EditorSelection } from "./features/candidates/ui/import-session";
 import { PngImport, revisionIds } from "./features/candidates/ui/png-import";
 import { RevisionCorrection } from "./features/candidates/ui/revision-corrections";
 import { CharacterCardSurface } from "./features/characters/ui/character-card";
-import { useCharacterPlace } from "./features/characters/ui/character-place";
+import type { SectionId } from "./features/characters/ui/character-model";
+import {
+  cardOf,
+  useCharacterPlace,
+} from "./features/characters/ui/character-place";
 import type { ClipLaunch } from "./features/characters/ui/clips/clip-launch";
 import { ViewApprovalGate } from "./features/characters/ui/views/view-approval-gate";
 import type { ViewLaunch } from "./features/characters/ui/views/view-launch";
 import { viewsCharacter } from "./features/characters/ui/views/views-character";
 import type { ViewsPage } from "./features/characters/ui/views/views-character";
 import { ViewsEntry } from "./features/characters/ui/views/views-entry";
-import { ViewsHost } from "./features/characters/ui/views/views-host";
 import type { EditorTool } from "./features/editor/store/editor-store";
 import {
   createDraftBoundary,
@@ -98,6 +102,7 @@ import { GodotClipSetDelivery } from "./features/exports/ui/godot/godot-clip-set
 import { GodotTargetStatus } from "./features/exports/ui/godot/godot-target-status";
 import { GodotTilesetDelivery } from "./features/exports/ui/godot/godot-tileset-delivery";
 import { GodotUiKitDelivery } from "./features/exports/ui/godot/godot-ui-kit-delivery";
+import { godotTargetQuery } from "./features/exports/ui/godot/use-godot-delivery";
 import {
   ExportAgainButton,
   QuickExportButton,
@@ -105,6 +110,7 @@ import {
 } from "./features/exports/ui/quick-export";
 import { RevisionExportBinding } from "./features/exports/ui/revision-export-binding";
 import { sessionMessages } from "./features/generation/ui/components/generation-capabilities";
+import type { GenerationType } from "./features/generation/ui/components/generation-types";
 import {
   allowsGeneration,
   generationAvailability,
@@ -121,6 +127,7 @@ import type { JobOpenRequest } from "./features/jobs/ui/job-view-model";
 import { assetDisplayName } from "./features/library/ui/asset-name";
 import { RenameAssetDialog } from "./features/library/ui/asset-rename";
 import type { RenameTarget } from "./features/library/ui/asset-rename";
+import type { LibraryDetailActions } from "./features/library/ui/library-detail";
 import type { LibraryStore } from "./features/library/ui/library-state";
 import {
   useChangeSetAside,
@@ -137,13 +144,12 @@ import type { PaletteSeed } from "./features/styles/ui/palette-from-image";
 import {
   BackToTileset,
   useCheckInTilesets,
+  useTilesetOf,
 } from "./features/tilesets/ui/back-to-tileset";
 import { reviewDecisions } from "./features/tilesets/ui/tileset-entries";
 import type { TilesetOpenRequest } from "./features/tilesets/ui/tileset-entries";
 import { TilesetsWorkspace } from "./features/tilesets/ui/tilesets-workspace";
 import type { SlicePiece } from "./features/ui-kits/store/nine-slice-store";
-import { UiKitGenerateMode } from "./features/ui-kits/ui/composer";
-import type { GenerationType } from "./features/ui-kits/ui/composer";
 import { UiKitGenerate } from "./features/ui-kits/ui/kit-generate";
 import type { KitTarget } from "./features/ui-kits/ui/kit-generate";
 import {
@@ -175,6 +181,7 @@ import {
   openGodotUiKitPicture,
   subscribeToAppCommands,
 } from "./ipc/system";
+import { useFocusRecovery } from "./shortcuts";
 
 import "@ui-sdk/core/layer.css";
 import "@gameartcraft/ui/styles.css";
@@ -219,6 +226,23 @@ type ApprovalActions = Pick<
   Parameters<typeof CandidateApproval>[0],
   "renderSavedActions" | "renderParentExport"
 >;
+
+/** A free name for a recolor, after the Asset it came from. */
+function variantName(
+  records: readonly { assetName?: string }[],
+  source: string | undefined
+): string | undefined {
+  if (source === undefined) {
+    return undefined;
+  }
+  const base = `${source.slice(0, 60).trimEnd()} variant`;
+  const taken = new Set(records.map(({ assetName }) => assetName));
+  let name = base;
+  for (let count = 2; taken.has(name); count += 1) {
+    name = `${base} ${count}`;
+  }
+  return name;
+}
 
 /** The Library's approved Revision in the image editor: local edits become
  * corrections of it, or separate Assets once a newer Revision replaced it.
@@ -348,6 +372,9 @@ function RevisionEditorSurface({
               variant ? identity.revisionId : undefined
             }
             approvedRevision={approvedRevision}
+            defaultName={
+              variant ? variantName(records, entry.assetName) : undefined
+            }
             location={variant ? "local recolor" : "local edit"}
             triggerLabel={keepLabel(result)}
             triggerVariant="default"
@@ -385,13 +412,22 @@ interface EditLaunch {
   reskin?: boolean;
 }
 /** The request that Generate shows in place of its own form. */
-type DirectionLaunch =
+type DirectionLaunch = (
   | { form: "views"; with: ViewLaunch }
-  | { form: "clips"; with: ClipLaunch };
+  | { form: "clips"; with: ClipLaunch }
+) & { sent?: boolean };
 const launches = (launch: DirectionLaunch | undefined) => ({
   viewLaunch: launch?.form === "views" ? launch.with : undefined,
   clipLaunch: launch?.form === "clips" ? launch.with : undefined,
 });
+/** Generate comes back with its own form once the request is on its way. */
+function useDirectionLaunch(view: WorkspaceView) {
+  const [launch, setLaunch] = useState<DirectionLaunch>();
+  if (launch?.sent === true && view !== "generate") {
+    setLaunch(undefined);
+  }
+  return { launch, setLaunch };
+}
 /** The action of a character that is delivered to Godot in one file. */
 type GodotSetPage = ViewsPage & { action: string };
 
@@ -447,7 +483,6 @@ function libraryPage(open: {
   clip: boolean;
   godotSet: boolean;
   card: boolean;
-  views: boolean;
 }) {
   if (open.kit) {
     return "kit";
@@ -460,9 +495,6 @@ function libraryPage(open: {
   }
   if (open.godotSet) {
     return "godotSet";
-  }
-  if (open.views) {
-    return "views";
   }
   return open.card ? "card" : "gallery";
 }
@@ -488,12 +520,60 @@ function useUiKitPlace(project: Project, browseVersion: number) {
     kitPage?.browseVersion === browseVersion ? kits.get(kitPage.id) : undefined;
   return {
     composer,
+    otherFormat: composer?.type,
     setComposer,
     setKitPage,
     kits,
     openKit,
     slice: openKit && kitPage?.slice,
     kitGodot: kitPage?.godot === true,
+  };
+}
+
+/** A tileset and a UI kit reach Godot as a whole, never picture by picture. */
+function useGodotAction(
+  orpc: CoreQueryUtils,
+  projectId: string,
+  open: {
+    openKit: (entry: RevisionEntry) => (() => void) | undefined;
+    openTileset: (tilesetId: string) => void;
+    openImage: (revisionId: string) => void;
+  }
+): LibraryDetailActions["godot"] {
+  const { data: target } = useQuery(godotTargetQuery(orpc.exports, projectId));
+  const tilesetOf = useTilesetOf(orpc.tilesets, projectId);
+  const destination = (entry: RevisionEntry) => {
+    const { revisionId } = entry.approvedRevision;
+    const openKit = open.openKit(entry);
+    if (entry.uiKit) {
+      return { label: "Deliver kit to Godot…", open: openKit };
+    }
+    const tileset = tilesetOf(revisionId);
+    if (entry.tileset && tileset === undefined) {
+      return { label: "Deliver tileset to Godot…", open: undefined };
+    }
+    // A texture is one picture, and Godot repeats it by itself.
+    return tileset === undefined || tileset.content.kind === "texture"
+      ? {
+          label: "Deliver to Godot…",
+          open: () => {
+            open.openImage(revisionId);
+          },
+        }
+      : {
+          label: "Deliver tileset to Godot…",
+          open: () => {
+            open.openTileset(tileset.id);
+          },
+        };
+  };
+  return {
+    connected: target?.status === "ready",
+    label: (entry) => destination(entry).label,
+    available: (entry) => destination(entry).open !== undefined,
+    onDeliver: (entry) => {
+      destination(entry).open?.();
+    },
   };
 }
 
@@ -554,19 +634,30 @@ function OpenWorkspace({
   const [referenceLaunch, setReferenceLaunch] = useState<{
     referenceSetId: string;
   }>();
+  const [textLaunch, setTextLaunch] = useState<object>();
   const [revisionEditorRequest, setRevisionEditorRequest] = useState<{
     editor: EditorSelection;
     browseVersion: number;
   }>();
+  const [formatLaunch, setFormatLaunch] = useState<{
+    type: "single" | "animation";
+  }>();
   const [clipView, setClipView] = useState<ClipView>();
   const character = useCharacterPlace(library);
-  const [viewsPage, setViewsPage] = useState<ViewsPage>();
   const [godotSet, setGodotSet] = useState<GodotSetPage>();
   /** Outlives a request for directions, since the draft behind it does too. */
   const [editLaunch, setEditLaunch] = useState<EditLaunch>();
-  const [launch, setLaunch] = useState<DirectionLaunch>();
-  const { composer, setComposer, setKitPage, kits, openKit, slice, kitGodot } =
-    useUiKitPlace(openProject, browseVersion);
+  const { launch, setLaunch } = useDirectionLaunch(view);
+  const {
+    composer,
+    otherFormat,
+    setComposer,
+    setKitPage,
+    kits,
+    openKit,
+    slice,
+    kitGodot,
+  } = useUiKitPlace(openProject, browseVersion);
   /** From one of its pictures to the delivery of the whole kit. */
   const kitLink = ({ uiKit }: RevisionEntry) => {
     const kit = uiKit && kits.get(uiKit.kitId);
@@ -640,6 +731,7 @@ function OpenWorkspace({
         tag: undefined,
         shelf: undefined,
         pinned: undefined,
+        clipId: undefined,
         selectedId: entry.revisionResult.resultId,
         detail:
           destination === "page"
@@ -704,12 +796,23 @@ function OpenWorkspace({
     setKitPage(undefined);
     onNavigate("library");
   };
+  const tilesetOf = useTilesetOf(orpc.tilesets, openProject.id);
+  const godot = useGodotAction(orpc, openProject.id, {
+    openKit: (entry) => kitLink(entry)?.handleOpen,
+    openTileset: (tilesetId) => {
+      onNavigate("tilesets", { tilesetId, screen: "review" });
+    },
+    openImage: (revisionId) => {
+      openExportPage(revisionId, { kind: "godot" });
+    },
+  });
   const quickExport = useQuickExport({
     exports: orpc.exports,
     project: openProject,
     chooseDestination: chooseExportDestination,
     showInFolder: showExportInFolder,
     onOpenPage: openExportPage,
+    view,
   });
   const requestedRevision = openProject.generationRecords
     .filter(isRevisionEntry)
@@ -723,7 +826,6 @@ function OpenWorkspace({
       : undefined;
   /** Library shows one page, so opening one closes whatever covers it. */
   const closeLibraryPages = () => {
-    setViewsPage(undefined);
     setGodotSet(undefined);
     setClipView(undefined);
     setExportRequest(undefined);
@@ -742,13 +844,29 @@ function OpenWorkspace({
   };
   const chooseComposer = (type: GenerationType) => {
     setLaunch(undefined);
-    setComposer(type === "single" ? undefined : { type });
+    if (type === "single" || type === "animation") {
+      setComposer(undefined);
+      setFormatLaunch({ type });
+    } else {
+      setComposer({ type });
+    }
+  };
+  const generateKitPiece = (target: KitTarget) => {
+    setLaunch(undefined);
+    setComposer({ type: "kit", target });
+    onNavigate("generate");
   };
   const openComposedJob = (jobId: string) => {
     setComposer(undefined);
     onNavigate("jobs", { jobId, mode: "review" });
   };
   const effectForm = useEffectForm(orpc.jobs, openProject.id, openComposedJob);
+  const drawEffectAgain = (job: GenerationJob) => {
+    effectForm.fillFrom(job);
+    setLaunch(undefined);
+    setComposer({ type: "effect" });
+    onNavigate("generate");
+  };
   const launchEdit = (edit: EditLaunch) => {
     setComposer(undefined);
     setEditLaunch(edit);
@@ -765,15 +883,8 @@ function OpenWorkspace({
     setLaunch({ form: "clips", with: clips });
     onNavigate("generate");
   };
-  const openViews = (assetId: string) => {
-    drafts.request(() => {
-      closeLibraryPages();
-      setViewsPage({ assetId, browseVersion: library.state.browseVersion });
-      onNavigate("library");
-    }, "library");
-  };
-  /** An open card stays where the user left it. */
-  const openAnimations = (assetId: string) => {
+  /** An open card stays where the user left it, unless a section is named. */
+  const openCharacter = (assetId: string, section?: SectionId) => {
     drafts.request(() => {
       const entry = openProject.generationRecords
         .filter(isRevisionEntry)
@@ -781,12 +892,18 @@ function OpenWorkspace({
           ({ activeRevision, approvedRevision }) =>
             activeRevision === true && approvedRevision.assetId === assetId
         );
-      if (character.place?.assetId !== assetId && entry) {
-        character.open(entry, "animations");
+      if (
+        entry &&
+        (section !== undefined || character.place?.assetId !== assetId)
+      ) {
+        character.open(entry, section ?? "animations");
       }
       closeLibraryPages();
       onNavigate("library");
     }, "library");
+  };
+  const openViews = (assetId: string) => {
+    openCharacter(assetId, "views");
   };
   const closeClipView = () => {
     void queries.invalidateQueries({
@@ -799,11 +916,6 @@ function OpenWorkspace({
   };
   const openedClip =
     clipView?.browseVersion === browseVersion ? clipView : undefined;
-  const openedViews = viewsCharacter(
-    openProject.generationRecords,
-    viewsPage,
-    browseVersion
-  );
   const openedGodotSet = godotSetPlace(
     openProject.generationRecords,
     godotSet,
@@ -815,7 +927,6 @@ function OpenWorkspace({
     clip: openedClip !== undefined,
     card: character.place?.away === false,
     godotSet: openedGodotSet !== undefined,
-    views: openedViews !== undefined,
   });
   const showsPage = (shown: typeof page) =>
     view === "library" && page === shown;
@@ -830,13 +941,32 @@ function OpenWorkspace({
       if (entry === undefined) {
         return null;
       }
+      // Godot leads once connected, as in the Library.
+      const delivery = godot?.connected === true ? godot : undefined;
       return (
         <div className="approval-saved-actions">
+          {delivery && (
+            <DialogClose
+              render={
+                <Button
+                  type="button"
+                  variant={secondary ? "secondary" : "default"}
+                  onClick={() => {
+                    openApproved(entry, "selection", () => {
+                      delivery.onDeliver(entry);
+                    });
+                  }}
+                />
+              }
+            >
+              {delivery.label(entry)}
+            </DialogClose>
+          )}
           <DialogClose
             render={
               <Button
                 type="button"
-                variant={secondary ? "secondary" : "default"}
+                variant={secondary || delivery ? "secondary" : "default"}
                 onClick={() => {
                   openApproved(entry, "selection");
                 }}
@@ -868,9 +998,7 @@ function OpenWorkspace({
                   disabled={quickExport.pending}
                   focusableWhenDisabled
                   onClick={() => {
-                    openApproved(entry, "selection", () => {
-                      quickExport.exportPng(entry);
-                    });
+                    quickExport.exportPng(entry);
                   }}
                 />
               }
@@ -974,7 +1102,7 @@ function OpenWorkspace({
       )}
       {character.place && (
         <CharacterCardSurface
-          key={character.place.assetId}
+          key={`${character.place.assetId} ${character.place.visit}`}
           orpc={orpc}
           project={openProject}
           assetId={character.place.assetId}
@@ -1034,25 +1162,6 @@ function OpenWorkspace({
           setGodotSet(undefined);
         }}
       />
-      {openedViews && (
-        <ViewsHost
-          key={openedViews.assetId}
-          core={orpc}
-          projectId={openProject.id}
-          character={openedViews}
-          hidden={!showsPage("views")}
-          onMake={makeViews}
-          onOpenReview={(jobId) => {
-            onNavigate("jobs", { jobId, mode: "review" });
-          }}
-          onSetAside={(resultId) => {
-            changeSetAside([resultId], true);
-          }}
-          onBack={() => {
-            setViewsPage(undefined);
-          }}
-        />
-      )}
       {exportSelection && (
         <div className="library-surface" hidden={!showsPage("export")}>
           <ExportWorkspace
@@ -1065,6 +1174,10 @@ function OpenWorkspace({
             chooseGodotRoot={chooseGodotRoot}
             showInFolder={showExportInFolder}
             kit={kitLink(exportSelection.entry)}
+            repeats={
+              tilesetOf(exportSelection.entry.approvedRevision.revisionId)
+                ?.content.kind === "texture"
+            }
             onBack={() => {
               setExportRequest(undefined);
             }}
@@ -1093,18 +1206,14 @@ function OpenWorkspace({
         onReview={(jobId) => {
           onNavigate("jobs", { jobId, mode: "review" });
         }}
-        onGenerate={(target) => {
-          setLaunch(undefined);
-          setComposer({ type: "kit", target });
-          onNavigate("generate");
-        }}
+        onGenerate={generateKitPiece}
         onAsset={(entry) => {
           setKitPage(undefined);
           openApproved(entry, "page");
         }}
         godotOpen={kitGodot}
-        onGodot={(godot) => {
-          setKitPage((open) => open && { ...open, godot });
+        onGodot={(shown) => {
+          setKitPage((open) => open && { ...open, godot: shown });
         }}
         renderGodot={(place) => (
           <GodotUiKitDelivery
@@ -1156,6 +1265,23 @@ function OpenWorkspace({
               />
             </>
           }
+          animations={{
+            clips: orpc.clips,
+            records: openProject.generationRecords,
+            onOpen: ({ target, waiting }) => {
+              if (waiting) {
+                onNavigate("jobs", { ...waiting, mode: "review" });
+              } else {
+                openClipView({ target });
+              }
+            },
+            onSheet: ({ target }) => {
+              openClipView({ target, sheet: true });
+            },
+            onGodot: ({ target }) => {
+              openClipView({ target, sheet: "godot" });
+            },
+          }}
           revisionEditorRequest={revisionEditorRequest}
           onCloseRequestedRevisionEditor={() => {
             setRevisionEditorRequest(undefined);
@@ -1228,6 +1354,7 @@ function OpenWorkspace({
             />
           )}
           onGenerate={() => {
+            setTextLaunch({});
             onNavigate("generate");
           }}
           onUseReferenceSet={(referenceSetId) => {
@@ -1249,14 +1376,35 @@ function OpenWorkspace({
             onReference: (revisionId) => {
               launchEdit({ revisionId, mode: "reference" });
             },
+            jobReview: (resultId) => {
+              const job = jobList?.find(({ slots }) =>
+                slots.some(({ attempts }) =>
+                  attempts.some(
+                    ({ candidate }) => candidate?.resultId === resultId
+                  )
+                )
+              );
+              return (
+                job &&
+                (() => {
+                  onNavigate("jobs", {
+                    jobId: job.id,
+                    mode: "review",
+                    resultId,
+                  });
+                })
+              );
+            },
             onJob: (jobId) => {
               onNavigate("jobs", { jobId, mode: "detail" });
             },
-            renderExport: (entry) => (
+            godot,
+            renderExport: (entry, secondary) => (
               <QuickExportButton
                 quick={quickExport}
                 entry={entry}
                 size="compact"
+                variant={secondary === true ? "quiet" : "default"}
               >
                 Export PNG…
               </QuickExportButton>
@@ -1301,9 +1449,8 @@ function OpenWorkspace({
             onExport: quickExport.exportPng,
             onRename: setRenaming,
             onCharacterCard: (entry) => {
-              setViewsPage(undefined);
               setGodotSet(undefined);
-              character.open(entry);
+              character.open(...cardOf(openProject.generationRecords, entry));
             },
             onPalette: (seed) => {
               setPaletteRequest((previous) => ({
@@ -1409,6 +1556,9 @@ function OpenWorkspace({
               )}
             />
           )}
+          deliverPicture={(revisionId) => {
+            openExportPage(revisionId, { kind: "godot" });
+          }}
           renderGodot={(place) => (
             <GodotTilesetDelivery
               key={place.revision.revisionId}
@@ -1426,10 +1576,9 @@ function OpenWorkspace({
         <JobQueue
           catalog={catalog}
           view={view === "jobs" ? "jobs" : "generate"}
-          formatChoice={
-            <UiKitGenerateMode mode="single" onMode={chooseComposer} />
-          }
-          kitComposer={composer !== undefined}
+          formatLaunch={formatLaunch}
+          chooseFormat={chooseComposer}
+          otherFormat={otherFormat}
           renderKitComposer={(gate) =>
             composer?.type === "effect" ? (
               <EffectGenerate
@@ -1438,9 +1587,6 @@ function OpenWorkspace({
                 records={openProject.generationRecords}
                 gate={gate}
                 referenceLimit={diagnosis?.referenceLimit}
-                modes={
-                  <UiKitGenerateMode mode="effect" onMode={chooseComposer} />
-                }
                 effectForm={effectForm}
               />
             ) : (
@@ -1454,7 +1600,6 @@ function OpenWorkspace({
                 projectId={openProject.id}
                 target={composer?.target}
                 gate={gate}
-                onMode={chooseComposer}
                 onChangeTarget={
                   composer?.target &&
                   (() => {
@@ -1469,6 +1614,7 @@ function OpenWorkspace({
           editLaunch={editLaunch}
           references={orpc.references}
           referenceLaunch={referenceLaunch}
+          textLaunch={textLaunch}
           openJob={(jobId, mode, slotId) => {
             onNavigate("jobs", { jobId, mode: mode ?? "detail", slotId });
           }}
@@ -1477,6 +1623,7 @@ function OpenWorkspace({
             setComposer(undefined);
             onNavigate("generate");
           }}
+          drawEffectAgain={drawEffectAgain}
           openMotionComposer={(revisionId) => {
             launchEdit({ revisionId, mode: "motion" });
           }}
@@ -1494,6 +1641,9 @@ function OpenWorkspace({
           closeViewLaunch={() => {
             setLaunch(undefined);
           }}
+          onLaunchSent={() => {
+            setLaunch((current) => current && { ...current, sent: true });
+          }}
           clipRequest={
             clipLaunch && {
               launch: clipLaunch,
@@ -1502,12 +1652,18 @@ function OpenWorkspace({
                 setLaunch(undefined);
               },
               openAnimations: () => {
-                openAnimations(clipLaunch.characterAssetId);
+                openCharacter(clipLaunch.characterAssetId);
               },
             }
           }
           openViews={openViews}
-          openCharacter={openAnimations}
+          openCharacter={openCharacter}
+          openKit={(id) => {
+            closeLibraryPages();
+            setKitPage({ id, browseVersion: library.state.browseVersion });
+            onNavigate("library");
+          }}
+          generateKitPiece={generateKitPiece}
           vfx={orpc.vfx}
           approveClip={(target) => {
             openClipView({ target, approve: true });
@@ -1518,6 +1674,9 @@ function OpenWorkspace({
           }}
           openClipSheet={(target) => {
             openClipView({ target, sheet: true });
+          }}
+          openClipGodot={(target) => {
+            openClipView({ target, sheet: "godot" });
           }}
           compareClips={(compare) => {
             openClipView({ compare });
@@ -1729,6 +1888,7 @@ function ProjectWorkspace({
       jobs={orpc.jobs}
       clips={orpc.clips}
       tilesets={orpc.tilesets}
+      vfx={orpc.vfx}
       libraryNotes={orpc.libraryNotes}
       chooseFolder={chooseProjectFolder}
       recents={recents}
@@ -1829,7 +1989,7 @@ function CoreConnectionNotice({
             <AlertDescription>
               <DialogDescription>
                 {failed
-                  ? "Your project files are safe. Retry, or quit and reopen Game Art Craft."
+                  ? "Your project files are safe. Retry, or quit and reopen GameArtCraft."
                   : "Showing the last verified state while the worker reconnects. Reopen your project to continue from saved work."}
               </DialogDescription>
             </AlertDescription>
@@ -1919,13 +2079,16 @@ function App() {
     };
   }, []);
 
+  const surface = useRef<HTMLElement>(null);
+  useFocusRecovery(surface);
+
   const failed = connection === "failed";
   const connecting = connection !== "ready";
   const reconnecting = connection === "connecting" && ready !== undefined;
   const coreStatus = failed ? "failed" : "reconnecting";
   return (
     <DraftBoundary.Provider value={drafts}>
-      <main className="app-root">
+      <main ref={surface} className="app-root">
         {ready && (
           <div className="core-workspace" inert={connecting}>
             <ProjectWorkspace
@@ -1951,7 +2114,7 @@ function App() {
 function AppFailed() {
   return (
     <main className="app-failed">
-      <h1>Game Art Craft stopped working</h1>
+      <h1>GameArtCraft stopped working</h1>
       <p role="alert">
         Your project files are safe. Reload to continue from your saved work.
       </p>

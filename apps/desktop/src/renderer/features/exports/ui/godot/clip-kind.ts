@@ -8,7 +8,9 @@ import { godotClipErrors } from "@gameartcraft/contracts";
 import {
   CheckClipTile,
   FirstClipEvidence,
+  FirstEffectEvidence,
   FootLineTile,
+  PivotTile,
 } from "./clip-evidence";
 import {
   ClipContentViewer,
@@ -64,6 +66,24 @@ export const clipKind: DeliveryKind = {
   FirstEvidence: FirstClipEvidence,
   CheckTile: CheckClipTile,
   CheckedTile: FootLineTile,
+};
+
+/** The same files for an effect, which has no character and no feet. */
+export const effectKind: DeliveryKind = {
+  ...clipKind,
+  words: (content) => {
+    const words = clipWords(clipOf(content));
+    return {
+      ...words,
+      checks: words.checks.map((row) =>
+        row.point === "footLine"
+          ? { ...row, name: "Pivot", expected: "Stays in place" }
+          : row
+      ),
+    };
+  },
+  FirstEvidence: FirstEffectEvidence,
+  CheckedTile: PivotTile,
 };
 
 export const clipDelivery = ({

@@ -260,6 +260,14 @@
   .terrain-new-guide ul {
     flex-wrap: wrap;
   }
+  .terrain-new-guide > section:last-child {
+    min-width: 136px;
+  }
+  .terrain-new-card {
+    display: grid;
+    justify-content: center;
+    width: 128px;
+  }
   .terrain-new-tiles > ul {
     grid-template-columns: repeat(auto-fill, 64px);
   }

@@ -216,6 +216,7 @@
 .view-review-row img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 .view-review-row li > div > i {
   position: absolute;

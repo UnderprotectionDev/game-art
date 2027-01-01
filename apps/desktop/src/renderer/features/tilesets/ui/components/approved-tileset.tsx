@@ -48,12 +48,15 @@ const additions: Record<
 export function ApprovedTileset({
   model,
   godot,
+  others,
   status = idleStatus,
   onAction,
 }: {
   model: ApprovedModel;
   /** Where it is in Godot. */
   godot: ReactNode;
+  /** The other candidates of the same request. */
+  others?: ReactNode;
   status?: ActionStatus<ApprovedAction>;
   onAction: (action: ApprovedAction) => void;
 }) {
@@ -148,8 +151,9 @@ export function ApprovedTileset({
               </ul>
             </InspectorSection>
           )}
+          {others}
         </div>
-        <ApprovedFooter facts={model} status={status} onAction={onAction} />
+        <ApprovedFooter next="send" status={status} onAction={onAction} />
       </Inspector>
     </div>
   );

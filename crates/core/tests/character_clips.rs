@@ -235,8 +235,8 @@ impl Set {
         input.tileset = None;
         input.prompt = "Knight walk".into();
         input.settings.as_mut().unwrap().target_size = Some(TargetSize {
-            width: 64,
-            height: 64,
+            width: 32,
+            height: 32,
         });
         input.reference_revision_id = self.views.get(&(facing as u8)).copied();
         input.motion = Some(Motion::Clip(ClipOptions {
@@ -754,7 +754,7 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     // A window that still shows the old edit can't pass as reviewed.
     assert!(r2.version > local.version);
     assert_eq!(r2.base.frames[0].duration_ms, 160);
-    assert_eq!((r2.base.ground_y, &r2.changes), (51, &vec![]));
+    assert_eq!((r2.base.ground_y, &r2.changes), (25, &vec![]));
     assert_eq!(r2.origin.result_id, third.result_id);
     assert_eq!(r2.previous.as_ref().unwrap().revision.unwrap().number, 1);
     assert_eq!(set.at(Facing::Nw).pending, None);
@@ -771,10 +771,10 @@ fn an_approved_direction_drawn_again_becomes_its_next_revision() {
     );
 
     // Editing goes on, and a copy leaves the direction.
-    let edited = set.edit(r2.target, ClipAction::SetGround { y: 58 });
+    let edited = set.edit(r2.target, ClipAction::SetGround { y: 29 });
     let r3 = set.editor_approve(&edited, ApproveAs::Revision).unwrap();
     assert_eq!(r3.base.revision.unwrap().number, 3);
-    let edited = set.edit(r3.target, ClipAction::SetGround { y: 56 });
+    let edited = set.edit(r3.target, ClipAction::SetGround { y: 28 });
     let copy = set
         .editor_approve(
             &edited,

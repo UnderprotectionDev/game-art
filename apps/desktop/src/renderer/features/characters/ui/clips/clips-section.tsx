@@ -24,6 +24,7 @@ import { CompassGrid } from "../views/views-grid";
 import { facingAfterKey } from "../views/views-keys";
 import { colorWords, Waiting } from "../views/views-section";
 import { stateWords } from "../views/views-status";
+import { plural } from "./clip-direction";
 import type { ClipLaunch } from "./clip-launch";
 import { clipId, clipTarget } from "./clip-tiles";
 import type { ClipTile } from "./clip-tiles";
@@ -54,6 +55,8 @@ interface ClipsOpeners {
   onOpenViews: () => void;
   /** Opens the color match of one direction. */
   onMatchColours: (clip: { action: string; facing: Facing }) => void;
+  /** Opens the delivery of every direction of this action. */
+  onDeliver?: (action: string) => void;
 }
 
 /** Clips of the character that belong to no direction. */
@@ -80,6 +83,10 @@ const firstWalk: DirectedAction = {
     facingRing.map((facing) => [facing, { state: "missing", facing }])
   ),
 };
+
+/** The clips of the views: the action that was open, or the first one. */
+export const clipsOfViews = (pick: ClipsPick | undefined): ClipsPick =>
+  typeof pick === "object" ? pick : { action: firstWalk.name };
 
 const emptyWords: Partial<Record<ClipTile["state"], string>> = {
   missing: "Not made yet",
@@ -175,6 +182,7 @@ function DirectedMatrix({
     onReview: handleReview,
     onOpenViews: handleOpenViews,
     onMatchColours,
+    onDeliver,
   } = openers;
   const tile = tiles.get(selected) ?? { state: "missing", facing: selected };
   const plan = character.plan ?? newPlan;
@@ -283,6 +291,17 @@ function DirectedMatrix({
         }}
         onOpenReview={handleReview}
         onOpenViews={handleOpenViews}
+        deliver={
+          onDeliver &&
+          facings.every((facing) => tiles.get(facing)?.state === "approved")
+            ? {
+                label: `Deliver ${facings.length} ${plural(name.toLowerCase())}…`,
+                handleOpen: () => {
+                  onDeliver(name);
+                },
+              }
+            : undefined
+        }
         onMatchColours={() => {
           onMatchColours({ action: name, facing: selected });
         }}
@@ -330,6 +349,7 @@ function ReadyClips({
   referenceLimit?: number;
   openers: ClipsOpeners;
 }) {
+  const pressedCardRef = useRef(false);
   const { character, viewTiles, damaged } = ready;
   const [pickedCount, setPickedCount] = useState<DirectionCount>();
   const [picked, setPicked] = useState<Facing>();
@@ -383,8 +403,8 @@ function ReadyClips({
   ];
   const newAction = (
     <Button
-      variant="ghost"
-      size="icon"
+      variant="secondary"
+      size="compact"
       aria-label="New action"
       title="New action"
       onClick={() => {
@@ -397,6 +417,7 @@ function ReadyClips({
       }}
     >
       <PlusIcon aria-hidden="true" />
+      <span className="max-[1400px]:hidden">New action</span>
     </Button>
   );
   const row = (
@@ -404,6 +425,7 @@ function ReadyClips({
       cards={cards}
       selected={onOthers ? othersId : actionId(action.name)}
       count={count}
+      pressedRef={pressedCardRef}
     />
   );
   const unread = (

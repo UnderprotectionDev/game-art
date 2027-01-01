@@ -8,7 +8,12 @@ import type { CoreQueryUtils } from "../../../ipc/client";
 import { sizeText } from "../../candidates/ui/candidate-size";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { usePixelRatio } from "../../image-viewer/ui/preview-scale";
-import { graphemes, labelBudget, middleEllipsis } from "./asset-name";
+import {
+  graphemes,
+  labelBudget,
+  middleEllipsis,
+  nameOnShelf,
+} from "./asset-name";
 import { galleryMediaIssue } from "./gallery-media";
 import { useGalleryThumbnail } from "./gallery-preview";
 import { VirtualTiles } from "./gallery-viewport";
@@ -20,6 +25,7 @@ import type {
   LibraryShelfKey,
   LibraryState,
 } from "./library-state";
+import { navigateTiles } from "./tile-navigation";
 
 export interface GalleryGroup {
   id: string;
@@ -166,15 +172,20 @@ function nameBudget(item: LibraryItem, tileWidth?: number) {
 
 function TileLabel({
   item,
+  said,
   tileWidth,
 }: {
   item: LibraryItem;
+  said?: string;
   tileWidth?: number;
 }) {
   // Shelf names take two lines below the ledge; Candidate cards wrap freely.
   const shown =
     item.kind === "revision"
-      ? middleEllipsis(item.name, nameBudget(item, tileWidth) * 2)
+      ? middleEllipsis(
+          nameOnShelf(item.name, said),
+          nameBudget(item, tileWidth) * 2
+        )
       : item.name;
   return (
     <span className="library-tile-label" title={item.name}>
@@ -233,11 +244,14 @@ function Tile({
   onSelect,
   onOpen,
   fit,
+  said,
   tileWidth,
   imported = false,
 }: ShelfProps & {
   item: LibraryItem;
   fit?: number;
+  /** The start of the name, when the shelf's title says it. */
+  said?: string;
   tileWidth?: number;
   imported?: boolean;
 }) {
@@ -315,12 +329,17 @@ function Tile({
       }
       style={tileWidth === undefined ? undefined : { width: tileWidth }}
       aria-describedby={revision ? sizeId : undefined}
+      // One Tab stop for the shelves; the arrow keys move between tiles.
+      tabIndex={selectedId === undefined || selected ? 0 : -1}
       onClick={select}
       onDoubleClick={open}
-      onKeyDown={openOnEnter}
+      onKeyDown={(event) => {
+        navigateTiles(event);
+        openOnEnter(event);
+      }}
     >
       {thumbnail}
-      <TileLabel item={item} tileWidth={tileWidth} />
+      <TileLabel item={item} said={said} tileWidth={tileWidth} />
       {revision && (
         <span id={sizeId} className="library-shelf-size" aria-hidden="true">
           {width} × {height} px
@@ -337,7 +356,43 @@ function Tile({
 interface ShelfSection {
   key: LibraryShelfKey;
   name: string;
+  /** What the names of its pictures start with and its title says. */
+  said?: string;
   items: LibraryItem[];
+}
+
+/** What keeps an untagged picture with others: its UI kit, or the tilesets. */
+function untaggedSet(item: LibraryItem) {
+  if (item.kind !== "revision") {
+    return null;
+  }
+  return item.entry.tileset === true
+    ? "tilesets"
+    : (item.entry.uiKit?.kitId ?? item.view?.characterAssetId ?? null);
+}
+
+function untaggedName(item: LibraryItem | undefined, tagged: boolean) {
+  if (item?.kind === "revision") {
+    if (item.entry.tileset === true) {
+      return "Tilesets";
+    }
+    if (item.entry.uiKit) {
+      return `${item.entry.uiKit.name} · UI kit`;
+    }
+    if (item.view) {
+      return `${item.view.characterName} · Views`;
+    }
+  }
+  return tagged ? "Untagged" : "Images";
+}
+
+/** What the title of an untagged shelf already says about each picture. */
+function untaggedSaid(item: LibraryItem | undefined) {
+  const revision =
+    item?.kind === "revision" && item.entry.tileset !== true ? item : undefined;
+  return revision?.entry.uiKit
+    ? `${revision.entry.uiKit.name} · `
+    : revision?.view && `${revision.view.characterName}, `;
 }
 
 export function shelfSections(
@@ -359,17 +414,29 @@ export function shelfSections(
   const shelves = Map.groupBy(group.items, (item) =>
     item.kind === "revision" ? (item.tags?.[0]?.toLowerCase() ?? null) : null
   );
-  return [...shelves]
+  const untagged = shelves.get(null) ?? [];
+  shelves.delete(null);
+  const tagged = [...shelves]
     .map(([key, items]) => ({
       key: { groupId: group.id, tag: key },
-      name: key === null ? "Untagged" : (names.get(key) ?? key),
+      name: names.get(key ?? "") ?? key ?? "",
       items,
     }))
-    .toSorted(
-      (first, second) =>
-        Number(first.key.tag === null) - Number(second.key.tag === null) ||
-        first.name.localeCompare(second.name)
-    );
+    .toSorted((first, second) => first.name.localeCompare(second.name));
+  const sets = Map.groupBy(untagged, untaggedSet);
+  return [
+    ...tagged,
+    ...[...sets]
+      .toSorted(
+        ([first], [second]) => Number(first !== null) - Number(second !== null)
+      )
+      .map(([set, items]) => ({
+        key: { groupId: group.id, tag: null, set },
+        name: untaggedName(items[0], tagged.length > 0),
+        said: untaggedSaid(items[0]),
+        items,
+      })),
+  ];
 }
 
 const SHELF_HEIGHT = 96;
@@ -396,8 +463,10 @@ function sizeRange(items: LibraryItem[]) {
 const SHELF_LABEL_WIDTH = 106;
 const SHELF_SIZE_HEIGHT = 20;
 const SHELF_GAP = 20;
+const SECTION_GAP = 20;
 const SHELF_INSET = 14;
 const SHELF_LABEL_LINE = 18;
+const WIDE_LETTERS = 0.75;
 
 function shelfRowStyle(labelLines: number) {
   return {
@@ -405,11 +474,13 @@ function shelfRowStyle(labelLines: number) {
     "--shelf-inset": `${SHELF_INSET}px`,
     "--shelf-size-height": `${SHELF_SIZE_HEIGHT}px`,
     "--shelf-label-height": `${labelLines * SHELF_LABEL_LINE + 6}px`,
+    "--shelf-label-lines": labelLines,
   } satisfies CSSProperties &
     Record<
       "--shelf-inset" | "--shelf-size-height" | "--shelf-label-height",
       string
-    >;
+    > &
+    Record<"--shelf-label-lines", number>;
 }
 
 function shelfDimensions(
@@ -436,11 +507,11 @@ function emptyRow() {
 }
 
 function packShelf(
-  items: LibraryItem[],
+  { items, said }: Pick<ShelfSection, "items" | "said">,
   width: number,
   zoom: ShelfProps["zoom"],
   fit: (item: LibraryItem) => number | undefined,
-  showAll: boolean
+  maxRows: number
 ) {
   const rows: ReturnType<typeof emptyRow>[] = [];
   let row = emptyRow();
@@ -448,7 +519,7 @@ function packShelf(
     const tile = shelfDimensions(item, zoom, fit(item));
     if (row.items.length > 0 && row.width + SHELF_GAP + tile.width > width) {
       rows.push(row);
-      if (!showAll) {
+      if (rows.length >= maxRows) {
         return { rows, overflow: true };
       }
       row = emptyRow();
@@ -456,7 +527,12 @@ function packShelf(
     row.width += (row.items.length > 0 ? SHELF_GAP : 0) + tile.width;
     row.imageHeight = Math.max(row.imageHeight, tile.height);
     row.items.push(item);
-    if (graphemes(item.name).length > nameBudget(item, tile.width)) {
+    // The budget counts average letters. A name of wide ones needs its second
+    // line sooner, and one spare line costs less than covered text.
+    if (
+      graphemes(nameOnShelf(item.name, said)).length >
+      Math.floor(nameBudget(item, tile.width) * WIDE_LETTERS)
+    ) {
       row.labelLines = 2;
     }
   }
@@ -469,32 +545,37 @@ function packShelf(
 function shelfRows({
   sections,
   showAll,
+  maxRows,
   onOpenShelf,
   width,
   props,
 }: {
   sections: ShelfSection[];
   showAll: boolean;
+  maxRows: number;
   onOpenShelf: (shelf: LibraryShelfKey) => void;
   width: number;
   props: ShelfProps;
 }): TileRow[] {
   const fit = fitFor(props.zoom);
   const innerWidth = Math.max(1, width - 2 * SHELF_INSET);
-  return sections.flatMap((shelf) => {
+  return sections.flatMap((shelf, index) => {
     const { rows: visible, overflow } = packShelf(
-      shelf.items,
+      shelf,
       innerWidth,
       props.zoom,
       fit,
-      showAll
+      showAll ? Infinity : maxRows
     );
     const heading: TileRow = {
       key: `heading-${JSON.stringify(shelf.key)}`,
-      height: 30,
+      height: index === 0 ? 30 : 30 + SECTION_GAP,
       items: [],
       render: () => (
-        <div className="library-shelf-title">
+        <div
+          className="library-shelf-title"
+          style={index === 0 ? undefined : { paddingBlockStart: SECTION_GAP }}
+        >
           <h3>
             <span>{shelf.name}</span> <small>{shelf.items.length}</small>
           </h3>
@@ -535,6 +616,7 @@ function shelfRows({
                   item={item}
                   {...props}
                   fit={fit(item)}
+                  said={shelf.said}
                   tileWidth={shelfDimensions(item, props.zoom, fit(item)).width}
                 />
               ))}
@@ -560,6 +642,7 @@ export function GalleryShelf({
   group,
   sections,
   showAll,
+  shared,
   onOpenShelf,
   zoom,
   ...rest
@@ -567,6 +650,8 @@ export function GalleryShelf({
   group: GalleryGroup;
   sections: ShelfSection[];
   showAll: boolean;
+  /** Other shelves follow these, so a long one is cut to leave them room. */
+  shared: boolean;
   onOpenShelf: (shelf: LibraryShelfKey) => void;
 }) {
   const dpr = usePixelRatio();
@@ -703,6 +788,7 @@ export function GalleryShelf({
           shelfRows({
             sections,
             showAll,
+            maxRows: shared || sections.length > 1 ? 2 : Infinity,
             onOpenShelf,
             width,
             props,

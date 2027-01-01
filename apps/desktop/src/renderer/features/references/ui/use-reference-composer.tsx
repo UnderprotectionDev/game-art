@@ -10,6 +10,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { ReferenceShelf } from "./components/reference-shelf";
 import { ReferenceStage } from "./components/reference-stage";
+import type { SentResult } from "./components/reference-stage";
 import { referenceMode } from "./reference-picks";
 import type { ReferenceDraft } from "./reference-picks";
 import { useReferencePictures } from "./use-reference-pictures";
@@ -117,10 +118,12 @@ export function useReferenceComposer({
     renderStage: ({
       count,
       disabled,
+      result,
       onDraft,
     }: {
       count: number;
       disabled: boolean;
+      result: SentResult | null;
       onDraft: (next: ReferenceDraft | undefined) => void;
     }) => {
       const onChange = (next: JobReferences) => {
@@ -133,6 +136,7 @@ export function useReferenceComposer({
           limit={limit}
           count={count}
           disabled={disabled}
+          result={result}
           problem={
             <>
               <p role={sets.isError ? "alert" : "status"}>

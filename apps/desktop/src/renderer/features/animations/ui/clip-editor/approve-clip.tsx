@@ -170,10 +170,12 @@ function ReviewNote({ review }: { review: ReviewStore }) {
   }
   return (
     <ClipPlaybackBar note={note} live={!playing} repeat={false}>
-      <span className="clip-review-legend">
-        <i className="clip-cell-changed" />
-        changed since {names.base}
-      </span>
+      {document.changes.length > 0 && (
+        <span className="clip-review-legend">
+          <i className="clip-cell-changed" />
+          changed since {names.base}
+        </span>
+      )}
     </ClipPlaybackBar>
   );
 }

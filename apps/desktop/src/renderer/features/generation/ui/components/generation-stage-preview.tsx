@@ -39,7 +39,7 @@ export function useCandidateImage(
   jobs: Pick<Jobs, "preview">,
   projectId: string,
   jobId: string,
-  candidate: Candidate | undefined,
+  candidate: Pick<Candidate, "resultId"> | undefined,
   original = false
 ) {
   return useQuery(
@@ -227,8 +227,10 @@ function PreviewMetadata({
   hd,
   target,
   savedWithLock,
+  decision,
 }: {
   facts: string;
+  decision?: string;
   job: GenerationJob;
   result?: GridPreview;
   hd: boolean;
@@ -239,7 +241,9 @@ function PreviewMetadata({
   return (
     <div className="composer-stage-meta">
       <span>{facts}</span>
-      {result &&
+      {decision !== undefined && <span>{decision}</span>}
+      {decision === undefined &&
+        result &&
         result.settings.detectedGrid === null &&
         result.settings.manualGrid === null &&
         !result.gridDetectionSkipped && (
@@ -315,7 +319,10 @@ export function CandidateImage({
   savedWithLock,
   ordinal,
   canPrepare,
+  decision,
 }: {
+  /** What was decided about it, such as "Approved". */
+  decision?: string;
   candidate: Candidate;
   job: GenerationJob;
   jobs: Jobs;
@@ -411,6 +418,7 @@ export function CandidateImage({
           hd={hd}
           target={target}
           savedWithLock={savedWithLock}
+          decision={decision}
         />
       </div>
     </>

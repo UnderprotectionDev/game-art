@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { trimUnicodeWhitespace } from "../text";
+import { facingSchema } from "./facing";
+
+export { facingSchema } from "./facing";
+export type { Facing } from "./facing";
 
 export const VIEW_SIZE_MIN = 16;
 export { maxPixelGridTargetEdge as VIEW_SIZE_MAX } from "../editing/pixel-grid";
@@ -10,19 +14,6 @@ const words = z
   .overwrite(trimUnicodeWhitespace)
   .min(1)
   .refine((text) => !/\p{Cc}/u.test(text), "No control characters");
-
-/** Where the character looks, as seen on the screen: south faces the player. */
-export const facingSchema = z.enum([
-  "n",
-  "ne",
-  "e",
-  "se",
-  "s",
-  "sw",
-  "w",
-  "nw",
-]);
-export type Facing = z.infer<typeof facingSchema>;
 
 /** Where the camera stands. It stays the same while the facing changes. */
 export const cameraAngleSchema = z.enum(["side", "lowTopDown", "highTopDown"]);

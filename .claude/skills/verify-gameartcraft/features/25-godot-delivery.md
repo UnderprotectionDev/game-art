@@ -15,7 +15,7 @@ Spec: `docs/specs/mvp-02-godot-game-assets/25-godot-delivery/`. Journey: `journe
 
 ## How to get to it (user POV)
 
-Library → **All assets** → select the Asset → Revision article → **Review export** → the **Godot project** section in the **PNG delivery** column.
+Library → **All assets** → select the Asset → **Deliver to Godot…** in its inspector (or Revision article → **Review export**) → the **Godot project** section in the **PNG delivery** column.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

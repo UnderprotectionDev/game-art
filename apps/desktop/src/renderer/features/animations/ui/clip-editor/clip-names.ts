@@ -1,6 +1,7 @@
 import type { ClipDocument, Project } from "@gameartcraft/contracts";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
+import { nameOnShelf } from "../../../library/ui/asset-name";
 import { clipReference } from "../clip-reference";
 import { clipDisplayName } from "../motion-presets";
 
@@ -8,6 +9,8 @@ import { clipDisplayName } from "../motion-presets";
 export interface ClipNames {
   /** The character, as its approved Asset is named. An effect has none. */
   character: string;
+  /** Without a character there are no feet to talk about. */
+  effect: boolean;
   clip: string;
   /** "Warden · Walk" */
   title: string;
@@ -24,19 +27,24 @@ export interface ClipNames {
 }
 
 export function clipNames(
-  { name: saved, origin, base, previous, target }: ClipDocument,
+  { name: saved, origin, base, previous, target, direction }: ClipDocument,
   records: Project["generationRecords"] | undefined
 ): ClipNames {
+  const effect = origin.referenceRevisionId === undefined;
   const character =
     origin.referenceRevisionId === undefined
       ? "Effect"
-      : (clipReference(records, origin.referenceRevisionId)?.name ??
+      : (direction?.view.characterName ??
+        clipReference(records, origin.referenceRevisionId)?.name ??
         "Character");
-  const name = clipDisplayName(saved);
+  const shown = clipDisplayName(saved);
+  // "Goblin walk" and "Goblin, east walk" already name the character.
+  const name = nameOnShelf(shown, [`${character}, `, `${character} `]);
   const number = base.revision?.number;
   const candidate = shortId("C", origin.resultId);
   return {
     character,
+    effect,
     clip: name,
     title: `${character} · ${name}`,
     base: number === undefined ? candidate : `R${number}`,

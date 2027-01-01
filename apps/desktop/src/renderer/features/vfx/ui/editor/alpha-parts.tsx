@@ -22,8 +22,8 @@ export function AlphaJobs({ cutoff }: { cutoff: boolean }) {
         [
           "edge",
           <>
-            <b>Edge colour</b>
-            <small>Recolours. Never erases.</small>
+            <b>Edge color</b>
+            <small>Recolors. Never erases.</small>
           </>,
         ],
         [
@@ -111,7 +111,7 @@ const turning: Record<VfxPartRole, string> = {
   smoke: "Your smoke is",
 };
 export const partTurning = (own: OwnColour | undefined) =>
-  own?.part ? turning[own.part.role] : "Your own colour is";
+  own?.part ? turning[own.part.role] : "Your own color is";
 
 interface RecolouredPart {
   own: OwnColour;

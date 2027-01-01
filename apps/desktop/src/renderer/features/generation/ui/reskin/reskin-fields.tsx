@@ -14,13 +14,17 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ComposerReference } from "../components/generation-reference";
-import { ComposerRow } from "../components/generation-settings-fields";
+import {
+  ComposerRow,
+  dimensions,
+} from "../components/generation-settings-fields";
 import type { ReskinSource } from "./use-reskin-source";
 
 export function ReskinFacts({
   name,
   frames,
   source,
+  size,
   palette,
   paletteControl,
   profile,
@@ -31,6 +35,7 @@ export function ReskinFacts({
   name?: string;
   frames?: number;
   source?: Pick<NonNullable<ReskinSource["selected"]>, "character" | "clip">;
+  size: { width: number; height: number };
   palette?: Palette;
   paletteControl?: ReactNode;
   profile?: StyleProfile;
@@ -55,7 +60,7 @@ export function ReskinFacts({
           </strong>
         </ComposerRow>
         <ComposerRow label="Frame size">
-          <code>64 × 64</code>
+          <code>{dimensions(size)}</code>
         </ComposerRow>
         <ComposerRow label="Palette Lock">
           {palette ? (

@@ -27,6 +27,7 @@ import { approvedPaper, packed } from "./sprite-sheet";
 const firstWalk = { ...walkWithoutF5, revision: walkWithF5.revision };
 
 const names: GodotPlace["names"] = {
+  effect: false,
   character: "Warden",
   clip: "Walk",
   title: "Warden · Walk",
@@ -99,7 +100,7 @@ const sheetClip = approvedPaper();
 const sheetGodot = fakeGodot({ revisions: [firstWalk] });
 const fromSheet: StateDef = {
   id: "from-sheet",
-  label: "Continue to Godot…",
+  label: "Deliver to Godot…",
   group: "13 Godot delivery",
   render: () => (
     <ClipScene
@@ -116,7 +117,7 @@ const fromSheet: StateDef = {
     />
   ),
   play: async (root) => {
-    await click(root, "button", "Continue to Godot…");
+    await click(root, "button", "Deliver to Godot…");
   },
 };
 

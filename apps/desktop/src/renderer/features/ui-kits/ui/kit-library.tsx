@@ -8,9 +8,11 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { useQueries } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { useNextStepFocus } from "../../../shortcuts";
 import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -29,12 +31,13 @@ import {
   KitInspectorSection,
   KitLayout,
   kitPieces,
+  unfinishedPiece,
 } from "./kit-layout";
 import type { KitPicture, KitRow } from "./kit-layout";
 import { slicePieceOf, useSavedMargins } from "./nine-slice/kit-margins";
 import type { ApprovedPieces } from "./nine-slice/kit-margins";
 
-interface SavedKit {
+export interface SavedKit {
   id: string;
   name: string;
   approved: Map<UiKitPiece, RevisionEntry>;
@@ -78,7 +81,9 @@ export function UiKitLibraryLinks({
   }
   return (
     <nav className="library-sidebar-group" aria-label="UI kits">
-      <p className="library-sidebar-title">UI kits</p>
+      <div className="library-sidebar-heading">
+        <p>UI kits</p>
+      </div>
       {[...kits.values()].map((kit) => (
         <Button
           key={kit.id}
@@ -99,11 +104,38 @@ export function UiKitLibraryLinks({
   );
 }
 
-const states = ["ready", "waiting", "unavailable"] as const;
-
 function revisionLabel(entry: RevisionEntry) {
   return `${shortId("A", entry.approvedRevision.assetId)} · ${shortId("R", entry.approvedRevision.revisionId)}`;
 }
+
+/** Everything Generate needs to draw one button state from the kept Ready. */
+export function kitTarget(
+  kit: SavedKit,
+  piece: KitTarget["piece"],
+  reference: RevisionEntry,
+  pictures: ReadonlyMap<UiKitPiece, KitPicture>
+): KitTarget {
+  return {
+    kitId: kit.id,
+    name: kit.name,
+    piece,
+    plannedPieces: kit.plan,
+    reference: {
+      revisionId: reference.approvedRevision.revisionId,
+      name: `Ready · ${revisionLabel(reference)}`,
+      width: reference.revisionResult.width,
+      height: reference.revisionResult.height,
+      src: pictures.get("ready")?.src,
+    },
+    approved: Object.fromEntries(
+      [...pictures].flatMap(([part, { src }]) =>
+        src === undefined || src === "" ? [] : [[part, { src }]]
+      )
+    ),
+  };
+}
+
+const states = ["ready", "waiting", "unavailable"] as const;
 
 /** The largest whole-number zoom, up to `zoom`, that stays inside the box. */
 function fitZoom(
@@ -171,14 +203,39 @@ function SceneTag() {
   return <span className="kit-tag">Proposal · Seen in a sample scene</span>;
 }
 
+/** In the pixels of the panel. The longer title still fits the wide panel. */
+const sampleTitleSize = 13;
+
+/** Both sliced panels and their titles keep one pixel size, also where the
+ * scene is too narrow for the whole zoom. A title starts at the margin, as
+ * Nine-slice shows it. */
+function slicedSize(
+  panel: KitPicture | undefined,
+  widest: KitPicture | undefined,
+  zoom: number | undefined,
+  settings: NineSliceSettings | null
+) {
+  return panel && widest && settings && zoom !== undefined
+    ? {
+        width: `min(${panel.width * zoom}px, ${(panel.width / widest.width) * 49}%)`,
+        title: {
+          left: `${(settings.left / panel.width) * 100}cqw`,
+          fontSize: `${(sampleTitleSize / panel.width) * 100}cqw`,
+        },
+      }
+    : undefined;
+}
+
 function KitScene({
   pictures,
   rows,
   complete,
   sliced,
+  settings,
 }: {
   /** Both panels with their margins, once they are saved and drawn. */
   sliced?: readonly KitPicture[];
+  settings: NineSliceSettings | null;
   pictures: ReadonlyMap<UiKitPiece, KitPicture>;
   rows: readonly KitRow[];
   complete: boolean;
@@ -187,6 +244,8 @@ function KitScene({
   const [narrow = panel, wide = panel] = sliced ?? [];
   // Both panels keep one pixel size.
   const slicedZoom = sliced && fitZoom(wide, 3, 336, 192);
+  const narrowSize = slicedSize(narrow, wide, slicedZoom, settings);
+  const wideSize = slicedSize(wide, wide, slicedZoom, settings);
   return (
     <div
       className="kit-library-scene"
@@ -201,21 +260,24 @@ function KitScene({
       )}
       <div className="kit-library-panels">
         {complete && narrow && (
-          <div className="kit-library-panel">
+          <div
+            className="kit-library-panel"
+            style={{ width: narrowSize?.width }}
+          >
             <KitImage
               picture={narrow}
               zoom={slicedZoom ?? fitZoom(narrow, 4, 192, 192)}
             />
-            <span>Eşyalar</span>
+            <span style={narrowSize?.title}>Eşyalar</span>
           </div>
         )}
         {wide && (
-          <div className="kit-library-panel">
+          <div className="kit-library-panel" style={{ width: wideSize?.width }}>
             <KitImage
               picture={wide}
               zoom={slicedZoom ?? fitZoom(wide, complete ? 4 : 3, 192, 192)}
             />
-            {complete && <span>Görev eşyaları</span>}
+            {complete && <span style={wideSize?.title}>Görev eşyaları</span>}
           </div>
         )}
         <KitImage
@@ -271,10 +333,10 @@ function pieceStatus(
   if (job?.slots.some((slot) => slotCandidate(slot) !== undefined) === true) {
     return { status: "To review", tone: "review" } as const;
   }
-  if (job?.canCancel === true) {
-    return { status: "In Jobs", tone: "missing" } as const;
-  }
-  return { status: "Missing", tone: "missing" } as const;
+  const unfinished = job && unfinishedPiece(job);
+  return unfinished === undefined || unfinished.status === "Cancelled"
+    ? ({ status: "Missing", tone: "missing" } as const)
+    : unfinished;
 }
 
 function latestPieceJobs(jobs: readonly GenerationJob[], kitId: string) {
@@ -395,17 +457,46 @@ const firstApprovedOf = ({ approved }: SavedKit) =>
   uiKitPieceSchema.options.flatMap((piece) => approved.get(piece) ?? []).at(0);
 
 /** The way from a missing picture to its approval. */
+/** What a piece without an approval needs, from where its job stands. */
+function jobWords(
+  label: string,
+  { status, tone }: Pick<KitRow, "status" | "tone">
+) {
+  if (tone === "review") {
+    return {
+      title: `${label} is ready to review`,
+      note: "Look at the candidate in Jobs, then approve it.",
+      action: `Review ${label}`,
+    };
+  }
+  if (tone === "failed") {
+    return {
+      title: `${label} has no picture yet`,
+      note: "Its last request did not finish. Opening the job sends nothing.",
+      action: `Open ${label} to retry…`,
+    };
+  }
+  return {
+    title: `${label} is missing`,
+    note:
+      status === "Drawing"
+        ? "It is being drawn now. Jobs shows when it is ready."
+        : "Its job in Jobs made no picture.",
+    action: `Open ${label} in Jobs`,
+  };
+}
+
 function nextStep(
   piece: UiKitPiece,
   job: GenerationJob | undefined,
   onReview: (id: string) => void,
   generate: (piece: KitTarget["piece"]) => (() => void) | undefined
 ): ReturnType<KitPlace["missing"]> {
-  const { status } = pieceStatus(false, job);
+  const state = pieceStatus(false, job);
   const name = kitPieces[piece];
-  if (job && status !== "Missing") {
+  if (job && state.status !== "Missing") {
     return {
-      label: status === "To review" ? `Review ${name}` : `Open ${name} in Jobs`,
+      label: jobWords(name, state).action,
       handleOpen: () => {
         onReview(job.id);
       },
@@ -422,6 +513,8 @@ interface KitInspectorProps {
   margins?: ReactNode;
   sceneFailed: boolean;
   label: string;
+  /** Where the job of this piece stands. */
+  status: Pick<KitRow, "status" | "tone">;
   complete: boolean;
   needsReady: boolean;
   reference?: { revision: RevisionEntry; picture?: KitPicture };
@@ -430,12 +523,69 @@ interface KitInspectorProps {
   handleOpenAsset?: () => void;
   handleReview?: () => void;
   handleGodot: () => void;
+  /** The saved margins are known, and with them the next step. */
+  settled: boolean;
+  /** The piece whose margins are not set yet. */
+  unset?: SlicePiece;
+  onNineSlice: (piece: SlicePiece) => void;
+}
+
+/** The first piece that still has no margins to stretch by. */
+function unsetPiece(
+  approved: ApprovedPieces,
+  saved: ReturnType<typeof useSavedMargins>
+): SlicePiece | undefined {
+  if (saved.pending || saved.failed) {
+    return undefined;
+  }
+  if (approved.has("panel") && saved.panel === null) {
+    return "panel";
+  }
+  return saved.states > 0 && saved.button === null ? "button" : undefined;
+}
+
+/** The next step of a kit whose pictures are all approved. */
+function CompleteActions({
+  unset,
+  onNineSlice,
+  children,
+}: Pick<KitInspectorProps, "unset" | "onNineSlice"> & { children: ReactNode }) {
+  return (
+    <>
+      {unset !== undefined && (
+        <Button
+          onClick={() => {
+            onNineSlice(unset);
+          }}
+        >
+          Set {unset} margins
+        </Button>
+      )}
+      {children}
+      {unset === undefined && (
+        <p data-tone="warning">Check it in Godot. We cannot see it there.</p>
+      )}
+    </>
+  );
+}
+
+function completeWords(unset: SlicePiece | undefined) {
+  return unset === undefined
+    ? {
+        title: "Ready to hand over",
+        note: "The titles come from your game. They are not in the PNGs.",
+      }
+    : {
+        title: "One step left",
+        note: "Set the margins, so Godot knows which part may stretch.",
+      };
 }
 
 function KitInspector({
   margins,
   sceneFailed,
   label,
+  status,
   complete,
   needsReady,
   reference,
@@ -444,12 +594,16 @@ function KitInspector({
   handleOpenAsset,
   handleReview,
   handleGodot,
+  settled,
+  unset,
+  onNineSlice,
 }: KitInspectorProps) {
-  let title = `${label} is missing`;
-  let note = "Open Jobs to check the candidates for this piece.";
+  const steps = useRef<HTMLElement>(null);
+  useNextStepFocus(steps, settled);
+  const words = jobWords(label, status);
+  let { title, note } = words;
   if (complete) {
-    title = "Ready to hand over";
-    note = "The titles come from your game. They are not in the PNGs.";
+    ({ title, note } = completeWords(unset));
   } else if (handleOpenAsset) {
     title = `${label} is approved`;
     note = "This picture has its own approved Asset and Revision.";
@@ -475,11 +629,14 @@ function KitInspector({
       </Button>
     );
   } else if (handleReview) {
-    action = <Button onClick={handleReview}>Review in Jobs</Button>;
+    action = <Button onClick={handleReview}>{words.action}</Button>;
   }
   const godotAction = (
-    <Button variant={complete ? "default" : "secondary"} onClick={handleGodot}>
-      {complete ? "Go to Godot export" : "Asset manifest"}
+    <Button
+      variant={complete && !unset ? "default" : "secondary"}
+      onClick={handleGodot}
+    >
+      {complete ? "Deliver to Godot…" : "Asset manifest"}
     </Button>
   );
 
@@ -514,10 +671,11 @@ function KitInspector({
       {sceneFailed && (
         <p role="alert">The sliced panels could not be drawn for the scene.</p>
       )}
-      <footer className="kit-inspector-footer">
-        {complete && godotAction}
+      <footer ref={steps} className="kit-inspector-footer">
         {complete && (
-          <p data-tone="warning">Check it in Godot. We cannot see it there.</p>
+          <CompleteActions unset={unset} onNineSlice={onNineSlice}>
+            {godotAction}
+          </CompleteActions>
         )}
         {action}
         {!complete && godotAction}
@@ -530,13 +688,19 @@ function kitHead(
   name: string,
   label: string,
   complete: boolean,
-  approved: boolean
+  approved: boolean,
+  reviewable: boolean
 ) {
   if (complete) {
     return { heading: `${name} is complete`, headEnd: <SceneTag /> };
   }
+  if (approved) {
+    return { heading: `${name} · ${label}` };
+  }
   return {
-    heading: approved ? `${name} · ${label}` : `${label} is still missing`,
+    heading: reviewable
+      ? `${label} is ready to review`
+      : `${label} is still missing`,
   };
 }
 
@@ -620,27 +784,7 @@ export function UiKitLibrary({
   const picked = current && kit.approved.get(current);
   const activeJob = current ? jobsByPiece.get(current) : undefined;
   const generate = (piece: KitTarget["piece"], reference: RevisionEntry) => {
-    const approved = Object.fromEntries(
-      [...pictures].flatMap(([part, picture]) =>
-        picture.src === undefined || picture.src === ""
-          ? []
-          : [[part, { src: picture.src }]]
-      )
-    );
-    onGenerate({
-      kitId: kit.id,
-      name: kit.name,
-      piece,
-      plannedPieces: kit.plan,
-      reference: {
-        revisionId: reference.approvedRevision.revisionId,
-        name: `Ready · ${revisionLabel(reference)}`,
-        width: reference.revisionResult.width,
-        height: reference.revisionResult.height,
-        src: pictures.get("ready")?.src,
-      },
-      approved,
-    });
+    onGenerate(kitTarget(kit, piece, reference, pictures));
   };
   const readyPicture = pictures.get("ready");
   const stateReference =
@@ -686,7 +830,13 @@ export function UiKitLibrary({
       name={kit.name}
       place="library"
       crumb={`Library › ${kit.name}`}
-      {...kitHead(kit.name, label, complete, picked !== undefined)}
+      {...kitHead(
+        kit.name,
+        label,
+        complete,
+        picked !== undefined,
+        pieceStatus(false, activeJob).tone === "review"
+      )}
       rows={rows}
       selected={complete ? selected : current}
       back={onBack}
@@ -696,6 +846,7 @@ export function UiKitLibrary({
           rows={rows}
           complete={complete}
           sliced={scenePanels.panels}
+          settings={saved.panel}
         />
       }
       trayTitle="Button states"
@@ -738,7 +889,11 @@ export function UiKitLibrary({
           }
           sceneFailed={scenePanels.failed}
           label={label}
+          status={pieceStatus(picked !== undefined, activeJob)}
           complete={complete}
+          settled={!saved.pending}
+          unset={unsetPiece(kit.approved, saved)}
+          onNineSlice={onNineSlice}
           needsReady={stateTarget !== undefined && ready === undefined}
           reference={stateReference}
           previewFailed={urls.some(({ isError }) => isError)}

@@ -7,6 +7,7 @@ Spec folder `docs/specs/mvp-01-single-image-production/20-hd-art/` · Journeys `
 - Generate HD art with the style profile off and preserve native gradated alpha.
 - Clean up with the eraser, prepare a 4K delivery, and verify its exported dimensions and transparency.
 - See **Too large to prepare** under **FIT** when the current image, Target Size and fit exceed the processing budget. **Prepare HD delivery** stays disabled until a smaller Target Size is chosen. Images up to 4096 × 4096 always fit.
+- In the editor, **Cutout** says it is for pixel art. A full background is normal for HD, so the alpha check doesn't ask for a review.
 
 ## How to get to it (user POV)
 

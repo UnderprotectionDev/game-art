@@ -22,6 +22,8 @@ import {
   BackAction,
   Picture,
   sendResults,
+  SentAction,
+  SentSlot,
   SharedFacts,
   slotNote,
   SubmitArea,
@@ -34,7 +36,8 @@ import { useSendDirections, viewRequest } from "./view-request-send";
 import type { Outcome } from "./view-request-send";
 import { viewErrorMessage } from "./view-review-model";
 import type { OpenJob } from "./view-review-model";
-import { useApprovedPicture } from "./view-review-pictures";
+import { useApprovedPicture, ViewPicture } from "./view-review-pictures";
+import type { PictureSource } from "./view-review-pictures";
 import { viewTile } from "./view-tiles";
 import type { ViewTile } from "./view-tiles";
 import { cameraWords, facingRing, facingWords, viewTitle } from "./view-words";
@@ -45,7 +48,7 @@ import "./view-request.css";
 
 interface ViewRequestProps {
   launch: ViewLaunch;
-  characters: Pick<CoreQueryUtils["characters"], "views">;
+  characters: Pick<CoreQueryUtils["characters"], "views" | "viewPreview">;
   jobs: Pick<CoreQueryUtils["jobs"], "start" | "list" | "referencePreview">;
   styles: Pick<CoreQueryUtils["styles"], "listPalettes">;
   projectId: string;
@@ -55,6 +58,8 @@ interface ViewRequestProps {
   openConnection?: () => void;
   openViews?: (characterAssetId: string) => void;
   close?: () => void;
+  /** Codex has at least one of the directions. */
+  onSent?: () => void;
 }
 
 const backTo = ({ launch, openViews, close }: ViewRequestProps) => ({
@@ -95,12 +100,18 @@ function Stage({
   picture,
   slots,
   outcomes,
+  tiles,
+  source,
+  openJob,
 }: {
   character: CharacterViews;
   launch: ViewLaunch;
   picture: ReactNode;
   slots: readonly Facing[];
   outcomes: Partial<Record<Facing, Outcome>>;
+  tiles: readonly ViewTile[];
+  source: PictureSource;
+  openJob: OpenJob;
 }) {
   return (
     <section className="view-request-stage" aria-label="Will go to Codex">
@@ -148,14 +159,22 @@ function Stage({
             data-columns={slots.length > 4 ? 3 : Math.min(slots.length, 2)}
           >
             {slots.map((facing) => {
-              const note = slotNote(outcomes[facing]);
+              const tile = tiles.find((item) => item.facing === facing);
+              const arrived = tile?.state === "inReview" ? tile : undefined;
               return (
-                <li key={facing} title={facingWords[facing].name}>
-                  {facingWords[facing].short}
-                  {note !== null && (
-                    <span data-sent={note === "Sent"}>{note}</span>
-                  )}
-                </li>
+                <SentSlot
+                  key={facing}
+                  facing={facing}
+                  note={slotNote(outcomes[facing], tile?.state)}
+                  review={
+                    arrived &&
+                    (() => {
+                      openJob(arrived.jobId, "review");
+                    })
+                  }
+                >
+                  {arrived && <ViewPicture source={source} view={arrived} />}
+                </SentSlot>
               );
             })}
           </ol>
@@ -207,6 +226,7 @@ function RequestForm({
       form.setFieldValue("facings", (facings) =>
         facings.filter((item) => item !== facing)
       );
+      props.onSent?.();
     },
   });
   const wanted = useSelector(form.store, ({ values }) => values.facings);
@@ -331,14 +351,12 @@ function RequestForm({
             ))}
           {firstSent !== undefined && !pending && chosen.length === 0 ? (
             <>
-              <Button
-                type="button"
-                onClick={() => {
-                  openJob(firstSent);
-                }}
-              >
-                Open Jobs
-              </Button>
+              <SentAction
+                tiles={tiles.filter(({ facing }) => outcomes[facing])}
+                firstSent={firstSent}
+                one="view"
+                openJob={openJob}
+              />
               {openViews && <BackAction {...back} variant="secondary" />}
             </>
           ) : (
@@ -363,6 +381,9 @@ function RequestForm({
             selected.includes(facing) || outcomes[facing] !== undefined
         )}
         outcomes={outcomes}
+        tiles={tiles}
+        source={{ jobs, characters, projectId }}
+        openJob={openJob}
       />
     </div>
   );

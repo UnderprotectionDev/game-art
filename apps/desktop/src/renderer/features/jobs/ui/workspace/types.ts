@@ -11,9 +11,11 @@ import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { ClipsQueryUtils } from "../../../animations/ui/clip-editor/use-clip-document";
 import type { ApprovalContext } from "../../../candidates/ui/candidate-approval";
 import type { PreparedSelection } from "../../../candidates/ui/prepared-selection";
+import type { SectionId } from "../../../characters/ui/character-model";
 import type { EditorOrigin } from "../../../editor/ui/workspace/editor-env";
 import type { ChangeSetAside } from "../../../library/ui/set-aside";
 import type { ReferenceReview } from "../../../references/ui/components/reference-review";
+import type { KitTarget } from "../../../ui-kits/ui/kit-generate";
 import type { Candidate } from "../job-view-model";
 
 export type JobsQueryUtils = CoreQueryUtils["jobs"];
@@ -77,8 +79,8 @@ export interface JobsContext {
   characters?: CoreQueryUtils["characters"];
   /** Opens a character's direction views. */
   openViews?: (characterAssetId: string) => void;
-  /** Opens a character's card. */
-  openCharacter?: (characterAssetId: string) => void;
+  /** Opens a character's card, on a section when one is named. */
+  openCharacter?: (characterAssetId: string, section?: SectionId) => void;
   projectId: string;
   /** New AI requests are allowed: connection ready, job journal readable and
    * no usage limit. */
@@ -97,12 +99,18 @@ export interface JobsContext {
   openEditor?: (request: EditorRequest) => void;
   renderCandidateApproval?: RenderCandidateApproval;
   clips?: ClipsQueryUtils;
+  /** Opens the UI kit in Library. */
+  openKit?: (kitId: string) => void;
+  /** Opens Generate for one missing button state; sends nothing. */
+  generateKitPiece?: (target: KitTarget) => void;
   /** Opens a clip in the clip editor. */
   openClip?: (target: ClipTarget) => void;
   /** Opens a clip with its approval already asked for. */
   approveClip?: (target: ClipTarget) => void;
   /** Opens an approved clip as its sprite sheet. */
   openClipSheet?: (target: ClipTarget) => void;
+  /** Opens an approved clip at its delivery to Godot. */
+  openClipGodot?: (target: ClipTarget) => void;
   /** Opens up to three clips side by side, the first one being reviewed. */
   compareClips?: (targets: readonly ClipTarget[]) => void;
 }

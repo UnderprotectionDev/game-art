@@ -4,6 +4,7 @@ import { ChevronLeftIcon } from "lucide-react";
 import { useCharacter } from "./character-env";
 import { characterSections, sectionCount } from "./character-model";
 import type { CharacterAnimation, SectionId } from "./character-model";
+import type { ApprovedViews } from "./character-overview";
 import { CharacterPicture } from "./character-picture";
 
 export function CharacterRail({
@@ -17,8 +18,8 @@ export function CharacterRail({
 }: {
   section: SectionId;
   onSection: (section: SectionId) => void;
-  /** "7 of 8", once the direction views are read. */
-  views?: string;
+  /** Missing until the direction views are read. */
+  views?: ApprovedViews;
   /** The clip on the stage. */
   staged?: CharacterAnimation;
   onReskin?: () => void;
@@ -29,6 +30,14 @@ export function CharacterRail({
   const { subject, animations } = model;
   const exported =
     staged ?? (animations.length === 1 ? animations.at(0) : undefined);
+  // A clip that waits for approval comes first. The views and the directions
+  // of an action have a next step of their own beside them.
+  const ownStep =
+    section === "views" ||
+    (section === "animations" && staged === undefined) ||
+    staged?.facing !== undefined;
+  const delivers =
+    animations.length > 0 && model.waiting.length === 0 && !ownStep;
   const noClips = model.clipsRead ? "No approved clips yet." : "";
   return (
     <aside className="character-rail" aria-label="Character">
@@ -69,8 +78,9 @@ export function CharacterRail({
             >
               <span>{item.label}</span>{" "}
               <small>
-                {(item.id === "views" ? views : undefined) ??
-                  sectionCount(model, item)}
+                {item.id === "views" && views
+                  ? `${views.approved} of ${views.of}`
+                  : sectionCount(model, item)}
               </small>
             </Button>
           ))}
@@ -89,7 +99,7 @@ export function CharacterRail({
         )}
         <Button
           className="character-button"
-          variant="secondary"
+          variant={delivers ? "default" : "secondary"}
           size="compact"
           disabled={animations.length === 0}
           onClick={() => {
@@ -101,7 +111,7 @@ export function CharacterRail({
             }
           }}
         >
-          Export to Godot
+          Deliver to Godot…
         </Button>
         <p>{animations.length === 0 ? noClips : "Approved clips only."}</p>
       </footer>

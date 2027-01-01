@@ -104,7 +104,7 @@ impl StartJob {
                 && (self.style_profile_id.is_none() || self.is_reskin())
                 && !self.palette_lock
                 && self.candidate_count == 1
-                && self.settings == Some(Motion::SETTINGS))
+                && Motion::cell(self.settings).is_some())
     }
 
     fn valid_tileset_intent(&self) -> bool {
@@ -844,12 +844,12 @@ impl AttemptRequest {
             prefix.to_owned()
         };
         let mut prompt = prefix;
-        if let Some(motion) = &self.motion {
+        if let (Some(motion), Some(cell)) = (&self.motion, Motion::cell(self.settings)) {
             prompt.push_str("\n\n");
             if let Motion::Replacement(target) = motion {
                 prompt.push_str(&format!("Replace only pose {} of 4. ", target.pose + 1));
             } else {
-                prompt.push_str(animations::SHEET_DIRECTION);
+                prompt.push_str(&animations::sheet_direction(cell));
                 if motion.reskin().is_none() {
                     prompt.push_str(" Keep the attached character's identity, facing direction, palette, proportions and scale.");
                 }
@@ -864,7 +864,7 @@ impl AttemptRequest {
                 }
                 prompt.push(' ');
             }
-            prompt.push_str(motion.direction());
+            prompt.push_str(&motion.direction(cell));
             if let Some(clip) = motion.clip_direction() {
                 prompt.push_str(&format!(
                     "\n\n{}",
@@ -1059,6 +1059,9 @@ struct JobFailure {
 struct ActiveEntry {
     scope: ProjectScope,
     cancellation: CancellationToken,
+    /// The user cancelled this job. A closing Project also cancels the token,
+    /// but what was never sent stays for the next session.
+    cancel_requested: bool,
     queued: usize,
     finish_close: bool,
     direction: Option<DrawnDirection>,
@@ -1142,7 +1145,9 @@ impl ProjectJobs<'_> {
             .list()
             .unwrap_or_default()
             .iter()
-            .filter(|job| project.jobs.view(job).can_cancel)
+            .map(|job| project.jobs.view(job))
+            // What was never sent waits for the next session.
+            .filter(|job| job.can_cancel && !job.paused)
             .map(|job| job.id)
             .collect();
         // The journal cannot name running work once it is damaged or set aside.
@@ -1216,6 +1221,7 @@ impl ProjectJobs<'_> {
             Some(Motion::Replacement(target)) => {
                 let parent = self.validate_replacement_target(target)?;
                 if input.reference_revision_id != Some(parent.reference.revision_id)
+                    || Motion::cell(input.settings) != Some(parent.size)
                     || input.palette_id
                         != parent
                             .direction
@@ -1448,13 +1454,14 @@ impl ProjectJobs<'_> {
         let project = &self.project.project;
         let project_id = project.id;
         self.reconcile()?;
-        let entries = self.lock_entries()?;
+        let mut entries = self.lock_entries()?;
         let mut job = self
             .jobs
             .journal
             .find_job(project, job_id)?
             .ok_or(JobError::InvalidRequest)?;
-        if let Some(entry) = entries.get(&job_id) {
+        if let Some(entry) = entries.get_mut(&job_id) {
+            entry.cancel_requested = true;
             entry.cancellation.cancel();
         } else {
             recovery::reconcile_job(&mut job, project, true, false)?;
@@ -1463,6 +1470,27 @@ impl ProjectJobs<'_> {
         }
         tracing::info!(%project_id, %job_id, "Generation Job cancellation requested");
         Ok(job)
+    }
+
+    /// Cancel paused work as well as queued and running work when Codex is disabled.
+    pub fn cancel_for_disabled_provider(&self) -> Result<(), JobError> {
+        self.reconcile()?;
+        let mut entries = self.lock_entries()?;
+        let project = &self.project.project;
+        for mut job in self.jobs.journal.list(project)?.jobs {
+            if let Some(entry) = entries.get_mut(&job.id) {
+                entry.cancel_requested = true;
+                entry.cancellation.cancel();
+            } else if job
+                .slots
+                .iter()
+                .any(|slot| slot.status() == SlotStatus::Waiting)
+            {
+                recovery::cancel_waiting(&mut job);
+                self.jobs.journal.save(project, &job)?;
+            }
+        }
+        Ok(())
     }
 
     /// Resume only never-submitted slots; a terminal/unknown Attempt is never
@@ -1712,7 +1740,7 @@ impl Jobs {
                     }
                     let mut entries = worker_active.entries.lock().unwrap();
                     if let Some(entry) = entries.get_mut(&job_id) {
-                        if entry.cancellation.is_cancelled()
+                        if entry.cancel_requested
                             && let Err(error) = (|| {
                                 if let Some(mut saved) = worker_journal.find_job(&project.project, job_id)? {
                                     let before = saved.clone();
@@ -1875,7 +1903,7 @@ impl Jobs {
             for mut job in self.journal.list(&project.project)?.jobs {
                 if !entries.contains_key(&job.id) {
                     let before = job.clone();
-                    recovery::reconcile_job(&mut job, &project.project, true, false)?;
+                    recovery::reconcile_job(&mut job, &project.project, false, false)?;
                     if before != job {
                         self.journal.save(&project.project, &job)?;
                     }
@@ -2104,6 +2132,7 @@ impl Jobs {
         let entry = entries.entry(job_id).or_insert_with(|| ActiveEntry {
             scope: project_scope(&project.project),
             cancellation: project.cancellation.child_token(),
+            cancel_requested: false,
             queued: 0,
             finish_close: false,
             direction: job.request.drawn_direction(),
@@ -2154,7 +2183,7 @@ impl Jobs {
             .ok_or(JobError::JournalUnavailable)?;
         for index in 0..job.slots.len() {
             if cancellation.is_cancelled() {
-                recovery::cancel_waiting(&mut job);
+                recovery::stop_waiting(&mut job, &project);
                 journal.save(&project.project, &job)?;
                 break;
             }
@@ -2170,7 +2199,7 @@ impl Jobs {
             }
             if !provider.accepts_submissions() {
                 // Never sent, so not a failure; never resend it on its own.
-                recovery::cancel_waiting(&mut job);
+                recovery::stop_waiting(&mut job, &project);
                 journal.save(&project.project, &job)?;
                 break;
             }
@@ -2223,7 +2252,7 @@ impl Jobs {
     ) -> Result<(), PersistenceFailure> {
         let project = &owned.project;
         if cancellation.is_cancelled() {
-            recovery::cancel_waiting(job);
+            recovery::stop_waiting(job, owned);
             return Ok(journal.save(project, job)?);
         }
         let attempt_id = Uuid::new_v4();
@@ -2267,7 +2296,7 @@ impl Jobs {
             } = match job.resolve_inputs(project, cancellation) {
                 _ if cancellation.is_cancelled() => {
                     job.slots[index].attempts.pop();
-                    recovery::cancel_waiting(job);
+                    recovery::stop_waiting(job, owned);
                     return journal.save(project, job);
                 }
                 Ok(inputs) if source_is_usable => inputs,
@@ -2308,7 +2337,7 @@ impl Jobs {
             tracing::info!(job_id = %job.id, %slot_id, %attempt_id, "Generation Attempt intent persisted");
             if cancellation.is_cancelled() {
                 job.slots[index].attempts.pop();
-                recovery::cancel_waiting(job);
+                recovery::stop_waiting(job, owned);
                 return journal.save(project, job);
             }
             let account = provider.rate_limit_account();
@@ -2409,7 +2438,7 @@ impl Jobs {
             if !submitted && terminal != TerminalOutcome::ReferenceLimitExceeded {
                 job.slots[index].attempts.pop();
                 if cancellation.is_cancelled() || !provider.accepts_submissions() {
-                    recovery::cancel_waiting(job);
+                    recovery::stop_waiting(job, owned);
                 }
                 journal.save(project, job)?;
                 tracing::info!(job_id = %job.id, %slot_id, %attempt_id, ?terminal, "Generation Attempt ended before submission");

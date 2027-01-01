@@ -387,9 +387,6 @@ export function progressModel(
   };
 }
 
-const textureAlone =
-  "Godot gets sets and terrains. Build a terrain with this texture to send it.";
-
 const approvedFacts = (revision: NonNullable<TilesetEntry["revision"]>) => ({
   name: revision.name,
   revision: `R${revision.number}`,
@@ -411,7 +408,6 @@ export function approvedModel(
       kind: "texture",
       model: {
         ...approvedFacts(revision),
-        sendUnavailable: textureAlone,
         size: tileOf(entry),
         repeats: repeatsOf(entry),
         picture: data.prepared,

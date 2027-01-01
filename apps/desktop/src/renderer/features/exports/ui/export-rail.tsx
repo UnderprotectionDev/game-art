@@ -12,7 +12,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@gameartcraft/ui/components/select";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import { BanIcon, CheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -83,7 +83,10 @@ export function SavePath({
   fallback?: string;
 }) {
   return (
-    <div className="export-save-path" title={path}>
+    <div
+      className="export-save-path"
+      title={path === undefined ? undefined : plainPath(path)}
+    >
       <strong>{path === undefined ? fallback : fileName(path)}</strong>
       <span>
         {path === undefined
@@ -196,7 +199,7 @@ export function ExportHistoryList({
         onClick={() => {
           onSelect(receipt.exportId);
         }}
-        title={receipt.path}
+        title={plainPath(receipt.path)}
       >
         <span className="sr-only">View receipt </span>
         <i data-tone={current ? currentTone : undefined} aria-hidden="true" />
@@ -208,7 +211,7 @@ export function ExportHistoryList({
   };
   async function copyPath() {
     try {
-      await navigator.clipboard.writeText(path);
+      await navigator.clipboard.writeText(plainPath(path));
       setCopyStatus({ path, message: "Path copied" });
     } catch {
       setCopyStatus({ path, message: "Path could not be copied" });
@@ -733,7 +736,7 @@ export function ReceiptRail({
               {historical ? "Verified at write" : "Written and verified"}
             </Badge>
             <strong>{fileName(receipt.path)}</strong>
-            <small title={receipt.path}>
+            <small title={plainPath(receipt.path)}>
               {formatPath(folderName(receipt.path), 64)}
             </small>
           </div>

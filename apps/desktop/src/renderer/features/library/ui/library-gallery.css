@@ -723,9 +723,11 @@
 .library-shelf-row .library-tile-label > span {
   display: -webkit-box;
   text-align: center;
+  overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  /* Never more lines than the row keeps room for. */
+  -webkit-line-clamp: var(--shelf-label-lines, 2);
 }
 .library-tile[aria-pressed="true"]:focus-visible::after {
   outline: 2px solid var(--color-workbench-focus);
@@ -1981,7 +1983,9 @@
     font-size: 20px;
   }
 
-  .library-workbench[data-inspector="true"] .library-toolbar > button {
+  .library-workbench[data-inspector="true"]
+    .library-toolbar
+    > button:not(.library-sort) {
     gap: 0;
     padding-inline: 10px;
     font-size: 0;
@@ -2246,7 +2250,7 @@
   border-left: 1px solid var(--color-workbench-border);
 }
 
-@media (max-width: 850px) {
+@media (max-width: 1060px) {
   .library-detail-heading:has(.library-detail-header-actions > *) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

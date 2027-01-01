@@ -40,6 +40,19 @@ export function viewErrorCode(error: unknown) {
   ).data;
 }
 
+/** A figure that is cut off stays cut off. Asking again would only put
+ * "Loading…" back on screen each time the window gets the focus. */
+const askAgain = ({ state }: { state: { error: unknown } }) =>
+  viewErrorCode(state.error) !== "VIEW_FRAME_INVALID";
+
+export const viewPreviewReads = {
+  networkMode: "always",
+  retry: false,
+  refetchOnWindowFocus: askAgain,
+  refetchOnReconnect: askAgain,
+  retryOnMount: askAgain,
+} as const;
+
 export function viewErrorMessage(error: unknown, fallback: string) {
   const code = viewErrorCode(error);
   return code === undefined ? fallback : viewErrors[code].message;

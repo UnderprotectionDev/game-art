@@ -18,8 +18,12 @@ import {
   ColorPickerSliderThumb,
 } from "@ui-sdk/react/color-picker";
 import { ChevronDown, Plus } from "lucide-react";
+import type { Ref } from "react";
+import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { ariaShortcut, saveShortcut } from "../../../shortcuts";
 import { PaletteBand, SaveStatus } from "./art-direction-parts";
 import type { PaletteSeed } from "./palette-from-image";
 
@@ -271,7 +275,11 @@ function DraftPaletteActions({
 }) {
   return (
     <div className="ad-actions">
-      <SaveStatus saved={saved} />
+      <SaveStatus saved={saved}>
+        {draft.values.name.trim() === ""
+          ? "Name the palette to save it"
+          : undefined}
+      </SaveStatus>
       <Button
         variant="secondary"
         type="button"
@@ -280,7 +288,11 @@ function DraftPaletteActions({
       >
         Cancel
       </Button>
-      <Button type="submit" disabled={!canSave || draft.save.isPending}>
+      <Button
+        type="submit"
+        aria-keyshortcuts={ariaShortcut(saveShortcut)}
+        disabled={!canSave || draft.save.isPending}
+      >
         {draft.save.isPending ? "Saving…" : "Save palette"}
       </Button>
     </div>
@@ -293,9 +305,11 @@ function ColourEditor({
   onCancel,
   canSave,
   saved,
+  hexRef,
 }: {
   draft: PaletteDraft;
   colour: Colour;
+  hexRef: Ref<HTMLInputElement>;
   onCancel: () => void;
   canSave: boolean;
   saved: boolean;
@@ -325,7 +339,7 @@ function ColourEditor({
           <span>of {values.colors.length}</span>
         </h3>
         <div className="ad-current-colour" style={{ backgroundColor: hex }}>
-          <span>{colour.hex.slice(1)}</span>
+          <span>{colour.hex.slice(1).toUpperCase()}</span>
         </div>
         <button
           className="ad-remove"
@@ -357,6 +371,7 @@ function ColourEditor({
         <div className="ad-hex-well">
           <span>#</span>
           <Input
+            ref={hexRef}
             id="ad-hex"
             aria-label="Hex"
             className="ad-hex-input"
@@ -489,6 +504,15 @@ export function PaletteEditor({
   onCancel: () => void;
 }) {
   const { form, save } = draft;
+  const hexRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const isNew = palette === undefined;
+  // A palette made from an image has a name already, ready to be typed over.
+  useEffect(() => {
+    if (isNew) {
+      nameRef.current?.select();
+    }
+  }, [isNew]);
   const values = editing
     ? draft.values
     : {
@@ -520,6 +544,8 @@ export function PaletteEditor({
             id="palette-name"
             value={values.name}
             placeholder="e.g. Forest"
+            ref={nameRef}
+            autoFocus={isNew}
             disabled={disabled}
             onChange={(event) => {
               if (editing) {
@@ -539,11 +565,16 @@ export function PaletteEditor({
           variant="secondary"
           disabled={disabled}
           onClick={() => {
-            if (editing) {
-              draft.addColour();
-            } else {
-              onEdit();
-            }
+            flushSync(() => {
+              if (editing) {
+                draft.addColour();
+              } else {
+                onEdit();
+              }
+            });
+            // The new color is black, so its value is what comes next.
+            hexRef.current?.focus();
+            hexRef.current?.select();
           }}
         >
           <Plus />
@@ -585,6 +616,7 @@ export function PaletteEditor({
             onCancel={onCancel}
             canSave={canSave}
             saved={!changed}
+            hexRef={hexRef}
           />
         </div>
       ) : (

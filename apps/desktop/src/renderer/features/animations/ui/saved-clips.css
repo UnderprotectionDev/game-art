@@ -59,3 +59,7 @@
   border-radius: 10px;
   box-shadow: 0 4px 0 var(--color-workbench-drop-shadow);
 }
+.saved-clips h2 > small {
+  margin-inline-start: 10px;
+  color: var(--color-workbench-review, var(--color-workbench-muted-text));
+}

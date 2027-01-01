@@ -4,7 +4,7 @@ import type {
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
-import { formatPath } from "@gameartcraft/ui/lib/data-format";
+import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts";
 import { CheckIcon } from "lucide-react";
@@ -96,6 +96,16 @@ function Phases({
   );
 }
 
+/** Whether the rail was opened to deliver to Godot, not to save a PNG. */
+function godotLeads({ intent }: WorkspaceProps, flow: ExportFlow) {
+  return (
+    intent.kind === "godot" &&
+    !flow.writing &&
+    flow.error === undefined &&
+    flow.destination === undefined
+  );
+}
+
 function headingText({ props, revisions, flow, media }: SurfaceProps) {
   const {
     receipt,
@@ -156,7 +166,7 @@ function headingText({ props, revisions, flow, media }: SurfaceProps) {
     ];
   }
   return [
-    "Export PNG",
+    godotLeads(props, flow) ? "Deliver to Godot" : "Export PNG",
     `Prepared ${revision} · actual ${size} · nothing written yet`,
   ];
 }
@@ -392,6 +402,34 @@ function pathStatus(flow: ExportFlow, format: string): [string, RailTone?] {
   return ["PNG · native Save dialog"];
 }
 
+function RevisionGodotDelivery({
+  props,
+  revisions,
+  flow,
+  media,
+}: SurfaceProps) {
+  return (
+    <GodotDeliverySection
+      orpc={props.orpc}
+      input={{
+        projectId: props.project.id,
+        revisionId: props.entry.approvedRevision.revisionId,
+      }}
+      revision={media.revision}
+      revisions={revisions}
+      frame={media.frame}
+      chooseGodotRoot={props.chooseGodotRoot}
+      kit={props.kit}
+      repeats={props.repeats}
+      leads={godotLeads(props, flow)}
+      disabled={flow.busy || !media.ready}
+      onDelivered={(exportId) => {
+        flow.navigate({ kind: "receipt", exportId });
+      }}
+    />
+  );
+}
+
 function RailDetails({
   props,
   revisions,
@@ -467,22 +505,14 @@ function RailDetails({
       busy={flow.busy}
       onRetry={media.problem ? media.retry : undefined}
     >
-      <GodotDeliverySection
-        orpc={props.orpc}
-        input={{
-          projectId: props.project.id,
-          revisionId: props.entry.approvedRevision.revisionId,
-        }}
-        revision={media.revision}
-        revisions={revisions}
-        frame={media.frame}
-        chooseGodotRoot={props.chooseGodotRoot}
-        kit={props.kit}
-        disabled={flow.busy || !media.ready}
-        onDelivered={(exportId) => {
-          flow.navigate({ kind: "receipt", exportId });
-        }}
-      />
+      {!godotLeads(props, flow) && (
+        <RevisionGodotDelivery
+          props={props}
+          flow={flow}
+          media={media}
+          revisions={revisions}
+        />
+      )}
     </PrepareRail>
   );
 }
@@ -507,9 +537,14 @@ function ReceiptActions({
   }
   const preserved =
     replacementId !== null && !file.opened ? media.entry : undefined;
+  // A finished delivery ends here, so the way back leads.
+  const finished =
+    surface.kind === "receipt" && replacementId === null && !file.opened;
   return (
     <>
+      {finished && <Button onClick={props.onBack}>Back to asset</Button>}
       <Button
+        variant={finished ? "secondary" : "default"}
         disabled={file.reading}
         onClick={file.opened ? flow.returnToReceipt : flow.openFile}
       >
@@ -579,7 +614,7 @@ function ComparisonActions({
         >
           Cancel
         </Button>
-        <p title={destination.path}>
+        <p title={plainPath(destination.path)}>
           {destination.replacesExisting ? "Replaces" : "Writes"}{" "}
           {formatPath(destination.path, 64)}. Cancel leaves{" "}
           {fileName(destination.path)} untouched.
@@ -717,12 +752,34 @@ function PrepareActions({
   );
 }
 
-function ExportActions({
-  props,
-  flow,
-  media,
-}: Omit<SurfaceProps, "revisions">) {
-  let actions = <PrepareActions props={props} flow={flow} media={media} />;
+function GodotActions(surface: SurfaceProps) {
+  const { props, flow, media } = surface;
+  return (
+    <>
+      <RevisionGodotDelivery {...surface} />
+      <Button
+        variant="secondary"
+        disabled={flow.busy || !media.ready || flow.history.isPending}
+        onClick={() => {
+          flow.save();
+        }}
+      >
+        Export PNG…
+      </Button>
+      <Button variant="secondary" disabled={flow.busy} onClick={props.onBack}>
+        Cancel
+      </Button>
+    </>
+  );
+}
+
+function ExportActions(surface: SurfaceProps) {
+  const { props, flow, media } = surface;
+  let actions = godotLeads(props, flow) ? (
+    <GodotActions {...surface} />
+  ) : (
+    <PrepareActions props={props} flow={flow} media={media} />
+  );
   if (flow.receipt) {
     actions = <ReceiptActions props={props} flow={flow} media={media} />;
   } else if (flow.comparison) {
@@ -791,7 +848,12 @@ function SelectedExport({
             onRevision={onRevision}
           />
         </div>
-        <ExportActions props={props} flow={flow} media={media} />
+        <ExportActions
+          props={props}
+          flow={flow}
+          media={media}
+          revisions={revisions}
+        />
       </aside>
     </section>
   );
@@ -825,7 +887,10 @@ export function ExportWorkspace({
       {...props}
       intent={shown.intent}
       onRevision={(revisionId) => {
-        setShown({ revisionId, intent: { kind: "prepare" } });
+        setShown(({ intent }) => ({
+          revisionId,
+          intent: intent.kind === "godot" ? intent : { kind: "prepare" },
+        }));
       }}
     />
   );

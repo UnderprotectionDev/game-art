@@ -33,6 +33,7 @@ import {
 } from "./delivery-words";
 import { useUiKit } from "./ui-kit-env";
 import { CheckKitTile, ManifestTile, MarginsTile } from "./ui-kit-evidence";
+import { InYourSceneTile } from "./ui-kit-theme-views";
 import { KitReceiptViewer, StatesViewer } from "./ui-kit-views";
 import {
   damagedFiles,
@@ -156,11 +157,15 @@ function repairLabel([file, ...more]: SortedPieces["broken"]) {
 function ManifestActions({ sorted }: { sorted: SortedPieces }) {
   const { view: kit, place, ask } = useUiKit();
   const { manifest, disk } = kit;
+  const { onBack } = place;
   const { due, unapproved, complete, broken, repairs } = sorted;
   if (complete && disk.kind !== "new") {
     return (
       <>
-        <ShowFilesButton main deliveryId={disk.deliveryId} />
+        <Button onClick={onBack}>
+          <span className="truncate">Back to {place.name}</span>
+        </Button>
+        <ShowFilesButton deliveryId={disk.deliveryId} />
         <CopyButton text={manifest.resPath} label="Copy manifest path" />
       </>
     );
@@ -192,7 +197,7 @@ function ManifestActions({ sorted }: { sorted: SortedPieces }) {
         variant={main === undefined ? "default" : "secondary"}
         onClick={next.handleOpen}
       >
-        {next.label}
+        <span className="truncate">{next.label}</span>
       </Button>
     </>
   );
@@ -200,7 +205,7 @@ function ManifestActions({ sorted }: { sorted: SortedPieces }) {
 
 /** Which approved picture is in which file, and what is still missing. */
 export function AssetManifest() {
-  const { godot } = useDelivery();
+  const { godot, view: delivery } = useDelivery();
   const { view } = useUiKit();
   const { manifest, folder, disk } = view;
   const sorted = sortPieces(view);
@@ -235,6 +240,9 @@ export function AssetManifest() {
       viewer={<StatesViewer />}
       evidence={
         <>
+          {complete && (
+            <InYourSceneTile pictures={kitOf(delivery.content).pictures} />
+          )}
           <ManifestTile />
           {complete ? (
             <EvidenceTile title="We cannot see">

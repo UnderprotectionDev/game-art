@@ -153,6 +153,35 @@ describe("effect editor", () => {
     expect(fake.calls("previewEdit")).toStrictEqual([]);
   });
 
+  it("lets the user clean by eye when no part was sent to compare", async () => {
+    renderEffect(fakeVfx({ rimless: true, wordsOnly: true }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit the effect" })
+    );
+    await screen.findByText(/^No green rim was found\./u);
+    press("See it on snow and cave");
+    expect(status()).toBe(
+      "No green rim foundF5 on both grounds · look at the edges"
+    );
+    press("Clean the edges anyway");
+    await waitFor(() => {
+      expect(status()).toContain("took the effect’s own color");
+    });
+    screen.getByText(
+      "No rim was found up to 60. Go further until the green is gone."
+    );
+    expect(strip()).toStrictEqual([
+      "F1, same",
+      "F2, same",
+      "F3, clean",
+      "F4, clean",
+      "F5, clean",
+      "F6, clean",
+      "F7, clean",
+      "F8, same",
+    ]);
+  });
+
   it("has nothing to clean when the background came off without a rim", async () => {
     renderEffect(fakeVfx({ rimless: true }));
     fireEvent.click(
@@ -198,7 +227,7 @@ describe("effect editor", () => {
   it("cleans the rim without losing the glow, and says so in numbers", async () => {
     await cleanRim();
     expect(status()).toBe(
-      "The rim is gone in all 8 frames4,294 px recoloured · 0 px erased"
+      "The rim is gone in all 8 frames4,294 px recolored · 0 px erased"
     );
     expect(canvas()).toStrictEqual([
       ["C-4010 before on snow, F5", kitPicture("raw_5")],
@@ -208,13 +237,13 @@ describe("effect editor", () => {
     ]);
     expect(facts("Whole sheet")).toStrictEqual([
       "Rim left: 0 px",
-      "Own colour lost: 0 px",
+      "Own color lost: 0 px",
       "Transparency changed: 0 px",
     ]);
-    expect(chip()).toBe("Draft · 1 stepedge colour 60");
+    expect(chip()).toBe("Draft · 1 stepedge color 60");
   });
 
-  it("names the frames it cleaned and the parts whose colour they took", async () => {
+  it("names the frames it cleaned and the parts whose color they took", async () => {
     await cleanRim();
     expect(strip()).toStrictEqual([
       "F1, no rim",
@@ -266,7 +295,7 @@ describe("effect editor", () => {
     expect(canvas()[2]?.[1]).toBe(kitPicture("l35_5"));
     expect(facts("Whole sheet")).toStrictEqual([
       "Rim left: —",
-      "Own colour lost: —",
+      "Own color lost: —",
       "Transparency changed: —",
     ]);
     const apply = screen.getByRole<HTMLButtonElement>("button", {
@@ -284,18 +313,18 @@ describe("effect editor", () => {
     ]);
   });
 
-  it("warns when the own colour goes too, and steps back or applies it", async () => {
+  it("warns when the own color goes too, and steps back or applies it", async () => {
     await cleanRim();
     slide("Clean up to", 90);
     await waitFor(() => {
       expect(status()).toBe(
-        "Your ring is turning grey43,171 px of its own colour lost"
+        "Your ring is turning gray43,171 px of its own color lost"
       );
     });
     expect(canvas().map(([alt]) => alt)).toStrictEqual([
       "C-4010 before on cave, F5",
       "C-4010 after on cave, F5",
-      "The colour taken out of F5",
+      "The color taken out of F5",
     ]);
     expect(strip()[0]).toBe("F1, 5,509");
     await screen.findByText("60 already cleans it all");
@@ -322,10 +351,10 @@ describe("effect editor", () => {
     const seen = [chip()];
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     seen.push(chip());
-    press("Undo edge colour 60");
+    press("Undo edge color 60");
     seen.push(chip());
-    press("Redo edge colour 60");
-    press("Redo edge colour 35");
+    press("Redo edge color 60");
+    press("Redo edge color 35");
     seen.push(chip());
     press("Discard draft");
     seen.push(chip());
@@ -336,10 +365,10 @@ describe("effect editor", () => {
     press("Reset");
     seen.push(chip());
     expect(seen).toStrictEqual([
-      "Draft · 2 stepsedge colour 35",
-      "Draft · 1 stepedge colour 60",
+      "Draft · 2 stepsedge color 35",
+      "Draft · 1 stepedge color 60",
       "Draft · 0 stepsnothing changed",
-      "Draft · 2 stepsedge colour 35",
+      "Draft · 2 stepsedge color 35",
       "Draft · 0 stepsnothing changed",
       "Draft · 0 stepsnothing changed",
     ]);
@@ -362,7 +391,7 @@ describe("effect editor", () => {
       "Ground seen through the glow: lost",
     ]);
     expect(fake.calls("previewEdit")).toStrictEqual([]);
-    press("Clean the rim with Edge colour");
+    press("Clean the rim with Edge color");
     await waitFor(() => {
       expect(status()).toContain("The rim is gone");
     });
@@ -378,7 +407,7 @@ describe("effect editor", () => {
     );
     expect(facts("Measured in the saved file")).toStrictEqual([
       "Rim left: 0 px",
-      "Own colour lost: 0 px",
+      "Own color lost: 0 px",
       "Transparency changed: 0 px",
       "Jump from F8 to F1: in step",
     ]);
@@ -409,7 +438,7 @@ describe("effect editor", () => {
       "Could not save the Candidate. Check storage and permissions."
     );
     expect(status()).toContain("The Candidate was not saved");
-    expect(editor().textContent).toContain("Draft · 1 stepedge colour 60");
+    expect(editor().textContent).toContain("Draft · 1 stepedge color 60");
     fake.heal();
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     await screen.findByRole("heading", { name: "C-4050" });
@@ -551,7 +580,7 @@ describe("effect editor", () => {
     await openSaved("C-4050");
     press("Back to edges");
     await screen.findByRole("heading", { name: "Edit C-4010" });
-    expect(editor().textContent).toContain("Draft · 1 stepedge colour 60");
+    expect(editor().textContent).toContain("Draft · 1 stepedge color 60");
   });
 
   it("keeps working offline and says what needs Codex", async () => {
@@ -577,7 +606,7 @@ describe("effect editor", () => {
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Keep editing" })
     );
-    expect(editor().textContent).toContain("edge colour 60");
+    expect(editor().textContent).toContain("edge color 60");
     await waitFor(() => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });

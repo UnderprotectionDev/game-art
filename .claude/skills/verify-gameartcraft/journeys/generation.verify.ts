@@ -64,7 +64,7 @@ async function generate(s: Session, prompt: string) {
   const submit = page.getByRole("button", { name: "Generate 4 candidates" });
   await expect(submit).toBeEnabled();
   await s.capture("generation-settings");
-  await activate(submit);
+  await page.getByLabel("Prompt", { exact: true }).press("Control+Enter");
 }
 
 test("generates four Candidates and saves each Source with its Generation Record", async () => {
@@ -73,7 +73,7 @@ test("generates four Candidates and saves each Source with its Generation Record
     const prompt = "Tiny knight with an amber sword";
     await generate(s, prompt);
     await openJob(s.page, prompt);
-    await expect(jobStatus(s.page, prompt)).toHaveText("4/4 done", {
+    await expect(jobStatus(s.page, prompt)).toHaveText("4 to review", {
       timeout: 20_000,
     });
     await s.capture("four-candidates-ready");
@@ -180,7 +180,7 @@ test("shows background progress and retries only the provider-interrupted slot",
       1
     );
     await activate(retry);
-    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await expect(jobStatus(page, prompt)).toHaveText("4 to review");
     await expect(jobRow(page, prompt)).toHaveCount(1);
     const inspector = page.getByRole("complementary", {
       name: "Slot inspector",
@@ -221,7 +221,7 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     await expect(dialog).toBeVisible();
     await s.capture("confirm-cancellation");
     await activate(dialog.getByRole("button", { name: /^Cancel J-/u }));
-    await expect(jobStatus(page, prompt)).toHaveText("cancelled");
+    await expect(jobStatus(page, prompt)).toHaveText("1 to review");
     await s.capture("job-cancelled");
     const rail = page.getByRole("navigation", { name: "Generation jobs" });
     await rail.getByRole("button", { name: /^Running 0$/u }).click();
@@ -264,7 +264,7 @@ test("cancels queued slots and preserves the completed Candidate after reopening
     ).toHaveAttribute("aria-pressed", "true");
     await expect(jobRow(page, prompt)).toHaveCount(1);
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("cancelled");
+    await expect(jobStatus(page, prompt)).toHaveText("1 to review");
     await expect(slotCard(page, 1).locator("img")).toBeVisible();
     await inSequence([3, 4], async (slot) => {
       await slotCard(page, slot).click();
@@ -288,7 +288,7 @@ test("keeps the Jobs eraser draft across the Library tab", async () => {
     const prompt = "Knight cleanup draft";
     await generate(s, prompt);
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await expect(jobStatus(page, prompt)).toHaveText("4 to review");
     await slotCard(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     await activate(page.getByRole("button", { name: "Open in Editor" }));
@@ -359,7 +359,7 @@ test("opens a job with a missing Source and exports a healthy Revision", async (
     const prompt = "Knight with a missing Source";
     await generate(s, prompt);
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await expect(jobStatus(page, prompt)).toHaveText("4 to review");
 
     const before = savedSources(s.projectFolder);
     const first = before.find(({ record }) => {

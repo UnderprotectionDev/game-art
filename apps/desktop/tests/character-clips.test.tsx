@@ -91,7 +91,7 @@ describe("character animations by direction", () => {
     const { user, onMakeClips } = open({ actions: [sevenOfEight] });
     const redo = await findButton("Redo north-west in Generate");
     expect(tiles()).toStrictEqual([
-      "North-west, rejected",
+      "North-west, set aside",
       "North, approved",
       "North-east, approved",
       "West, approved",
@@ -191,7 +191,7 @@ describe("character animations by direction", () => {
     const redo = await findButton("Redo north-west in Generate");
     button("North-west, approved");
     const rail = within(details());
-    rail.getByText("The redraw was rejected. The approved clip stays in use.");
+    rail.getByText("The redraw was set aside. The approved clip stays in use.");
     rail.getByText("Wrong direction");
     rail.getByText("He is seen from the side.");
     await user.click(redo);
@@ -218,13 +218,13 @@ describe("character animations by direction", () => {
     });
   });
 
-  it("matches the colours of a direction, and comes back to it", async () => {
+  it("matches the colors of a direction, and comes back to it", async () => {
     const { user, calls, onReview, onBack } = open({
       actions: [walkOf([approvedClip("n"), approvedClip("e")])],
     });
     await user.click(await findButton("East, approved"));
-    await user.click(button("Match colours"));
-    await screen.findByRole("heading", { name: "Match the teal colour" });
+    await user.click(button("Match colors"));
+    await screen.findByRole("heading", { name: "Match the teal color" });
     expect(calls.previewMatch.mock.lastCall?.[0]).toMatchObject({
       characterAssetId,
       action: "Walk",
@@ -234,15 +234,15 @@ describe("character animations by direction", () => {
 
     await user.keyboard("{Escape}");
     screen.getByRole("heading", { name: "East walk" });
-    expect(document.activeElement).toBe(button("Match colours"));
+    expect(document.activeElement).toBe(button("Match colors"));
     expect(onBack).not.toHaveBeenCalled();
 
-    await user.click(button("Match colours"));
-    await screen.findByRole("region", { name: "Match colours" });
+    await user.click(button("Match colors"));
+    await screen.findByRole("region", { name: "Match colors" });
     await user.click(button(/^Animations/u));
     screen.getByRole("heading", { name: "East walk" });
 
-    await user.click(button("Match colours"));
+    await user.click(button("Match colors"));
     await user.click(await findButton("Save as new candidate"));
     await waitFor(() => {
       expect(onReview).toHaveBeenCalledExactlyOnceWith(
@@ -252,10 +252,10 @@ describe("character animations by direction", () => {
     });
   });
 
-  it("matches no colours without a clip", async () => {
+  it("matches no colors without a clip", async () => {
     open({ actions: [sevenOfEight] });
     await findButton("Redo north-west in Generate");
-    expect(screen.queryByRole("button", { name: "Match colours" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Match colors" })).toBeNull();
   });
 
   it("opens a waiting clip in Review, also after its job is gone", async () => {
@@ -317,6 +317,16 @@ describe("character animations by direction", () => {
     expect(onMakeClips).not.toHaveBeenCalled();
   });
 
+  it("leads from the overview to the views that are missing", async () => {
+    const { user } = open({ views: ["n"] }, { section: "overview" });
+    const views = await screen.findByRole("region", { name: "Views" });
+    expect(within(views).getByText("1 of 4")).toBeTruthy();
+    await user.click(within(views).getByRole("button", { name: "Open views" }));
+    await expect(
+      screen.findByRole("button", { name: "Views 1 of 4", current: "page" })
+    ).resolves.toBeTruthy();
+  });
+
   it("keeps clips without a direction with their own actions", async () => {
     const hop = listedClip(undefined, "Hop", 7);
     const { user, openClip, openSheet, openGodot } = open({
@@ -332,11 +342,25 @@ describe("character animations by direction", () => {
     });
     await user.click(button(/^Sprite sheet of Hop/u));
     expect(openSheet).toHaveBeenCalledOnce();
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).toHaveBeenCalledWith({
       kind: "asset",
       assetId: hop.assetId,
     });
+  });
+
+  it("goes from the finished views to their clips, past the other clips", async () => {
+    const { user } = open({
+      views: ["n", "e", "s", "w"],
+      clips: [listedClip(undefined, "Hop", 7)],
+    });
+    await screen.findByRole("heading", { name: "Other clips" });
+    await user.click(button("Views 4 of 4 approved"));
+    await user.click(await findButton("Animate these views"));
+    await expect(
+      screen.findByRole("heading", { name: "Walk" })
+    ).resolves.toBeTruthy();
+    expect(button("Make 4 clips in Generate")).toBeTruthy();
   });
 
   it("exports the shown action in every direction", async () => {
@@ -353,11 +377,36 @@ describe("character animations by direction", () => {
     );
     await user.click(await findButton("Jump 1 of 8 made"));
     await screen.findByText("One direction so far");
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodotSet).toHaveBeenCalledWith({
       characterAssetId,
       action: "Jump",
     });
+  });
+
+  it("leads from a full set of clips to its delivery", async () => {
+    const openGodotSet = vi.fn<NonNullable<SurfaceProps["openGodotSet"]>>();
+    const { user } = open(
+      {
+        actions: [
+          walkOf(
+            (["n", "e", "s", "w"] as const).map((facing) =>
+              approvedClip(facing)
+            )
+          ),
+        ],
+        clips: [listedClip("s")],
+      },
+      { openGodotSet }
+    );
+    await user.click(await findButton("4 directions"));
+    await user.click(await findButton("Deliver 4 walks…"));
+    expect(openGodotSet).toHaveBeenCalledWith({
+      characterAssetId,
+      action: "Walk",
+    });
+    await user.click(button("8 directions"));
+    expect(screen.queryByRole("button", { name: /^Deliver 8/u })).toBeNull();
   });
 
   it("can’t export while nothing is approved", async () => {
@@ -367,8 +416,9 @@ describe("character animations by direction", () => {
     });
     await findButton("Review south in Jobs");
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "Export to Godot" })
-        .disabled
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: "Deliver to Godot…",
+      }).disabled
     ).toBeTruthy();
   });
 

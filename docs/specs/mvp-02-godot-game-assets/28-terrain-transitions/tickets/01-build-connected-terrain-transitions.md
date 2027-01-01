@@ -24,4 +24,6 @@ Derlenmiş uygulamada [arazi yolculuğu](../../../../../.claude/skills/verify-ga
 
 Godot 4.8'in arazi fırçası her atlasla bir yol ve bir ada boyadı. Her zeminde 432 komşu çiftin tümü uydu. Boş alan sınırı ayrıca sınandı: hiçbir tile boşluğa bitmediği için doldurulan alanın en dış 56 hücresi boş kalıyor, alt dokuda bunların yanında 9 çift uymuyor. Bu sınırı 29.01 ele alır. Çim ve toprak 27.03'ün gerçek Codex görselleridir. Kar ve taş test için çizilmiş örneklerdir. [Çim–toprak](../evidence/28-01-grass-dirt.png) · [Kar–taş, Godot](../evidence/28-01-snow-stone-godot.png)
 
+**Güncel durum (1 Ocak 2027):** Önerilen ad “Grass on dirt” biçimindedir. [Ürün kararı](../../../../prd/decisions.md).
+
 [Phase Specification](../spec.md)

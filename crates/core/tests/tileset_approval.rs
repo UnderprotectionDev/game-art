@@ -118,13 +118,14 @@ fn a_repeated_approval_returns_the_same_revision() {
     let input = studio.approve_input(id);
     let action = ActionId::new();
     let first = studio.tilesets().approve(input.clone(), action).unwrap();
-    // The same click again, and a second confirmation after a lost answer.
-    for action in [action, ActionId::new()] {
-        assert_eq!(
-            studio.tilesets().approve(input.clone(), action).as_ref(),
-            Ok(&first)
-        );
-    }
+    assert_eq!(
+        studio.tilesets().approve(input.clone(), action).as_ref(),
+        Ok(&first)
+    );
+    assert_eq!(
+        studio.tilesets().approve(input, ActionId::new()),
+        Err(TilesetWorkError::AlreadyApproved)
+    );
     assert_eq!(studio.list()[0].revisions.len(), 1);
     assert_eq!(
         studio.approve(studio.approve_input(first.revision.result_id)),
@@ -176,12 +177,16 @@ fn missing_tiles_block_approval_until_they_are_filled_or_drawn_again() {
 }
 
 #[test]
-fn approving_one_candidate_decides_the_set() {
+fn the_other_candidates_stay_open_after_an_approval() {
     let mut studio = Studio::new();
     let mut input = studio.request(platform(PlatformSet::Hills));
     input.candidate_count = 2;
     let job = studio.generate(input, vec![fixture("platform-snow-even.png")]);
     let ids = [0, 1].map(|index| result_id(&job, index));
+    let (_, unused) = (
+        studio.approve_input(ids[1]),
+        studio.derive(ids[0], TilesetStep::ExtraTiles {}).unwrap(),
+    );
     let chosen = studio.approve_input(ids[0]);
     let first = studio.approve(chosen.clone()).unwrap();
     for reopened in [false, true] {
@@ -189,14 +194,23 @@ fn approving_one_candidate_decides_the_set() {
             studio.reopen();
         }
         let [tileset] = studio.list().try_into().ok().unwrap();
-        assert!(tileset.candidates.is_empty(), "the other one is decided");
+        assert!(tileset.candidates.is_empty(), "nothing changes the set");
+        let others: Vec<_> = tileset
+            .other_candidates
+            .iter()
+            .map(|c| c.result_id)
+            .collect();
+        assert_eq!(others, [ids[1]]);
         assert_eq!(tileset.active_revision_id, Some(first.revision_id));
+        // A step left over from the approved candidate is not another one.
         assert_eq!(
-            studio.approve(studio.approve_input(ids[1])),
+            studio.approve(studio.approve_input(unused.result_id)),
             Err(TilesetWorkError::SetDecided)
         );
-        // A second confirmation of the same approval is not another candidate.
-        assert_eq!(studio.approve(chosen.clone()).as_ref(), Ok(&first));
+        assert_eq!(
+            studio.approve(chosen.clone()),
+            Err(TilesetWorkError::AlreadyApproved)
+        );
     }
     // Only work on the approved Revision goes on.
     let extra = studio
@@ -209,6 +223,27 @@ fn approving_one_candidate_decides_the_set() {
     let [tileset] = studio.list().try_into().ok().unwrap();
     assert_eq!(tileset.active_revision_id, Some(second.revision_id));
     assert_eq!(tileset.revisions.len(), 2);
+    assert_eq!(tileset.other_candidates.len(), 1);
+
+    // The other candidate becomes a tileset of its own.
+    let other = studio.approve(studio.approve_input(ids[1])).unwrap();
+    assert_ne!(other.asset_id, second.asset_id);
+    for reopened in [false, true] {
+        if reopened {
+            studio.reopen();
+        }
+        let [kept, added] = studio.list().try_into().ok().unwrap();
+        assert_eq!((kept.id, added.id), (job.id, job.slots[1].id));
+        assert_eq!(kept.active_revision_id, Some(second.revision_id));
+        assert_eq!(added.active_revision_id, Some(other.revision_id));
+        assert!(kept.other_candidates.is_empty() && added.other_candidates.is_empty());
+    }
+    let extra = studio
+        .derive(other.revision.result_id, TilesetStep::ExtraTiles {})
+        .unwrap();
+    let [kept, added] = studio.list().try_into().ok().unwrap();
+    assert!(kept.candidates.is_empty());
+    assert_eq!(added.candidates[0].result_id, extra.result_id);
 }
 
 /// A Revision that no tileset check has seen must never replace a checked one.

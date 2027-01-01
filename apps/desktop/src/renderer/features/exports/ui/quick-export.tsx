@@ -7,8 +7,9 @@ import type {
 import { Button } from "@gameartcraft/ui/components/button";
 import { toast } from "@gameartcraft/ui/components/sonner";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
+import { plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ComponentProps } from "react";
 
 import { fileManager } from "../../../file-manager";
@@ -34,10 +35,13 @@ export function useQuickExport({
   chooseDestination,
   showInFolder,
   onOpenPage,
+  view,
 }: Pick<WorkspaceProps, "chooseDestination" | "showInFolder"> & {
   exports: Pick<ExportQueries["exports"], "list" | "writePng">;
   project: Project;
   onOpenPage: (revisionId: string, intent: ExportIntent) => void;
+  /** The workspace on screen. */
+  view: string;
 }) {
   const projectId = project.id;
   const choose = useMutation({
@@ -60,7 +64,21 @@ export function useQuickExport({
     },
     []
   );
+  // The message belongs to the page it came from and would cover the next one.
+  const message = useRef<string>(null);
+  const shownView = useRef(view);
+  useEffect(() => {
+    if (shownView.current === view) {
+      return;
+    }
+    shownView.current = view;
+    if (message.current !== null) {
+      toast.dismiss(message.current);
+      message.current = null;
+    }
+  }, [view]);
   const notify = ({ exportId, path, actualSize, revision }: WrittenPng) => {
+    message.current = exportId;
     toast.success(`Exported ${shortId("E", exportId)}`, {
       id: exportId,
       description: `${fileName(path)} · ${sizeLabel(actualSize)} · verified`,
@@ -148,7 +166,7 @@ export function useQuickExport({
 
 type ButtonProps = Pick<
   ComponentProps<typeof Button>,
-  "size" | "children" | "className"
+  "size" | "variant" | "children" | "className"
 > & {
   quick: ReturnType<typeof useQuickExport>;
   entry: RevisionEntry;
@@ -195,7 +213,7 @@ export function ExportAgainButton({
       variant="secondary"
       size="compact"
       className="min-w-0"
-      title={previous.path}
+      title={plainPath(previous.path)}
       disabled={quick.pending}
       focusableWhenDisabled
       onClick={() => {

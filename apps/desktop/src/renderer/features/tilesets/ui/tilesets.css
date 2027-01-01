@@ -284,6 +284,7 @@
 .tilesets-kinds[data-slot="toggle-group"] {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 8px;
   width: 100%;
   padding: 0;
@@ -295,6 +296,7 @@
 .tilesets-kinds > button {
   flex-direction: column;
   align-items: stretch;
+  justify-content: flex-start;
   gap: 6px;
   height: auto;
   padding: 9px;
@@ -380,6 +382,7 @@
   padding: 0 12px 0 0;
   border: 0;
   outline: 0 !important;
+  box-shadow: none !important;
   background: none;
   color: var(--color-workbench-text);
   font: 14px/20px var(--font-sans);
@@ -433,8 +436,9 @@
 .tilesets-builds > button {
   justify-content: flex-start;
   gap: 12px;
-  height: 68px;
-  padding: 0 12px 0 6px;
+  height: auto;
+  min-height: 68px;
+  padding: 6px 12px 6px 6px;
   border: 1px solid var(--color-workbench-border);
   border-radius: 8px;
   box-shadow: none;
@@ -1305,7 +1309,11 @@
   white-space: nowrap;
 }
 .tilesets-inspector > header > span {
-  flex: none;
+  flex-shrink: 9999;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font: 12px/17px var(--font-mono);
 }
 .tilesets-inspector-body {
@@ -1745,6 +1753,13 @@
   }
 }
 @container tilesets (max-width: 1320px) {
+  /* All five tile sizes stay on one line. */
+  .tilesets-output .composer-row {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .tilesets-output .composer-segments > button {
+    padding-inline: 8px;
+  }
   .tilesets-rail {
     width: 232px;
   }

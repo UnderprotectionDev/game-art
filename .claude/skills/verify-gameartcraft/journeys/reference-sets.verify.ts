@@ -225,7 +225,7 @@ test("keeps pictures in a set, sends the chosen ones and approves only after bot
   await activate(
     page
       .getByRole("navigation", { name: "Generation jobs" })
-      .getByRole("button", { name: /^Knight thrusts.*1\/1 done$/u })
+      .getByRole("button", { name: /^Knight thrusts.*1 to review$/u })
   );
   await activate(page.getByRole("button", { name: "Sent images" }));
   await expect(page.getByText("Codex confirms it")).toBeVisible();

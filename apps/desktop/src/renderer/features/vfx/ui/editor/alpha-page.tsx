@@ -12,10 +12,12 @@ import { change } from "../../store/draft";
 import { turnPage } from "../../store/editor";
 import {
   cellPx,
+  noRim,
   capitalized,
   frameRange,
   framesWith,
   px,
+  rimIsGuess,
   thousands,
   total,
 } from "../../store/effect";
@@ -80,9 +82,42 @@ function useLookPanes() {
 const share = (part: number, whole: number) =>
   part * 2 > whole ? "most of the glow" : "part of the glow";
 
+/** Nothing was measured. A guess still leaves the way to clean by eye. */
+function NothingFound({
+  startCleaning,
+}: {
+  startCleaning: (edgeColour: number) => void;
+}) {
+  const { effect, base } = useEffectEditor();
+  const { edge } = effect;
+  return edge !== null && rimIsGuess(effect) ? (
+    <>
+      <Notice
+        tone="muted"
+        title={`Do you still see ${backgroundName(effect)}?`}
+      >
+        No part was sent to compare with, so a thick rim can pass for your art.
+      </Notice>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          // Far enough past the guess for the first change to show.
+          startCleaning(Math.min(edge.suggested + 10, 100));
+        }}
+      >
+        Clean the edges anyway
+      </Button>
+    </>
+  ) : (
+    <Notice tone="success" title="Nothing left to clean">
+      {base} keeps every soft pixel. Use Variant for opacity or scale.
+    </Notice>
+  );
+}
+
 /** Finds the rim on both grounds before anything changes. */
 function RimPage() {
-  const { store, recipeForm, effect, base } = useEffectEditor();
+  const { store, recipeForm, effect } = useEffectEditor();
   const panes = useLookPanes();
   const { index, name, select } = useShownFrame();
   const { frames, pictures, source, edge } = effect;
@@ -93,6 +128,17 @@ function RimPage() {
   const soft = total(frames, "soft");
   const erased = total(frames, "cutoffErases");
   const own = lookalike(effect);
+  const guess = rimIsGuess(effect);
+  let clean = `No frame has a ${background} rim`;
+  if (edge === null) {
+    clean = "Codex drew it with a clear background";
+  } else if (guess) {
+    clean = `No ${background} rim found`;
+  }
+  const startCleaning = (edgeColour: number) => {
+    recipeForm.setFieldValue("draft", (draft) => change(draft, { edgeColour }));
+    store.setState((state) => turnPage(state, {}));
+  };
   return (
     <EffectPage
       views={<LookSwitch />}
@@ -104,12 +150,11 @@ function RimPage() {
               detail: `${name} on both grounds · nothing changed yet`,
             }
           : {
-              tone: "success",
-              title:
-                edge === null
-                  ? "Codex drew it with a clear background"
-                  : `No frame has a ${background} rim`,
-              detail: `${name} on both grounds · nothing to clean`,
+              tone: guess ? "muted" : "success",
+              title: clean,
+              detail: guess
+                ? `${name} on both grounds · look at the edges`
+                : `${name} on both grounds · nothing to clean`,
             }
       }
       stage={{ panes, columns: 2 }}
@@ -119,7 +164,7 @@ function RimPage() {
           note="rim pixels · click one to look"
           frames={frames.map(({ picture, measure }) => ({
             picture: pictures[picture],
-            caption: measure.rim > 0 ? cellPx(measure.rim) : "no rim",
+            caption: measure.rim > 0 ? cellPx(measure.rim) : noRim(guess),
             tone: measure.rim > 0 ? "warning" : undefined,
           }))}
           selected={index}
@@ -182,10 +227,7 @@ function RimPage() {
             <InspectorSection>
               <Button
                 onClick={() => {
-                  recipeForm.setFieldValue("draft", (draft) =>
-                    change(draft, { edgeColour: edge.suggested })
-                  );
-                  store.setState((state) => turnPage(state, {}));
+                  startCleaning(edge.suggested);
                 }}
               >
                 Clean the {background} rim
@@ -194,9 +236,7 @@ function RimPage() {
           )}
           {rim === 0 && (
             <InspectorSection>
-              <Notice tone="success" title="Nothing left to clean">
-                {base} keeps every soft pixel. Use Variant for opacity or scale.
-              </Notice>
+              <NothingFound startCleaning={startCleaning} />
             </InspectorSection>
           )}
           <SaveNotice />
@@ -290,7 +330,7 @@ function CutoffPage() {
                   store.setState((state) => turnPage(state, { cutoff: false }));
                 }}
               >
-                Clean the rim with Edge colour
+                Clean the rim with Edge color
               </Button>
             </InspectorSection>
           )}

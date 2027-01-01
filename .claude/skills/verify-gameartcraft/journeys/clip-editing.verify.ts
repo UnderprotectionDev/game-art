@@ -741,6 +741,48 @@ test("jump: ground line, height in the air, pivots and Revisions", async () => {
   }
 });
 
+test("Library: an approved clip gets another name", async () => {
+  let s = await openKnight();
+  try {
+    await continueToEdit(
+      s,
+      await generateClip(s, { request: 1, name: "Walk" })
+    );
+    await approveFirst(s, "Walk");
+    const saved = hashFolder(resolve(s.projectFolder, "clips"));
+    await activate(s.page.getByRole("tab", { name: "Library", exact: true }));
+    const clip = (name: string) =>
+      s.page
+        .getByRole("region", { name: "Animations", exact: true })
+        .getByRole("button", { name: new RegExp(`^${name}`, "u") });
+    await clip("Walk").click();
+    const inspector = s.page.getByRole("complementary", {
+      name: "Selected clip",
+    });
+    await activate(inspector.getByRole("button", { name: "Rename Asset" }));
+    const dialog = s.page.getByRole("dialog", { name: "Rename Asset" });
+    await dialog.getByRole("textbox", { name: "Asset name" }).fill("Patrol");
+    await s.capture("rename");
+    await activate(dialog.getByRole("button", { name: "Rename", exact: true }));
+    await expect(dialog).toBeHidden();
+    await expect(inspector.getByRole("heading", { level: 2 })).toContainText(
+      "Patrol"
+    );
+    await s.capture("renamed");
+    expect(hashFolder(resolve(s.projectFolder, "clips"))).toEqual(saved);
+
+    s = await restart(s);
+    await expect(clip("Patrol")).toBeVisible();
+    await activate(s.page.getByRole("tab", { name: "Jobs", exact: true }));
+    await expect(
+      s.page.getByRole("button", { name: "Review saved clip Patrol" })
+    ).toBeVisible();
+    await s.capture("renamed-after-restart");
+  } finally {
+    await s.close();
+  }
+});
+
 test("combined: hidden frame, double contact, new order and pivot loop", async () => {
   const s = await openKnight();
   try {

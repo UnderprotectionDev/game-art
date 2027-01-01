@@ -1,6 +1,6 @@
 # 30 Reference Sets
 
-In the Library sidebar, **New Reference Set** names a set. **Add image** takes Assets, Candidates or **PNG from disk…**, and each card has a purpose: Character, Pose or Style. A PNG added this way reads "Not an Asset". **Use in Generate** opens Generate with the set.
+In the Library sidebar, **New Reference Set** names a set. **Add image** takes Assets, Candidates or **PNG from disk…**, and each card has a purpose: Character, Pose or Style. A PNG added this way reads "Not an Asset". **Use in Generate** opens Generate with the set and the cursor in the prompt.
 
 Generate shows what will go to Codex. One request sends at most two pictures. **Swap for…** on the shelf swaps a picture or adds one more. With three picked, Generate is off until one of the **Keep** pairs is chosen. When the connection reports a one-image capacity, Generate asks which one goes, and **What's sent** lists the rest under "Stays on this device".
 

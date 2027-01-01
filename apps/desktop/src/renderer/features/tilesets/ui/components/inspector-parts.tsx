@@ -1,6 +1,7 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import type { ReactNode } from "react";
 
+import { useNextStepFocus } from "../../../../shortcuts";
 import type { ActionStatus } from "../tileset-models";
 import { TilesetsButton } from "./controls";
 
@@ -156,14 +157,26 @@ export function InspectorFooter({
   secondary,
   note,
   error,
+  goesOn = false,
 }: {
   primary?: FooterAction;
-  secondary?: FooterAction;
+  secondary?: FooterAction | readonly FooterAction[];
   note?: string;
   error?: string;
+  /** The step before this screen was a button that is gone. */
+  goesOn?: boolean;
 }) {
+  const surface = useRef<HTMLElement>(null);
+  useNextStepFocus(
+    surface,
+    goesOn && primary !== undefined && primary.disabledReason === undefined
+  );
   return (
-    <footer className="tilesets-inspector-footer">
+    <footer
+      ref={surface}
+      className="tilesets-inspector-footer"
+      data-next-step=""
+    >
       {primary && (
         <TilesetsButton
           tone="action"
@@ -174,14 +187,17 @@ export function InspectorFooter({
           {primary.label}
         </TilesetsButton>
       )}
-      {secondary && (
-        <TilesetsButton
-          onClick={secondary.handleClick}
-          pending={secondary.pending}
-          disabledReason={secondary.disabledReason}
-        >
-          {secondary.label}
-        </TilesetsButton>
+      {(secondary === undefined ? [] : [secondary].flat()).map(
+        ({ label, handleClick, pending, disabledReason }) => (
+          <TilesetsButton
+            key={label}
+            onClick={handleClick}
+            pending={pending}
+            disabledReason={disabledReason}
+          >
+            {label}
+          </TilesetsButton>
+        )
       )}
       {error !== undefined && <p role="alert">{error}</p>}
       {note !== undefined && <p>{note}</p>}

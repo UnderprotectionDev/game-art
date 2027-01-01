@@ -586,6 +586,8 @@ test("large image eraser has a useful visible size, live feedback and stable zoo
     await expect(strokes("0 strokes")).toBeVisible();
     await expect.poll(pixels).toEqual(Array.from({ length: 901 }, () => 255));
     await expect.poll(placement).toEqual(placed);
+    // The restored pixels can be painted before the Undo mutation unlocks input.
+    await expect(canvas).toHaveAttribute("data-interactive", "true");
     // Burst of three real gestures in different directions. Do not wait for
     // a Rust preview or decode between pointer ups.
     const rapidDrag = async (from: [number, number], to: [number, number]) => {

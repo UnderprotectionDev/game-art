@@ -4,7 +4,7 @@ A terrain is a tileset of 32 tiles that joins two approved textures. It is made 
 
 ## Make a terrain
 
-**Terrain** asks for no words. **On top** and **Below** list the approved textures; **Swap** trades them. Four checks show their real values. A texture without an approved candidate is named under them. The right side draws all 32 tiles from the two files, as a ground and as **32 tiles**; nothing is saved until **Build 32 tiles**, which sends no request and works offline.
+**Terrain** asks for no words. **On top** and **Below** list the approved textures; **Swap** trades them. Four checks show their real values. An approved texture leads here with **Build a terrain…**, which puts it **On top**. A texture without an approved candidate is named under them. The right side draws all 32 tiles from the two files, as a ground and as **32 tiles**; nothing is saved until **Build 32 tiles**, which sends no request and works offline.
 
 Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use …** picks one that fits; **Open in Editor** cuts the larger texture again at the smaller size and leaves the original as it is. A saved terrain in the list opens at full width; it reads **Out of date** once a source changed after its approval.
 
@@ -14,7 +14,7 @@ Two textures that don't fit turn **Build 32 tiles** off with the reason. **Use �
 
 - **Path** and **Island** are sample grounds; the same **Seed** gives the same ground. Every broken join is a red line on the ground and in the dock. The arrows in the status walk them, **Only broken** shortens the dock, and a tile can be picked on the ground or in the dock. Escape lets go of it. The ground, the picked tile and the zoom stay while the terrain is open, also through a rebuild. Before, After and Split also keep their selection as the rebuild finishes.
 - **All joins** lists the broken pairs first and examples of the 512 others; **Show all** opens the rest. **Show on ground** finds a ground that holds the selected pair.
-- **Match this edge** gives one side of a tile back the line its neighbours have and makes a new atlas; **Undo** brings the one before back. **Prepare again** is on once a source changed. **Approve with N breaks** accepts the faults and records that.
+- **Match this edge** gives one side of a tile back the line its neighbours have and makes a new atlas; **Undo** brings the one before back. **Prepare again** is on once a source changed. **Approve with N breaks** accepts the faults and records that. After the approval the keyboard is on **Deliver to Godot…**.
 
 ## Rebuild an out-of-date terrain
 
@@ -33,6 +33,6 @@ Set `GAC_VERIFY_GODOT` to the Godot 4.8 console binary to paint each approved at
 - The path and the island contain both full terrain types and transition tiles. They have no empty cells, and all 432 joins meet.
 - The two open grounds are filled up to their rim. No tile ends in empty space, so the brush leaves the outermost 56 cells empty. Away from the rim every join meets. `mismatchedAtRim` records neighbours that don't meet next to an empty cell, which happens with the lower texture.
 
-Without the variable the journey notes that the engine did not run. The approved atlas opens [Godot TileSet delivery](29-godot-tileset.md) through **Send to Godot**. When the source changes and can still be read, reopen the atlas and choose **Rebuild atlas**.
+Without the variable the journey notes that the engine did not run. The approved atlas opens [Godot TileSet delivery](29-godot-tileset.md) through **Deliver to Godot…**. When the source changes and can still be read, reopen the atlas and choose **Rebuild atlas**.
 
 `audits/tilesets-parity/parity.ts --scene terrain` compares the screens with Paper, see [27](27-tileset-terrain.md#comparing-with-paper).

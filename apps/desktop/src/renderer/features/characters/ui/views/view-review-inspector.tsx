@@ -2,7 +2,7 @@ import type { ViewPlan, ViewRejection } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { acceptsShortcuts } from "../../../../shortcuts";
@@ -75,6 +75,7 @@ export function Inspector({
   attempt,
   children,
   footer,
+  decided = false,
 }: {
   label: string;
   title: string;
@@ -82,7 +83,16 @@ export function Inspector({
   attempt: number | undefined;
   children: ReactNode;
   footer: ReactNode;
+  /** The questions are over and the footer says where to go. */
+  decided?: boolean;
 }) {
+  const next = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // The pressed decision is gone, so Enter goes on from here.
+    if (decided && document.activeElement === document.body) {
+      next.current?.querySelector("button")?.focus();
+    }
+  }, [decided]);
   return (
     <aside className="view-review-inspector" aria-label={label}>
       <div>
@@ -92,7 +102,7 @@ export function Inspector({
         </header>
         {children}
       </div>
-      <footer>{footer}</footer>
+      <footer ref={next}>{footer}</footer>
     </aside>
   );
 }
@@ -152,22 +162,8 @@ export function QuestionInspector({
   const canAnswer =
     ready && !pending && !draft.rejecting && draft.open !== null;
   const canApprove = ready && !pending && answers.left === 0 && completed;
-  useHotkeys(
-    keys.map(({ hotkey, yes }) => ({
-      hotkey,
-      callback: () => {
-        answers.handleAnswer(yes);
-      },
-    })),
-    {
-      enabled: () => canAnswer && acceptsShortcuts(surface.current),
-      ignoreInputs: true,
-      // A held key answers one question, not the next ones too.
-      requireReset: true,
-      conflictBehavior: "allow",
-    }
-  );
-  // The pressed button goes away with its question, so the focus moves on.
+  // The answered question closes, so the focus moves to the next one or to the
+  // approval.
   const moveFocus = () => {
     requestAnimationFrame(() => {
       const next = surface.current?.querySelector<HTMLButtonElement>(
@@ -179,6 +175,24 @@ export function QuestionInspector({
       )?.focus();
     });
   };
+  useHotkeys(
+    keys.map(({ hotkey, yes }) => ({
+      hotkey,
+      callback: () => {
+        answers.handleAnswer(yes);
+        if (yes) {
+          moveFocus();
+        }
+      },
+    })),
+    {
+      enabled: () => canAnswer && acceptsShortcuts(surface.current),
+      ignoreInputs: true,
+      // A held key answers one question, not the next ones too.
+      requireReset: true,
+      conflictBehavior: "allow",
+    }
+  );
   return (
     <Inspector
       label={label}

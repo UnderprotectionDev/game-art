@@ -76,7 +76,7 @@ test("create in a chosen folder, preserve project files and hand off the single 
         })
       );
       await expect(contender.page.getByRole("alert")).toContainText(
-        "Another Game Art Craft window owns this folder"
+        "Another GameArtCraft window owns this folder"
       );
       await contender.capture("second-writer-blocked");
       expect(readFileSync(manifest)).toEqual(manifestBytes);

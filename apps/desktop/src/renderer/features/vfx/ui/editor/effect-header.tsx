@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSelector } from "@tanstack/react-store";
 import { Fragment } from "react";
 
+import { ariaShortcut, saveShortcut } from "../../../../shortcuts";
 import { ArrowIcon } from "../../../editor/ui/workspace/tool-icons";
 import {
   jobTitle,
@@ -190,29 +191,37 @@ function SavedActions() {
   );
 }
 
-function DraftButtons() {
+function DraftButtons({ onReview }: { onReview: () => void }) {
   const { recipeForm, preview, saving } = useEffectEditor();
   const draft = useSelector(recipeForm.store, ({ values }) => values.draft);
   const unapplied =
     draft.pending !== undefined && total(preview.frames, "ownColourLost") > 0;
+  const untouched = stepCount(draft) === 0 && draft.undone.length === 0;
   return (
     <>
       <Button
         size="compact"
         variant="secondary"
-        disabled={
-          (stepCount(draft) === 0 && draft.undone.length === 0) ||
-          saving.pending
-        }
+        disabled={saving.pending}
         onClick={() => {
-          recipeForm.setFieldValue("draft", emptyDraft);
+          if (untouched) {
+            onReview();
+          } else {
+            recipeForm.setFieldValue("draft", emptyDraft);
+          }
         }}
       >
-        Discard draft
+        {untouched ? "Back to review" : "Discard draft"}
       </Button>
+      {/* Saving is the next step once the edit is applied. */}
       <Button
         size="compact"
-        variant="secondary"
+        variant={
+          isDirty(draft) && draft.pending === undefined
+            ? "default"
+            : "secondary"
+        }
+        aria-keyshortcuts={ariaShortcut(saveShortcut)}
         disabled={
           !isDirty(draft) ||
           preview.state !== "ready" ||
@@ -221,7 +230,7 @@ function DraftButtons() {
         }
         title={
           unapplied
-            ? "This edit takes your own colour. Go back, or apply it anyway."
+            ? "This edit takes your own color. Go back, or apply it anyway."
             : undefined
         }
         onClick={() => {
@@ -271,16 +280,21 @@ export function EffectHeader({
           >
             Jobs
           </Button>
-          <span> › </span>
+          <span className="editor-breadcrumb-step"> › </span>
           <Button
             variant="ghost"
-            className="editor-breadcrumb-root"
+            className="editor-breadcrumb-root editor-breadcrumb-name"
             title="Back to the Candidates"
             onClick={onReview}
           >
-            {shortJobId(job)} {title}
+            <span className="truncate">
+              {shortJobId(job)} {title}
+            </span>
           </Button>
-          <span> › {slot ? slotName(slot) : base}</span>
+          <span className="editor-breadcrumb-step">
+            {" "}
+            › {slot ? slotName(slot) : base}
+          </span>
         </nav>
         <div className="editor-title">
           <h1>{saved ? base : editing}</h1>
@@ -289,7 +303,7 @@ export function EffectHeader({
       </div>
       <Lineage saved={saved} />
       <div className="editor-identity-actions">
-        {saved ? <SavedActions /> : <DraftButtons />}
+        {saved ? <SavedActions /> : <DraftButtons onReview={onReview} />}
       </div>
     </header>
   );

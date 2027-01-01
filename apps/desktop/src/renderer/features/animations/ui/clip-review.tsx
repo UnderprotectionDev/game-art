@@ -1,8 +1,8 @@
 import { motionReplacement } from "@gameartcraft/contracts";
 import type {
   ClipPreview,
-  Candidate,
   ClipReviewEditInput,
+  ClipTarget,
   GenerationJob,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
@@ -18,7 +18,11 @@ import type { ReactNode } from "react";
 
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
-import { jobErrorMessage } from "../../jobs/ui/job-queries";
+import {
+  clipPreviewReads,
+  jobErrorMessage,
+  sheetUnusable,
+} from "../../jobs/ui/job-queries";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
 import { approvedLabel } from "./approved-clip";
 import { comparableClips } from "./clip-editor/comparable-clips";
@@ -109,6 +113,51 @@ function useNewPoses(
   }).map(({ data }) => data?.replacement?.generated.png);
 }
 
+function clipStep(
+  open: ((target: ClipTarget) => void) | undefined,
+  target: ClipTarget | undefined
+) {
+  return (
+    open &&
+    target &&
+    (() => {
+      open(target);
+    })
+  );
+}
+
+/** What a clip without open frames is ready for. */
+function NextStep({
+  approved,
+  onEdit,
+  onApprove,
+  onGodot,
+}: {
+  approved: boolean;
+  onEdit: () => void;
+  onApprove?: () => void;
+  onGodot?: () => void;
+}) {
+  return (
+    <div className="clip-inspector-footer">
+      {approved
+        ? onGodot && (
+            <Button type="button" onClick={onGodot}>
+              Deliver to Godot…
+            </Button>
+          )
+        : onApprove && (
+            <Button type="button" onClick={onApprove}>
+              Approve clip…
+            </Button>
+          )}
+      <Button type="button" variant="secondary" onClick={onEdit}>
+        {approved ? "Edit clip" : "Continue to clip edit"}
+      </Button>
+    </div>
+  );
+}
+
 function MotionReview({
   clip,
   ctx,
@@ -133,15 +182,16 @@ function MotionReview({
   const { jobId, resultId } = identity;
   const comparable = comparableClips(identity, listing, ctx.generationRecords);
   const approved = useApprovedClips(ctx.clips, ctx.projectId).get(jobId);
+  const candidate: ClipTarget = { kind: "candidate", jobId, resultId };
+  const decided: ClipTarget | undefined = approved && {
+    kind: "asset",
+    assetId: approved.assetId,
+  };
   const { openClip } = ctx;
   const editClip =
     openClip &&
     (() => {
-      openClip(
-        approved
-          ? { kind: "asset", assetId: approved.assetId }
-          : { kind: "candidate", jobId, resultId }
-      );
+      openClip(decided ?? candidate);
     });
   const queries = useQueryClient();
   const previewKey = ctx.jobs.clipPreview.queryKey({ input: identity });
@@ -179,6 +229,7 @@ function MotionReview({
     <section className="clip-motion-review" aria-label="Motion review">
       <ClipPlayer
         poses={clip.poses}
+        size={clip.size}
         playbackCells={clip.playbackCells}
         plays={clip.plays}
         keyframes={clip.keyframes}
@@ -226,11 +277,12 @@ function MotionReview({
           <>
             <ReferenceFigure reference={reference} />
             {editClip && states.every(({ kind }) => kind === "ready") && (
-              <div className="clip-inspector-footer">
-                <Button type="button" variant="secondary" onClick={editClip}>
-                  Continue to clip edit
-                </Button>
-              </div>
+              <NextStep
+                approved={approved !== undefined}
+                onEdit={editClip}
+                onApprove={clipStep(ctx.approveClip, candidate)}
+                onGodot={clipStep(ctx.openClipGodot, decided)}
+              />
             )}
           </>
         }
@@ -262,13 +314,59 @@ function MotionReview({
   );
 }
 
+/** What is left to do with a sheet no clip can be cut from. */
+function UnusableSheet({
+  ctx,
+  job,
+  resultId,
+  title,
+}: {
+  ctx: JobsContext;
+  job?: GenerationJob;
+  resultId: string;
+  title: string;
+}) {
+  const { changeSetAside, reuseRequest } = ctx;
+  const aside = ctx.setAside.has(resultId);
+  return (
+    <div className="clip-unusable">
+      {job && reuseRequest && (
+        <Button
+          type="button"
+          onClick={() => {
+            reuseRequest(job);
+          }}
+        >
+          Draw {title} again…
+        </Button>
+      )}
+      {changeSetAside && (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            changeSetAside([resultId], !aside);
+          }}
+        >
+          {aside ? "Bring back" : "Set aside"}
+        </Button>
+      )}
+      {job && reuseRequest && (
+        <p>
+          Opens Generate with the same motion. Nothing is sent until you press
+          Generate.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ClipReview({
   ctx,
   jobId,
   resultId,
   listing,
   openedReplacement,
-  sheetCandidate,
   heading,
   notices,
   openDetail,
@@ -278,7 +376,6 @@ export function ClipReview({
   resultId: string;
   listing: GenerationJob[];
   openedReplacement?: GenerationJob;
-  sheetCandidate?: Candidate;
   heading: ClipHeading;
   notices?: ReactNode;
   openDetail?: (jobId: string) => void;
@@ -287,15 +384,14 @@ export function ClipReview({
   const clip = useQuery(
     ctx.jobs.clipPreview.queryOptions({
       input: identity,
-      retry: false,
-      networkMode: "always",
+      ...clipPreviewReads,
     })
   );
   const fallbackSheet = useCandidateImage(
     ctx.jobs,
     ctx.projectId,
     jobId,
-    clip.isError ? sheetCandidate : undefined
+    clip.isError ? { resultId } : undefined
   );
   const revisionId = clip.data?.referenceRevisionId;
   const reference = useQuery(
@@ -333,15 +429,34 @@ export function ClipReview({
       />
     );
   }
+  const unusable = sheetUnusable(clip.error);
   return (
     <div className="clip-main">
       {notices}
-      <ClipHeader heading={heading} />
+      <ClipHeader
+        heading={
+          unusable
+            ? {
+                ...heading,
+                kind: "can’t be used",
+                help: "The AI’s sheet has no four separate poses, so there is no clip to play.",
+              }
+            : heading
+        }
+      />
       {clip.isPending && <output>Checking sheet and extracting poses…</output>}
       {clip.isError && (
         <p role="alert" className="jobs-alert">
           {jobErrorMessage(clip.error, "Clip preview unavailable.")}
         </p>
+      )}
+      {unusable && (
+        <UnusableSheet
+          ctx={ctx}
+          job={listing.find(({ id }) => id === jobId)}
+          resultId={resultId}
+          title={heading.title}
+        />
       )}
       {clip.isError && fallbackSheet.data !== undefined && (
         <div className="clip-scene" data-view="sheet">

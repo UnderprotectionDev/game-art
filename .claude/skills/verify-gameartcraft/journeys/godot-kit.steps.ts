@@ -157,7 +157,8 @@ export async function generateState(s: Session, piece: Piece, request: number) {
   }
   await press(s, `Generate ${piece}`);
   await s.page.getByLabel("What changes").fill("Another face, same button.");
-  await oneCandidate(s);
+  // A later state starts with the kit's own number of candidates.
+  await expect(button(s.page, "Generate 1 candidate")).toBeVisible();
   await press(s, "Generate 1 candidate");
   await expect(button(s.page, /^Keep C-/u)).toBeVisible({ timeout: 30_000 });
 }

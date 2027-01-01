@@ -38,6 +38,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImageIcon } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { ariaShortcut, saveShortcut } from "../../../shortcuts";
 import { jobListOptions } from "../../jobs/ui/job-queries";
 import { PaletteBand, SaveStatus } from "./art-direction-parts";
 import {
@@ -481,24 +482,38 @@ function References({
   );
 }
 
+function paletteLockHelp(
+  palette: Palette | undefined,
+  locked: boolean,
+  unsavedPalette: string | undefined
+) {
+  if (palette) {
+    return locked
+      ? "Match new results to this palette"
+      : "Send the palette as color guidance";
+  }
+  return unsavedPalette === undefined
+    ? "Choose a palette to enable"
+    : `Save “${unsavedPalette}” under Palettes to choose it here`;
+}
+
 function ProfileDock({
   values,
   palettes,
+  unsavedPalette,
   draft,
   canSave,
   onCancel,
 }: {
   values: ProfileValues;
   palettes: Palette[];
+  unsavedPalette: string | undefined;
   draft: ProfileDraft;
   canSave: boolean;
   onCancel: () => void;
 }) {
   const palette = palettes.find(({ id }) => id === values.paletteId);
   const disabled = draft.save.isPending;
-  const lockHelp = values.paletteLock
-    ? "Match new results to this palette"
-    : "Send the palette as color guidance";
   return (
     <div className="ad-dock ad-profile-dock">
       <span className="ad-label">Palette</span>
@@ -536,6 +551,11 @@ function ProfileDock({
               {item.name}
             </SelectItem>
           ))}
+          {unsavedPalette !== undefined && (
+            <SelectItem value="unsaved" disabled>
+              {unsavedPalette} · not saved yet
+            </SelectItem>
+          )}
         </SelectContent>
       </Select>
       <div className="ad-lock">
@@ -551,11 +571,17 @@ function ProfileDock({
         />
         <label htmlFor="style-profile-lock">
           <strong>Palette Lock</strong>
-          <span>{palette ? lockHelp : "Choose a palette to enable"}</span>
+          <span>
+            {paletteLockHelp(palette, values.paletteLock, unsavedPalette)}
+          </span>
         </label>
       </div>
       <div className="ad-actions">
-        <SaveStatus saved={draft.saved} />
+        <SaveStatus saved={draft.saved}>
+          {values.name.trim() === ""
+            ? "Name the profile to save it"
+            : undefined}
+        </SaveStatus>
         {!draft.saved && (
           <Button
             type="button"
@@ -566,7 +592,11 @@ function ProfileDock({
             Cancel
           </Button>
         )}
-        <Button type="submit" disabled={!canSave || disabled}>
+        <Button
+          type="submit"
+          aria-keyshortcuts={ariaShortcut(saveShortcut)}
+          disabled={!canSave || disabled}
+        >
           {draft.save.isPending ? "Saving…" : "Save profile"}
         </Button>
       </div>
@@ -590,6 +620,7 @@ function ProfileHeader({
           aria-label="Profile name"
           value={values.name}
           placeholder="Profile name"
+          autoFocus={!draft.saved && values.name === ""}
           disabled={draft.save.isPending}
           onChange={(event) => {
             draft.save.reset();
@@ -733,6 +764,7 @@ function ProfileRules({
 function ProfileWorkspace({
   values,
   palettes: savedPalettes,
+  unsavedPalette,
   jobs,
   projectId,
   records,
@@ -743,6 +775,7 @@ function ProfileWorkspace({
 }: {
   values: ProfileValues;
   palettes: Palette[] | undefined;
+  unsavedPalette: string | undefined;
   jobs: Jobs;
   projectId: string;
   records: Records;
@@ -816,6 +849,7 @@ function ProfileWorkspace({
       <ProfileDock
         values={values}
         palettes={palettes}
+        unsavedPalette={unsavedPalette}
         draft={draft}
         canSave={canSave}
         onCancel={onCancel}
@@ -832,6 +866,7 @@ export function ProfileEditor({
   draft: ProfileDraft;
   profile: StyleProfile | null;
   palettes: Palette[] | undefined;
+  unsavedPalette: string | undefined;
   jobs: Jobs;
   projectId: string;
   records: Records;

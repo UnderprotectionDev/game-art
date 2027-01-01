@@ -1,6 +1,7 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { Switch } from "@gameartcraft/ui/components/switch";
 
+import { ariaShortcut, saveShortcut } from "../../../../shortcuts";
 import { Segmented } from "../../../editor/ui/workspace/inspector-kit";
 import { clashes, goBack } from "../../store/nine-slice-store";
 import type { Clash, MarginSide } from "../../store/nine-slice-store";
@@ -176,7 +177,7 @@ export function MarginsInspector({
   onSave: () => void;
   onKit: () => void;
 }) {
-  const { piece, pictures, smallest, margins, kitName } = useNineSlice();
+  const { piece, pictures, smallest, margins, kitName, next } = useNineSlice();
   const { settings, set } = useMargins();
   const { edited, proposed, from } = useProposal();
   const clashing = clashes(settings, smallest);
@@ -231,9 +232,9 @@ export function MarginsInspector({
           </div>
         ))}
         <div className="nine-slice-pick">
-          <span aria-hidden="true">Centre</span>
+          <span aria-hidden="true">Center</span>
           <Segmented
-            label="Centre"
+            label="Center"
             value={settings.centre}
             options={centres}
             onChange={(centre) => {
@@ -242,7 +243,7 @@ export function MarginsInspector({
           />
         </div>
       </section>
-      <footer>
+      <footer data-next-step="">
         {error !== null && (
           <div className="editor-notice" data-tone="danger" role="alert">
             <strong>The margins were not saved</strong>
@@ -259,9 +260,19 @@ export function MarginsInspector({
           })}
         </p>
         {saved ? (
-          <Button onClick={onKit}>Back to {kitName}</Button>
+          <>
+            {next && (
+              <Button onClick={next.handleOpen}>
+                Next: {next.name} margins
+              </Button>
+            )}
+            <Button variant={next ? "secondary" : "default"} onClick={onKit}>
+              <span className="truncate">Back to {kitName}</span>
+            </Button>
+          </>
         ) : (
           <Button
+            aria-keyshortcuts={ariaShortcut(saveShortcut)}
             disabled={clashing.length > 0 || saving}
             focusableWhenDisabled
             onClick={onSave}

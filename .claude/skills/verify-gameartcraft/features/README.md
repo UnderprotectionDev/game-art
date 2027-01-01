@@ -1,6 +1,6 @@
 # Feature map
 
-The map covers desktop specs 03–39. Spec 33 has separate entries for clips and colours. Each row links to a feature file for a spec in `docs/specs/mvp-01-single-image-production/` or `docs/specs/mvp-02-godot-game-assets/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
+The map covers desktop specs 03–39. Spec 33 has separate entries for clips and colors. Each row links to a feature file for a spec in `docs/specs/mvp-01-single-image-production/` or `docs/specs/mvp-02-godot-game-assets/`. Each says what the feature is from the user's side, how to reach it, how a journey drives it, and what proves it works. A proof of a change covers every entry point its file lists, not only the convenient one.
 
 | Spec area | Feature file | Journey |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ The map covers desktop specs 03–39. Spec 33 has separate entries for clips and
 | 12 Target-size candidate review | [12-target-size-candidate-review.md](12-target-size-candidate-review.md) | `journeys/candidate-review.verify.ts` |
 | 13 Candidate approval | [13-candidate-approval.md](13-candidate-approval.md) | `journeys/approval.verify.ts`, `journeys/keep-candidates.verify.ts`, `journeys/library-care.verify.ts` |
 | 14 Background transparency | [14-background-transparency.md](14-background-transparency.md) | `journeys/transparency-and-cleanup.verify.ts`, `journeys/large-images.verify.ts` |
-| 15 Palette colour tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts`, `journeys/everyday-use.verify.ts`, `journeys/library-care.verify.ts` |
+| 15 Palette color tools | [15-palette-color-tools.md](15-palette-color-tools.md) | `journeys/color-tools.verify.ts`, `journeys/everyday-use.verify.ts`, `journeys/library-care.verify.ts` |
 | 16 Manual cleanup | [16-manual-cleanup.md](16-manual-cleanup.md) | `journeys/transparency-and-cleanup.verify.ts`, `journeys/generation.verify.ts` |
 | 17 Library | [17-library.md](17-library.md) | `journeys/library.verify.ts`, `journeys/library-care.verify.ts`, `journeys/damaged-records.verify.ts`, `journeys/viewport-overflow.verify.ts` |
 | 18 PNG export | [18-png-export.md](18-png-export.md) | `journeys/png-export.verify.ts` |
@@ -35,7 +35,7 @@ The map covers desktop specs 03–39. Spec 33 has separate entries for clips and
 | 31 Character Card | [31-character-card.md](31-character-card.md) | `journeys/character-card.verify.ts` |
 | 32 Direction views | [32-direction-views.md](32-direction-views.md) | `journeys/direction-views.verify.ts` |
 | 33 Direction clips | [33-direction-clips.md](33-direction-clips.md) | `journeys/direction-clips.verify.ts`, `journeys/direction-delivery.verify.ts` |
-| 33 Direction colours | [33-direction-colors.md](33-direction-colors.md) | `journeys/direction-colors.verify.ts` |
+| 33 Direction colors | [33-direction-colors.md](33-direction-colors.md) | `journeys/direction-colors.verify.ts` |
 | 34 Animation reskin | [34-animation-reskin.md](34-animation-reskin.md) | `journeys/animation-reskin.verify.ts`, `journeys/direction-delivery.verify.ts` |
 | 35 UI kits and state images | [35-ui-kit.md](35-ui-kit.md) | `journeys/ui-kit.verify.ts` |
 | 36 Nine-slice | [36-nine-slice.md](36-nine-slice.md) | `journeys/nine-slice.verify.ts` |

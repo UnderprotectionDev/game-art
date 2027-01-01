@@ -115,7 +115,7 @@ function LastRejection({ tile }: { tile: ClipTile }) {
     <>
       {tile.state === "approved" && (
         <p className="views-note">
-          The redraw was rejected. The approved clip stays in use.
+          The redraw was set aside. The approved clip stays in use.
         </p>
       )}
       <Reason
@@ -148,6 +148,7 @@ export function ClipsInspector({
   onMake,
   onOpenReview,
   onOpenViews,
+  deliver,
   onMatchColours,
 }: {
   place: ClipsPlace;
@@ -167,6 +168,8 @@ export function ClipsInspector({
   onMake: (launch: Pick<ClipLaunch, "facings" | "note">) => void;
   onOpenReview: (jobId: string, resultId: string) => void;
   onOpenViews: () => void;
+  /** The next step once every shown direction is approved. */
+  deliver?: { label: string; handleOpen: () => void };
   onMatchColours: () => void;
 }) {
   const { facing, state } = tile;
@@ -236,7 +239,10 @@ export function ClipsInspector({
         <hr />
         <Checks title={checkTitles[state]} plan={plan} />
       </div>
-      <footer>
+      <footer data-next-step="">
+        {deliver && (
+          <Button onClick={deliver.handleOpen}>{deliver.label}</Button>
+        )}
         {next.label !== undefined && (
           <Button
             disabled={jobsUnread && next.kind === "make"}
@@ -266,7 +272,7 @@ export function ClipsInspector({
         )}
         {hasColours(tile) && (
           <Button variant="secondary" onClick={onMatchColours}>
-            Match colours
+            Match colors
           </Button>
         )}
         <p>{next.caption}</p>

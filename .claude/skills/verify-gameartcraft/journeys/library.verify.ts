@@ -69,7 +69,7 @@ test("find a tagged approved knight after reopening and inspect its Generation R
       page.getByRole("button", { name: "Review candidates", exact: true })
     );
     await expect(
-      page.getByText("1/1 done", { exact: true }).first()
+      page.getByText("1 to review", { exact: true }).first()
     ).toBeVisible();
     await s.capture("knight-candidate-saved");
     await activate(
@@ -378,7 +378,7 @@ test("an open Record shows the final turn status when the AI turn ends", async (
     s.note("The open Record changed from Unknown to Completed by itself.");
     await openJob(page, prompt);
     await expect(
-      page.getByText("1/1 done", { exact: true }).first()
+      page.getByText("1 to review", { exact: true }).first()
     ).toBeVisible();
     await s.capture("jobs-shows-the-same-result");
   } finally {

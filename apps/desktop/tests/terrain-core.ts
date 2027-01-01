@@ -34,7 +34,7 @@ const texture = (name: string, head: string): TerrainTexture => ({
   },
 });
 export const plan: TerrainPlan = {
-  name: "Grass Dirt",
+  name: "Grass on dirt",
   upper: texture("Grass", "a1"),
   lower: texture("Dirt", "a2"),
 };
@@ -83,7 +83,7 @@ export const newAtlas = (
   fields: Partial<NonNullable<TerrainEntry["head"]>> = {}
 ): TerrainEntry => ({
   id: uuid("7e44"),
-  name: "Grass Dirt",
+  name: "Grass on dirt",
   tileSize: 64,
   artType: "pixelArt",
   head: {
@@ -101,7 +101,7 @@ export const approvedAtlas = (now?: TerrainSource["now"]): TerrainEntry => ({
   head: undefined,
   revision: {
     number: 1,
-    name: "Grass Dirt",
+    name: "Grass on dirt",
     candidateResultId: uuid("c1"),
     result: result("c9"),
     revision: plan.lower.revision,

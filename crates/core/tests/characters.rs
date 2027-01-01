@@ -8,8 +8,8 @@ use gameartcraft_core::{
     assets::{self, Approval, ApprovalError, ApprovalInput, ConfirmImportInput, ResultMetadata},
     characters::{
         ApproveViewInput, CameraAngle, CarriedItem, CharacterView, CharacterViews,
-        CharacterViewsInput, Facing, Held, ProjectCharacters, RejectViewInput, Side, ViewAnswers,
-        ViewChecks, ViewError, ViewIntent, ViewPlan, ViewPreview, ViewPreviewInput,
+        CharacterViewsInput, Facing, Held, ProjectCharacters, RejectViewInput, SavedView, Side,
+        ViewAnswers, ViewChecks, ViewError, ViewIntent, ViewPlan, ViewPreview, ViewPreviewInput,
         ViewPreviewMetadata, ViewProblem, ViewRejection, prepare_characters,
     },
     editing::{
@@ -441,6 +441,20 @@ fn an_approved_view_is_the_prepared_picture_that_was_reviewed() {
             revision_number: 1,
         }]
     );
+    // The Library groups a view with its character by this.
+    let project = studio.projects.current_snapshot().unwrap().unwrap();
+    let saved = project
+        .generation_records
+        .iter()
+        .find(|entry| entry.result_id == approval.revision.result_id);
+    assert_eq!(
+        saved.and_then(|entry| entry.view.clone()),
+        Some(SavedView {
+            character_asset_id: KNIGHT_ASSET,
+            character_name: "Knight".into(),
+            facing: Facing::Nw,
+        })
+    );
 }
 
 /// Codex drew a real shield on a finer grid than the view. One sample per pixel
@@ -830,6 +844,17 @@ fn a_picture_without_one_whole_character_can_only_be_rejected() {
             .reject(result_id, rejection(ViewProblem::Facing {}))
             .unwrap();
     }
+}
+
+#[test]
+fn a_whole_picture_with_a_narrow_margin_can_be_reviewed() {
+    let studio = Studio::new();
+    let mut wide = RgbaImage::new(256, 256);
+    for (x, y) in (40..160).flat_map(|y| (3..253).map(move |x| (x, y))) {
+        wide.put_pixel(x, y, Rgba([20, 30, 40, 255]));
+    }
+    let result_id = studio.draw(Facing::S, encode(&wide));
+    assert!(studio.preview(result_id).is_ok());
 }
 
 #[test]

@@ -3,7 +3,11 @@ import {
   colorVariantErrorSchema,
   colorVariantInputSchema,
 } from "@gameartcraft/contracts";
-import type { Candidate, ColorVariantInput } from "@gameartcraft/contracts";
+import type {
+  Candidate,
+  ColorVariantInput,
+  Palette,
+} from "@gameartcraft/contracts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,10 +30,13 @@ import {
   ColorPickerInput,
   ColorPickerSlider,
   ColorPickerSliderThumb,
+  ColorPickerSwatches,
+  ColorPickerSwatchItem,
 } from "@ui-sdk/react/color-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { useCallback, useId } from "react";
 
+import { ariaShortcut, saveShortcut } from "../../../../shortcuts";
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { loadStraightPixels } from "../../canvas/pick-color";
 import type { StraightPixels } from "../../canvas/pick-color";
@@ -387,19 +394,35 @@ function usePickInteraction(
   );
 }
 
+/** Only a shortcut to colors: without it any color can still be typed. */
+function useSavedPalettes(): readonly Palette[] {
+  const { projectId, styles } = useEditorEnv();
+  const query = useQuery(
+    styles.listPalettes.queryOptions({
+      input: { projectId },
+      retry: false,
+      networkMode: "always",
+    })
+  );
+  return query.data?.palettes ?? [];
+}
+
 function TargetPicker({
   mapping,
   index,
+  palettes,
   disabled,
   onCommit,
 }: {
   mapping: Mapping;
   index: number;
+  palettes: readonly Palette[];
   disabled: boolean;
   onCommit: (color: string) => void;
 }) {
   return (
     <ColorPicker
+      className="editor-variant-target"
       aria-label={`Target color ${index + 1}`}
       defaultValue={mapping.target}
       space="hsv"
@@ -418,7 +441,11 @@ function TargetPicker({
           disabled={disabled}
         >
           <span style={{ backgroundColor: mapping.target }} />
-          <span>{mapping.target.slice(1)}</span>
+          <span>
+            {mapping.target === mapping.source
+              ? "New color…"
+              : mapping.target.slice(1)}
+          </span>
         </PopoverTrigger>
         <PopoverContent className="editor-variant-picker">
           <ColorPickerArea className="editor-variant-area">
@@ -434,6 +461,29 @@ function TargetPicker({
             />
           </ColorPickerSlider>
           <ColorPickerInput aria-label="Hex" />
+          {palettes.length > 0 && (
+            <div className="editor-variant-palettes">
+              {palettes.map((palette) => (
+                <div key={palette.id}>
+                  <span aria-hidden="true">{palette.name}</span>
+                  <ColorPickerSwatches
+                    className="editor-variant-swatches"
+                    aria-label={`Colors in ${palette.name}`}
+                  >
+                    {palette.colors.map((color) => (
+                      <ColorPickerSwatchItem
+                        key={color}
+                        className="editor-variant-swatch"
+                        value={color}
+                        aria-label={color}
+                        title={color}
+                      />
+                    ))}
+                  </ColorPickerSwatches>
+                </div>
+              ))}
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </ColorPicker>
@@ -855,9 +905,16 @@ function variantStatus(c: VariantController): StageStatus {
           : errorMessage(c.preview.error, "Preview again to retry")),
     };
   }
+  // A picked color maps to itself until its new color is chosen.
+  const unset = c.state.mappings.find(
+    ({ source, target }) => source === target
+  );
   return {
-    tone: "success",
-    title: `Draft · ${recoloredText(c)}`,
+    tone: unset === undefined ? "success" : "data",
+    title:
+      unset === undefined
+        ? `Draft · ${recoloredText(c)}`
+        : `Choose the new color for ${unset.source}`,
     detail:
       c.state.scope === "area"
         ? "Painted area only · input stays unchanged"
@@ -875,6 +932,7 @@ function variantStatus(c: VariantController): StageStatus {
 
 function Mappings({ c }: { c: VariantController }) {
   const { state, form, pending, variant, matches } = c;
+  const palettes = useSavedPalettes();
   return (
     <InspectorSection label="FROM → TO" rule="none" aside="pixels">
       {c.count > 0 && (
@@ -891,6 +949,7 @@ function Mappings({ c }: { c: VariantController }) {
               <TargetPicker
                 mapping={mapping}
                 index={index}
+                palettes={palettes}
                 disabled={pending}
                 onCommit={(color) => {
                   c.apply.reset();
@@ -1083,6 +1142,7 @@ function DraftActions({ c }: { c: VariantController }) {
       </Button>
       <Button
         size="compact"
+        aria-keyshortcuts={ariaShortcut(saveShortcut)}
         disabled={(c.variant?.changedPixels ?? 0) === 0 || c.pending}
         onClick={c.handleSave}
       >

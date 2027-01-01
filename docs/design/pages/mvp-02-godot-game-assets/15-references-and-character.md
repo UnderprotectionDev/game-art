@@ -68,7 +68,7 @@ Views yön ızgarası ve Animations klip × yön matrisi. Kamera açısı, bakı
 
 ### Durumlar
 
-Approved, In review, Rejected ve Missing. Onaylı diğer yönler korunur. Paper’da hazırlanan, başarısız ve henüz yapılmamış yön, ilk kamera ve ekipman seçimi, Generate’teki yön isteği ve dar pencere çizilmemiştir; 32.01 bunları aynı bileşenlerle kurdu. Review ekranı yürüyüş klibini gösterir; statik görünümde oynatma ve kare şeridinin yerinde yerel denetimler ve bütün yönler durur. Yerel araçlar ve AI gönderimi ortak uygunluk durumlarını kullanır. Animations’ta hazırlanan, incelemede bekleyen, başarısız ve eksik klip, farklı uzunluktaki klipler, yeni hareket isteği ve dar pencere çizilmemiştir; 33.01 bunları aynı bileşenlerle kurdu.
+Approved, In review, Set aside ve Missing. Onaylı diğer yönler korunur. Paper’da hazırlanan, başarısız ve henüz yapılmamış yön, ilk kamera ve ekipman seçimi, Generate’teki yön isteği ve dar pencere çizilmemiştir; 32.01 bunları aynı bileşenlerle kurdu. Review ekranı yürüyüş klibini gösterir; statik görünümde oynatma ve kare şeridinin yerinde yerel denetimler ve bütün yönler durur. Yerel araçlar ve AI gönderimi ortak uygunluk durumlarını kullanır. Animations’ta hazırlanan, incelemede bekleyen, başarısız ve eksik klip, farklı uzunluktaki klipler, yeni hareket isteği ve dar pencere çizilmemiştir; 33.01 bunları aynı bileşenlerle kurdu.
 
 **İlgili ticket’lar** [32.01](../../../specs/mvp-02-godot-game-assets/32-direction-views/tickets/01-four-and-eight-direction-character-views.md) · [33.01](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/01-approve-walk-clips-by-direction.md) · [33.02](../../../specs/mvp-02-godot-game-assets/33-multi-direction/tickets/02-deliver-direction-named-clips-in-spriteframes.md)
 

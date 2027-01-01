@@ -369,6 +369,7 @@ export function ClosedDecision({ props, review }: DecisionProps) {
   return (
     <Inspector
       {...heading(props)}
+      decided
       footer={
         <>
           {next?.state === "inReview" && (

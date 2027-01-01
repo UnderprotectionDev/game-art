@@ -97,7 +97,7 @@ export function RenameAssetDialog({
   target,
   onClose,
 }: {
-  orpc: Pick<CoreQueryUtils, "libraryNotes" | "library" | "projects">;
+  orpc: Pick<CoreQueryUtils, "libraryNotes" | "library" | "projects" | "clips">;
   projectId: string;
   target: RenameTarget | undefined;
   onClose: () => void;
@@ -107,9 +107,10 @@ export function RenameAssetDialog({
     orpc.libraryNotes.renameAsset.mutationOptions({
       networkMode: "always",
       onSuccess: async () => {
-        // Every list that shows the name reads one of these two.
+        // Every list that shows the name reads one of these.
         await Promise.all([
           queries.invalidateQueries({ queryKey: orpc.library.list.key() }),
+          queries.invalidateQueries({ queryKey: orpc.clips.key() }),
           queries.invalidateQueries({
             queryKey: orpc.projects.current.queryOptions().queryKey,
           }),

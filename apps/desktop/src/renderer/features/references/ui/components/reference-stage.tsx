@@ -280,15 +280,31 @@ function Joint({
 const slotClass =
   "bg-workbench-surface-quiet border-workbench-border-strong text-data text-workbench-label-text rounded-card flex items-center justify-center border border-dashed font-mono leading-[19px]";
 
+/** What came of the request on the stage, once it was sent. */
+export interface SentResult {
+  slots: readonly { id: string; content: ReactNode }[];
+  title: string;
+  action?: ReactNode;
+}
+
 function ResultSlots({
   small,
-  count,
+  count: asked,
   note,
+  result,
 }: {
   small: boolean;
   count: number;
   note: string;
+  result: SentResult | null;
 }) {
+  const slots =
+    result?.slots ??
+    Array.from({ length: asked }, (_, index) => ({
+      id: String(index),
+      content: `S${index + 1}`,
+    }));
+  const count = slots.length;
   return (
     <li
       className={cn(
@@ -297,28 +313,32 @@ function ResultSlots({
       )}
     >
       <div
-        aria-hidden="true"
+        aria-hidden={result === undefined}
         className={cn(
           "grid shrink-0 auto-rows-fr grid-cols-2 gap-3",
           small ? "h-[260px]" : "h-[324px] @max-[1060px]:h-[260px]"
         )}
       >
-        {Array.from({ length: count }, (_, index) => (
+        {slots.map(({ id, content }, index) => (
           <div
-            key={index}
+            key={id}
             className={cn(
               slotClass,
+              "min-h-0 min-w-0 overflow-clip text-center",
               count % 2 === 1 && index === count - 1 && "col-span-2"
             )}
           >
-            S{index + 1}
+            {content}
           </div>
         ))}
       </div>
       <strong className="text-workbench-text text-[17px] leading-6 font-semibold">
-        {count === 1 ? "1 new candidate" : `${count} new candidates`}
+        {result?.title ??
+          (count === 1 ? "1 new candidate" : `${count} new candidates`)}
       </strong>
-      <p className="text-data text-workbench-muted-text leading-5">{note}</p>
+      {result?.action ?? (
+        <p className="text-data text-workbench-muted-text leading-5">{note}</p>
+      )}
     </li>
   );
 }
@@ -389,6 +409,7 @@ export function ReferenceStage({
   count,
   disabled,
   problem,
+  result,
   onChange,
   children,
 }: {
@@ -401,6 +422,8 @@ export function ReferenceStage({
   disabled: boolean;
   /** Shown while there is no picture to send. */
   problem: ReactNode;
+  /** This very request was sent already. */
+  result: SentResult | null;
   onChange: (picks: JobReferences) => void;
   /** The Reference Set below the stage. */
   children: ReactNode;
@@ -517,9 +540,10 @@ export function ReferenceStage({
                 <ResultSlots
                   small={small}
                   count={count}
+                  result={result}
                   note={
                     left === undefined
-                      ? "You approve them in Jobs."
+                      ? `You approve ${count === 1 ? "it" : "them"} in Jobs.`
                       : `Check the ${left} closely in Jobs.`
                   }
                 />

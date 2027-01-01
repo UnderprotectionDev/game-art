@@ -1,3 +1,4 @@
+import type { Facing } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { PlusIcon } from "lucide-react";
@@ -6,10 +7,23 @@ import type { ComponentProps, ReactNode } from "react";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { moveByRow, useCharacter } from "./character-env";
-import type { CharacterLinked } from "./character-model";
+import type { CharacterAsset, CharacterLinked } from "./character-model";
 import { linksOf } from "./character-model";
 import { CharacterPicture, ClipPicture } from "./character-picture";
 import type { LinkRequest } from "./link-dialog";
+import { facingWords } from "./views/view-words";
+
+/** How many directions have their picture. */
+export interface ApprovedViews {
+  approved: number;
+  of: number;
+}
+
+/** The approved picture of one direction. */
+export interface FacingView {
+  facing: Facing;
+  asset: CharacterAsset;
+}
 
 export interface OverviewActions {
   onShow: (assetId: string) => void;
@@ -17,6 +31,7 @@ export interface OverviewActions {
   /** Missing while the card can't take links. */
   onLink?: (request: LinkRequest) => void;
   onNewAnimation: () => void;
+  onOpenViews: () => void;
   onReview: (jobId: string) => void;
 }
 
@@ -91,9 +106,13 @@ function Cell({
 
 function MovesAndViews({
   shownId,
+  facings,
   onShow,
   onInspect,
-}: Pick<OverviewActions, "onShow" | "onInspect"> & { shownId?: string }) {
+}: Pick<OverviewActions, "onShow" | "onInspect"> & {
+  shownId?: string;
+  facings: readonly FacingView[];
+}) {
   const { model } = useCharacter();
   const { subject, animations } = model;
   const views = linksOf(model, "view");
@@ -105,7 +124,7 @@ function MovesAndViews({
       </header>
       <header>
         <h3>Views</h3>
-        <small>{views.length + 1}</small>
+        <small>{views.length + facings.length + 1}</small>
       </header>
       <Toolbar aria-label="Views" onKeyDown={moveByRow}>
         <ToolbarButton
@@ -120,6 +139,21 @@ function MovesAndViews({
             onShow(subject.assetId);
           }}
         />
+        {facings.map(({ facing, asset }) => (
+          <ToolbarButton
+            key={asset.assetId}
+            render={
+              <Cell
+                label={`Show ${facingWords[facing].name.toLowerCase()} view, ${asset.label}`}
+                entry={asset.entry}
+                shown={shownId === asset.assetId}
+              />
+            }
+            onClick={() => {
+              onShow(asset.assetId);
+            }}
+          />
+        ))}
         {views.map(({ link: { assetId }, asset }) => (
           <ToolbarButton
             key={assetId}
@@ -211,12 +245,17 @@ function LinkedTile({
 function EmptyCard({
   title,
   text,
+  status = "None yet",
   action,
+  next = false,
   onClick,
 }: {
   title: string;
   text: string;
+  status?: string;
   action: string;
+  /** What to do first on this card. */
+  next?: boolean;
   onClick?: () => void;
 }) {
   return (
@@ -226,12 +265,12 @@ function EmptyCard({
     >
       <header>
         <h2>{title}</h2>
-        <small>None yet</small>
+        <small>{status}</small>
       </header>
       <div>
         <p>{text}</p>
         <Button
-          variant="secondary"
+          variant={next ? "default" : "secondary"}
           size="compact"
           disabled={onClick === undefined}
           onClick={onClick}
@@ -244,15 +283,39 @@ function EmptyCard({
 }
 
 function FirstSteps({
+  views,
   onLink,
   onNewAnimation,
-}: Pick<OverviewActions, "onLink" | "onNewAnimation">) {
+  onOpenViews,
+}: Pick<OverviewActions, "onLink" | "onNewAnimation" | "onOpenViews"> & {
+  views?: ApprovedViews;
+}) {
+  const drawn = views !== undefined && views.approved === views.of;
   return (
     <>
+      {views && (
+        <EmptyCard
+          title="Views"
+          text={
+            drawn
+              ? "Every direction is approved."
+              : "The character from 4 or 8 sides."
+          }
+          status={`${views.approved} of ${views.of}`}
+          action="Open views"
+          next={!drawn}
+          onClick={onOpenViews}
+        />
+      )}
       <EmptyCard
         title="Animations"
-        text="Works best after the views."
+        text={
+          drawn || views === undefined
+            ? "Walk, attack and more."
+            : "Works best after the views."
+        }
         action="New animation"
+        next={drawn || views === undefined}
         onClick={onNewAnimation}
       />
       <EmptyCard
@@ -318,11 +381,16 @@ export function CharacterOverview({
   notices,
   onShow,
   onInspect,
+  views,
+  facings,
   onLink,
   onNewAnimation,
+  onOpenViews,
   onReview,
 }: OverviewActions & {
   shownId?: string;
+  views?: ApprovedViews;
+  facings: readonly FacingView[];
   notices: ReactNode;
 }) {
   const { model } = useCharacter();
@@ -340,11 +408,17 @@ export function CharacterOverview({
         {notices}
         <NeedsYou onReview={onReview} />
         {empty ? (
-          <FirstSteps onLink={onLink} onNewAnimation={onNewAnimation} />
+          <FirstSteps
+            views={views}
+            onLink={onLink}
+            onNewAnimation={onNewAnimation}
+            onOpenViews={onOpenViews}
+          />
         ) : (
           <>
             <MovesAndViews
               shownId={shownId}
+              facings={facings}
               onShow={onShow}
               onInspect={onInspect}
             />

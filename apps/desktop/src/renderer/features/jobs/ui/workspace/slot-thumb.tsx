@@ -4,6 +4,7 @@ import { useCandidateImage } from "../../../generation/ui/components/generation-
 import { ResultCover } from "../../../tilesets/ui/components/set-cover";
 import type { CoverSize } from "../../../tilesets/ui/components/set-cover";
 import { isPlatformJob } from "../../../tilesets/ui/tileset-entries";
+import { EffectCover } from "../../../vfx/ui/effect-cover";
 import { pngInvalid, slotCandidate, slotName } from "../job-view-model";
 import type { Candidate, Slot } from "../job-view-model";
 import type { JobsContext } from "./types";
@@ -77,6 +78,18 @@ export function CandidateThumb({
   coverSize?: CoverSize;
 }) {
   const { ctx, job, candidate } = props;
+  if (job.request.vfx && ctx.vfx) {
+    return (
+      <EffectCover
+        vfx={ctx.vfx}
+        projectId={ctx.projectId}
+        jobId={job.id}
+        resultId={candidate.resultId}
+      >
+        <CandidateImage {...props} />
+      </EffectCover>
+    );
+  }
   if (!isPlatformJob(job)) {
     return <CandidateImage {...props} />;
   }

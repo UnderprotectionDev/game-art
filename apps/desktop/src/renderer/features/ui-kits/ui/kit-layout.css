@@ -147,6 +147,8 @@
 }
 
 .kit-centre {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 18px 24px 20px;
 }
@@ -177,7 +179,9 @@
 
 .kit-stage {
   display: flex;
-  height: clamp(370px, calc(100dvh - 322px), 578px);
+  flex: 1 1 370px;
+  min-height: 370px;
+  max-height: 578px;
   padding-top: 16px;
 }
 
@@ -198,8 +202,10 @@
 .kit-tray-card {
   gap: 10px;
   min-width: 0;
-  height: 74px;
-  padding-inline: 9px 6px;
+  height: auto;
+  min-height: 74px;
+  padding: 6px 6px 6px 9px;
+  white-space: normal;
   border-color: var(--color-pixel-edge);
   background: var(--color-workbench-surface-quiet);
 }
@@ -218,11 +224,20 @@
   max-height: 48px;
 }
 
+@media (max-width: 1320px) {
+  .kit-tray-card > .kit-pixel-image {
+    max-width: 54px;
+  }
+}
+
 .kit-layout [data-tone="approved"] {
   color: var(--color-workbench-success);
 }
 .kit-layout [data-tone="review"] {
   color: var(--color-workbench-review);
+}
+.kit-layout [data-tone="failed"] {
+  color: var(--color-workbench-danger-soft);
 }
 .kit-layout [data-tone="missing"] {
   color: var(--color-workbench-warning);
@@ -251,6 +266,20 @@
   .kit-layout {
     grid-template-columns: 204px minmax(350px, 1fr) 270px;
   }
+  .kit-rail-image {
+    width: 60px;
+  }
+  .kit-rail-image .kit-pixel-image {
+    max-width: 54px;
+  }
+  /* The picture stands above its words, which need the whole card. */
+  .kit-tray-card {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    padding-block: 8px;
+  }
 }
 
 @media (max-width: 850px) {
@@ -264,12 +293,6 @@
   .kit-rail-row {
     gap: 6px;
     padding-inline: 4px;
-  }
-  .kit-rail-image {
-    width: 60px;
-  }
-  .kit-rail-image .kit-pixel-image {
-    max-width: 54px;
   }
   .kit-progress > div,
   .kit-inspector-section > header {
@@ -389,6 +412,12 @@
   border: 1px solid transparent;
   border-radius: 8px;
   min-height: 0;
+}
+
+/* A tall picture shrinks to its row instead of hanging over the outline. */
+.kit-sibling-stage section,
+.kit-state-comparison {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .kit-sibling-stage section header {
@@ -541,13 +570,19 @@
 }
 
 /* Sliced panels keep the corners' pixels at any width. */
+.kit-library-scene[data-sliced="true"] .kit-library-panel {
+  container-type: inline-size;
+  flex: none;
+}
 .kit-library-scene[data-sliced="true"] .kit-library-panel .kit-pixel-image {
+  display: block;
+  width: 100%;
   max-width: 100%;
 }
 
 .kit-library-scene[data-sliced="true"] .kit-library-panel span {
-  inset: 11% auto auto 24px;
-  font-size: clamp(12px, 2.09vw, 30px);
+  inset: 11% auto auto;
+  font-family: "Open Sans", sans-serif;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -651,13 +686,6 @@
   position: absolute;
   inset: -13px -8px;
   content: "";
-}
-
-.kit-jobs-heading {
-  padding-inline: 0;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 30px;
 }
 
 .kit-rail-row:not([aria-pressed="true"]) .kit-row-copy > strong,

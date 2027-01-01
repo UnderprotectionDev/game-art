@@ -16,15 +16,6 @@ export interface PreviewClock extends ClipClock {
 /** Whole milliseconds, as the clock rounds down when it pauses. */
 const frameMs = (speed: PreviewSpeed) => Math.round(1000 / speed);
 
-/** The speed the clip was approved with, when all its frames share one. */
-export function ownSpeed(frames: readonly ClipFrame[]) {
-  return previewSpeeds.find((speed) =>
-    frames.every(
-      ({ hidden, durationMs }) => hidden || durationMs === frameMs(speed)
-    )
-  );
-}
-
 /** The clip in its own timing, or with every frame at one speed. */
 export function previewTimeline(
   frames: readonly ClipFrame[],

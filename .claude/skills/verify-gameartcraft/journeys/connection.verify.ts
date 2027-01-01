@@ -148,7 +148,7 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
       await expect(
         stage
           .getByRole("button", { name: "Review candidates" })
-          .or(page.getByText("1/1 done", { exact: true }).first())
+          .or(page.getByText("1 to review", { exact: true }).first())
           .first()
       ).toBeVisible();
     }
@@ -179,7 +179,7 @@ test("diagnose a missing Codex executable, select the fake CLI and verify the im
       page.getByRole("region", { name: "Job detail" })
     ).toBeVisible();
     await expect(
-      page.getByText("1/1 done", { exact: true }).first()
+      page.getByText("1 to review", { exact: true }).first()
     ).toBeVisible();
     await s.capture("job-history-still-present");
 

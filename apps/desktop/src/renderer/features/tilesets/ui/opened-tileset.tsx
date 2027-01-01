@@ -3,8 +3,10 @@ import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { shortId } from "../../editor/ui/workspace/editor-env";
+import { slotName } from "../../jobs/ui/job-view-model";
 import { useRetrySlot } from "../../jobs/ui/retry-slot";
 import { PersistenceAlert } from "../../jobs/ui/workspace/job-detail";
+import { OtherCandidates } from "./components/approved-parts";
 import type { ApprovedAction } from "./components/approved-parts";
 import { ApprovedTexture } from "./components/approved-texture";
 import { ApprovedTileset } from "./components/approved-tileset";
@@ -19,6 +21,7 @@ import { SentLine } from "./sent-tilesets";
 import { brokenPlace } from "./tile-layout";
 import { tilesetErrorMessage } from "./tileset-data";
 import type { SeenResult } from "./tileset-data";
+import { fitName } from "./tileset-draft";
 import type {
   SlotHead,
   TilesetEntry,
@@ -114,6 +117,15 @@ function savedText(seen: SeenResult) {
   return `all ${set + extras.flatTop + extras.solid} tiles as one set`;
 }
 
+function othersText(others: number) {
+  if (others === 0) {
+    return "";
+  }
+  return others === 1
+    ? " You can still approve the other candidate later."
+    : ` You can still approve the other ${others} candidates later.`;
+}
+
 function openJobs(entry: TilesetEntry): GenerationJob[] {
   const open = entry.slots.flatMap(({ working, work }) =>
     working && work !== undefined ? [work.job] : []
@@ -137,6 +149,8 @@ type OpenedProps = Pick<
   onEdit: (editing: TilesetEditing) => void;
   /** Opens the Godot delivery of the approved set. */
   onSend: () => void;
+  /** Starts a terrain with the approved texture on top. */
+  onJoin: () => void;
 };
 
 /** New requests for a tileset that already exists. */
@@ -230,6 +244,18 @@ function openEditor(
   });
 }
 
+/** The candidates that can be looked at now, and the way to one of them. */
+function reviewable(slots: readonly TilesetSlot[]) {
+  const shown = slots.flatMap((slot) =>
+    slot.head === undefined || slot.working ? [] : [{ slot, head: slot.head }]
+  );
+  return {
+    shown,
+    byResult: (resultId: string) =>
+      shown.find(({ head }) => head.resultId === resultId),
+  };
+}
+
 function OpenedApproved({
   revision,
   steps,
@@ -272,6 +298,8 @@ function OpenedApproved({
       });
     } else if (action === "send") {
       props.onSend();
+    } else if (action === "join") {
+      props.onJoin();
     } else {
       steps.derive(action, target, {
         type: action === "thin" ? "thinPieces" : "extraTiles",
@@ -279,6 +307,20 @@ function OpenedApproved({
     }
   };
   const approved = approvedModel(revision, props.entry, target);
+  const others = (
+    <OtherCandidates
+      candidates={reviewable(props.entry.others ?? []).shown.map(
+        ({ slot, head }) => ({
+          id: slot.id,
+          slot: slotName(slot),
+          label: headLabel(head),
+        })
+      )}
+      onOpen={(id) => {
+        props.onOpen({ slotId: id, screen: "review" });
+      }}
+    />
+  );
   return approved.kind === "platform" ? (
     <ApprovedTileset
       model={approved.model}
@@ -289,28 +331,18 @@ function OpenedApproved({
           revision={revision}
         />
       }
+      others={others}
       status={status}
       onAction={handleAction}
     />
   ) : (
     <ApprovedTexture
       model={approved.model}
+      others={others}
       status={status}
       onAction={handleAction}
     />
   );
-}
-
-/** The candidates that can be looked at now, and the way to one of them. */
-function reviewable(entry: TilesetEntry) {
-  const shown = entry.slots.flatMap((slot) =>
-    slot.head === undefined || slot.working ? [] : [{ slot, head: slot.head }]
-  );
-  return {
-    shown,
-    byResult: (resultId: string) =>
-      shown.find(({ head }) => head.resultId === resultId),
-  };
 }
 
 function OpenedProgress({
@@ -325,7 +357,7 @@ function OpenedProgress({
 }) {
   const { entry, orpc, project, onOpen } = props;
   const stop = useStopRequests(orpc.jobs, project.id);
-  const { byResult } = reviewable(entry);
+  const { byResult } = reviewable(entry.slots);
   const jobs = openJobs(entry);
   const stopping =
     stop.isPending || jobs.some(({ cancelRequested }) => cancelRequested);
@@ -385,8 +417,11 @@ function OpenedReview({
   steps,
   context,
   chosen: { slot: chosen, head },
+  suggestedName,
   ...props
 }: OpenedProps & {
+  /** What the approval dialog starts with. */
+  suggestedName: string;
   redraw: Redraw;
   steps: Steps;
   context: ViewContext;
@@ -402,7 +437,7 @@ function OpenedReview({
     layout: "three",
     outline: true,
   });
-  const { byResult } = reviewable(entry);
+  const { shown, byResult } = reviewable(entry.slots);
   const selectResult = (resultId: string) => {
     if (view.mode === "single") {
       setView({ ...view, selection: undefined, join: undefined });
@@ -509,8 +544,8 @@ function OpenedReview({
       <ApproveTileset
         request={
           naming && {
-            name: entry.name,
-            summary: `Saves ${savedText(naming)}${faults === undefined ? "" : `, as it is: ${faults}`}.`,
+            name: suggestedName,
+            summary: `Saves ${savedText(naming)}${faults === undefined ? "" : `, as it is: ${faults}`}.${othersText(shown.length - 1)}`,
           }
         }
         saving={steps.pending?.action === "approve"}
@@ -537,9 +572,15 @@ function OpenedReview({
 
 /** One tileset: its requests, the review of its candidates or the approved
  * set. */
-export function OpenedTileset(props: OpenedProps) {
-  const { orpc, project, entry, slotId, screen, reads, setAside, usage } =
-    props;
+export function OpenedTileset({ entry: opened, ...rest }: OpenedProps) {
+  const { orpc, project, slotId, screen, reads, setAside, usage } = rest;
+  // Another candidate of an approved one is reviewed like before the approval.
+  const another = opened.others?.find(({ id }) => id === slotId);
+  const entry =
+    another === undefined
+      ? opened
+      : { ...opened, revision: undefined, slots: opened.others ?? [] };
+  const props: OpenedProps = { ...rest, entry };
   const steps = useTilesetSteps(orpc, project.id);
   const redraw = useRedraw(props);
   const context: ViewContext = {
@@ -548,7 +589,7 @@ export function OpenedTileset(props: OpenedProps) {
     usage,
     retryOf: redraw.retryOf,
   };
-  const { shown } = reviewable(entry);
+  const { shown } = reviewable(entry.slots);
   const chosen = shown.find(({ slot }) => slot.id === slotId) ?? shown[0];
   const alerts = [
     ...new Set(entry.slots.flatMap(({ work }) => (work ? [work.job] : []))),
@@ -575,6 +616,11 @@ export function OpenedTileset(props: OpenedProps) {
         steps={steps}
         context={context}
         chosen={chosen}
+        suggestedName={
+          another === undefined
+            ? entry.name
+            : fitName(`${entry.name} ${another.ordinal}`)
+        }
       />
     );
   }

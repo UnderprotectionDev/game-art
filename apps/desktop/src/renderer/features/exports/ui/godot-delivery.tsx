@@ -13,6 +13,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { Spinner } from "@gameartcraft/ui/components/spinner";
 import { formatPath, plainPath } from "@gameartcraft/ui/lib/data-format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { shortId } from "../../editor/ui/workspace/editor-env";
@@ -133,6 +134,8 @@ function useGodotDelivery(
     error,
     busy: choose.isPending || deliver.isPending,
     delivering: deliver.isPending,
+    /** Set once a project was chosen on this page. */
+    chosen: choose.data ?? undefined,
     handleChoose: () => {
       deliver.reset();
       choose.mutate();
@@ -244,6 +247,8 @@ export function GodotDeliverySection({
   disabled,
   onDelivered,
   kit,
+  repeats = false,
+  leads,
 }: {
   orpc: ExportQueries;
   input: WritePngInput;
@@ -255,6 +260,10 @@ export function GodotDeliverySection({
   onDelivered: (exportId: string) => void;
   /** The UI kit this picture belongs to. */
   kit?: KitLink;
+  /** The picture is a texture that repeats. */
+  repeats?: boolean;
+  /** The page was opened to deliver, so its next step stands out. */
+  leads: boolean;
 }) {
   const godot = useGodotDelivery(
     orpc.exports,
@@ -267,6 +276,20 @@ export function GodotDeliverySection({
     plan,
     input.revisionId
   );
+  const deliverButton = useRef<HTMLButtonElement>(null);
+  const deliverable =
+    ready !== undefined && !disabled && !godot.busy && !blocked;
+  const { chosen } = godot;
+  // The button that chose the project is gone, and delivering comes next.
+  useEffect(() => {
+    if (
+      chosen !== undefined &&
+      deliverable &&
+      document.activeElement === document.body
+    ) {
+      deliverButton.current?.focus();
+    }
+  }, [chosen, deliverable]);
   return (
     <section className="export-godot" aria-label="Godot project">
       <header>
@@ -313,7 +336,7 @@ export function GodotDeliverySection({
             goes to res://gameartcraft in that project.
           </p>
           <Button
-            variant="secondary"
+            variant={leads ? "default" : "secondary"}
             disabled={godot.loading || godot.busy}
             onClick={godot.handleChoose}
           >
@@ -347,8 +370,9 @@ export function GodotDeliverySection({
             </p>
           )}
           <Button
+            ref={deliverButton}
             aria-busy={godot.delivering}
-            disabled={disabled || godot.busy || blocked}
+            disabled={!deliverable}
             onClick={() => {
               godot.handleDeliver({ replacesExportId: replaces?.exportId });
             }}
@@ -366,6 +390,12 @@ export function GodotDeliverySection({
             Godot imports written files when its editor has focus. GameArtCraft
             verifies the written PNG, not the import.
           </p>
+          {repeats && (
+            <p>
+              To repeat this texture, set Texture › Repeat to Enabled on the
+              node and give it a region larger than the picture.
+            </p>
+          )}
         </>
       )}
     </section>

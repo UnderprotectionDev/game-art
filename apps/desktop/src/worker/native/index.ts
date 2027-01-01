@@ -1753,8 +1753,8 @@ export const loadCore = (directory: string, appData: string) => {
       }
       return enabled;
     },
-    setCodexEnabled(value: boolean) {
-      const enabled = setCodexEnabled(value);
+    async setCodexEnabled(value: boolean) {
+      const enabled = await setCodexEnabled(value);
       if (typeof enabled !== "boolean") {
         throw new TypeError("Invalid Codex enable state");
       }

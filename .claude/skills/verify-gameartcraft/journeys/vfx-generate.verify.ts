@@ -76,13 +76,13 @@ test("describes an effect, adds saved parts and starts one request", async () =>
     await expect(button(page, "Cast")).toHaveAttribute("aria-pressed", "true");
     s.note("The draft is still there after a visit to Jobs.");
 
-    await activate(button(page, "Single image"));
+    await activate(button(page, "Image"));
     await activate(button(page, "Effect"));
     await expect(
       page.getByRole("textbox", { name: "Describe it" })
     ).toHaveValue(spell);
     await expect(button(page, "Cast")).toHaveAttribute("aria-pressed", "true");
-    s.note("The draft is still there after a switch to Single image.");
+    s.note("The draft is still there after a switch to Image.");
 
     const shelf = page.getByRole("region", { name: "Reference Set" });
     await activate(shelf.getByRole("button", { name: /^Add /u }).first());
@@ -139,6 +139,40 @@ test("describes an effect, adds saved parts and starts one request", async () =>
       .toBe("1");
     await s.capture("started");
     s.note("One request reached the fake Codex and Jobs opened.");
+  } finally {
+    await s.close();
+  }
+});
+
+test("an effect with no frames to cut is asked for again from the same words", async () => {
+  // The fake draws one sprite, not a row of frames.
+  const s = await launchApp({ codex: "fake" });
+  try {
+    const { page } = s;
+    await createProject(s);
+    await page.getByRole("tab", { name: "Generate", exact: true }).click();
+    await button(page, "Effect").click();
+    await page.getByRole("textbox", { name: "Describe it" }).fill(spell);
+    await activate(button(page, "Cast"));
+    await activate(button(page, "Generate 3 candidates"));
+    const review = page.getByRole("region", { name: "Effect review" });
+    await expect(review.getByText("0 of 3 ready")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(review.getByText(/^No Candidate here plays\./u)).toBeVisible();
+    await expect(review.getByRole("button", { name: /^Approve/u })).toHaveCount(
+      0
+    );
+    await s.capture("no-candidate-plays");
+
+    await activate(button(page, "Draw again…"));
+    await expect(
+      page.getByRole("textbox", { name: "Describe it" })
+    ).toHaveValue(spell);
+    await expect(button(page, "Cast")).toHaveAttribute("aria-pressed", "true");
+    expect(readFileSync(count(s), "utf-8")).toBe("3");
+    await s.capture("same-words-again");
+    s.note("Draw again filled the form and sent nothing.");
   } finally {
     await s.close();
   }

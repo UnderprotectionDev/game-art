@@ -34,6 +34,7 @@ import {
   useRef,
 } from "react";
 
+import { ariaShortcut, saveShortcut } from "../../../../shortcuts";
 import type { AttachCanvasInteraction } from "../../../image-viewer/canvas/grid-canvas";
 import { connectCleanupStroke } from "../../canvas/cleanup-stroke";
 import type { StageFrame } from "../../canvas/stage-canvas";
@@ -1008,7 +1009,11 @@ function renderEraserActions({
       <ActionButton variant="quiet" disabled={disabled} onClick={onDiscard}>
         Discard draft
       </ActionButton>
-      <ActionButton disabled={!canSave} onClick={onSave}>
+      <ActionButton
+        aria-keyshortcuts={ariaShortcut(saveShortcut)}
+        disabled={!canSave}
+        onClick={onSave}
+      >
         Save as new Candidate
       </ActionButton>
     </>

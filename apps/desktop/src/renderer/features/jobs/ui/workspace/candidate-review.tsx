@@ -49,6 +49,7 @@ import {
   awaitsHdResize,
   canApprove,
   jobTitle,
+  latestAttempt,
   pixelTarget,
   shortCandidateId,
   slotCandidate,
@@ -56,6 +57,7 @@ import {
   slotName,
 } from "../job-view-model";
 import type { Candidate, JobCounts, Slot } from "../job-view-model";
+import { RetrySlotAction } from "../retry-slot";
 import { CandidateQuestions, JobImagesTabs } from "./candidate-questions";
 import {
   InspectorShell,
@@ -127,7 +129,9 @@ function reviewMeta(job: GenerationJob, counts: JobCounts) {
   const approved = counts.approved.length;
   return [
     jobTitle(job),
-    `${counts.unapproved.length} to review`,
+    counts.unapproved.length > 0
+      ? `${counts.unapproved.length} to review`
+      : undefined,
     approved > 0 ? `${approved} approved` : undefined,
     counts.setAside.length > 0
       ? `${counts.setAside.length} set aside`
@@ -304,7 +308,7 @@ function proseFor(approved: boolean, unsure: boolean) {
     return "This result is already saved as an approved Revision.";
   }
   return unsure
-    ? "The grid is uncertain. Inspect and adjust the Source before approval."
+    ? "The pixel grid of the Source is uncertain. Keep this PNG if it looks right, or adjust the grid."
     : "The prepared PNG is ready. Approving saves this exact result.";
 }
 
@@ -422,26 +426,31 @@ function CompareCard({
             {...preview.settings.targetSize}
           />
         )}
+        {approval === null && status !== "" && (
+          <span className="jobs-compare-status" data-tone="warning">
+            {status}
+          </span>
+        )}
         <span>1:1</span>
       </span>
-      {approval === null && status !== "" && (
-        <span className="jobs-compare-status" data-tone="warning">
-          {status}
-        </span>
-      )}
     </Button>
   );
 }
 
 function MissingCard({
+  ctx,
+  job,
   slot,
   viewError,
 }: {
+  ctx: JobsContext;
+  job: GenerationJob;
   slot: Slot;
   viewError: () => void;
 }) {
   const failed =
     slot.status === "failed" || slot.status === "preparationFailed";
+  const attempt = latestAttempt(slot);
   return (
     <div className="jobs-compare-card jobs-compare-missing">
       <span className="jobs-compare-head">
@@ -458,9 +467,23 @@ function MissingCard({
         <span>
           {failed ? `Image ${slotErrorLabel(slot)}` : "No verified PNG yet"}
         </span>
+        {attempt && slot.retryEligible && (
+          <RetrySlotAction
+            compact
+            jobs={ctx.jobs}
+            slot={slot}
+            canGenerate={ctx.canGenerate && !job.cancelRequested}
+            input={{
+              projectId: ctx.projectId,
+              jobId: job.id,
+              slotId: slot.id,
+              attemptId: attempt.id,
+            }}
+          />
+        )}
         <Button
           type="button"
-          variant="secondary"
+          variant={slot.retryEligible ? "ghost" : "secondary"}
           size="compact"
           onClick={viewError}
         >
@@ -587,11 +610,19 @@ function CompareInspector({
   const unsure = !approved && uncertain(preview);
   const action = (
     <>
+      <ApprovalButton
+        props={props}
+        slot={slot}
+        candidate={candidate}
+        label={`Keep ${shortCandidateId(candidate)}`}
+        selection={selection}
+        context={previewApproval(target, query)}
+      />
       {!approved && preview && (
         <Button
           type="button"
           className="jobs-action"
-          variant={unsure ? "default" : "secondary"}
+          variant="secondary"
           onClick={() => {
             openReview("grid", slot.id);
           }}
@@ -599,15 +630,6 @@ function CompareInspector({
           Adjust grid
         </Button>
       )}
-      <ApprovalButton
-        props={props}
-        slot={slot}
-        candidate={candidate}
-        label={`Keep ${shortCandidateId(candidate)}`}
-        selection={selection}
-        variant={unsure ? "secondary" : "default"}
-        context={previewApproval(target, query)}
-      />
     </>
   );
   return (
@@ -638,9 +660,6 @@ function CompareInspector({
         slot={slot}
         candidateImage={{ src: preview?.targetPng }}
       />
-      <section className="jobs-inspector-section" aria-label="Selected slot">
-        <SlotFacts ctx={ctx} slot={slot} />
-      </section>
       {query.isError && (
         <Button
           onClick={() => {
@@ -660,6 +679,9 @@ function CompareInspector({
             : "Waiting for a verified preview."
         }
       />
+      <section className="jobs-inspector-section" aria-label="Selected slot">
+        <SlotFacts ctx={ctx} slot={slot} />
+      </section>
     </InspectorShell>
   );
 }
@@ -681,9 +703,11 @@ export function CompareReview(props: ReviewProps) {
   const offset = Number(reference !== undefined);
   const count = job.slots.length + offset;
   const pages = Math.ceil(count / 2);
+  const heading =
+    count === 1 && candidate ? `Review ${shortCandidateId(candidate)}` : title;
   return (
     <>
-      <ReviewFocus props={props} title={title}>
+      <ReviewFocus props={props} title={heading}>
         <section className="jobs-compare" aria-label={section}>
           <header>
             <h3>{section}</h3>
@@ -724,6 +748,8 @@ export function CompareReview(props: ReviewProps) {
                     />
                   ) : (
                     <MissingCard
+                      ctx={ctx}
+                      job={job}
                       slot={entry}
                       viewError={() => {
                         showDetail(entry.id);
@@ -736,14 +762,17 @@ export function CompareReview(props: ReviewProps) {
           </ol>
           <footer>
             <span>
-              Source images are fitted and show more detail than the target;
-              Prepared images share one scale.
+              {count === 1
+                ? "The source is fitted and shows more detail than the target."
+                : "Source images are fitted and show more detail than the target; Prepared images share one scale."}
             </span>
             <span className="jobs-compare-wide">1:1 in each card</span>
-            <span className="jobs-compare-narrow">
-              Showing {page * 2 + 1}–{Math.min(count, page * 2 + 2)} of {count}{" "}
-              · same scale
-            </span>
+            {count > 1 && (
+              <span className="jobs-compare-narrow">
+                Showing {page * 2 + 1}–{Math.min(count, page * 2 + 2)} of{" "}
+                {count} · same scale
+              </span>
+            )}
             {pages > 1 && (
               <ToggleGroup
                 aria-label="Compare page"
@@ -1462,7 +1491,7 @@ function HdReviewContent({
           </>
         }
         footnote={
-          needsResize
+          needsResize || ctx.approved.has(candidate.resultId)
             ? "The Source stays unchanged."
             : "Approving saves the checked Source as it is."
         }
@@ -1487,7 +1516,7 @@ function HdReviewContent({
           <p className="jobs-inspector-text">
             {needsResize
               ? "Open in Editor and prepare the HD delivery to approve it at this size."
-              : `The Source is approved at ${candidate.width} × ${candidate.height}.`}
+              : `Approval keeps the Source at ${candidate.width} × ${candidate.height}.`}
           </p>
         </section>
       </InspectorShell>

@@ -74,7 +74,7 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     await prompt.fill("Pixel cape");
     await activate(generate);
     await openJob(page, "Pixel cape");
-    await expect(jobStatus(page, "Pixel cape")).toHaveText("1/1 done");
+    await expect(jobStatus(page, "Pixel cape")).toHaveText("1 to review");
     await s.capture("pixel-art-job-with-palette");
 
     await generateTab.click();
@@ -87,7 +87,7 @@ test("HD prepares and exports a 4K transparent PNG while keeping the source size
     await s.capture("hd-composer-4k-palette-lock-off");
     await activate(generate);
     await openJob(page, title);
-    await expect(jobStatus(page, title)).toHaveText("1/1 done");
+    await expect(jobStatus(page, title)).toHaveText("1 to review");
     await reviewSelected(page);
     await page.context().setOffline(true);
     await page.getByRole("button", { name: "Open in Editor" }).click();

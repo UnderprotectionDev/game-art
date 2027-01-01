@@ -13,12 +13,13 @@ import type { RefObject } from "react";
 import { acceptsShortcuts, editorShortcuts } from "../../../../shortcuts";
 import { ApprovalOutcome } from "../../../candidates/ui/approval-panel";
 import { AssetNameField } from "../../../candidates/ui/asset-name-field";
-import { nameProblem } from "../../../library/ui/asset-name";
+import { nameProblem, suggestedName } from "../../../library/ui/asset-name";
 import {
   approvalFacts,
   changedFrame,
   reviewRow,
 } from "../../store/clip-approval";
+import { clipDisplayName } from "../motion-presets";
 import { useReviewed } from "./approve-review";
 import type { ReviewStore } from "./approve-review";
 import { useClipEditor, useClipPlayback } from "./clip-editor-env";
@@ -30,15 +31,25 @@ type ClipError = keyof typeof clipErrors;
 const isClipError = (code: string): code is ClipError =>
   Object.hasOwn(clipErrors, code);
 
-function focusOnOpen(element: HTMLElement | null) {
-  element?.focus({ preventScroll: true });
+/** The name when this approval asks for one, as an image's approval does. */
+function focusOnOpen(panel: HTMLElement | null) {
+  const name = panel?.querySelector("input");
+  if (name) {
+    name.focus();
+    name.select();
+  } else {
+    panel?.querySelector("h2")?.focus({ preventScroll: true });
+  }
 }
 
-/** Moves the focus out of the closing panel, into the header. */
-function focusHeader(selector: string) {
+/** Moves the focus out of the closing panel, back to the button that opened
+ * it. */
+function focusApprove() {
   requestAnimationFrame(() => {
     document
-      .querySelector<HTMLElement>(`.clip-editor-header ${selector}`)
+      .querySelector<HTMLElement>(
+        ".clip-editor-header .clip-editor-primary button"
+      )
       ?.focus();
   });
 }
@@ -94,12 +105,9 @@ function useReviewApproval() {
   const { clips, projectId, opened, document, openTarget, store } =
     useClipEditor();
   const queries = useQueryClient();
-  const leave = (focus: string) => {
-    store.setState((state) => ({ ...state, approving: false }));
-    focusHeader(focus);
-  };
   const close = () => {
-    leave(".clip-editor-primary button");
+    store.setState((state) => ({ ...state, approving: false }));
+    focusApprove();
   };
   const { approval, approve } = useClipApproval({
     clips,
@@ -107,9 +115,13 @@ function useReviewApproval() {
     opened,
     document,
     openTarget,
-    // The approve button gives way to another one, the clip's name stays.
+    // The approve button gives way to the delivery, which takes the focus.
     onApproved: () => {
-      leave("h1");
+      store.setState((state) => ({
+        ...state,
+        approving: false,
+        justApproved: true,
+      }));
     },
   });
   const reload = useMutation({
@@ -377,9 +389,10 @@ export function ApprovePanel({
   const first = document.base.revision === null;
   const separate = useSelector(review, (current) => current.separate);
   const named = first || separate;
+  const saved = clipDisplayName(document.name);
   const form = useForm({
     defaultValues: {
-      name: first ? names.clip : `${names.clip} 2`,
+      name: first ? suggestedName(saved) : `${saved} 2`,
     },
     onSubmit: ({ value }) => {
       submit(
@@ -406,9 +419,13 @@ export function ApprovePanel({
     status = "not saved";
   }
   return (
-    <section className="clip-card clip-review" aria-labelledby={titleId}>
+    <section
+      className="clip-card clip-review"
+      aria-labelledby={titleId}
+      ref={focusOnOpen}
+    >
       <header>
-        <h2 id={titleId} tabIndex={-1} ref={focusOnOpen}>
+        <h2 id={titleId} tabIndex={-1}>
           {separate ? "Approve as new Asset" : `Approve as ${names.next}`}
         </h2>
         <output>{status}</output>

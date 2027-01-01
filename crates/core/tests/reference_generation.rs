@@ -1350,3 +1350,67 @@ fn assert_left_out(projects: &mut Projects, folder: &std::path::Path, result_id:
             .all(|entry| entry.result_id != result_id)
     );
 }
+
+#[test]
+fn an_edit_takes_the_rules_of_a_style_profile_and_leaves_its_picture() {
+    use gameartcraft_core::{
+        generation::ArtType,
+        styles::{self, SaveStyleProfileInput},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("project");
+    let style_revision = Uuid::new_v4();
+    for (name, revision) in [
+        ("knight", REVISION.parse().unwrap()),
+        ("banner", style_revision),
+    ] {
+        let asset = folder.join("assets").join(name);
+        fs::create_dir_all(&asset).unwrap();
+        fs::write(asset.join("revision.png"), KNIGHT).unwrap();
+        let mut record = String::from_utf8(RECORD.to_vec()).unwrap();
+        if name != "knight" {
+            record = record
+                .replace("assets/knight", "assets/banner")
+                .replace(REVISION, &revision.to_string())
+                .replace(ASSET, &Uuid::new_v4().to_string())
+                .replace(SOURCE, &Uuid::new_v4().to_string())
+                .replace(
+                    "c44f290b-d0ab-492a-a2fa-1153cc773bcf",
+                    &Uuid::new_v4().to_string(),
+                );
+        }
+        fs::write(asset.join("revision.generation.json"), record).unwrap();
+    }
+    let mut projects = Projects::default();
+    let project = projects.create(&folder, "Forest").unwrap();
+    let profile = styles::save_style_profile(
+        &projects,
+        SaveStyleProfileInput {
+            reference_names: None,
+            editing_id: None,
+            project_id: project.id,
+            name: "Alevli".into(),
+            rules: "Warm outlines".into(),
+            art_type: ArtType::PixelArt,
+            palette_id: None,
+            palette_lock: false,
+            reference_revision_id: Some(style_revision),
+        },
+    )
+    .unwrap();
+    let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+    let edit: StartJob = serde_json::from_value(json!({
+        "projectId":project.id, "requestId":Uuid::new_v4(), "prompt":"Blue cloak",
+        "candidateCount":1, "settings":{"artType":"pixelArt","targetSize":{"width":32,"height":32},"grid":"auto","transparentBackground":true},
+        "styleProfileId":profile.id, "editRevisionId":REVISION
+    }))
+    .unwrap();
+    let job = jobs
+        .start(&projects, edit, Arc::new(FailedStyleProvider))
+        .unwrap();
+    assert_eq!(
+        job.reference.unwrap().revision_id,
+        REVISION.parse::<Uuid>().unwrap()
+    );
+    assert_eq!(job.art_direction.unwrap().profile, Some(profile));
+}

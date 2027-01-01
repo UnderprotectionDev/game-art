@@ -9,7 +9,7 @@ use crate::{
     generation::{ArtType, RevisionReference},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -101,16 +101,21 @@ pub struct TilesetRevision {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Tileset {
-    /// The job that first asked for it, or the first result of a terrain.
+    /// The job that first asked for it, or the first result of a terrain. A
+    /// candidate approved after another one of its job goes by its slot.
     pub id: Uuid,
     pub name: String,
     pub content: ListedContent,
     /// Of the active Revision, or of the candidates when they agree.
     pub tile_size: u32,
     pub art_type: ArtType,
-    /// One per slot at most, in slot order. Approving one decides the set, so
-    /// from then on only work on the active Revision is listed.
+    /// One per slot at most, in slot order. Once one is approved, only work on
+    /// the active Revision is listed here.
     pub candidates: Vec<TilesetCandidate>,
+    /// The candidates of the same request that are still open after an
+    /// approval. Approving one of them makes a tileset of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_candidates: Vec<TilesetCandidate>,
     /// Oldest first.
     pub revisions: Vec<TilesetRevision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,6 +160,7 @@ struct Head {
 }
 
 struct ListedRevision {
+    slot_id: Uuid,
     revision: TilesetRevision,
     tile_size: u32,
     active: bool,
@@ -208,6 +214,7 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
             FactState::Settled => {}
             FactState::Revision { revision, active } => {
                 group.revisions.push(ListedRevision {
+                    slot_id,
                     revision,
                     tile_size,
                     active,
@@ -219,42 +226,97 @@ pub(crate) fn group(mut facts: Vec<TilesetFact>) -> Vec<Tileset> {
     groups.sort_by_key(|(_, group)| std::cmp::Reverse(group.asked_at));
     groups
         .into_iter()
-        .map(|(id, group)| {
-            let active = group.revisions.iter().rev().find(|listed| listed.active);
-            let mut heads: Vec<_> = group.heads.into_values().collect();
-            heads.retain(|head| {
-                active.is_none_or(|active| {
-                    head.candidate.correction_parent.as_ref() == Some(&active.revision.revision)
-                })
-            });
-            heads.sort_by_key(|head| head.candidate.ordinal);
-            let agreed_size = heads
-                .first()
-                .map(|first| first.tile_size)
-                .filter(|&size| heads.iter().all(|head| head.tile_size == size));
-            Tileset {
-                id,
-                name: active.map_or_else(
-                    || group.asked.name().to_owned(),
-                    |active| active.revision.name.clone(),
-                ),
-                active_revision_id: active.map(|active| active.revision.revision.revision_id),
-                tile_size: active
-                    .map(|active| active.tile_size)
-                    .or(agreed_size)
-                    .unwrap_or(group.asked.tile_size),
-                art_type: group.asked.art_type,
-                content: match group.asked.made_from {
-                    MadeFrom::Request(intent) => ListedContent::Asked(intent.content),
-                    MadeFrom::Textures { .. } => ListedContent::Joined(TerrainContent::Terrain {}),
-                },
-                candidates: heads.into_iter().map(|head| head.candidate).collect(),
-                revisions: group
-                    .revisions
-                    .into_iter()
-                    .map(|listed| listed.revision)
-                    .collect(),
-            }
-        })
+        .flat_map(|(id, group)| group.into_tilesets(id))
         .collect()
+}
+
+impl Group {
+    /// The first Asset approved from a request keeps the request's ID. Every
+    /// other Asset of it is a tileset of its own.
+    fn into_tilesets(self, id: Uuid) -> Vec<Tileset> {
+        let approved: HashSet<_> = self.revisions.iter().map(|listed| listed.slot_id).collect();
+        let (corrections, mut open): (Vec<_>, Vec<_>) = self
+            .heads
+            .into_values()
+            .partition(|head| head.candidate.correction_parent.is_some());
+        let mut assets: Vec<(Uuid, Vec<ListedRevision>)> = Vec::new();
+        for listed in self.revisions {
+            let asset_id = listed.revision.revision.asset_id;
+            match assets.iter_mut().find(|(known, _)| *known == asset_id) {
+                Some((_, revisions)) => revisions.push(listed),
+                None => assets.push((asset_id, vec![listed])),
+            }
+        }
+        if assets.is_empty() {
+            open.extend(corrections);
+            return vec![tileset(id, &self.asked, None, open, Vec::new())];
+        }
+        // What came before in an approved slot is no candidate any more.
+        open.retain(|head| !approved.contains(&head.candidate.slot_id));
+        let mut corrections = corrections;
+        assets
+            .into_iter()
+            .enumerate()
+            .map(|(index, (_, revisions))| {
+                let id = if index == 0 { id } else { revisions[0].slot_id };
+                let active = revisions.iter().rev().find(|listed| listed.active);
+                let (own, rest) = std::mem::take(&mut corrections)
+                    .into_iter()
+                    .partition(|head| {
+                        active.is_some_and(|active| {
+                            head.candidate.correction_parent.as_ref()
+                                == Some(&active.revision.revision)
+                        })
+                    });
+                corrections = rest;
+                let others = if index == 0 {
+                    std::mem::take(&mut open)
+                } else {
+                    Vec::new()
+                };
+                tileset(id, &self.asked, Some(revisions), own, others)
+            })
+            .collect()
+    }
+}
+
+fn tileset(
+    id: Uuid,
+    asked: &TilesetOrigin,
+    revisions: Option<Vec<ListedRevision>>,
+    mut heads: Vec<Head>,
+    mut others: Vec<Head>,
+) -> Tileset {
+    let revisions = revisions.unwrap_or_default();
+    let active = revisions.iter().rev().find(|listed| listed.active);
+    heads.sort_by_key(|head| head.candidate.ordinal);
+    others.sort_by_key(|head| head.candidate.ordinal);
+    let agreed_size = heads
+        .first()
+        .map(|first| first.tile_size)
+        .filter(|&size| heads.iter().all(|head| head.tile_size == size));
+    let candidates = |heads: Vec<Head>| heads.into_iter().map(|head| head.candidate).collect();
+    Tileset {
+        id,
+        name: active.map_or_else(
+            || asked.name().to_owned(),
+            |active| active.revision.name.clone(),
+        ),
+        active_revision_id: active.map(|active| active.revision.revision.revision_id),
+        tile_size: active
+            .map(|active| active.tile_size)
+            .or(agreed_size)
+            .unwrap_or(asked.tile_size),
+        art_type: asked.art_type,
+        content: match &asked.made_from {
+            MadeFrom::Request(intent) => ListedContent::Asked(intent.content.clone()),
+            MadeFrom::Textures { .. } => ListedContent::Joined(TerrainContent::Terrain {}),
+        },
+        candidates: candidates(heads),
+        other_candidates: candidates(others),
+        revisions: revisions
+            .into_iter()
+            .map(|listed| listed.revision)
+            .collect(),
+    }
 }

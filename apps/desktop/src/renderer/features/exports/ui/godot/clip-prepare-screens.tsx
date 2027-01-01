@@ -8,7 +8,6 @@ import {
   nextRow,
 } from "./changed-files";
 import { useClip } from "./clip-env";
-import { FirstClipEvidence } from "./clip-evidence";
 import { ClipViewer } from "./clip-viewer";
 import type { StripsTab } from "./clip-viewer";
 import { ClipContentViewer, compareTab } from "./clip-views";
@@ -70,7 +69,7 @@ export function FirstDelivery() {
       title="Deliver to Godot"
       summary="First delivery · 2 linked files · nothing written yet"
       viewer={<ClipContentViewer content={content} />}
-      evidence={<FirstClipEvidence content={content} />}
+      evidence={<kind.FirstEvidence content={content} />}
       ledger={
         <DeliveryLedger
           title="What this delivery writes"

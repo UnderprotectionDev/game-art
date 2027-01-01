@@ -503,7 +503,7 @@
           ]
         }
       ],
-      "matching": ["red", "grey"],
+      "matching": ["red", "gray"],
       "seedMatters": false,
       "references": [
         {
@@ -715,7 +715,7 @@
         "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
       ],
       "groups": [],
-      "matching": ["red", "grey"],
+      "matching": ["red", "gray"],
       "seedMatters": false,
       "references": [],
       "checks": {

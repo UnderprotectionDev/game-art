@@ -24,24 +24,27 @@ export function PlayerBar({
     player;
   const place = usePreviewStep(player);
   const loopId = useId();
+  const empty = lead === undefined;
   return (
     <div className="character-player">
       <Button
         variant="secondary"
         size="icon"
         className="character-player-toggle"
-        aria-label={playing ? "Pause" : "Play"}
+        aria-label={playing && !empty ? "Pause" : "Play"}
         aria-keyshortcuts="Space"
+        disabled={empty}
         onClick={toggle}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d={playing ? "M8 5v14M16 5v14" : "M7 4v16l13-8z"} />
+          <path d={playing && !empty ? "M8 5v14M16 5v14" : "M7 4v16l13-8z"} />
         </svg>
       </Button>
       <div className="character-player-steps">
         <Button
           variant="ghost"
           aria-label="Previous frame"
+          disabled={empty}
           onClick={() => {
             step(-1);
           }}
@@ -52,6 +55,7 @@ export function PlayerBar({
         <Button
           variant="ghost"
           aria-label="Next frame"
+          disabled={empty}
           onClick={() => {
             step(1);
           }}
@@ -61,18 +65,21 @@ export function PlayerBar({
         </Button>
       </div>
       <span className="character-player-place">
-        {place} / {lead?.playing.length ?? 0}
+        {empty ? "–" : `${place} / ${lead.playing.length}`}
       </span>
       <div className="character-player-options">
         {hint}
         <ToggleGroup
           className="character-stage-choice"
           aria-label="Frames per second"
-          value={speed === undefined ? [] : [String(speed)]}
+          value={[speed === undefined ? "own" : String(speed)]}
           onValueChange={([next]: string[]) => {
             setSpeed(previewSpeeds.find((fps) => String(fps) === next));
           }}
         >
+          <ToggleGroupItem value="own" title="The clip's own timing">
+            Clip
+          </ToggleGroupItem>
           {previewSpeeds.map((fps) => (
             <ToggleGroupItem key={fps} value={String(fps)}>
               {fps}

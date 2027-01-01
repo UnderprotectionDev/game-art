@@ -7,7 +7,7 @@ use super::{
     track::track,
 };
 use crate::{
-    animations::{clip_display_name, decode},
+    animations::{clip_own_name, decode},
     characters::Facing,
     exports::file_name::{ascii_stem, reserved_stem},
     projects::OwnedProject,
@@ -25,7 +25,7 @@ pub(crate) const MAX_RASTER_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) fn file_name(character: &str, clip: &str) -> String {
     let stem = [
         ascii_stem(character, '_', 40),
-        ascii_stem(clip_display_name(clip), '_', 40),
+        ascii_stem(clip_own_name(clip, Some(character)), '_', 40),
     ]
     .into_iter()
     .filter(|part| !part.is_empty())
@@ -41,7 +41,7 @@ pub(crate) fn file_name(character: &str, clip: &str) -> String {
 
 /// One approved Revision as its sprite sheet, checked by decoding it again.
 pub(crate) struct ApprovedSheet {
-    /// The clip's name as the user reads it.
+    /// The clip's name, without the character's.
     pub(crate) name: String,
     pub(crate) file_name: String,
     pub(crate) revision: ClipRevisionId,
@@ -97,9 +97,13 @@ impl ApprovedSheet {
         verify(&raster.pixels, &png)?;
         check_open()?;
         let reference_revision_id = revision.origin.reference_revision_id;
-        let character = reference_revision_id.and_then(|id| character_name(project, id));
+        let character = match &revision.direction {
+            // Its picture is a view, named after the character and the way.
+            Some(direction) => Some(direction.view.character_name.clone()),
+            None => reference_revision_id.and_then(|id| character_name(project, id)),
+        };
         Ok(Self {
-            name: clip_display_name(&revision.name).to_owned(),
+            name: clip_own_name(&revision.name, character.as_deref()).to_owned(),
             file_name: file_name(character.as_deref().unwrap_or_default(), &revision.name),
             revision: revision_id(revision),
             revisions: clip.revisions().map(revision_id).collect(),

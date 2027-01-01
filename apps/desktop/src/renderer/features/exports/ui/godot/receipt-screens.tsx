@@ -160,14 +160,14 @@ export function Receipt({
       }
       actions={
         <>
-          <ShowFilesButton main deliveryId={deliveryId} />
+          <Button onClick={onBack}>
+            <span className="truncate">Back to {nameOf(content)}</span>
+          </Button>
+          <ShowFilesButton deliveryId={deliveryId} />
           <Button variant="secondary" onClick={onCheck}>
             Record my check
           </Button>
           <CopyButton text={resource.resPath} label="Copy res:// path" />
-          <Button variant="secondary" onClick={onBack}>
-            Back to {nameOf(content)}
-          </Button>
         </>
       }
     />

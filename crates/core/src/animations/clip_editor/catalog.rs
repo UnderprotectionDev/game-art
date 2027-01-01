@@ -112,6 +112,18 @@ impl Catalog {
         })
     }
 
+    pub(crate) fn approved_origins(&self) -> HashSet<Uuid> {
+        self.clips
+            .iter()
+            .flat_map(|clip| clip.revisions().map(|revision| revision.origin.result_id))
+            .chain(
+                self.damaged
+                    .values()
+                    .flat_map(|clip| clip.result_ids.iter().copied()),
+            )
+            .collect()
+    }
+
     pub(crate) fn damaged(&self) -> u32 {
         u32::try_from(self.damaged.len()).unwrap_or(u32::MAX)
     }

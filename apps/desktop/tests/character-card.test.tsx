@@ -26,7 +26,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PngImport } from "../src/renderer/features/candidates/ui/png-import";
 import { CharacterCardSurface } from "../src/renderer/features/characters/ui/character-card";
-import { useCharacterPlace } from "../src/renderer/features/characters/ui/character-place";
+import {
+  cardOf,
+  useCharacterPlace,
+} from "../src/renderer/features/characters/ui/character-place";
 import type { LibraryDetailActions } from "../src/renderer/features/library/ui/library-detail";
 import { createLibraryStore } from "../src/renderer/features/library/ui/library-state";
 
@@ -463,7 +466,7 @@ describe("Character Card overview", () => {
     await expect(
       screen.findByText("No approved clips yet.")
     ).resolves.toBeTruthy();
-    expect(button("Export to Godot")).toHaveProperty("disabled", true);
+    expect(button("Deliver to Godot…")).toHaveProperty("disabled", true);
   });
 
   it("asks for a look at a clip that finished while the project is open", async () => {
@@ -522,7 +525,7 @@ describe("Character Card overview", () => {
       clips: [walk, stab],
     });
     await user.click(await findButton(/^Show Stab, A-/u));
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).toHaveBeenCalledWith({
       kind: "asset",
       assetId: stab.assetId,
@@ -532,7 +535,7 @@ describe("Character Card overview", () => {
   it("exports the only clip while an image is on the stage", async () => {
     const { user, openGodot } = setup({ clips: [walk] });
     await user.click(await findButton("Show Knight, A-A001/R1"));
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).toHaveBeenCalledWith({
       kind: "asset",
       assetId: walk.assetId,
@@ -546,11 +549,11 @@ describe("Character Card overview", () => {
     });
     const animations = await nav("Animations 2");
     await user.click(button("Show Knight, A-A001/R1"));
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).not.toHaveBeenCalled();
     expect(animations.getAttribute("aria-current")).toBe("page");
     expect(within(stage()).getByText("Walk")).toBeTruthy();
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).toHaveBeenCalledWith({
       kind: "asset",
       assetId: walk.assetId,
@@ -564,7 +567,7 @@ describe("Character Card overview", () => {
     });
     await user.click(await findButton(/^Show Stab, A-/u));
     await user.click(button("Inspect Sword, A-A002/R1"));
-    await user.click(button("Export to Godot"));
+    await user.click(button("Deliver to Godot…"));
     expect(openGodot).not.toHaveBeenCalled();
     expect(within(stage()).getByText("Stab")).toBeTruthy();
   });
@@ -773,6 +776,18 @@ describe("Link dialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("goes to the section the new link belongs to", async () => {
+    const { user } = setup({ links: [portraitLink] });
+    await user.click(await nav("Portraits 1"));
+    await user.click(button("Link an Asset"));
+    await user.click(await findButton(/^Shield/u));
+    await user.click(button("Equipment"));
+    await user.click(button("Link to Knight"));
+    await expect(
+      screen.findByRole("heading", { name: "Equipment of Knight" })
+    ).resolves.toBeTruthy();
+  });
+
   it("explains how to make room without offering an unsavable link", async () => {
     const links = Array.from({ length: 64 }, (_, i) => ({
       ...poseLink,
@@ -927,6 +942,20 @@ const card = () => screen.queryByRole("region", { name: "Character Card" });
 
 describe("Character Card in the Library", () => {
   afterEach(cleanup);
+
+  it("belongs to the character of a direction view", () => {
+    const view = {
+      ...back,
+      view: {
+        characterAssetId: assetOf(knight),
+        characterName: "Knight",
+        facing: "n" as const,
+      },
+    };
+    expect(cardOf([knight, view], view)).toStrictEqual([knight, "views"]);
+    expect(cardOf([view], view)).toStrictEqual([view]);
+    expect(cardOf([knight, sword], sword)).toStrictEqual([sword]);
+  });
 
   it("opens from an approved image and returns to it", async () => {
     const { user, library } = setupLibrary({ links: [swordLink] });

@@ -16,7 +16,6 @@ import { useConnection } from "../../ai-connection/ui/use-connection";
 import { usageLimitOptions } from "../../jobs/ui/job-queries";
 import { JobQueue } from "../../jobs/ui/job-queue";
 import { ProjectCreation } from "../../projects/ui/project-creation";
-import { UiKitGenerateMode } from "../../ui-kits/ui/composer";
 import { EffectGenerate } from "../../vfx/ui/generate/effect-generate";
 import { useEffectForm } from "../../vfx/ui/generate/use-effect-form";
 import {
@@ -244,16 +243,14 @@ function Shell({
               projectId={open.id}
               diagnosis={diagnosisBase}
               generationRecords={open.generationRecords}
-              kitComposer
+              otherFormat="effect"
+              chooseFormat={staticAction}
               renderKitComposer={(gate) => (
                 <DescribedEffect
                   orpc={core}
                   projectId={open.id}
                   records={open.generationRecords}
                   gate={gate}
-                  modes={
-                    <UiKitGenerateMode mode="effect" onMode={staticAction} />
-                  }
                   openJob={() => {
                     onNavigate("jobs");
                   }}

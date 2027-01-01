@@ -51,12 +51,14 @@ export async function launchAudit(): Promise<Audit> {
   mkdirSync(projectFolder);
   mkdirSync(bin);
   mkdirSync(home);
-  const env = javascriptCodexEnvironment(
-    bin,
-    home,
-    fakeCodexProvider(home, fakeImage)
-  );
-  env.GAC_BACKGROUND_TEST = "1";
+  const env = {
+    ...javascriptCodexEnvironment(
+      bin,
+      home,
+      fakeCodexProvider(home, fakeImage)
+    ),
+    GAC_BACKGROUND_TEST: "1",
+  };
   const electronPath: unknown = createRequire(resolve(desktop, "package.json"))(
     "electron"
   );

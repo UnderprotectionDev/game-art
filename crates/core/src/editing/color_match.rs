@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(rename_all = "camelCase")]
 pub enum ColorFamily {
     Black,
-    Grey,
+    #[serde(alias = "grey")]
+    Gray,
     White,
     Red,
     Orange,
@@ -36,7 +37,7 @@ impl ColorFamily {
             return Self::Black;
         }
         if chroma < 0.04 {
-            return if light > 0.9 { Self::White } else { Self::Grey };
+            return if light > 0.9 { Self::White } else { Self::Gray };
         }
         match b.atan2(a).to_degrees().rem_euclid(360.0) {
             hue if (10.0..100.0).contains(&hue) && chroma < 0.12 => {
@@ -418,7 +419,7 @@ mod tests {
             ([250, 185, 35], ColorFamily::Yellow),
             ([20, 5, 20], ColorFamily::Black),
             ([255, 250, 240], ColorFamily::White),
-            ([170, 170, 185], ColorFamily::Grey),
+            ([170, 170, 185], ColorFamily::Gray),
             ([225, 170, 130], ColorFamily::Tan),
             ([110, 70, 45], ColorFamily::Brown),
             ([60, 150, 60], ColorFamily::Green),

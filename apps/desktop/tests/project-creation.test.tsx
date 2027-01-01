@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import type { contract } from "@gameartcraft/contracts";
+import { jobSchema } from "@gameartcraft/contracts";
+import type { contract, GenerationJob } from "@gameartcraft/contracts";
 import { ORPCError } from "@orpc/client";
 import type { ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
@@ -19,13 +20,14 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import jobExamples from "../../../packages/contracts/tests/fixtures/jobs.json";
 import example from "../../../packages/contracts/tests/fixtures/projects.json";
 import { ProjectCreation } from "../src/renderer/features/projects/ui/project-creation";
 
 function setup(
   surfaces?: Pick<
     Parameters<typeof ProjectCreation>[0],
-    "renderConnection" | "renderWorkspace" | "recents" | "writeFailed"
+    "renderConnection" | "renderWorkspace" | "recents" | "writeFailed" | "jobs"
   >
 ) {
   const create = vi
@@ -116,6 +118,73 @@ function setupConnection(disappear = false) {
     ),
   });
 }
+
+const finishedJob = jobSchema.parse({
+  ...jobExamples.job,
+  request: {
+    ...jobExamples.job.request,
+    prompt: "Finished knight",
+    projectId: example.project.id,
+  },
+  canCancel: false,
+});
+const drawnJob = jobSchema.parse({
+  ...finishedJob,
+  id: "5f0e2d8c-52c4-4a0f-8f3e-0d8b4f5f7c11",
+  request: {
+    ...finishedJob.request,
+    prompt: "Goblin in progress",
+    requestId: "0d5a2f7e-3a2f-4f0b-9c6e-5b7f3c1e2a90",
+  },
+  verifiedCount: 0,
+  succeededCount: 0,
+  canCancel: true,
+  slots: finishedJob.slots.map((slot) => ({
+    ...slot,
+    status: "running",
+    attempts: [],
+  })),
+});
+
+type JobsClient = ContractRouterClient<typeof contract>["jobs"];
+
+function showActivity(jobs: GenerationJob[]) {
+  setup({
+    jobs: createTanstackQueryUtils({
+      jobs: {
+        list: vi.fn<JobsClient["list"]>().mockResolvedValue(jobs),
+        preview: vi.fn<JobsClient["preview"]>().mockResolvedValue(""),
+      },
+    }).jobs,
+    renderWorkspace: () => null,
+  });
+}
+
+describe("activity in the title bar", () => {
+  afterEach(cleanup);
+
+  it("shows the job being drawn before older results to review", async () => {
+    showActivity([drawnJob, finishedJob]);
+    const activity = await screen.findByRole("button", {
+      name: /^Goblin in progress 0\/\d ready · Open Jobs$/u,
+    });
+    expect(activity).toBeTruthy();
+    expect(
+      screen
+        .getByRole("tab", { name: /^Jobs/u })
+        .getAttribute("aria-description")
+    ).toMatch(/to review$/u);
+  });
+
+  it("goes back to the results to review once nothing is drawn", async () => {
+    showActivity([finishedJob]);
+    await expect(
+      screen.findByRole("button", {
+        name: /^Finished knight \d to review · Review candidates$/u,
+      })
+    ).resolves.toBeTruthy();
+  });
+});
 
 describe("project status", () => {
   afterEach(cleanup);
@@ -601,7 +670,7 @@ describe("Create project", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create project" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(
-      /Another Game Art Craft window owns this folder/u
+      /Another GameArtCraft window owns this folder/u
     );
     expect(alert.textContent).toMatch(
       /Close the project in that window, then retry here/u

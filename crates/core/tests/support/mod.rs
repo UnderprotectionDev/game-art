@@ -141,6 +141,36 @@ impl GenerationProvider for Provider {
     }
 }
 
+pub fn write_knight(folder: &Path, side: u32) -> Vec<u8> {
+    use sha2::{Digest, Sha256};
+
+    let path = folder.join("assets/knight/revision.png");
+    let image = image::load_from_memory(KNIGHT).unwrap().into_rgba8();
+    image::imageops::resize(&image, side, side, image::imageops::FilterType::Nearest)
+        .save(&path)
+        .unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let sha = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    let mut record: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../fixtures/approved-knight/assets/knight/revision.generation.json"
+    ))
+    .unwrap();
+    record["sha256"] = sha.clone().into();
+    record["sourceSha256"] = sha.into();
+    record["width"] = side.into();
+    record["height"] = side.into();
+    record["targetSize"] = serde_json::json!({ "width": side, "height": side });
+    fs::write(
+        path.with_extension("generation.json"),
+        serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+    bytes
+}
+
 pub struct Studio {
     pub root: tempfile::TempDir,
     pub projects: Projects,
@@ -159,12 +189,7 @@ impl Studio {
             include_bytes!("../fixtures/approved-knight/gameartcraft.json"),
         )
         .unwrap();
-        fs::write(knight.join("revision.png"), KNIGHT).unwrap();
-        fs::write(
-            knight.join("revision.generation.json"),
-            include_bytes!("../fixtures/approved-knight/assets/knight/revision.generation.json"),
-        )
-        .unwrap();
+        write_knight(&folder, 64);
         fs::create_dir(root.path().join("provider")).unwrap();
         let mut projects = Projects::default();
         let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
@@ -271,10 +296,12 @@ impl Studio {
         if self.approved_view(view.facing).is_some() {
             return;
         }
-        let knight = image::load_from_memory(KNIGHT).unwrap().into_rgba8();
+        let knight = image::open(self.folder().join("assets/knight/revision.png"))
+            .unwrap()
+            .into_rgba8();
         let request = StartJob {
             view: Some(view.clone()),
-            ..self.request(32)
+            ..self.request(knight.width())
         };
         let result_id = self.run(request, &png(&knight)).result_id;
         let expected_sha256 = self

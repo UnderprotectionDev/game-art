@@ -10,7 +10,10 @@ import { useQuery } from "@tanstack/react-query";
 import { clockTime, jobStartedAt } from "../../../animations/ui/clip-clock";
 import { Facts } from "../../../editor/ui/workspace/inspector-kit";
 import { CancelJob } from "../../../jobs/ui/cancel-job";
-import { shortCandidateId } from "../../../jobs/ui/job-view-model";
+import {
+  shortCandidateId,
+  slotCandidate,
+} from "../../../jobs/ui/job-view-model";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
 import { useReferencePicture } from "../../../references/ui/components/reference-review";
 import type { ReferenceReview } from "../../../references/ui/components/reference-review";
@@ -21,6 +24,7 @@ import {
   framesWith,
   matteColour,
   plural,
+  rimIsGuess,
 } from "../../store/effect";
 import { Measured, playbackRows } from "../effect-controls";
 import { sendPreviewOptions } from "../effect-queries";
@@ -126,7 +130,10 @@ export function SentSide({
           projectId={ctx.projectId}
           job={job}
           label={
-            drawn.length === 0 ? "Stop drawing" : `Stop the other ${others}`
+            // Codex can still be finishing a picture that is already here.
+            drawn.length === 0 || others === 0
+              ? "Stop drawing"
+              : `Stop the other ${others}`
           }
         />
         <p>{stay}Requests already sent may still count.</p>
@@ -145,6 +152,7 @@ function measuredRows(effect: VfxEffect) {
     visible.length === frames.length - 1 &&
     frames.at(-1)?.measure.visible === 0;
   const rim = framesWith(frames, (measure) => measure.rim > 0);
+  const noRim = rimIsGuess(effect) ? "none found" : "none";
   return [
     {
       name: "Visible frames",
@@ -160,7 +168,7 @@ function measuredRows(effect: VfxEffect) {
       : [
           {
             name: `${capitalized(colourName(matte))} rim`,
-            value: rim.length === 0 ? "none" : plural(rim.length, "frame"),
+            value: rim.length === 0 ? noRim : plural(rim.length, "frame"),
             fine: rim.length === 0,
           },
         ]),
@@ -205,9 +213,16 @@ function BackgroundNote({
     return embedded !== undefined && rim.length > 0 ? (
       <div className="vfx-note" data-tone="warning">
         <b>{capitalized(colourName(embedded))} rim in the transparent sheet</b>
-        <p>Edge colour can clean {frameRange(rim)} while keeping the alpha.</p>
+        <p>Edge color can clean {frameRange(rim)} while keeping the alpha.</p>
       </div>
     ) : null;
+  }
+  let outcome = "It was removed on this device and left no rim.";
+  if (rim.length > 0) {
+    outcome = `It was removed on this device and left a rim in ${frameRange(rim)}.`;
+  } else if (rimIsGuess(effect)) {
+    outcome =
+      "It was removed on this device. No rim was found, but a thick one can pass for your art. Look at the edges.";
   }
   return (
     <div
@@ -215,12 +230,102 @@ function BackgroundNote({
       data-tone={rim.length > 0 ? "warning" : undefined}
     >
       <b>Codex used a {colourName(background)} background</b>
-      <p>
-        It was removed on this device and left{" "}
-        {rim.length > 0 ? `a rim in ${frameRange(rim)}.` : "no rim."}
-      </p>
+      <p>{outcome}</p>
     </div>
   );
+}
+
+/** A picture no effect can come from, and the two ways on. */
+function UnusableSide({
+  ctx: { reuseRequest, changeSetAside, setAside },
+  job,
+  resultId,
+  others,
+}: {
+  ctx: JobsContext;
+  job: GenerationJob;
+  resultId: string;
+  others: boolean;
+}) {
+  const name = shortCandidateId({ resultId });
+  // With nothing left to pick, the whole job leaves the review list.
+  const ids = others
+    ? [resultId]
+    : job.slots.flatMap((slot) => slotCandidate(slot)?.resultId ?? []);
+  const aside = ids.every((id) => setAside.has(id));
+  const which = ids.length > 1 ? `all ${ids.length}` : name;
+  return (
+    <aside className="vfx-side" aria-label={`${name}, your choice`}>
+      <div className="vfx-side-section">
+        <header>
+          <h2>{name}</h2>
+          <code>can’t be used</code>
+        </header>
+        <p>
+          {others
+            ? "Pick a Candidate that plays, or ask for new ones."
+            : "No Candidate here plays. Ask for new ones with the same words, or change them first."}
+        </p>
+      </div>
+      <div className="vfx-side-foot">
+        {reuseRequest && (
+          <>
+            <Button
+              variant={others ? "secondary" : "default"}
+              onClick={() => {
+                reuseRequest(job);
+              }}
+            >
+              Draw again…
+            </Button>
+            <p>Opens Generate filled in. Nothing is sent yet.</p>
+          </>
+        )}
+        {changeSetAside && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              changeSetAside(ids, !aside);
+            }}
+          >
+            {aside ? "Bring back" : `Set aside ${which}`}
+          </Button>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function SetAside({
+  ctx: { changeSetAside, setAside },
+  resultId,
+  onDecide,
+}: {
+  ctx: JobsContext;
+  resultId: string;
+  onDecide: (setAside: boolean) => void;
+}) {
+  const aside = setAside.has(resultId);
+  return (
+    changeSetAside && (
+      <Button
+        variant="ghost"
+        onClick={() => {
+          changeSetAside([resultId], !aside);
+          onDecide(!aside);
+        }}
+      >
+        {aside ? "Bring back" : `Set aside ${shortCandidateId({ resultId })}`}
+      </Button>
+    )
+  );
+}
+
+function decisionLabel(approved: boolean, aside: boolean) {
+  if (approved) {
+    return "approved";
+  }
+  return aside ? "set aside" : "not approved";
 }
 
 /** The chosen Candidate: what to look at, what was measured, what is next. */
@@ -229,6 +334,9 @@ export function ChoiceSide({
   job,
   resultId,
   effect,
+  invalid,
+  others,
+  onDecide,
   onClean,
   onEdit,
 }: {
@@ -236,11 +344,22 @@ export function ChoiceSide({
   job: GenerationJob;
   resultId: string;
   effect: VfxEffect | undefined;
+  /** The picture has no frames to cut, so it can't be approved. */
+  invalid: boolean;
+  /** Another Candidate plays. */
+  others: boolean;
+  /** Approval was asked for, or the Candidate was set aside. */
+  onDecide: (setAside: boolean) => void;
   onClean: () => void;
   onEdit: () => void;
 }) {
   const name = shortCandidateId({ resultId });
   const approved = ctx.approved.has(resultId);
+  if (invalid && !approved) {
+    return (
+      <UnusableSide ctx={ctx} job={job} resultId={resultId} others={others} />
+    );
+  }
   const target = { kind: "candidate", jobId: job.id, resultId } as const;
   const parts = job.request.vfx?.parts ?? [];
   const { referenceReview } = ctx;
@@ -252,7 +371,7 @@ export function ChoiceSide({
       <div className="vfx-side-section" data-rule="bottom">
         <header>
           <h2>{name}</h2>
-          <code>{approved ? "approved" : "not approved"}</code>
+          <code>{decisionLabel(approved, ctx.setAside.has(resultId))}</code>
         </header>
         {referenceReview && parts.length > 0 && (
           <StillYourParts ctx={ctx} review={referenceReview} parts={parts} />
@@ -270,19 +389,31 @@ export function ChoiceSide({
         )}
         {rim.length > 0 && <Button onClick={onClean}>Clean the edges</Button>}
         {approved ? (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              ctx.openClip?.(target);
-            }}
-          >
-            Open the approved clip
-          </Button>
+          <>
+            {ctx.openClipGodot && (
+              <Button
+                onClick={() => {
+                  ctx.openClipGodot?.(target);
+                }}
+              >
+                Deliver to Godot…
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                ctx.openClip?.(target);
+              }}
+            >
+              Open the approved clip
+            </Button>
+          </>
         ) : (
           <Button
             variant={rim.length > 0 ? "secondary" : "default"}
             disabled={!effect || !ctx.approveClip}
             onClick={() => {
+              onDecide(false);
               ctx.approveClip?.(target);
             }}
           >
@@ -293,6 +424,9 @@ export function ChoiceSide({
           <Button variant="secondary" onClick={onEdit}>
             Edit the effect
           </Button>
+        )}
+        {!approved && (
+          <SetAside ctx={ctx} resultId={resultId} onDecide={onDecide} />
         )}
       </div>
     </aside>

@@ -95,6 +95,8 @@
 }
 .approval-raster {
   display: grid;
+  /* The frame stays its own size, so a large picture shrinks to it. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   aspect-ratio: 1;
   overflow: hidden;
@@ -296,7 +298,7 @@
 .editor-inspector
   .approval-panel:not(:has(.approval-notice))
   .approval-buttons:has(> button:nth-child(2):last-child) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 .editor-inspector
   .approval-panel:not(:has(.approval-notice))
@@ -329,7 +331,7 @@
 
 .editor-inspector .approval-buttons > button {
   min-width: 0;
-  padding-inline: 6px;
+  padding-inline: 12px;
 }
 .approval-field {
   display: grid;
@@ -368,7 +370,7 @@
   font: 12px/16px var(--font-mono);
 }
 
-/* Saved: a flat status in the trigger's place, still able to reopen the
+/* Saved: the status in the trigger's place. It opens the
  * receipt. */
 .approval-trigger-saved {
   color: var(--color-workbench-success);

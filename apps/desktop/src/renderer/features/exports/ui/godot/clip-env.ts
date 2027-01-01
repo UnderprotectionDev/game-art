@@ -11,6 +11,7 @@ interface ClipEnv {
   view: GodotClipView;
   /** "Warden" */
   character: string;
+  effect: boolean;
   /** Delivers with the clip's own durations, or the ones from Godot. */
   deliver: (timing: "clip" | "godot") => void;
 }

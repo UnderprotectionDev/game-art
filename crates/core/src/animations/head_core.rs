@@ -65,3 +65,36 @@ fn fit(pose: &RgbaImage, mask: &RgbaImage, rows: std::ops::Range<u32>) -> Option
     }
     Some(composited)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generation::RevisionReference;
+    use uuid::Uuid;
+
+    #[test]
+    fn the_original_knight_offers_its_exact_head_when_it_fits() {
+        let reference = ResolvedReference {
+            identity: RevisionReference {
+                asset_id: Uuid::nil(),
+                revision_id: Uuid::nil(),
+                source_id: Uuid::nil(),
+                sha256: KNIGHT_SHA256.into(),
+            },
+            bytes: include_bytes!(
+                "../../tests/fixtures/approved-knight/assets/knight/revision.png"
+            )
+            .to_vec(),
+        };
+        let knight = decode(&reference.bytes).unwrap();
+        let head = imageops::crop_imm(&knight, 11, 1, 11, 14).to_image();
+        let head = imageops::resize(&head, 22, 28, imageops::FilterType::Nearest);
+        let mut pose = RgbaImage::new(64, 64);
+        imageops::replace(&mut pose, &head, 20, 7);
+        let palette = colors_from_reference(&reference).unwrap();
+        let options = preview(&pose, &reference, &palette, 55, &CancellationToken::new())
+            .unwrap()
+            .unwrap();
+        assert!(options.full.is_some());
+    }
+}

@@ -100,7 +100,7 @@ export function colourName(colour: string) {
     if (high > 0.85) {
       return "white";
     }
-    return high < 0.15 ? "black" : "grey";
+    return high < 0.15 ? "black" : "gray";
   }
   const sector = {
     [blue]: 4 + (red - green) / range,
@@ -120,7 +120,7 @@ export const scaleName = (percent: number) => `${percent / 100}×`;
 /** "edge colour 60 · opacity 70", or undefined without a change. */
 export function recipeDetail({ edgeColour, opacity, scale }: VfxRecipe) {
   const parts = [
-    ...(edgeColour === null ? [] : [`edge colour ${edgeColour}`]),
+    ...(edgeColour === null ? [] : [`edge color ${edgeColour}`]),
     ...(opacity === 100 ? [] : [`opacity ${opacity}`]),
     ...(scale === 100 ? [] : [`scale ${scale / 100}`]),
   ];
@@ -168,3 +168,12 @@ export function timing(frames: Timed) {
     ? `${frames.length} × ${first.durationMs} ms`
     : `${plural(frames.length, "frame")} · ${effectTimeline(frames).lengthMs} ms`;
 }
+
+/** Without a sent part the app guesses which colors are the effect’s own, so a
+ * thick rim can pass for art. */
+export const rimIsGuess = ({ source, edge }: VfxEffect) =>
+  source.background !== null &&
+  edge?.ownColours.every(({ part }) => part === null) === true;
+
+/** The caption of a frame without a found rim; a guess only gives the count. */
+export const noRim = (guess: boolean) => (guess ? "0 px" : "no rim");

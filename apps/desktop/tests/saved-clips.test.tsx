@@ -165,6 +165,52 @@ describe("Animations of an Asset", () => {
     expect(review).toHaveBeenCalledWith(jumpJob);
   });
 
+  it("lists the walks drawn from the Asset's views as one action", async () => {
+    const characterAssetId = "f12f12f0-6666-4666-8666-666666666666";
+    const facing = (view: "s" | "e", assetId: string): ClipAsset => ({
+      ...otherCharacter,
+      assetId,
+      direction: {
+        action: "Walk",
+        view: {
+          characterAssetId,
+          characterName: "Fox",
+          facing: view,
+          plan: { camera: "side", equipment: [] },
+        },
+      },
+    });
+    renderClips(
+      async () =>
+        await Promise.resolve({
+          clips: [
+            facing("s", "a13a13a0-6666-4666-8666-666666666666"),
+            facing("e", "a14a14a0-6666-4666-8666-666666666666"),
+          ],
+          damaged: 0,
+        }),
+      [
+        {
+          resultId: clipIds.resultId,
+          sourceId: clipIds.resultId,
+          recordPath: "fox.generation.json",
+          imagePath: "fox.png",
+          approvedRevision: {
+            assetId: characterAssetId,
+            revisionId: clipIds.referenceRevisionId,
+            sourceId: clipIds.resultId,
+            sha256: "0".repeat(64),
+          },
+        },
+      ]
+    );
+    const section = await screen.findByRole("region", { name: "Animations" });
+    expect(within(section).getByText("1 approved")).toBeTruthy();
+    expect(
+      within(section).getByText("2 directions · in the Character card")
+    ).toBeTruthy();
+  });
+
   it("calls an old clip named after a preset's description by the preset", async () => {
     const attack = {
       ...walk,

@@ -65,17 +65,21 @@ export function UsageBanner({
   ctx,
   status,
   waiting,
+  aside = false,
 }: {
   ctx: JobsContext;
   status: UsageLimit;
+  /** Another job is on screen, with a next step of its own. */
+  aside?: boolean;
   waiting: { count: number; job?: GenerationJob };
 }) {
   const { recheck, resume } = useUsageLimitActions(ctx.jobs, ctx.projectId);
   const pending = recheck.isPending || resume.isPending;
   const error = errorMessage(resume.error ?? recheck.error) ?? undefined;
+  const counted = (one: string) => (waiting.count === 1 ? one : `${one}s`);
   if (status.state !== "blocked") {
     const unsent = status.state === "available";
-    const slots = waiting.count === 1 ? "slot" : "slots";
+    const slots = counted("slot");
     const where = waiting.job ? ` in ${shortJobId(waiting.job)}` : "";
     return (
       <Banner
@@ -95,6 +99,7 @@ export function UsageBanner({
       >
         <Button
           type="button"
+          variant={aside ? "secondary" : "default"}
           size="compact"
           disabled={pending || !ctx.connected}
           onClick={() => {
@@ -102,8 +107,7 @@ export function UsageBanner({
             resume.mutate({ projectId: ctx.projectId });
           }}
         >
-          Continue · send {waiting.count}{" "}
-          {waiting.count === 1 ? "request" : "requests"}
+          Continue · send {waiting.count} {counted("request")}
         </Button>
       </Banner>
     );

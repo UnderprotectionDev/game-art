@@ -14,7 +14,7 @@ Spec: `docs/specs/mvp-01-single-image-production/18-png-export/`. Journey: `jour
 
 ## How to get to it (user POV)
 
-Quick path: Library → **All assets** → select the Asset → in **Selected result**, the Revision article → **Export PNG…** → choose a file → notification. The Asset detail header and the approval success dialog start the same path.
+Quick path: Library → **All assets** → select the Asset → in **Selected result**, the Revision article → **Export PNG…** → choose a file → notification. The Asset detail header and the approval success dialog start the same path. From the approval success dialog the export stays where you are: Jobs stays open, and an open Library draft is kept.
 
 Full page: **Review export** in the same article or in the Asset detail's **Exports** section → the **PNG export** region → **Export PNG** → choose a file.
 

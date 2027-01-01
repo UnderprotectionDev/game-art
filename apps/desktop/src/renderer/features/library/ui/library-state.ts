@@ -37,6 +37,8 @@ export type LibraryItem =
       name: string;
       tags?: string[] | null;
       ordinal?: number;
+      /** Kept by every Revision of a direction view, also after an edit. */
+      view?: RevisionEntry["view"];
     };
 
 /** Which Import PNG button opened the import screen. */
@@ -48,6 +50,8 @@ export type ReturnFocus = ImportTrigger | "selection";
 export interface LibraryShelfKey {
   groupId: string;
   tag?: string | null;
+  /** The UI kit, or the tilesets, an untagged shelf keeps together. */
+  set?: string | null;
 }
 
 export type LibrarySort = "newest" | "name" | "size";
@@ -55,6 +59,8 @@ export type LibrarySort = "newest" | "name" | "size";
 export interface LibraryState {
   shelf?: LibraryShelfKey;
   selectedId?: string;
+  /** The selected animation or effect. Selecting an image clears it. */
+  clipId?: string;
   detail?: { resultId: string; tab?: "record" };
   pinned?: LibraryItem;
   /** The result the editor last showed. It keeps its own card even when a
@@ -65,6 +71,8 @@ export interface LibraryState {
   tag?: string;
   /** Bumped by navigation to a Library result so an open editor can yield. */
   browseVersion: number;
+  /** Enter in the search hands the keyboard to the results once they show. */
+  focusResults?: boolean;
   /** Bumped by the shortcut and the menu item for Import PNG. */
   importRequest: number;
   /** The file that request came with, when it was dropped on the window. */
@@ -86,7 +94,12 @@ export function createLibraryStore() {
   return createStore(initial, ({ setState }) => ({
     /** Typing narrows the current view; its filter and tag stay. */
     search: (search: string) => {
-      setState((state) => ({ ...state, search, shelf: undefined }));
+      setState((state) => ({
+        ...state,
+        search,
+        shelf: undefined,
+        focusResults: false,
+      }));
     },
     /** From another workspace the filter in use is out of sight, so the search
      * covers every Asset. */
@@ -95,6 +108,7 @@ export function createLibraryStore() {
         ...state,
         browseVersion: state.browseVersion + 1,
         detail: undefined,
+        focusResults: state.search.trim() !== "",
         ...(!keepFilters && { filter: undefined, tag: undefined }),
       }));
     },

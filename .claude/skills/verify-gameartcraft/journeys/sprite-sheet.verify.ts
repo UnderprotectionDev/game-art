@@ -109,7 +109,7 @@ test("an edited walk produces a pixel-aligned sprite sheet", async () => {
     await assertCells(view, activeFrames);
     await expect(view.getByTitle("F2 hidden, no cell")).toBeVisible();
     await expect(view.getByText("F2, hidden", { exact: true })).toBeVisible();
-    await expect(button(view, "Continue to Godot…")).toBeEnabled();
+    await expect(button(view, "Deliver to Godot…")).toBeEnabled();
     const png = verifyPng(r2.sheet, r2Expected);
     writeFileSync(test.info().outputPath("walk-r2.png"), png);
     await s.capture("visible-frames-and-fixed-cells");

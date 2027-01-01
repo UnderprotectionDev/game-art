@@ -78,7 +78,7 @@ function nameAsset(records: Records, entry: RevisionEntry): CharacterAsset {
   };
 }
 
-function findAsset(records: Records, assetId: string) {
+export function findAsset(records: Records, assetId: string) {
   const entry = records
     .filter(isRevisionEntry)
     .find(

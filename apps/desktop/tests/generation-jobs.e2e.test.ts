@@ -418,7 +418,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(controls).toBeHidden();
     await page.getByLabel("Prompt", { exact: true }).fill("Tiny knight");
     await expect(
-      page.getByText("First generation will verify the image tool.")
+      page.getByText(
+        "The first request of each session also checks the image tool."
+      )
     ).toBeVisible();
     const generate = page.getByRole("button", {
       name: /^Generate [1-4] candidates?$/u,
@@ -589,7 +591,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     );
     await retry.focus();
     await retry.press("Enter");
-    await expect(jobStatus(page, "Tiny knight")).toHaveText("4/4 done");
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("4 to review");
     const inspector = page.getByRole("complementary", {
       name: "Slot inspector",
     });
@@ -902,7 +904,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(generate).toBeDisabled();
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await showJobHistory(page);
-    await expect(jobStatus(page, "Tiny knight")).toHaveText("4/4 done");
+    await expect(jobStatus(page, "Tiny knight")).toHaveText("3 to review");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("5");
     rmSync(resolve(home, "quota"));
@@ -938,7 +940,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await showJobHistory(page);
     await expect(
       jobStatus(page, "Raise the knight's sword overhead")
-    ).toHaveText("1/1 done");
+    ).toHaveText("1 to review");
     const wire: unknown = JSON.parse(
       readFileSync(resolve(home, "request-8.json"), "utf-8")
     );
@@ -1027,9 +1029,11 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
       await generate.click();
       await page.getByRole("tab", { name: "Jobs", exact: true }).click();
       await showJobHistory(page);
-      await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+      await expect(jobStatus(page, prompt)).toHaveText("1 to review");
       await expect(
-        page.locator(".jobs-rail-status", { hasText: /^1\/1 done$/u })
+        page.locator(".jobs-rail-status", {
+          hasText: /^(?:1 to review|1\/1 done)$/u,
+        })
       ).toHaveCount(number - 7);
       expect(allRecords()).toContainEqual(
         expect.objectContaining({
@@ -1275,7 +1279,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await showJobHistory(page);
     const styled = jobStatus(page, "Styled knight");
-    await expect(styled).toHaveText("1/1 done");
+    await expect(styled).toHaveText("1 to review");
     const wireOn: unknown = JSON.parse(
       readFileSync(resolve(home, "request-1.json"), "utf-8")
     );
@@ -1401,7 +1405,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await showJobHistory(page);
     const off = jobStatus(page, "Independent guardian");
-    await expect(off).toHaveText("1/1 done");
+    await expect(off).toHaveText("1 to review");
     const wireOff: unknown = JSON.parse(
       readFileSync(resolve(home, "request-2.json"), "utf-8")
     );
@@ -1500,7 +1504,7 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     await page.getByRole("tab", { name: "Jobs", exact: true }).click();
     await showJobHistory(page);
     await expect(styled).toHaveText("1/1 done");
-    await expect(off).toHaveText("1/1 done");
+    await expect(off).toHaveText("1 to review");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await expect(choice).toHaveValue("");
     await page.context().setOffline(true);
@@ -1711,7 +1715,7 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     expect(existsSync(resolve(home, "count"))).toBe(false);
     await submitEdit.press("Enter");
     await openJob(page, editPrompt);
-    await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done");
+    await expect(jobStatus(page, editPrompt)).toHaveText("1 to review");
     await expect(
       journal.getByRole("button", { name: "All 1", exact: true })
     ).toBeVisible();
@@ -2024,7 +2028,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
     expect(existsSync(resolve(home, "count"))).toBe(false);
     await submit.press("Enter");
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("1/1 done");
+    await expect(jobStatus(page, prompt)).toHaveText("1 to review");
     expect(readFileSync(resolve(home, "count"), "utf-8")).toBe("1");
 
     const attempt = readdirSync(resolve(folder, "assets")).find((directory) => {

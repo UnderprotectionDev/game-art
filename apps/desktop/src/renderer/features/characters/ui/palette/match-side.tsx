@@ -5,6 +5,7 @@ import { Input } from "@gameartcraft/ui/components/input";
 import { ArrowRightIcon, CheckIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 
+import { ariaShortcut, saveShortcut } from "../../../../shortcuts";
 import { alikeWords, frameWords, materialName, sentence } from "./match-words";
 import { matchErrorMessage } from "./use-clip-match";
 import type { ClipMatchWork } from "./use-clip-match";
@@ -31,7 +32,7 @@ function GroupCard({
       <div>
         <Input
           id={nameId}
-          aria-label={`Name of the ${family} colours`}
+          aria-label={`Name of the ${family} colors`}
           title="Rename"
           placeholder={sentence(family)}
           maxLength={clipMaterialNameLength}
@@ -45,7 +46,7 @@ function GroupCard({
           }}
         />
         <Checkbox
-          aria-label={`Match the ${materialName(family, name).toLowerCase()} colours`}
+          aria-label={`Match the ${materialName(family, name).toLowerCase()} colors`}
           checked={selected}
           onCheckedChange={(checked) => {
             form.setFieldValue(
@@ -157,10 +158,7 @@ export function MatchSide({ work }: { work: ClipMatchWork }) {
   const { match, groups, save, canSave, onSave } = work;
   const compared = match !== undefined && match.references.length > 0;
   return (
-    <aside
-      className="character-aside clip-match-side"
-      aria-label="Colour match"
-    >
+    <aside className="character-aside clip-match-side" aria-label="Color match">
       <div>
         <h2>What gets matched</h2>
         {compared && (
@@ -202,7 +200,7 @@ export function MatchSide({ work }: { work: ClipMatchWork }) {
         )}
         {match !== undefined && !compared && (
           <p>
-            Nothing yet. Colours are taken from the approved directions of this
+            Nothing yet. Colors are taken from the approved directions of this
             action.
           </p>
         )}
@@ -218,6 +216,7 @@ export function MatchSide({ work }: { work: ClipMatchWork }) {
         )}
         <Button
           className="clip-match-save"
+          aria-keyshortcuts={ariaShortcut(saveShortcut)}
           disabled={!canSave || save.isPending}
           focusableWhenDisabled
           onClick={onSave}

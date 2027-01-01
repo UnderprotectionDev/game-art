@@ -181,6 +181,7 @@ export function ProgressScreen({
   const chosen = ready.find(({ id }) => id === model.selectedId) ?? ready.at(0);
   const count = `${ready.length} of ${model.slots.length}`;
   const working = open.length > 0;
+  const complete = ready.length === model.slots.length;
   let advice = {
     title: "You don't have to wait",
     text: chosen
@@ -190,8 +191,12 @@ export function ProgressScreen({
   if (!working) {
     advice = chosen
       ? {
-          title: "Nothing more is coming",
-          text: `Review the ${counted(ready.length, "candidate")} you have, or try the others again.`,
+          title: complete
+            ? "All candidates are here"
+            : "Nothing more is coming",
+          text: complete
+            ? "Click one to look closer, then review the one you like."
+            : `Review the ${counted(ready.length, "candidate")} you have, or try ${model.slots.length - ready.length === 1 ? "the other one" : "the others"} again.`,
         }
       : {
           title: "Nothing was made",

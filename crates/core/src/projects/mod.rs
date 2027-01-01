@@ -75,6 +75,9 @@ pub struct GenerationRecordEntry {
     pub result_id: Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_kit: Option<crate::ui_kits::UiKitIntent>,
+    /// Set on an approved direction view of a character.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<crate::characters::SavedView>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<crate::animations::SavedClip>,
     pub source_id: Uuid,

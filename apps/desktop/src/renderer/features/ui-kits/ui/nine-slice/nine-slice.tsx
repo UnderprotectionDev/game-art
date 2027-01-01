@@ -410,6 +410,19 @@ export function NineSlice({
     }),
     enabled: first !== undefined,
   });
+  const showPiece = (chosen: SlicePiece) => {
+    store.setState((state) => ({ ...state, piece: chosen, typing: undefined }));
+  };
+  const rest = piece === "panel" ? "button" : "panel";
+  const next =
+    slices[rest].length > 0 && margins[rest].data?.saved === null
+      ? {
+          name: pieceNames[rest],
+          handleOpen: () => {
+            showPiece(rest);
+          },
+        }
+      : undefined;
   const pictures = useSlicedPictures(kit.approved, piece, data);
   const shown = pictures.at(0);
   const others = pictures.slice(1);
@@ -457,16 +470,18 @@ export function NineSlice({
             <span aria-hidden="true">‹ </span>
             Library
           </Button>
-          <span aria-hidden="true"> › </span>
+          <span aria-hidden="true" className="editor-breadcrumb-step">
+            {" › "}
+          </span>
           <Button
             variant="ghost"
-            className="editor-breadcrumb-root"
+            className="editor-breadcrumb-root editor-breadcrumb-name"
             title={`Back to ${kit.name}`}
             onClick={handleKit}
           >
-            {kit.name}
+            <span className="truncate">{kit.name}</span>
           </Button>
-          <span> › {pieceNames[piece]}</span>
+          <span className="editor-breadcrumb-step"> › {pieceNames[piece]}</span>
         </nav>
         <div className="nine-slice-heading">
           <h1>Nine-slice</h1>
@@ -476,14 +491,10 @@ export function NineSlice({
       <ToggleGroup
         aria-label="Kit piece"
         value={[piece]}
-        onValueChange={(next: unknown[]) => {
-          const chosen = pieces.find((item) => item === next[0]);
+        onValueChange={(picked: unknown[]) => {
+          const chosen = pieces.find((item) => item === picked[0]);
           if (chosen) {
-            store.setState((state) => ({
-              ...state,
-              piece: chosen,
-              typing: undefined,
-            }));
+            showPiece(chosen);
           }
         }}
       >
@@ -512,6 +523,7 @@ export function NineSlice({
           store,
           piece,
           kitName: kit.name,
+          next,
           margins: data,
           pictures: [shown, ...others],
           smallest,

@@ -83,7 +83,7 @@ test("an image above the sprite limit is offered as HD before it is imported", a
     const assets = resolve(s.projectFolder, "assets");
     const saved = readdirSync(assets);
     await openTool(page, "Cutout");
-    await expect(status(page)).toContainText("Chroma-key unavailable", {
+    await expect(status(page)).toContainText("Cutout is for pixel art", {
       timeout: 60_000,
     });
     await expect(

@@ -7,7 +7,12 @@ import type { CoreQueryUtils } from "../../../../ipc/client";
 import type { GodotPlace } from "../../../animations/ui/clip-editor/clip-editor-env";
 import { shortId } from "../../../editor/ui/workspace/editor-env";
 import { ClipProvider, SheetsProvider } from "./clip-env";
-import { clipDelivery, clipDeliveryView, clipKind } from "./clip-kind";
+import {
+  clipDelivery,
+  clipDeliveryView,
+  clipKind,
+  effectKind,
+} from "./clip-kind";
 import {
   EditedOutside,
   FirstDelivery,
@@ -117,15 +122,17 @@ export function GodotClipDelivery({
       );
     }
   };
-  const { character } = names;
+  const { character, effect } = names;
   const asset = names.asset ?? shortId("A", assetId);
   return (
     <ClipProvider
-      value={clip === undefined ? null : { view: clip, character, deliver }}
+      value={
+        clip === undefined ? null : { view: clip, character, effect, deliver }
+      }
     >
       <SheetsProvider value={{ clips, projectId, assetId }}>
         <DeliveryScreens
-          kind={clipKind}
+          kind={effect ? effectKind : clipKind}
           {...{ exports, project, chooseGodotRoot, place, lookKey, godot }}
           name={`${character} ${names.clip}`}
           asset={asset}

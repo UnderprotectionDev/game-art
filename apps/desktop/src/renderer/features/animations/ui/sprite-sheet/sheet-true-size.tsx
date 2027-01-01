@@ -15,7 +15,7 @@ const grounds = [
   [
     "light",
     "Light ground",
-    "Look for a dark or coloured edge around the character.",
+    "Look for a dark or colored edge around the character.",
   ],
   ["grass", "Grass green", "Check that green parts still read."],
 ] as const;

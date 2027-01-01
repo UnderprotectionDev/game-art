@@ -1,11 +1,11 @@
-import type { StartJob } from "@gameartcraft/contracts";
+import type { GenerationJob, StartJob } from "@gameartcraft/contracts";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import { jobListOptions } from "../../../jobs/ui/job-queries";
-import { defaultDraft, effectRequest } from "./effect-draft";
+import { defaultDraft, earlierDraft, effectRequest } from "./effect-draft";
 import type { EffectDraft } from "./effect-draft";
 
 type EffectJobs = Pick<CoreQueryUtils["jobs"], "start" | "list">;
@@ -64,7 +64,19 @@ export function useEffectForm(
       }
     },
   });
-  return { form, start };
+  const fillFrom = (job: GenerationJob) => {
+    const draft = earlierDraft(job);
+    start.reset();
+    form.setFieldValue("mode", draft.mode);
+    form.setFieldValue("prompt", draft.prompt);
+    form.setFieldValue("effect", draft.effect);
+    form.setFieldValue("plays", draft.plays);
+    form.setFieldValue("frames", draft.frames);
+    form.setFieldValue("parts", draft.parts);
+    form.setFieldValue("size", draft.size);
+    form.setFieldValue("count", draft.count);
+  };
+  return { form, start, fillFrom };
 }
 
 export type EffectDraftForm = ReturnType<typeof useEffectForm>;

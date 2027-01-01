@@ -7,6 +7,8 @@ export interface ClipHeading {
   title: string;
   /** What kind of clip this is, after the name. */
   kind: string;
+  /** Replaces the review instructions when the clip cannot be reviewed. */
+  help?: string;
   /** The Job the clip came from, when it is still in the journal. */
   jobLabel?: string;
   back: () => void;
@@ -32,7 +34,7 @@ function reviewHelp(
 }
 
 function headingCopy(
-  { title, kind, approved }: ClipHeading,
+  { title, kind, help, approved }: ClipHeading,
   state: PoseState | undefined,
   label: string
 ) {
@@ -50,8 +52,8 @@ function headingCopy(
     };
   }
   return {
-    title: `${title} · ${kind}`,
-    help: reviewHelp(approved, kindOfState === "new", label),
+    title: `${title} · ${approved && help === undefined ? "generated clip" : kind}`,
+    help: help ?? reviewHelp(approved, kindOfState === "new", label),
   };
 }
 

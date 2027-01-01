@@ -23,6 +23,7 @@ import {
   characterModel,
   characterSections,
   clipLabel,
+  findAsset,
   linksOf,
 } from "./character-model";
 import type {
@@ -32,9 +33,10 @@ import type {
   SectionId,
 } from "./character-model";
 import { CharacterOverview } from "./character-overview";
+import type { FacingView } from "./character-overview";
 import { CharacterRail } from "./character-rail";
 import type { ClipLaunch } from "./clips/clip-launch";
-import { ClipsSection } from "./clips/clips-section";
+import { ClipsSection, clipsOfViews } from "./clips/clips-section";
 import type { ClipsPick } from "./clips/clips-section";
 import { LinkDialog } from "./link-dialog";
 import type { LinkRequest } from "./link-dialog";
@@ -96,7 +98,11 @@ function ReadFailed({
 }
 
 /** What the stage shows: a clip, the character or one of its views. */
-function shownOn(model: CharacterModel, shownId: string | undefined) {
+function shownOn(
+  model: CharacterModel,
+  facings: readonly FacingView[],
+  shownId: string | undefined
+) {
   const clip = model.animations.find(
     (animation) => animation.clip.assetId === shownId
   );
@@ -106,7 +112,7 @@ function shownOn(model: CharacterModel, shownId: string | undefined) {
   if (shownId === model.subject.assetId) {
     return { asset: model.subject };
   }
-  const view = linksOf(model, "view").find(
+  const view = [...facings, ...linksOf(model, "view")].find(
     ({ asset }) => asset?.assetId === shownId
   );
   if (view?.asset) {
@@ -258,6 +264,7 @@ function Animations({
     | "openClip"
     | "onMakeClips"
     | "onOpenViews"
+    | "onDeliver"
   > &
   Pick<
     ComponentProps<typeof CharacterAnimations>,
@@ -348,7 +355,10 @@ function Animations({
 }
 
 /** Views by direction fill the Views section, unless the user linked views. */
-function useFacingViews(active: boolean) {
+function useFacingViews(
+  active: boolean,
+  records: Project["generationRecords"]
+) {
   const { orpc, projectId, model } = useCharacter();
   const views = useCharacterViews(
     { core: orpc, projectId },
@@ -358,17 +368,22 @@ function useFacingViews(active: boolean) {
   const linked = linksOf(model, "view").length > 0;
   const approved =
     views.state === "ready"
-      ? facingsOf(views.startingCount).filter(
-          (facing) => views.tiles.get(facing)?.state === "approved"
-        ).length
-      : 0;
+      ? facingsOf(views.startingCount).flatMap((facing) => {
+          const tile = views.tiles.get(facing);
+          return tile?.state === "approved" ? [tile] : [];
+        })
+      : [];
   return {
     fillSection:
       model.card === "read" && !linked && views.state !== "unsupported",
-    /** "7 of 8" */
+    /** Every approved direction, also while linked views fill the section. */
+    facings: approved.flatMap(({ facing, revision }) => {
+      const asset = findAsset(records, revision.assetId);
+      return asset ? [{ facing, asset }] : [];
+    }),
     approved:
       views.state === "ready" && !linked
-        ? `${approved} of ${views.startingCount}`
+        ? { approved: approved.length, of: views.startingCount }
         : undefined,
   };
 }
@@ -414,7 +429,6 @@ function CharacterSurface({
   const [shownId, setShownId] = useState<string>();
   const [request, setRequest] = useState<LinkRequest>();
   const { subject } = model;
-  const shown = shownOn(model, shownId);
   const current = characterSections.find(({ id }) => id === section);
   const kind = current?.kind;
   const link = model.card === "read" ? setRequest : undefined;
@@ -442,7 +456,8 @@ function CharacterSurface({
     onNewAnimation(subject.entry.approvedRevision.revisionId);
   };
   const place = { core: orpc, projectId };
-  const views = useFacingViews(active);
+  const views = useFacingViews(active, project.generationRecords);
+  const shown = shownOn(model, views.facings, shownId);
   const showsFacingViews =
     section === "views" && (facingViews || views.fillSection);
   const handleReview = (jobId: string, resultId: string) => {
@@ -465,6 +480,10 @@ function CharacterSurface({
         onMake={onMakeViews}
         onOpenReview={onReview}
         onSetAside={onSetAside}
+        onAnimations={() => {
+          setClipsPick(clipsOfViews);
+          setSection("animations");
+        }}
       />
     );
   } else if (kind !== undefined) {
@@ -498,6 +517,12 @@ function CharacterSurface({
         openClip={openClip}
         openSheet={openSheet}
         onMakeClips={onMakeClips}
+        onDeliver={
+          openGodotSet &&
+          ((action) => {
+            openGodotSet({ characterAssetId: subject.assetId, action });
+          })
+        }
         matching={matching}
         onMatching={setMatching}
         onPick={setClipsPick}
@@ -539,8 +564,14 @@ function CharacterSurface({
             onTurn();
             focusPicked();
           }}
+          views={views.approved}
+          facings={views.facings}
           onLink={link}
           onNewAnimation={handleNewAnimation}
+          onOpenViews={() => {
+            setSection("views");
+            onTurn();
+          }}
           onReview={onReview}
         />
       </>
@@ -581,8 +612,16 @@ function CharacterSurface({
         onClose={() => {
           setRequest(undefined);
         }}
-        onLinked={({ assetId }) => {
-          setPickedId(assetId);
+        onLinked={(linked) => {
+          setPickedId(linked.assetId);
+          // The overview lists every link; another section only its own kind.
+          if (section !== "overview" && kind !== linked.kind) {
+            setSection(
+              characterSections.find((item) => item.kind === linked.kind)?.id ??
+                "overview"
+            );
+            onTurn();
+          }
         }}
       />
     </>

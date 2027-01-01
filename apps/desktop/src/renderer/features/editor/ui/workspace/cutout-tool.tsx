@@ -1430,12 +1430,19 @@ function cutoutAvailability(
         : "Open Alpha to inspect the existing transparency.",
     };
   }
-  return {
-    tone: "warning",
-    title: "Chroma-key unavailable",
-    detail:
-      "Local chroma-key requires opaque pixel art. Use Eraser for manual cleanup.",
-  };
+  return hd
+    ? {
+        tone: "muted",
+        title: "Cutout is for pixel art",
+        detail:
+          "This is an HD image. Erase its background by hand, or import it again as Pixel art.",
+      }
+    : {
+        tone: "warning",
+        title: "No plain background found",
+        detail:
+          "Cutout removes one even background color. Use Eraser to clear this one by hand.",
+      };
 }
 
 function UnavailableCutout({

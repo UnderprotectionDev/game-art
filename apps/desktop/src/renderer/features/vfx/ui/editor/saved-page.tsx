@@ -226,7 +226,7 @@ function useSavedStatus(variant: boolean): PageStatus {
   if (rim > 0 || lost > 0) {
     return {
       tone: "warning",
-      title: rim > 0 ? `${px(rim)} of rim left` : `${px(lost)} of colour lost`,
+      title: rim > 0 ? `${px(rim)} of rim left` : `${px(lost)} of color lost`,
       detail: saved,
     };
   }
@@ -244,7 +244,7 @@ function useSavedRows() {
   };
   return {
     rim: pixels("Rim left", "rim"),
-    lost: pixels("Own colour lost", "ownColourLost"),
+    lost: pixels("Own color lost", "ownColourLost"),
     changed: pixels("Transparency changed", "transparencyChanged"),
     ...playbackRows(effect),
   };

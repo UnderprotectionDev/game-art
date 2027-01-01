@@ -6,20 +6,22 @@ import {
 import type { Project, ReferenceSetItem } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useSelector } from "@tanstack/react-form";
-import { useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef } from "react";
-import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import type { CoreQueryUtils } from "../../../../ipc/client";
 import {
-  acceptsShortcuts,
+  useSubmitShortcut,
   ariaShortcut,
   referenceShortcuts,
 } from "../../../../shortcuts";
-import { generationBlocked } from "../../../generation/ui/components/generation-capabilities";
+import {
+  ConnectionLink,
+  generationBlocked,
+} from "../../../generation/ui/components/generation-capabilities";
 import { recentPrompts } from "../../../generation/ui/components/recent-prompts";
+import { SubmitKeys } from "../../../generation/ui/components/submit-keys";
 import type { GenerationGate } from "../../../jobs/ui/generation-gate";
 import { jobErrorMessage, jobListOptions } from "../../../jobs/ui/job-queries";
 import { useReferenceSets } from "../../../references/ui/reference-sets";
@@ -65,7 +67,6 @@ export function EffectGenerate({
   records,
   gate,
   referenceLimit = REFERENCE_LIMIT,
-  modes,
   effectForm: { form, start },
 }: {
   orpc: Pick<CoreQueryUtils, "jobs" | "references" | "library" | "vfx">;
@@ -74,8 +75,7 @@ export function EffectGenerate({
   gate: GenerationGate;
   /** Images one request can take. */
   referenceLimit?: number;
-  modes: ReactNode;
-  effectForm: EffectDraftForm;
+  effectForm: Pick<EffectDraftForm, "form" | "start">;
 }) {
   const hintId = useId();
   const surface = useRef<HTMLFormElement>(null);
@@ -103,18 +103,7 @@ export function EffectGenerate({
     generationBlocked(gate) ??
     missingInput(draft, parts, partUnreadable(background.error));
   const ready = hint === undefined && !pending;
-  useHotkey(
-    referenceShortcuts.generate,
-    () => {
-      surface.current?.requestSubmit();
-    },
-    {
-      enabled: () => acceptsShortcuts(surface.current),
-      ignoreInputs: false,
-      // The hidden single image form registers it too, and does not listen.
-      conflictBehavior: "allow",
-    }
-  );
+  useSubmitShortcut(surface);
   /** Applies a change that removes the focused button, then focuses the
    * control that undoes it. */
   const changeParts = (picked: EffectDraft["parts"], next: string) => {
@@ -136,7 +125,7 @@ export function EffectGenerate({
       ref={surface}
       aria-label="Generate an effect"
       noValidate
-      className="grid min-h-0 min-w-0 flex-1 grid-cols-[320px_minmax(0,1fr)] max-[850px]:flex max-[850px]:flex-none max-[850px]:flex-col"
+      className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(300px,420px)_minmax(0,1fr)] max-[850px]:flex max-[850px]:flex-none max-[850px]:flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) {
@@ -146,7 +135,6 @@ export function EffectGenerate({
     >
       <div className="bg-workbench-sidebar border-pixel-edge flex min-h-0 flex-col border-r max-[850px]:border-r-0 max-[850px]:border-b">
         <EffectRail
-          modes={modes}
           form={form}
           draft={draft}
           prompts={recentPrompts(jobs.filter(({ request }) => request.vfx))}
@@ -195,6 +183,7 @@ export function EffectGenerate({
             {pending
               ? "Starting generation…"
               : `Generate ${draft.count} ${draft.count === 1 ? "candidate" : "candidates"}`}
+            <SubmitKeys shown={ready} />
           </Button>
           {hint !== undefined && (
             <p
@@ -202,6 +191,7 @@ export function EffectGenerate({
               className="text-caption text-workbench-muted-text leading-4"
             >
               {hint}
+              <ConnectionLink gate={gate} />
             </p>
           )}
         </div>
@@ -221,7 +211,7 @@ export function EffectGenerate({
               item.resultId === resultId ? { ...item, role } : item
             )
           );
-          if (part) {
+          if (part?.setId !== undefined) {
             sets.setPart(part.setId, resultId, role);
           }
         }}

@@ -84,7 +84,7 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
     });
 
     await setupAlevli(page);
-    await compose(s, approved.assetId);
+    await compose(s);
     await profile.selectOption({ label: "Alevli" });
     await expect(page.getByText("2 of 2 images")).toBeVisible();
     await expect(page.getByText("1 request, 2 images")).toBeVisible();
@@ -169,7 +169,7 @@ test("reskins an approved Knight walk and sends only the chosen image when Codex
       "The two Yes answers saved a separate Goblin clip, and both approved inputs kept their bytes."
     );
 
-    await compose(s, approved.assetId);
+    await compose(s);
     await profile.selectOption({ label: "Alevli" });
     await expect(page.getByText("2 of 2 images")).toBeVisible();
     writeFileSync(resolve(s.root, "codex-home", "reference-limit"), "1");

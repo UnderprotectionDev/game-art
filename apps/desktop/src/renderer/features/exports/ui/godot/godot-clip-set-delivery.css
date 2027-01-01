@@ -16,14 +16,32 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 32px 8px;
+  gap: 8px;
+  padding: 8px 32px 4px;
 }
 .godot-compass > div {
   display: grid;
   grid-template-columns: repeat(3, minmax(182px, max-content));
   grid-auto-rows: minmax(102px, max-content);
-  gap: 10px 14px;
+  gap: 8px 14px;
+}
+/* All directions stay in view next to the rail. */
+@media (max-width: 1320px) {
+  .godot-panel:has(> .godot-compass) {
+    width: auto;
+  }
+  .godot-compass {
+    padding-inline: 8px;
+  }
+  .godot-compass > div {
+    grid-template-columns: repeat(3, minmax(146px, 1fr));
+    grid-auto-rows: minmax(88px, max-content);
+    gap: 8px;
+  }
+  .godot-compass .godot-card-picture {
+    min-width: 84px;
+    min-height: 84px;
+  }
 }
 .godot-compass p {
   display: flex;
@@ -31,12 +49,16 @@
   gap: 3px;
   align-items: center;
   justify-content: center;
-  min-width: 0;
+  /* A long file name wraps instead of widening its column. */
+  width: 0;
+  min-width: 100%;
   font: 12px/16px var(--font-sans);
   color: var(--color-workbench-muted-text);
 }
 .godot-compass p b {
   font: 700 14px/18px var(--font-mono);
+  text-align: center;
+  overflow-wrap: anywhere;
   color: var(--color-workbench-text);
 }
 .godot-compass footer {

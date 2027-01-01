@@ -305,7 +305,8 @@
   color: var(--color-workbench-label-text);
 }
 .ad-work {
-  padding: 0 32px 20px;
+  /* The room above holds the outline of a selected color. */
+  padding: 3px 32px 20px;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -631,6 +632,10 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+/* Nothing to look at yet, so the pictures to pick from come into view. */
+.ad-reference-canvas:has(.ad-reference-empty) {
+  height: 260px;
 }
 .ad-reference-tag {
   position: absolute;

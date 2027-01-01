@@ -29,6 +29,14 @@
 .sheet-heading .clip-editor-name {
   gap: 3px;
 }
+@media (max-width: 1000px) {
+  .sheet-heading {
+    flex-wrap: wrap;
+  }
+  .sheet-heading .clip-editor-name {
+    flex-basis: 100%;
+  }
+}
 .sheet-heading .clip-editor-trail,
 .sheet-heading .clip-editor-trail button {
   line-height: 16px;

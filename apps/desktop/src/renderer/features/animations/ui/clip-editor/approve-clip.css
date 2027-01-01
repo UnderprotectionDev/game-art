@@ -14,7 +14,7 @@
 .clip-review-sides > figure {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   margin: 0;
 }
 .clip-review-sides figcaption {
@@ -22,7 +22,7 @@
   gap: 8px;
   align-items: center;
   width: 0;
-  height: 32px;
+  height: 24px;
   white-space: nowrap;
 }
 .clip-review-sides figcaption b {
@@ -36,7 +36,7 @@
 }
 .clip-review-ground {
   position: absolute;
-  inset: 44px 0 0;
+  inset: 32px 0 0;
   pointer-events: none;
 }
 .clip-review-ground small {

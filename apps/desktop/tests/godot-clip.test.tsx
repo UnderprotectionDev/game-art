@@ -128,6 +128,7 @@ function mount(
           assetId: clipIds.assetId,
           revision: clip.revision,
           names: {
+            effect: false,
             character: "Warden",
             clip: "Walk",
             title: "Warden · Walk",

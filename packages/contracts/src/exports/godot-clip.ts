@@ -84,7 +84,7 @@ export const godotClipErrors = {
   SHEET_TOO_LARGE: { message: "This sprite sheet is too large to prepare." },
   FILE_OCCUPIED: {
     message:
-      "Other files already use this clip's names in the delivery folder. Move them or rename the clip.",
+      "Other files already use this clip's names in the delivery folder. Move them, or rename the clip in the Library.",
   },
 } satisfies Record<GodotClipError, { message: string }>;
 

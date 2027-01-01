@@ -137,7 +137,7 @@ async function reviewSeparatePose(
   await showJobHistory(page);
   await expect(
     page.locator(".jobs-rail-row", { hasText: title })
-  ).toContainText("1/1 done");
+  ).toContainText("1 to review");
   await compareJob(page, title);
   await expect(
     page.getByRole("heading", { name: "Compare with reference" })
@@ -234,7 +234,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     const job = page.locator(".jobs-rail-row", {
       hasText: "Lantern-moth keeper",
     });
-    await expect(job).toContainText("4/4 done", { timeout: 30_000 });
+    await expect(job).toContainText("4 to review", { timeout: 30_000 });
     await compareJob(page, "Lantern-moth keeper", 1);
     const trigger = await openApproval(page);
     const approval = panel(page);
@@ -373,7 +373,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     const interrupted = "Lantern-moth keeper · recovery";
     await generate(page, interrupted, "4");
     const recovery = page.locator(".jobs-rail-row", { hasText: interrupted });
-    await expect(recovery).toContainText(/interrupted/u, { timeout: 30_000 });
+    await expect(recovery).toContainText("4 to review", { timeout: 30_000 });
     await compareJob(page, interrupted, 4);
     await openApproval(page);
     await expect(approval.getByText(/Generation interrupted/u)).toBeVisible();
@@ -386,7 +386,7 @@ test("Approval stays in Review across resizing, save, and recovery", async () =>
     await expect(approval.getByText(/Job is still incomplete/u)).toBeVisible();
     await captureApproval(page, "incomplete-saved", true);
     await approval.getByRole("button", { name: "Close" }).click();
-    await expect(recovery).toContainText(/interrupted/u);
+    await expect(recovery).toContainText("3 to review");
     await reviewSeparatePose(page, home, referenceId);
   } finally {
     await closeApp(app);

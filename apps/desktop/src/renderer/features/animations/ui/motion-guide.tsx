@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import type { GuidePose, MotionPreset } from "./motion-presets";
 
-const MAX_SIDE = 64;
+const MAX_SIDE = 128;
 const MARGIN = 10;
 
 interface Figure {

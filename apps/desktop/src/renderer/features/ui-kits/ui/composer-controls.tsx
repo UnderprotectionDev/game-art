@@ -22,41 +22,6 @@ import type {
   UiKitComposerTarget,
 } from "./composer-model";
 
-const generationTypes = [
-  { value: "single", label: "Single image" },
-  { value: "kit", label: "UI kit" },
-  { value: "effect", label: "Effect" },
-] as const;
-export type GenerationType = (typeof generationTypes)[number]["value"];
-
-export function UiKitGenerateMode({
-  mode,
-  onMode,
-}: {
-  mode: GenerationType;
-  onMode: (mode: GenerationType) => void;
-}) {
-  return (
-    <ToggleGroup
-      aria-label="Generation type"
-      className="ui-kit-compose-modes"
-      value={[mode]}
-      onValueChange={([next]) => {
-        const type = generationTypes.find(({ value }) => value === next);
-        if (type && type.value !== mode) {
-          onMode(type.value);
-        }
-      }}
-    >
-      {generationTypes.map(({ value, label }) => (
-        <ToggleGroupItem key={value} value={value}>
-          {label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  );
-}
-
 export function KitPiecePicker({
   available,
   disabled,

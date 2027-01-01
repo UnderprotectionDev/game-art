@@ -174,8 +174,8 @@ function MarksText({
   return (
     <>
       <p>
-        A filled mark joins <Swatch {...rules.ground} />. An empty one stays
-        open. Godot’s terrain brush uses these marks to pick the tile.
+        A filled mark joins <Swatch {...rules.ground} />. A dark, dashed one
+        stays open. Godot’s terrain brush uses these marks to pick the tile.
       </p>
       {base !== null && (
         <p>
@@ -211,10 +211,17 @@ function EnlargedTile({
       >
         {atlas && <TileView atlas={atlas} tile={tile} size={enlarged} />}
         {marks.map(({ place, terrain }) => {
-          const style: StyleVars = {
-            "--terrain": terrain?.color ?? "transparent",
+          const style: StyleVars | undefined = terrain && {
+            "--terrain": terrain.color,
           };
-          return <i key={place} data-place={place} style={style} />;
+          return (
+            <i
+              key={place}
+              data-place={place}
+              data-open={terrain === undefined || undefined}
+              style={style}
+            />
+          );
         })}
       </div>
       <MarksText {...{ tileset, tile }} />
@@ -240,7 +247,9 @@ export function atlasTab(
     render: (stage: TilesetStage) => (
       <div className="godot-atlas-view">
         <div>
-          <h3>{title}</h3>
+          <h3>
+            <FileText text={title} />
+          </h3>
           <AtlasGrid {...{ tileset, empty }} {...stage} label={title} />
         </div>
         <EnlargedTile tileset={tileset} tile={stage.tile} />

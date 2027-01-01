@@ -57,7 +57,7 @@ function middleText({ across, down, centre }: NineSliceSettings) {
   } else if (!fills.some(Boolean)) {
     does = "repeats";
   }
-  return `Only the middle ${does}.${centre === "empty" ? " Its centre stays empty." : ""}`;
+  return `Only the middle ${does}.${centre === "empty" ? " Its center stays empty." : ""}`;
 }
 
 /** "Edges stay 8 px." with the true margins when they differ. */

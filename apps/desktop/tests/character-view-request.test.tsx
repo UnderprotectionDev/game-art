@@ -166,7 +166,7 @@ describe("making direction views", () => {
     expect(calls.start.mock.calls[0]?.[0].prompt).toBe(
       "Knight, north-west view. The sword goes in the other hand"
     );
-    expect(openJob).toHaveBeenCalledWith(uuid("f0"));
+    expect(openJob).toHaveBeenCalledWith(uuid("f0"), "detail");
     await user.click(
       screen.getAllByRole("button", { name: "Back to views" })[0] ??
         fail("none")

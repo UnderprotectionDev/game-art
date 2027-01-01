@@ -57,9 +57,37 @@ pub fn codex_enabled() -> bool {
     connection().enabled()
 }
 
+pub struct SetCodexEnabled(bool);
+
+impl Task for SetCodexEnabled {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<bool> {
+        static TOGGLE: Mutex<()> = Mutex::new(());
+        let _toggle = TOGGLE
+            .lock()
+            .map_err(|_| Error::from_reason("Codex state unavailable"))?;
+        let enabled = connection().set_enabled(self.0);
+        if !enabled && with_projects(|projects| projects.identity())?.is_some() {
+            let jobs = jobs().map_err(|_| Error::from_reason("Job journal unavailable"))?;
+            if let Some(project) = with_projects(|projects| jobs.lease_current_jobs(projects))? {
+                project
+                    .cancel_for_disabled_provider()
+                    .map_err(|_| Error::from_reason("Could not cancel Codex jobs"))?;
+            }
+        }
+        Ok(enabled)
+    }
+
+    fn resolve(&mut self, _env: Env, enabled: bool) -> Result<bool> {
+        Ok(enabled)
+    }
+}
+
 #[napi]
-pub fn set_codex_enabled(enabled: bool) -> bool {
-    connection().set_enabled(enabled)
+pub fn set_codex_enabled(enabled: bool) -> AsyncTask<SetCodexEnabled> {
+    AsyncTask::new(SetCodexEnabled(enabled))
 }
 
 #[napi]

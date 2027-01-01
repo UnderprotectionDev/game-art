@@ -20,4 +20,6 @@
 
 Derlenmiş uygulamada [tileset yolculuğu](../../../../../.claude/skills/verify-gameartcraft/journeys/tilesets.verify.ts) sahte Codex ile çalıştı. Sahte Codex 27.03'te gerçek Codex'in çizdiği görselleri geri verir. Bu ticket yeni gerçek istek yapmadı. Platform görseli 23 tile'a bölündü, 144 birleşimin 144'ü uydu ve set 768×128 tek PNG olarak onaylandı. Toprak dokusunun karşı kenarlarında farklı kalan 63 ve 58 piksel hazırlıktan sonra 0'a indi ve 64×64 tile onaylandı. Rust testleri eksik tile, ince parça, ek tile, yeniden üretme, Palette Lock ve kayıp iş günlüğü yollarını sınar.
 
+**Güncel durum (1 Ocak 2027):** Bir adayın onayı diğerlerini kapatmaz ve onaylı doku tek başına Godot’ya gönderilebilir. [Ürün kararı](../../../../prd/decisions.md).
+
 [Phase Specification](../spec.md)

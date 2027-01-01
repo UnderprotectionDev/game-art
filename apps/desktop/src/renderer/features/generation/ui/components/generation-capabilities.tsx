@@ -27,16 +27,33 @@ export const sessionMessages: Record<Availability, string> = {
   checking: "Checking Codex…",
   notVerified: "Codex is not ready. Check AI Connection.",
   unavailable: "Image generation unavailable in this session.",
-  firstGeneration: "First generation will verify the image tool.",
+  firstGeneration:
+    "The first request of each session also checks the image tool.",
   verified:
     "Image tool verified in this session. Individual turns may still fail.",
+};
+
+/** For places that offer the way out next to the reason. */
+export const shortSessionMessages = {
+  disabled: "Codex is off.",
+  offline: "Offline.",
+  notVerified: "Codex is not ready.",
+  unavailable: "Image tool unavailable.",
+} as const;
+
+const linkedMessages: Partial<Record<Availability, string>> = {
+  disabled: shortSessionMessages.disabled,
+  notVerified: shortSessionMessages.notVerified,
 };
 
 /** Why no new AI request can start now. */
 export function generationBlocked(gate: GenerationGate) {
   let reason: string | undefined;
   if (!gate.canGenerate) {
-    reason = sessionMessages[gate.availability];
+    const { availability, openConnection } = gate;
+    reason =
+      (openConnection && linkedMessages[availability]) ??
+      sessionMessages[availability];
   } else if (gate.journal.unavailable) {
     reason = "Generation job journal unavailable.";
   } else if (!gate.generationAllowed) {
@@ -47,6 +64,34 @@ export function generationBlocked(gate: GenerationGate) {
         : "Generation is paused.";
   }
   return reason;
+}
+
+/** The way out of a reason that only AI Connection can settle. */
+export function ConnectionLink({
+  gate: { availability, canGenerate, openConnection },
+}: {
+  gate: GenerationGate;
+}) {
+  return (
+    !canGenerate &&
+    availability !== "checking" &&
+    // Being offline is not settled there.
+    availability !== "offline" &&
+    openConnection && (
+      <>
+        {" "}
+        <Button
+          type="button"
+          variant="link"
+          size={null}
+          className="underline"
+          onClick={openConnection}
+        >
+          Open AI Connection
+        </Button>
+      </>
+    )
+  );
 }
 
 function CapabilityRow({

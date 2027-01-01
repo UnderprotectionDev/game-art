@@ -211,32 +211,15 @@ describe("Character stage", () => {
     expect(screen.getByText("3 / 8")).toBeTruthy();
   });
 
-  it("returns to the clip's own timing when the speed is picked again", async () => {
+  it("returns to the clip's own timing with Clip", async () => {
     await openPaused();
+    expect(pickedSpeed()).toStrictEqual(["Clip"]);
     pickSpeed("10");
-    pickSpeed("10");
-    expect(pickedSpeed()).toStrictEqual([]);
+    pickSpeed("Clip");
+    expect(pickedSpeed()).toStrictEqual(["Clip"]);
     press("Play");
     run(85);
     expect(screen.getByText("2 / 8")).toBeTruthy();
-  });
-
-  it("shows the speed a clip was approved with", async () => {
-    const clip = paperClip();
-    clip.prepare(
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map(
-        (frame) => ({ type: "setDuration", frame, durationMs: 100 }) as const
-      )
-    );
-    clip.approve({
-      projectId,
-      target: clip.document().target,
-      version: clip.document().version,
-      operationId: clipIds.secondRevisionId,
-      as: { kind: "revision" },
-    });
-    await openPaused(clip);
-    expect(pickedSpeed()).toStrictEqual(["10"]);
   });
 
   it("plays and pauses with Space, except on a control", async () => {

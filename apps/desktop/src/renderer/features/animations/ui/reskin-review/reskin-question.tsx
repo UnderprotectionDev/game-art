@@ -1,6 +1,6 @@
 import { Button } from "@gameartcraft/ui/components/button";
 import { Checkbox } from "@gameartcraft/ui/components/checkbox";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 const reviewReasons = {
   identity: [
@@ -42,22 +42,6 @@ export function ReskinQuestion({
   onAnswer: (result: boolean | null) => void;
   onReason: (reason: string, checked: boolean) => void;
 }) {
-  const pickByKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (
-      !active ||
-      event.repeat ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey
-    ) {
-      return;
-    }
-    const key = event.key.toLowerCase();
-    if (key === "y" || key === "n") {
-      event.preventDefault();
-      onAnswer(key === "y");
-    }
-  };
   return (
     <fieldset
       className="reskin-question"
@@ -98,7 +82,6 @@ export function ReskinQuestion({
               type="button"
               variant="secondary"
               aria-keyshortcuts={active ? "Y" : undefined}
-              onKeyDown={pickByKey}
               onClick={() => {
                 onAnswer(true);
               }}
@@ -109,7 +92,6 @@ export function ReskinQuestion({
               type="button"
               variant="secondary"
               aria-keyshortcuts={active ? "N" : undefined}
-              onKeyDown={pickByKey}
               onClick={() => {
                 onAnswer(false);
               }}

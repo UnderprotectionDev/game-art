@@ -95,6 +95,14 @@
   border: 0;
   box-shadow: none;
 }
+/* A long name gives way, and the steps around it stay. */
+.editor-breadcrumb > span.editor-breadcrumb-step {
+  flex: none;
+}
+.editor-breadcrumb .editor-breadcrumb-name {
+  flex-shrink: 1;
+  min-width: 0;
+}
 .editor-breadcrumb .editor-breadcrumb-root:hover {
   color: var(--color-workbench-text);
   text-decoration: underline;
@@ -122,7 +130,10 @@
 .editor-title h1:focus {
   outline: none;
 }
+/* The words after the name give way first. */
 .editor-title span {
+  flex-shrink: 9999;
+  min-width: 0;
   overflow: hidden;
   font-size: 13px;
   line-height: 16px;
@@ -677,7 +688,7 @@ button.editor-chip:focus-visible {
   max-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 12px;

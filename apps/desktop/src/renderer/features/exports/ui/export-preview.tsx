@@ -134,7 +134,7 @@ function PreviewControls({
       {comparing ? (
         <div className="export-compare-toolbar">
           <strong>Compare</strong>
-          <span>Same zoom · bottom-centre</span>
+          <span>Same zoom · bottom-center</span>
         </div>
       ) : (
         <ToggleGroup
@@ -400,7 +400,7 @@ function CompareFrames({
             <span className="export-compare-origin" aria-hidden="true" />
             {role === "previous" && (
               <span className="export-compare-reference">
-                bottom-centre of canvas · same reference on both
+                bottom-center of canvas · same reference on both
               </span>
             )}
             {role === "current" && ratio !== 1 && (

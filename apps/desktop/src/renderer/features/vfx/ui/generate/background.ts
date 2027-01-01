@@ -17,6 +17,6 @@ export function fallbackText(fallback: string | undefined, parts: number) {
   const why =
     parts === 0
       ? ""
-      : `, the colour farthest from your ${parts === 1 ? "part" : "parts"}`;
+      : `, the color farthest from your ${parts === 1 ? "part" : "parts"}`;
   return `${ask} If Codex can’t, it uses ${colour}${why}.`;
 }

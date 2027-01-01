@@ -155,13 +155,13 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await page.getByRole("button", { name: "Cancel job" }).click();
     const cancelDialog = page.getByRole("alertdialog", { name: /^Cancel J-/u });
     await cancelDialog.getByRole("button", { name: /^Cancel J-/u }).click();
-    await expect(status(page, "Glowshroom cluster")).toHaveText(/cancelled/u);
+    await expect(status(page, "Glowshroom cluster")).toHaveText("1 to review");
 
     // J-B · Mimic chest: two clean Candidates; one is approved.
     plan(3, "ok", sprites.b);
     plan(4, "ok", sprites.c);
     await generate(page, "Mimic chest", 2);
-    await expect(status(page, "Mimic chest")).toHaveText("2/2 done");
+    await expect(status(page, "Mimic chest")).toHaveText("2 to review");
     await row(page, "Mimic chest").click();
     await tray(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
@@ -288,7 +288,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await page
       .getByRole("button", { name: "Retry S4 · 1 new AI request" })
       .click();
-    await expect(status(page, "Lantern-moth keeper")).toHaveText("4/4 done");
+    await expect(status(page, "Lantern-moth keeper")).toHaveText("4 to review");
     await tray(page, 1).click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     await page.getByRole("button", { name: "Compare", exact: true }).click();
@@ -306,7 +306,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await page.getByRole("button", { name: "HD", exact: true }).click();
     await generate(page, "Forest clearing at dusk", 1);
-    await expect(status(page, "Forest clearing")).toHaveText("1/1 done");
+    await expect(status(page, "Forest clearing")).toHaveText("1 to review");
     await row(page, "Forest clearing").click();
     await page.getByRole("button", { name: /^Review C-/u }).click();
     await shot(page, "05.3-hd");

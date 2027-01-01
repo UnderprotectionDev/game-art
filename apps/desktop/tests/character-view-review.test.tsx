@@ -187,6 +187,25 @@ describe("reviewing a direction view", () => {
     });
   });
 
+  it("goes from the answers to the approval and on with the keyboard", async () => {
+    const { calls, state, user } = open();
+    calls.approveView.mockImplementation(async () => {
+      state.views = {
+        ...state.views,
+        views: [approvedView("w"), approvedView("n"), approvedView("nw")],
+      };
+      return await Promise.resolve(approval);
+    });
+    await answerAll(user);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(approveButton());
+    });
+    await user.keyboard("{Enter}");
+    await screen.findByText(/Saved as Knight, north-west view\./u);
+    expect(calls.approveView).toHaveBeenCalledOnce();
+    expect(document.activeElement?.textContent).toBe("Open all views");
+  });
+
   it.each([
     ["n", "Wrong direction", { kind: "facing" }],
     ["yn", "Wrong camera angle", { kind: "camera" }],
@@ -326,7 +345,7 @@ describe("reviewing a direction view", () => {
     await screen.findByText("Sword in wrong hand");
     expect(screen.getByText("Look at the north view")).toBeTruthy();
     const rail = screen.getByRole("navigation", { name: "Generation jobs" });
-    expect(within(rail).getByText("Rejected")).toBeTruthy();
+    expect(within(rail).getByText("Set aside")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open all views" }));
     expect(openViews).toHaveBeenCalledWith(characterAssetId);
     await user.click(screen.getByRole("button", { name: "Review again" }));
@@ -439,7 +458,7 @@ describe("reviewing a direction view", () => {
   it("names the rejected picture it replaces", async () => {
     const older: GenerationJob = viewJob("10a9", "nw", slots.done(1, "c319"));
     open({ jobs: [northWest, older], setAside: new Set([uuid("c319")]) });
-    const replaced = await screen.findByText("C-C319, rejected");
+    const replaced = await screen.findByText("C-C319, set aside");
     expect(replaced.parentElement?.textContent).toContain("Replaces");
   });
 

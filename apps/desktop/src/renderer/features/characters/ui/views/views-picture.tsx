@@ -1,5 +1,6 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 
+import { viewPreviewReads } from "./view-review-model";
 import type { ViewTile } from "./view-tiles";
 import type { ViewsPlace } from "./views-data";
 
@@ -48,7 +49,7 @@ export function ViewPicture({
   );
   const prepared = useQuery(
     core.characters.viewPreview.queryOptions({
-      ...local,
+      ...viewPreviewReads,
       input:
         "resultId" in source
           ? { projectId, resultId: source.resultId }

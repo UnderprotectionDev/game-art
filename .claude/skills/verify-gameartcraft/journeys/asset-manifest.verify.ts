@@ -217,7 +217,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await openKit(s);
     await expect(heading(s, "Brass UI Kit is complete")).toBeVisible();
     await s.capture("kit-complete");
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(
       s.page.getByText(/Waiting is approved but has no file yet/u)
     ).toBeVisible();
@@ -265,7 +265,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await openKit(s);
     const correction = await correctWaiting(s);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(s.page.getByText("1 changed", { exact: false })).toBeVisible();
     await s.capture("newer-waiting-approved");
     await redeliver(s, "Deliver Waiting", "Redeliver Waiting", "before-update");
@@ -308,7 +308,7 @@ test("lists three approved states and updates one at the same path", async () =>
     await s.pickPath(s.projectFolder);
     await activate(button(s.page, /Ormanc/u).first());
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await expect(button(s.page, "Replace edited Waiting")).toBeVisible();
     await s.capture("edited-outside");
   } finally {
@@ -334,7 +334,7 @@ test("delivers a whole kit of five pictures at once", async () => {
     await openKit(s);
     await addState(s, "Unavailable", 5);
     await openKit(s);
-    await press(s, "Go to Godot export");
+    await press(s, "Deliver to Godot…");
     await chooseGame(s, game);
     await s.capture("five-pictures-to-deliver");
     await press(s, "Deliver 7 files");

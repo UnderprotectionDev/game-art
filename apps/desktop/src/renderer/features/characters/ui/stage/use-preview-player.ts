@@ -9,7 +9,7 @@ import { advanceClock } from "../../../animations/store/clip-clock-store";
 import { keepsSpace } from "../../../animations/ui/clip-editor/clip-keys";
 import { usePlaybackTicks } from "../../../animations/ui/clip-editor/use-clip-clock";
 import { sheetTransport } from "../../../animations/ui/sprite-sheet/sheet-env";
-import { ownSpeed, previewTimeline, retimed } from "../../store/preview-speed";
+import { previewTimeline, retimed } from "../../store/preview-speed";
 import type {
   PreviewClock,
   PreviewSpeed,
@@ -25,6 +25,7 @@ export interface PreviewPlayer {
   lead: PreviewTimeline | undefined;
   /** A clip in the timing that plays. */
   timelineOf: (frames: Frames) => PreviewTimeline;
+  /** What the user picked over the clips' own timing. */
   speed: PreviewSpeed | undefined;
   loop: boolean;
   setLoop: (loop: boolean) => void;
@@ -111,13 +112,12 @@ export function usePreviewPlayer({
     }
   );
 
-  const own = new Set(clips.map(ownSpeed));
   return {
     clock,
     playing,
     lead,
     timelineOf: (frames) => previewTimeline(frames, picked),
-    speed: picked ?? (own.size === 1 ? [...own][0] : undefined),
+    speed: picked,
     loop,
     setLoop: (next) => {
       clock.setState((state) => ({ ...state, loop: next }));

@@ -10,7 +10,7 @@ const grey = (value: number) =>
   `#${value.toString(16).padStart(2, "0").repeat(3)}`;
 
 describe("palette from an image", () => {
-  it("keeps every colour of a small palette, most used first", () => {
+  it("keeps every color of a small palette, most used first", () => {
     const used = new Map([
       ["#0a0b0c", 4],
       ["#ff8800", 90],
@@ -46,7 +46,7 @@ describe("palette from an image", () => {
     expect(used.get("#ff0010")).toBeLessThanOrEqual(65_536);
   });
 
-  it("has no colours for a transparent image", () => {
+  it("has no colors for a transparent image", () => {
     expect(paletteColors(new Map())).toStrictEqual([]);
   });
 });

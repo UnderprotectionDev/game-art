@@ -8,7 +8,7 @@ import {
   InspectorSection,
 } from "../../../editor/ui/workspace/inspector-kit";
 import { turnPage } from "../../store/editor";
-import { capitalized, px, total } from "../../store/effect";
+import { capitalized, px, rimIsGuess, total } from "../../store/effect";
 import { Choice, FrameStrip } from "../effect-controls";
 import { backgroundName, useEffectEditor } from "./effect-editor-env";
 import { EffectPage, useShownFrame } from "./effect-page";
@@ -137,7 +137,11 @@ export function SourcePage() {
           </InspectorSection>
           {rim === 0 && sheet.background !== null && (
             <InspectorSection>
-              <Hint>The {background} background came off without a rim.</Hint>
+              <Hint>
+                {rimIsGuess(effect)
+                  ? `No ${background} rim was found. Look at the edges on both grounds to be sure.`
+                  : `The ${background} background came off without a rim.`}
+              </Hint>
             </InspectorSection>
           )}
           {rim > 0 && (

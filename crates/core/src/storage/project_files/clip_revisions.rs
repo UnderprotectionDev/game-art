@@ -3,7 +3,9 @@
 use super::{
     MAX_JSON_BYTES, MAX_PNG_BYTES,
     clip_edits::{ClipWriteError, commit, existing_directory, writable_directory},
-    leftovers, open_directory, png_hash, read_bounded, sync_directory,
+    leftovers,
+    library_notes::changed_asset_name,
+    open_directory, png_hash, read_bounded, sync_directory,
 };
 use crate::{
     animations::clip_editor::{
@@ -176,13 +178,14 @@ pub(crate) fn read_clip_names(folder: &Path) -> io::Result<Vec<ClipName>> {
     Ok(active
         .into_values()
         .map(|revision| ClipName {
-            name: revision.name,
+            name: changed_asset_name(folder, revision.asset_id).unwrap_or(revision.name),
             reference_revision_id: revision.origin.reference_revision_id,
         })
         .collect())
 }
 
-/// Reads every saved Revision and checks its PNGs against their hashes.
+/// Reads every saved Revision and checks its PNGs against their hashes. Each
+/// carries the name its Asset has now, which may have changed after approval.
 pub(crate) fn read_clip_revisions(
     folder: &Path,
 ) -> io::Result<(Vec<ClipRevision>, Vec<UnreadableRevision>)> {
@@ -199,6 +202,15 @@ pub(crate) fn read_clip_revisions(
                 tracing::warn!(%revision_id, %asset_id, "Clip Revision unavailable");
                 unreadable.push(*revision);
             }
+        }
+    }
+    let mut names = HashMap::new();
+    for revision in &mut revisions {
+        let changed = names
+            .entry(revision.asset_id)
+            .or_insert_with(|| changed_asset_name(folder, revision.asset_id));
+        if let Some(name) = changed {
+            revision.name.clone_from(name);
         }
     }
     Ok((revisions, unreadable))

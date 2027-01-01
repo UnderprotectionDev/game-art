@@ -1,8 +1,5 @@
 import type { Facing, GenerationJob } from "@gameartcraft/contracts";
-import {
-  motionSettings,
-  PROMPT_MAX_UTF16_UNITS,
-} from "@gameartcraft/contracts";
+import { PROMPT_MAX_UTF16_UNITS } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import {
   NativeSelect,
@@ -27,6 +24,8 @@ import { generationBlock } from "../../../tilesets/ui/use-tileset-requests";
 import {
   BackAction,
   sendResults,
+  SentAction,
+  SentSlot,
   SharedFacts,
   slotNote,
   SubmitArea,
@@ -42,7 +41,7 @@ import { Compass } from "../views/views-compass";
 import { tilePicture, ViewPicture } from "../views/views-picture";
 import type { ClipLaunch } from "./clip-launch";
 import { clipPrompt, clipRequest } from "./clip-request-body";
-import { clipStep } from "./clip-tiles";
+import { clipStep, clipTarget } from "./clip-tiles";
 import type { ClipStep, ClipTile } from "./clip-tiles";
 import { presetSettings, sendsStep, useCharacterClips } from "./clips-data";
 import type {
@@ -51,7 +50,7 @@ import type {
   ClipsPlace,
   ClipsState,
 } from "./clips-data";
-import { StepPicture } from "./clips-picture";
+import { ClipStill, StepPicture } from "./clips-picture";
 
 import "../views/view-request.css";
 import "../views/views.css";
@@ -74,6 +73,8 @@ interface ClipRequestProps {
   openAnimations?: () => void;
   openViews?: (characterAssetId: string) => void;
   close?: () => void;
+  /** Codex has at least one of the directions. */
+  onSent?: () => void;
 }
 type Ready = Extract<ClipsState, { state: "ready" }>;
 
@@ -133,6 +134,7 @@ const columns = (count: number) => (count > 4 ? 3 : Math.min(count, 2));
 
 interface Slot {
   facing: Facing;
+  tile: ClipTile;
   step?: ClipStep;
 }
 
@@ -181,6 +183,7 @@ function Stage({
   slots,
   outcomes,
   stepHeldBack,
+  openJob,
 }: {
   place: ClipsPlace;
   ready: Ready;
@@ -189,6 +192,7 @@ function Stage({
   outcomes: Partial<Record<Facing, Outcome>>;
   /** A step exists, but Codex takes one picture. */
   stepHeldBack: boolean;
+  openJob: OpenJob;
 }) {
   const steps = slots.filter(({ step }) => step !== undefined);
   const [first] = steps;
@@ -282,15 +286,30 @@ function Stage({
         <ArrowRight size={28} strokeWidth={2.2} aria-hidden="true" />
         <figure>
           <ol aria-label="New clips" data-columns={columns(slots.length)}>
-            {slots.map(({ facing }) => {
-              const note = slotNote(outcomes[facing]);
+            {slots.map(({ facing, tile }) => {
+              const arrived = tile.state === "inReview" ? tile : undefined;
+              const target = arrived && clipTarget(arrived);
               return (
-                <li key={facing} title={facingWords[facing].name}>
-                  {facingWords[facing].short}
-                  {note !== null && (
-                    <span data-sent={note === "Sent"}>{note}</span>
+                <SentSlot
+                  key={facing}
+                  facing={facing}
+                  note={slotNote(outcomes[facing], tile.state)}
+                  review={
+                    arrived &&
+                    (() => {
+                      openJob(arrived.jobId, "review");
+                    })
+                  }
+                >
+                  {target && (
+                    <ClipStill
+                      place={place}
+                      target={target}
+                      frame={1}
+                      box={slots.length > 4 ? 64 : 128}
+                    />
                   )}
-                </li>
+                </SentSlot>
               );
             })}
           </ol>
@@ -475,6 +494,7 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
       form.setFieldValue("facings", (facings) =>
         facings.filter((item) => item !== facing)
       );
+      props.onSent?.();
     },
   });
   const values = useSelector(form.store, (state) => state.values);
@@ -492,9 +512,10 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
   );
   const steps = sendsStep(referenceLimit);
   const slotsOf = (wanted: readonly ClipTile[]): Slot[] =>
-    wanted.map(({ facing }) => ({
-      facing,
-      step: steps ? clipStep(tiles, facing) : undefined,
+    wanted.map((tile) => ({
+      facing: tile.facing,
+      tile,
+      step: steps ? clipStep(tiles, tile.facing) : undefined,
     }));
   const viewless = facingRing.filter((facing) => !hasView(facing));
   const { sent, errors } = sendResults(outcomes, chosen);
@@ -645,7 +666,7 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
           <hr />
           <SharedFacts
             title="Same in every direction"
-            targetSize={motionSettings.targetSize}
+            targetSize={character.targetSize}
             palette={character.palette}
             plan={plan}
             styles={core.styles}
@@ -667,14 +688,12 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
             ))}
           {firstSent !== undefined && !pending && chosen.length === 0 ? (
             <>
-              <Button
-                type="button"
-                onClick={() => {
-                  openJob(firstSent);
-                }}
-              >
-                Open Jobs
-              </Button>
+              <SentAction
+                tiles={all.filter(({ facing }) => outcomes[facing])}
+                firstSent={firstSent}
+                one="clip"
+                openJob={openJob}
+              />
               {openAnimations && <BackAction {...back} variant="secondary" />}
             </>
           ) : (
@@ -701,6 +720,7 @@ function RequestForm({ ready, ...props }: ClipRequestProps & { ready: Ready }) {
           )
         )}
         outcomes={outcomes}
+        openJob={openJob}
         stepHeldBack={
           !steps &&
           chosen.some(({ facing }) => clipStep(tiles, facing) !== undefined)

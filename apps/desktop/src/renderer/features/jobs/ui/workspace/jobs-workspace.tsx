@@ -11,7 +11,7 @@ import type {
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import type { Store } from "@tanstack/react-store";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { clipQuery } from "../../../animations/ui/clip-editor/use-clip-document";
@@ -22,7 +22,10 @@ import { PendingClipReview } from "../../../animations/ui/pending-clip-review";
 import { ReskinReview } from "../../../animations/ui/reskin-review/reskin-review";
 import { ReviewAnimationRail } from "../../../animations/ui/review-animation-rail";
 import { SavedClips } from "../../../animations/ui/saved-clips";
-import { jobDirection } from "../../../characters/ui/clips/clip-direction";
+import {
+  isRedrawn,
+  jobDirection,
+} from "../../../characters/ui/clips/clip-direction";
 import { DirectionReview } from "../../../characters/ui/direction-review/direction-review";
 import { ViewReview } from "../../../characters/ui/views/view-review";
 import { isViewJob } from "../../../characters/ui/views/view-review-model";
@@ -93,11 +96,13 @@ const initialState: WorkspaceState = {
   images: "candidates",
 };
 
-/** The slot a job opens on when none is chosen: the newest checked PNG,
- * otherwise the first slot that needs a decision, otherwise the first. */
-function defaultSlot(job: GenerationJob): Slot | undefined {
+/** The slot a job opens on when none is chosen: the first candidate that waits
+ * for a decision, then the newest checked PNG, then the first slot that needs
+ * attention. */
+function defaultSlot(job: GenerationJob, open: Slot[] = []): Slot | undefined {
   const candidates = job.slots.filter((slot) => slotCandidate(slot));
   return (
+    open[0] ??
     candidates.at(-1) ??
     job.slots.find((slot) =>
       ["failed", "preparationFailed", "unknown"].includes(slot.status)
@@ -440,7 +445,6 @@ function CandidateReviewSurface({
           resultId={resultId}
           listing={listing}
           openedReplacement={target ? job : undefined}
-          sheetCandidate={target ? undefined : candidate}
         />
       </section>
     );
@@ -671,6 +675,7 @@ function JobWorkArea({
   openReference,
   hidden,
   reskin,
+  request,
 }: {
   children: ReactNode;
   rail: ReactNode;
@@ -685,9 +690,33 @@ function JobWorkArea({
   openReference?: (id: string) => void;
   hidden?: boolean;
   reskin?: boolean;
+  /** Another screen asked for this job. */
+  request?: JobOpenRequest;
 }) {
+  const area = useRef<HTMLDivElement>(null);
+  const focusHeading = useEffectEvent(() => {
+    const heading = area.current?.querySelector<HTMLElement>(
+      ":scope > :not(:first-child) :is(h1, h2)"
+    );
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  });
+  // The control that asked is gone; the keyboard goes on past the job list.
+  useEffect(() => {
+    if (request !== undefined) {
+      focusHeading();
+    }
+  }, [request]);
+  // A tile of the overview leaves with it. A row of the list keeps the focus.
+  const opened = selectedResultId ?? selectedJobId;
+  useEffect(() => {
+    if (opened !== undefined && document.activeElement === document.body) {
+      focusHeading();
+    }
+  }, [opened]);
   return (
     <div
+      ref={area}
       className="jobs-workspace"
       data-layout={revisionId === undefined ? "detail" : "animation"}
       data-reskin={reskin}
@@ -954,6 +983,7 @@ export function JobsWorkspace({
   const entries: RailEntry[] = (listing ?? []).map((job) => ({
     job,
     counts: jobCounts(job, ctx.approved, ctx.setAside),
+    redrawn: isRedrawn(job, listing ?? []),
   }));
   const entry = entries.find(({ job }) => job.id === state.jobId);
   const waiting = waitingSummary(entries, usage);
@@ -1054,6 +1084,7 @@ export function JobsWorkspace({
   if (savedResult !== undefined) {
     return (
       <JobWorkArea
+        request={state.consumedRequest}
         rail={rail}
         ctx={ctx}
         listing={listing}
@@ -1095,16 +1126,6 @@ export function JobsWorkspace({
               </div>
             )}
           <ListingStatus state={listingState} />
-          <SavedClips
-            clips={ctx.clips}
-            projectId={ctx.projectId}
-            records={ctx.generationRecords}
-            review={(resultId) => {
-              openSaved(resultId);
-            }}
-            openClip={ctx.openClip}
-            openSheet={ctx.openClipSheet}
-          />
           {(listingState === "ready" || listingState === "failed") && (
             <JobsOverview
               ctx={ctx}
@@ -1134,6 +1155,16 @@ export function JobsWorkspace({
               }}
             />
           )}
+          <SavedClips
+            clips={ctx.clips}
+            projectId={ctx.projectId}
+            records={ctx.generationRecords}
+            review={(resultId) => {
+              openSaved(resultId);
+            }}
+            openClip={ctx.openClip}
+            openSheet={ctx.openClipSheet}
+          />
         </div>
       </div>
     );
@@ -1147,7 +1178,7 @@ export function JobsWorkspace({
       : jobCounts(job, ctx.approved, ctx.setAside);
   const slot =
     job.slots.find((candidate) => candidate.id === state.slotId) ??
-    defaultSlot(job);
+    defaultSlot(job, counts.unapproved);
   if (slot === undefined) {
     return null;
   }
@@ -1208,6 +1239,7 @@ export function JobsWorkspace({
   const clipRevision = animationReviewRevision(ctx, state, job, slot);
   const standardReview = (
     <JobWorkArea
+      request={state.consumedRequest}
       rail={rail}
       ctx={ctx}
       listing={listing}

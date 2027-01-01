@@ -7,6 +7,8 @@ import {
 } from "@gameartcraft/ui/components/select";
 import { useId } from "react";
 
+import { ariaShortcut, referenceShortcuts } from "../../../../shortcuts";
+import { SubmitKeys } from "../../../generation/ui/components/submit-keys";
 import { TilesetsButton } from "../components/controls";
 import { CheckList } from "../components/inspector-parts";
 import { PictureView, repeated } from "../components/tile-art";
@@ -210,8 +212,10 @@ export function NewTerrainSubmit({ model }: { model: NewTerrainModel }) {
         disabled={blocked !== undefined}
         focusableWhenDisabled
         aria-describedby={noteId}
+        aria-keyshortcuts={ariaShortcut(referenceShortcuts.generate)}
       >
         Build 32 tiles
+        <SubmitKeys shown={blocked === undefined} />
       </Button>
       <p id={noteId}>
         {blocked ?? "Made on this device, works offline. Nothing is sent."}

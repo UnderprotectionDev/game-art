@@ -26,7 +26,7 @@ export function jobRow(page: Page, title: string | RegExp) {
     .locator(".jobs-rail-row", { hasText: title });
 }
 
-/** Short rail status, e.g. "2/4 done", "1 failed", "cancelled". */
+/** Short rail status, e.g. "2 to review", "4/4 done", "1 failed", "cancelled". */
 export function jobStatus(page: Page, title: string | RegExp) {
   return jobRow(page, title).locator(".jobs-rail-status");
 }
@@ -60,7 +60,7 @@ export function slotFacts(page: Page): Locator {
 
 /** Opens the single review of the selected slot's Candidate. */
 export async function reviewSelected(page: Page) {
-  await page.getByRole("button", { name: /^Review C-/u }).click();
+  await page.getByRole("button", { name: /^(?:Review|View) C-/u }).click();
   const single = page.getByRole("button", { name: "Single", exact: true });
   if ((await single.getAttribute("aria-pressed")) === "false") {
     await single.click();

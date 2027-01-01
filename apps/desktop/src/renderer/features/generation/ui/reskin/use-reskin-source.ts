@@ -18,7 +18,9 @@ function sourceOption(clip: ClipAsset, records: Project["generationRecords"]) {
   const title = clipDisplayName(clip.name);
   const alreadyNamed =
     character !== undefined &&
-    title.toLocaleLowerCase().startsWith(`${character.toLocaleLowerCase()} `);
+    title
+      .toLocaleLowerCase()
+      .startsWith(`${character.toLocaleLowerCase()}${view ? "," : " "}`);
   const action =
     clip.direction?.action ??
     (alreadyNamed ? title.slice(character.length + 1) : title);
@@ -26,8 +28,11 @@ function sourceOption(clip: ClipAsset, records: Project["generationRecords"]) {
     character !== undefined && !alreadyNamed
       ? `${character} ${title.charAt(0).toLocaleLowerCase()}${title.slice(1)}`
       : title;
+  // "Knight, east walk" already tells the way it faces.
   const direction =
-    view === undefined ? "" : ` · ${facingWords[view.facing].name}`;
+    view === undefined || alreadyNamed
+      ? ""
+      : ` · ${facingWords[view.facing].name}`;
   return {
     character,
     action,
@@ -61,7 +66,7 @@ function sourceProblem({
   if (!hasFrame) {
     return selectionCount === 0
       ? "Approve a clip for another character first."
-      : "Choose an approved source clip.";
+      : "Choose the clip to take the motion from.";
   }
   if (opened.isError || (opened.isSuccess && picture === undefined)) {
     return "Couldn’t read this approved clip Revision or frame.";
@@ -107,14 +112,16 @@ export function useReskinSource({
   const targetAsset = records.find(
     ({ approvedRevision }) => approvedRevision?.revisionId === targetRevisionId
   )?.approvedRevision?.assetId;
-  const options = (list.data?.clips ?? [])
-    .map((clip) => sourceOption(clip, records))
-    .filter(
-      ({ originAssetId, clip }) =>
-        targetAsset === undefined ||
-        (originAssetId !== targetAsset &&
-          clip.direction?.view.characterAssetId !== targetAsset)
-    );
+  const all = (list.data?.clips ?? [])
+    // An effect has no character whose motion could be taken.
+    .filter(({ origin }) => origin.referenceRevisionId !== undefined)
+    .map((clip) => sourceOption(clip, records));
+  const options = all.filter(
+    ({ originAssetId, clip }) =>
+      targetAsset === undefined ||
+      (originAssetId !== targetAsset &&
+        clip.direction?.view.characterAssetId !== targetAsset)
+  );
   const selected = options.find(
     ({ clip }) => clip.assetId === draft?.frame?.assetId
   );
@@ -145,6 +152,10 @@ export function useReskinSource({
 
   return {
     options,
+    /** No other character has a clip whose motion could be taken. */
+    empty: list.isSuccess && options.length === 0,
+    /** Clips of this character, which another one could take. */
+    ownCount: all.length - options.length,
     selected,
     frames,
     pictures,

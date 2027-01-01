@@ -377,6 +377,9 @@ function DirectionRecord({ model }: { model: ArtDirectionModel }) {
   } = model;
   const profileProps = {
     palettes: model.paletteList?.palettes,
+    unsavedPalette: creatingPalette
+      ? newPaletteDraft.values.name || "Untitled palette"
+      : undefined,
     jobs,
     projectId: project.id,
     records: project.generationRecords,

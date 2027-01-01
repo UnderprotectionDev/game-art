@@ -128,7 +128,7 @@ async function generateKnight(s: Session) {
   await activate(
     page.getByRole("button", { name: "Retry S4 · 1 new AI request" })
   );
-  await expect(jobStatus(page, prompt)).toHaveText("4/4 done", jobWait);
+  await expect(jobStatus(page, prompt)).toHaveText("4 to review", jobWait);
   await expect(
     page.getByRole("complementary", { name: "Slot inspector" })
   ).toContainText("Attempt 2");
@@ -256,7 +256,7 @@ async function editKnight(
   await page.getByRole("textbox", { name: "Prompt" }).fill(editPrompt);
   await activate(page.getByRole("button", { name: "Generate 1 edit" }));
   await openJob(page, editPrompt);
-  await expect(jobStatus(page, editPrompt)).toHaveText("1/1 done", jobWait);
+  await expect(jobStatus(page, editPrompt)).toHaveText("1 to review", jobWait);
 
   const editedSource = sources(s).find(({ png }) => png.equals(editBytes));
   if (editedSource === undefined) {
@@ -479,7 +479,7 @@ async function generatePose(
   await expect.poll(() => requests(s)).toBe("7");
   await openJob(page, /Raise the knight/u);
   await expect(jobStatus(page, /Raise the knight/u)).toHaveText(
-    "1/1 done",
+    "1 to review",
     jobWait
   );
 
@@ -549,7 +549,7 @@ async function deliverHd(s: Session) {
     page.getByRole("button", { name: "Generate 1 candidate", exact: true })
   );
   await openJob(page, name);
-  await expect(jobStatus(page, name)).toHaveText("1/1 done", jobWait);
+  await expect(jobStatus(page, name)).toHaveText("1 to review", jobWait);
   const saved = sources(s).find(({ png }) => png.equals(bytes));
   if (saved === undefined) {
     throw new Error("Missing HD Source");

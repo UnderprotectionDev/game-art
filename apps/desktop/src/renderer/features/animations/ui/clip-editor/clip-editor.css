@@ -188,6 +188,7 @@
 }
 .clip-editor-primary {
   display: flex;
+  gap: 8px;
   flex-shrink: 0;
   align-items: center;
   height: 34px;

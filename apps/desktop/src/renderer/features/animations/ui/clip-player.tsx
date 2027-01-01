@@ -7,11 +7,12 @@ import {
 } from "@gameartcraft/ui/components/toggle-group";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { Pause, Play } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { advanceClock } from "../store/clip-clock-store";
 import type { ClipClock } from "../store/clip-clock-store";
+import { generatedFrameMs } from "../store/clip-timeline";
 import { usePlaybackTicks } from "./clip-editor/use-clip-clock";
 import { openPoses, poseLabel } from "./clip-frame-state";
 import type { PoseState } from "./clip-frame-state";
@@ -30,19 +31,20 @@ export function ClipTransport({
   playing = false,
   cell,
   count,
-  fps = 10,
+  fps,
   loop,
   actions,
 }: {
   playing?: boolean;
   cell?: number;
   count: number;
+  /** The speed picked for the preview. Without one the clip keeps its own. */
   fps?: number;
   loop: boolean;
   actions?: {
     togglePlaying: () => void;
     step: (delta: -1 | 1) => void;
-    setFps: (fps: number) => void;
+    setFps: (fps: number | undefined) => void;
     setLoop: (loop: boolean) => void;
   };
 }) {
@@ -95,13 +97,16 @@ export function ClipTransport({
           className="clip-speed"
           aria-label="Preview frame rate"
           disabled={disabled}
-          value={[String(fps)]}
+          value={[fps === undefined ? "own" : String(fps)]}
           onValueChange={([value]) => {
-            if (value !== undefined) {
-              actions?.setFps(Number(value));
-            }
+            actions?.setFps(
+              value === undefined || value === "own" ? undefined : Number(value)
+            );
           }}
         >
+          <ToggleGroupItem value="own" title="The clip's own timing">
+            Clip
+          </ToggleGroupItem>
           {[8, 10, 12].map((rate) => (
             <ToggleGroupItem value={String(rate)} key={rate}>
               {rate}
@@ -292,9 +297,9 @@ function FrameStrip({
 
 /** Empty rows under the lowest standing pose, so feet meet the ground while a
  * jump keeps its height. */
-function groundOffset(poses: ClipPreview["poses"]) {
+function groundOffset(poses: ClipPreview["poses"], size: number) {
   const floor = Math.max(...poses.map((pose) => pose?.groundRow ?? 0));
-  return floor === 0 ? "0%" : `${((63 - floor) / 64) * 100}%`;
+  return floor === 0 ? "0%" : `${((size - 1 - floor) / size) * 100}%`;
 }
 
 interface StageStyle extends CSSProperties {
@@ -406,10 +411,14 @@ function openingClock(
 export interface InspectorControls {
   comparison: ClipStageComparison | null;
   inspect: (pose: number) => void;
+  /** Moves on from a decided pose: to the next open one, or to what the clip
+   * is ready for. */
+  moveOn: (decided: number) => void;
 }
 
 export function ClipPlayer({
   poses,
+  size,
   playbackCells,
   plays,
   keyframes,
@@ -421,7 +430,10 @@ export function ClipPlayer({
   sheet,
   overview,
   renderPausedControls,
-}: Pick<ClipPreview, "poses" | "playbackCells" | "keyframes" | "plays"> & {
+}: Pick<
+  ClipPreview,
+  "poses" | "size" | "playbackCells" | "keyframes" | "plays"
+> & {
   states: readonly PoseState[];
   /** Redrawn poses that wait for a decision, by source pose. */
   newPoses: readonly (string | undefined)[];
@@ -445,7 +457,7 @@ export function ClipPlayer({
   const playing = useSelector(clock, (state) => state.playing);
   const cell = useSelector(clock, cellAt);
   const [view, setView] = useState<View>("playback");
-  const [fps, setFps] = useState(10);
+  const [fps, setFps] = useState<number>();
   const [loop, setLoop] = useState(plays === "loop");
   const playingPreview = playing && (view === "playback" || view === "checker");
   // A frame that needs a decision opens by itself while the clip plays. Only an
@@ -475,7 +487,7 @@ export function ClipPlayer({
     inspectedState,
     inspectedLabel
   );
-  const stageStyle: StageStyle = { "--clip-ground": groundOffset(poses) };
+  const stageStyle: StageStyle = { "--clip-ground": groundOffset(poses, size) };
   const ready = playbackCells.filter(
     (pose) => states[pose]?.kind === "ready"
   ).length;
@@ -484,10 +496,25 @@ export function ClipPlayer({
       setView("playback");
     }
   };
-  /** Opens the frame the clip stops on, unless another one is open. */
+  /** Opens the frame the user stops on, unless another one is open. A clip that
+   * plays once ends by itself and leaves the whole clip to approve. */
   const stop = () => {
     clock.setState((state) => ({ ...state, playing: false }));
     setInspectedCell((current) => current ?? cellAt(clock.get()));
+  };
+  const inspector = useRef<HTMLElement>(null);
+  const closeInspector = () => {
+    setInspectedCell(undefined);
+    // The pressed button leaves with the frame.
+    inspector.current?.focus({ preventScroll: true });
+  };
+  const moveOn = (decided: number) => {
+    const next = openPoses(states).find((pose) => pose !== decided);
+    if (next === undefined) {
+      closeInspector();
+      return;
+    }
+    inspect(playbackCells.indexOf(next));
   };
   const inspect = (index: number) => {
     leaveSheet();
@@ -497,14 +524,16 @@ export function ClipPlayer({
 
   usePlaybackTicks(playingPreview, (elapsed) => {
     clock.setState((state) =>
-      advanceClock(state, (elapsed * fps * cellMs) / 1000, {
-        lengthMs: playbackCells.length * cellMs,
-        loops: loop,
-      })
+      advanceClock(
+        state,
+        (elapsed * cellMs) /
+          (fps === undefined ? generatedFrameMs : 1000 / fps),
+        {
+          lengthMs: playbackCells.length * cellMs,
+          loops: loop,
+        }
+      )
     );
-    if (!clock.get().playing) {
-      stop();
-    }
   });
 
   return (
@@ -618,7 +647,12 @@ export function ClipPlayer({
         </section>
         {plays === "loop" && <LoopTransition poses={poses} />}
       </div>
-      <aside className="clip-inspector" aria-label="Frame inspector">
+      <aside
+        ref={inspector}
+        tabIndex={-1}
+        className="clip-inspector"
+        aria-label="Frame inspector"
+      >
         {inspectorPose === undefined ? (
           <InspectorOverview
             inspectCurrent={() => {
@@ -628,22 +662,36 @@ export function ClipPlayer({
             {overview}
           </InspectorOverview>
         ) : (
-          renderPausedControls(inspectorPose, {
-            comparison:
-              comparisonTarget === null
-                ? null
-                : {
-                    target: comparisonTarget,
-                    active: inspectorPose === poseIndex,
-                    checker: view === "checker",
-                    toggleChecker: () => {
-                      setView(view === "checker" ? "playback" : "checker");
+          <>
+            {openPoses(states).length === 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="clip-inspector-back"
+                onClick={closeInspector}
+              >
+                ‹ Whole clip
+              </Button>
+            )}
+            {renderPausedControls(inspectorPose, {
+              comparison:
+                comparisonTarget === null
+                  ? null
+                  : {
+                      target: comparisonTarget,
+                      active: inspectorPose === poseIndex,
+                      checker: view === "checker",
+                      toggleChecker: () => {
+                        setView(view === "checker" ? "playback" : "checker");
+                      },
                     },
-                  },
-            inspect: (pose) => {
-              inspect(playbackCells.indexOf(pose));
-            },
-          })
+              inspect: (pose) => {
+                inspect(playbackCells.indexOf(pose));
+              },
+              moveOn,
+            })}
+          </>
         )}
       </aside>
     </div>

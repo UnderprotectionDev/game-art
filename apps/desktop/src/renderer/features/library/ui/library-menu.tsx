@@ -60,6 +60,16 @@ function AssetMenu({
       >
         Export PNG…
       </ContextMenuItem>
+      {actions?.godot && (
+        <ContextMenuItem
+          disabled={actions.godot.available?.(item.entry) === false}
+          onClick={() => {
+            actions.godot?.onDeliver(item.entry);
+          }}
+        >
+          {actions.godot.label(item.entry)}
+        </ContextMenuItem>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         disabled={!actions?.onRename}

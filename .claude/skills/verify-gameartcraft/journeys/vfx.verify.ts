@@ -101,7 +101,7 @@ test("reviews, cleans, varies and approves one generated effect", async () => {
     ).toBeVisible();
     await s.capture("locked-tool", { keepPointer: true });
 
-    await activate(button(page, "Clean the rim with Edge colour"));
+    await activate(button(page, "Clean the rim with Edge color"));
     await expect(status(page)).toContainText("The rim is gone in all 8 frames");
     await expect(status(page)).toContainText("0 px erased");
     await expect(page.getByRole("slider", { name: "Clean up to" })).toHaveValue(

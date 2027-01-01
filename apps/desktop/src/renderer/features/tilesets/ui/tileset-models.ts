@@ -335,8 +335,6 @@ export interface ApprovedFacts {
   from: string;
   /** Where the PNG is, from the project folder. */
   file: string;
-  /** Why it can't go to Godot. */
-  sendUnavailable?: string;
 }
 
 export interface ApprovedModel extends PlatformSet, ApprovedFacts {

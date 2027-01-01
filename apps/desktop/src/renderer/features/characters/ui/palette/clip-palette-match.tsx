@@ -60,12 +60,12 @@ function afterMessage(
   action: string
 ) {
   if (references.length === 0) {
-    return `Approve this ${action.toLowerCase()} in another direction first. Its colours are used here.`;
+    return `Approve this ${action.toLowerCase()} in another direction first. Its colors are used here.`;
   }
   if (groups.length === 0) {
-    return "Nothing to change. The approved directions have all of these colours.";
+    return "Nothing to change. The approved directions have all of these colors.";
   }
-  return chosen.length === 0 ? "Pick a colour to match." : undefined;
+  return chosen.length === 0 ? "Pick a color to match." : undefined;
 }
 
 function Comparison({
@@ -170,7 +170,7 @@ function Waiting({ work: { preview } }: { work: ClipMatchWork }) {
           <p role="alert">
             {matchErrorMessage(
               preview.error,
-              "The colours can’t be compared right now. Nothing changed."
+              "The colors can’t be compared right now. Nothing changed."
             )}
           </p>
           <Button
@@ -186,7 +186,7 @@ function Waiting({ work: { preview } }: { work: ClipMatchWork }) {
           </Button>
         </>
       ) : (
-        <output>Comparing the colours…</output>
+        <output>Comparing the colors…</output>
       )}
     </div>
   );
@@ -230,7 +230,7 @@ export function ClipPaletteMatch({
     >
       <section
         className="clip-match-main"
-        aria-label="Match colours"
+        aria-label="Match colors"
         ref={surface}
       >
         <header>

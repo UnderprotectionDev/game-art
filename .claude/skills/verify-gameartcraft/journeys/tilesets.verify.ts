@@ -1,4 +1,10 @@
-import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -12,6 +18,10 @@ import type { Session } from "../harness";
 const strategy = resolve(
   import.meta.dirname,
   "../../../../crates/core/tests/fixtures/tileset-strategy"
+);
+const godotSample = resolve(
+  import.meta.dirname,
+  "../../../../apps/desktop/tests/fixtures/godot-delivery"
 );
 const sheet = (name: string) => resolve(strategy, `${name}.png`);
 
@@ -228,13 +238,16 @@ test("make a platform tileset, inspect its tiles and approve it", async () => {
   s.plan(1, "complete", sheet("platform-guide-7x7"));
   s.plan(2, "hold", sheet("platform-snow-even"));
   await page.getByLabel("Surface").fill("Short mossy grass, hanging roots");
-  await page.getByLabel("Inside").fill("Brown soil with small stones");
+  // The form can't be sent yet, so the shortcut goes to the empty field.
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByLabel("Inside")).toBeFocused();
+  await page.keyboard.type("Brown soil with small stones");
   await page
     .getByRole("group", { name: "Candidates" })
     .getByText("2", { exact: true })
     .click();
   await s.capture("form");
-  await activate(page.getByRole("button", { name: /^Generate 2/u }));
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByText("Ready to review").first()).toBeVisible();
   await s.capture("making");
   // The first candidate can be checked while the second is still drawn.
@@ -270,6 +283,21 @@ test("make a platform tileset, inspect its tiles and approve it", async () => {
   await nameAndApprove(page);
   await s.capture("approved");
   expect(approvedSizes(s)).toEqual(["768 × 128"]);
+  // The remaining slot is still in the Jobs review count.
+  await page.getByRole("tab", { name: /^Jobs/u }).click();
+  await expect(page.locator(".jobs-ready-image canvas")).toHaveCount(1);
+  await page.getByRole("tab", { name: "Tilesets", exact: true }).click();
+  // The other candidate is still there and becomes a tileset of its own.
+  await expect(page.getByText("Other candidates")).toBeVisible();
+  await activate(button(page, "Review S2"));
+  await expect(page.getByText("144 of 144")).toBeVisible();
+  await s.capture("other-candidate");
+  await activate(button(page, /^Approve C-/u));
+  await s.capture("name-of-the-other");
+  await nameAndApprove(page);
+  await expect(page.getByText("Other candidates")).toHaveCount(0);
+  await s.capture("both-approved");
+  expect(approvedSizes(s)).toEqual(["768 × 128", "768 × 128"]);
   await page.getByRole("tab", { name: "Library", exact: true }).click();
   await s.capture("library");
   await page.getByRole("tab", { name: /^Jobs/u }).click();
@@ -333,6 +361,30 @@ test("make a seamless texture and approve the prepared tile", async () => {
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
   await s.capture("texture-approved");
   expect(approvedSizes(s)).toEqual(["64 × 64"]);
+
+  // A texture goes to Godot as the picture itself, without a TileSet.
+  const game = resolve(s.root, "game");
+  cpSync(godotSample, game, { recursive: true });
+  await activate(button(page, "Deliver to Godot…"));
+  await s.pickPath(game);
+  await activate(button(page, "Choose Godot project…"));
+  await expect(
+    page.getByText(/set Texture › Repeat to Enabled/u)
+  ).toBeVisible();
+  await s.capture("texture-delivery");
+  await activate(button(page, "Deliver R1 to Godot"));
+  await expect(
+    page.getByRole("heading", { name: "Decoded from disk" })
+  ).toBeVisible();
+  await s.capture("texture-delivered");
+  const delivery = resolve(game, "gameartcraft");
+  const [file = "", ...others] = readdirSync(delivery);
+  expect(others).toEqual([]);
+  expect(readFileSync(resolve(delivery, file))).toEqual(
+    readFileSync(
+      resolve(s.projectFolder, "assets", approved(s)[0]?.id ?? "", "result.png")
+    )
+  );
   await s.close();
 });
 

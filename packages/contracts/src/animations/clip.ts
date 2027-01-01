@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { viewIntentSchema } from "../characters/view-intent";
+import {
+  VIEW_SIZE_MAX,
+  VIEW_SIZE_MIN,
+  viewIntentSchema,
+} from "../characters/view-intent";
 import { trimUnicodeWhitespace } from "../text";
 
 const pose = z.number().int().min(0).max(3);
@@ -65,12 +69,31 @@ export function motionReplacement(
     ? motion.replacement
     : undefined;
 }
-export const motionSettings = {
-  artType: "pixelArt",
-  targetSize: { width: 64, height: 64 },
-  grid: "none",
-  transparentBackground: true,
-} as const;
+interface Size {
+  width: number;
+  height: number;
+}
+/** Every pose of a clip is as large as its character. A picture that is no
+ * sprite of a usual size gets 64 × 64 poses. */
+export function motionSettings(character?: Size) {
+  const edge = Math.max(character?.width ?? 0, character?.height ?? 0);
+  const side = edge >= VIEW_SIZE_MIN && edge <= VIEW_SIZE_MAX ? edge : 64;
+  return {
+    artType: "pixelArt",
+    targetSize: { width: side, height: side },
+    grid: "none",
+    transparentBackground: true,
+  } as const;
+}
+export function isMotionSize(size: Size | null | undefined) {
+  return (
+    size !== null &&
+    size !== undefined &&
+    size.width === size.height &&
+    size.width >= VIEW_SIZE_MIN &&
+    size.width <= VIEW_SIZE_MAX
+  );
+}
 
 const clipIdentity = z.strictObject({
   projectId: z.uuid(),
@@ -119,7 +142,11 @@ export const clipReviewEditInputSchema = z.strictObject({
 });
 export type ClipReviewEditInput = z.infer<typeof clipReviewEditInputSchema>;
 
-const groundRow = z.number().int().min(1).max(62);
+const groundRow = z
+  .number()
+  .int()
+  .min(1)
+  .max(VIEW_SIZE_MAX - 2);
 const frameMetadata = z.strictObject({ groundRow });
 const png = z.string().startsWith("data:image/png;base64,");
 function clipPreviewWith<Frame extends z.ZodType<{ groundRow: number }>>(
@@ -127,6 +154,8 @@ function clipPreviewWith<Frame extends z.ZodType<{ groundRow: number }>>(
 ) {
   return z.strictObject({
     poses: z.array(frame.nullable()).length(4),
+    /** The side of every pose in px. */
+    size: z.number().int().min(VIEW_SIZE_MIN).max(VIEW_SIZE_MAX),
     referenceRevisionId: z.uuid(),
     paletteId: z.uuid().nullable(),
     playbackCells: z.union([

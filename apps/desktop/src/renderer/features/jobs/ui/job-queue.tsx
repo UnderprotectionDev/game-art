@@ -16,6 +16,8 @@ import { ViewRequest } from "../../characters/ui/views/view-request";
 import { isViewJob } from "../../characters/ui/views/view-review-model";
 import { sessionMessages } from "../../generation/ui/components/generation-capabilities";
 import { GenerationStage } from "../../generation/ui/components/generation-stage";
+import { GenerationTypes } from "../../generation/ui/components/generation-types";
+import type { GenerationType } from "../../generation/ui/components/generation-types";
 import { GenerateForm } from "../../generation/ui/forms/generate-form";
 import type { ChangeSetAside } from "../../library/ui/set-aside";
 import {
@@ -62,6 +64,8 @@ interface DirectionLaunches {
   /** Makes Generate ask for views of this character. */
   viewLaunch?: ViewLaunch;
   closeViewLaunch?: () => void;
+  /** A request that was sent leaves Generate with the user. */
+  onLaunchSent?: () => void;
   /** Makes Generate ask for clips by direction, while no view is asked for. */
   clipRequest?: Pick<
     ComponentProps<typeof ClipRequest>,
@@ -113,8 +117,10 @@ const useApprovedClips = (clips: JobsContext["clips"], projectId: string) =>
 /** Takes the place of the form while directions are asked for. */
 function DirectionRequest({
   hidden,
+  chooseFormat,
   viewLaunch,
   closeViewLaunch,
+  onLaunchSent,
   clipRequest,
   referenceLimit,
   characters,
@@ -125,9 +131,11 @@ function DirectionRequest({
   Omit<ComponentProps<typeof ViewRequest>, "launch" | "close"> &
   Pick<ComponentProps<typeof ClipRequest>, "referenceLimit"> & {
     hidden: boolean;
+    chooseFormat?: (type: GenerationType) => void;
   }) {
   return (
     <div className="composer-surface" hidden={hidden}>
+      {chooseFormat && <GenerationTypes onType={chooseFormat} />}
       {viewLaunch ? (
         <ViewRequest
           {...request}
@@ -136,12 +144,14 @@ function DirectionRequest({
           styles={styles}
           launch={viewLaunch}
           close={closeViewLaunch}
+          onSent={onLaunchSent}
         />
       ) : (
         clipRequest && (
           <ClipRequest
             {...request}
             {...clipRequest}
+            onSent={onLaunchSent}
             referenceLimit={referenceLimit}
           />
         )
@@ -153,14 +163,17 @@ function DirectionRequest({
 function GeneratePane({
   view,
   direction,
-  kitComposer,
+  otherFormat,
+  chooseFormat,
   alternate,
   gate,
   children,
 }: {
   view: "generate" | "jobs";
   direction: boolean;
-  kitComposer: boolean;
+  /** The form that covers the image and animation one. */
+  otherFormat?: "kit" | "effect";
+  chooseFormat?: (type: GenerationType) => void;
   alternate?: (gate: GenerationGate) => ReactNode;
   gate: GenerationGate;
   children: ReactNode;
@@ -169,12 +182,18 @@ function GeneratePane({
     <>
       <div
         className="composer-surface"
-        hidden={view === "jobs" || direction || kitComposer}
+        hidden={view === "jobs" || direction || otherFormat !== undefined}
       >
         {children}
       </div>
-      {kitComposer && (
+      {otherFormat && (
         <div className="composer-surface" hidden={view !== "generate"}>
+          <GenerationTypes
+            type={otherFormat}
+            onType={(type) => {
+              chooseFormat?.(type);
+            }}
+          />
           {alternate?.(gate)}
         </div>
       )}
@@ -196,12 +215,14 @@ export function JobQueue({
   openJob,
   openConnection,
   openComposer,
+  drawEffectAgain,
   openMotionComposer,
   openReference,
   reviewRequest,
   editLaunch,
   references,
   referenceLaunch,
+  textLaunch,
   renderCandidateTools,
   renderCandidateApproval,
   editing,
@@ -212,23 +233,30 @@ export function JobQueue({
   openClip,
   approveClip,
   openClipSheet,
+  openClipGodot,
   compareClips,
   tilesets,
   referenceReview,
   characters,
   viewLaunch,
   closeViewLaunch,
+  onLaunchSent,
   clipRequest,
   openViews,
   openCharacter,
+  openKit,
+  generateKitPiece,
   renderKitComposer,
-  kitComposer = false,
-  formatChoice,
+  otherFormat,
+  formatLaunch,
+  chooseFormat,
 }: Pick<
   JobsContext,
   | "characters"
   | "openViews"
   | "openCharacter"
+  | "openKit"
+  | "generateKitPiece"
   | "referenceReview"
   | "tilesets"
   | "clips"
@@ -236,6 +264,7 @@ export function JobQueue({
   | "openClip"
   | "approveClip"
   | "openClipSheet"
+  | "openClipGodot"
   | "compareClips"
 > &
   DirectionLaunches & {
@@ -256,21 +285,26 @@ export function JobQueue({
     ) => void;
     openConnection?: () => void;
     openComposer?: () => void;
+    /** Opens the effect form filled with an earlier job's request. */
+    drawEffectAgain?: (job: GenerationJob) => void;
     openMotionComposer?: (revisionId: string) => void;
     openReference?: (revisionId: string) => void;
     reviewRequest?: JobOpenRequest;
     editLaunch?: { revisionId: string; mode?: "reference" | "motion" };
     references?: Pick<CoreQueryUtils["references"], "listSets">;
     referenceLaunch?: { referenceSetId: string };
+    textLaunch?: object;
     generationRecords?: Project["generationRecords"];
     editing: ReviewEditing;
     setAside?: ReadonlySet<string>;
     changeSetAside?: ChangeSetAside;
     renderCandidateTools?: RenderCandidateTools;
     renderCandidateApproval?: RenderCandidateApproval;
-    kitComposer?: boolean;
+    /** The form that covers the image and animation one. */
+    otherFormat?: "kit" | "effect";
     renderKitComposer?: (gate: GenerationGate) => ReactNode;
-    formatChoice?: ReactNode;
+    formatLaunch?: { type: "single" | "animation" };
+    chooseFormat?: (type: GenerationType) => void;
   }) {
   const [reuse, setReuse] = useState<{
     job: GenerationJob;
@@ -278,6 +312,7 @@ export function JobQueue({
   }>();
   const launchId = useLaunchId({ viewLaunch, clipRequest });
   const gate = useGenerationGate({
+    openConnection,
     jobs,
     projectId,
     diagnosis,
@@ -345,6 +380,7 @@ export function JobQueue({
           jobs={jobs}
           projectId={projectId}
           status={usage}
+          listing={listing.data}
           canGenerate={canGenerate}
         />
       )}
@@ -352,8 +388,10 @@ export function JobQueue({
         <DirectionRequest
           key={launchId}
           hidden={view === "jobs"}
+          chooseFormat={chooseFormat}
           viewLaunch={viewLaunch}
           closeViewLaunch={closeViewLaunch}
+          onLaunchSent={onLaunchSent}
           clipRequest={clipRequest}
           referenceLimit={diagnosis?.referenceLimit}
           characters={characters}
@@ -370,17 +408,20 @@ export function JobQueue({
       <GeneratePane
         view={view}
         direction={requestsDirections}
-        kitComposer={kitComposer}
+        otherFormat={otherFormat}
+        chooseFormat={chooseFormat}
         alternate={renderKitComposer}
         gate={gate}
       >
         <GenerateForm
-          formatChoice={formatChoice}
+          formatLaunch={formatLaunch}
+          chooseFormat={chooseFormat}
           shown={view !== "jobs"}
           editLaunch={editLaunch}
           references={references}
           referenceLimit={diagnosis?.referenceLimit}
           referenceLaunch={referenceLaunch}
+          textLaunch={textLaunch}
           catalog={catalog}
           reuse={reuse}
           clips={clips}
@@ -397,6 +438,7 @@ export function JobQueue({
           openConnection={openConnection}
           openReference={openReference}
           openViews={openViews}
+          openCharacter={openCharacter}
           usageError={usageError}
           journalUnavailable={journal.unavailable}
           renderStage={(draft, accepted) => (
@@ -441,6 +483,8 @@ export function JobQueue({
             characters,
             openViews,
             openCharacter,
+            openKit,
+            generateKitPiece,
             editing,
             projectId,
             canGenerate: generationAllowed,
@@ -455,6 +499,10 @@ export function JobQueue({
             reuseRequest:
               openComposer &&
               ((job, reasons) => {
+                if (job.request.vfx && drawEffectAgain) {
+                  drawEffectAgain(job);
+                  return;
+                }
                 setReuse({ job, reasons });
                 openComposer();
               }),
@@ -465,6 +513,7 @@ export function JobQueue({
             openClip,
             approveClip,
             openClipSheet,
+            openClipGodot,
             compareClips,
           }}
           listing={listing.data}

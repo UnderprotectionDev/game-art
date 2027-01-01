@@ -680,10 +680,10 @@ test("viewport sweep", async () => {
       await tab(page, "Jobs");
       await expect(
         jobRow(page, title(0)).locator(".jobs-rail-status")
-      ).toHaveText("4/4 done", { timeout: 120_000 });
+      ).toHaveText("4 to review", { timeout: 120_000 });
       await expect(
         jobRow(page, title(jobs - 1)).locator(".jobs-rail-status")
-      ).toHaveText("4/4 done", { timeout: 240_000 });
+      ).toHaveText("4 to review", { timeout: 240_000 });
     }
 
     for (const [name, step] of surfaces) {

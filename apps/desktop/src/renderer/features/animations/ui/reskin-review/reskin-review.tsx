@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { shortId } from "../../../editor/ui/workspace/editor-env";
+import { dimensions } from "../../../generation/ui/components/generation-settings-fields";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import {
   jobTitle,
@@ -37,10 +38,13 @@ function ReskinHeader({
   back,
   children,
 }: Pick<ReviewProps, "job" | "back"> & { children?: ReactNode }) {
+  const size = job.request.settings?.targetSize;
   return (
     <header className="clip-header reskin-header">
       <div>
-        <p>{shortJobId(job)} · Animation · 64 × 64</p>
+        <p>
+          {shortJobId(job)} · Animation{size && ` · ${dimensions(size)}`}
+        </p>
         <h2>{jobTitle(job)}</h2>
       </div>
       <p className="clip-header-facts">

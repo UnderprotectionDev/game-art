@@ -106,7 +106,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
     await jobsTab.click();
     const rail = page.getByRole("navigation", { name: "Generation jobs" });
     const filters = rail.getByRole("button", {
-      name: /^(?:Active|All|Reviewable|Running) \d+$/u,
+      name: /^(?:Active|All|Review|Running) \d+$/u,
     });
     await expect(filters).toHaveCount(4);
     const boxes = await filters.evaluateAll((buttons) =>
@@ -126,7 +126,7 @@ test("compares four Candidates at 32 × 32 and adjusts only the uncertain grid l
       rail.getByRole("button", { name: "Active 1", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
     await expect(rail.locator(".jobs-rail-row")).toHaveCount(1);
-    await expect(jobStatus(page, prompt)).toHaveText("4/4 done");
+    await expect(jobStatus(page, prompt)).toHaveText("4 to review");
     await expect(
       rail.getByRole("status", { name: "Selected job filter" })
     ).toHaveCount(0);

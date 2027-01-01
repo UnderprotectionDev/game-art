@@ -12,6 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { isRedrawn } from "../src/renderer/features/characters/ui/clips/clip-direction";
 import { JobQueue } from "../src/renderer/features/jobs/ui/job-queue";
 import type { ChangeSetAside } from "../src/renderer/features/library/ui/set-aside";
 import { ProjectCreation } from "../src/renderer/features/projects/ui/project-creation";
@@ -279,7 +280,7 @@ describe("reviewing one direction of a walk", () => {
       ],
     });
     await screen.findByText("West is not made yet.");
-    expect(screen.getByText("North was rejected.")).toBeTruthy();
+    expect(screen.getByText("North was set aside.")).toBeTruthy();
     await question("Seen from behind, turned left?");
     expect(screen.getByText(/No other clip changes\./u)).toBeTruthy();
   });
@@ -369,7 +370,7 @@ describe("reviewing one direction of a walk", () => {
         },
       ],
     });
-    await screen.findByText("C-C319, rejected for direction");
+    await screen.findByText("C-C319, set aside for direction");
     expect(screen.getByText("A-A017/R1, approved")).toBeTruthy();
   });
 
@@ -593,7 +594,7 @@ describe("reviewing one direction of a walk", () => {
     expect(calls.approveClip).toHaveBeenCalledOnce();
   });
 
-  it("reviews a colour match by its own result after the job left the list", async () => {
+  it("reviews a color match by its own result after the job left the list", async () => {
     const { calls } = open({
       jobs: [],
       clips: [clipInReview("nw", "10b1", "c399")],
@@ -671,5 +672,17 @@ describe("reviewing one direction of a walk", () => {
     expect(button("Try again")).toBeTruthy();
     await user.keyboard("y");
     await question("Same camera as the rest?");
+  });
+
+  it("sees a direction that a newer job draws again", () => {
+    const older = clipJob("10b1", "nw", slots.done(1, "c322"));
+    const newer = clipJob("20b1", "nw", slots.done(1, "c400"));
+    const south = clipJob("30b1", "s", slots.done(1, "c500"));
+    const jobs = [south, newer, older];
+    expect(jobs.map((job) => isRedrawn(job, jobs))).toStrictEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });

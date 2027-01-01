@@ -422,6 +422,10 @@
   border-top: 1px solid var(--color-workbench-border);
 }
 
+.reskin-footer:has(> button:last-child) {
+  padding-bottom: 16px;
+}
+
 .reskin-footer button {
   min-height: 44px;
   height: auto;
@@ -441,4 +445,21 @@
   .reskin-stage-views {
     inset-block-start: 92px;
   }
+}
+.reskin-questions {
+  display: contents;
+}
+.reskin-approved {
+  display: grid;
+  gap: 10px;
+}
+.reskin-approved > p:first-child {
+  color: var(--color-workbench-success);
+  font-weight: 600;
+}
+.reskin-approved > p + p {
+  margin: -6px 0 6px;
+  color: var(--color-workbench-muted-text);
+  font-size: 14px;
+  line-height: 20px;
 }

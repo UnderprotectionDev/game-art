@@ -1,5 +1,5 @@
 import { jobErrorSchema, jobErrors } from "@gameartcraft/contracts";
-import type { UsageLimit } from "@gameartcraft/contracts";
+import type { GenerationJob, UsageLimit } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { formatDateTime } from "@gameartcraft/ui/lib/data-format";
 import { ORPCError } from "@orpc/client";
@@ -8,13 +8,28 @@ import { CheckIcon } from "lucide-react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
 
+/** What Continue sends, said before it is pressed. */
+function continuation(waiting: number | undefined) {
+  if (waiting === undefined) {
+    return "Confirm before continuing waiting candidates.";
+  }
+  if (waiting === 0) {
+    return "No candidate is waiting, so continuing sends nothing.";
+  }
+  return waiting === 1
+    ? "Continuing sends 1 waiting candidate."
+    : `Continuing sends ${waiting} waiting candidates.`;
+}
+
 function UsageMessage({
   status,
   projectId,
+  waiting,
   error,
 }: {
   status: Exclude<UsageLimit, { state: "available" }>;
   projectId?: string;
+  waiting?: number;
   error: unknown;
 }) {
   const code = jobErrorSchema.safeParse(
@@ -32,7 +47,7 @@ function UsageMessage({
         </output>
       ) : (
         <output className="text-data block leading-5 font-semibold">
-          Usage limit reopened. Confirm before continuing waiting candidates.
+          Usage limit reopened. {continuation(waiting)}
         </output>
       )}
       <p className="text-label text-workbench-muted-text leading-[18px]">
@@ -105,12 +120,14 @@ export function UsageLimitNotice({
   jobs,
   projectId,
   status,
+  listing,
   canGenerate,
   refreshConnection,
 }: {
   jobs: CoreQueryUtils["jobs"];
   projectId?: string;
   status: UsageLimit | undefined;
+  listing?: readonly GenerationJob[];
   canGenerate: boolean;
   refreshConnection?: () => Promise<unknown>;
 }) {
@@ -139,7 +156,17 @@ export function UsageLimitNotice({
       >
         {status.state === "blocked" ? "!" : <CheckIcon size={18} />}
       </span>
-      <UsageMessage status={status} projectId={projectId} error={error} />
+      <UsageMessage
+        status={status}
+        projectId={projectId}
+        waiting={listing?.reduce(
+          (total, job) =>
+            total +
+            job.slots.filter((slot) => slot.status === "waiting").length,
+          0
+        )}
+        error={error}
+      />
       {status.state === "blocked" ? (
         <Button
           type="button"

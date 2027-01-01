@@ -14,6 +14,7 @@ export interface TileRow {
   key: string;
   height: number;
   items: LibraryItem[];
+  clipIds?: readonly string[];
   render: () => ReactNode;
   measured?: boolean;
 }
@@ -162,8 +163,10 @@ export function VirtualTiles({
     const resultRow = (id: string | undefined) =>
       id === undefined
         ? -1
-        : rows.findIndex(({ items }) =>
-            items.some((item) => item.candidate.resultId === id)
+        : rows.findIndex(
+            ({ items, clipIds }) =>
+              clipIds?.includes(id) === true ||
+              items.some((item) => item.candidate.resultId === id)
           );
     return [
       rows.findIndex(({ key }) => key === focusedKey),

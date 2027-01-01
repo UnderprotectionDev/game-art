@@ -33,7 +33,7 @@ import {
 const none: ReadonlySet<string> = new Set();
 const twoSets = tilesetJob("10b1", [
   slots.done(1, "c401"),
-  slots.done(2, "c402"),
+  slots.done(2, "c402", uuid("5006")),
 ]);
 const again = tilesetJob(
   "10b2",
@@ -97,11 +97,11 @@ const link = (navigate: Navigate) => (
 describe("tileset jobs outside their tab", () => {
   afterEach(cleanup);
 
-  it("count every candidate until one of them is approved", () => {
+  it("keep the other slot in review after one is approved", () => {
     expect(toReview([twoSets])).toStrictEqual([2]);
     expect(
       toReview([twoSets], [approvedRecord(result("c401").sourceId)])
-    ).toStrictEqual([0]);
+    ).toStrictEqual([1]);
   });
 
   it("count a redrawn candidate once", () => {

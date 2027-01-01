@@ -116,6 +116,32 @@ function sourceLabel(edit: boolean, fromProfile: boolean) {
   return fromProfile ? "From the Style Profile" : "Approved Revision";
 }
 
+/** The Revisions to pick from, by name. A clip needs a character, so ground,
+ * interface pieces and replaced Revisions stay out of its list. */
+function offeredRevisions(
+  records: Project["generationRecords"],
+  names: StyleProfile["referenceNames"] | undefined,
+  use: { edit: boolean; character: boolean; value?: string }
+) {
+  return records
+    .flatMap((record) => {
+      const id = record.approvedRevision?.revisionId;
+      const ground = record.tileset === true;
+      const offered = use.character
+        ? id === use.value ||
+          !(
+            ground ||
+            record.uiKit !== undefined ||
+            record.activeRevision === false
+          )
+        : !(use.edit && ground);
+      return id !== undefined && offered
+        ? [{ id, record, option: referenceOption(record, names) }]
+        : [];
+    })
+    .toSorted((one, other) => one.option.localeCompare(other.option));
+}
+
 export function ReferenceField({
   records,
   names,
@@ -201,22 +227,17 @@ export function ReferenceField({
           <NativeSelectOption value="">
             {referencePlaceholder(profileOption, empty)}
           </NativeSelectOption>
-          {records.flatMap((record) => {
-            const id =
-              edit && record.tileset === true
-                ? undefined
-                : record.approvedRevision?.revisionId;
-            const status =
-              record.activeRevision === true ? "Active" : "Previous";
-            return id === undefined
-              ? []
-              : [
-                  <NativeSelectOption key={id} value={id}>
-                    {referenceOption(record, names)}
-                    {edit ? ` · ${status}` : ""}
-                  </NativeSelectOption>,
-                ];
-          })}
+          {offeredRevisions(records, names, {
+            edit,
+            character: required === true,
+            value,
+          }).map(({ id, record, option }) => (
+            <NativeSelectOption key={id} value={id}>
+              {option}
+              {edit &&
+                ` · ${record.activeRevision === true ? "Active" : "Previous"}`}
+            </NativeSelectOption>
+          ))}
         </NativeSelect>
       )}
       {empty && !pinned && profileRevisionId === undefined && (

@@ -95,6 +95,11 @@
   flex: none;
   flex-direction: column;
   gap: 10px;
+  width: min-content;
+}
+/* A long file name takes the width of its atlas. */
+.godot-atlas-view h3 {
+  overflow-wrap: anywhere;
 }
 .godot-tile-detail {
   display: flex;
@@ -102,6 +107,15 @@
   flex-direction: column;
   gap: 14px;
   width: 230px;
+}
+@media (max-width: 1320px) {
+  .godot-atlas-view {
+    gap: 24px;
+    padding-inline: 20px;
+  }
+  .godot-tile-detail {
+    width: 170px;
+  }
 }
 .godot-tile-detail p {
   font: 13px/18px var(--font-sans);
@@ -127,6 +141,12 @@
   border: 2px solid var(--color-workbench-focus);
   border-radius: 4px;
 }
+/* The fill has the color of the ground under it, so an open mark can't only be
+ * see-through. */
+.godot-tile-large > i[data-open] {
+  background: var(--color-workbench-background);
+  border: 2px dashed var(--color-workbench-muted-text);
+}
 .godot-tile-large > i[data-place^="upper"],
 .godot-tile-large > i[data-place="top"] {
   top: 6px;
@@ -149,7 +169,7 @@
 }
 .godot-terrain-name {
   color: var(--color-workbench-text);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .godot-terrain-name > i {
   display: inline-block;
@@ -235,4 +255,17 @@
 }
 .godot-tile > .godot-sample-map {
   align-self: center;
+  max-width: 100%;
+  height: auto !important;
+}
+.godot-tile > .godot-sample-map canvas {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+}
+@media (max-width: 1000px) {
+  .godot-atlas-view {
+    gap: 12px;
+    padding-inline: 12px;
+  }
 }

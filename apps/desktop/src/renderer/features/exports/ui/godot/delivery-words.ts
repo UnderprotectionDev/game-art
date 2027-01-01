@@ -26,7 +26,7 @@ export const sameRevision =
     content.revision.revisionId === asked.revision.revisionId;
 
 /** What the name column of a ledger has room for. */
-const roomForPath = 32;
+const roomForPath = 30;
 
 /** A path as the ledger names it. One that doesn't fit starts at its folder;
  * the rail names the whole path. */

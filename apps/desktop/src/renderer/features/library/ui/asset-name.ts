@@ -27,6 +27,35 @@ export function nameProblem(name: string) {
     : `Use at most ${ASSET_NAME_MAX_LENGTH} characters without control characters.`;
 }
 
+const SUGGESTED_NAME_LENGTH = 32;
+
+/** A name to start from: the first part of a description, in whole words.
+ * Files and animations in Godot are called after it. */
+export function suggestedName(text: string) {
+  const [part = ""] = text.split(/\n|[,.:;](?=\s|$)/u);
+  const words = part.trim().split(/\s+/u);
+  let name = words[0] ?? "";
+  for (const word of words.slice(1)) {
+    if (name.length + word.length + 1 > SUGGESTED_NAME_LENGTH) {
+      break;
+    }
+    name += ` ${word}`;
+  }
+  return name === "" ? text : name;
+}
+
+/** What is left of a name on a shelf whose title already says its start:
+ * "Knight, east view" on the shelf "Knight · Views" is "East view". */
+export function nameOnShelf(
+  name: string,
+  said: string | readonly string[] | undefined
+) {
+  const prefixes = typeof said === "string" ? [said] : (said ?? []);
+  const prefix = prefixes.find((start) => name.startsWith(start));
+  const rest = prefix === undefined ? "" : name.slice(prefix.length).trim();
+  return rest === "" ? name : rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 const LABEL_MAX_WIDTH = 132;
 // Average 12px label glyph width, rounded up so the budget stays inside.
 const LABEL_CHAR_WIDTH = 7.5;

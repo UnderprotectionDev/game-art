@@ -24,8 +24,13 @@ function cancellationImpact(job: GenerationJob) {
   );
   const name = `Job ${shortJobId(job)}`;
   const target = slotNames(running);
+  const unsent = job.slots.filter((slot) => slot.status === "waiting");
+  const rest =
+    unsent.length > 0
+      ? ` ${slotNames(unsent)} ${unsent.length === 1 ? "is" : "are"} never sent.`
+      : "";
   return running.length > 0
-    ? `${name} stops waiting for generation on ${target}.`
+    ? `${name} stops waiting for generation on ${target}.${rest}`
     : `${name} stops before sending any remaining requests.`;
 }
 

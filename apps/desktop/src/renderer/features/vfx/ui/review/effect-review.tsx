@@ -1,3 +1,4 @@
+import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
@@ -12,15 +13,18 @@ import {
 } from "../../../jobs/ui/job-view-model";
 import { JobBanners } from "../../../jobs/ui/workspace/job-detail";
 import type { DetailProps } from "../../../jobs/ui/workspace/job-detail";
+import type { JobsContext } from "../../../jobs/ui/workspace/types";
 import { showFrame } from "../../store/clock";
 import type { EffectClockStore } from "../../store/clock";
 import {
   cellPx,
+  noRim,
   capitalized,
   colourName,
   matteColour,
   plural,
   recipeResult,
+  rimIsGuess,
   total,
 } from "../../store/effect";
 import { initialReview } from "../../store/review";
@@ -33,6 +37,7 @@ import {
   useEffectClock,
   usePlayedFrame,
 } from "../effect-controls";
+import { sheetInvalid } from "../effect-queries";
 import type { VfxQueryUtils } from "../effect-queries";
 import type { Opening } from "../effect-surface";
 import { sceneVariables } from "../ground-pane";
@@ -59,17 +64,19 @@ function ChosenFrames({
   const { frames, pictures } = data;
   const matte = matteColour(data);
   const rim = total(frames, "rim");
+  // A thick rim can pass for the art, so "no rim" would promise too much.
+  const guess = rimIsGuess(data);
   return (
     <FrameStrip
       title={`${shortCandidateId({ resultId })} frames`}
       note={
         rim > 0 && matte !== null
           ? `${colourName(matte)} rim left from the background`
-          : "no rim"
+          : `no rim${guess ? " found" : ""}`
       }
       frames={frames.map(({ picture, measure }) => ({
         picture: pictures[picture],
-        caption: measure.rim > 0 ? cellPx(measure.rim) : "no rim",
+        caption: measure.rim > 0 ? cellPx(measure.rim) : noRim(guess),
         tone: measure.rim > 0 ? "warning" : undefined,
       }))}
       selected={selected}
@@ -100,6 +107,35 @@ function PlayNote({
   return <EffectTransport clock={clock} frames={frames} note={note} />;
 }
 
+function decisionNote(
+  { approved, setAside }: Pick<JobsContext, "approved" | "setAside">,
+  { resultId }: ReviewedEffect
+) {
+  if (approved.has(resultId)) {
+    return "approved";
+  }
+  return setAside.has(resultId) ? "set aside" : undefined;
+}
+
+/** The one that was picked, or the first that still asks for a decision. */
+const openedEffect = (
+  effects: readonly ReviewedEffect[],
+  waiting: readonly ReviewedEffect[],
+  picked: string | undefined
+) =>
+  effects.find(({ resultId }) => resultId === picked) ??
+  waiting.at(0) ??
+  effects.find(({ query }) => !query.isError) ??
+  effects.at(0);
+
+const isLive = (job: GenerationJob) =>
+  job.slots.some(
+    ({ status }) =>
+      status === "running" ||
+      status === "waiting" ||
+      status === "candidateAwaitingTurn"
+  );
+
 /** All Candidates of one effect on the same clock, and what to do next. */
 export function EffectReview({
   vfx,
@@ -122,16 +158,11 @@ export function EffectReview({
   const { effects, saved } = useEffects(vfx, ctx.projectId, job);
   const picked = useSelector(store, (state) => state.chosen);
   const checker = useSelector(store, (state) => state.checker);
-  const live = job.slots.some(
-    ({ status }) =>
-      status === "running" ||
-      status === "waiting" ||
-      status === "candidateAwaitingTurn"
+  const live = isLive(job);
+  const waiting = effects.filter(
+    (effect) => !effect.query.isError && decisionNote(ctx, effect) === undefined
   );
-  const chosen =
-    effects.find(({ resultId }) => resultId === picked) ??
-    effects.find(({ query }) => !query.isError) ??
-    effects.at(0);
+  const chosen = openedEffect(effects, waiting, picked);
   const playing = effects.filter(({ query }) => query.data !== undefined);
   const frames =
     chosen?.query.data?.frames ?? playing[0]?.query.data?.frames ?? noFrames;
@@ -148,6 +179,9 @@ export function EffectReview({
     preventDefault: false,
     conflictBehavior: "allow",
   });
+  const choose = (resultId: string) => {
+    store.setState((state) => ({ ...state, chosen: resultId }));
+  };
   const open = (tool: Opening["tool"]) => () => {
     if (chosen) {
       onOpen({ resultId: chosen.resultId, tool });
@@ -219,17 +253,17 @@ export function EffectReview({
               <CandidateCard
                 key={slot.id}
                 effect={effect}
-                note={live && !effect.query.isError ? "ready" : undefined}
+                note={
+                  decisionNote(ctx, effect) ??
+                  (live && !effect.query.isError ? "ready" : undefined)
+                }
                 others={playing.length > 0}
                 chosen={effect === chosen}
                 marked={marked}
                 store={store}
                 clock={clock}
                 onChoose={() => {
-                  store.setState((state) => ({
-                    ...state,
-                    chosen: effect.resultId,
-                  }));
+                  choose(effect.resultId);
                 }}
               />
             ) : (
@@ -242,17 +276,19 @@ export function EffectReview({
               <CandidateCard
                 key={effect.resultId}
                 effect={effect}
-                note={effect.recipe && recipeResult(effect.recipe)}
+                note={[
+                  effect.recipe && recipeResult(effect.recipe),
+                  decisionNote(ctx, effect),
+                ]
+                  .filter((part) => part !== undefined)
+                  .join(" · ")}
                 others={playing.length > 0}
                 chosen={effect === chosen}
                 marked={marked}
                 store={store}
                 clock={clock}
                 onChoose={() => {
-                  store.setState((state) => ({
-                    ...state,
-                    chosen: effect.resultId,
-                  }));
+                  choose(effect.resultId);
                 }}
               />
             ))}
@@ -280,6 +316,16 @@ export function EffectReview({
           job={job}
           resultId={chosen.resultId}
           effect={chosen.query.data}
+          invalid={sheetInvalid(chosen.query.error)}
+          others={playing.length > 0}
+          onDecide={(aside) => {
+            // The approved one stays open. A rejected one makes room for the
+            // next that still waits.
+            const next = aside
+              ? waiting.find((effect) => effect !== chosen)
+              : undefined;
+            choose((next ?? chosen).resultId);
+          }}
           onClean={open("alpha")}
           onEdit={open("inspect")}
         />

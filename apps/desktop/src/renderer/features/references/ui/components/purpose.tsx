@@ -15,9 +15,9 @@ export const purposes: Record<
 > = {
   character: {
     label: "Character",
-    takes: "Face, armour and colours",
-    gives: "Gives face, armour and colours",
-    short: "Face, armour, colours",
+    takes: "Face, armor and colors",
+    gives: "Gives face, armor and colors",
+    short: "Face, armor, colors",
     swatch: "bg-label-orange",
     edge: "border-t-label-orange",
   },

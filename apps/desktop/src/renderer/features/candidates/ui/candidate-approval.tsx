@@ -28,11 +28,12 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ContextType, KeyboardEvent, ReactNode } from "react";
 
 import type { CoreQueryUtils } from "../../../ipc/client";
+import { focusIsLost } from "../../../shortcuts";
 import { shortId } from "../../editor/ui/workspace/editor-env";
 import { nameProblem } from "../../library/ui/asset-name";
 import { tagsWithDraft } from "../../library/ui/asset-tag-input";
@@ -690,9 +691,16 @@ function approvalFootnote(
   return `Only ${label} is approved. ${context} No PNG is exported.`;
 }
 
-/** Stable, so React focuses the action only when it appears. */
-function focusOnMount(element: HTMLElement | null) {
-  element?.focus({ preventScroll: true });
+/** After a save, Enter goes on to the next step, but not the Enter that saved
+ * if it is still held down. */
+function focusFirstAction(footer: HTMLElement | null) {
+  const action = footer?.querySelector("button");
+  action?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.repeat) {
+      event.preventDefault();
+    }
+  });
+  action?.focus({ preventScroll: true });
 }
 
 /** The key that ran the previous step may still be held down. */
@@ -713,19 +721,20 @@ function SavedFooter({
   saved: SavedApproval;
 }) {
   const { onNextCandidate, renderSavedActions } = props;
+  const actions = renderSavedActions?.(saved, onNextCandidate !== undefined);
   return (
-    <footer className="approval-footer">
+    <footer
+      // The actions wait for the project's records; focus them when they come.
+      key={actions === null ? "waiting" : "ready"}
+      ref={focusFirstAction}
+      className="approval-footer"
+    >
       {onNextCandidate && (
-        <Button
-          ref={focusOnMount}
-          type="button"
-          onKeyDown={ignoreHeldEnter}
-          onClick={onNextCandidate}
-        >
+        <Button type="button" onClick={onNextCandidate}>
           Next Candidate
         </Button>
       )}
-      {renderSavedActions?.(saved, onNextCandidate !== undefined) ?? (
+      {actions ?? (
         <DialogClose render={<Button type="button" variant="secondary" />}>
           Close
         </DialogClose>
@@ -791,7 +800,7 @@ function triggerVariant(
   props: CandidateApprovalProps
 ) {
   if (saved) {
-    return "ghost";
+    return "secondary";
   }
   return open ? "quiet" : (props.triggerVariant ?? "secondary");
 }
@@ -942,6 +951,7 @@ function TriggerContent({ saved, label }: { saved: boolean; label?: string }) {
     <>
       <Check aria-hidden="true" />
       Approved
+      <ChevronRight aria-hidden="true" />
     </>
   );
 }
@@ -952,6 +962,7 @@ export function CandidateApproval(props: CandidateApprovalProps) {
   const [panelOpen, setPanelOpen] = usePanelOpen(props);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const closedFrom = useRef<Element>(null);
   const { action, description } = approvalIntent(props);
   const label = shortId("C", props.candidate.resultId);
   const state = useApproval({
@@ -989,10 +1000,14 @@ export function CandidateApproval(props: CandidateApprovalProps) {
           event.cancel();
           return;
         }
+        closedFrom.current = open ? null : document.activeElement;
         setPanelOpen(open);
       }}
       onOpenChangeComplete={(open) => {
-        if (!open && outlet !== undefined) {
+        // Closing leads back to the control that opened the panel, unless the
+        // user is already on another one.
+        const stayed = document.activeElement === closedFrom.current;
+        if (!open && outlet !== undefined && (stayed || focusIsLost())) {
           trigger.current?.focus({ preventScroll: true });
         }
       }}

@@ -2,7 +2,7 @@ import { joinLabels } from "../../../animations/store/join-labels";
 import { useDelivery } from "./delivery-env";
 import { ToCheckTile } from "./delivery-evidence";
 import type { Content, Delivery } from "./delivery-kind";
-import { EvidenceTile, FactRows } from "./delivery-parts";
+import { EvidenceTile, FactRows, FileText } from "./delivery-parts";
 import { count } from "./delivery-words";
 import { SampleMap } from "./tileset-views";
 import { terrainsOf, tileSizeText, tilesetOf } from "./tileset-words";
@@ -57,15 +57,23 @@ export function TerrainRulesTile({ content }: { content: Content }) {
   );
 }
 
-function BrushTile({ content }: { content: Content }) {
+/** What the user does with the TileSet in Godot. */
+function InYourSceneTile({ content }: { content: Content }) {
+  const { view } = useDelivery();
   const { rules } = tilesetOf(content);
   return (
-    <EvidenceTile title="Check in Godot" note="we cannot see it">
+    <EvidenceTile title="In your scene" note="you do this in Godot">
       <p>
-        Paint with the terrain brush in your own map to confirm the rules.
-        {rules.kind === "corners" &&
-          ` ${rules.upper.name} on empty cells ends in ${rules.lower.name}. Paint ${rules.lower.name} first, or one cell past the map, to avoid that.`}
+        <FileText
+          text={`Set ${view.resource.name} as the Tile Set of a TileMapLayer, then paint with its terrain brush to confirm the rules.`}
+        />
       </p>
+      {rules.kind === "corners" && (
+        <p>
+          {rules.upper.name} on empty cells ends in {rules.lower.name}. Paint{" "}
+          {rules.lower.name} first, or one cell past the map, to avoid that.
+        </p>
+      )}
     </EvidenceTile>
   );
 }
@@ -76,7 +84,7 @@ export function FirstTilesetEvidence({ content }: { content: Content }) {
     <>
       <TerrainRulesTile content={content} />
       <SampleMapTile content={content} />
-      <BrushTile content={content} />
+      <InYourSceneTile content={content} />
     </>
   );
 }
@@ -94,19 +102,22 @@ export function CheckTilesetTile({
   const { kind } = useDelivery();
   const terrains = terrainsOf(tilesetOf(content)).map(({ name }) => name);
   return (
-    <ToCheckTile
-      points={[
-        ...(picture.before === "same"
-          ? []
-          : ["Godot imported the new picture"]),
-        ...(resource.before === "same"
-          ? []
-          : [`Godot read the new ${kind.resource}`]),
-        ...(replaces === null
-          ? []
-          : ["Cells you painted still show their tiles"]),
-        `The terrain brush paints ${joinLabels(terrains)}`,
-      ]}
-    />
+    <>
+      <ToCheckTile
+        points={[
+          ...(picture.before === "same"
+            ? []
+            : ["Godot imported the new picture"]),
+          ...(resource.before === "same"
+            ? []
+            : [`Godot read the new ${kind.resource}`]),
+          ...(replaces === null
+            ? []
+            : ["Cells you painted still show their tiles"]),
+          `The terrain brush paints ${joinLabels(terrains)}`,
+        ]}
+      />
+      <InYourSceneTile content={content} />
+    </>
   );
 }

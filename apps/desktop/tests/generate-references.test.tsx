@@ -309,6 +309,23 @@ describe("Generate with a Reference Set", () => {
     expect(start.mock.calls[0]?.[0].referenceRevisionId).toBeUndefined();
   });
 
+  it("shows what came of the request and asks to review it before sending more", async () => {
+    const start = vi.fn<Client["jobs"]["start"]>(async (request) => {
+      const { slots } = examples.job;
+      return await Promise.resolve(
+        jobSchema.parse({ ...examples.job, slots, canCancel: false, request })
+      );
+    });
+    renderGenerate({ start });
+    const images = await stage();
+    await userEvent.type(prompt(), "Thrusts");
+    await enabled();
+    await userEvent.click(generate());
+    await within(images).findByRole("button", { name: "Review candidates" });
+    within(images).getByText(/^\d of \d ready$/u);
+    expect(screen.getByText(/Pressing again sends/u)).toBeTruthy();
+  });
+
   it("sends with the keyboard shortcut from the description", async () => {
     const { start } = renderGenerate();
     await stage();
@@ -650,5 +667,23 @@ describe("Generate with a Reference Set", () => {
       sent: [sentKnight],
       kept: [sentThrust],
     });
+  });
+
+  it("picks another character after the first one", async () => {
+    const user = userEvent.setup();
+    renderGenerate({ launch: null });
+    await user.click(screen.getByRole("button", { name: "Animation" }));
+    const picks = await screen.findByRole("region", {
+      name: "Pick a character",
+    });
+    await user.click(within(picks).getByRole("button", { name: "Ranger" }));
+    const picked = screen.getByRole("region", { name: "Character" });
+    within(picked).getByText("Ranger");
+    await user.click(within(picked).getByRole("button", { name: "Change" }));
+    const again = screen.getByRole("region", { name: "Pick a character" });
+    await user.click(within(again).getByRole("button", { name: "Knight" }));
+    expect(
+      screen.getByRole("region", { name: "Character" }).textContent
+    ).toContain("Knight");
   });
 });

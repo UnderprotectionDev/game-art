@@ -60,7 +60,7 @@ async function hasProject(page: Page) {
   await expect(
     page.getByText("Writable", { exact: true }).or(
       page.getByRole("alert").filter({
-        hasText: "Another Game Art Craft window owns this folder",
+        hasText: "Another GameArtCraft window owns this folder",
       })
     )
   ).toBeVisible();
@@ -116,7 +116,7 @@ console.log("codex-cli 0.174.0");
         name: "Ormancı Platformer",
       });
       const blocked = contender.getByRole("alert").filter({
-        hasText: "Another Game Art Craft window owns this folder",
+        hasText: "Another GameArtCraft window owns this folder",
       });
       await expect(blocked).toContainText("Close the project in that window");
       if (release === "application close") {
@@ -188,7 +188,7 @@ console.log("codex-cli 0.174.0");
       }, folder);
       await thirdPage.getByRole("button", { name: "Open Project" }).click();
       await expect(thirdPage.getByRole("alert")).toContainText(
-        "Another Game Art Craft window owns this folder"
+        "Another GameArtCraft window owns this folder"
       );
       await contender
         .getByRole("button", { name: "Project switcher" })

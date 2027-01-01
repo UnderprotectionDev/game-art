@@ -192,12 +192,21 @@ impl CandidatePreview {
             .map_err(|_| JobError::ArtifactUnavailable)?;
         let [first, second, third, fourth, ..] = pictures;
         let poses = [first, second, third, fourth];
-        let size = Motion::TARGET_SIZE.width;
+        let pictures = poses
+            .iter()
+            .map(|png| png.as_deref().map(animations::decode).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
+        let size = pictures
+            .iter()
+            .flatten()
+            .map(RgbaImage::width)
+            .next()
+            .ok_or(JobError::ArtifactUnavailable)?;
         let mut sheet = RgbaImage::new(size * 2, size * 2);
-        for (cell, png) in (0..).zip(&poses) {
-            if let Some(png) = png {
+        for (cell, picture) in (0..).zip(&pictures) {
+            if let Some(picture) = picture {
                 let (x, y) = (cell % 2 * size, cell / 2 * size);
-                imageops::replace(&mut sheet, &animations::decode(png)?, x.into(), y.into());
+                imageops::replace(&mut sheet, picture, x.into(), y.into());
             }
         }
         let sheet = encode_verified_png(&DynamicImage::ImageRgba8(sheet))
@@ -205,6 +214,7 @@ impl CandidatePreview {
         let ground_row = u32::try_from(matched.state.ground_y).unwrap_or_default();
         Ok(ClipPreview {
             poses: poses.map(|png| png.map(|png| ClipPose { png, ground_row })),
+            size,
             sheet,
             reference_revision_id: matched.reference_revision_id,
             palette_id: matched.palette.as_ref().map(|palette| palette.id),
@@ -364,6 +374,7 @@ impl CandidatePreview {
             || target.clip_job_id != self.job_id
             || target.clip_result_id != self.result_id
             || target.pose >= source.clip.poses.len()
+            || artifact.size != source.artifact.size
             || artifact.reference != source.artifact.reference
             || artifact.direction != source.artifact.direction
         {
@@ -389,7 +400,10 @@ impl CandidatePreview {
                 .direction
                 .as_ref()
                 .and_then(|direction| direction.palette.as_ref()),
-            target.pose,
+            animations::ReplacedCell {
+                pose: target.pose,
+                size: source.artifact.size,
+            },
             source.alignment,
             source.rendering,
             &self.project.cancellation,
@@ -419,6 +433,7 @@ impl CandidatePreview {
                 .map_err(|_| JobError::ArtifactUnavailable)?;
         let (clip, alignment) = animations::extract_clip(
             &sheet,
+            artifact.size,
             &reference,
             artifact
                 .direction

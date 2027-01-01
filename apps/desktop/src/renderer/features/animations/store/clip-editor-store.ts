@@ -34,6 +34,8 @@ export interface ClipEditorState {
   approving: boolean;
   /** The sheet was closed, so Make sheet takes the focus back. */
   sheetClosed: boolean;
+  /** Set after an approval; the delivery button takes the focus. */
+  justApproved: boolean;
   /** Runs once the user decided what happens to an unsaved change. */
   leave?: () => void;
 }
@@ -49,6 +51,7 @@ export const initialClipEditor: ClipEditorState = {
   matte: "checker",
   approving: false,
   sheetClosed: false,
+  justApproved: false,
 };
 
 /** The selected frame, or the first one once it is gone. */

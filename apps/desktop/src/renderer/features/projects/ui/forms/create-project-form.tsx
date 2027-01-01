@@ -284,9 +284,25 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
     create.error instanceof ORPCError && create.error.code === "PROJECT_EXISTS";
   const nameInput = useRef<HTMLInputElement>(null);
   const folderButton = useRef<HTMLButtonElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  /** The folder before the dialog opened, until the answer moved the focus. */
+  const choosingFrom = useRef<string | null>(null);
   const handleChangeFolder = () => {
+    choosingFrom.current = form.state.values.folder;
     launcher.handleChooseFolder("select");
   };
+  // A chosen folder leaves one thing to do: name the project, or create it.
+  useLayoutEffect(() => {
+    if (pending || choosingFrom.current === null) {
+      return;
+    }
+    const { name, folder } = form.state.values;
+    const chosen = folder !== choosingFrom.current;
+    choosingFrom.current = null;
+    if (chosen && document.activeElement === folderButton.current) {
+      (name.trim() === "" ? nameInput : createButton).current?.focus();
+    }
+  }, [form, pending]);
   const submit = async () => {
     // handleSubmit returns early while a blur error shows; mark every gap.
     await form.validateAllFields("submit");
@@ -323,7 +339,14 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
                   ref={nameInput}
                   id={field.name}
                   value={field.state.value}
-                  onBlur={field.handleBlur}
+                  onBlur={() => {
+                    // A closing dialog takes the focus back for a moment.
+                    if (
+                      document.querySelector('[role="alertdialog"]') === null
+                    ) {
+                      field.handleBlur();
+                    }
+                  }}
                   onChange={(event) => {
                     field.handleChange(event.target.value);
                     // Once an error shows, clear it as soon as the name is valid.
@@ -367,7 +390,7 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
                     />
                     <span title={field.state.value}>
                       {field.state.value
-                        ? formatPath(field.state.value, 44)
+                        ? formatPath(field.state.value, 38)
                         : "No folder selected"}
                     </span>
                   </output>
@@ -434,7 +457,7 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || exists}>
+        <Button ref={createButton} type="submit" disabled={pending || exists}>
           Create project
         </Button>
       </div>
@@ -454,7 +477,7 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
         <h1>Project already in use</h1>
         <ProjectIdentity launcher={launcher} />
         <div role="alert" className="project-ownership-notice">
-          <strong>Another Game Art Craft window owns this folder.</strong>
+          <strong>Another GameArtCraft window owns this folder.</strong>
           <p>Close the project in that window, then retry here.</p>
         </div>
         <div className="project-form-actions">

@@ -10,7 +10,9 @@ import { useFormatForDisplay } from "@tanstack/react-hotkeys";
 import {
   clipShortcuts,
   editorShortcuts,
+  libraryShortcuts,
   referenceShortcuts,
+  saveShortcut,
   toolShortcuts,
   workspaceShortcuts,
 } from "../../../shortcuts";
@@ -25,6 +27,7 @@ const groups = [
       ["Jobs", workspaceShortcuts.jobs],
       ["Art Direction", workspaceShortcuts["art-direction"]],
       ["Search assets", workspaceShortcuts.search],
+      ["Save", saveShortcut],
       ["Import PNG", workspaceShortcuts.importPng],
       ["Open project", workspaceShortcuts.openProject],
       ["Create project", workspaceShortcuts.createProject],
@@ -71,6 +74,14 @@ const groups = [
       ["Undo", editorShortcuts.undo],
       ["Redo", editorShortcuts.redo],
       ["Close approval", editorShortcuts.back],
+    ],
+  },
+  {
+    name: "Library",
+    rows: [
+      ["Next tile", libraryShortcuts.next],
+      ["Tile below", libraryShortcuts.below],
+      ["Open the selected tile", libraryShortcuts.open],
     ],
   },
   {

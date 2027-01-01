@@ -22,7 +22,7 @@ const repo = resolve(import.meta.dirname, "../../../..");
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true });
 const side = (page: Page) =>
-  page.getByRole("complementary", { name: "Colour match" });
+  page.getByRole("complementary", { name: "Color match" });
 const save = (page: Page) => button(page, "Save as new candidate");
 
 /** The approved walks and the teal one, drawn by the core with real pixels. */
@@ -73,9 +73,9 @@ async function openMatch({ page }: Session, facing: string, action: string) {
     .getByRole("group", { name: "Directions", exact: true })
     .getByRole("button", { name: new RegExp(`^${facing}, `, "u") })
     .click();
-  await activate(button(page, "Match colours"));
+  await activate(button(page, "Match colors"));
   await expect(
-    page.getByRole("region", { name: "Match colours" })
+    page.getByRole("region", { name: "Match colors" })
   ).toBeVisible();
 }
 
@@ -147,22 +147,22 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
 
     await openMatch(s, "North-west", "Walk");
     await expect(
-      page.getByRole("heading", { name: "Match the teal colour" })
+      page.getByRole("heading", { name: "Match the teal color" })
     ).toBeFocused();
     await expect(page.getByText("Blue, like the others")).toBeVisible();
     await expect(
-      page.getByText("Colours come from these seven approved walks")
+      page.getByText("Colors come from these seven approved walks")
     ).toBeVisible();
     await expect(side(page).getByText("all 6 frames")).toBeVisible();
     await activate(button(page, "Pause"));
     await s.capture("teal-walk");
     await page
-      .getByRole("textbox", { name: "Name of the teal colours" })
+      .getByRole("textbox", { name: "Name of the teal colors" })
       .fill("Cloak");
     const seed = page.getByRole("textbox", { name: "Local Seed" });
     await seed.fill("41");
     await expect(
-      page.getByRole("heading", { name: "Match the cloak colour" })
+      page.getByRole("heading", { name: "Match the cloak color" })
     ).toBeVisible();
     await seed.blur();
     await activate(button(page, "Next frame"));
@@ -176,24 +176,24 @@ test("a teal walk takes the blue of the seven approved walks as a new candidate"
     await page.keyboard.press("Escape");
     await openMatch(s, "North-west", "Run");
     await expect(
-      page.getByRole("checkbox", { name: "Match the purple colours" })
+      page.getByRole("checkbox", { name: "Match the purple colors" })
     ).toBeChecked();
     const shared = page.getByRole("checkbox", {
-      name: "Match the teal colours",
+      name: "Match the teal colors",
     });
     await expect(shared).not.toBeChecked();
     await s.capture("two-groups");
     await shared.focus();
     await page.keyboard.press("Space");
     await expect(
-      page.getByRole("heading", { name: "Match two colours" })
+      page.getByRole("heading", { name: "Match two colors" })
     ).toBeVisible();
     await s.capture("two-groups-picked");
     await page
-      .getByRole("checkbox", { name: "Match the purple colours" })
+      .getByRole("checkbox", { name: "Match the purple colors" })
       .click();
     await shared.click();
-    await expect(page.getByText("Pick a colour to match.")).toBeVisible();
+    await expect(page.getByText("Pick a color to match.")).toBeVisible();
     await s.capture("nothing-picked");
     await page.keyboard.press("Escape");
 

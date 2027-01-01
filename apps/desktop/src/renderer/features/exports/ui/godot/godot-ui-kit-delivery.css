@@ -298,3 +298,24 @@
   display: flex;
   gap: 8px;
 }
+
+/* The states and their Godot names come first and stay whole. */
+@media (max-width: 1320px) {
+  .godot-kit-mapping {
+    flex-direction: column;
+    width: auto;
+    padding-inline: 20px;
+  }
+  .godot-kit-mapping > section {
+    order: -1;
+    width: auto;
+  }
+  .godot-kit-mapping .godot-kit-slices > p {
+    width: auto;
+  }
+  .godot-kit-two-sizes {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 12px;
+  }
+}

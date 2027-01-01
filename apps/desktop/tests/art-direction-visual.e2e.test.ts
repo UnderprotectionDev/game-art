@@ -295,6 +295,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
       .fill(`${rules}\nKeep the cape readable at 1×`);
     await page.getByRole("combobox", { name: "Profile palette" }).click();
     await page.getByRole("option", { name: "Ember 16" }).click();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
     await page.getByRole("switch", { name: "Profile Palette Lock" }).click();
     await page
       .getByRole("button", { name: "Use Knight - alt pose as reference" })
@@ -310,6 +311,7 @@ test("Art Direction Paper states in a real offline 1440 × 900 Electron project"
     await screenshot("profile-saved");
     await page.getByRole("combobox", { name: "Profile palette" }).click();
     await page.getByRole("option", { name: "Moss 8" }).click();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
     await expect(page.getByText("Ember 16 → Moss 8")).toBeVisible();
     await expect(
       page.getByText(

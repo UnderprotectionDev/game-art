@@ -49,7 +49,7 @@
   display: flex;
   gap: 10px;
   align-items: baseline;
-  max-width: 562px;
+  max-width: min(562px, 100cqw - 78px);
 }
 .godot-strip figcaption b {
   white-space: nowrap;
@@ -59,6 +59,8 @@
   font-weight: 700;
 }
 .godot-strip figcaption span {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--strip-tone);
 }
 .godot-strip-cells {

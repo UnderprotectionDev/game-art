@@ -1,6 +1,8 @@
+import type { Project } from "@gameartcraft/contracts";
 import { useSelector } from "@tanstack/react-store";
 import { useState } from "react";
 
+import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import { focusCard } from "../../library/ui/library-state";
 import type {
@@ -14,12 +16,30 @@ interface CharacterPlace {
   assetId: string;
   /** Where the card opens; the overview when left out. */
   section?: SectionId;
+  /** Opening it again starts the card anew. */
+  visit: number;
   /** Browsing the Library again closes the card. */
   browseVersion: number;
   /** A linked Asset's own page covers the card until it closes. */
   away: boolean;
   /** The gallery the card was opened from. */
   gallery: Pick<LibraryState, "filter" | "search" | "tag" | "shelf">;
+}
+
+/** The card an approved image belongs to: a direction view is on its
+ * character's card, and every other image has its own. */
+export function cardOf(
+  records: Project["generationRecords"],
+  entry: RevisionEntry
+): [entry: RevisionEntry, section?: SectionId] {
+  const character = records
+    .filter(isRevisionEntry)
+    .find(
+      ({ activeRevision, approvedRevision }) =>
+        activeRevision === true &&
+        approvedRevision.assetId === entry.view?.characterAssetId
+    );
+  return character ? [character, "views"] : [entry];
 }
 
 /** Where the card stands after the Library moved on. */
@@ -65,6 +85,7 @@ export function useCharacterPlace(library: LibraryStore) {
       setSavedPlace({
         assetId: approvedRevision.assetId,
         section,
+        visit: (place?.visit ?? 0) + 1,
         browseVersion: gallery.browseVersion,
         away: false,
         gallery: {

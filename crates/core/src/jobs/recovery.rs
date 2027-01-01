@@ -10,6 +10,14 @@ pub(super) fn cancel_waiting(job: &mut GenerationJob) {
     }
 }
 
+/// Ends what was never sent, unless the Project is closing. Then it stays and
+/// waits for the user in the next session.
+pub(super) fn stop_waiting(job: &mut GenerationJob, project: &OwnedProject) {
+    if !project.cancellation.is_cancelled() {
+        cancel_waiting(job);
+    }
+}
+
 pub(super) fn reconcile(journal: &JobJournal, project: &Project) -> Result<Vec<Uuid>, JobError> {
     let jobs = journal.list(project)?.jobs;
     let mut recovered_ids = Vec::with_capacity(jobs.len());

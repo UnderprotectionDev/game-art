@@ -13,19 +13,19 @@ export const partRoles: Record<
   },
   ring: {
     label: "Ring",
-    gives: "Gives its shape and colour",
+    gives: "Gives its shape and color",
     swatch: "bg-cyan-400",
     edge: "border-t-cyan-400",
   },
   sparks: {
     label: "Sparks",
-    gives: "Gives colour only",
+    gives: "Gives color only",
     swatch: "bg-lavender-300",
     edge: "border-t-lavender-300",
   },
   smoke: {
     label: "Smoke",
-    gives: "Gives its shape and colour",
+    gives: "Gives its shape and color",
     swatch: "bg-[#9AA0A8]",
     edge: "border-t-[#9AA0A8]",
   },

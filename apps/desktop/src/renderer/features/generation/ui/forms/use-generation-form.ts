@@ -46,6 +46,7 @@ import {
   isProfileReferenceApproved,
   referenceDisplayName,
 } from "../../../styles/ui/profile-reference";
+import { characterPictures } from "../components/character-picks";
 import type { ComposerReference } from "../components/generation-reference";
 import {
   dimensions,
@@ -70,12 +71,16 @@ export interface DraftProps {
     mode?: "reference" | "motion";
     reskin?: boolean;
   };
+  /** Another form's type bar asked for an image or an animation. */
+  formatLaunch?: { type: "single" | "animation" };
   clips?: ClipsQueryUtils;
   references?: Pick<CoreQueryUtils["references"], "listSets">;
   /** The current connection’s supported image count. */
   referenceLimit?: number;
   /** Opens this Reference Set with its default pictures. */
   referenceLaunch?: { referenceSetId: string };
+  /** A new object each time the user asks for a new image elsewhere. */
+  textLaunch?: object;
   /** A saved job whose request fills the draft again. */
   reuse?: { job: GenerationJob; reasons?: readonly string[] };
   openMotionJob?: (jobId: string) => void;
@@ -166,9 +171,26 @@ function needsRevision(draft: Draft) {
   return draft.mode !== "text" && draft.references === undefined;
 }
 
+interface CharacterSize {
+  width: number;
+  height: number;
+}
+
+/** A clip is made at the size of the character it starts from. */
+export const revisionSize = (
+  records: Project["generationRecords"],
+  revisionId: string | undefined
+): CharacterSize | undefined =>
+  records.find(
+    ({ approvedRevision }) =>
+      approvedRevision !== undefined &&
+      approvedRevision.revisionId === revisionId
+  )?.revisionResult;
+
 function motionJobInput(
   draft: Draft,
-  limit: number
+  limit: number,
+  character?: CharacterSize
 ): Omit<StartJob, "projectId" | "requestId"> {
   const {
     referenceRevisionId,
@@ -202,7 +224,7 @@ function motionJobInput(
       : motion,
     prompt: draftMotionPrompt(draft),
     candidateCount: 1,
-    settings: motionSettings,
+    settings: motionSettings(character),
     ...(referenceRevisionId === undefined ? {} : { referenceRevisionId }),
     ...(motionPaletteId === undefined ? {} : { paletteId: motionPaletteId }),
     ...(reskin && { styleProfileId: motionStyleProfileId }),
@@ -211,7 +233,8 @@ function motionJobInput(
 
 function jobInput(
   draft: Draft,
-  limit: number = REFERENCE_LIMIT
+  limit: number = REFERENCE_LIMIT,
+  character?: CharacterSize
 ): Omit<StartJob, "projectId" | "requestId"> {
   const {
     mode,
@@ -234,7 +257,7 @@ function jobInput(
     ...fields
   } = draft;
   if (mode === "motion") {
-    return motionJobInput(draft, limit);
+    return motionJobInput(draft, limit, character);
   }
   const { profileSettings, settings, styleProfileId, paletteId, paletteLock } =
     draft[directionField(mode)];
@@ -249,6 +272,14 @@ function jobInput(
     ...(paletteLock === true ? { paletteLock } : {}),
     ...(mode === "reference" ? referenceInput(draft) : {}),
   };
+}
+
+/** The picture an animation starts from while there is no choice to make. */
+function onlyCharacter(records: Project["generationRecords"]) {
+  const pictures = characterPictures(records);
+  return pictures.length === 1
+    ? pictures[0].approvedRevision.revisionId
+    : undefined;
 }
 
 function keepUndo() {
@@ -392,6 +423,7 @@ function resolveSelection(
     input.styleProfileId === savedProfile?.id ? savedProfile : null;
   const explicitRevisionId = input.editRevisionId ?? input.referenceRevisionId;
   const hasSelectedPictures = [
+    input.editRevisionId,
     input.references,
     motionClipOptions(input.motion)?.reskin,
   ].some(Boolean);
@@ -495,6 +527,8 @@ export interface ComposerDraftState {
   figure?: string;
   pending: boolean;
   submittedJobId?: string;
+  /** The submitted request has results that wait for a decision. */
+  toReview?: boolean;
 }
 
 function revisionOutput(
@@ -581,6 +615,7 @@ export function useGenerationForm(props: DraftProps) {
     projectId,
     generationRecords,
     editLaunch,
+    formatLaunch,
     referenceLaunch,
     reuse,
     openMotionJob,
@@ -634,7 +669,11 @@ export function useGenerationForm(props: DraftProps) {
       ) {
         return;
       }
-      const input = jobInput(value, referenceSets.limit);
+      const input = jobInput(
+        value,
+        referenceSets.limit,
+        revisionSize(generationRecords, value.referenceRevisionId)
+      );
       const selection = resolveSelection(
         input,
         savedProfile,
@@ -729,6 +768,36 @@ export function useGenerationForm(props: DraftProps) {
       form.setFieldValue("mode", mode);
     }
   }, [editLaunch, form, resetStart]);
+  const chooseFormat = (type: "single" | "animation") => {
+    form.setFieldValue("reskin", undefined);
+    if (type === "single") {
+      form.setFieldValue("mode", "text");
+      return;
+    }
+    const only = onlyCharacter(generationRecords);
+    if (
+      form.getFieldValue("referenceRevisionId") === undefined &&
+      only !== undefined
+    ) {
+      form.setFieldValue("referenceRevisionId", only);
+    }
+    form.setFieldValue("mode", "motion");
+  };
+  const launchFormat = useEffectEvent(
+    ({ type }: NonNullable<typeof formatLaunch>) => {
+      if (
+        (form.getFieldValue("mode") === "motion") !==
+        (type === "animation")
+      ) {
+        chooseFormat(type);
+      }
+    }
+  );
+  useEffect(() => {
+    if (formatLaunch) {
+      launchFormat(formatLaunch);
+    }
+  }, [formatLaunch]);
   useEffect(() => {
     if (referenceLaunch) {
       form.setFieldValue("references", {
@@ -816,6 +885,7 @@ export function useGenerationForm(props: DraftProps) {
   );
   return {
     form,
+    chooseFormat,
     start,
     draft,
     referenceSets,
@@ -859,7 +929,7 @@ function motionReferenceDetail(
   return clip
     ? {
         detail: `${clip.revision} · ${clip.size}`,
-        ...(draft.reskin && { name: clip.name }),
+        name: clip.name,
       }
     : {};
 }
@@ -919,7 +989,8 @@ export function matchesSubmittedDraft(draft: Draft, job: GenerationJob) {
   const input = startJobInputSchema.safeParse({
     ...jobInput(
       draft,
-      sent === "character" || sent === "motion" ? 1 : REFERENCE_LIMIT
+      sent === "character" || sent === "motion" ? 1 : REFERENCE_LIMIT,
+      job.request.settings?.targetSize ?? undefined
     ),
     projectId: job.request.projectId,
     requestId: job.request.requestId,

@@ -5,12 +5,15 @@ import { Switch } from "@gameartcraft/ui/components/switch";
 import {
   skipToken,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId, useRef } from "react";
+import type { ReactNode } from "react";
 
+import { useNextStepFocus } from "../../../shortcuts";
 import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import type { PreparedSelection } from "../../candidates/ui/prepared-selection";
@@ -27,6 +30,7 @@ import {
   slotCandidate,
   slotExplanation,
   slotName,
+  trayStatus,
 } from "../../jobs/ui/job-view-model";
 import type { Candidate, Slot } from "../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../jobs/ui/retry-slot";
@@ -37,8 +41,11 @@ import {
   KitInspectorSection,
   KitLayout,
   kitPieces,
+  unfinishedPiece,
 } from "./kit-layout";
-import type { KitPiece, KitPicture } from "./kit-layout";
+import type { KitPiece, KitPicture, KitRow } from "./kit-layout";
+import { kitTarget, savedUiKits } from "./kit-library";
+import type { SavedKit } from "./kit-library";
 
 interface ReviewImageProps {
   ctx: JobsContext;
@@ -284,13 +291,17 @@ function ApprovedPicture({
   );
 }
 
+/** A button state that can be drawn now, since Ready is approved. */
+const undrawn = "Not drawn yet";
+
 function kitReviewRows(
   ctx: JobsContext,
   jobs: readonly GenerationJob[],
   plans: readonly KitPiece[],
   revisions: readonly RevisionEntry[],
-  openJob: (jobId: string) => void
-) {
+  openJob: (jobId: string) => void,
+  generate: (piece: KitPiece) => (() => void) | undefined
+): KitRow[] {
   return plans.map((piece) => {
     const siblings = jobs.filter(
       ({ request }) => request.uiKit?.piece === piece
@@ -307,11 +318,12 @@ function kitReviewRows(
       .at(0);
     const job = approved?.job ?? siblings[0];
     const candidates = job?.slots.filter(canApprove) ?? [];
-    let status =
-      piece === "waiting" || piece === "unavailable"
-        ? "After Ready"
-        : "Missing";
-    let tone: "approved" | "review" | undefined;
+    const draw = job === undefined && !saved ? generate(piece) : undefined;
+    let status = "Missing";
+    if (piece === "waiting" || piece === "unavailable") {
+      status = draw ? undrawn : "After Ready";
+    }
+    let tone: KitRow["tone"];
     if (saved || approved) {
       status = "Approved";
       tone = "approved";
@@ -319,7 +331,7 @@ function kitReviewRows(
       status = `${candidates.length} to review`;
       tone = "review";
     } else if (job !== undefined) {
-      status = "In Jobs";
+      ({ status, tone } = unfinishedPiece(job));
     }
     return {
       piece,
@@ -338,7 +350,7 @@ function kitReviewRows(
       ),
       open:
         job === undefined
-          ? undefined
+          ? draw
           : () => {
               openJob(job.id);
             },
@@ -565,6 +577,148 @@ const reviewCopy = {
   },
 };
 
+interface NextPiece {
+  label: string;
+  note: string;
+  handleOpen: () => void;
+}
+
+/** What is left to do for the kit once the shown piece is approved. */
+function nextPiece(
+  ctx: JobsContext,
+  kitId: string,
+  rows: readonly KitRow[]
+): NextPiece | undefined {
+  const review = rows.find(({ tone }) => tone === "review");
+  if (review?.open) {
+    return {
+      label: `Review ${kitPieces[review.piece]}`,
+      note: "This piece is next in the kit.",
+      handleOpen: review.open,
+    };
+  }
+  const failed = rows.find(({ tone }) => tone === "failed");
+  if (failed?.open) {
+    return {
+      label: `Open ${kitPieces[failed.piece]} to retry…`,
+      note: "This piece has no picture yet. Opening its job sends nothing.",
+      handleOpen: failed.open,
+    };
+  }
+  const draw = rows.find(
+    ({ status, open }) => status === undrawn && open !== undefined
+  );
+  if (draw?.open) {
+    return {
+      label: `Generate ${kitPieces[draw.piece]}…`,
+      note: "Opens Generate with Ready as the reference. Nothing is sent yet.",
+      handleOpen: draw.open,
+    };
+  }
+  const { openKit } = ctx;
+  return (
+    openKit && {
+      label: "Open kit in Library",
+      note: rows.every(({ tone }) => tone === "approved")
+        ? "Every piece is approved. Set the margins and deliver it to Godot from there."
+        : "See what is still missing.",
+      handleOpen: () => {
+        openKit(kitId);
+      },
+    }
+  );
+}
+
+/** Opens Generate for a button state once Ready is kept. */
+function useKitPieceLaunch(ctx: JobsContext, kit: SavedKit | undefined) {
+  const entries = [...(kit?.approved ?? [])];
+  const images = useQueries({
+    queries: entries.map(([, entry]) =>
+      ctx.jobs.referencePreview.queryOptions({
+        input: {
+          projectId: ctx.projectId,
+          revisionId: entry.approvedRevision.revisionId,
+        },
+        networkMode: "always",
+        staleTime: Number.POSITIVE_INFINITY,
+        retry: false,
+      })
+    ),
+  });
+  const pictures = new Map(
+    entries.map(([piece, entry], index) => [
+      piece,
+      { ...entry.revisionResult, src: images[index]?.data },
+    ])
+  );
+  const ready = kit?.approved.get("ready");
+  const { generateKitPiece } = ctx;
+  return (piece: KitPiece) =>
+    kit &&
+    ready &&
+    generateKitPiece &&
+    (piece === "waiting" || piece === "unavailable")
+      ? () => {
+          generateKitPiece(kitTarget(kit, piece, ready, pictures));
+        }
+      : undefined;
+}
+
+/** The next step of a piece. */
+function NextStep({
+  ready,
+  children,
+}: {
+  ready: boolean;
+  children: ReactNode;
+}) {
+  const surface = useRef<HTMLElement>(null);
+  useNextStepFocus(surface, ready);
+  return (
+    <footer ref={surface} className="kit-inspector-footer">
+      {children}
+    </footer>
+  );
+}
+
+function PieceApproved({
+  name,
+  other,
+  next,
+  openEditor,
+}: {
+  name: string;
+  /** Another picture of this piece is the approved one. */
+  other: boolean;
+  next?: NextPiece;
+  openEditor?: () => void;
+}) {
+  return (
+    <>
+      <KitInspectorSection title={`${name} is approved`}>
+        <p>
+          {other
+            ? "Another picture of this piece is the approved one. This candidate stays here."
+            : "The PNG is in Library as its own Asset."}
+        </p>
+      </KitInspectorSection>
+      {openEditor && (
+        <KitInspectorSection title="Change it">
+          <Button variant="secondary" onClick={openEditor}>
+            Open in Editor
+          </Button>
+        </KitInspectorSection>
+      )}
+      {next && (
+        <NextStep ready>
+          <Button onClick={next.handleOpen}>{next.label}</Button>
+          <p>{next.note}</p>
+        </NextStep>
+      )}
+    </>
+  );
+}
+
 function pendingTurnNote(ctx: JobsContext, job: GenerationJob, slot: Slot) {
   if (
     slot.status === "candidateTurnIncomplete" ||
@@ -586,7 +740,7 @@ function ReviewInspector({
   unreadable,
   openJob,
   selection,
-  alreadyChosen,
+  handleEditor,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
@@ -598,19 +752,16 @@ function ReviewInspector({
   unreadable: boolean;
   openJob: (id: string) => void;
   selection?: PreparedSelection;
-  alreadyChosen: boolean;
+  handleEditor?: () => void;
 }) {
   const copy = reviewCopy[mode];
   const identifier = shortCandidateId(candidate);
   const attempt = latestAttempt(slot);
   const readyToKeep =
     canApprove(slot) &&
-    !alreadyChosen &&
     (pixelTarget(job) === undefined || selection !== undefined);
   let footnote = "The target preview is being prepared.";
-  if (alreadyChosen) {
-    footnote = "This piece already has an approved picture.";
-  } else if (readyToKeep) {
+  if (readyToKeep) {
     footnote = "Next you name it and approve it.";
   } else if (unreadable) {
     footnote = "Open the Editor to review the target size.";
@@ -638,8 +789,7 @@ function ReviewInspector({
             }}
           />
         )}
-        {!alreadyChosen &&
-          !slot.retryEligible &&
+        {!slot.retryEligible &&
           approvedSlot(ctx, job) === undefined &&
           job.request.settings && (
             <RedrawPiece
@@ -650,23 +800,13 @@ function ReviewInspector({
               openJob={openJob}
             />
           )}
-        {ctx.openEditor && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              ctx.openEditor?.({
-                jobId: job.id,
-                slotId: slot.id,
-                candidate,
-                selection,
-              });
-            }}
-          >
+        {handleEditor && (
+          <Button variant="secondary" onClick={handleEditor}>
             {copy.editor}
           </Button>
         )}
       </KitInspectorSection>
-      <footer className="kit-inspector-footer">
+      <NextStep key={slot.id} ready={readyToKeep}>
         {readyToKeep &&
           ctx.renderCandidateApproval?.(
             candidate,
@@ -685,7 +825,7 @@ function ReviewInspector({
             }
           )}
         <p>{footnote}</p>
-      </footer>
+      </NextStep>
     </>
   );
 }
@@ -703,7 +843,7 @@ function CandidateTray({
 }) {
   return job.slots.map((slot) => {
     const result = slotCandidate(slot);
-    let status: string = slot.status;
+    let status = trayStatus(slot, job.paused).label;
     if (result) {
       status = ctx.approved.has(result.resultId) ? "Approved" : "Candidate";
     }
@@ -760,6 +900,9 @@ export function UiKitReview({
     preview && previewRequest
       ? { preview, request: previewRequest }
       : undefined;
+  const savedKit =
+    kit && savedUiKits(ctx.generationRecords ?? []).get(kit.kitId);
+  const launch = useKitPieceLaunch(ctx, savedKit);
   const picture = preview
     ? { ...preview.settings.targetSize, src: preview.targetPng }
     : { ...candidate, src: image.data };
@@ -792,6 +935,16 @@ export function UiKitReview({
     mode = "state";
     heading = "Is it still the same button?";
   }
+  const decided = alreadyChosen || ctx.approved.has(candidate.resultId);
+  const { openEditor } = ctx;
+  const handleEditor =
+    openEditor &&
+    (() => {
+      openEditor({ jobId: job.id, slotId: slot.id, candidate, selection });
+    });
+  if (decided) {
+    heading = `${label} is approved`;
+  }
   const name = `${kit.name} · ${label}`;
   // A project may outlive its local job journal. Older requests have no plan.
   const plans = kit.plannedPieces ?? [
@@ -804,13 +957,14 @@ export function UiKitReview({
       ),
     ]),
   ];
+  const rows = kitReviewRows(ctx, siblings, plans, revisions, openJob, launch);
   return (
     <KitLayout
       name={kit.name}
       place="jobs"
       crumb={`${kit.name} › ${label} · ${shortJobId(job)}`}
       heading={heading}
-      rows={kitReviewRows(ctx, siblings, plans, revisions, openJob)}
+      rows={rows}
       selected={kit.piece}
       back={back}
       stage={
@@ -842,19 +996,28 @@ export function UiKitReview({
         />
       }
       inspector={
-        <ReviewInspector
-          ctx={ctx}
-          job={job}
-          slot={slot}
-          candidate={candidate}
-          mode={mode}
-          name={name}
-          unreadable={image.isError || query.isError}
-          src={image.data}
-          openJob={openJob}
-          selection={selection}
-          alreadyChosen={alreadyChosen}
-        />
+        decided ? (
+          <PieceApproved
+            name={label}
+            other={alreadyChosen}
+            next={nextPiece(ctx, kit.kitId, rows)}
+            openEditor={handleEditor}
+          />
+        ) : (
+          <ReviewInspector
+            ctx={ctx}
+            job={job}
+            slot={slot}
+            candidate={candidate}
+            mode={mode}
+            name={name}
+            unreadable={image.isError || query.isError}
+            src={image.data}
+            openJob={openJob}
+            selection={selection}
+            handleEditor={handleEditor}
+          />
+        )
       }
     />
   );

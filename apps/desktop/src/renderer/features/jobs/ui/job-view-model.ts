@@ -1,6 +1,7 @@
 import {
   ASSET_NAME_MAX_LENGTH,
   motionClipOptions,
+  motionReplacement,
 } from "@gameartcraft/contracts";
 import type { GenerationJob, Project } from "@gameartcraft/contracts";
 
@@ -277,13 +278,12 @@ export function jobCounts(
     setAside: aside,
     // One approval decides this UI piece. The other slots remain accessible
     // in the kit, without being counted as pending reviews.
+    // A redrawn pose is kept or left in the review of its clip.
     unapproved:
-      !(job.request.uiKit && kept.length > 0) &&
-      (job.request.motion === undefined ||
-        jobDirection(job) !== undefined ||
-        motionClipOptions(job.request.motion)?.reskin !== undefined)
-        ? open
-        : [],
+      (job.request.uiKit && kept.length > 0) ||
+      motionReplacement(job.request.motion) !== undefined
+        ? []
+        : open,
   };
 }
 
@@ -302,11 +302,27 @@ export function viewDecision(
     return { label: "Approved", tone: "success" };
   }
   if (counts.setAside.length > 0) {
-    return { label: "Rejected", tone: "muted" };
+    return { label: "Set aside", tone: "muted" };
   }
-  return counts.unapproved.some(({ status }) => status === "succeeded")
+  return counts.unapproved.length > 0
     ? { label: "To review", tone: "review" }
     : undefined;
+}
+
+/** A finished job leads to what still asks for a decision. */
+/** Failures that still ask for a retry. The pictures of one job are choices for
+ * the same thing, so an approved one ends the question once the others are
+ * decided too. */
+export const openFailures = ({ approved, unapproved, failed }: JobCounts) =>
+  approved.length > 0 && unapproved.length === 0 ? [] : failed;
+
+function finishedStatus(
+  { slots }: GenerationJob,
+  { candidates, unapproved }: JobCounts
+): { label: string; tone: Tone } {
+  return unapproved.length > 0
+    ? { label: `${unapproved.length} to review`, tone: "review" }
+    : { label: `${candidates.length}/${slots.length} done`, tone: "success" };
 }
 
 /** The short status the rail, activity list and title muting share. */
@@ -315,7 +331,6 @@ export function jobStatus(
   counts: JobCounts,
   paused: boolean
 ): { label: string; tone: Tone } {
-  const total = job.slots.length;
   if (job.cancelRequested && job.canCancel) {
     return { label: "Stopping", tone: "data" };
   }
@@ -338,20 +353,22 @@ export function jobStatus(
       tone: "info",
     };
   }
-  if (counts.failed.length > 0) {
-    const [slot] = counts.failed;
-    if (counts.failed.length === 1 && slot !== undefined && pngInvalid(slot)) {
+  const failed = openFailures(counts);
+  if (failed.length > 0) {
+    const [slot] = failed;
+    if (failed.length === 1 && slot !== undefined && pngInvalid(slot)) {
       return { label: "PNG error", tone: "danger" };
     }
     return {
       label:
-        counts.failed.length === 1
-          ? `${slotNames(counts.failed)} failed`
-          : `${counts.failed.length} failed`,
+        failed.length === 1
+          ? `${slotNames(failed)} failed`
+          : `${failed.length} failed`,
       tone: "danger",
     };
   }
-  if (counts.cancelled.length > 0) {
+  // What was finished before the cancellation still waits for a decision.
+  if (counts.cancelled.length > 0 && counts.unapproved.length === 0) {
     return { label: "cancelled", tone: "muted" };
   }
   const pending = job.slots.filter(
@@ -360,22 +377,9 @@ export function jobStatus(
   if (pending.length > 0) {
     return { label: `${slotNames(pending)} finishing`, tone: "data" };
   }
-  const cutOff = job.slots.filter(
-    (slot) => slot.status === "candidateTurnIncomplete"
-  );
-  if (cutOff.length > 0) {
-    return {
-      label:
-        cutOff.length === 1
-          ? `${slotNames(cutOff)} saved · interrupted`
-          : `${cutOff.length} saved · interrupted`,
-      tone: "warning",
-    };
-  }
-  return {
-    label: `${counts.candidates.length}/${total} done`,
-    tone: "success",
-  };
+  // A picture saved before its turn was cut off is reviewed like any other.
+  // The slot inspector tells how the turn ended.
+  return finishedStatus(job, counts);
 }
 
 export function jobSettled(job: GenerationJob, counts: JobCounts) {

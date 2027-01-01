@@ -5,7 +5,7 @@
 The [24 journey](../journeys/sprite-sheet.verify.ts) generates a four-frame walk with fake Codex, approves R1, then moves F3 after F4, hides F2, doubles contact frame F1, moves F3's pivot and lifts F4. After approval, R2 has cells for F1, F4 and F3, in that order.
 
 - **Preview.** **Previous cell**, **Next cell** and **Play / Pause** show the visible frames. The strip marks the hidden frame without giving it a cell. **Preview ground** offers **Checker**, **Dark**, **Light** and **Grass**. **1:1** hides that choice and shows the PNG at true size on all four grounds. **Fit** returns to the cells.
-- **Revision.** Pick R1 in **Revision** to see its four-cell sheet. **Back to clip** returns to the editor. Opening R2 with a working edit shows what the approved sheet leaves out. **Continue to Godot…** opens [Godot clip delivery](26-godot-clip.md) for the selected Revision.
+- **Revision.** Pick R1 in **Revision** to see its four-cell sheet. **Back to clip** returns to the editor. Opening R2 with a working edit shows what the approved sheet leaves out. **Deliver to Godot…** opens [Godot clip delivery](26-godot-clip.md) for the selected Revision.
 - **Failure.** When writing fails, the preview offers **Try again** and **Copy details**. Restoring write access lets the same sheet save.
 
 ## What proves it

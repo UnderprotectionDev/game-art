@@ -139,7 +139,7 @@ function readSrgb(path: string) {
     return image;
   }
   if (!profile.includes("Display P3")) {
-    throw new Error(`${path} has a colour profile this script can't convert`);
+    throw new Error(`${path} has a color profile this script can't convert`);
   }
   const { data } = image;
   for (let at = 0; at < data.length; at += 4) {

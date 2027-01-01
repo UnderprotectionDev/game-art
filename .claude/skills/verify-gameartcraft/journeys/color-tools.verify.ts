@@ -410,6 +410,11 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
     if (box === null) {
       throw new Error("Missing source canvas");
     }
+    // A changed view starts at 1× and then fits the stage, so a drag measured
+    // in between would end in another place.
+    const settled = async () => {
+      await expect.poll(async () => await canvas.boundingBox()).toEqual(box);
+    };
     await canvas.click({
       position: { x: box.width / 2, y: box.height * 0.62 },
     });
@@ -437,6 +442,7 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
         .getByText("Area height must be 1–34 px.", { exact: true })
     ).toBeVisible();
     await variant.getByRole("button", { name: "Before", exact: true }).click();
+    await settled();
     const paint = await canvas.boundingBox();
     if (paint === null) {
       throw new Error("Missing painted area canvas");
@@ -468,6 +474,7 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
     await s.capture("painted-area-and-mapping-restored");
     // The preview starts after a drag in After, so the whole drag counts.
     await variant.getByRole("button", { name: "After", exact: true }).click();
+    await settled();
     const after = await canvas.boundingBox();
     if (after === null) {
       throw new Error("Missing preview canvas");
@@ -500,7 +507,8 @@ test("a 64 px painted area identifies the invalid height and recovers by draggin
     });
     if (await discard.isVisible()) {
       await s.page.keyboard.press("Escape");
-      await discard.click({ timeout: 2000 });
+      // An open dialog can cover the button; the journey's own error matters.
+      await discard.click({ timeout: 2000 }).catch(() => null);
     }
     await s.close();
   }

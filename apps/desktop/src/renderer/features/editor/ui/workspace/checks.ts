@@ -76,6 +76,10 @@ function alphaCheck(
 ): CheckRowProps {
   const name = "Alpha";
   if (stats.transparent === 0 && stats.soft === 0) {
+    // Cutout works on pixel art, so an opaque HD image has nothing to fix.
+    if (hd) {
+      return { name, detail: "opaque · no transparency", tone: "muted" };
+    }
     return {
       name,
       detail: "opaque · no transparency",

@@ -11,6 +11,7 @@ import { clipTimeline } from "../../../animations/store/clip-timeline";
 import { initialSheet } from "../../../animations/store/sheet-store";
 import type { SheetState } from "../../../animations/store/sheet-store";
 import { ClipZoom } from "../../../animations/ui/clip-editor/clip-editor-shell";
+import { useStageMeasure } from "../../../animations/ui/clip-editor/clip-stage";
 import { clipErrorMessage } from "../../../animations/ui/clip-editor/use-clip-document";
 import { GroundChoice } from "../../../animations/ui/sprite-sheet/ground-choice";
 import {
@@ -29,8 +30,10 @@ import type { Strip } from "./frame-strip";
 
 const grounds = ["checker", "dark", "light"] as const;
 const playback = "Playback";
-/** The strip's room in the panel, and the largest a fitted cell gets. */
-const stripRoom = 560;
+/** The strip's room in a wide panel, the padding beside it, and the largest a
+ * fitted cell gets. */
+const widestStrip = 560;
+const stripPadding = 38;
 const largestCell = 80;
 /** Room for "160 ms" under a cell. */
 const narrowestCell = 48;
@@ -62,9 +65,16 @@ export interface PanelTab {
 export type ViewerTab = StripsTab | PanelTab;
 
 /** CSS px for one picture pixel at which every strip fits. One scale for
- * all of them, so a changed cell size shows. */
-function fitStrips({ strips, largest = largestCell }: StripsTab) {
-  return Math.min(
+ * all of them, so a changed cell size shows. Enlarged pixels stay square. */
+function fitStrips(
+  { strips, largest = largestCell }: StripsTab,
+  viewerWidth: number
+) {
+  const stripRoom =
+    viewerWidth > 0
+      ? Math.min(widestStrip, viewerWidth - 2 * stripPadding)
+      : widestStrip;
+  const scale = Math.min(
     ...strips.map(({ clip: { cell, frames } }) =>
       Math.max(
         Math.min(
@@ -75,6 +85,7 @@ function fitStrips({ strips, largest = largestCell }: StripsTab) {
       )
     )
   );
+  return scale > 1 ? Math.floor(scale) : scale;
 }
 
 /** The sheet with only what was delivered, in the delivered durations. */
@@ -121,14 +132,22 @@ export function ClipViewer({
   const picked = useCreateStore(first);
   const tab = useSelector(picked);
   const surface = useCreateStore<HTMLElement | null>(null);
+  const viewer = useCreateStore({ stage: { width: 0, height: 0 } });
+  const viewerWidth = useSelector(viewer, (state) => state.stage.width);
+  const measure = useStageMeasure(viewer);
   const attach = useCallback(
     (node: HTMLElement | null) => {
       surface.setState(() => node);
+      // The tabs take no box of their own, so the panel in them is measured.
+      const stop = measure(
+        node?.querySelector<HTMLElement>(":scope > .godot-viewer") ?? null
+      );
       return () => {
+        stop();
         surface.setState(() => null);
       };
     },
-    [surface]
+    [surface, measure]
   );
   // Paper's strips stand on the panel itself, which is the dark ground.
   const store = useCreateStore<SheetState>({ ...initialSheet, ground: "dark" });
@@ -156,7 +175,7 @@ export function ClipViewer({
     (shown === undefined || ("strips" in shown && shown.strips.length === 0));
   const tabScale = (view: ViewerTab) =>
     zoom === "fit"
-      ? ("strips" in view ? fitStrips(view) : view.fit) * dpr
+      ? ("strips" in view ? fitStrips(view, viewerWidth) : view.fit) * dpr
       : stageScale({ zoom, stage }, clip.cell, dpr);
   const scale =
     shown === undefined

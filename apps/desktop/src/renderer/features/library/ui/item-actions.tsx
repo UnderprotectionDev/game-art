@@ -2,20 +2,17 @@ import { Button } from "@gameartcraft/ui/components/button";
 import { PencilIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
+import type { RenameTarget } from "./asset-rename";
 import type { LibraryDetailActions } from "./library-detail";
 import type { LibraryItem } from "./library-state";
 
-export function RenameButton({
-  item,
+export function RenameAssetButton({
+  target,
   onRename,
 }: {
-  item: LibraryItem;
-  onRename: LibraryDetailActions["onRename"];
+  target: RenameTarget;
+  onRename: (target: RenameTarget) => void;
 }) {
-  if (item.kind !== "revision" || !onRename) {
-    return null;
-  }
-  const { assetId } = item.entry.approvedRevision;
   return (
     <Button
       className="library-rename"
@@ -24,11 +21,29 @@ export function RenameButton({
       aria-label="Rename Asset"
       title="Rename Asset"
       onClick={() => {
-        onRename({ assetId, name: item.name });
+        onRename(target);
       }}
     >
       <PencilIcon aria-hidden="true" />
     </Button>
+  );
+}
+
+export function RenameButton({
+  item,
+  onRename,
+}: {
+  item: LibraryItem;
+  onRename: LibraryDetailActions["onRename"];
+}) {
+  return item.kind !== "revision" || !onRename ? null : (
+    <RenameAssetButton
+      target={{
+        assetId: item.entry.approvedRevision.assetId,
+        name: item.name,
+      }}
+      onRename={onRename}
+    />
   );
 }
 
@@ -49,6 +64,27 @@ export function CharacterCardButton({
       }}
     >
       Character card
+    </Button>
+  );
+}
+
+export function DeliverToGodotButton({
+  godot,
+  entry,
+  ...props
+}: Pick<ComponentProps<typeof Button>, "variant" | "size" | "disabled"> & {
+  godot: NonNullable<LibraryDetailActions["godot"]>;
+  entry: Extract<LibraryItem, { kind: "revision" }>["entry"];
+}) {
+  return (
+    <Button
+      {...props}
+      disabled={props.disabled === true || godot.available?.(entry) === false}
+      onClick={() => {
+        godot.onDeliver(entry);
+      }}
+    >
+      {godot.label(entry)}
     </Button>
   );
 }

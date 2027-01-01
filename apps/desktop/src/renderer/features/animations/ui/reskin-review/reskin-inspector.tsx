@@ -4,10 +4,13 @@ import type {
   GenerationJob,
 } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
+import { useHotkeys } from "@tanstack/react-hotkeys";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
+import { useRef } from "react";
 import type { ReactNode } from "react";
 
+import { acceptsShortcuts, useNextStepFocus } from "../../../../shortcuts";
 import { canApprove } from "../../../jobs/ui/job-view-model";
 import type { Slot } from "../../../jobs/ui/job-view-model";
 import type { JobsContext } from "../../../jobs/ui/workspace/types";
@@ -17,6 +20,7 @@ import {
 } from "../clip-editor/use-clip-document";
 import type { ClipsQueryUtils } from "../clip-editor/use-clip-document";
 import type { clipReference } from "../clip-reference";
+import { clipDisplayName } from "../motion-presets";
 import { frameImage, frameNumber } from "./reskin-playback";
 import type { ActiveTrack } from "./reskin-playback";
 import { ReskinEvidence, ReskinQuestion } from "./reskin-question";
@@ -58,6 +62,11 @@ function useReskinAnswers() {
   };
 }
 
+const answerKeys = [
+  { hotkey: "Y", yes: true },
+  { hotkey: "N", yes: false },
+] as const;
+
 function ReviewQuestions({
   checks,
   character,
@@ -77,8 +86,38 @@ function ReviewQuestions({
 }) {
   const { identity, motion, answer, chooseReason } = checks;
   const resultPicture = frameImage(result, result.frame);
+  const surface = useRef<HTMLDivElement>(null);
+  const asked = [identity, motion].findIndex(
+    ({ answer: given }) => given === null
+  );
+  useHotkeys(
+    answerKeys.map(({ hotkey, yes }) => ({
+      hotkey,
+      callback: () => {
+        answer(asked === 0 ? "identity" : "motion", yes);
+        if (asked === 1) {
+          // Both are answered, so Enter goes on with what they allow.
+          requestAnimationFrame(() => {
+            surface.current?.parentElement
+              ?.querySelector<HTMLButtonElement>(
+                ".reskin-footer button:enabled"
+              )
+              ?.focus();
+          });
+        }
+      },
+    })),
+    {
+      enabled: () =>
+        asked !== -1 && !disabled && acceptsShortcuts(surface.current),
+      ignoreInputs: true,
+      // A held key answers one question, not the next one too.
+      requireReset: true,
+      conflictBehavior: "allow",
+    }
+  );
   return (
-    <>
+    <div ref={surface} className="reskin-questions">
       <ReskinQuestion
         question={`Is this still ${character?.name ?? "the target character"}?`}
         kind="identity"
@@ -96,10 +135,10 @@ function ReviewQuestions({
           <ReskinEvidence
             pair={[
               {
-                caption: `${character?.revision ?? "Character"}, approved`,
+                caption: `Approved · ${character?.revision ?? "character"}`,
                 image: reference,
               },
-              { caption: `${candidateLabel}, new`, image: resultPicture },
+              { caption: `New · ${candidateLabel}`, image: resultPicture },
             ]}
           />
         }
@@ -133,7 +172,7 @@ function ReviewQuestions({
           />
         }
       />
-    </>
+    </div>
   );
 }
 
@@ -249,6 +288,51 @@ function ReviewFooter({
   );
 }
 
+/** What comes after the approval, where its button was. */
+function ApprovedClip({
+  ctx,
+  name,
+  target,
+}: {
+  ctx: JobsContext;
+  name: string;
+  target: ClipTarget;
+}) {
+  const steps = useRef<HTMLDivElement>(null);
+  useNextStepFocus(steps, true);
+  return (
+    <>
+      <div className="reskin-approved">
+        <p>Approved clip</p>
+        <p>{name} is in the Library.</p>
+      </div>
+      <div ref={steps} className="clip-inspector-footer reskin-footer">
+        {ctx.openClipGodot && (
+          <Button
+            type="button"
+            onClick={() => {
+              ctx.openClipGodot?.(target);
+            }}
+          >
+            Deliver to Godot…
+          </Button>
+        )}
+        {ctx.openClip && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              ctx.openClip?.(target);
+            }}
+          >
+            Open clip editor
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function ReskinInspector({
   ctx,
   clips,
@@ -300,19 +384,11 @@ export function ReskinInspector({
   let content: ReactNode;
   if (approved) {
     content = (
-      <>
-        <p>Approved clip</p>
-        {ctx.openClip && (
-          <Button
-            type="button"
-            onClick={() => {
-              ctx.openClip?.(approved);
-            }}
-          >
-            Open clip editor
-          </Button>
-        )}
-      </>
+      <ApprovedClip
+        ctx={ctx}
+        name={clipDisplayName(image.name)}
+        target={approved}
+      />
     );
   } else if (ctx.setAside.has(target.resultId)) {
     content = (

@@ -152,9 +152,7 @@ async function approveKit(s: Session) {
     s.plan(index + 4, "ok", art(picture));
     await activate(button(page, `Generate ${label}`));
     await page.getByLabel("What changes").fill("Dull face, no glow.");
-    await fewer.click();
-    await fewer.click();
-    await fewer.click();
+    // A later state starts with the kit's own number of candidates.
     await activate(button(page, "Generate 1 candidate"));
     await expect(
       page.getByRole("heading", { name: "Is it still the same button?" })

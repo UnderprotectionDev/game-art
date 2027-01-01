@@ -43,4 +43,6 @@ Paketli Electron senaryosu aynı cihaz günlüğündeki dört tamamlanmış Cand
 
 **Güncel durum (24 Aralık 2026, #163):** Proje açılışı hiç gönderilmemiş Waiting slotları iptal etmez. Jobs bunlar için tek bir Continue gösterir. Cancel ve Close Project hâlâ iptal eder. [Gönderilmemiş slotlar](../../../../tech-stack.md#gonderilmemis-slotlar)
 
+**Güncel durum (1 Ocak 2027):** Close Project hiç gönderilmemiş slotları artık iptal etmez, açılışta Continue beklerler. Cancel iptal eder. [Ürün kararı](../../../../prd/decisions.md).
+
 [Phase Specification](../spec.md)

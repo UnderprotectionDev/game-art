@@ -32,6 +32,24 @@ export function jobRejected(error: unknown) {
   return error instanceof ORPCError && rejections.has(String(error.code));
 }
 
+/** The drawn sheet has no four whole poses, so no clip can come from it. */
+export function sheetUnusable(error: unknown) {
+  return error instanceof ORPCError && error.code === "CLIP_SHEET_INVALID";
+}
+
+/** A sheet that cannot be cut stays that way. Asking again would only put
+ * the wait back on screen each time the window gets the focus. */
+const askClipAgain = ({ state }: { state: { error: unknown } }) =>
+  !sheetUnusable(state.error);
+
+export const clipPreviewReads = {
+  networkMode: "always",
+  retry: false,
+  refetchOnWindowFocus: askClipAgain,
+  refetchOnReconnect: askClipAgain,
+  retryOnMount: askClipAgain,
+} as const;
+
 export function jobListOptions(
   jobs: Pick<CoreQueryUtils["jobs"], "list">,
   projectId: string | undefined

@@ -70,10 +70,12 @@ function revision(id: string, active: boolean): RevisionEntry {
 type PageProps = Omit<ComponentProps<typeof ExportWorkspace>, "intent">;
 
 function QuickExport(props: PageProps) {
+  const [view, setView] = useState("library");
   const [page, setPage] = useState<{ id: number; intent: ExportIntent }>();
   const quick = useQuickExport({
     ...props,
     exports: props.orpc.exports,
+    view,
     onOpenPage: (_, intent) => {
       setPage((previous) => ({ id: (previous?.id ?? 0) + 1, intent }));
     },
@@ -90,6 +92,14 @@ function QuickExport(props: PageProps) {
         entry={props.entry}
         previous={fixture.result}
       />
+      <button
+        type="button"
+        onClick={() => {
+          setView("jobs");
+        }}
+      >
+        Go to Jobs
+      </button>
     </>
   );
 }
@@ -759,6 +769,16 @@ describe("Quick export", () => {
       await screen.findByRole("heading", { name: "Export PNG" });
     }
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes its notification away when another workspace opens", async () => {
+    const { user } = setup([], undefined, "library");
+    await user.click(exportButton());
+    await screen.findByText("Exported E-E14E");
+    await user.click(screen.getByRole("button", { name: "Go to Jobs" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Exported E-E14E")).toBeNull();
+    });
   });
 
   it("takes its notification away when the project closes", async () => {

@@ -34,6 +34,9 @@ impl<'a> Selection<'a> {
     fn from_request(input: &StartJob, profile: Option<&'a StyleProfile>) -> Option<Self> {
         let explicit_reference = input.edit_revision_id.or(input.reference_revision_id);
         let reskin = input.is_reskin();
+        // The edited Revision is the one picture of an edit, so a Style
+        // Profile gives it only its rules and Palette.
+        let edit = input.edit_revision_id.is_some();
         if input.edit_revision_id.is_some()
             && (input.reference_revision_id.is_some()
                 || input.candidate_count != 1
@@ -47,7 +50,10 @@ impl<'a> Selection<'a> {
                     || input
                         .settings
                         .is_none_or(|settings| settings.art_type != profile.art_type)
-                    || (!reskin && profile.reference.is_some() && explicit_reference.is_some())
+                    || (!reskin
+                        && !edit
+                        && profile.reference.is_some()
+                        && explicit_reference.is_some())
                     || (profile.palette_id.is_some()
                         && (input.palette_id.is_some() || input.palette_lock))
             })
@@ -57,7 +63,7 @@ impl<'a> Selection<'a> {
         }
         let profile_reference = profile
             .and_then(|profile| profile.reference.as_ref())
-            .filter(|_| !reskin && !input.sends_guide() && input.references.is_none());
+            .filter(|_| !reskin && !edit && !input.sends_guide() && input.references.is_none());
         Some(Self {
             profile_reference,
             reference_id: profile_reference
@@ -116,8 +122,21 @@ impl ArtDirection {
                 project_files::resolve_reference(project, id)
                     .map_err(|_| JobError::InvalidRequest)
                     .and_then(|reference| {
-                        if input.motion.is_some() && selection.palette_id.is_none() {
-                            animations::colors_from_reference(&reference)?;
+                        if input.motion.is_some() {
+                            let (width, height) = image::ImageReader::with_format(
+                                std::io::Cursor::new(&reference.bytes),
+                                image::ImageFormat::Png,
+                            )
+                            .into_dimensions()
+                            .map_err(|_| JobError::ArtifactUnavailable)?;
+                            let edge = width.max(height);
+                            let expected = if (16..=128).contains(&edge) { edge } else { 64 };
+                            if animations::Motion::cell(input.settings) != Some(expected) {
+                                return Err(JobError::InvalidRequest);
+                            }
+                            if selection.palette_id.is_none() {
+                                animations::colors_from_reference(&reference)?;
+                            }
                         }
                         Ok(reference.identity)
                     })

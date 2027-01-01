@@ -217,9 +217,8 @@ pub(super) fn prepare(
     }
     let colors = palette.unwrap_or(&look.colors);
     let pixels = fit(&image, look.size, colors, cancellation)?;
-    let Ok(Some((_, ground))) = bounds(&pixels) else {
-        return Err(ViewError::ViewFrameInvalid);
-    };
+    // The drawing was whole. At a small size a narrow margin can round away.
+    let (_, ground) = vertical_extent(&pixels).ok_or(ViewError::ViewFrameInvalid)?;
     if has_separate_silhouettes(&pixels) {
         return Err(ViewError::ViewFrameInvalid);
     }

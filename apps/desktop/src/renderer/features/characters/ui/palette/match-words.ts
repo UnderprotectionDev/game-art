@@ -14,8 +14,8 @@ export function sourceTitle(count: number, action: string) {
     return `No other approved ${name} yet`;
   }
   return count === 1
-    ? `Colours come from this approved ${name}`
-    : `Colours come from these ${counts[count] ?? count} approved ${plural(name)}`;
+    ? `Colors come from this approved ${name}`
+    : `Colors come from these ${counts[count] ?? count} approved ${plural(name)}`;
 }
 
 /** What the user calls the group, or its colour in plain words. */
@@ -28,11 +28,11 @@ export const materialName = (family: ColorFamily, name: string | undefined) => {
 export function matchTitle(names: readonly string[]) {
   const [only] = names;
   if (only === undefined) {
-    return "Match the colours";
+    return "Match the colors";
   }
   return names.length === 1
-    ? `Match the ${only.toLowerCase()} colour`
-    : `Match ${counts[names.length] ?? names.length} colours`;
+    ? `Match the ${only.toLowerCase()} color`
+    : `Match ${counts[names.length] ?? names.length} colors`;
 }
 
 /** "Teal cloak", or "Teal" while the group has no name. */

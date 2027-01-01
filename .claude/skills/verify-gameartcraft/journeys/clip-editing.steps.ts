@@ -5,6 +5,7 @@ import { relative, resolve } from "node:path";
 import { expect } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 import { PNG } from "pngjs";
+import { z } from "zod";
 
 import {
   activate,
@@ -98,12 +99,46 @@ export async function openProject(s: Session) {
   ).toBeVisible();
 }
 
+/** A clip is as large as its character, and these journeys measure 64 × 64
+ * poses. So every pixel of the 32 × 32 fixture becomes 2 × 2. */
+function doubleKnight(project: string) {
+  const folder = resolve(project, "assets/knight");
+  const image = resolve(folder, "revision.png");
+  const source = PNG.sync.read(readFileSync(image));
+  const target = new PNG({ width: cell, height: cell });
+  for (let y = 0; y < cell; y += 1) {
+    for (let x = 0; x < cell; x += 1) {
+      const from = (Math.floor(y / 2) * source.width + Math.floor(x / 2)) * 4;
+      source.data.copy(target.data, (y * cell + x) * 4, from, from + 4);
+    }
+  }
+  const png = PNG.sync.write(target);
+  const sha256 = createHash("sha256").update(png).digest("hex");
+  writeFileSync(image, png);
+  const record = resolve(folder, "revision.generation.json");
+  const saved = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(readFileSync(record, "utf-8")));
+  writeFileSync(
+    record,
+    JSON.stringify({
+      ...saved,
+      width: cell,
+      height: cell,
+      targetSize: { width: cell, height: cell },
+      sha256,
+      sourceSha256: sha256,
+    })
+  );
+}
+
 /** The approved knight project with the fake Codex, at the design's size. */
 export async function openKnight(): Promise<Session> {
   const root = scratchRoot();
   cpSync(resolve(fixtures, "approved-knight"), resolve(root, "project"), {
     recursive: true,
   });
+  doubleKnight(resolve(root, "project"));
   const s = await launchApp({ root, codex: "fake", fakeImage: sheet });
   await resize(s.app, s.page, [1440, 900]);
   await openProject(s);
@@ -156,8 +191,8 @@ export async function generateClip(
   await activate(page.getByRole("tab", { name: "Generate", exact: true }));
   await activate(
     page
-      .getByRole("group", { name: "Start from" })
-      .getByRole("button", { name: "Motion", exact: true })
+      .getByRole("group", { name: "Generation type" })
+      .getByRole("button", { name: "Animation", exact: true })
   );
   const another = page
     .getByRole("region", { name: "Animations", exact: true })

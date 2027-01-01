@@ -33,10 +33,10 @@ export interface ReviewTrack {
 export function useReskinPlayback(source: ReviewTrack, result: ReviewTrack) {
   const duration = Math.max(source.track.lengthMs, result.track.lengthMs);
   const clock = useCreateStore<
-    ClipClock & { fps: number; loop: boolean; view: View }
+    ClipClock & { fps: number | undefined; loop: boolean; view: View }
   >({
     ...initialClock,
-    fps: 10,
+    fps: undefined,
     loop: result.track.plays === "loop",
     view: "side-by-side",
   });
@@ -53,10 +53,14 @@ export function useReskinPlayback(source: ReviewTrack, result: ReviewTrack) {
 
   usePlaybackTicks(playing, (elapsed) => {
     clock.setState((state) =>
-      advanceClock(state, (elapsed * fps * cellMs) / 1000, {
-        lengthMs: duration,
-        loops: loop,
-      })
+      advanceClock(
+        state,
+        fps === undefined ? elapsed : (elapsed * fps * cellMs) / 1000,
+        {
+          lengthMs: duration,
+          loops: loop,
+        }
+      )
     );
   });
 
@@ -97,7 +101,7 @@ export function useReskinPlayback(source: ReviewTrack, result: ReviewTrack) {
           ms: state.ms >= duration ? 0 : state.ms,
         }));
       },
-      setFps: (next: number) => {
+      setFps: (next: number | undefined) => {
         clock.setState((state) => ({ ...state, fps: next }));
       },
       setLoop: (next: boolean) => {

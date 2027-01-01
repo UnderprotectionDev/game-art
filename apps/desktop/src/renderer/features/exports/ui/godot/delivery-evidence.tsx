@@ -11,7 +11,13 @@ export function LinkedWords({
 }) {
   return (
     <div className="godot-linked">
-      <b title={from}>{from}</b> <span>{link}</span> <b title={to}>{to}</b>
+      <b title={from}>
+        <bdi>{from}</bdi>
+      </b>{" "}
+      <span>{link}</span>{" "}
+      <b title={to}>
+        <bdi>{to}</bdi>
+      </b>
     </div>
   );
 }

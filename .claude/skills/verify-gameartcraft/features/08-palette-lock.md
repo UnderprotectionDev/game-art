@@ -11,7 +11,7 @@ Spec [08-palette-lock](../../../../docs/specs/mvp-01-single-image-production/08-
 
 ## How to get to it (user POV)
 
-In **Art Direction**, choose **New palette**, fill **Palette name** and **Hex**, and choose **Save palette**. In the editor, open **Palette**, select the saved palette, turn on **Palette Lock**, and select **Apply lock**. The **Grid** tool also offers a **Grid palette** selector before **Apply grid**.
+In **Art Direction**, choose **New palette**, fill **Palette name** and **Hex**, and choose **Save palette** (or press **Ctrl+S**). In the editor, open **Palette**, select the saved palette, turn on **Palette Lock**, and select **Apply lock**. The **Grid** tool also offers a **Grid palette** selector before **Apply grid**.
 
 ## Driving it with Playwright (verify-gameartcraft)
 

@@ -20,6 +20,8 @@ use std::{
 };
 use uuid::Uuid;
 
+mod support;
+
 const KNIGHT: &[u8] = include_bytes!("fixtures/approved-knight/assets/knight/revision.png");
 const SHEET: &[u8] = include_bytes!("fixtures/animation-strategy/sheet.png");
 const REPLACEMENT: &[u8] = include_bytes!("fixtures/animation-strategy/sheet-replacement.png");
@@ -72,6 +74,11 @@ fn approved_knight_project(folder: &std::path::Path) {
         include_bytes!("fixtures/approved-knight/assets/knight/revision.generation.json"),
     )
     .unwrap();
+}
+
+fn approved_knight_at(folder: &std::path::Path, side: u32) -> Vec<u8> {
+    approved_knight_project(folder);
+    support::write_knight(folder, side)
 }
 
 #[test]
@@ -170,6 +177,7 @@ fn archived_v1_walk_reopens_with_its_approved_pixels_and_no_journal() {
 
 struct Provider {
     root: PathBuf,
+    reference: Vec<u8>,
     requests: Mutex<Vec<String>>,
     unknown_next: AtomicBool,
 }
@@ -181,7 +189,7 @@ impl GenerationProvider for Provider {
         observe: &mut dyn FnMut(ProviderEvent) -> bool,
     ) -> TerminalOutcome {
         assert!(observe(ProviderEvent::BeforeSubmission));
-        assert_eq!(request.reference.as_ref().unwrap().bytes, KNIGHT);
+        assert_eq!(request.reference.as_ref().unwrap().bytes, self.reference);
         self.requests
             .lock()
             .unwrap()
@@ -216,7 +224,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
     let knight = folder.join("assets/knight");
-    approved_knight_project(&folder);
+    let reference_bytes = approved_knight_at(&folder, 64);
     let mut projects = Projects::default();
     let project = projects.open(&folder).unwrap();
     let revision = project.generation_records[0]
@@ -225,6 +233,7 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         .unwrap();
     let provider = Arc::new(Provider {
         root: root.path().join("provider"),
+        reference: reference_bytes.clone(),
         requests: Mutex::new(vec![]),
         unknown_next: AtomicBool::new(false),
     });
@@ -265,18 +274,27 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             palette_id: None,
             palette_lock: false,
         };
-        assert_eq!(
-            jobs.start(
-                &projects,
-                StartJob {
-                    candidate_count: 2,
-                    ..input.clone()
-                },
-                provider.clone()
-            )
-            .unwrap_err(),
-            JobError::InvalidRequest
-        );
+        let wrong_count = StartJob {
+            candidate_count: 2,
+            ..input.clone()
+        };
+        let wrong_size = StartJob {
+            settings: Some(GenerationSettings {
+                target_size: Some(TargetSize {
+                    width: 32,
+                    height: 32,
+                }),
+                ..input.settings.unwrap()
+            }),
+            ..input.clone()
+        };
+        for invalid in [wrong_count, wrong_size] {
+            assert_eq!(
+                jobs.start(&projects, invalid, provider.clone())
+                    .unwrap_err(),
+                JobError::InvalidRequest
+            );
+        }
         let job = jobs
             .start(&projects, input.clone(), provider.clone())
             .unwrap();
@@ -533,15 +551,8 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
             .result_id,
     };
     let unlocked = preview().clip_with_replacement(Some(rejected)).unwrap();
-    assert!(
-        unlocked
-            .replacement
-            .unwrap()
-            .head_core
-            .unwrap()
-            .full
-            .is_some()
-    );
+    // The enlarged reference has a different hash from the archived knight.
+    assert!(unlocked.replacement.unwrap().head_core.is_none());
     assert_eq!(
         rgba(&unlocked.poses[3].as_ref().unwrap().png),
         rgba(&original.poses[3].as_ref().unwrap().png)
@@ -649,14 +660,92 @@ fn approved_knight_gives_two_distinct_clip_candidates_using_one_sheet_each() {
         rgba(&reopened_clip.poses[1].as_ref().unwrap().png),
         rgba(&proposed.png)
     );
-    assert_eq!(fs::read(knight.join("revision.png")).unwrap(), KNIGHT);
+    assert_eq!(
+        fs::read(knight.join("revision.png")).unwrap(),
+        reference_bytes
+    );
+}
+
+#[test]
+fn a_clip_and_its_redrawn_pose_have_the_requested_size() {
+    for side in [32_u32, 128] {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("project");
+        let reference = approved_knight_at(&folder, side);
+        let mut projects = Projects::default();
+        let project = projects.open(&folder).unwrap();
+        let examples: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../packages/contracts/tests/fixtures/motion-generation.json"
+        ))
+        .unwrap();
+        let mut request: StartJob = serde_json::from_value(examples["request"].clone()).unwrap();
+        request.project_id = project.id;
+        request.settings.as_mut().unwrap().target_size = Some(TargetSize {
+            width: side,
+            height: side,
+        });
+        let provider = Arc::new(Provider {
+            root: root.path().join("provider"),
+            reference,
+            requests: Mutex::new(vec![]),
+            unknown_next: AtomicBool::new(false),
+        });
+        fs::create_dir(&provider.root).unwrap();
+        let unit = side / 16;
+        image::RgbaImage::from_fn(side * 2, side * 2, |x, y| {
+            let (column, row) = (x % side / unit, y % side / unit);
+            let body = (5..10).contains(&column) && (3..12).contains(&row);
+            image::Rgba([0, 0, 0, if body { 255 } else { 0 }])
+        })
+        .save(provider.root.join("image.png"))
+        .unwrap();
+        let jobs = Jobs::new(&root.path().join("jobs.sqlite3")).unwrap();
+        let job = jobs
+            .start(&projects, request.clone(), provider.clone())
+            .unwrap();
+        let result = wait_for_candidate(&jobs, &projects, job.id);
+        let clip = jobs
+            .prepare_preview(
+                &projects,
+                &project.id.to_string(),
+                &job.id.to_string(),
+                &result.to_string(),
+            )
+            .unwrap()
+            .clip()
+            .unwrap();
+        assert_eq!(clip.size, side);
+        for pose in &clip.poses {
+            let pose = pose.as_ref().unwrap();
+            let png = image::load_from_memory(&pose.png).unwrap();
+            assert_eq!((png.width(), png.height()), (side, side));
+            assert_eq!(pose.ground_row, unit * 12 - 1);
+        }
+
+        request.motion = Some(Motion::Replacement(ReplacementTarget {
+            clip_job_id: job.id,
+            clip_result_id: result,
+            pose: 1,
+        }));
+        request.request_id = Uuid::new_v4();
+        let mut other = request.clone();
+        other.settings.as_mut().unwrap().target_size = Some(TargetSize {
+            width: 64,
+            height: 64,
+        });
+        assert_eq!(
+            jobs.start(&projects, other, provider.clone()).unwrap_err(),
+            JobError::InvalidRequest
+        );
+        jobs.start(&projects, request, provider).unwrap();
+    }
 }
 
 #[test]
 fn isolated_empty_cell_can_be_repaired_and_fixed_walk_aligns_both_axes() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("project");
-    approved_knight_project(&folder);
+    let reference = approved_knight_at(&folder, 64);
     let mut projects = Projects::default();
     let project = projects.open(&folder).unwrap();
     let examples: serde_json::Value = serde_json::from_str(include_str!(
@@ -669,6 +758,7 @@ fn isolated_empty_cell_can_be_repaired_and_fixed_walk_aligns_both_axes() {
         root: root.path().join("provider"),
         requests: Mutex::new(vec![]),
         unknown_next: AtomicBool::new(false),
+        reference,
     });
     fs::create_dir(&provider.root).unwrap();
     let image_path = provider.root.join("image.png");
@@ -793,9 +883,10 @@ fn capture_real_targeted_replacement() {
         .provider()
         .expect("No eligible App-server session");
     let folder = output.join("project");
-    approved_knight_project(&folder);
+    let reference = approved_knight_at(&folder, 64);
     let provider = Arc::new(Provider {
         root: output.join("replay"),
+        reference: reference.clone(),
         requests: Mutex::new(vec![]),
         unknown_next: AtomicBool::new(false),
     });
@@ -890,6 +981,6 @@ fn capture_real_targeted_replacement() {
     .unwrap();
     assert_eq!(
         fs::read(folder.join("assets/knight/revision.png")).unwrap(),
-        KNIGHT
+        reference
     );
 }

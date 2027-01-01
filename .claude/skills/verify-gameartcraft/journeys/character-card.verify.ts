@@ -459,7 +459,7 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await expect(card.surface).toBeVisible();
 
     await activate(
-      card.surface.getByRole("button", { name: "Export to Godot" })
+      card.surface.getByRole("button", { name: "Deliver to Godot…" })
     );
     const delivery = s.page.getByRole("navigation", {
       name: "Delivery location",
@@ -539,8 +539,8 @@ test("the knight's pose, view, portrait, walk and equipment open from one Charac
     await activate(card.surface.getByRole("button", { name: "New animation" }));
     await expect(
       s.page
-        .getByRole("group", { name: "Start from" })
-        .getByRole("button", { name: "Motion", exact: true })
+        .getByRole("group", { name: "Generation type" })
+        .getByRole("button", { name: "Animation", exact: true })
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
       s.page.getByRole("combobox", { name: "Choose Reference" })

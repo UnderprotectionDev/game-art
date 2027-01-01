@@ -97,7 +97,7 @@ test("draws the prepared Candidate at the labelled whole scale in Generate and J
     const generateFacts = await generate.getByText(facts).textContent();
 
     await openJob(page, prompt);
-    await expect(jobStatus(page, prompt)).toHaveText("2/2 done", {
+    await expect(jobStatus(page, prompt)).toHaveText("2 to review", {
       timeout: 20_000,
     });
     const detail = page.getByRole("region", { name: "Job detail" });
@@ -138,6 +138,15 @@ test("draws the prepared Candidate at the labelled whole scale in Generate and J
     await page.setViewportSize({ width: 1440, height: 760 });
     await expectWholeScale(compared, header, 64);
     await s.capture("compare-short-window");
+    // Two cards to a page set the Source beside the result.
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await expectApart(
+      compare.getByRole("img", { name: "Source", exact: true }).first(),
+      compared
+    );
+    expect(await expectWholeScale(compared, header, 64)).toBeGreaterThan(1);
+    await s.capture("compare-narrow-window");
+    await page.setViewportSize({ width: 1440, height: 760 });
 
     await activate(
       page.getByRole("button", { name: "Adjust grid", exact: true })

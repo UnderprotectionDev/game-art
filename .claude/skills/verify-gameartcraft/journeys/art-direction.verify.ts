@@ -627,7 +627,7 @@ test("Alevli applies its art type and locked palette to one fake generation and 
       .getByRole("navigation", { name: "Generation jobs" })
       .getByRole("button", { name: /^All/u })
       .click();
-    await expect(jobStatus(page, "Styled knight")).toHaveText("1/1 done");
+    await expect(jobStatus(page, "Styled knight")).toHaveText("1 to review");
     await s.capture("styled-job-completed");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
     await prompt.fill("Next HD scene");
@@ -637,6 +637,18 @@ test("Alevli applies its art type and locked palette to one fake generation and 
     await expect(page.getByLabel("Draft request")).toContainText(
       /HD.*Source size/u
     );
+    // A saved style that stays off is said next to Generate.
+    await expect(page.getByLabel("Draft request")).toContainText("Style off");
+    await activate(
+      page
+        .getByLabel("Draft request")
+        .getByRole("button", { name: "Use Alevli" })
+    );
+    await expect(page.getByLabel("Draft request")).toContainText(
+      "Style Alevli"
+    );
+    await choice.selectOption("");
+    await page.getByRole("button", { name: "HD", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Generation Jobs" })
     ).toContainText("Previous job");
@@ -686,9 +698,9 @@ test("Alevli applies its art type and locked palette to one fake generation and 
       .getByRole("button", { name: /^All/u })
       .click();
     await expect(jobStatus(page, "Independent guardian")).toHaveText(
-      "1/1 done"
+      "1 to review"
     );
-    await expect(jobStatus(page, "Styled knight")).toHaveText("1/1 done");
+    await expect(jobStatus(page, "Styled knight")).toHaveText("1 to review");
     const offId = readdirSync(assets).find((id) => id !== styledId);
     if (offId === undefined) {
       throw new Error("Off Candidate directory is missing");
@@ -850,6 +862,51 @@ test("Generate keeps the selected reference readable at wide and narrow widths",
     };
     await tryReference(1440);
     await tryReference(774);
+
+    await resize(s.app, page, [1440, 900]);
+    const draft = page.getByLabel("Draft request");
+    await expect(draft).toContainText("32 × 32 local");
+    await activate(draft.getByRole("button", { name: "Use 64 × 64" }));
+    await expect(draft).toContainText("64 × 64 local");
+    await expect(draft.getByRole("button", { name: /^Use 64/u })).toHaveCount(
+      0
+    );
+    await s.capture("size-of-the-reference");
+
+    // The edited Revision is the one picture of an edit, so a profile with a
+    // picture of its own still works there.
+    await activate(page.getByRole("button", { name: "AI edit", exact: true }));
+    await page
+      .getByRole("combobox", { name: "Choose Source Revision" })
+      .selectOption(potionId);
+    await page
+      .getByRole("textbox", { name: "Prompt", exact: true })
+      .fill("Make the cork red");
+    await expect(draft).toContainText("Style off");
+    await activate(draft.getByRole("button", { name: "Use Woodland" }));
+    await expect(draft).toContainText("Style Woodland, without its picture");
+    await s.capture("edit-with-a-style");
+    await activate(page.getByRole("button", { name: "Generate 1 edit" }));
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Generation jobs" })
+      .getByRole("button", { name: /^All/u })
+      .click();
+    await expect(jobStatus(page, "Make the cork red")).toHaveText(
+      "1 to review"
+    );
+    const assets = resolve(s.projectFolder, "assets");
+    const edited = readdirSync(assets)
+      .map((id) => resolve(assets, id, "source.generation.json"))
+      .filter((path) => existsSync(path))
+      .map((path) => readFileSync(path, "utf-8"))
+      .find((record) => record.includes("Make the cork red"));
+    expect(JSON.parse(edited ?? "{}")).toMatchObject({
+      generation: {
+        sentReferences: [{ revisionId: potionId }],
+        requestedSettings: { styleProfile: { name: "Woodland" } },
+      },
+    });
   } finally {
     await s.close();
   }

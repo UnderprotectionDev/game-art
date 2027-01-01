@@ -184,6 +184,8 @@ export interface FakeVfxOptions {
   transparent?: boolean;
   /** Its background came off without a rim. */
   rimless?: boolean;
+  /** No part was sent, so its own colors were read from the effect. */
+  wordsOnly?: boolean;
   saved?: readonly { resultId: string; parent: string; recipe: VfxRecipe }[];
 }
 
@@ -202,6 +204,7 @@ export function fakeVfx({
   plays = "loop",
   transparent = false,
   rimless = false,
+  wordsOnly = false,
   saved = [],
 }: FakeVfxOptions = {}) {
   let fails: Record<string, string | undefined> = { ...initialFails };
@@ -319,11 +322,15 @@ export function fakeVfx({
                 ownColours: [
                   {
                     colour: "#70ECB0",
-                    part: { resultId: vfxIds.parts.ring, role: "ring" },
+                    part: wordsOnly
+                      ? null
+                      : { resultId: vfxIds.parts.ring, role: "ring" },
                   },
                   {
                     colour: "#FFD66E",
-                    part: { resultId: vfxIds.parts.sparks, role: "sparks" },
+                    part: wordsOnly
+                      ? null
+                      : { resultId: vfxIds.parts.sparks, role: "sparks" },
                   },
                 ],
                 nearestOwnColour: 0,
@@ -340,9 +347,15 @@ export function fakeVfx({
       await answer("previewEdit", input, (): VfxEdit => {
         const { recipe, resultId } = input;
         const base = lookFor(resultId);
-        const look = lookOf(recipe, base);
+        // A limit past guessed colors recolors them instead of graying them.
+        const reached =
+          wordsOnly && recipe.edgeColour !== null
+            ? { ...recipe, edgeColour: 60 }
+            : recipe;
+        const look = lookOf(reached, base);
         const taken = look === "l90" ? "taken90" : "taken60";
-        const edges = look !== base && recipe.edgeColour !== null;
+        const edges =
+          recipe.edgeColour !== null && (wordsOnly || look !== base);
         const frames = measures(look).map((measure, index) => ({
           picture: `${look}_${index + 1}`,
           taken:

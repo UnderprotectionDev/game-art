@@ -15,7 +15,7 @@ import {
   newPlan,
 } from "./view-words";
 import type { DirectionCount } from "./view-words";
-import { viewNoun, viewsAction } from "./views-action";
+import { openFacings, viewNoun, viewsAction } from "./views-action";
 import type { ActionNoun, ViewsAction } from "./views-action";
 import { DirectionCountChoice } from "./views-count";
 import { useCharacterViews } from "./views-data";
@@ -43,13 +43,16 @@ interface ViewsOpeners {
   onOpenReview: (jobId: string) => void;
   /** Puts a picture away that can't be reviewed on this computer. */
   onSetAside?: (resultId: string) => void;
+  /** Opens the actions these views are animated in. */
+  onAnimations: () => void;
 }
 
 type Ready = Extract<ViewsState, { state: "ready" }>;
 
 export function colorWords({ palette, colors }: CharacterViews) {
   return (
-    palette?.name ?? `its own ${colors} ${colors === 1 ? "color" : "colors"}`
+    (palette && `palette ${palette.name}`) ??
+    `its own ${colors} ${colors === 1 ? "color" : "colors"}`
   );
 }
 
@@ -112,6 +115,54 @@ export function Waiting({
   );
 }
 
+/** Approved directions can move next. A picture in review comes first. */
+function NextStep({
+  action,
+  complete,
+  unnamed,
+  jobsUnread,
+  open,
+  onAct,
+  onMakeOpen,
+  onAnimations,
+}: {
+  action: ViewsAction;
+  /** How many directions one request could still make. */
+  open: number;
+  onMakeOpen: () => void;
+  complete: boolean;
+  unnamed: boolean;
+  jobsUnread: boolean;
+  onAct: () => void;
+  onAnimations: () => void;
+}) {
+  const animates = complete && action.kind !== "review";
+  return (
+    <footer data-next-step="">
+      {animates && <Button onClick={onAnimations}>Animate these views</Button>}
+      {action.label !== undefined && (
+        <Button
+          variant={animates ? "secondary" : "default"}
+          disabled={unnamed || (jobsUnread && action.kind === "make")}
+          onClick={onAct}
+        >
+          {action.label}
+        </Button>
+      )}
+      {open > 0 && (
+        <Button
+          variant="secondary"
+          disabled={unnamed || jobsUnread}
+          onClick={onMakeOpen}
+        >
+          Make all {open} in Generate
+        </Button>
+      )}
+      <p>{unnamed ? "Name every item or remove it." : action.caption}</p>
+    </footer>
+  );
+}
+
 /** The shown direction, what every direction shares, and the next step. */
 function Inspector({
   place,
@@ -122,10 +173,13 @@ function Inspector({
   draft,
   onDraft,
   action,
+  open,
   onFacing,
   onMake,
   onOpenReview,
   onSetAside,
+  complete,
+  onAnimations,
 }: {
   place: ViewsPlace;
   character: CharacterViews;
@@ -137,6 +191,10 @@ function Inspector({
   /** Left out while the camera and equipment are settled. */
   onDraft?: (draft: PlanDraft) => void;
   action: ViewsAction;
+  /** The directions one request could still make. */
+  open: Facing[];
+  /** Every direction on show is approved, so they can move next. */
+  complete: boolean;
   onFacing: (facing: Facing) => void;
 } & ViewsOpeners) {
   const plan = draftPlan(draft);
@@ -199,29 +257,34 @@ function Inspector({
           />
         )}
       </div>
-      <footer>
-        {action.label !== undefined && (
-          <Button
-            disabled={unnamed || (jobsUnread && action.kind === "make")}
-            onClick={() => {
-              if (action.kind === "review") {
-                onOpenReview(action.jobId);
-              } else if (action.kind === "setAside") {
-                onSetAside?.(action.resultId);
-              } else if (action.kind === "make") {
-                onMake({
-                  characterAssetId: character.characterAssetId,
-                  plan,
-                  ...action.launch,
-                });
-              }
-            }}
-          >
-            {action.label}
-          </Button>
-        )}
-        <p>{unnamed ? "Name every item or remove it." : action.caption}</p>
-      </footer>
+      <NextStep
+        action={action}
+        complete={complete}
+        unnamed={unnamed}
+        jobsUnread={jobsUnread}
+        open={open.length}
+        onMakeOpen={() => {
+          onMake({
+            characterAssetId: character.characterAssetId,
+            plan,
+            facings: open,
+          });
+        }}
+        onAct={() => {
+          if (action.kind === "review") {
+            onOpenReview(action.jobId);
+          } else if (action.kind === "setAside") {
+            onSetAside?.(action.resultId);
+          } else if (action.kind === "make") {
+            onMake({
+              characterAssetId: character.characterAssetId,
+              plan,
+              ...action.launch,
+            });
+          }
+        }}
+        onAnimations={onAnimations}
+      />
     </aside>
   );
 }
@@ -232,6 +295,7 @@ function ReadyViews({
   onMake,
   onOpenReview,
   onSetAside,
+  onAnimations,
 }: {
   place: ViewsPlace;
   views: Ready;
@@ -248,6 +312,8 @@ function ReadyViews({
       : (facings.find((facing) => tiles.get(facing)?.state === "rejected") ??
         "s");
   const tile = tiles.get(selected) ?? { state: "missing", facing: selected };
+
+  const action = viewsAction(tiles, selected, count, jobIds);
 
   // Views on their way or in review would not match another camera.
   const settled = all.some(
@@ -311,11 +377,16 @@ function ReadyViews({
                 form.setFieldValue("equipment", equipment);
               }
         }
-        action={viewsAction(tiles, selected, count, jobIds)}
+        action={action}
+        open={openFacings(tiles, count, action)}
         onFacing={select}
         onMake={onMake}
         onOpenReview={onOpenReview}
         onSetAside={onSetAside}
+        complete={facings.every(
+          (facing) => tiles.get(facing)?.state === "approved"
+        )}
+        onAnimations={onAnimations}
       />
     </div>
   );

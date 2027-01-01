@@ -42,6 +42,9 @@ export function clipTimeline<
 
 export type ClipTimeline = ReturnType<typeof clipTimeline<ClipFrame>>;
 
+/** How long each frame of a newly generated clip stays. */
+export const generatedFrameMs = 80;
+
 /** The duration most frames share; "2×" and "held" count from it. */
 export function unitDuration(frames: readonly ClipFrame[]) {
   const counts = new Map<number, number>();
@@ -51,7 +54,7 @@ export function unitDuration(frames: readonly ClipFrame[]) {
     }
   }
   const [first] = [...counts].toSorted(([a, x], [b, y]) => y - x || a - b);
-  return first?.[0] ?? 80;
+  return first?.[0] ?? generatedFrameMs;
 }
 
 /** How many whole units a frame is held for, when it is held at all. */

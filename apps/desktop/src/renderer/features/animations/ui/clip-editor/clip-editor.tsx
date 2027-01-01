@@ -126,10 +126,12 @@ function clipChips(
 function PrimaryAction({
   duration,
   onMakeSheet,
+  onDeliver,
   onReview,
 }: {
   duration: DurationForm;
   onMakeSheet: () => void;
+  onDeliver: () => void;
   onReview?: () => void;
 }) {
   const { document, names, store } = useClipEditor();
@@ -137,18 +139,33 @@ function PrimaryAction({
   const approving = useClipState((state) => state.approving);
   if (isApproved(document)) {
     return (
-      <Button
-        ref={(button: HTMLElement | null) => {
-          if (button && store.get().sheetClosed) {
-            store.setState((state) => ({ ...state, sheetClosed: false }));
-            button.focus();
-          }
-        }}
-        size="compact"
-        onClick={onMakeSheet}
-      >
-        Make sheet
-      </Button>
+      <>
+        <Button
+          ref={(button: HTMLElement | null) => {
+            if (button && store.get().sheetClosed) {
+              store.setState((state) => ({ ...state, sheetClosed: false }));
+              button.focus();
+            }
+          }}
+          size="compact"
+          variant="secondary"
+          onClick={onMakeSheet}
+        >
+          Make sheet
+        </Button>
+        <Button
+          ref={(button: HTMLElement | null) => {
+            if (button && store.get().justApproved) {
+              store.setState((state) => ({ ...state, justApproved: false }));
+              button.focus();
+            }
+          }}
+          size="compact"
+          onClick={onDeliver}
+        >
+          Deliver to Godot…
+        </Button>
+      </>
     );
   }
   const label = onReview ? "Review to approve" : `Approve as ${names.next}…`;
@@ -283,7 +300,11 @@ function EditorSurface({
       aria-label={`Clip editor, ${names.title}`}
     >
       <ClipEditorHeader
-        trail={[from, names.character, "Animations"]}
+        trail={
+          names.effect
+            ? [from, "Effects"]
+            : [from, names.character, "Animations"]
+        }
         onBack={leave}
         title={names.title}
         subtitle={`Clip · ${document.edit.frames.length} total ${document.edit.frames.length === 1 ? "frame" : "frames"}`}
@@ -299,6 +320,10 @@ function EditorSurface({
             onMakeSheet={() => {
               clock.setState((state) => ({ ...state, playing: false }));
               onSheet(true);
+            }}
+            onDeliver={() => {
+              clock.setState((state) => ({ ...state, playing: false }));
+              onSheet("godot");
             }}
           />
         }

@@ -12,6 +12,7 @@ import {
 import { useFacingFocus } from "../../../characters/ui/views/views-keys";
 import { useSheetPicture } from "./clip-env";
 import type { ShownClip } from "./clip-env";
+import { FileText } from "./delivery-parts";
 import type { ResultKind } from "./delivery-parts";
 
 export interface CompassCard {
@@ -147,7 +148,9 @@ export function Compass({
           row.map((facing) =>
             facing === null ? (
               <p key="centre">
-                <b title={file}>{file}</b>
+                <b title={file}>
+                  <FileText text={file} />
+                </b>
                 <span>{note}</span>
               </p>
             ) : (

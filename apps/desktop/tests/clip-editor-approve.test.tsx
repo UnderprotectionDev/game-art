@@ -201,9 +201,7 @@ describe("approving", () => {
     expect(screen.getByText("kept · 640 ms")).toBeTruthy();
     expect(screen.getByText(/^None\. Your next edit starts/u)).toBeTruthy();
     await waitFor(() => {
-      expect(document.activeElement).toBe(
-        screen.getByRole("heading", { level: 1 })
-      );
+      expect(document.activeElement).toBe(button("Deliver to Godot…"));
     });
   });
 

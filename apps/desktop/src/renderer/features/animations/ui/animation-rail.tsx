@@ -4,6 +4,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 import type { MouseEventHandler } from "react";
 
 import { canHaveViews } from "../../characters/ui/views/views-entry";
+import { slotCandidate } from "../../jobs/ui/job-view-model";
 import { jobStartedAt, useElapsed } from "./clip-clock";
 import type { ClipStatus } from "./clip-frame-state";
 import { clipDisplayName } from "./motion-presets";
@@ -19,7 +20,7 @@ export interface AnimationRailEntry {
   /** When its running request was sent, to show the time since. */
   startedAt?: number;
   /** Colours a status that asks for something. */
-  tone?: ClipStatus["tone"];
+  tone?: ClipStatus["tone"] | "review";
 }
 
 export function animationRailJobs(
@@ -37,28 +38,45 @@ export function animationRailJobs(
   );
 }
 
-export function animationJobEntry(job: GenerationJob): AnimationRailEntry {
+const isSetAside = (job: GenerationJob, setAside?: ReadonlySet<string>) =>
+  setAside?.has(slotCandidate(job.slots[0])?.resultId ?? "") === true;
+
+/** What a drawing job says on its card. */
+function drawingWords(job: GenerationJob) {
+  if (job.cancelRequested) {
+    return { detail: "cancelling", status: "now" };
+  }
+  if (job.paused) {
+    return { detail: "waiting", status: "not sent" };
+  }
+  return job.slots[0]?.status === "waiting"
+    ? { detail: "waiting", status: "queued" }
+    : { detail: "drawing", status: "now" };
+}
+
+export function animationJobEntry(
+  job: GenerationJob,
+  setAside?: ReadonlySet<string>
+): AnimationRailEntry {
   const options = motionClipOptions(job.request.motion);
   // A sheet that arrived before its turn ended still shows as being drawn.
   const active = job.canCancel;
-  const ready = !active && job.verifiedCount > 0;
-  let status = ready ? "Candidate" : "Job details";
+  const aside = isSetAside(job, setAside);
+  const ready = !active && !aside && job.verifiedCount > 0;
+  let status = ready ? "To approve" : "Job details";
+  if (aside) {
+    status = "Set aside";
+  }
   let detail: string = options?.plays ?? "loop";
   if (active) {
-    detail = "drawing";
-    status = "now";
-    if (job.cancelRequested) {
-      detail = "cancelling";
-    } else if (job.paused || job.slots[0]?.status === "waiting") {
-      detail = "waiting";
-      status = job.paused ? "not sent" : "queued";
-    }
+    ({ detail, status } = drawingWords(job));
   }
   return {
     id: job.id,
     name: options?.name ?? clipDisplayName(job.request.prompt),
     detail: `${detail} · ${options?.frames ?? 8} frames`,
     status,
+    tone: ready ? "review" : undefined,
     ready,
     active,
     startedAt: status === "now" ? jobStartedAt(job) : undefined,
@@ -69,10 +87,19 @@ function EntryStatus({ status, startedAt }: AnimationRailEntry) {
   return useElapsed(startedAt) ?? status;
 }
 
-export function viewsForReference(
+type LinkedSection = "portraits" | "equipment";
+
+/** The pages of the character a clip is drawn from. */
+export function characterPages(
   records: Project["generationRecords"] | undefined,
   revisionId: string | undefined,
-  openViews?: (assetId: string) => void
+  {
+    openViews,
+    openCharacter,
+  }: {
+    openViews?: (assetId: string) => void;
+    openCharacter?: (assetId: string, section?: LinkedSection) => void;
+  }
 ) {
   const source =
     revisionId === undefined
@@ -81,23 +108,42 @@ export function viewsForReference(
           (entry) => entry.approvedRevision?.revisionId === revisionId
         );
   const assetId = source?.approvedRevision?.assetId;
-  return source && assetId !== undefined && openViews && canHaveViews(source)
-    ? () => {
-        openViews(assetId);
-      }
-    : undefined;
+  if (source === undefined || assetId === undefined) {
+    return {};
+  }
+  return {
+    openViews:
+      openViews && canHaveViews(source)
+        ? () => {
+            openViews(assetId);
+          }
+        : undefined,
+    openSection:
+      openCharacter &&
+      ((section: LinkedSection) => {
+        openCharacter(assetId, section);
+      }),
+  };
 }
 
-/** The character's sections. Only the ones this version delivers open. */
+interface CharacterPages {
+  openOverview?: () => void;
+  openViews?: () => void;
+  openSection?: (section: LinkedSection) => void;
+}
+
+const linkedSections = [
+  { id: "portraits", label: "Portraits" },
+  { id: "equipment", label: "Equipment" },
+] as const;
+
+/** The character's sections, as on its card. */
 function CharacterSections({
   count,
   openOverview,
   openViews,
-}: {
-  count: number;
-  openOverview?: () => void;
-  openViews?: () => void;
-}) {
+  openSection,
+}: CharacterPages & { count: number }) {
   return (
     <nav className="clip-rail-sections" aria-label="Character sections">
       <Button
@@ -116,12 +162,19 @@ function CharacterSections({
       <span aria-current="page">
         Animations <small>{count}</small>
       </span>
-      <Button type="button" variant="ghost" disabled>
-        Portraits <small>later</small>
-      </Button>
-      <Button type="button" variant="ghost" disabled>
-        Equipment <small>later</small>
-      </Button>
+      {openSection &&
+        linkedSections.map(({ id, label }) => (
+          <Button
+            key={id}
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              openSection(id);
+            }}
+          >
+            {label}
+          </Button>
+        ))}
     </nav>
   );
 }
@@ -142,7 +195,7 @@ export function AnimationRail({
   newAnimation?: MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   /** Clip review shows the character's sections and export around the list. */
-  character?: { openOverview?: () => void; openViews?: () => void };
+  character?: CharacterPages;
 }) {
   return (
     <aside
@@ -153,21 +206,17 @@ export function AnimationRail({
         {reference?.data !== undefined && <img alt="" src={reference.data} />}
         <div>
           <span>{character ? "Library › Character" : "Character"}</span>
-          <strong>{reference?.name ?? "Choose a reference"}</strong>
+          <strong title={reference?.name}>
+            {reference?.name ?? "No character yet"}
+          </strong>
           {reference?.detail !== undefined && <span>{reference.detail}</span>}
         </div>
       </div>
-      {character && (
-        <CharacterSections
-          count={entries.length}
-          openOverview={character.openOverview}
-          openViews={character.openViews}
-        />
-      )}
+      {character && <CharacterSections count={entries.length} {...character} />}
       <section className="composer-motion-history" aria-label="Animations">
         <div className="composer-motion-history-heading">
           <h3>Animations</h3>
-          <span>{character ? "64 × 64 px" : entries.length}</span>
+          {!character && <span>{entries.length}</span>}
         </div>
         {entries.map((entry) => (
           <Button
@@ -211,16 +260,6 @@ export function AnimationRail({
           </Button>
         )}
       </section>
-      {character && (
-        <div className="clip-rail-footer">
-          <Button type="button" variant="secondary" size="compact" disabled>
-            Export to Godot
-          </Button>
-          <p>
-            Approve the clip and make its sheet. Then choose Continue to Godot….
-          </p>
-        </div>
-      )}
     </aside>
   );
 }

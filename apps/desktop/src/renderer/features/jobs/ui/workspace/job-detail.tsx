@@ -18,6 +18,7 @@ import {
   slotNames,
   targetLabel,
   trayStatus,
+  jobTitle,
 } from "../job-view-model";
 import type { JobCounts, Slot } from "../job-view-model";
 import { JobImagesTabs } from "./candidate-questions";
@@ -66,13 +67,27 @@ export function JobBanners({
     );
   }
   if (usage !== undefined && usage.state !== "available") {
-    return <UsageBanner ctx={ctx} status={usage} waiting={waiting} />;
+    return (
+      <UsageBanner
+        ctx={ctx}
+        status={usage}
+        waiting={waiting}
+        aside={waiting.job?.id !== job.id}
+      />
+    );
   }
   if (job.cancelRequested && job.canCancel) {
     return <CancellingBanner job={job} counts={counts} />;
   }
   if (usage !== undefined && waiting.count > 0) {
-    return <UsageBanner ctx={ctx} status={usage} waiting={waiting} />;
+    return (
+      <UsageBanner
+        ctx={ctx}
+        status={usage}
+        waiting={waiting}
+        aside={waiting.job?.id !== job.id}
+      />
+    );
   }
   if (counts.unknown.length > 0 && !job.canCancel) {
     return <UnknownBanner counts={counts} />;
@@ -278,7 +293,7 @@ function ContextSection({
             {job.slots.map((slot) => {
               const candidate = slotCandidate(slot);
               if (candidate) {
-                const status = trayStatus(slot, ctx.paused);
+                const approved = ctx.approved.has(candidate.resultId);
                 return (
                   <ContextRow
                     key={slot.id}
@@ -286,8 +301,10 @@ function ContextSection({
                     job={job}
                     slot={slot}
                     title={`${slotName(slot)} · ${shortCandidateId(candidate)}`}
-                    text={status.label}
-                    tone="review"
+                    text={
+                      approved ? "Approved" : trayStatus(slot, ctx.paused).label
+                    }
+                    tone={approved ? "success" : "review"}
                   />
                 );
               }
@@ -465,17 +482,18 @@ function SlotActions({
     </Button>
   );
   if (candidate && canApprove(slot)) {
+    const approved = ctx.approved.has(candidate.resultId);
     return (
       <>
         <Button
           type="button"
-          variant={primaryTaken ? "secondary" : "default"}
+          variant={primaryTaken || approved ? "secondary" : "default"}
           className="jobs-action"
           onClick={() => {
             openReview("compare", slot.id);
           }}
         >
-          Review {shortCandidateId(candidate)}
+          {approved ? "View" : "Review"} {shortCandidateId(candidate)}
         </Button>
         <OpenInEditor ctx={ctx} job={job} slot={slot} candidate={candidate} />
         <RetryAction ctx={ctx} job={job} slot={slot} primary={false} />
@@ -632,7 +650,11 @@ export function JobDetail(
         <FocusHeader
           job={job}
           meta={jobMeta(job)}
-          title={job.request.prompt.split("\n")[0]}
+          title={
+            job.request.uiKit
+              ? jobTitle(job)
+              : job.request.prompt.split("\n")[0]
+          }
           back={back}
         >
           <p className="jobs-focus-counts">

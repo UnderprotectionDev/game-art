@@ -40,6 +40,7 @@ import {
   replacement,
   viewErrorCode,
   viewErrorMessage,
+  viewPreviewReads,
   viewQuestions,
 } from "./view-review-model";
 import type { OpenJob, ViewJob } from "./view-review-model";
@@ -47,6 +48,7 @@ import {
   ApprovedMark,
   GroundRow,
   LocalChecks,
+  pictureWords,
   ReviewStrip,
   useApprovedPicture,
 } from "./view-review-pictures";
@@ -165,9 +167,8 @@ function useReviewState(
   );
   const preview = useQuery(
     characters.viewPreview.queryOptions({
+      ...viewPreviewReads,
       input: { projectId, resultId },
-      networkMode: "always",
-      retry: false,
     })
   );
   const questions = viewQuestions(view);
@@ -241,6 +242,13 @@ interface InspectorProps {
   review: ReviewModel;
 }
 
+/** The one way on from an unusable picture, also for the keyboard. */
+function focusWhenFree(button: HTMLButtonElement | null) {
+  if (button && document.activeElement === document.body) {
+    button.focus();
+  }
+}
+
 function PreviewNotice({
   preview,
   onSetAside,
@@ -270,12 +278,25 @@ function PreviewNotice({
         </Button>
       )}
       {onSetAside && (
-        <Button type="button" variant="secondary" onClick={onSetAside}>
+        <Button
+          ref={unusable ? focusWhenFree : undefined}
+          type="button"
+          variant={unusable ? "default" : "secondary"}
+          onClick={onSetAside}
+        >
           Set aside
         </Button>
       )}
     </div>
   );
+}
+
+/** Why no answer can lead to an approval. */
+function blockedWords(completed: boolean, error: Error | null) {
+  if (viewErrorCode(error) === "VIEW_FRAME_INVALID") {
+    return "Set this picture aside, then make the view again.";
+  }
+  return completed ? undefined : "This view can’t be approved now.";
 }
 
 /** The questions, and the approval they lead to. */
@@ -314,7 +335,7 @@ function OpenReview({
       rejecting={reject.isPending}
       hint={approvalHint(answers.left, {
         others: "The other views do not change.",
-        blocked: completed ? undefined : "This view can't be approved now.",
+        blocked: blockedWords(completed, preview.error),
       })}
       failure={
         <>
@@ -360,7 +381,7 @@ function OpenReview({
     >
       {replaced && (
         <p className="view-review-replaces">
-          Replaces <b>{shortCandidateId(replaced)}, rejected</b>
+          Replaces <b>{shortCandidateId(replaced)}, set aside</b>
         </p>
       )}
     </QuestionInspector>
@@ -417,6 +438,7 @@ function DecidedReview({ props, review }: InspectorProps) {
   return (
     <Inspector
       {...inspected(candidate, slot)}
+      decided
       footer={
         <>
           {next && (
@@ -531,7 +553,7 @@ function Review({
     state,
     picture:
       png === undefined ? (
-        <p>{preview.isError ? "Picture not readable" : "Loading…"}</p>
+        <p>{pictureWords(preview.error)}</p>
       ) : (
         <img src={png} alt={`New ${facingWords[facing].name} view`} />
       ),

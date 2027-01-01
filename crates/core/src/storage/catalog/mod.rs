@@ -32,6 +32,7 @@ const MIGRATIONS: &[M<'_>] = &[
     M::up(include_str!("migrations/002-gallery-search.sql")),
     M::up(include_str!("migrations/003-gallery-projections.sql")),
     M::up(include_str!("migrations/004-import-names.sql")),
+    M::up(include_str!("migrations/005-direction-views.sql")),
 ];
 
 pub(crate) struct Row<'a, T> {

@@ -16,6 +16,7 @@ import {
   capitalized,
   frameRange,
   px,
+  rimIsGuess,
   thousands,
   total,
 } from "../../store/effect";
@@ -66,8 +67,8 @@ function useCleanStatus({ suggested }: Edge): PageStatus {
   if (lost > 0) {
     return {
       tone: "danger",
-      title: `${partTurning(own)} turning grey`,
-      detail: `${px(lost)} of ${own?.part?.role === "sparks" ? "their" : "its"} own colour lost`,
+      title: `${partTurning(own)} turning gray`,
+      detail: `${px(lost)} of ${own?.part?.role === "sparks" ? "their" : "its"} own color lost`,
     };
   }
   if (rim > 0) {
@@ -77,10 +78,23 @@ function useCleanStatus({ suggested }: Edge): PageStatus {
       detail: `Clean up to ${suggested} to reach all of it`,
     };
   }
+  if (rimIsGuess(effect)) {
+    return recoloured === 0
+      ? {
+          tone: "data",
+          title: "Nothing recolored yet",
+          detail: `Move Clean up to past ${suggested}`,
+        }
+      : {
+          tone: "success",
+          title: `${px(recoloured)} took the effect’s own color`,
+          detail: `Look at both grounds · ${px(changed)} erased`,
+        };
+  }
   return {
     tone: "success",
     title: `The rim is gone in all ${effect.frames.length} frames`,
-    detail: `${px(recoloured)} recoloured · ${px(changed)} erased`,
+    detail: `${px(recoloured)} recolored · ${px(changed)} erased`,
   };
 }
 
@@ -143,13 +157,13 @@ function useCleanStage(): { stage: StageView; views: ReactNode } {
         id: "taken",
         ground: "none",
         picture: frame?.taken,
-        alt: `The colour taken out of ${name}`,
+        alt: `The color taken out of ${name}`,
         label: "Taken out",
         children: () => (
           <span className="vfx-tip">
             {own?.part
               ? `Your ${own.part.role} ${own.part.role === "sparks" ? "are" : "is"} in here. Too much was taken.`
-              : "Your own colour is in here. Too much was taken."}
+              : "Your own color is in here. Too much was taken."}
           </span>
         ),
       },
@@ -193,13 +207,18 @@ function CleanFrames() {
     if (measure.rim > 0) {
       return { caption: cellPx(measure.rim), tone: "warning" };
     }
+    if (rimIsGuess(effect)) {
+      return preview.recoloured.some(({ frames }) => frames.includes(frame + 1))
+        ? { caption: "clean", tone: "success" }
+        : { caption: "same" };
+    }
     return (effect.frames[frame]?.measure.rim ?? 0) > 0
       ? { caption: "clean", tone: "success" }
       : { caption: "no rim" };
   };
   const notes = {
     counting: "counting again",
-    lost: "own colour lost, in pixels · even in frames with no rim",
+    lost: "own color lost, in pixels · even in frames with no rim",
     cleaned: "cleaned in the whole sheet",
   };
   const done = lost > 0 ? "lost" : "cleaned";
@@ -235,6 +254,12 @@ export function CleanPage({ edge }: { edge: Edge }) {
     recipeForm.setFieldValue("draft", (draft) => change(draft, { edgeColour }));
   };
   const overClean = lost > 0 && !counting;
+  let mark = `${suggested} suggested. Your own ${own ? backgroundName(effect) : "color"} starts there.`;
+  if (rimIsGuess(effect)) {
+    mark = `No rim was found up to ${suggested}. Go further until the ${backgroundName(effect)} is gone.`;
+  } else if (suggested === 100) {
+    mark = "100 suggested. Your own colors are out of reach.";
+  }
   return (
     <EffectPage
       views={views}
@@ -259,10 +284,7 @@ export function CleanPage({ edge }: { edge: Edge }) {
             />
             <p className="vfx-mark">
               <i aria-hidden="true" />
-              {suggested} suggested.{" "}
-              {suggested === 100
-                ? "Your own colours are out of reach."
-                : `Your own ${own ? backgroundName(effect) : "colour"} starts there.`}
+              {mark}
             </p>
           </InspectorSection>
           <InspectorSection label="WHOLE SHEET">
@@ -270,7 +292,7 @@ export function CleanPage({ edge }: { edge: Edge }) {
               label="Whole sheet"
               rows={[
                 ["Rim left", ...count(rim, "warning")],
-                ["Own colour lost", ...count(lost, "danger")],
+                ["Own color lost", ...count(lost, "danger")],
                 ["Transparency changed", ...count(changed, "danger")],
               ]}
             />
@@ -286,7 +308,7 @@ export function CleanPage({ edge }: { edge: Edge }) {
                 tone="danger"
                 title={`${suggested} already cleans it all`}
               >
-                Past {suggested} only your own colour changes.
+                Past {suggested} only your own color changes.
               </Notice>
             </InspectorSection>
           )}
@@ -294,8 +316,8 @@ export function CleanPage({ edge }: { edge: Edge }) {
             <InspectorSection>
               <h3 className="vfx-heading" data-size="small">
                 {parts.some((row) => row.own.part !== null)
-                  ? "Rim takes the nearest part colour"
-                  : "Rim takes the nearest own colour"}
+                  ? "Rim takes the nearest part color"
+                  : "Rim takes the nearest own color"}
               </h3>
               {parts.map((row) => (
                 <div

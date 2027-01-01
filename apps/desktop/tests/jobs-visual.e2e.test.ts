@@ -6,10 +6,12 @@ import { resolve } from "node:path";
 import { expect, _electron as electron } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { resize } from "../../../.claude/skills/verify-gameartcraft/harness";
 import { closeApp, test } from "./close-app";
 import { fakeCodexProvider as provider } from "./fake-codex";
+import { holdCoreRequest } from "./hold-core-request";
 import { showJobHistory, slotFacts } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 const paper = process.env.GAC_PAPER_EVIDENCE_DIR;
 const paperSprites = process.env.GAC_APPROVAL_PAPER_ASSETS;
@@ -91,17 +93,11 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       name: "Ormancı Platformer",
     })
   );
-  writeFileSync(resolve(bin, "codex"), provider(home, sprites.clean), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    provider(home, sprites.clean)
   );
-  env.PATH = unixProviderPath(bin, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -126,6 +122,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
   };
   try {
     const page = await app.firstWindow();
+    await resize(app, page, [1440, 900]);
     await page
       .getByRole("button", { name: "AI Connection", exact: true })
       .click();
@@ -236,16 +233,10 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       timeout: 20_000,
     });
     await shot(page, "05.3-grid-uncertain");
-    const gridWorker = await app.evaluate(
-      ({ app: electronApp }) =>
-        electronApp
-          .getAppMetrics()
-          .find((metric) => metric.name === "GameArtCraft Core")?.pid
+    const releaseGrid = await holdCoreRequest(
+      page,
+      "/editing/previewPixelGrid"
     );
-    if (gridWorker === undefined) {
-      throw new Error("Core worker unavailable");
-    }
-    process.kill(gridWorker, "SIGSTOP");
     try {
       await page.getByLabel("Pitch X").fill("39");
       await expect(
@@ -260,7 +251,7 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       ).toBeDisabled();
       await shot(page, "10.2-preview");
     } finally {
-      process.kill(gridWorker, "SIGCONT");
+      await releaseGrid();
     }
     await expect(page.getByText("up to date")).toBeVisible({
       timeout: 20_000,
@@ -305,20 +296,10 @@ test("Jobs & Candidate Review Paper states in a real 1440 × 900 Electron projec
       timeout: 20_000,
     });
     await shot(page, "05.3-compare");
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1100, 900);
-    });
-    await expect
-      .poll(async () => await page.evaluate(() => window.innerWidth))
-      .toBe(1100);
+    await resize(app, page, [1100, 900]);
     await shot(page, "05.3-narrow");
     await page.getByRole("button", { name: "‹ Jobs" }).click();
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900);
-    });
-    await expect
-      .poll(async () => await page.evaluate(() => window.innerWidth))
-      .toBe(1440);
+    await resize(app, page, [1440, 900]);
 
     // J-H · HD forest clearing.
     plan(15, "ok", sprites.gem);

@@ -194,16 +194,24 @@ function shiftWords(shift: number) {
 
 /** What the core measured on this computer. */
 export function LocalChecks({
+  artHeight,
+  referenceArtHeight,
   checks,
   palette,
 }: {
+  artHeight: number;
+  referenceArtHeight: number;
   checks: ViewChecks;
   palette: { name: string } | null | undefined;
 }) {
   const { size, colors, recoloredPixels, groundRow, groundShift } = checks;
   const colorCount = `${colors} ${colors === 1 ? "color" : "colors"}`;
   const facts = [
-    { label: "Size", value: `${size.width} × ${size.height} px` },
+    {
+      label: "Size",
+      value: `${size.width} × ${size.height} px`,
+      note: `Art height ${artHeight} px · reference ${referenceArtHeight} px`,
+    },
     {
       label: "Colors",
       value: `${colorCount} from ${palette?.name ?? "the character"}`,

@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -294,6 +294,8 @@ fn rebuilds_approved_and_pending_results_after_moving_the_project_without_a_jour
     assert_eq!(matches("tEST asset"), [approval.revision.result_id]);
     assert_eq!(matches("LOCAl Candidate 7777"), [SAVED_LOCAL]);
     assert_eq!(matches("assets/knight/source.png"), [SAVED_AI]);
+    #[cfg(windows)]
+    assert_eq!(matches(r"assets\knight\source.png"), [SAVED_AI]);
     assert_eq!(
         matches(&format!("Source {}", &knight.result_id.to_string()[..8])),
         [knight.result_id]

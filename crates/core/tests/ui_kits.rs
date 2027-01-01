@@ -77,6 +77,11 @@ fn detailed_ui_kit_pieces_request_crisp_art_at_the_prepared_grid_size() {
         assert!(prompt.contains("Carved brass and plum leather"), "{prompt}");
         assert!(prompt.contains(expected_direction), "{prompt}");
         assert!(prompt.contains("No text, letters, numbers"), "{prompt}");
+        assert_eq!(
+            prompt.contains("fully opaque layer") && prompt.contains("only outside the button"),
+            piece == UiKitPiece::Ready,
+            "{prompt}"
+        );
         assert!(!prompt.contains("Design a sprite"), "{prompt}");
         assert_eq!(
             prompt.contains("transparent inset and alignment exactly"),

@@ -26,7 +26,18 @@
 │   │   │   │   └── workers/
 │   │   │   ├── preload/
 │   │   │   ├── renderer/
+│   │   │   │   ├── assets/
 │   │   │   │   ├── features/
+│   │   │   │   │   ├── _states/
+│   │   │   │   │   │   ├── images/
+│   │   │   │   │   │   │   ├── clip/
+│   │   │   │   │   │   │   ├── references/
+│   │   │   │   │   │   │   ├── tilesets/
+│   │   │   │   │   │   │   └── vfx/
+│   │   │   │   │   │   └── scenes/
+│   │   │   │   │   ├── _variants/
+│   │   │   │   │   │   ├── editor-dock/
+│   │   │   │   │   │   └── library-inspector/
 │   │   │   │   │   ├── ai-connection/
 │   │   │   │   │   │   └── ui/
 │   │   │   │   │   │       └── components/
@@ -34,6 +45,7 @@
 │   │   │   │   │   │   ├── canvas/
 │   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── reskin-review/
 │   │   │   │   │   │       ├── clip-editor/
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── sprite-sheet/
@@ -76,6 +88,7 @@
 │   │   │   │   │   ├── generation/
 │   │   │   │   │   │   ├── presets/
 │   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── reskin/
 │   │   │   │   │   │       ├── components/
 │   │   │   │   │   │       └── forms/
 │   │   │   │   │   ├── image-viewer/
@@ -124,7 +137,10 @@
 │   │   │   │   │   │       ├── forms/
 │   │   │   │   │   │       └── terrain/
 │   │   │   │   │   ├── ui-kits/
+│   │   │   │   │   │   ├── canvas/
+│   │   │   │   │   │   ├── store/
 │   │   │   │   │   │   └── ui/
+│   │   │   │   │   │       ├── nine-slice/
 │   │   │   │   │   │       └── components/
 │   │   │   │   │   └── vfx/
 │   │   │   │   │       ├── assets/
@@ -178,7 +194,9 @@
 │   ├── core/
 │   │   ├── examples/
 │   │   ├── src/
+│   │   │   ├── action_id.rs
 │   │   │   ├── animations/
+│   │   │   │   └── clip_editor/
 │   │   │   ├── asset_tasks/
 │   │   │   ├── assets/
 │   │   │   ├── assistant/
@@ -187,10 +205,17 @@
 │   │   │   ├── diagnostics.rs
 │   │   │   ├── editing/
 │   │   │   ├── exports/
+│   │   │   │   ├── godot_clip/
+│   │   │   │   ├── godot_clip_set/
+│   │   │   │   ├── godot_files/
+│   │   │   │   ├── godot_tileset/
+│   │   │   │   └── godot_ui_kit/
 │   │   │   ├── fonts/
 │   │   │   ├── generation/
 │   │   │   │   ├── presets/
 │   │   │   │   └── providers/
+│   │   │   │       └── codex/
+│   │   │   │           └── generation/
 │   │   │   ├── jobs/
 │   │   │   ├── library/
 │   │   │   ├── parallax/
@@ -205,10 +230,12 @@
 │   │   │   │   ├── job_journal/
 │   │   │   │   │   └── migrations/
 │   │   │   │   └── project_files/
+│   │   │   │       ├── records/
 │   │   │   │       └── migrations/
 │   │   │   ├── styles/
 │   │   │   ├── tilesets/
 │   │   │   ├── ui_kits/
+│   │   │   │   └── nine_slice/
 │   │   │   ├── vfx/
 │   │   │   └── lib.rs
 │   │   ├── tests/
@@ -216,6 +243,7 @@
 │   │   └── Cargo.toml
 │   └── node/
 │       ├── src/
+│       │   ├── project_lock_tests.rs
 │       │   └── lib.rs
 │       ├── build.rs
 │       ├── Cargo.toml
@@ -256,6 +284,7 @@
 ├── packages/
 │   ├── contracts/
 │   │   ├── src/
+│   │   │   ├── system/
 │   │   │   ├── ai-connection/
 │   │   │   ├── animations/
 │   │   │   ├── asset-tasks/

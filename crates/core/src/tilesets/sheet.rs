@@ -33,6 +33,7 @@ const LARGEST_OUTLINE_STEP: u32 = GUIDE_MARGIN;
 const REFUSED: u64 = u64::MAX / 8;
 /// Largest channel distance from the background colour that is still background.
 const BACKGROUND_TOLERANCE: u8 = 72;
+const CLOSE_ART_TOLERANCE: u8 = 32;
 /// Art pixels next to the background that a generated edge mixes with it.
 const TINTED_RIM: u32 = 4;
 /// Farther in, up to this depth, only pixels that still lean towards the
@@ -446,16 +447,41 @@ fn remove_background(
         values.sort_unstable();
         values.get(values.len() / 2).copied().unwrap_or_default()
     });
+    // A thin fringe is normal. A solid patch as wide as the entire rim
+    // can instead be pink crystal against the magenta guide. Protect that
+    // palette without changing the cut of ordinary sheets.
+    let close_art = |x, y| {
+        let p = source.get_pixel(x, y);
+        (0..3).any(|c| key[c] < 85 && p[c].abs_diff(key[c]) > CLOSE_ART_TOLERANCE)
+            && (0..3).all(|c| p[c].abs_diff(key[c]) <= BACKGROUND_TOLERANCE)
+    };
+    let protect = pixels_of(
+        width.saturating_sub(TINTED_RIM - 1),
+        height.saturating_sub(TINTED_RIM - 1),
+    )
+    .any(|(x, y)| {
+        close_art(x, y)
+            && (0..TINTED_RIM).all(|dy| (0..TINTED_RIM).all(|dx| close_art(x + dx, y + dy)))
+    });
+    check(cancellation)?;
+    let tolerance = if protect {
+        CLOSE_ART_TOLERANCE
+    } else {
+        BACKGROUND_TOLERANCE
+    };
     let is_background = |x, y| {
         let pixel: &Rgba<u8> = source.get_pixel(x, y);
-        (0..3).all(|channel| pixel[channel].abs_diff(key[channel]) <= BACKGROUND_TOLERANCE)
+        (0..3).all(|channel| pixel[channel].abs_diff(key[channel]) <= tolerance)
     };
     let leans_to_background = |x, y| {
         let pixel: &Rgba<u8> = source.get_pixel(x, y);
         let strong = (0..3).filter(|&c| key[c] > 170).map(|c| pixel[c]).min();
         let weak = (0..3).filter(|&c| key[c] < 85).map(|c| pixel[c]).max();
+        // A substantial weak channel can belong to pink or purple ground,
+        // even when both strong channels are close to the magenta key.
         matches!((strong, weak), (Some(strong), Some(weak))
-            if strong.saturating_sub(weak) > TINT_LEAN)
+            if (!protect || (0..3).filter(|&c| key[c] < 85).all(|c| pixel[c].abs_diff(key[c]) <= tolerance))
+                && strong.saturating_sub(weak) > TINT_LEAN)
     };
     // The frame around the ground belongs to the background too.
     seeds.extend(crate::editing::border(width, height));
@@ -533,6 +559,24 @@ fn remove_background(
         art.put_pixel(x, y, CLEAR);
     }
     Ok(art)
+}
+
+#[test]
+fn pink_crystal_keeps_its_surface_against_magenta_air() {
+    let ground = super::model::GUIDE_GROUND;
+    let pink = Rgba([235, 70, 235, 255]);
+    let art = RgbaImage::from_fn(224, 224, |x, y| {
+        if !ground.is_ground((x / 32) as i32, (y / 32) as i32) {
+            Rgba([255, 0, 255, 255])
+        } else if (64..74).contains(&y) {
+            pink
+        } else {
+            Rgba([110, 45, 140, 255])
+        }
+    });
+    let clean = remove_background(&art, ground, &CancellationToken::new()).unwrap();
+    assert_eq!(*clean.get_pixel(80, 62), CLEAR);
+    assert_eq!(*clean.get_pixel(80, 66), pink);
 }
 
 fn pixels_of(width: u32, height: u32) -> impl Iterator<Item = (u32, u32)> {

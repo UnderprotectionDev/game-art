@@ -161,7 +161,10 @@ function renderReview({
 }) {
   const fallback: Pick<Client, "clips" | "jobs"> & {
     styles: Pick<Client["styles"], "getStyleProfile" | "listPalettes">;
-    editing: Pick<Client["editing"], "previewPixelGrid" | "inspectPixelGrid">;
+    editing: Pick<
+      Client["editing"],
+      "previewGridTarget" | "previewPixelGrid" | "inspectPixelGrid"
+    >;
   } = {
     clips: {
       list:
@@ -196,6 +199,7 @@ function renderReview({
         await Promise.resolve({ palettes: [], damaged: [] }),
     },
     editing: {
+      previewGridTarget: vi.fn<Client["editing"]["previewGridTarget"]>(),
       previewPixelGrid: vi.fn<Client["editing"]["previewPixelGrid"]>(),
       inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),
     },

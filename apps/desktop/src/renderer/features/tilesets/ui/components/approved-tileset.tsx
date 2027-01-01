@@ -119,7 +119,7 @@ export function ApprovedTileset({
               className="tilesets-additions"
             >
               <p>
-                Made on this Mac from the tiles you approved. You check the
+                Made on this device from the tiles you approved. You check the
                 result before it replaces anything.
               </p>
               <ul>

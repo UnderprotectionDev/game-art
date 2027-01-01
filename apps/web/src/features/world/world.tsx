@@ -125,9 +125,9 @@ export function World() {
           </div>
           <div className="opening-text">
             <p>
-              GameArtCraft turns pictures made with ChatGPT into game-ready 2D
-              art: clean pixels, one palette, real animation, files your engine
-              opens. Walk through a wizard academy while it is being drawn.
+              Explore GameArtCraft for macOS in a sample wizard academy. See how
+              pictures become sprites, animations and tiles. The demo uses
+              prepared art. The Mac build is not available yet.
             </p>
             <DownloadButton />
           </div>

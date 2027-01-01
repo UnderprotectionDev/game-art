@@ -92,6 +92,13 @@ describe("effect review", () => {
     ).resolves.toBeTruthy();
   });
 
+  it("does not report a loop seam for a one-shot effect", async () => {
+    holdClock();
+    renderEffect(fakeVfx({ plays: "once" }));
+    await screen.findByText("MEASURED");
+    expect(facts("Measured")).not.toContain("Jump from F8 to F1: in step");
+  });
+
   it("shows the rim of each frame and stops on the one picked", async () => {
     holdClock();
     renderEffect(fakeVfx());
@@ -132,7 +139,7 @@ describe("effect review", () => {
       "Green rim: 5 frames",
     ]);
     expect(side.textContent).toContain(
-      "It was removed on this Mac and left a rim in F3 to F7."
+      "It was removed on this device and left a rim in F3 to F7."
     );
     fireEvent.click(
       within(side).getByRole("button", { name: "Approve C-4010" })
@@ -311,7 +318,7 @@ describe("effect review", () => {
     expect(facts("Measured")).toHaveLength(3);
   });
 
-  it("lists what was made on this Mac, and says what is approved", async () => {
+  it("lists what was made on this device, and says what is approved", async () => {
     holdClock();
     renderEffect(
       fakeVfx({

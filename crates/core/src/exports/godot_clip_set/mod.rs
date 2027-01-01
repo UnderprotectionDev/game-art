@@ -133,7 +133,7 @@ impl Held {
         let Some(ours) = &self.animation else {
             return false;
         };
-        // Repeated drawings have equal cells. The play order tells them apart,
+        // Repeated drawings can have equal cells. The play order tells them apart,
         // and a cell that was moved stands for one that is left.
         let mut known = in_order(&ours.cells, &found.cells);
         let mut used: BTreeSet<_> = known.iter().flatten().copied().collect();
@@ -171,12 +171,17 @@ impl Held {
         let Some(mut frames) = frames.filter(|frames| !frames.is_empty()) else {
             return false;
         };
-        // An edit may have changed the drawing that a frame repeated.
+        // A repeat can have its own root offset. The margin places the drawing,
+        // while the atlas and region identify which drawing it repeats.
         for index in 0..frames.len() {
             let (earlier, rest) = frames.split_at_mut(index);
             rest[0].repeats = rest[0].repeats.filter(|repeated| {
-                (earlier.iter().zip(&found.cells))
-                    .any(|(frame, cell)| frame.id == *repeated && *cell == found.cells[index])
+                let current = &found.cells[index];
+                earlier.iter().zip(&found.cells).any(|(frame, cell)| {
+                    frame.id == *repeated
+                        && cell.picture == current.picture
+                        && cell.region == current.region
+                })
             });
         }
         self.clip.length_ms = length_ms(&frames);

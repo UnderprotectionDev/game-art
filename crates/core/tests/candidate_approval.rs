@@ -1,4 +1,3 @@
-#![cfg(unix)]
 use gameartcraft_core::{
     assets::{self, ApprovalInput, PreparedApproval, ProjectAssetsInput},
     editing::{self, ApplyPixelGridInput, GridFit},
@@ -122,6 +121,7 @@ fn selected_prepared_candidate_becomes_one_immutable_revision() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn invalid_or_stale_candidates_and_failed_publication_do_not_approve_anything() {
     use gameartcraft_core::assets::ApprovalError;
@@ -339,6 +339,7 @@ fn saved_grid_candidate_approval_keeps_its_exact_local_result() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_grid_correction_from_an_approved_revision_activates_only_after_commit() {
     use gameartcraft_core::assets::ApprovalError;
@@ -779,6 +780,7 @@ fn asset_names_are_required_kept_through_corrections_and_may_repeat() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn tags_are_saved_with_a_new_asset_and_left_alone_by_a_correction() {
     use gameartcraft_core::{assets::ApprovalError, library::Library};

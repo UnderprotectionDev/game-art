@@ -136,7 +136,7 @@ export function EffectReview({
   const frames =
     chosen?.query.data?.frames ?? playing[0]?.query.data?.frames ?? noFrames;
   const loops = job.request.vfx?.plays !== "once";
-  const clock = useEffectClock(root, frames, loops);
+  const clock = useEffectClock(ctx.active, frames, loops);
   const drawn = effects.filter(({ recipe }) => recipe === undefined);
   const ready = drawn.filter(({ query }) => !query.isError);
   const complete = ready.length === job.slots.length;
@@ -198,7 +198,7 @@ export function EffectReview({
         <JobBanners {...detail} />
         {saved.isError && (
           <p className="vfx-warning" role="alert">
-            Candidates made on this Mac can’t be read. {saved.error.message}{" "}
+            Candidates made on this device can’t be read. {saved.error.message}{" "}
             <Button
               variant="link"
               size="sm"

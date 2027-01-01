@@ -722,6 +722,9 @@ function useLibraryGallery(
     catalog.catalogNeedsRebuild.queryOptions({
       input: { projectId },
       enabled: browsing && filter !== "inspect",
+      // Only the initial rebuild notice is advisory. Keep refreshing the
+      // actual gallery on every return, including changes made on disk.
+      staleTime: ({ state }) => (state.data === false ? 30_000 : 0),
       retry: false,
       networkMode: "always",
       refetchOnWindowFocus: false,
@@ -796,6 +799,10 @@ interface LibraryEmptyProps {
   onClearSearch?: () => void;
   onImport?: () => void;
   onGenerate?: () => void;
+}
+
+function focusLibrarySearch() {
+  document.querySelector<HTMLInputElement>("#library-search")?.focus();
 }
 
 function EmptyMatches({
@@ -1161,6 +1168,7 @@ function GalleryResults({
         onClear={onClear}
         onClearSearch={() => {
           update({ search: "", shelf: undefined });
+          focusLibrarySearch();
         }}
         onImport={onImport}
         onGenerate={onGenerate}
@@ -1673,6 +1681,7 @@ function OpenReferenceSet({
       }}
       onClearSearch={() => {
         update({ search: "" });
+        focusLibrarySearch();
       }}
       onImport={() => {
         chooser.mutate("reference-set");

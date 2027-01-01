@@ -235,7 +235,7 @@ describe("tilesets tab", () => {
     ).toBeNull();
   });
 
-  it("fills every tile this Mac can and shows the new result", async () => {
+  it("fills every tile this device can and shows the new result", async () => {
     const user = userEvent.setup();
     const core = fakeCore({
       ...oneSet(),

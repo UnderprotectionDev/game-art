@@ -4,6 +4,7 @@
 #[path = "character_clips/clip_match.rs"]
 mod clip_match;
 mod support;
+use support::files;
 mod tileset_support;
 
 use gameartcraft_core::{
@@ -425,19 +426,6 @@ impl Set {
     }
 }
 
-fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    let mut found = BTreeMap::new();
-    for entry in fs::read_dir(folder).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            found.append(&mut files(&path));
-        } else {
-            found.insert(path.clone(), fs::read(path).unwrap());
-        }
-    }
-    found
-}
-
 fn asset_id(document: &ClipDocument) -> Uuid {
     match document.target {
         ClipTarget::Asset { asset_id } => asset_id,
@@ -495,6 +483,9 @@ fn only_the_rejected_direction_of_eight_is_drawn_again() {
         "Facing: north-west. Only the character turns",
         "- Sword: in its own right hand. In this view the right hand is on the right of the image",
         "Do not mirror or flip",
+        "keep head size and limb lengths fixed",
+        "Preserve equipment outlines, markings and colors",
+        "Let the body hide an item on the far side",
         "Seen from the side",
     ] {
         assert!(prompt.contains(words), "{words}: {prompt}");

@@ -23,6 +23,32 @@ const fixture = resolve(
 const prompt = "A knight with a blue shield";
 const assetName = "Blue Shield Knight";
 
+test("find a candidate by its portable project path", async () => {
+  const s = await launchApp();
+  try {
+    const { page, projectFolder } = s;
+    cpSync(fixture, projectFolder, { recursive: true });
+    await s.pickPath(projectFolder);
+    await activate(page.getByRole("button", { name: "Open project…" }));
+    await page.getByRole("tab", { name: "Library", exact: true }).click();
+    await activate(page.getByRole("button", { name: /^Candidates \d+$/u }));
+    const search = page.getByRole("textbox", { name: "Search assets" });
+    const knight = page.getByRole("button", { name: "AI Candidate 33333333" });
+    await expect(knight).toBeVisible();
+    await search.fill("assets/knight/missing.png");
+    await expect(knight).toBeHidden();
+    await activate(page.getByRole("button", { name: "Clear search" }));
+    await expect(knight).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await search.fill("assets/knight/source.png");
+    await expect(knight).toBeVisible();
+    await s.capture("portable-candidate-path");
+  } finally {
+    await s.close();
+  }
+});
+
 test("find a tagged approved knight after reopening and inspect its Generation Record", async () => {
   const s = await launchApp({ codex: "fake" });
   try {

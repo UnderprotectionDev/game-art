@@ -47,6 +47,28 @@ export interface ClipCard {
   onPick: () => void;
 }
 
+// Keep the selected action in the horizontal strip when the window narrows.
+function revealAction(button: HTMLButtonElement | null) {
+  const strip = button?.closest("ul");
+  let observer: ResizeObserver | undefined;
+  if (button && strip && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(() => {
+      const bounds = strip.getBoundingClientRect();
+      const card = button.getBoundingClientRect();
+      if (card.left < bounds.left || card.right > bounds.right) {
+        strip.scrollLeft +=
+          card.left < bounds.left
+            ? card.left - bounds.left
+            : card.right - bounds.right;
+      }
+    });
+    observer.observe(strip);
+  }
+  return () => {
+    observer?.disconnect();
+  };
+}
+
 /** The views, then every action of the character. */
 export function ClipCards({
   cards,
@@ -61,7 +83,12 @@ export function ClipCards({
     <ul className="clips-cards" aria-label="Views and actions">
       {cards.map(({ id, title, detail, tiles, onPick }) => (
         <li key={id}>
-          <button type="button" aria-pressed={id === selected} onClick={onPick}>
+          <button
+            ref={id === selected ? revealAction : undefined}
+            type="button"
+            aria-pressed={id === selected}
+            onClick={onPick}
+          >
             <MiniCompass tiles={tiles} count={count} />
             <span>
               <strong title={title}>{title}</strong> <span>{detail}</span>

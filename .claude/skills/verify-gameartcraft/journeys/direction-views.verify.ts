@@ -259,6 +259,15 @@ test("a knight gets four, then eight views, and only the rejected one is drawn a
     await activate(button(page, "Open all views"));
     await expect(page.getByText("All 8 views are approved.")).toBeVisible();
     await s.capture("views-eight-approved");
+    await resize(s.app, page, [1120, 720]);
+    const compass = directions(page);
+    await compass.evaluate((element) => {
+      element.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    await expect(compass.getByRole("button")).toHaveCount(8);
+    await expect(compass).toBeInViewport({ ratio: 1 });
+    await s.capture("views-eight-compact");
+    await resize(s.app, page, [1440, 900]);
 
     expect(Number(requests(s))).toBe(9);
     const after = approvedFiles(s);

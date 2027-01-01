@@ -41,7 +41,9 @@ function packagedRenderer() {
       request.method !== "GET" ||
       url.host !== "desktop" ||
       (url.pathname !== "/index.html" &&
-        !/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css|png|ttf)$/u.test(url.pathname))
+        !/^\/assets\/[a-zA-Z0-9_-]+\.(?:js|css|png|ttf|webp)$/u.test(
+          url.pathname
+        ))
     ) {
       return new Response(null, { status: 404 });
     }

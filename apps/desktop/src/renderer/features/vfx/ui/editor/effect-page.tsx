@@ -76,7 +76,7 @@ function useUrgentStatus(): PageStatus | undefined {
     return {
       tone: "data",
       title: "Updating the preview",
-      detail: "On this Mac · keep moving the slider if you like",
+      detail: "On this device · keep moving the slider if you like",
     };
   }
   return undefined;

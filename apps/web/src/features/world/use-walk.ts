@@ -1,6 +1,5 @@
 import { useGSAP } from "@gsap/react";
 import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
 import {
   useEffect,
@@ -42,7 +41,7 @@ import type { WorldData } from "./route";
 import type { Scene, SceneImages, Walk } from "./scene";
 import { useShared } from "./state";
 
-gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
+gsap.registerPlugin(useGSAP, SplitText);
 
 const DUSK: Partial<Record<BeatId, number>> = {
   jobs: 0.25,
@@ -89,12 +88,14 @@ async function loadScene(onProgress: (share: number) => void) {
     onProgress(arrived / (SHEETS.length + 2));
     return value;
   };
-  const [painter, response, folk, ...sheets] = await Promise.all([
-    import("./scene"),
-    track(fetch("/art/world/world.json")),
-    track(fetch("/art/world/hamlet.json")),
-    ...SHEETS.map(async (name) => await track(loadImage(name))),
-  ]);
+  const [painter, { ScrollTrigger }, response, folk, ...sheets] =
+    await Promise.all([
+      import("./scene"),
+      import("gsap/ScrollTrigger"),
+      track(fetch("/art/world/world.json")),
+      track(fetch("/art/world/hamlet.json")),
+      ...SHEETS.map(async (name) => await track(loadImage(name))),
+    ]);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The file ships with the page and is built for this shape.
   const data = (await response.json()) as WorldData;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The same.
@@ -110,7 +111,8 @@ async function loadScene(onProgress: (share: number) => void) {
   await breathe();
   const scene: Scene = new painter.Scene(data, images, route, hamlet);
   await breathe();
-  return { data, marks, route, scene };
+  gsap.registerPlugin(ScrollTrigger);
+  return { data, marks, route, scene, ScrollTrigger };
 }
 type Loaded = Awaited<ReturnType<typeof loadScene>>;
 type Hands = typeof hands;
@@ -411,7 +413,11 @@ function locate({ parentElement }: HTMLElement) {
 }
 
 /** Titles land letter by letter, like the props, and clear the way for the next. */
-function animateText(section: HTMLElement, isStill: boolean) {
+function animateText(
+  section: HTMLElement,
+  isStill: boolean,
+  ScrollTrigger: Loaded["ScrollTrigger"]
+) {
   const go = () => {
     leave(section.id);
     locate(section);
@@ -768,7 +774,7 @@ export function useWalk(
         paintRef.current(performance.now());
       };
       walk.current = startWalk(loaded);
-      ScrollTrigger.create({
+      loaded.ScrollTrigger.create({
         trigger: root.current,
         // One pixel early, so the very top of the page counts too.
         start: "top 1px",
@@ -804,7 +810,7 @@ export function useWalk(
           paintRef.current(performance.now());
         }
       });
-      ScrollTrigger.create({
+      loaded.ScrollTrigger.create({
         trigger: root.current,
         start: "top top",
         end: "bottom bottom",
@@ -813,7 +819,7 @@ export function useWalk(
       });
       return inTurns(sectionsOf(root.current), (section) => {
         context.add(() => {
-          animateText(section, isStill);
+          animateText(section, isStill, loaded.ScrollTrigger);
         });
       });
     },

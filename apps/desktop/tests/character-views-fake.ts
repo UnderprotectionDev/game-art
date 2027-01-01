@@ -190,6 +190,8 @@ export function viewsCore(answer: CharacterViews, jobs: GenerationJob[] = []) {
           },
           completed: true,
           sha256: "d".repeat(64),
+          artHeight: 54,
+          referenceArtHeight: 54,
           checks: {
             size: { width: 64, height: 64 },
             colors: 16,

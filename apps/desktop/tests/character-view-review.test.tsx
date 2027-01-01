@@ -134,6 +134,7 @@ describe("reviewing a direction view", () => {
     );
     for (const check of [
       "64 × 64 px",
+      "Art height 47 px · reference 54 px",
       "12 colors from the character",
       "moved 2 px down",
       "Low top-down camera",

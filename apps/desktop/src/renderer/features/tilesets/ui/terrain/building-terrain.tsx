@@ -224,7 +224,9 @@ export function BuildingTerrain(props: BuildingTerrainProps) {
     <TerrainFrame
       title={plan.name}
       note={
-        fault === undefined ? "Being built on this Mac" : "Nothing is saved yet"
+        fault === undefined
+          ? "Being built on this device"
+          : "Nothing is saved yet"
       }
       art={upper.artType}
       lineage={

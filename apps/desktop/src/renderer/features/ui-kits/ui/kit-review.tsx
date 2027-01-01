@@ -2,13 +2,19 @@ import { startJobInputSchema } from "@gameartcraft/contracts";
 import type { GenerationJob } from "@gameartcraft/contracts";
 import { Button } from "@gameartcraft/ui/components/button";
 import { Switch } from "@gameartcraft/ui/components/switch";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCreateStore, useSelector } from "@tanstack/react-store";
 import { useId, useRef } from "react";
 
 import { isRevisionEntry } from "../../candidates/ui/import-session";
 import type { RevisionEntry } from "../../candidates/ui/import-session";
 import type { PreparedSelection } from "../../candidates/ui/prepared-selection";
+import { usePixelStats } from "../../editor/ui/workspace/editor-current";
 import { useCandidateImage } from "../../generation/ui/components/generation-stage-preview";
 import { ActualPreview } from "../../image-viewer/ui/preview-scale";
 import { jobErrorMessage, jobListOptions } from "../../jobs/ui/job-queries";
@@ -19,11 +25,12 @@ import {
   shortCandidateId,
   shortJobId,
   slotCandidate,
+  slotExplanation,
   slotName,
 } from "../../jobs/ui/job-view-model";
 import type { Candidate, Slot } from "../../jobs/ui/job-view-model";
 import { RetrySlotAction } from "../../jobs/ui/retry-slot";
-import { usePreparedPreview } from "../../jobs/ui/workspace/prepared-preview";
+import { usePreparedTarget } from "../../jobs/ui/workspace/prepared-preview";
 import type { JobsContext } from "../../jobs/ui/workspace/types";
 import {
   KitImage,
@@ -240,6 +247,22 @@ function RedrawPiece({
   );
 }
 
+function useApprovedPicture(ctx: JobsContext, revision?: RevisionEntry) {
+  return useQuery(
+    ctx.jobs.referencePreview.queryOptions({
+      input: revision
+        ? {
+            projectId: ctx.projectId,
+            revisionId: revision.approvedRevision.revisionId,
+          }
+        : skipToken,
+      networkMode: "always",
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: false,
+    })
+  );
+}
+
 function ApprovedPicture({
   ctx,
   revision,
@@ -251,17 +274,7 @@ function ApprovedPicture({
   zoom?: number;
   alt?: string;
 }) {
-  const image = useQuery(
-    ctx.jobs.referencePreview.queryOptions({
-      input: {
-        projectId: ctx.projectId,
-        revisionId: revision.approvedRevision.revisionId,
-      },
-      networkMode: "always",
-      staleTime: Number.POSITIVE_INFINITY,
-      retry: false,
-    })
-  );
+  const image = useApprovedPicture(ctx, revision);
   return (
     <KitImage
       picture={{ ...revision.revisionResult, src: image.data }}
@@ -333,20 +346,99 @@ function kitReviewRows(
   });
 }
 
+function useReadyComparison(
+  ctx: JobsContext,
+  ready: RevisionEntry | undefined,
+  picture: KitPicture,
+  prepared: boolean
+) {
+  const readyImage = useApprovedPicture(ctx, ready);
+  const reference =
+    ready && readyImage.data !== undefined
+      ? { ...ready.revisionResult, src: readyImage.data }
+      : undefined;
+  const overlay =
+    prepared &&
+    reference?.width === picture.width &&
+    reference.height === picture.height
+      ? reference
+      : undefined;
+
+  let issue: string | undefined;
+  if (prepared && (!ready || readyImage.isError)) {
+    issue = "Ready preview unavailable.";
+  } else if (prepared && reference && !overlay) {
+    issue = "Ready is a different size.";
+  }
+  return { reference, overlay, issue };
+}
+
+function ReadyShape({
+  reference,
+  candidate,
+}: {
+  reference: KitPicture;
+  candidate: KitPicture;
+}) {
+  const ready = usePixelStats(reference.src, true).data;
+  const state = usePixelStats(candidate.src, true).data;
+  if (
+    !ready ||
+    !state ||
+    ready.width !== reference.width ||
+    ready.height !== reference.height ||
+    state.width !== ready.width ||
+    state.height !== ready.height
+  ) {
+    return null;
+  }
+  let outside = 0;
+  let missing = 0;
+  let covered = 0;
+  for (const [i, alpha] of ready.alpha.entries()) {
+    if (alpha >= 128) {
+      covered += 1;
+      if (state.alpha[i] < 128) {
+        missing += 1;
+      }
+    } else if (state.alpha[i] >= 128) {
+      outside += 1;
+    }
+  }
+  if (!covered) {
+    return null;
+  }
+  return (
+    <output aria-label="Shape compared with Ready">
+      {outside + missing === 0 ? (
+        <span>Same shape</span>
+      ) : (
+        <>
+          {outside > 0 && <span>{outside} px outside</span>}
+          {missing > 0 && <span>{missing} px missing</span>}
+        </>
+      )}
+    </output>
+  );
+}
+
 function SiblingStage({
   ctx,
   job,
   candidate,
   picture,
+  prepared,
   revisions,
 }: {
   ctx: JobsContext;
   job: GenerationJob;
   candidate: Candidate;
   picture: KitPicture;
+  prepared: boolean;
   revisions: readonly RevisionEntry[];
 }) {
   const selected = job.request.uiKit?.piece;
+  const overlayId = useId();
   const siblings = (["ready", "waiting"] as const).flatMap((piece) => {
     if (
       (selected !== "waiting" && selected !== "unavailable") ||
@@ -364,6 +456,13 @@ function SiblingStage({
     );
     return revision ? [{ piece, revision }] : [];
   });
+  const ready = siblings.find(({ piece }) => piece === "ready")?.revision;
+  const { reference, overlay, issue } = useReadyComparison(
+    ctx,
+    ready,
+    picture,
+    prepared
+  );
   const sizes = [
     picture,
     ...siblings.map(({ revision }) => revision.revisionResult),
@@ -384,8 +483,21 @@ function SiblingStage({
     <div className="kit-sibling-stage kit-stage-well">
       <header>
         <code>
-          {picture.width} × {picture.height} PNGs, shown {zoom}×
+          {picture.width} × {picture.height}{" "}
+          {prepared ? `PNG, up to ${zoom}×` : "source preview"}
         </code>
+        {overlay && (
+          <label htmlFor={overlayId}>
+            Overlay Ready
+            <Switch
+              key={candidate.resultId}
+              className="kit-contrast-switch"
+              id={overlayId}
+            />
+          </label>
+        )}
+        {(selected === "waiting" || selected === "unavailable") &&
+          issue !== undefined && <output>{issue}</output>}
       </header>
       {siblings.map(({ piece, revision }) => (
         <section key={piece}>
@@ -393,20 +505,32 @@ function SiblingStage({
             <strong>{kitPieces[piece]}</strong>
             <span data-tone="approved">Approved</span>
           </header>
-          <ApprovedPicture
-            ctx={ctx}
-            revision={revision}
-            zoom={zoom}
-            alt={kitPieces[piece]}
-          />
+          {piece === "ready" ? (
+            <KitImage picture={reference} zoom={zoom} alt="Ready" />
+          ) : (
+            <ApprovedPicture
+              ctx={ctx}
+              revision={revision}
+              zoom={zoom}
+              alt={kitPieces[piece]}
+            />
+          )}
         </section>
       ))}
       <section className="kit-compared-candidate">
         <header>
           <strong>{shortCandidateId(candidate)}</strong>
           <span>{kitPieces[job.request.uiKit?.piece ?? "other"]}</span>
+          {overlay && <ReadyShape reference={overlay} candidate={picture} />}
         </header>
-        <KitImage picture={picture} zoom={zoom} alt="State candidate" />
+        <div className="kit-state-comparison">
+          <KitImage picture={picture} zoom={zoom} alt="State candidate" />
+          {overlay && (
+            <span aria-hidden="true">
+              <KitImage picture={overlay} zoom={zoom} />
+            </span>
+          )}
+        </div>
       </section>
     </div>
   );
@@ -419,9 +543,17 @@ const reviewCopy = {
     actions: "If you see letters",
     editor: "Erase them in Editor",
   },
+  ready: {
+    title: "Check the button face",
+    detail:
+      "The checkerboard shows transparency. Check for gaps where the label will go.",
+    actions: "What to do",
+    editor: "Open in Editor",
+  },
   state: {
     title: "Compare the states",
-    detail: "Check that the outline and frame line up with Ready.",
+    detail:
+      "Check for double edges or a shifted frame. Shape counts compare pixels at 50% opacity or higher against Ready. Only the candidate is saved.",
     actions: "What to do",
     editor: "Open in Editor",
   },
@@ -432,6 +564,16 @@ const reviewCopy = {
     editor: "Open in Editor",
   },
 };
+
+function pendingTurnNote(ctx: JobsContext, job: GenerationJob, slot: Slot) {
+  if (
+    slot.status === "candidateTurnIncomplete" ||
+    slot.status === "candidateAwaitingTurn"
+  ) {
+    return <output>{slotExplanation(slot, job, ctx.approved)}</output>;
+  }
+  return null;
+}
 
 function ReviewInspector({
   ctx,
@@ -477,6 +619,7 @@ function ReviewInspector({
     <>
       <KitInspectorSection title={copy.title} detail={identifier}>
         <p>{copy.detail}</p>
+        {!unreadable && pendingTurnNote(ctx, job, slot)}
         {unreadable && (
           <p role="alert">The candidate image could not be opened.</p>
         )}
@@ -612,7 +755,7 @@ export function UiKitReview({
     preview,
     request: previewRequest,
     query,
-  } = usePreparedPreview(ctx, candidate, pixelTarget(job));
+  } = usePreparedTarget(ctx, candidate, pixelTarget(job));
   const selection =
     preview && previewRequest
       ? { preview, request: previewRequest }
@@ -643,17 +786,23 @@ export function UiKitReview({
   if (panel) {
     mode = "panel";
     heading = `Any letters left in ${shortCandidateId(candidate)}?`;
+  } else if (kit.piece === "ready") {
+    mode = "ready";
   } else if (derived) {
     mode = "state";
     heading = "Is it still the same button?";
   }
   const name = `${kit.name} · ${label}`;
+  // A project may outlive its local job journal. Older requests have no plan.
   const plans = kit.plannedPieces ?? [
-    ...new Set(
-      siblings.flatMap(({ request }) =>
+    ...new Set([
+      ...siblings.flatMap(({ request }) =>
         request.uiKit ? [request.uiKit.piece] : []
-      )
-    ),
+      ),
+      ...revisions.flatMap(({ uiKit, activeRevision }) =>
+        uiKit && activeRevision !== false ? [uiKit.piece] : []
+      ),
+    ]),
   ];
   return (
     <KitLayout
@@ -677,6 +826,7 @@ export function UiKitReview({
             job={job}
             candidate={candidate}
             picture={picture}
+            prepared={preview !== undefined}
             revisions={revisions}
           />
         )

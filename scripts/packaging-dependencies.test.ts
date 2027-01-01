@@ -120,8 +120,8 @@ describe("temporary package-tool security overrides", () => {
   it("resolves patched tar and minimatch versions", () => {
     expect(resolveVersion(builder, "tar")).toBe("8.2.3");
     expect(resolveVersion(gyp, "tar")).toBe("8.2.3");
-    expect(resolveVersion(builder, "minimatch")).toBe("11.0.10");
-    expect(resolveVersion(universal, "minimatch")).toBe("11.0.10");
+    expect(resolveVersion(builder, "minimatch")).toBe("11.0.31");
+    expect(resolveVersion(universal, "minimatch")).toBe("11.0.31");
   });
 
   it("reads and writes property lists for packaging, signing and universal builds", () => {
@@ -298,7 +298,7 @@ describe("package tool glob compatibility", () => {
       }
       expect(
         resolveVersion(createRequire(builder.resolve("@electron/asar")), "glob")
-      ).toBe("14.0.7");
+      ).toBe("14.0.9");
       await asar.createPackage(source, archive);
       const entries = [path.join(path.sep, "entry.js")];
       expect(asar.listPackage(archive)).toStrictEqual(entries);
@@ -315,7 +315,7 @@ describe("package tool glob compatibility", () => {
           }
           expect(
             resolveVersion(createRequire(parent.resolve("rimraf")), "glob")
-          ).toBe("14.0.7");
+          ).toBe("14.0.9");
           const scratch = path.join(root, `scratch.${index}`);
           await writeFile(scratch, "temporary");
           // Glob patterns use forward slashes even on Windows.

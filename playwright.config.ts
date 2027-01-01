@@ -8,6 +8,9 @@ process.env.GAC_BACKGROUND_TEST =
 
 export default defineConfig({
   testDir: "./apps/desktop/tests",
+  // Playwright clears this directory at startup. Other journeys and manual
+  // evidence share test-results, so only the desktop suite owns this child.
+  outputDir: "test-results/desktop-e2e",
   testMatch: "**/*.e2e.test.ts",
   workers: 1,
   timeout: 30_000,

@@ -44,7 +44,7 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 }
-.jobs-workspace :is(h2, h3, h4) {
+.jobs-workspace :is(h1, h2, h3, h4) {
   margin: 0;
   font-family: var(--font-heading);
   font-weight: 600;
@@ -75,7 +75,7 @@
   gap: 8px;
   padding: 18px 16px 10px;
 }
-.jobs-rail-header h2 {
+.jobs-rail-header h1 {
   font-size: 20px;
   line-height: 26px;
 }
@@ -92,13 +92,12 @@
   font: 11px/14px var(--font-mono);
 }
 .jobs-rail-filters {
-  display: grid;
-  grid-template-columns: repeat(4, max-content);
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 2px;
-  overflow-x: auto;
-  padding: 0 8px 10px;
-  scrollbar-width: none;
+  padding: 0 4px 10px;
 }
 .jobs-rail-empty {
   padding: 8px 18px;

@@ -257,7 +257,7 @@ test("reviews, cleans, varies and approves one generated effect", async () => {
     await s.capture("variant-smallest-window");
     await resize(s.app, page, [1440, 900]);
     await activate(button(page, "Save as new Candidate"));
-    await expect(status(page)).toContainText("Made on this Mac");
+    await expect(status(page)).toContainText("Made on this device");
     await s.capture("variant-saved");
 
     const [clean, variant] = savedEffects(s);
@@ -335,12 +335,40 @@ test("reviews, cleans, varies and approves one generated effect", async () => {
         .getByRole("button", { name: /protective forest ward/u })
     );
     const again = page.getByRole("region", { name: "Effect review" });
-    await expect(again.getByRole("group", { name: /^C-/u })).toHaveCount(3);
+    // The selected candidate's frame picker also starts with its ID.
+    const cards = again.getByRole("group", { name: /^C-[A-F0-9]{4}$/u });
+    await expect(cards).toHaveCount(3);
     const last = `C-${variant.record.resultId.slice(0, 4).toUpperCase()}`;
     await activate(again.getByRole("button", { name: last, exact: true }));
     await expect(
       page.getByRole("complementary", { name: `${last}, your choice` })
     ).toContainText("approved");
+    // Read each pair in one renderer tick so playback cannot advance between panes.
+    await expect
+      .poll(
+        async () =>
+          await cards.evaluateAll(
+            (items) =>
+              items.filter((item) => {
+                const images = [...item.querySelectorAll("img")];
+                const snow = images.find((image) =>
+                  image.alt.includes(" on snow, ")
+                );
+                const cave = images.find((image) =>
+                  image.alt.includes(" on cave, ")
+                );
+                return (
+                  snow !== undefined &&
+                  cave !== undefined &&
+                  snow.naturalWidth > 0 &&
+                  cave.naturalWidth > 0 &&
+                  snow.currentSrc === cave.currentSrc &&
+                  snow.alt.replace(" on snow, ", " on cave, ") === cave.alt
+                );
+              }).length
+          )
+      )
+      .toBe(3);
     await s.capture("restarted-review");
 
     expect(sources(s)).toEqual(unchanged);

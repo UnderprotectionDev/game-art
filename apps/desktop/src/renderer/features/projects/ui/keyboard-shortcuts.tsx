@@ -29,6 +29,7 @@ const groups = [
       ["Open project", workspaceShortcuts.openProject],
       ["Create project", workspaceShortcuts.createProject],
       ["Close project", workspaceShortcuts.closeProject],
+      ["Keyboard shortcuts", workspaceShortcuts.help],
     ],
   },
   {
@@ -56,6 +57,7 @@ const groups = [
       ["Palette", toolShortcuts.palette],
       ["Eraser", toolShortcuts.eraser],
       ["Variant", toolShortcuts.variant],
+      ["Nine-slice", toolShortcuts.nineSlice],
     ],
   },
   {

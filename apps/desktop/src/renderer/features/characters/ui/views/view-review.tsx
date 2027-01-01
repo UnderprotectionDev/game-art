@@ -580,6 +580,8 @@ function Review({
         />
         {preview.data && (
           <LocalChecks
+            artHeight={preview.data.artHeight}
+            referenceArtHeight={preview.data.referenceArtHeight}
             checks={preview.data.checks}
             palette={job.artDirection?.palette}
           />

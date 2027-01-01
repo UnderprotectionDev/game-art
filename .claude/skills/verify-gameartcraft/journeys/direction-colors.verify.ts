@@ -49,6 +49,7 @@ function files(folder: string): Record<string, string> {
     readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => resolve(entry.parentPath, entry.name))
+      .filter((path) => path !== resolve(folder, ".gameartcraft.lock"))
       .map((path) => [path, sha256(readFileSync(path))])
   );
 }

@@ -275,10 +275,13 @@ export function jobCounts(
     cancelled: of("cancelled"),
     approved: kept,
     setAside: aside,
+    // One approval decides this UI piece. The other slots remain accessible
+    // in the kit, without being counted as pending reviews.
     unapproved:
-      job.request.motion === undefined ||
-      jobDirection(job) !== undefined ||
-      motionClipOptions(job.request.motion)?.reskin !== undefined
+      !(job.request.uiKit && kept.length > 0) &&
+      (job.request.motion === undefined ||
+        jobDirection(job) !== undefined ||
+        motionClipOptions(job.request.motion)?.reskin !== undefined)
         ? open
         : [],
   };
@@ -364,8 +367,8 @@ export function jobStatus(
     return {
       label:
         cutOff.length === 1
-          ? `${slotNames(cutOff)} interrupted`
-          : `${cutOff.length} interrupted`,
+          ? `${slotNames(cutOff)} saved · interrupted`
+          : `${cutOff.length} saved · interrupted`,
       tone: "warning",
     };
   }

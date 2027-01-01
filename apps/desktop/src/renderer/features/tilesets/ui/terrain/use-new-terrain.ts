@@ -243,7 +243,7 @@ export function useNewTerrain({
       changed: tilesetErrorCode(error) === "SOURCE_CHANGED",
       reason: tilesetErrorMessage(
         error,
-        "This Mac could not draw the preview. The textures are still there."
+        "This device could not draw the preview. The textures are still there."
       ),
     };
   } else if (drawn.data !== undefined) {

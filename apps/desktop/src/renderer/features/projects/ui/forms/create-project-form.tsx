@@ -18,7 +18,7 @@ import {
   CheckIcon,
   PlusIcon,
 } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -67,6 +67,9 @@ export function useProjectLauncher(
   // React has committed the disabled controls.
   const [choosing, setChoosing] = useState(false);
   const choiceInProgress = useRef(false);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<"create" | "open" | null>(null);
   const create = useMutation(
     projects.create.mutationOptions({
       networkMode: "always",
@@ -147,6 +150,25 @@ export function useProjectLauncher(
     (error) => error instanceof ORPCError && error.code === "OWNERSHIP_BLOCKED"
   );
   const pending = create.isPending || open.isPending || choosing;
+  const showStart =
+    !creating &&
+    !open.isPending &&
+    !open.isError &&
+    !chooser.isError &&
+    !inspect.isPending;
+  // Mutation resets can remount the launcher later than the next frame.
+  useLayoutEffect(() => {
+    if (returnFocus.current === null || pending || !showStart) {
+      return;
+    }
+    const button = returnFocus.current === "create" ? createButton : openButton;
+    if (button.current) {
+      returnFocus.current = null;
+      if (document.activeElement === document.body) {
+        button.current.focus();
+      }
+    }
+  }, [pending, showStart]);
   const reset = () => {
     setCreating(false);
     create.reset();
@@ -156,6 +178,9 @@ export function useProjectLauncher(
     form.reset();
   };
   return {
+    showStart,
+    createButton,
+    openButton,
     creating,
     create,
     open,
@@ -165,6 +190,10 @@ export function useProjectLauncher(
     pending,
     blocked,
     handleReset: reset,
+    handleCancel: () => {
+      returnFocus.current = creating ? "create" : "open";
+      reset();
+    },
     handleChooseFolder: choose,
     handleStartCreate: () => {
       // The shortcut also works inside the form it opens; keep what is typed.
@@ -400,7 +429,7 @@ function CreateProjectForm({ launcher }: { launcher: Launcher }) {
         <Button
           type="button"
           variant="secondary"
-          onClick={launcher.handleReset}
+          onClick={launcher.handleCancel}
           disabled={pending}
         >
           Cancel
@@ -431,7 +460,7 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
         <div className="project-form-actions">
           <Button
             variant="secondary"
-            onClick={launcher.handleReset}
+            onClick={launcher.handleCancel}
             disabled={pending}
           >
             Cancel
@@ -511,7 +540,7 @@ function FolderCardContent({ launcher }: { launcher: Launcher }) {
       <div className="project-form-actions">
         <Button
           variant="secondary"
-          onClick={launcher.handleReset}
+          onClick={launcher.handleCancel}
           disabled={pending}
         >
           Cancel
@@ -546,14 +575,8 @@ export function ProjectLauncher({
   offline: boolean;
   recent?: ReactNode;
 }) {
-  const { creating, open, chooser, inspect, pending } = launcher;
-  if (
-    !creating &&
-    !open.isPending &&
-    !open.isError &&
-    !chooser.isError &&
-    !inspect.isPending
-  ) {
+  const { showStart, pending } = launcher;
+  if (showStart) {
     return (
       <section aria-label="Project launcher" className="project-launcher">
         <div className="project-launcher-copy">
@@ -568,6 +591,7 @@ export function ProjectLauncher({
           <div className="flex flex-wrap gap-3">
             <Button
               className="text-subhead h-[52px] flex-1"
+              ref={launcher.createButton}
               onClick={launcher.handleStartCreate}
               disabled={pending}
             >
@@ -577,6 +601,7 @@ export function ProjectLauncher({
             <Button
               className="text-subhead h-[52px] flex-1"
               variant="secondary"
+              ref={launcher.openButton}
               onClick={launcher.handleStartOpen}
               disabled={pending}
             >

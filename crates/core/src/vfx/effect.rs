@@ -333,7 +333,10 @@ impl Loaded {
                 Ok(edit_frame(frame, self.edge.as_ref(), recipe))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        if edited.iter().any(|frame| frame.measure.visible == 0) {
+        if edited.iter().enumerate().any(|(index, frame)| {
+            frame.measure.visible == 0
+                && !(self.drawn.intent.plays == ClipPlays::Once && index + 1 == edited.len())
+        }) {
             return Err(VfxError::EditInvalid);
         }
         Ok(edited)

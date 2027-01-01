@@ -299,6 +299,13 @@ test("make a seamless texture and approve the prepared tile", async () => {
     page.getByText("The prepared tile repeats cleanly")
   ).toBeVisible();
   await s.capture("texture-seams");
+  await resize(s.app, page, [1120, 720]);
+  const source = page.getByRole("region", { name: "Source", exact: true });
+  const prepared = page.getByRole("region", { name: "Prepared", exact: true });
+  await expect(source).toBeInViewport({ ratio: 1 });
+  await expect(prepared).toBeInViewport({ ratio: 1 });
+  await s.capture("texture-seams-small");
+  await resize(s.app, page, [1440, 900]);
   // A hole shows as a line where copies meet, on one side or on both.
   await activate(button(page, "Open in Editor"));
   await eraseEdges(

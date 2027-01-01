@@ -220,7 +220,7 @@ function useSavedStatus(variant: boolean): PageStatus {
     return {
       tone: "success",
       title: `${base} saved`,
-      detail: "Made on this Mac · 0 AI requests",
+      detail: "Made on this device · 0 AI requests",
     };
   }
   if (rim > 0 || lost > 0) {
@@ -373,7 +373,11 @@ function EdgesInspector() {
 
 function LoopsPage({ recipe }: { recipe: VfxRecipe }) {
   const { ctx, effect, surface, base } = useEffectEditor();
-  const clock = useEffectClock(surface, effect.frames, effect.plays === "loop");
+  const clock = useEffectClock(
+    ctx.active,
+    effect.frames,
+    effect.plays === "loop"
+  );
   useClockHotkeys(clock, effect.frames, surface);
   const index = usePlayedFrame(clock, effect.frames);
   const variant = isVariant(recipe);

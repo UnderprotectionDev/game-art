@@ -1,36 +1,33 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { expect, _electron as electron } from "@playwright/test";
 
 import { closeApp, test } from "./close-app";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
-const fixture = `#!/bin/sh
-if [ "$1" = "login" ]; then touch "$0.signed-in"; exit $?; fi
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
-read -r line
-echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"fixture"}}'
-read -r line
-read -r line
-account() {
-  if [ -f "$0.signed-in" ]; then
-    printf '%s\\n' '{"id":'$1',"result":{"account":{"type":"chatgpt","email":null,"planType":"pro"},"requiresOpenaiAuth":true}}'
-  else
-    printf '%s\\n' '{"id":'$1',"result":{"account":null,"requiresOpenaiAuth":true}}'
-  fi
+const fixture = `#!/usr/bin/env node
+import { existsSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+const signedIn = (process.platform === "win32" ? process.execPath : process.argv[1]) + ".signed-in";
+if (process.argv[2] === "login") {
+  writeFileSync(signedIn, "");
+} else if (process.argv[2] === "--version") {
+  console.log("codex-cli 0.174.0");
+} else {
+  createInterface({input:process.stdin}).on("line",line=>{
+    const {id,method}=JSON.parse(line);
+    if(id===undefined)return;
+    let result;
+    if(method==="initialize") result={codexHome:process.env.CODEX_HOME,platformFamily:"unix",platformOs:"macos",userAgent:"fixture"};
+    else if(method==="account/read") result={account:existsSync(signedIn)?{type:"chatgpt",email:null,planType:"pro"}:null,requiresOpenaiAuth:true};
+    else if(method==="modelProvider/capabilities/read") result={imageGeneration:true,webSearch:true};
+    else return;
+    console.log(JSON.stringify({id,result}));
+  });
 }
-account 2
-read -r line
-case "$line" in
-  *'"method":"modelProvider/capabilities/read"'*)
-    echo '{"id":3,"result":{"imageGeneration":true,"webSearch":true}}'
-    ;;
-  *) exit 1;;
-esac
-read -r line
 `;
 
 test("signed-out Codex shows codex login and a recheck detects the new session", async () => {
@@ -40,18 +37,15 @@ test("signed-out Codex shows codex login and a recheck detects the new session",
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
   }
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
   const fixtures = test.info().outputPath("codex login's bin");
   mkdirSync(fixtures, { recursive: true });
-  const binary = resolve(fixtures, "codex");
-  writeFileSync(binary, fixture, { mode: 0o755 });
-  env.PATH = unixProviderPath(fixtures, env.PATH);
+  const windows = process.platform === "win32";
+  const binary = resolve(fixtures, windows ? "codex.exe" : "codex");
+  const env = javascriptCodexEnvironment(
+    fixtures,
+    resolve(fixtures, "home"),
+    fixture
+  );
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     packaged
@@ -100,15 +94,28 @@ test("signed-out Codex shows codex login and a recheck detects the new session",
       .getByRole("button", { name: "Choose Codex executable", exact: true })
       .click();
     await expect(details.getByText("Selected", { exact: true })).toBeVisible();
-    const escapedPath = binary.replace("login's", "login'\\''s");
+    const executable = windows
+      ? `& '${binary.replaceAll("'", "''")}'`
+      : `'${binary.replaceAll("'", "'\\''")}'`;
     await expect(page.locator(".connection-command code")).toHaveText(
-      `$ '${escapedPath}' login`
+      `${windows ? "PS>" : "$"} ${executable} login`
     );
     await expect(
-      page.getByText(`'${escapedPath}' login --device-auth`, { exact: true })
+      page.getByText(`${executable} login --device-auth`, { exact: true })
     ).toBeVisible();
     await expect(page.getByText(/ChatGPT session detected/u)).not.toBeVisible();
-    execFileSync(binary, ["login"]);
+    if (windows) {
+      await expect(
+        page.getByText("Run the command in PowerShell, then recheck")
+      ).toBeVisible();
+      execFileSync(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", `${executable} login`],
+        { windowsHide: true }
+      );
+    } else {
+      execFileSync(binary, ["login"]);
+    }
     await page
       .getByRole("button", { name: /Recheck/u })
       .first()

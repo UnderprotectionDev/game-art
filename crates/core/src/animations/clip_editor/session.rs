@@ -369,9 +369,22 @@ impl From<ClipWriteError> for ClipError {
 }
 
 pub(crate) fn read_poses(poses: [Option<Vec<u8>>; MAX_PICTURES]) -> Result<Pictures, JobError> {
+    read_clip_poses(poses, false)
+}
+
+pub(super) fn read_clip_poses(
+    poses: [Option<Vec<u8>>; MAX_PICTURES],
+    effect: bool,
+) -> Result<Pictures, JobError> {
     let mut read = [const { None }; MAX_PICTURES];
     for (slot, png) in read.iter_mut().zip(poses) {
-        *slot = png.map(Picture::read).transpose()?;
+        *slot = png
+            .map(if effect {
+                Picture::read_effect
+            } else {
+                Picture::read
+            })
+            .transpose()?;
     }
     Pictures::new(read)
 }
@@ -390,7 +403,13 @@ fn effect_clip(
     if frames.next().is_some() {
         return Err(ClipError::ClipUnavailable);
     }
-    let pictures = read_poses(poses)?;
+    let pictures = read_clip_poses(poses, true)?;
+    let mut state = ClipState::generated(&cells, plays, &pictures);
+    // Effects have no feet. Keep the canvas fixed while the glow expands.
+    state.ground_y = pictures.size.cast_signed() / 2;
+    for frame in &mut state.frames {
+        frame.placement.pivot.y = state.ground_y;
+    }
     Ok(Session::candidate(
         title,
         ClipOrigin {
@@ -402,7 +421,7 @@ fn effect_clip(
         false,
         Base {
             revision: None,
-            state: ClipState::generated(&cells, plays, &pictures),
+            state,
             pictures,
             replacements: Replacements::default(),
         },
@@ -701,7 +720,7 @@ impl ClipEditor {
         Ok(Base {
             revision: Some(revision_id(revision)),
             state: revision.state.clone(),
-            pictures: read_poses(poses)?,
+            pictures: read_clip_poses(poses, revision.origin.reference_revision_id.is_none())?,
             replacements: revision.replacements,
         })
     }

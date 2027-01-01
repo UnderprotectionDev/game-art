@@ -58,11 +58,7 @@ export function Choice<Value extends string>({
 }
 
 /** Plays by itself unless motion is unwanted. */
-export function useEffectClock(
-  surface: RefObject<HTMLElement | null>,
-  frames: Timed,
-  loops: boolean
-) {
+export function useEffectClock(active: boolean, frames: Timed, loops: boolean) {
   const clock = useCreateStore<EffectClock>(
     startClock(
       !(
@@ -72,11 +68,7 @@ export function useEffectClock(
   );
   const playing = useSelector(clock, (state) => state.playing);
   const { lengthMs } = effectTimeline(frames);
-  usePlaybackTicks(playing && frames.length > 0, (elapsed) => {
-    // Another tab hides this one and keeps it mounted.
-    if (surface.current?.closest("[hidden]")) {
-      return;
-    }
+  usePlaybackTicks(active && playing && frames.length > 0, (elapsed) => {
     clock.setState((state) =>
       advanceEffect(state, elapsed, { lengthMs, loops })
     );
@@ -249,7 +241,8 @@ interface MeasuredRow {
 export function playbackRows({
   frames,
   loopJump,
-}: Pick<VfxEffect, "frames" | "loopJump">) {
+  plays,
+}: Pick<VfxEffect, "frames" | "loopJump" | "plays">) {
   const cut = framesWith(frames, ({ touchesEdge }) => touchesEdge);
   const edge: MeasuredRow = {
     name: "Art touching the frame edge",
@@ -257,7 +250,7 @@ export function playbackRows({
     fine: cut.length === 0,
   };
   const jump: MeasuredRow[] =
-    loopJump === null
+    plays === "once" || loopJump === null
       ? []
       : [
           {

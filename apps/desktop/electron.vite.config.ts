@@ -13,12 +13,36 @@ function inventory(part: string): Plugin {
     name: "gameartcraft-bundle-inventory",
     apply: "build",
     generateBundle(_, bundle) {
+      if (part === "renderer") {
+        const fonts = "../../packages/ui/src/styles/fonts";
+        for (const [name, path] of [
+          ["mitr", fonts],
+          ["atkinsonhyperlegiblemono", fonts],
+          ["opensans", "src/renderer/features/ui-kits/ui/nine-slice"],
+        ] as const) {
+          const file = `${name}-OFL.txt`;
+          this.emitFile({
+            type: "asset",
+            fileName: `licenses/${file}`,
+            source: readFileSync(resolve(path, file)),
+          });
+        }
+      }
       const directories = new Set<string>();
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk") {
           continue;
         }
         for (const id of Object.keys(chunk.modules)) {
+          // Audit builds skip renderer inventory. Catch accidental direct imports
+          // before test fixtures can be inlined into a production chunk.
+          if (
+            /\/(?:apps\/desktop\/(?:src\/renderer\/features\/_states|tests)|\.claude\/skills)\//u.test(
+              id.replaceAll("\\", "/")
+            )
+          ) {
+            throw new Error(`Test module in ${part} bundle: ${id}`);
+          }
           const match = /^(?<dir>.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//u.exec(
             id
           );

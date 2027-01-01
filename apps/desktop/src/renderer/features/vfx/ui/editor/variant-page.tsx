@@ -162,7 +162,7 @@ export function VariantPage() {
         />
       }
       inspector={
-        <InspectorPanel title="Variant" badge="on this Mac">
+        <InspectorPanel title="Variant" badge="on this device">
           <InspectorSection rule="none">
             <DraftSlider
               label="Opacity"

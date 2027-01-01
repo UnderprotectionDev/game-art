@@ -60,12 +60,13 @@ function AssetPicker({
   const { model } = useCharacter();
   const [search, setSearch] = useState("");
   const { assetId } = model.subject;
-  const { shown, total } = useMemo(
-    () => linkableAssets(records, assetId, search),
-    [records, assetId, search]
+  const kinds = useMemo(
+    () => new Map(model.links.map(({ link }) => [link.assetId, link.kind])),
+    [model.links]
   );
-  const kinds = new Map(
-    model.links.map(({ link }) => [link.assetId, link.kind])
+  const { shown, total } = useMemo(
+    () => linkableAssets(records, assetId, search, kinds),
+    [records, assetId, search, kinds]
   );
   return (
     <div className="character-picker">
@@ -188,14 +189,29 @@ function LinkForm({
   });
   const values = useSelector(form.store, (state) => state.values);
   const saving = save.isPending;
-  const full = edit === undefined && model.links.length >= MAX_CHARACTER_LINKS;
+  if (edit === undefined && model.links.length >= MAX_CHARACTER_LINKS) {
+    return (
+      <>
+        <p role="alert">
+          {subject.name} already has {MAX_CHARACTER_LINKS} linked Assets. Select
+          one on the card and choose Unlink from its link options to make room.
+          The Asset stays in your Library.
+        </p>
+        <DialogFooter>
+          <DialogClose render={<Button type="button" />}>
+            Back to card
+          </DialogClose>
+        </DialogFooter>
+      </>
+    );
+  }
   const complete = values.assetId !== undefined && values.kind !== undefined;
   const note = linkKinds[values.kind ?? "pose"];
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (complete && !full && !saving) {
+        if (complete && !saving) {
           void form.handleSubmit();
         }
       }}
@@ -242,12 +258,6 @@ function LinkForm({
           }}
         />
       </Field>
-      {full && (
-        <p role="alert">
-          {subject.name} already has {MAX_CHARACTER_LINKS} linked Assets. Unlink
-          one first.
-        </p>
-      )}
       {save.error && <p role="alert">{characterErrorMessage(save.error)}</p>}
       <DialogFooter>
         <DialogClose
@@ -260,7 +270,7 @@ function LinkForm({
         <Button
           type="submit"
           className="min-w-0"
-          disabled={!complete || full || saving}
+          disabled={!complete || saving}
         >
           <span className="truncate">
             {submitLabel(edit !== undefined, saving, subject.name)}

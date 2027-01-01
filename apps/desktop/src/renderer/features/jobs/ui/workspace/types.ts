@@ -19,7 +19,7 @@ import type { Candidate } from "../job-view-model";
 export type JobsQueryUtils = CoreQueryUtils["jobs"];
 export type ReviewEditing = Pick<
   CoreQueryUtils["editing"],
-  "previewPixelGrid" | "inspectPixelGrid"
+  "previewGridTarget" | "previewPixelGrid" | "inspectPixelGrid"
 >;
 
 interface ReviewedSelection extends PreparedSelection {
@@ -60,6 +60,8 @@ export type ReviewedRequests = Record<
   { request: ApplyPixelGridInput; hash: string }
 >;
 export interface JobsContext {
+  /** The workspace stays mounted while another tab is selected. */
+  active: boolean;
   /** Pictures and questions of jobs sent with Reference images. */
   referenceReview?: ReferenceReview;
   revisions: ReadonlyMap<string, Candidate>;

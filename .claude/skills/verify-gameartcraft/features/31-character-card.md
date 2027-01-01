@@ -5,6 +5,7 @@ A Character Card gathers what belongs to one character: other views, poses, port
 Open it with **Character card** in the Library, on the details of a selected approved image or on the Asset's own page. Windows up to 1150 px wide have no details column, so only the page has the button there. Tilesets have no card.
 
 - **Link an Asset** picks an approved image, says what it is (**View**, **Pose**, **Portrait** or **Equipment**) and takes an optional note.
+- The picker lists available Assets first. At 64 links, **Back to card** returns to the card so you can unlink one. Editing an existing link still works.
 - **Moves and views** and **Linked Assets** show everything on the card. A view or a clip plays on the stage; any other Asset opens next to the character.
 - **Animations** lists the approved clips drawn from the character or from a linked view or pose. Nobody links them by hand.
 - **Link options** (⋯) next to **Approved** holds **Edit link** and **Unlink**. Both change the link only. A linked Asset that can't be read has a plain **Unlink** button instead.

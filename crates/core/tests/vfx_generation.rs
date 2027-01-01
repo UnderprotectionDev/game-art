@@ -394,7 +394,7 @@ fn three_parts_are_sent_as_one_joined_picture_with_the_shown_words() {
         "Right: sparks. Use their colour only.",
         PROMPT,
         "8 frames in one row, looping. Transparent background, or flat #FF00FF if that is not possible.",
-        "Pixel art aura for 96 x 96 pixel frames. Equal square cells side by side, with the whole effect and its glow inside each cell. No text, grid lines or characters.",
+        "Pixel art aura for 96 x 96 pixel frames. Use equal square cells side by side. Center each frame in its cell. Leave the outer 10% of each cell empty on all four sides, even at peak brightness. Fade the glow completely before this margin so adjacent frames never touch. No text, grid lines or characters.",
         "Use the built-in image generation tool exactly once to create one final PNG image. Do not use scripts or draw a substitute image.",
     ];
     assert_eq!(preview.answer.text, expected);
@@ -840,6 +840,48 @@ fn a_frame_of_soft_pixels_is_art_and_an_empty_one_is_not() {
 }
 
 #[test]
+fn only_a_once_only_effect_can_end_on_a_clear_frame() {
+    let mut studio = Studio::new();
+    let mut frames = kit_frames()[..4].to_vec();
+    frames[3] = RgbaImage::new(96, 96);
+    let once = |frames: &[RgbaImage]| {
+        let mut input = studio.request(vec![]);
+        let intent = input.vfx.as_mut().unwrap();
+        intent.frames = 4;
+        intent.plays = ClipPlays::Once;
+        let png = encode(&side_by_side(frames));
+        let job = studio.run(input, &Arc::new(studio.provider(&png)));
+        studio.open(ClipTarget::Candidate {
+            job_id: job.id,
+            result_id: candidate(&job).result_id,
+        })
+    };
+    let opened = once(&frames).unwrap();
+    assert_eq!(drawn(&opened), frames);
+    for frame in &opened.document.base.frames {
+        assert_eq!((frame.pivot.x, frame.pivot.y), (48, 48));
+    }
+    frames.swap(2, 3);
+    assert!(matches!(once(&frames), Err(ClipError::ClipUnavailable)));
+    let approved = studio.approve(&opened.document, "Fading spark");
+    let ClipTarget::Asset { asset_id } = approved.target else {
+        panic!()
+    };
+    let (sheet, png) = studio.sprite_sheet(asset_id);
+    assert_eq!(sheet.track.frames.len(), 4);
+    assert!(
+        decode(&png)
+            .enumerate_pixels()
+            .all(|(x, _, p)| x < sheet.width * 3 / 4 || p[3] == 0)
+    );
+    studio.restart(|_| {});
+    assert_eq!(
+        studio.open(approved.target).unwrap().document.base,
+        approved.base
+    );
+}
+
+#[test]
 fn an_approved_effect_is_a_sheet_of_eight_80_ms_frames_after_a_restart() {
     let mut studio = Studio::new();
     let target = studio.effect(SHEET, 8, 96, studio.all_parts());
@@ -899,13 +941,15 @@ fn an_approved_effect_is_delivered_to_a_godot_project() {
     fs::write(game.join("project.godot"), GODOT_PROJECT).unwrap();
     let godot = exports::prepare_godot(&studio.projects, studio.project_id).unwrap();
     godot.save_target(&game).unwrap();
+    let preview = godot.clip(asset_id, revision_id).unwrap();
+    assert_eq!((preview.clip.pivot.x, preview.clip.pivot.y), (48, 48));
     let delivery = godot
         .start_clip(&StartGodotClipInput {
             project_id: studio.project_id,
             asset_id,
             revision_id,
             replaces: None,
-            seen: godot.clip(asset_id, revision_id).unwrap().seen,
+            seen: preview.seen,
             timing: GodotClipTiming::Clip,
         })
         .unwrap();

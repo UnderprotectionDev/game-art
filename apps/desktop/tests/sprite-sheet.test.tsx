@@ -612,7 +612,7 @@ describe("Sprite sheet", () => {
       mount(clip);
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toContain(
-        "The project folder can’t be written. Check its permissions, then try again. R2 is unchanged."
+        "Check that the sprite sheet folder is writable and the PNG isn’t locked, then try again. R2 is unchanged."
       );
     });
 

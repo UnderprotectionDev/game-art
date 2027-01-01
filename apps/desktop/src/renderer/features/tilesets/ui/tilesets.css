@@ -20,7 +20,7 @@
   font: 400 13px/18px var(--font-sans);
   overflow-wrap: anywhere;
 }
-.tilesets-area :is(h2, h3, p, ul, dl, dt, dd, figure) {
+.tilesets-area :is(h1, h2, h3, p, ul, dl, dt, dd, figure) {
   margin: 0;
   padding: 0;
   font-weight: 400;
@@ -28,7 +28,7 @@
 .tilesets-area ul {
   list-style: none;
 }
-.tilesets-area :is(h2, h3) {
+.tilesets-area :is(h1, h2, h3) {
   color: var(--color-workbench-text);
   font-family: var(--font-sans);
   font-weight: 600;
@@ -159,7 +159,7 @@
   gap: 8px;
   padding: 8px 4px 0 8px;
 }
-.tilesets-rail h2 {
+.tilesets-rail h1 {
   font: 600 20px/28px var(--font-heading);
   white-space: nowrap;
 }
@@ -410,7 +410,7 @@
 .tilesets-build {
   padding-top: 10px;
 }
-.tilesets-build > h3 {
+.tilesets-build > h2 {
   font-size: 13px;
   line-height: 18px;
 }
@@ -1668,6 +1668,24 @@
     height: 584px;
     padding-bottom: 0;
   }
+  .tilesets-stage[data-kind="texture"][data-pair] {
+    height: 392px;
+  }
+  .tilesets-stage[data-pair] .tilesets-panes {
+    flex-direction: row;
+  }
+  .tilesets-stage[data-pair] .tilesets-panes > section {
+    flex: 1;
+    padding-inline: 4px;
+    text-align: center;
+  }
+  .tilesets-stage[data-pair] .tilesets-panes > section:first-child {
+    padding-left: 5px;
+  }
+  .tilesets-stage[data-pair] .tilesets-panes > section + section {
+    border-top: 0;
+    border-left: 1px solid var(--color-workbench-border);
+  }
   .tilesets-sample {
     --cell: calc(var(--full-cell) * 0.75);
   }
@@ -1745,7 +1763,7 @@
   .tilesets-rail {
     width: 208px;
   }
-  .tilesets-rail h2 {
+  .tilesets-rail h1 {
     font-size: 17px;
   }
   .tilesets-new,

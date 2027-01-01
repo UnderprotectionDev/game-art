@@ -194,6 +194,9 @@
 .library-sidebar-footer > button {
   justify-content: flex-start;
   gap: 8px;
+  white-space: normal;
+  text-align: left;
+  text-wrap: balance;
   color: var(--color-workbench-muted-text);
   font-size: 13px;
   font-weight: 400;

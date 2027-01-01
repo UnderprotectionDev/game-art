@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import tailwind from "@tailwindcss/vite";
@@ -21,6 +22,23 @@ export default defineConfig(({ command, mode }) => {
       outDir: process.env.GAC_WEB_BUILD === "lab" ? "dist/lab" : "dist",
     },
     plugins: [
+      {
+        name: "gameartcraft-font-notice",
+        apply: "build",
+        generateBundle() {
+          const file = "atkinsonhyperlegiblemono-OFL.txt";
+          this.emitFile({
+            type: "asset",
+            fileName: `art/fonts/${file}`,
+            source: readFileSync(
+              new URL(
+                `../../packages/ui/src/styles/fonts/${file}`,
+                import.meta.url
+              )
+            ),
+          });
+        },
+      },
       tanstackStart({
         prerender: {
           enabled: true,

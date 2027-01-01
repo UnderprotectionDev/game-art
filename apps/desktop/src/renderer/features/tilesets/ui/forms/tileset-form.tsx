@@ -106,7 +106,7 @@ function BuildOptions({
   const titleId = useId();
   return (
     <section className="tilesets-section tilesets-build">
-      <h3 id={titleId}>What will you build?</h3>
+      <h2 id={titleId}>What will you build?</h2>
       <ToggleGroup
         aria-labelledby={titleId}
         orientation="vertical"
@@ -339,7 +339,7 @@ function WhatIsSent({
             A request carries one picture and the guide uses it.
           </p>
         )}
-        <p>The tiles are cut and checked on this Mac.</p>
+        <p>The tiles are cut and checked on this device.</p>
       </PopoverContent>
     </Popover>
   );
@@ -363,7 +363,7 @@ function SubmitBlock({
   const texture = draft.kind === "texture";
   const sending = submit.state === "sending";
   const note = texture
-    ? "Runs in the background. Seams are matched on this Mac."
+    ? "Runs in the background. Seams are matched on this device."
     : "Runs in the background. Results appear here to review.";
   return (
     <footer className="tilesets-submit">

@@ -126,13 +126,19 @@ export function Loader({
   useFrameLoop(
     (time, delta) => {
       const context = fit(canvas.current);
-      if (!context || !isReady) {
+      if (!context) {
+        if (progress >= 1) {
+          onOpenRef.current();
+          setPhase("gone");
+          return false;
+        }
         return true;
       }
-      loaded.current = Math.min(
-        progress,
-        loaded.current + Math.min(delta, 50) / SHORTEST
-      );
+      if (!isReady) {
+        return true;
+      }
+      // The frame loop already excludes hidden time. A slow frame still counts.
+      loaded.current = Math.min(progress, loaded.current + delta / SHORTEST);
       setPercent(Math.round(loaded.current * 100));
       if (loaded.current >= 1) {
         doneAt.current ??= time;

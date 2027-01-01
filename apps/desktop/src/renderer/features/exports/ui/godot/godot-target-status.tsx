@@ -12,23 +12,24 @@ export function GodotTargetStatus({
   projectId: string;
 }) {
   const { data } = useQuery(godotTargetQuery(exports, projectId));
-  const root = data?.status === "ready" ? data.root : undefined;
+  const root = data?.status === "unset" ? undefined : data?.root;
+  let label = "Not connected";
+  let dot = "status-dot";
+  if (data?.status === "ready") {
+    label = `res:// → ${formatPath(data.root, 32)}`;
+    dot = "status-dot success";
+  } else if (data?.status === "unavailable") {
+    label = "Unavailable";
+    dot = "status-dot warning";
+  }
   return (
     <output
       className="workbench-status-item"
       aria-label="Godot connection"
       title={root === undefined ? undefined : plainPath(root)}
     >
-      <span
-        className={root === undefined ? "status-dot" : "status-dot success"}
-        aria-hidden="true"
-      />
-      <span>Godot</span>{" "}
-      <strong>
-        {root === undefined
-          ? "Not connected"
-          : `res:// → ${formatPath(root, 32)}`}
-      </strong>
+      <span className={dot} aria-hidden="true" />
+      <span>Godot</span> <strong>{label}</strong>
     </output>
   );
 }

@@ -1,4 +1,5 @@
-#![cfg(unix)]
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
 use gameartcraft_core::{
     assets::{self, ApprovalInput, ProjectAssetsInput},
@@ -7,7 +8,6 @@ use gameartcraft_core::{
 };
 use std::{
     fs,
-    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -101,11 +101,13 @@ impl Session {
     }
 }
 
+#[cfg(unix)]
 fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
 
 #[test]
+#[cfg(unix)]
 fn damaged_receipts_do_not_stop_other_exports_or_the_history() {
     let session = Session::new();
     let healthy = session.export("healthy.png");
@@ -154,6 +156,7 @@ fn receipts_with_the_same_sequence_keep_a_stable_order() {
 }
 
 #[test]
+#[cfg(unix)]
 fn an_unlistable_destination_affects_only_its_own_file() {
     let session = Session::new();
     let locked = session.root.path().join("locked");
@@ -172,6 +175,7 @@ fn an_unlistable_destination_affects_only_its_own_file() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_closed_destination_keeps_the_interrupted_receipt_until_access_returns() {
     let mut session = Session::new();
     let delivery = session.root.path().join("delivery");
@@ -317,6 +321,7 @@ fn same_path_ties_do_not_establish_replacement_order() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_waiting_intent_blocks_replacement_of_its_own_destination() {
     let session = Session::new();
     let drive = session.root.path().join("drive");
@@ -347,6 +352,7 @@ fn a_waiting_intent_blocks_replacement_of_its_own_destination() {
 }
 
 #[test]
+#[cfg(unix)]
 fn project_receipt_permissions_are_reported_before_publication() {
     let session = Session::new();
     let original = session.export("original.png");
@@ -364,6 +370,7 @@ fn project_receipt_permissions_are_reported_before_publication() {
     assert_eq!(session.listed(), [original.export_id]);
 }
 
+#[cfg(unix)]
 #[test]
 fn legacy_pending_completes_after_remount_and_is_removed_after_a_prior_commit() {
     let mut session = Session::new();
@@ -443,6 +450,7 @@ fn files_that_are_not_receipts_are_not_reported() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_receipt_refused_after_publication_does_not_claim_that_nothing_was_written() {
     let session = Session::new();
     let locked = session.root.path().join("locked");
@@ -473,7 +481,7 @@ fn export_trace(session: &Session, export_id: Uuid, destination: &Path) -> PathB
         serde_json::json!(session.history.project_id),
         serde_json::json!(export_id),
         serde_json::json!(destination),
-        serde_json::json!(revision.image_path),
+        serde_json::json!(revision.image_path.to_str().unwrap().replace('\\', "/")),
     );
     fs::write(&path, bytes).unwrap();
     path
@@ -526,6 +534,26 @@ fn recovers_pre_intent_exports_when_the_destination_returns() {
     assert!(!missing_temp.exists());
 }
 
+#[cfg(not(unix))]
+#[test]
+fn missing_file_identity_keeps_the_intent_and_does_not_delete_an_unrelated_temp() {
+    let mut session = Session::new();
+    let delivery = session.export("pending.png");
+    let id = delivery.export_id;
+    let temp = staged_png(delivery.path.parent().unwrap(), id);
+    fs::write(&temp, PNG).unwrap();
+    session.interrupt(id);
+    session.reopen();
+    assert!(!session.listed().contains(&id));
+    assert!(session.record("pending.json").is_file());
+    assert_eq!(fs::read(&temp).unwrap(), PNG);
+    fs::remove_file(&delivery.path).unwrap();
+    assert!(!session.listed().contains(&id));
+    assert!(!session.record("pending.json").exists());
+    assert_eq!(fs::read(temp).unwrap(), PNG);
+}
+
+#[cfg(unix)]
 #[test]
 fn resolves_intents_and_removes_only_the_recorded_temp_identity() {
     let session = Session::new();
@@ -586,7 +614,7 @@ fn a_project_copy_leaves_a_locked_export_temp_alone() {
             let path = target.join(entry.file_name());
             if entry.file_type().unwrap().is_dir() {
                 copy_directory(&entry.path(), &path);
-            } else {
+            } else if entry.file_name() != ".gameartcraft.lock" {
                 fs::copy(entry.path(), path).unwrap();
             }
         }
@@ -598,7 +626,7 @@ fn a_project_copy_leaves_a_locked_export_temp_alone() {
 
     exports::list_exports(&projects, session.history).unwrap();
     assert!(copy_trace.is_file());
-    assert_eq!(fs::read(&temp).unwrap(), b"");
+    assert_eq!(fs::metadata(&temp).unwrap().len(), 0);
     drop(file);
     exports::list_exports(&projects, session.history).unwrap();
     assert!(!copy_trace.exists());

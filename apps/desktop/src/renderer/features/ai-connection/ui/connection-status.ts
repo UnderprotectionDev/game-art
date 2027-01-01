@@ -34,8 +34,9 @@ export const diagnosisStatuses: Record<
     label: "Not found",
     tone: "blocked",
     appServerError: "Needs Codex",
-    message:
-      "Codex executable not found. Apps opened from Finder or the Dock may not see your shell PATH. Local editing still works.",
+    message: navigator.userAgent.includes("Windows")
+      ? "Codex executable not found. Choose codex.exe from your Codex installation, then recheck. Local editing still works."
+      : "Codex executable not found. Apps opened from Finder or the Dock may not see your shell PATH. Local editing still works.",
   },
   incompatibleProtocol: {
     label: "Protocol incompatible",

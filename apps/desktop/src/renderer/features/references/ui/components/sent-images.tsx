@@ -257,7 +257,7 @@ export function SentImages({
   return (
     <div className="@container grid gap-[22px]">
       <div className={rowGrid}>
-        <h3 className={cn(columnTitle, "col-span-3")}>Sent from this Mac</h3>
+        <h3 className={cn(columnTitle, "col-span-3")}>Sent from this device</h3>
         <h3 className={columnTitle}>Confirmed by Codex</h3>
       </div>
       <ul className="grid gap-[22px]" aria-label="Sent images">
@@ -273,9 +273,12 @@ export function SentImages({
       {references.kept.length > 0 && (
         <div className="flex flex-wrap items-center gap-3">
           <h3 className="text-data text-workbench-label-text leading-[19px] font-normal!">
-            Stayed on this Mac
+            Stayed on this device
           </h3>
-          <ul className="flex flex-wrap gap-3" aria-label="Stayed on this Mac">
+          <ul
+            className="flex flex-wrap gap-3"
+            aria-label="Stayed on this device"
+          >
             {references.kept.map((picked) => (
               <KeptPicture
                 key={picked.resultId}

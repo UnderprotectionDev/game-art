@@ -66,7 +66,7 @@ export const missing: SetCheck = {
     {
       tile: 14,
       reason:
-        "Walls open on the left need it. Tiles 1 and 16 each hold half of it, so this Mac can put it together.",
+        "Walls open on the left need it. Tiles 1 and 16 each hold half of it, so this device can put it together.",
       fillable: true,
     },
   ],

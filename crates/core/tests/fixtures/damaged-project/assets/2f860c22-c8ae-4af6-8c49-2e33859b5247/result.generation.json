@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "resultId": "2f860c22-c8ae-4af6-8c49-2e33859b5247",
+  "sourceId": "20dbc9fd-c12c-4b1c-807d-e97e2aa43489",
+  "sourcePath": "assets/a718fb08-1cbc-49c3-8fcc-fd24b75267bb/source.png",
+  "sourceSha256": "ff28a4e00576d041ca6750a60b40bfe377ff2ebf8e3ca9861b476e939fa12114",
+  "assetId": null,
+  "revisionId": null,
+  "linkedSources": [],
+  "lineage": ["59d62bb3-4b3a-4a54-91ff-89866de9e1fc"],
+  "imagePath": "assets/2f860c22-c8ae-4af6-8c49-2e33859b5247/result.png",
+  "width": 64,
+  "height": 64,
+  "hasAlpha": true,
+  "sha256": "84cd3473fd5908737d823300b63b6d77a7391d6dd42f648c9885c99fd197b5d3",
+  "targetSize": {
+    "width": 64,
+    "height": 64
+  },
+  "kind": "local",
+  "generation": null,
+  "local": {
+    "selectionId": null,
+    "selectionSha256": null,
+    "operation": "pixelGrid",
+    "parameters": {
+      "alphaThreshold": null,
+      "detectedGrid": {
+        "phaseX": 0.0,
+        "phaseY": 0.0,
+        "pitchX": 4.0,
+        "pitchY": 4.0
+      },
+      "fit": "pad",
+      "inputResultId": "59d62bb3-4b3a-4a54-91ff-89866de9e1fc",
+      "manualGrid": {
+        "phaseX": 0.0,
+        "phaseY": 0.0,
+        "pitchX": 4.0,
+        "pitchY": 4.0
+      },
+      "palette": {
+        "colors": ["#102030", "#FFA040"],
+        "id": "20ef3fca-01df-4c0b-81c7-444f781b948f",
+        "name": "Knight palette"
+      },
+      "silhouetteCropped": false,
+      "targetSize": {
+        "height": 64,
+        "width": 64
+      }
+    },
+    "localSeed": null,
+    "algorithmVersion": "4"
+  },
+  "createdAt": "2026-12-31T19:08:20.984786Z"
+}

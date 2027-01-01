@@ -4,6 +4,8 @@ Spec [06-generation](../../../../docs/specs/mvp-01-single-image-production/06-ge
 
 ## Sub-features
 
+- Open **What's sent** by its visible name. Check the request count and distinguish the images sent to Codex from work done on this device.
+
 - Text prompt, pixel art Target Size and Candidate count.
 - A Source and versioned Generation Record for each Candidate.
 - **Reuse request** in a finished job fills the draft with its prompt, reference, settings, art direction and count. It sends nothing.

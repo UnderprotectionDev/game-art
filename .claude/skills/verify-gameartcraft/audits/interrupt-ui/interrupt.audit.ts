@@ -176,7 +176,8 @@ function quitDialog(page: Page): Overlay {
             type: "app:confirm-quit",
             impact: {
               projectName: "Ormancı Platformer — Kuzey Kalesi",
-              activeJobIds: [],
+              // An idle project without drafts closes without a dialog.
+              activeJobIds: ["243a6476-6c89-483a-b850-7823c1338dbe"],
             },
           },
           "*",
@@ -210,7 +211,7 @@ test("overlays turn around halfway instead of jumping", async () => {
         await page.keyboard.press("Escape");
       },
     };
-    const capability = page.getByRole("button", { name: "Capability details" });
+    const capability = page.getByRole("button", { name: "What's sent" });
     const popover: Overlay = {
       name: "capability-popover",
       popup: '[data-slot="popover-content"]',

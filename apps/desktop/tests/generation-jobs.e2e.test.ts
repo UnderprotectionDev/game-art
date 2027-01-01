@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -17,7 +16,10 @@ import type { Locator, Page } from "@playwright/test";
 import { PNG } from "pngjs";
 import { z } from "zod";
 
-import { activate } from "../../../.claude/skills/verify-gameartcraft/harness";
+import {
+  activate,
+  denyFolder,
+} from "../../../.claude/skills/verify-gameartcraft/harness";
 import { captureApproval } from "./approval-evidence";
 import {
   createPalette,
@@ -37,7 +39,7 @@ import {
   slotCard,
   slotFacts,
 } from "./jobs-ui-helpers";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
 function providerFixture(
   home: string,
@@ -324,25 +326,17 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     import.meta.dirname,
     "../../../crates/core/tests/fixtures"
   );
-  writeFileSync(
-    resolve(fixtures, "codex"),
+  const env = javascriptCodexEnvironment(
+    fixtures,
+    home,
     providerFixture(home, png, {
       1: resolve(reviewFixtures, "target-review/sword-tip-kept.png"),
       2: resolve(reviewFixtures, "target-review/sword-tip-lost.png"),
       3: resolve(reviewFixtures, "real-grid/uncertain-draft.png"),
       5: resolve(reviewFixtures, "real-grid/clean-guided.png"),
       8: resolve(reviewFixtures, "target-review/sword-tip-kept.png"),
-    }),
-    { mode: 0o755 }
+    })
   );
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -411,7 +405,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await expect(
       page.getByText("Write a prompt to turn on Generate.")
     ).toBeVisible();
-    await page.getByRole("button", { name: "Capability details" }).click();
+    await page.getByRole("button", { name: "What's sent" }).click();
     const controls = page.getByRole("dialog", { name: "Before you spend" });
     await expect(
       controls.getByText("Native controls unavailable")
@@ -520,7 +514,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     await page.setViewportSize({ width: 700, height: 660 });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
-    await page.getByRole("button", { name: "Capability details" }).click();
+    await page.getByRole("button", { name: "What's sent" }).click();
     await expect(
       controls.getByText(
         "Image tool verified in this session. Individual turns may still fail."
@@ -958,7 +952,9 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
         },
         {
           type: "localImage",
-          path: expect.stringMatching(/gameartcraft-turn-.*\/reference\.png$/u),
+          path: expect.stringMatching(
+            /gameartcraft-turn-[^\\/]+[\\/]reference\.png$/u
+          ),
         },
       ],
     });
@@ -1093,7 +1089,7 @@ test("tracks real fake-provider PNG events separately from terminal outcomes and
     });
     await page.keyboard.press("Escape");
     await page.getByRole("tab", { name: "Generate", exact: true }).click();
-    await page.getByRole("button", { name: "Capability details" }).click();
+    await page.getByRole("button", { name: "What's sent" }).click();
     await expect(
       controls.getByText("Image generation unavailable in this session.")
     ).toBeVisible();
@@ -1150,17 +1146,11 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
     import.meta.dirname,
     "../../../crates/core/tests/fixtures/populated-project/assets/knight/source.png"
   );
-  writeFileSync(resolve(fixtures, "codex"), providerFixture(home, png), {
-    mode: 0o755,
-  });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
+  const env = javascriptCodexEnvironment(
+    fixtures,
+    home,
+    providerFixture(home, png)
   );
-  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -1305,7 +1295,9 @@ test("applies Alevli to one actual turn and leaves a subsequent Off job independ
         },
         {
           type: "localImage",
-          path: expect.stringMatching(/gameartcraft-turn-.*\/reference\.png$/u),
+          path: expect.stringMatching(
+            /gameartcraft-turn-[^\\/]+[\\/]reference\.png$/u
+          ),
         },
       ],
     });
@@ -1576,23 +1568,12 @@ test("blocks Generate and AI Edit while offline without adding a job", async () 
     folder,
     { recursive: true }
   );
-  writeFileSync(
-    resolve(bin, "codex"),
-    providerFixture(home, resolve(folder, "assets/knight/revision.png")),
-    {
-      mode: 0o755,
-    }
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    providerFixture(home, resolve(folder, "assets/knight/revision.png"))
   );
   writeFileSync(resolve(home, "release"), "");
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(bin, env.PATH);
-  env.CODEX_HOME = home;
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -1798,19 +1779,13 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       : resolve(approvalArt, "keeper-32.png");
   const edited = resolve(home, "blue-sword.png");
   const delivery = test.info().outputPath("knight.png");
-  writeFileSync(resolve(bin, "codex"), providerFixture(home, edited), {
-    mode: 0o755,
-  });
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    providerFixture(home, edited)
+  );
   // Release the first fake turn as soon as it has produced its artifact.
   writeFileSync(resolve(home, "release"), "");
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(bin, env.PATH);
   const dataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -2130,7 +2105,10 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       correction.getByRole("button", { name: "Approve separate Asset" })
     ).toHaveCount(0);
     await captureApproval(page, "correction");
-    chmodSync(folder, 0o555);
+    const restoreWrites = denyFolder(folder, {
+      mode: 0o555,
+      denied: "(WD,AD)",
+    });
     try {
       await correction
         .getByRole("button", { name: "Approve new Revision" })
@@ -2140,7 +2118,7 @@ test("AI Edit sends the exact approved Revision and preserves the existing PNG d
       );
       await captureApproval(page, "correction-failed", true);
     } finally {
-      chmodSync(folder, 0o755);
+      restoreWrites();
     }
     await correction.getByRole("button", { name: "Retry save" }).press("Enter");
     await expect(
@@ -2380,14 +2358,11 @@ test("prepares and reopens 4K HD delivery from the same generated and cleaned So
   const providerPng = resolve(home, "fixture.png");
   writeFileSync(providerPng, sourcePng);
   writeFileSync(resolve(home, "release"), "yes");
-  writeFileSync(resolve(bin, "codex"), providerFixture(home, providerPng), {
-    mode: 0o755,
-  });
-  const env = {
-    ...process.env,
-    PATH: unixProviderPath(bin, process.env.PATH),
-  };
-  Reflect.deleteProperty(env, "ELECTRON_RUN_AS_NODE");
+  const env = javascriptCodexEnvironment(
+    bin,
+    home,
+    providerFixture(home, providerPng)
+  );
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const app = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"

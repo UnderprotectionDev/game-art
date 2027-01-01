@@ -24,7 +24,7 @@
         "src/renderer/features/_states/audit-entry.ts",
         "tests/*.{ts,tsx}"
       ],
-      "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "*.ts"],
+      "project": ["src/**/*.{ts,tsx,css}", "tests/**/*.{ts,tsx}", "*.ts"],
       "ignoreBinaries": ["icacls.exe", "taskkill.exe", "rustc"],
       "ignoreDependencies": ["electron-updater", "@gameartcraft/native"]
     },
@@ -45,7 +45,7 @@
         ".storybook/*.ts",
         "tests/*.tsx",
         "*.ts",
-        "src/**/*.css"
+        "src/**/*.{css,mdx}"
       ],
       "ignoreDependencies": ["clsx", "tailwind-merge", "@vitejs/plugin-react"]
     },

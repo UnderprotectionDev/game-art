@@ -418,6 +418,7 @@ function TitlebarTools({
         >
           <Search size={14} aria-hidden="true" />
           <Input
+            id="library-search"
             aria-label="Search assets"
             aria-keyshortcuts={ariaShortcut(workspaceShortcuts.search)}
             ref={input}
@@ -428,8 +429,13 @@ function TitlebarTools({
               library.actions.search(event.target.value);
             }}
             onKeyDown={(event) => {
-              if (event.key === "Escape" && state.search !== "") {
+              if (
+                event.key === "Escape" &&
+                !event.nativeEvent.isComposing &&
+                state.search !== ""
+              ) {
                 event.preventDefault();
+                event.stopPropagation();
                 library.actions.search("");
               }
             }}
@@ -742,6 +748,11 @@ function ProjectSwitcher({
         <DropdownMenuTrigger
           ref={switcher}
           className="project-switcher"
+          title={
+            project
+              ? `${project.name} · ${plainPath(project.folder)}`
+              : undefined
+          }
           render={
             <Button
               variant="ghost"
@@ -807,7 +818,18 @@ function ProjectSwitcher({
                     }}
                   >
                     <FolderIcon />
-                    <span className="max-w-[240px] truncate">{name}</span>
+                    <span className="flex max-w-[240px] flex-col">
+                      <span className="truncate">{name}</span>
+                      {(name === project?.name ||
+                        available.some(
+                          (other) =>
+                            other.folder !== folder && other.name === name
+                        )) && (
+                        <span className="text-caption truncate font-mono">
+                          {formatPath(folder, 28)}
+                        </span>
+                      )}
+                    </span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuGroup>
@@ -1628,7 +1650,10 @@ export function ProjectCreation({
                   projects={recent.projects}
                   disabled={busy}
                   onOpen={launcher.handleOpenKnown}
-                  onForget={recent.handleForget}
+                  onForget={(folder) => {
+                    launcher.openButton.current?.focus();
+                    recent.handleForget(folder);
+                  }}
                 />
               }
             />

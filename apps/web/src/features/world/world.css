@@ -2,26 +2,7 @@
 @import "./hud.css";
 @import "./atlas.css";
 @import "./lair.css";
-
-/* Latin subsets of the same faces; declared last, so they load first. */
-@font-face {
-  font-family: Mitr;
-  src: url(/art/fonts/regular-latin.woff2) format("woff2");
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: Mitr;
-  src: url(/art/fonts/medium-latin.woff2) format("woff2");
-  font-weight: 500;
-  font-display: swap;
-}
-@font-face {
-  font-family: Mitr;
-  src: url(/art/fonts/bold-latin.woff2) format("woff2");
-  font-weight: 600 700;
-  font-display: swap;
-}
+@import "../product/ui/views/mitr.css";
 
 .world {
   --edge: clamp(16px, 3.4vw, 64px);
@@ -413,11 +394,13 @@
   box-shadow: var(--shadow-floating);
   font-size: var(--text-subhead);
 }
-#flight {
-  height: 420svh;
-}
-#export {
-  height: 290svh;
+@media (scripting: enabled) {
+  #flight {
+    height: 420svh;
+  }
+  #export {
+    height: 290svh;
+  }
 }
 /* White letters vanish on snow, dark ones on the trees; an outline holds. */
 :is(#grid, #colours) h2 {
@@ -1535,5 +1518,78 @@
     width: min(39vw, 410px);
   }
 }
-@media (max-width: 600px) {
+
+/* Without a canvas or event handlers, keep the tour as a list of steps. */
+@media (scripting: none) {
+  .world {
+    & .overlay,
+    & .valley,
+    & .map,
+    & .zone-name,
+    & .nightfall,
+    & button,
+    & .panel > :not(.panel-note, .plan),
+    & .plan > :not(noscript) {
+      display: none;
+    }
+
+    & .opening {
+      height: 100svh;
+    }
+
+    & .walk .beat {
+      display: block;
+      height: auto;
+      padding: 24px var(--edge);
+      scroll-margin-top: var(--bar);
+      background: #11081c;
+      color: #fff4d9;
+
+      & > div {
+        display: block;
+        position: static;
+        height: auto;
+        padding: 0;
+      }
+      & h2 {
+        margin: 0 0 12px;
+        font-size: 1.75rem;
+        white-space: normal;
+      }
+      & h2,
+      & .panel {
+        width: 100%;
+        max-width: 64ch;
+        margin-inline: auto;
+        content-visibility: visible;
+      }
+    }
+
+    & :is(#library, #batch, #export) .panel .panel-note {
+      display: block;
+      position: static;
+      width: auto;
+      height: auto;
+      padding: 9px 13px;
+      clip-path: none;
+    }
+
+    & .plan {
+      width: auto;
+      height: auto;
+      padding: 0;
+      color: inherit;
+
+      & a {
+        display: inline-block;
+        padding: 8px;
+        text-decoration: underline;
+      }
+    }
+
+    & .lair {
+      min-height: auto;
+      padding-block: 48px;
+    }
+  }
 }

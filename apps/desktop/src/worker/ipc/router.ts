@@ -1173,6 +1173,16 @@ export function createRouter(
           return preview;
         }
       ),
+      previewGridTarget: os.editing.previewGridTarget.handler(
+        async ({ input, errors }) => {
+          const result = await editing.previewPixelGrid(input);
+          if ("Err" in result) {
+            throw errors[result.Err]();
+          }
+          const { inputPng: _inputPng, ...target } = result.Ok;
+          return target;
+        }
+      ),
       previewPixelGrid: os.editing.previewPixelGrid.handler(
         async ({ input, errors }) => {
           const result = await editing.previewPixelGrid(input);

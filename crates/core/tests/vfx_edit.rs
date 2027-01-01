@@ -2,6 +2,7 @@
 //! in `fixtures/vfx`: the parts, the prepared frames with their rim, and the
 //! same frames cleaned, faded and scaled by an independent tool.
 mod support;
+use support::files;
 
 use gameartcraft_core::{
     animations::{
@@ -24,7 +25,6 @@ use gameartcraft_core::{
 };
 use image::{Rgba, RgbaImage, imageops};
 use std::{
-    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -528,19 +528,6 @@ impl Effect {
         let folder = self.studio.folder().join("vfx-candidates");
         folder.join(result_id.to_string())
     }
-}
-
-fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    let mut found = BTreeMap::new();
-    for entry in fs::read_dir(folder).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            found.extend(files(&path));
-        } else {
-            found.insert(path.clone(), fs::read(path).unwrap());
-        }
-    }
-    found
 }
 
 fn shown(effect: &Pictured<VfxEffect>, frame: usize) -> RgbaImage {

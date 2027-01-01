@@ -1,25 +1,12 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import { expect, _electron as electron } from "@playwright/test";
 
 import { closeApp, test } from "./close-app";
-import { unixProviderPath } from "./offline-codex-environment";
+import { connectionCodex } from "./connection-codex";
 
-function fixture(capability: boolean) {
-  return `#!/bin/sh
-if [ "$1" = "--version" ]; then echo 'codex-cli 0.174.0'; exit; fi
-read -r line
-echo '{"id":1,"result":{"codexHome":"/fixture","platformFamily":"unix","platformOs":"macos","userAgent":"codex-cli/0.174.0"}}'
-read -r line
-read -r line
-echo '{"id":2,"result":{"requiresOpenaiAuth":true,"account":{"type":"chatgpt","email":null,"planType":"pro"}}}'
-read -r line
-echo '{"id":3,"result":{"imageGeneration":${capability},"webSearch":true}}'
-read -r line
-`;
-}
+const account = { type: "chatgpt", email: null, planType: "pro" } as const;
 
 test("diagnosis distinguishes general image capability from tool verification", async () => {
   const desktop = resolve(import.meta.dirname, "..");
@@ -27,18 +14,9 @@ test("diagnosis distinguishes general image capability from tool verification", 
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path is unavailable");
   }
-  const fixtures = test.info().outputPath("codex-bin");
-  mkdirSync(fixtures, { recursive: true });
-  const installed = resolve(fixtures, "codex");
-  writeFileSync(installed, fixture(true), { mode: 0o755 });
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  env.PATH = unixProviderPath(fixtures, env.PATH);
+  const { env, reply } = connectionCodex(test.info().outputPath("codex-bin"), {
+    account,
+  });
   const userDataArg = `--user-data-dir=${test.info().outputPath("user-data")}`;
   const desktopApp = await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -73,7 +51,7 @@ test("diagnosis distinguishes general image capability from tool verification", 
         path: test.info().outputPath("ai-connection.png"),
       });
     }
-    writeFileSync(installed, fixture(false), { mode: 0o755 });
+    reply({ account, imageGeneration: false });
     await page.getByRole("button", { name: "Recheck" }).click();
     await expect(page.getByText("Unsupported", { exact: true })).toBeVisible();
     await expect(

@@ -272,6 +272,13 @@ test("surfaces fit from the minimum window to a wide desktop", async () => {
       ]))
     );
     await resize(app, page, [760, 550]);
+    const labels = page.locator(".editor-pane-label:visible");
+    await expect(labels).toHaveCount(2);
+    expect(
+      await labels.evaluateAll((items) =>
+        items.every((label) => label.scrollWidth <= label.clientWidth)
+      )
+    ).toBe(true);
     await s.capture("editor-760x550");
     const resultId = await page
       .getByRole("region", { name: "Image editor" })

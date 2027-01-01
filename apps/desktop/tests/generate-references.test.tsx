@@ -182,7 +182,10 @@ function renderGenerate({
   const client: Pick<Client, "jobs" | "references"> & {
     library: Pick<Client["library"], "list" | "preview">;
     styles: Pick<Client["styles"], "getStyleProfile" | "listPalettes">;
-    editing: Pick<Client["editing"], "inspectPixelGrid" | "previewPixelGrid">;
+    editing: Pick<
+      Client["editing"],
+      "previewGridTarget" | "inspectPixelGrid" | "previewPixelGrid"
+    >;
   } = {
     jobs: {
       ...unused,
@@ -218,6 +221,7 @@ function renderGenerate({
     },
     editing: {
       inspectPixelGrid: vi.fn<Client["editing"]["inspectPixelGrid"]>(),
+      previewGridTarget: vi.fn<Client["editing"]["previewGridTarget"]>(),
       previewPixelGrid: vi.fn<Client["editing"]["previewPixelGrid"]>(),
     },
   };
@@ -478,7 +482,7 @@ describe("Generate with a Reference Set", () => {
     });
   });
 
-  it("lists every picture sent and what stays on this Mac", async () => {
+  it("lists every picture sent and what stays on this device", async () => {
     renderGenerate({ savedProfile: profile });
     await stage();
     await userEvent.selectOptions(
@@ -490,9 +494,7 @@ describe("Generate with a Reference Set", () => {
     await userEvent.type(prompt(), "Thrusts");
     // The profile's own picture does not compete with the picked ones.
     await enabled();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Capability details" })
-    );
+    await userEvent.click(screen.getByRole("button", { name: "What's sent" }));
     const details = await screen.findByRole("dialog", {
       name: "Before you spend",
     });
@@ -503,7 +505,7 @@ describe("Generate with a Reference Set", () => {
       within(details).getByText("Pose · A-A020/R1 · 64 × 64")
     ).toBeDefined();
     const stays = within(details)
-      .getByRole("heading", { name: "Stays on this Mac" })
+      .getByRole("heading", { name: "Stays on this device" })
       .closest("section");
     expect(stays?.textContent).toContain("Ranger");
     expect(stays?.textContent).toContain("Alevli's own reference picture");

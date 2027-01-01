@@ -38,6 +38,7 @@ export function jobsContext(
     key
   );
   return {
+    active: true,
     revisions: new Map(),
     reviewed: new Store({}),
     jobs: core.jobs,

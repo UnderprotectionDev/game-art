@@ -224,7 +224,7 @@ html:has(
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.generation-composer[data-motion="true"] .composer-section-heading h2 {
+.generation-composer[data-motion="true"] .composer-section-heading h1 {
   font-size: 20px;
 }
 .generation-composer[data-motion="true"] .composer-modes button {
@@ -284,7 +284,7 @@ html:has(
 .composer-motion-custom[aria-pressed="true"] {
   text-decoration: underline;
 }
-.generation-composer[data-motion="true"] .composer-intent > h3 {
+.generation-composer[data-motion="true"] .composer-intent > h2 {
   display: none;
 }
 .generation-composer[data-motion="true"] .composer-intent-copy {
@@ -556,13 +556,13 @@ html:has(
   gap: 8px;
   min-width: 0;
 }
-.composer-section-heading h2 {
+.composer-section-heading h1 {
   font-size: 18px;
   font-weight: 700;
   line-height: 24px;
   overflow-wrap: anywhere;
 }
-.composer-section h3 {
+.composer-section :is(h2, h3) {
   font-size: 13px;
   line-height: 16px;
   font-weight: 700;
@@ -575,7 +575,7 @@ html:has(
 .composer-section:has(.composer-prompt-field) {
   border-top: 0;
 }
-.composer-intent > h3 {
+.composer-intent > h2 {
   color: var(--color-workbench-faint-text);
   font-size: 11px;
   font-weight: 500;
@@ -1673,7 +1673,7 @@ html:has(
 }
 @media (max-height: 800px) {
   /* The mode group already has the accessible name “Start from”. */
-  .composer-intent > h3 {
+  .composer-intent > h2 {
     display: none;
   }
   .composer-scroll .composer-section {
@@ -1723,12 +1723,12 @@ html:has(
   .composer-intent > .composer-section-heading {
     margin-bottom: 7px;
   }
-  .composer-section-heading h2 {
+  .composer-section-heading h1 {
     font-size: 20px;
     font-weight: 600;
     line-height: 28px;
   }
-  .composer-section h3,
+  .composer-section :is(h2, h3),
   .composer-prompt-field label {
     color: var(--color-workbench-text);
     font-size: 14px;

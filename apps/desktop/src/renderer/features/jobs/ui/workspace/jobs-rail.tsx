@@ -135,7 +135,7 @@ export function JobsRail({
   return (
     <nav aria-label="Generation jobs" className="jobs-rail">
       <header className="jobs-rail-header">
-        <h2>
+        <h1>
           <Button
             type="button"
             variant="ghost"
@@ -146,7 +146,7 @@ export function JobsRail({
           >
             Jobs
           </Button>
-        </h2>
+        </h1>
         <span>{railSummary(entries, ctx.paused)}</span>
       </header>
       {!reskin && (

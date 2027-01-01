@@ -773,6 +773,20 @@ describe("Link dialog", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("explains how to make room without offering an unsavable link", async () => {
+    const links = Array.from({ length: 64 }, (_, i) => ({
+      ...poseLink,
+      assetId: id("ab000000", i),
+    }));
+    const { user } = setup({ links });
+    await user.click(await findButton("Link an Asset"));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("alert").textContent).toContain("64 linked Assets");
+    expect(dialog.queryByRole("searchbox")).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Back to card" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("lists what can still be linked", async () => {
     const { user } = setup({ links: [portraitLink] });
     await user.click(await findButton("Link an Asset"));

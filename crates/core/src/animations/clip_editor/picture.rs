@@ -74,7 +74,18 @@ fn span(values: impl Iterator<Item = i32>) -> Range<i32> {
 
 impl Picture {
     pub(crate) fn read(png: Vec<u8>) -> Result<Arc<Self>, JobError> {
+        Self::read_frame(png, false)
+    }
+
+    pub(super) fn read_effect(png: Vec<u8>) -> Result<Arc<Self>, JobError> {
+        Self::read_frame(png, true)
+    }
+
+    fn read_frame(png: Vec<u8>, effect: bool) -> Result<Arc<Self>, JobError> {
         let image = decode(&png)?;
+        if image.width() != image.height() {
+            return Err(JobError::ArtifactUnavailable);
+        }
         let drawn = |least: u8| -> Vec<_> {
             image
                 .enumerate_pixels()
@@ -92,11 +103,29 @@ impl Picture {
         let (Some(left), Some(right), Some(top), Some(bottom)) =
             (columns().min(), columns().max(), rows().min(), rows().max())
         else {
-            return Err(JobError::ArtifactUnavailable);
+            if !effect {
+                return Err(JobError::ArtifactUnavailable);
+            }
+            // An approved fade may keep its clear end frame through later
+            // edits. It contributes time but no silhouette or feet.
+            let middle = image.width().cast_signed() / 2;
+            let empty = Bounds {
+                left: middle,
+                right: middle,
+                top: middle,
+                bottom: middle,
+            };
+            return Ok(Arc::new(Self {
+                feet: Vec::new(),
+                outer: std::array::from_fn(|_| 0..0),
+                sha256: png_hash(&png),
+                png,
+                size: image.width(),
+                solid_bounds: empty,
+                visible_bounds: empty,
+                body: (f64::from(middle), f64::from(middle)),
+            }));
         };
-        if image.width() != image.height() {
-            return Err(JobError::ArtifactUnavailable);
-        }
         let size = image.width().cast_signed();
         let mut visible_bounds = Bounds {
             left: size,

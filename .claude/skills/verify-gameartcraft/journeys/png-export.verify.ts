@@ -14,6 +14,7 @@ import { resolve, toNamespacedPath } from "node:path";
 
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { PNG } from "pngjs";
 
 import {
   activate,
@@ -22,6 +23,7 @@ import {
   launchApp,
   test,
 } from "../harness";
+import type { Session } from "../harness";
 
 const repo = resolve(import.meta.dirname, "../../../..");
 const sword = resolve(
@@ -620,14 +622,36 @@ test("files left by an interrupted export and import are gone after reopening, a
   }
 });
 
-test("a knight with no fully opaque pixels retains every alpha value at approval and export", async () => {
-  const source = process.env.GAC_VERIFY_ALPHA_PNG;
-  test.skip(
-    source === undefined,
-    "Set GAC_VERIFY_ALPHA_PNG to the archived 32 × 32 Forest Knight R2"
+function partialKnight(s: Session) {
+  const archive = process.env.GAC_VERIFY_ALPHA_PNG;
+  if (archive !== undefined && archive !== "") {
+    s.note("Archived 32 × 32 Forest Knight R2");
+    return { source: archive, partial: 496 };
+  }
+  const input = resolve(
+    repo,
+    "crates/core/tests/fixtures/approved-knight/assets/knight/revision.png"
   );
+  const png = PNG.sync.read(readFileSync(input));
+  // Exercise both ends of the partial-alpha range without changing the silhouette.
+  let visible = 0;
+  for (let i = 3; i < png.data.length; i += 4) {
+    if (png.data[i] !== 0) {
+      png.data[i] = 1 + (visible % 254);
+      visible += 1;
+    }
+  }
+  expect(visible).toBe(499);
+  const source = resolve(s.root, "partial-knight.png");
+  writeFileSync(source, PNG.sync.write(png));
+  s.note("Local approved-knight fixture with alpha levels 1 through 254");
+  return { source, partial: visible };
+}
+
+test("a knight with no fully opaque pixels retains every alpha value at approval and export", async () => {
   const s = await launchApp();
   try {
+    const { source, partial } = partialKnight(s);
     const { page } = s;
     await s.pickPath(s.projectFolder);
     await activate(
@@ -638,7 +662,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       .fill("Knight alpha");
     await activate(page.getByRole("button", { name: "Choose folder" }));
     await activate(page.getByRole("button", { name: "Create Project" }));
-    await s.pickPath(source ?? "");
+    await s.pickPath(source);
     await activate(page.getByRole("button", { name: "Import PNG" }).first());
     await activate(page.getByRole("button", { name: "Import and edit" }));
     const editor = page.getByRole("region", { name: "Image editor" });
@@ -647,6 +671,13 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       .getByRole("button", { name: "Alpha", exact: true })
       .click();
     await activate(editor.getByRole("button", { name: /^Keep C-/u }));
+    const unapplied = page.getByRole("dialog", {
+      name: "This preview isn’t applied yet",
+    });
+    await expect(unapplied).toContainText("alpha cutoff");
+    await activate(
+      unapplied.getByRole("button", { name: /^Keep C-.* without it$/u })
+    );
     const approval = page.getByRole("dialog", { name: "Approve new Asset" });
     await expect(
       approval.getByText(/^No fully opaque pixels/u).first()
@@ -682,7 +713,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
       panel.getByRole("heading", { name: "Decoded from disk" })
     ).toBeVisible();
     await expect(
-      panel.getByText("496 partial-alpha pixels", { exact: true })
+      panel.getByText(`${partial} partial-alpha pixels`, { exact: true })
     ).toBeVisible();
     await expect(
       panel.getByText(
@@ -709,7 +740,7 @@ test("a knight with no fully opaque pixels retains every alpha value at approval
           ...context.getImageData(0, 0, canvas.width, canvas.height).data,
         ].filter((_, i) => i % 4 === 3);
       }, readFileSync(path).toString("base64"));
-    expect(await alphas(output)).toEqual(await alphas(source ?? ""));
+    expect(await alphas(output)).toEqual(await alphas(source));
     copyFileSync(output, test.info().outputPath("knight-alpha.png"));
   } finally {
     await s.close();

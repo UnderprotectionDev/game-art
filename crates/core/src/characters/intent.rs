@@ -282,12 +282,32 @@ impl ViewIntent {
              The attached Reference already shows this camera and facing. Keep both in all four \
              poses: only the body moves, and it never turns toward another direction. The left \
              and right limbs are the character's own. Do not mirror or flip the attached \
-             Reference or any pose, and keep every item in the hand or on the arm it belongs to.",
+             Reference or any pose, and keep every item in the hand or on the arm it belongs to. \
+             Use the approved view as the scale guide for every cell: keep head size and limb \
+             lengths fixed as the pose changes. Preserve equipment outlines, markings and colors \
+             from frame to frame. Let the body hide an item on the far side instead of moving it \
+             to the visible side.",
             self.placement()
         )
     }
 
-    pub(crate) fn direction(&self, size: u32) -> String {
+    pub(crate) fn direction(&self, size: u32, reference: Option<&[u8]>) -> String {
+        // The grid size alone leaves the generator free to change the subject's
+        // scale with each turn. Use the same foreground threshold as review.
+        let framing = reference
+            .and_then(|png| crate::animations::decode(png).ok())
+            .filter(|image| image.dimensions() == (size, size))
+            .and_then(|image| super::picture::vertical_extent(&image))
+            .map(|(top, bottom)| {
+                format!(
+                    " The reference silhouette is {} of {size} pixels tall, including equipment. \
+                     Match that height as closely as the camera allows. Approximate transparent \
+                     margins in grid pixels: top {top}, bottom {}. Keep the same zoom even in a narrow side view.",
+                    bottom - top + 1,
+                    size - bottom - 1
+                )
+            })
+            .unwrap_or_default();
         format!(
             "Draw the attached character again, standing still, seen from one direction.\n\n\
              {}\n\n\
@@ -298,8 +318,9 @@ impl ViewIntent {
              background and clear transparent margins on all four sides. Keep the identity, \
              proportions, scale and colors of the attached Reference. Use pixel art that reads \
              at a logical size of {size} by {size} pixels, with hard-edged square pixels on one \
-             grid, no antialiasing and no gradients. Stand the feet on one flat horizontal \
-             baseline near the bottom. No ground, shadow, second pose, text or labels.",
+             grid, no antialiasing and no gradients. Draw emblems, such as one on a shield, in the \
+             same shape as in the Reference, with no line thinner than one logical pixel. Stand the feet on one flat horizontal \
+             baseline near the bottom.{framing} No ground, shadow, second pose, text or labels.",
             self.placement()
         )
     }

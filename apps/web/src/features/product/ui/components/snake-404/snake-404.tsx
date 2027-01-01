@@ -14,7 +14,7 @@ const RenderTarget = {
 };
 
 "use client"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, LazyMotion, domAnimation, m } from "motion/react"
 import type { Transition } from "motion/react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react"
@@ -1304,9 +1304,9 @@ function __OriginkitBase_Snake404({
                 <canvas ref={canvasRef} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }} />
             </div>
             {/* The veil covers the frame, not the stage, so it stays put under Placement. */}
-            <AnimatePresence>
+            <LazyMotion features={domAnimation}><AnimatePresence>
                 {showOver && (
-                    <motion.div
+                    <m.div
                         key="veil"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1, transition: { ...transition, delay: veilDelay } }}
@@ -1326,18 +1326,18 @@ function __OriginkitBase_Snake404({
                         }}
                     >
                         {ct.again.trim() && (
-                            <motion.div
+                            <m.div
                                 initial={hidden}
                                 animate={{ ...shownState, transition: { ...transition, delay: veilDelay + TEXT_LAG } }}
                                 exit={{ ...hidden, transition }}
                                 style={textStyle}
                             >
                                 {ct.again}
-                            </motion.div>
+                            </m.div>
                         )}
-                    </motion.div>
+                    </m.div>
                 )}
-            </AnimatePresence>
+            </AnimatePresence></LazyMotion>
         </div>
     )
 }

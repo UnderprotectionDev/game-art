@@ -22,6 +22,10 @@ UI kit, 9-slice, durum teslimi ve VFX akışları [39.04 paketli MVP 2 kabulü](
 
 ### Generate VFX Clips
 
+Tek sefer oynayan bir efekt yalnız son karede tamamen saydam olabilir. Bu kare süresiyle birlikte korunur. Önceki karelerden biri boşsa veya döngüde herhangi bir kare boşsa sheet reddedilir.
+
+Yeni efektin pivotu hücre merkezidir. Önceden kaydedilmiş kliplerin pivotları ve kullanıcının yaptığı hizalama düzenlemeleri korunur.
+
 Büyü veya görsel efekt tarifiyle yeni efekt adayları üretilir ve görünür kareleri incelenir.
 
 Büyü gibi görsel efekt klipleri üretilir.

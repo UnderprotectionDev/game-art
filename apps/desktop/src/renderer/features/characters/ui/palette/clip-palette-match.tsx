@@ -246,7 +246,7 @@ export function ClipPaletteMatch({
           </div>
           <span>
             <LockIcon aria-hidden="true" />
-            Runs on this Mac. Nothing is sent.
+            Runs on this device. Nothing is sent.
           </span>
         </header>
         {match === undefined ? (

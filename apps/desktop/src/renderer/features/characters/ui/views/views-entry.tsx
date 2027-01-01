@@ -5,7 +5,7 @@ import { Button } from "@gameartcraft/ui/components/button";
 type RecordEntry = Project["generationRecords"][number];
 
 /** The core has the last word on colors; this only spares a dead end. */
-function canHaveViews({
+export function canHaveViews({
   activeRevision,
   tileset,
   revisionResult,

@@ -15,23 +15,14 @@ import type { ElectronApplication, Page } from "@playwright/test";
 
 import { captureApproval } from "./approval-evidence";
 import { closeApp, test } from "./close-app";
-import { unixProviderPath } from "./offline-codex-environment";
+import { javascriptCodexEnvironment } from "./offline-codex-environment";
 
-async function launchOwner(label: string, fixtures: string) {
+async function launchOwner(label: string, env: Record<string, string>) {
   const desktop = resolve(import.meta.dirname, "..");
   const electronPath: unknown = createRequire(import.meta.url)("electron");
   if (typeof electronPath !== "string") {
     throw new TypeError("Electron binary path unavailable");
   }
-  const env = Object.fromEntries(
-    Object.entries(process.env).flatMap(([key, value]) =>
-      key !== "ELECTRON_RUN_AS_NODE" && value !== undefined
-        ? [[key, value]]
-        : []
-    )
-  );
-  // Never contact a real provider, including on a developer machine.
-  env.PATH = unixProviderPath(fixtures, env.PATH);
   const userData = `--user-data-dir=${test.info().outputPath(label)}`;
   return await electron.launch(
     process.env.PACKAGED_SMOKE === "1"
@@ -79,10 +70,13 @@ for (const release of ["application close", "worker crash"] as const) {
   test(`independent Electron owners race and recover after ${release}`, async () => {
     const fixtures = test.info().outputPath("codex-bin");
     mkdirSync(fixtures, { recursive: true });
-    writeFileSync(
-      resolve(fixtures, "codex"),
-      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo \'codex-cli 0.174.0\'; exit; fi\nexit 1\n',
-      { mode: 0o755 }
+    const env = javascriptCodexEnvironment(
+      fixtures,
+      resolve(fixtures, "home"),
+      `#!/usr/bin/env node
+if(process.argv[2]!=="--version")process.exit(1);
+console.log("codex-cli 0.174.0");
+`
     );
     const projectPath = test.info().outputPath("art");
     mkdirSync(projectPath);
@@ -94,12 +88,12 @@ for (const release of ["application close", "worker crash"] as const) {
     cpSync(assets, resolve(folder, "assets"), { recursive: true });
     writeFileSync(resolve(folder, "existing.png"), "original image");
     writeFileSync(resolve(folder, "record.json"), '{"original":true}');
-    const first = await launchOwner("first-user-data", fixtures);
+    const first = await launchOwner("first-user-data", env);
     let second: ElectronApplication | undefined;
     let closed: ElectronApplication | undefined;
     let third: ElectronApplication | undefined;
     try {
-      second = await launchOwner("second-user-data", fixtures);
+      second = await launchOwner("second-user-data", env);
       const firstPage = await prepareCreation(first, folder);
       const secondPage = await prepareCreation(second, folder);
       // Independent app and utility processes exercise the real native addon.
@@ -128,7 +122,9 @@ for (const release of ["application close", "worker crash"] as const) {
         await captureApproval(contender, "project-write-blocked");
       }
       await expect(
-        contender.getByTitle(folder, { exact: true }).first()
+        contender
+          .getByRole("region", { name: "Project folder" })
+          .getByText(folder, { exact: true })
       ).toBeVisible();
       await expect(
         contender.getByRole("button", { name: "Choose another folder" })
@@ -183,7 +179,7 @@ for (const release of ["application close", "worker crash"] as const) {
         contender.getByText("Ormancı Platformer", { exact: true })
       ).toBeVisible();
       // An independent writer must still be blocked after successful Open.
-      third = await launchOwner("third-user-data", fixtures);
+      third = await launchOwner("third-user-data", env);
       const thirdPage = await third.firstWindow();
       await third.evaluate(({ dialog }, path) => {
         dialog.showOpenDialog = async () =>
@@ -222,6 +218,7 @@ for (const release of ["application close", "worker crash"] as const) {
         '{"original":true}'
       );
       expect(readdirSync(folder).toSorted()).toEqual([
+        ...(process.platform === "win32" ? [".gameartcraft.lock"] : []),
         "assets",
         "existing.png",
         "gameartcraft.json",

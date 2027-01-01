@@ -1,5 +1,15 @@
 # 35 UI kits and state images
 
+In **Review Ready**, the checkerboard marks transparent pixels. Check that the label area has a solid surface before approving it as the reference for the other states.
+
+For Waiting or Unavailable, turn on **Overlay Ready** to compare the frame and corners with the approved Ready image at half opacity. Press Space again to hide it. Switching candidates resets the overlay. Approval saves the candidate alone.
+
+The overlay requires a prepared candidate and a readable Ready image of the same size. If the Ready PNG is missing, the candidate stays visible with **Ready preview unavailable.** The source preview alone does not enable the switch.
+
+**Shape compared with Ready** counts pixels at or above 50% opacity. Outside pixels appear only on the candidate, missing pixels only on Ready. **Same shape** covers the silhouette alone. The comparison does not change the PNG or block approval.
+
+For older requests without a piece plan, reopen a kit whose local job journal contains only Waiting and Unavailable. With Ready already approved in the project, the Jobs rail should show **1 of 3 approved**. Each piece counts once even if it has multiple attempts.
+
 In **Generate**, choose **UI kit**, describe the look, and pick the parts and button states. Use **Add other graphic** to include an additional text-free picture. The request count covers the selected initial pieces. Waiting and Unavailable follow the approved Ready picture.
 
 **Resolution** defaults to **Detailed** with 96 × 96 square pieces and a 120 × 40 button. **Compact** uses the Paper reference dimensions of 48 × 48 and 72 × 24. Both button states follow the resolution of the approved Ready image.

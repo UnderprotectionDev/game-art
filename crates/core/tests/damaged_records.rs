@@ -1,4 +1,3 @@
-#![cfg(unix)]
 //! A Project with damaged records still opens. The damaged records and
 //! everything built on them leave the usable set; no file is changed.
 
@@ -375,6 +374,7 @@ fn a_revision_record_that_cannot_name_its_asset_leaves_every_approval_out() {
     assert_eq!(opened.generation_records.len(), 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_link_in_the_project_still_stops_the_open() {
     let root = tempfile::tempdir().unwrap();

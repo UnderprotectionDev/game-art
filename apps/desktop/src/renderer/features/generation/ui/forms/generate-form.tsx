@@ -35,6 +35,7 @@ import {
   AnimationRail,
   animationJobEntry,
   animationRailJobs,
+  viewsForReference,
 } from "../../../animations/ui/animation-rail";
 import { playbackPlans } from "../../../animations/ui/clip-frame-state";
 import { useMotionGuide } from "../../../animations/ui/motion-guide";
@@ -118,6 +119,7 @@ interface ComposerProps extends DraftProps {
   openJob: (jobId: string, mode?: JobOpenRequest["mode"]) => void;
   openConnection?: () => void;
   openReference?: (revisionId: string) => void;
+  openViews?: (assetId: string) => void;
   renderStage: (
     state: ComposerDraftState,
     accepted?: GenerationJob
@@ -457,7 +459,7 @@ function ComposerIntent({
   return (
     <section className="composer-section composer-intent">
       <div className="composer-section-heading">
-        <h2>{heading}</h2>
+        <h1>{heading}</h1>
         {(draft.mode !== "motion" || reskin) && prompts.length > 0 && (
           <RecentPrompts
             prompts={prompts}
@@ -468,7 +470,7 @@ function ComposerIntent({
           />
         )}
       </div>
-      <h3>Start from</h3>
+      <h2>Start from</h2>
       <ComposerSegments
         label="Start from"
         className="composer-modes"
@@ -706,7 +708,7 @@ function MotionOutputPlan({
         </div>
       </div>
       <div className="composer-section-heading">
-        <h3>What you will get</h3>
+        <h2>What you will get</h2>
         <span>
           One sheet · 4 source poses · {frames} frames · {plays} · 10 fps ·{" "}
           {(frames / 10).toFixed(1)} s
@@ -822,7 +824,7 @@ function MotionFields({
       {banners}
       <section className="composer-section">
         <div className="composer-section-heading">
-          <h3>Motion</h3>
+          <h2>Motion</h2>
           <span className="composer-motion-preset-note">{presetNote} ·</span>
           <Button
             type="button"
@@ -933,7 +935,7 @@ function ComposerOutput({
   const count = draft.candidateCount;
   return (
     <section className="composer-section">
-      <h3>Output</h3>
+      <h2>Output</h2>
       {editSettingsPending &&
         (editSettingsError ? (
           <div>
@@ -1122,7 +1124,7 @@ function ComposerDirection({
   const settings = profile ? values.profileSettings : values.settings;
   return (
     <section className="composer-section composer-direction">
-      <h3>Art direction</h3>
+      <h2>Art direction</h2>
       <ComposerRow
         label={<label htmlFor="generation-style-profile">Style Profile</label>}
       >
@@ -1311,10 +1313,12 @@ function draftOutput(draft: Draft, selection: ComposerSelection) {
 
 function MotionCharacter({
   active,
+  generationRecords,
   reference,
   jobs,
   openJob,
   openReference,
+  openViews,
   newAnimation,
   disabled,
   verifying,
@@ -1324,6 +1328,8 @@ function MotionCharacter({
   jobs: readonly GenerationJob[];
   openJob: ComposerProps["openJob"];
   openReference: ComposerProps["openReference"];
+  openViews: ComposerProps["openViews"];
+  generationRecords: ComposerProps["generationRecords"];
   newAnimation: () => void;
   disabled: boolean;
   verifying: boolean;
@@ -1335,6 +1341,11 @@ function MotionCharacter({
     <AnimationRail
       reference={reference}
       character={{
+        openViews: viewsForReference(
+          generationRecords,
+          reference?.revisionId,
+          openViews
+        ),
         openOverview:
           reference && openReference
             ? () => {
@@ -2076,6 +2087,8 @@ function StandardComposer({
           jobs={listing}
           openJob={openJob}
           openReference={props.openReference}
+          openViews={props.openViews}
+          generationRecords={props.generationRecords}
           disabled={start.isPending}
           verifying={status.verifying}
           newAnimation={() => {

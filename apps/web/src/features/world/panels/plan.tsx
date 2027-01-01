@@ -303,6 +303,16 @@ export function Plan() {
   };
   return (
     <div className="plan">
+      <noscript>
+        <p>
+          Enable JavaScript to play the demos, or read about each step below.
+        </p>
+        {needs.map(({ art, stop }) => (
+          <a href={`#${stop}`} key={stop}>
+            {art}
+          </a>
+        ))}
+      </noscript>
       <div className="board">
         <BoardArt furthest={furthest} open={open} />
         <ul>

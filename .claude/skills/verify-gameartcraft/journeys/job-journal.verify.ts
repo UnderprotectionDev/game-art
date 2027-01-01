@@ -106,6 +106,42 @@ async function generate(page: Page, prompt: string) {
   });
 }
 
+test("a new result leaves the focused review card in place", async () => {
+  const s = await launchApp({ codex: "fake", fakeImage: sword });
+  const { page } = s;
+  try {
+    await createProject(s);
+    await generate(page, "Bronze sword");
+    s.plan(2, "pending");
+    await fillDraft(page, "Silver sword");
+    await activate(generateOne(page));
+    await expect.poll(() => requests(s)).toBe("2");
+    await page.getByRole("tab", { name: "Jobs", exact: true }).click();
+    const overview = page.getByRole("button", {
+      name: /^(?:‹ Jobs|Jobs overview)$/u,
+    });
+    await activate(overview.filter({ visible: true }));
+    const cards = page
+      .getByRole("region", { name: "Ready to review" })
+      .getByRole("button", { name: /^Review /u });
+    const bronze = cards.first();
+    await expect(bronze).toHaveAccessibleName(/Bronze sword/u);
+    await bronze.focus();
+    const position = await bronze.boundingBox();
+    s.release(2);
+    await expect(cards).toHaveCount(2, { timeout: 20_000 });
+    await expect(bronze).toBeFocused();
+    await expect(bronze).toHaveAccessibleName(/Bronze sword/u);
+    expect(await bronze.boundingBox()).toEqual(position);
+    await expect(cards.last()).toHaveAccessibleName(/Silver sword/u);
+    await activate(bronze);
+    await activate(overview.filter({ visible: true }));
+    await expect(cards.first()).toHaveAccessibleName(/Silver sword/u);
+  } finally {
+    await s.close();
+  }
+});
+
 function withJournal<T>(root: string, run: (database: DatabaseSync) => T): T {
   const database = new DatabaseSync(journalPath(root));
   try {

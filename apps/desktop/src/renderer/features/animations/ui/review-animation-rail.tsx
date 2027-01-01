@@ -7,6 +7,7 @@ import {
   AnimationRail,
   animationJobEntry,
   animationRailJobs,
+  viewsForReference,
 } from "./animation-rail";
 import { useApprovedClips } from "./clip-editor/use-clip-document";
 import { clipStatus, poseStates } from "./clip-frame-state";
@@ -118,6 +119,11 @@ export function ReviewAnimationRail({
         data: reference.data,
       }}
       character={{
+        openViews: viewsForReference(
+          ctx.generationRecords,
+          revisionId,
+          ctx.openViews
+        ),
         openOverview:
           source && openReference
             ? () => {

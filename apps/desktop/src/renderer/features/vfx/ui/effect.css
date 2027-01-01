@@ -442,6 +442,14 @@
 .vfx-cards:not(:has(> :nth-child(2))) {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Reserve space for playback and the frame strip below both rows. */
+.vfx-cards:has(> :nth-child(4)) {
+  --pane: clamp(56px, (100cqh - 400px) / 4, 172px);
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(216px, (100% - 5px) / 2)), 1fr)
+  );
+}
 .vfx-card {
   position: relative;
   display: flex;

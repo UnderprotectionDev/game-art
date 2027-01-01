@@ -189,6 +189,14 @@
 .views-grid[data-count="8"] {
   grid-template-rows: repeat(3, 218px);
 }
+@media (max-height: 850px) {
+  .views-grid:not(.clips-grid) {
+    grid-template-rows: repeat(3, clamp(160px, (100dvh - 186px) / 3, 218px));
+  }
+  .views-grid:not(.clips-grid) .views-tile > .views-picture {
+    max-width: min(128px, 100% - 8px);
+  }
+}
 .views-tile {
   position: relative;
   display: grid;

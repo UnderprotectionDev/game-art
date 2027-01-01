@@ -164,7 +164,7 @@ export function ReferenceField({
     >
       {!edit && (
         <div className="composer-section-heading">
-          <h3>Reference</h3>
+          <h2>Reference</h2>
           {required !== true && <span>one approved Revision</span>}
         </div>
       )}

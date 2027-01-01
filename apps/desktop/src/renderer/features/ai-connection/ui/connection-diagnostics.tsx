@@ -89,6 +89,9 @@ function ProviderIcon({ large = false }: { large?: boolean }) {
   );
 }
 
+const windows = navigator.userAgent.includes("Windows");
+const terminal = windows ? "PowerShell" : "Terminal";
+
 function CopyCommand({ command }: { command: string }) {
   const [message, setMessage] = useState("");
   const copy = async () => {
@@ -103,7 +106,7 @@ function CopyCommand({ command }: { command: string }) {
     <div>
       <div className="connection-command">
         <code>
-          <span aria-hidden="true">$ </span>
+          <span aria-hidden="true">{windows ? "PS> " : "$ "}</span>
           {command}
         </code>
         <Button
@@ -183,6 +186,9 @@ function terminalExecutable(diagnosis: CodexDiagnosis) {
   ) {
     return "codex";
   }
+  if (windows) {
+    return `& '${diagnosis.executable.replaceAll("'", "''")}'`;
+  }
   return `'${diagnosis.executable.replaceAll("'", "'\\''")}'`;
 }
 
@@ -192,9 +198,9 @@ function SignInWithCodex({ diagnosis }: { diagnosis: CodexDiagnosis }) {
   return (
     <div className="connection-hero-extra">
       <p className="connection-overline">
-        Run the command in Terminal, then recheck
+        Run the command in {terminal}, then recheck
       </p>
-      <CopyCommand command={login} />
+      <CopyCommand key={login} command={login} />
       <p className="connection-caption">
         Signing in over SSH or without a browser? Use{" "}
         <code className="font-mono">{login} --device-auth</code>.
@@ -205,9 +211,10 @@ function SignInWithCodex({ diagnosis }: { diagnosis: CodexDiagnosis }) {
 
 function SwitchAccountCommand({ diagnosis }: { diagnosis: CodexDiagnosis }) {
   const executable = terminalExecutable(diagnosis);
-  return (
-    <CopyCommand command={`${executable} logout && ${executable} login`} />
-  );
+  const command = windows
+    ? `${executable} logout; if ($?) { ${executable} login }`
+    : `${executable} logout && ${executable} login`;
+  return <CopyCommand key={command} command={command} />;
 }
 
 function RuntimePanel({
@@ -261,7 +268,7 @@ function RuntimePanel({
         <div className="connection-runtime-row">
           <div>
             <h3>Switch ChatGPT account</h3>
-            <p>Run in Terminal, then return here and recheck.</p>
+            <p>Run in {terminal}, then return here and recheck.</p>
           </div>
           <SwitchAccountCommand diagnosis={d} />
         </div>
@@ -333,7 +340,7 @@ function RecoveryDetails({ state }: { state: ConnectionState }) {
       {d?.status === "missingExecutable" && (
         <div className="connection-hero-extra">
           <p className="connection-overline">
-            Not installed yet? Run in Terminal, then recheck
+            Not installed yet? Run in {terminal}, then recheck
           </p>
           <CopyCommand command="npm install -g @openai/codex" />
         </div>
@@ -348,7 +355,7 @@ function RecoveryDetails({ state }: { state: ConnectionState }) {
           {d.status === "incompatibleProtocol" && (
             <>
               <p className="connection-overline">
-                Update Codex in Terminal, then recheck
+                Update Codex in {terminal}, then recheck
               </p>
               <CopyCommand command="npm install -g @openai/codex@latest" />
             </>
@@ -548,7 +555,7 @@ export function ConnectionDiagnostics({
           <div>
             <h1 id="ai-connection-heading">AI Connection</h1>
             <p>
-              Providers run on this Mac. Sign-in and plans stay with each
+              Providers run on this device. Sign-in and plans stay with each
               provider&apos;s own app.
             </p>
           </div>

@@ -1203,6 +1203,14 @@ fn all_record_entries(
     folder: &Path,
     cancellation: Option<&tokio_util::sync::CancellationToken>,
 ) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
+    scan_record_entries(folder, cancellation, |_, _| {})
+}
+
+fn scan_record_entries(
+    folder: &Path,
+    cancellation: Option<&tokio_util::sync::CancellationToken>,
+    mut observe: impl FnMut(&Path, &fs::DirEntry),
+) -> Result<Vec<(PathBuf, fs::FileType)>, ProjectError> {
     let check = || match cancellation {
         Some(token) if token.is_cancelled() => Err(ProjectError::RecordInvalid),
         _ => Ok(()),
@@ -1217,7 +1225,7 @@ fn all_record_entries(
         Err(_) => return Err(ProjectError::RecordInvalid),
     }
 
-    let mut directories = vec![assets];
+    let mut directories = vec![assets.clone()];
     let mut records = Vec::new();
     while let Some(directory) = directories.pop() {
         check()?;
@@ -1229,7 +1237,7 @@ fn all_record_entries(
             // approval evidence even if its record is deleted or unreadable.
             // Report the missing record under the directory's own type so
             // every reader sees it as an entry that is not a readable file.
-            if directory == folder.join("assets")
+            if directory == assets
                 && entry
                     .file_name()
                     .to_str()
@@ -1248,7 +1256,9 @@ fn all_record_entries(
                 .to_str()
                 .is_some_and(|name| name.ends_with(".generation.json"))
             {
-                records.push((entry.path(), kind));
+                let path = entry.path();
+                observe(&path, &entry);
+                records.push((path, kind));
             }
         }
     }
@@ -1304,18 +1314,41 @@ fn result_directory_id(folder: &Path, record_path: &Path) -> Option<Uuid> {
     Uuid::parse_str(directory.file_name()?.to_str()?).ok()
 }
 
-pub(crate) struct GalleryRecordFiles(Vec<(PathBuf, fs::FileType)>);
+pub(crate) struct GalleryRecordFiles {
+    entries: Vec<(PathBuf, fs::FileType)>,
+    // On Windows, directory enumeration already returns file metadata.
+    // Keep it only for this scan, never across Library searches.
+    #[cfg(windows)]
+    versions: HashMap<PathBuf, crate::storage::file_version::FileVersion>,
+}
 
 impl GalleryRecordFiles {
     pub(crate) fn scan(project: &OwnedProject) -> Result<Self, ProjectError> {
         let folder = &project.project.folder;
-        let mut records = record_entries_cancellable(folder, Some(&project.cancellation))?;
+        #[cfg(windows)]
+        let mut versions = HashMap::new();
+        #[cfg(windows)]
+        let observe = |path: &Path, entry: &fs::DirEntry| {
+            if let Ok(metadata) = entry.metadata()
+                && let Some(version) = crate::storage::file_version::FileVersion::of(&metadata)
+            {
+                versions.insert(path.to_owned(), version);
+            }
+        };
+        #[cfg(not(windows))]
+        let observe = |_: &Path, _: &fs::DirEntry| {};
+        let mut records = scan_record_entries(folder, Some(&project.cancellation), observe)?;
+        recovery::exclude_quarantined(folder, &mut records);
         // A partial Undo may already have renamed a folder into assets.
         // Keep it out of the catalog until the journal is fully restored.
         records.retain(|(path, _)| {
             !result_directory_id(folder, path).is_some_and(|id| project.any_discarded(&[id]))
         });
-        Ok(Self(records))
+        Ok(Self {
+            entries: records,
+            #[cfg(windows)]
+            versions,
+        })
     }
 
     pub(crate) fn fingerprint(
@@ -1329,7 +1362,7 @@ impl GalleryRecordFiles {
         let name_paths = super::library_notes::name_paths(folder).ok()?;
         let clip_paths = super::clip_revisions::clip_document_paths(folder).ok()?;
         let mut paths: Vec<_> = self
-            .0
+            .entries
             .iter()
             .map(|(path, _)| path)
             .chain(&tag_paths)
@@ -1342,11 +1375,12 @@ impl GalleryRecordFiles {
         digest.update(b"tilesets");
         digest.update(b"ui-kit-asset-origins");
         digest.update(b"no-effect-sheets");
+        #[cfg(windows)]
+        digest.update(b"portable-search-paths");
         for path in paths {
             if cancellation.is_cancelled() {
                 return None;
             }
-            let version = FileVersion::of(&fs::symlink_metadata(path).ok()?)?;
             let name = path
                 .strip_prefix(folder)
                 .ok()?
@@ -1354,7 +1388,12 @@ impl GalleryRecordFiles {
                 .as_encoded_bytes();
             digest.update((name.len() as u64).to_le_bytes());
             digest.update(name);
-            version.update_digest(&mut digest);
+            #[cfg(windows)]
+            if let Some(version) = self.versions.get(path) {
+                version.update_digest(&mut digest);
+                continue;
+            }
+            FileVersion::of(&fs::symlink_metadata(path).ok()?)?.update_digest(&mut digest);
         }
         Some(digest.finalize().into())
     }
@@ -1365,7 +1404,7 @@ impl GalleryRecordFiles {
         folder: &Path,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<GalleryRecords, ProjectError> {
-        gallery_records(folder, self.0, cancellation)
+        gallery_records(folder, self.entries, cancellation)
     }
 }
 

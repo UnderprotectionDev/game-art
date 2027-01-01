@@ -5,6 +5,7 @@ Spec [05-generation-jobs](../../../../docs/specs/mvp-01-single-image-production/
 ## Sub-features
 
 - Background progress and numbered slots for a four-Candidate job.
+- In **Jobs overview**, a newly ready Candidate appears after the existing cards so the focused card stays put. Reopening the overview shows the newest job first.
 - Retry of one failed slot in the same job, including a provider interruption before a PNG arrives.
 - Cancellation that preserves completed Candidates after the project reopens.
 - Reopening a project with a missing Job Source keeps healthy Candidates and Revision export available.

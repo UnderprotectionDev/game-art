@@ -1,6 +1,8 @@
 # Offline Local Work
 
-Spec folder `docs/specs/mvp-01-single-image-production/21-offline-local-work/` · Journey `journeys/offline.verify.ts`
+Spec folder `docs/specs/mvp-01-single-image-production/21-offline-local-work/` · Journeys `journeys/offline.verify.ts` and [MVP 1 workflow](../journeys/mvp.verify.ts)
+
+The MVP workflow starts with four fake-provider Candidates and continues offline in the same project. Track packaged acceptance and the in-game check separately in [21.03](../../../../docs/specs/mvp-01-single-image-production/21-offline-local-work/tickets/03-verify-the-packaged-mvp-in-a-game.md).
 
 ## Sub-features
 

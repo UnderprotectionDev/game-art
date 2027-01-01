@@ -17,6 +17,7 @@ import {
   selectKnightInLibrary,
   setClipPixel,
 } from "./clip-editing.steps";
+import type { ExpectedWalk } from "./godot-clip.engine";
 
 const revisionRecord = z.object({
   assetId: z.uuid(),
@@ -181,6 +182,44 @@ export function verifyPng(
     expect(drawn.bottom + 1 + rootOffset, `F${id} ground line`).toBe(ground);
   }
   return bytes;
+}
+
+/** The approved sheet's verified PNG, and what Godot has to play from it. */
+export function approvedWalk(
+  revision: ReturnType<typeof approvedRevision>,
+  {
+    visibleIds,
+    hiddenIds,
+    durationMs,
+  }: { visibleIds: number[]; hiddenIds: number[]; durationMs: number[] }
+) {
+  const sheet = expectedSheet(revision, visibleIds);
+  expect(
+    revision.state.frames.filter(({ hidden }) => hidden).map(({ id }) => id)
+  ).toEqual(hiddenIds);
+  expect(
+    revision.state.frames
+      .filter(({ hidden }) => !hidden)
+      .map((frame) => frame.durationMs)
+  ).toEqual(durationMs);
+  const pivotX = 32 - sheet.left;
+  const pivotY = sheet.ground;
+  return {
+    verifiedPng: verifyPng(revision.sheet, sheet),
+    expected: {
+      animation: "walk",
+      loop: true,
+      cellWidth: sheet.width,
+      cellHeight: sheet.height,
+      pivotX,
+      pivotY,
+      anchorX: 2 * pivotX - sheet.width,
+      anchorY: 2 * pivotY - sheet.height,
+      frameIds: visibleIds,
+      hiddenFrameIds: hiddenIds,
+      durationMs,
+    } satisfies ExpectedWalk,
+  };
 }
 
 export function sheetView(s: Session) {

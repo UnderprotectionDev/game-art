@@ -136,11 +136,11 @@ async function makeStyledGoblin(
 
   await page.getByRole("tab", { name: "Jobs", exact: true }).click();
   await activate(button(page, "‹ Jobs"));
-  await activate(
-    page
-      .getByRole("navigation", { name: "Generation jobs" })
-      .getByRole("button", { name: /^Goblin with a red cap.*1\/1 done$/u })
-  );
+  const finished = page
+    .getByRole("navigation", { name: "Generation jobs" })
+    .getByRole("button", { name: /^Goblin with a red cap.*1\/1 done$/u });
+  await expect(finished).toBeVisible({ timeout: 30_000 });
+  await activate(finished);
   await expect.poll(() => requests(s)).toBe("2");
   await s.capture("styled-goblin-job");
   await reviewSelected(page);

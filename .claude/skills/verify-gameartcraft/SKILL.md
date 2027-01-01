@@ -35,7 +35,7 @@ bunx playwright test -c .claude/skills/verify-gameartcraft/playwright.config.ts 
 - Omit the final file argument to select every journey. Add `--list` to inspect test names without launching Electron. Name the journeys for the feature you changed; the [feature map](features/README.md) says which file covers which spec area.
 - `ELECTRON_RUN_AS_NODE` is exported by T3 and other Electron shells and turns Electron into Node; the harness strips it, unset it anyway.
 - Windows stay hidden and never take focus (`GAC_BACKGROUND_TEST=1`, set by the config). Use `GAC_SHOW_TEST_WINDOWS=1` only when the user asks to watch.
-- Packaged app instead of the dev build: `bun run package:smoke` once, then add `GAC_VERIFY_PACKAGED=1`.
+- Packaged app instead of the dev build: `bun run package:smoke` once (`bun run package:smoke:win` on Windows), then add `GAC_VERIFY_PACKAGED=1`. The Windows package is only for local checks. macOS is the published platform.
 - For the state-machine and design-variant audits only, also run `bun --filter @gameartcraft/desktop build --mode ux-audit`. Those audit configs select the separate renderer in hidden Electron. The application package excludes it.
 - Ready means usable: `launchApp()` waits for the start screen's **Create project** button and asserts the window is hidden and unfocused in background mode.
 
@@ -64,6 +64,8 @@ For approved animation PNGs, use the [sprite sheet journey](journeys/sprite-shee
 Set `GAC_VERIFY_GODOT` before running the full suite. Without it, some Godot tests skip and others record that engine checks did not run.
 
 For [Godot TileSet delivery](features/29-godot-tileset.md), set `GAC_VERIFY_GODOT` to the Godot 4.8 executable and run [godot-tileset.verify.ts](journeys/godot-tileset.verify.ts). Each test uses its own Godot project and keeps the saved maps, renders and engine reports. On Windows the renderer opens on an isolated desktop.
+
+For the whole of MVP 2 in one project, set `GAC_VERIFY_GODOT` and run [mvp2.verify.ts](journeys/mvp2.verify.ts) on the packaged app. It makes the project with fake Codex, closes it, and repeats the local work offline.
 
 ## 4. Evidence and proof standard
 

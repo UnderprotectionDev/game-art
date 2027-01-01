@@ -42,5 +42,6 @@ The map covers desktop specs 03–39. Spec 33 has separate entries for clips and
 | 37 Asset manifest | [37-asset-manifest.md](37-asset-manifest.md) | `journeys/asset-manifest.verify.ts` |
 | 38 Godot UI Theme | [38-godot-theme.md](38-godot-theme.md) | `journeys/godot-theme.verify.ts` |
 | 39 Effects | [39-vfx.md](39-vfx.md) | `journeys/vfx-generate.verify.ts`, `journeys/vfx.verify.ts` |
+| MVP 2 acceptance | [39-vfx.md](39-vfx.md#mvp-2-acceptance) | `journeys/mvp2.verify.ts` |
 
 Journeys that generate images in either MVP use the fake Codex app-server (`launchApp({ codex: "fake" })`). Offline journeys can reopen the saved project without a provider. Real-provider acceptance stays with the spec's own tickets.

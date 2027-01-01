@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -58,7 +58,8 @@ export async function redraw(
 
 export function approvedFiles({ projectFolder }: Session) {
   const assets = resolve(projectFolder, "assets");
-  return readdirSync(assets)
+  // A new project has no approved files yet.
+  return (existsSync(assets) ? readdirSync(assets) : [])
     .filter((id) => id.startsWith("revision-"))
     .map((id) => resolve(assets, id, "result.png"));
 }
@@ -75,9 +76,11 @@ async function pickKind(page: Page, kind: "Texture" | "Terrain") {
 
 export async function makeTextures(
   s: Session,
-  textures: readonly { name: string; answer: string; enlarge?: number }[]
+  textures: readonly { name: string; answer: string; enlarge?: number }[],
+  firstRequest = 1
 ) {
   const { page } = s;
+  const earlier = new Set(approvedFiles(s));
   let first = "";
   await inSequence(
     [...textures.entries()],
@@ -90,7 +93,7 @@ export async function makeTextures(
           ? readFileSync(source)
           : await redraw(page, source, { enlarge })
       );
-      s.plan(index + 1, "complete", path);
+      s.plan(firstRequest + index, "complete", path);
       await pickKind(page, "Texture");
       await page.getByLabel("Describe the ground").fill(name);
       await page
@@ -105,7 +108,7 @@ export async function makeTextures(
         index + 1
       );
       if (first === "") {
-        [first = ""] = approvedFiles(s);
+        first = approvedFiles(s).find((file) => !earlier.has(file)) ?? "";
       }
       await activate(button(page, "New tileset"));
     }
@@ -133,6 +136,37 @@ export async function buildTerrain(page: Page, upper: string, lower: string) {
 
 export async function expectReady(page: Page) {
   await expect(page.getByText(/^Every join matches/u)).toBeVisible();
+}
+
+export const tilesetItem = (s: Session, name: string) =>
+  s.page
+    .getByRole("navigation", { name: "Tilesets" })
+    .getByRole("button", { name: new RegExp(`^${name}`, "u") });
+
+const platformArt = resolve(
+  fixtures,
+  "tileset-strategy/platform-guide-7x7.png"
+);
+
+/** Makes one platform candidate from a recorded AI sheet and approves it. */
+export async function approvePlatform(s: Session, request: number) {
+  s.plan(request, "complete", platformArt);
+  await s.page.getByLabel("Surface").fill("Short mossy grass, hanging roots");
+  await s.page.getByLabel("Inside").fill("Brown soil with small stones");
+  await s.page
+    .getByRole("group", { name: "Candidates" })
+    .getByText("1", { exact: true })
+    .click();
+  await activate(button(s.page, /^Generate 1/u));
+  await activate(button(s.page, /^Review C-/u));
+  await expect(s.page.getByText("144 of 144")).toBeVisible();
+  await expect(s.page.locator(".tilesets-stage-ground canvas")).toBeVisible();
+  await s.capture("platform-seams");
+  await activate(button(s.page, /^Approve C-/u));
+  await activate(button(s.page, "Approve new Asset"));
+  await expect(s.page.getByText("Approved set")).toBeVisible();
+  await expect(s.page.locator(".tilesets-stage-ground canvas")).toBeVisible();
+  await s.capture("approved-23-tiles");
 }
 
 export async function createTilesetProject(s: Session) {

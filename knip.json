@@ -14,7 +14,7 @@
         "*.mjs",
         ".claude/skills/verify-gameartcraft/audits/**/*.ts"
       ],
-      "ignoreBinaries": ["actionlint", "zizmor", "rustfmt"]
+      "ignoreBinaries": ["netstat.exe", "actionlint", "zizmor", "rustfmt"]
     },
     "apps/desktop": {
       "entry": [

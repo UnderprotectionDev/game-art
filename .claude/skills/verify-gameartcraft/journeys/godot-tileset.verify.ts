@@ -1,12 +1,5 @@
-import {
-  copyFileSync,
-  existsSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { basename, resolve } from "node:path";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { expect } from "@playwright/test";
 import { PNG } from "pngjs";
@@ -14,6 +7,7 @@ import { PNG } from "pngjs";
 import { inSequence } from "../../../../apps/desktop/tests/jobs-ui-helpers";
 import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
+import { press } from "./godot-kit.steps";
 import {
   addPhysicsLayer,
   check,
@@ -27,6 +21,16 @@ import {
 } from "./godot-tileset.engine";
 import type { Layer, Snapshot, Stroke } from "./godot-tileset.engine";
 import {
+  approveTerrain,
+  chooseGodot,
+  deliverNew,
+  rebuildFromDelivery,
+  receipt,
+  redeliverAtlas,
+  terrainName,
+} from "./godot-tileset.steps";
+import {
+  approvePlatform,
   buildTerrain,
   button,
   createTilesetProject,
@@ -36,71 +40,15 @@ import {
   openTilesets,
   redraw,
   terrainTextures,
+  tilesetItem,
 } from "./terrain.steps";
 
 const godot = process.env.GAC_VERIFY_GODOT ?? "";
 const contentSize = [1440, 900] as const;
-const platformArt = resolve(
-  import.meta.dirname,
-  "../../../../crates/core/tests/fixtures/tileset-strategy/platform-guide-7x7.png"
-);
 
 type Project = ReturnType<typeof openFixture>;
 
 test.describe.configure({ mode: "parallel" });
-
-const press = async (s: Session, name: string | RegExp) => {
-  await activate(button(s.page, name));
-};
-const tilesetItem = (s: Session, name: string) =>
-  s.page
-    .getByRole("navigation", { name: "Tilesets" })
-    .getByRole("button", { name: new RegExp(`^${name}`, "u") });
-const heading = (s: Session, name: string) =>
-  s.page.getByRole("heading", { name, exact: true });
-
-async function receipt(s: Session, label: string, files: 1 | 2) {
-  await expect(heading(s, "Delivered to Godot")).toBeVisible();
-  await expect(
-    s.page.getByText(
-      `${files} ${files === 1 ? "file" : "files"} written and read back`,
-      {
-        exact: false,
-      }
-    )
-  ).toBeVisible();
-  await s.capture(label);
-}
-
-async function chooseGodot(s: Session, project: Project) {
-  await press(s, "Send to Godot");
-  await s.pickPath(project.dir);
-  await press(s, "Choose folder…");
-  await expect(button(s.page, "Use this project")).toBeVisible();
-  await s.capture("godot-project");
-  await press(s, "Use this project");
-}
-
-/** Delivers the open tileset for the first time, to the chosen project. */
-async function deliverNew(s: Session, project: Project, label: string) {
-  await expect(s.page.getByText("2 new files", { exact: true })).toBeVisible();
-  const folder = resolve(project.dir, "gameartcraft");
-  const before = new Set(existsSync(folder) ? readdirSync(folder) : []);
-  await s.capture(`${label}-preview`);
-  await press(s, "Deliver 2 files");
-  await receipt(s, `${label}-receipt`, 2);
-  const files = readdirSync(folder).filter((file) => !before.has(file));
-  expect(
-    files.map((file) => file.slice(file.lastIndexOf("."))).toSorted()
-  ).toEqual([".png", ".tres"]);
-  const tileSet = files.find((file) => file.endsWith(".tres")) ?? "";
-  return {
-    tileSet,
-    resource: resolve(folder, tileSet),
-    atlas: resolve(folder, tileSet.replace(/\.tres$/u, ".png")),
-    scene: resolve(project.dir, "proof.tscn"),
-  };
-}
 
 async function firstDelivery(s: Session, project: Project) {
   await chooseGodot(s, project);
@@ -231,72 +179,6 @@ function changedPixels(
 /** Leaves a delivery for the list. */
 async function allTilesets(s: Session) {
   await activate(s.page.getByRole("button", { name: "Tilesets", exact: true }));
-}
-
-async function approveTerrain(s: Session) {
-  await press(s, "Approve atlas");
-  await press(s, "Approve new Asset");
-  await expect(s.page.getByText("Approved atlas, up to date")).toBeVisible();
-}
-
-/** From the approved, outdated atlas on screen to its next Revision. */
-async function rebuildFromDelivery(s: Session) {
-  await press(s, "Send to Godot");
-  await expect(heading(s, "This atlas is out of date")).toBeVisible();
-  await expect(button(s.page, "Rebuild in Terrain")).toBeVisible();
-  await s.capture("delivery-out-of-date");
-  await press(s, "Rebuild in Terrain");
-  await press(s, "Rebuild atlas");
-  await expect(button(s.page, "Approve atlas")).toBeVisible({
-    timeout: 30_000,
-  });
-  await s.capture("rebuilt-atlas");
-  await press(s, "Approve atlas");
-  await expect(s.page.getByText("Approved atlas, up to date")).toBeVisible();
-  await expect(
-    s.page.getByText("R2 is approved", { exact: true })
-  ).toBeVisible();
-  // The replaced picture must not make the whole project look broken.
-  await expect(s.page.getByText("Writable", { exact: true })).toBeVisible();
-  await s.capture("approved-r2");
-}
-
-async function redeliverAtlas(s: Session, atlas: string) {
-  await press(s, "Send to Godot");
-  const onlyAtlas = button(s.page, `Redeliver ${basename(atlas)}`);
-  await expect(onlyAtlas).toBeVisible();
-  await s.capture("redelivery-preview");
-  await activate(onlyAtlas);
-  await receipt(s, "redelivery-receipt", 1);
-}
-
-/** Makes one platform candidate from a recorded AI sheet and approves it. */
-async function approvePlatform(s: Session, request: number) {
-  s.plan(request, "complete", platformArt);
-  await s.page.getByLabel("Surface").fill("Short mossy grass, hanging roots");
-  await s.page.getByLabel("Inside").fill("Brown soil with small stones");
-  await s.page
-    .getByRole("group", { name: "Candidates" })
-    .getByText("1", { exact: true })
-    .click();
-  await press(s, /^Generate 1/u);
-  await press(s, /^Review C-/u);
-  await expect(s.page.getByText("144 of 144")).toBeVisible();
-  await expect(s.page.locator(".tilesets-stage-ground canvas")).toBeVisible();
-  await s.capture("platform-seams");
-  await press(s, /^Approve C-/u);
-  await press(s, "Approve new Asset");
-  await expect(s.page.getByText("Approved set")).toBeVisible();
-  await expect(s.page.locator(".tilesets-stage-ground canvas")).toBeVisible();
-  await s.capture("approved-23-tiles");
-}
-
-function terrainName(resource: string) {
-  const name = /terrain_set_0\/terrain_0\/name = "(?<name>[^"]+)"/u.exec(
-    readFileSync(resource, "utf-8")
-  )?.groups?.name;
-  expect(name).toBeTruthy();
-  return name ?? "";
 }
 
 test("paint grass and dirt in Godot and redeliver the rebuilt grass", async () => {

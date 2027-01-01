@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { activate, launchApp, resize, test } from "../harness";
 import type { Session } from "../harness";
+import { chooseMitr } from "./godot-theme.steps";
 import { approve } from "./mvp-journey-helpers";
 import {
   approveCurrent,
@@ -188,14 +189,6 @@ const field = (scope: Locator, name: string) =>
 async function type(input: Locator, value: string) {
   await input.fill(value);
   await input.press("Enter");
-}
-
-async function chooseMitr(page: Page) {
-  await activate(screen(page).getByRole("button", { name: /^Font/u }));
-  await activate(button(page, "Mitr"));
-  await type(page.getByLabel("Font size"), "10");
-  await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Font size")).toBeHidden();
 }
 
 async function box(target: Locator) {

@@ -701,6 +701,7 @@ function OpenWorkspace({
       revisionId,
       intent,
     }));
+    setKitPage(undefined);
     onNavigate("library");
   };
   const quickExport = useQuickExport({
@@ -720,16 +721,22 @@ function OpenWorkspace({
     requestedRevision !== undefined
       ? { request: exportRequest, entry: requestedRevision }
       : undefined;
+  /** Library shows one page, so opening one closes whatever covers it. */
+  const closeLibraryPages = () => {
+    setViewsPage(undefined);
+    setGodotSet(undefined);
+    setClipView(undefined);
+    setExportRequest(undefined);
+    setKitPage(undefined);
+  };
   const openClipView = (next: ClipRequest) => {
     drafts.request(() => {
+      closeLibraryPages();
       setClipView({
         ...next,
         from: view === "jobs" ? "jobs" : "library",
         browseVersion: library.state.browseVersion,
       });
-      setViewsPage(undefined);
-      setGodotSet(undefined);
-      setExportRequest(undefined);
       onNavigate("library");
     }, "library");
   };
@@ -760,10 +767,8 @@ function OpenWorkspace({
   };
   const openViews = (assetId: string) => {
     drafts.request(() => {
+      closeLibraryPages();
       setViewsPage({ assetId, browseVersion: library.state.browseVersion });
-      setGodotSet(undefined);
-      setClipView(undefined);
-      setExportRequest(undefined);
       onNavigate("library");
     }, "library");
   };
@@ -779,10 +784,7 @@ function OpenWorkspace({
       if (character.place?.assetId !== assetId && entry) {
         character.open(entry, "animations");
       }
-      setViewsPage(undefined);
-      setGodotSet(undefined);
-      setClipView(undefined);
-      setExportRequest(undefined);
+      closeLibraryPages();
       onNavigate("library");
     }, "library");
   };

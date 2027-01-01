@@ -33,7 +33,9 @@ const repo = resolve(import.meta.dirname, "../../..");
 const desktop = resolve(repo, "apps/desktop");
 const packagedBinary = resolve(
   desktop,
-  "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
+  process.platform === "win32"
+    ? "dist/win-unpacked/GameArtCraft.exe"
+    : "dist/mac-arm64/GameArtCraft.app/Contents/MacOS/GameArtCraft"
 );
 
 export interface LaunchOptions {

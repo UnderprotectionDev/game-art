@@ -1,6 +1,6 @@
-// Project-backed usage-limit tests require Unix directory ownership.
+// Some usage-limit tests use Unix-only process or filesystem controls.
 use gameartcraft_core::jobs::{JobError, UsageLimitStatus};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use gameartcraft_core::{
     jobs::{
         AttemptRequest, GenerationProvider, Jobs, ProviderEvent, RateLimitReading, SlotStatus,
@@ -9,24 +9,25 @@ use gameartcraft_core::{
     projects::Projects,
 };
 #[cfg(unix)]
+use std::{sync::atomic::AtomicBool, thread, time::Instant};
+#[cfg(any(unix, windows))]
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicUsize, Ordering},
     },
-    thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 use uuid::Uuid;
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 struct Provider {
     quota: Mutex<Option<RateLimitReading>>,
     submissions: AtomicUsize,
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 impl GenerationProvider for Provider {
     fn read_rate_limits(&self) -> Option<RateLimitReading> {
         *self.quota.lock().unwrap()
@@ -44,7 +45,7 @@ impl GenerationProvider for Provider {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn input(projects: &Projects, count: u32) -> StartJob {
     StartJob {
         project_id: projects.current().unwrap().id,
@@ -1187,7 +1188,7 @@ fn retry_is_blocked_until_explicit_continuation_without_replaying_failed_attempt
     wait_for(|| provider.submissions.load(Ordering::SeqCst) == 2);
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[test]
 fn quota_survives_handoff_to_an_already_running_process() {
     let provider = Arc::new(Provider {
@@ -1255,10 +1256,17 @@ fn quota_survives_handoff_to_an_already_running_process() {
     );
     jobs.continue_after_limit(&projects, project.id, provider.clone())
         .unwrap();
+    assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
+    let resumed = jobs.list(&projects).unwrap();
+    assert_eq!(resumed.len(), 1);
+    assert_eq!(resumed[0].slots[0].status(), SlotStatus::Failed);
+    assert_eq!(resumed[0].slots[0].attempts.len(), 1);
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+
     jobs.start(&projects, input(&projects, 1), provider.clone())
         .unwrap();
     assert!(jobs.wait_for_project(project.id, Duration::from_secs(5)));
-    assert_eq!(provider.submissions.load(Ordering::SeqCst), 1);
+    assert_eq!(provider.submissions.load(Ordering::SeqCst), 2);
 }
 
 #[cfg(unix)]

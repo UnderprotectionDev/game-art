@@ -206,6 +206,51 @@ export function useFocusRecovery(surface: RefObject<HTMLElement | null>) {
   }, [surface]);
 }
 
+function connectNextStepFocus(step: HTMLElement) {
+  const focusStep = () => {
+    const button = step.querySelector("button");
+    const enabled = button?.matches(":disabled") === false;
+    if (enabled && focusIsLost() && acceptsShortcuts(step)) {
+      button.focus();
+    }
+    return enabled;
+  };
+  const changes = new MutationObserver(() => {
+    if (focusStep()) {
+      changes.disconnect();
+    }
+  });
+  const ask = () => {
+    changes.disconnect();
+    if (!focusStep()) {
+      changes.observe(step, {
+        attributeFilter: ["disabled"],
+        childList: true,
+        subtree: true,
+      });
+    }
+  };
+  ask();
+  if (typeof ResizeObserver === "undefined") {
+    return () => {
+      changes.disconnect();
+    };
+  }
+  let wasShown = step.offsetHeight > 0;
+  const shown = new ResizeObserver(() => {
+    const isShown = step.offsetHeight > 0;
+    if (isShown && !wasShown) {
+      ask();
+    }
+    wasShown = isShown;
+  });
+  shown.observe(step);
+  return () => {
+    changes.disconnect();
+    shown.disconnect();
+  };
+}
+
 /** Focuses the next step once it is ready, so Enter goes on. The button of the
  * step before it is gone after a press and the focus would be lost. A step
  * that still loads its picture is disabled, and gets the focus when it can. A
@@ -217,48 +262,7 @@ export function useNextStepFocus(
 ) {
   useEffect(() => {
     const step = surface.current;
-    const focusStep = () => {
-      const button = step?.querySelector("button");
-      const enabled = button?.matches(":disabled") === false;
-      if (enabled && focusIsLost() && acceptsShortcuts(step)) {
-        button.focus();
-      }
-      return enabled;
-    };
-    const changes = new MutationObserver(() => {
-      if (focusStep()) {
-        changes.disconnect();
-      }
-    });
-    const ask = () => {
-      changes.disconnect();
-      if (step && !focusStep()) {
-        changes.observe(step, {
-          attributeFilter: ["disabled"],
-          childList: true,
-          subtree: true,
-        });
-      }
-    };
-    let wasShown = step !== null && step.offsetHeight > 0;
-    const shown =
-      typeof ResizeObserver === "undefined"
-        ? undefined
-        : new ResizeObserver(() => {
-            const isShown = step !== null && step.offsetHeight > 0;
-            if (isShown && !wasShown) {
-              ask();
-            }
-            wasShown = isShown;
-          });
-    if (ready && step) {
-      ask();
-      shown?.observe(step);
-    }
-    return () => {
-      changes.disconnect();
-      shown?.disconnect();
-    };
+    return ready && step !== null ? connectNextStepFocus(step) : undefined;
   }, [ready, surface]);
 }
 
